@@ -1,3 +1,4 @@
+import { verifyUnlimitedSvgVectorization } from "./unlimited-svg-vectorization.mjs";
 import assert from "node:assert/strict";
 
 /** Positive MCP calls assert the resulting live document, not just successful transport. */
@@ -321,6 +322,7 @@ export function basicAgentCases({
     assert.ok(await node(image.id));
     await call("undo");
     assert.deepEqual(await page.evaluate(() => window.__vooEditor.serialise()), before);
+    await verifyUnlimitedSvgVectorization(page, call);
   };
   cases.set_frame_slot = async () => {
     await call("set_frame_slot", {

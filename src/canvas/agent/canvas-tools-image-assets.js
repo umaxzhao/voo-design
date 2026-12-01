@@ -1,3 +1,4 @@
+import { useDesignStore } from "../../store/design_store.js";
 import { getSetting } from "../../shared/settings.js";
 import { runImageJob } from "./image_generation.js";
 import { traceBitmapToPaths } from "./image_trace.js";
@@ -9,7 +10,7 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
   type: "function",
   function: {
     name: "vectorize_image",
-    description: "Trace a raster layer into editable vector paths (local, no provider needed). Use it for flat logos, " + "marks, icons or posters; photographs trace into many paths. Returns {layerIds, groupId, colors, paths, warnings}.",
+    description: "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, " + "marks, icons or posters. Explicit unlimited-svg sends the image to the configured multimodal SVG provider.",
     parameters: {
       type: "object",
       properties: {
@@ -17,6 +18,7 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
           type: "string",
           description: "Image layer to trace."
         },
+        method: { type: "string", enum: ["local", "unlimited-svg"], description: "Vectorization method (default local)." },
         colors: {
           type: "number",
           description: "Palette size 2-16 (default 6)."
@@ -109,20 +111,63 @@ async function decodeImageToBitmap(url) {
   };
 }
 export async function vectorizeImage(args = {}, context = {}) {
-  const editor = requireEditor();
+  const method = args.method === undefined ? "local" : args.method;
+  if (!["local", "unlimited-svg"].includes(method)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization method.");
+  const editor = context.editor ?? requireEditor();
   const assertTarget = assetTargetGuard(editor, context.signal);
   const source = nodeOf(editor, args.layerId);
   if (!source) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, `Unknown layerId: ${args.layerId}`);
-  const url = editor.exportNodePng?.(source.id) ?? imageSourceOf(source, editor);
-  if (!url) {
-    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "The layer has no raster source; select an image layer.");
+  if (method === "unlimited-svg" && source.kind !== "image") {
+    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Unlimited-SVG requires an image layer.");
   }
-  const decoder = context.decodeImage ?? decodeImageToBitmap;
-  const bitmap = await decoder(url);
-  if (!bitmap?.data?.length) {
-    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Could not decode the source image (a data URL export may be needed).");
+  const registered = globalThis.window?.__vooEditor === editor;
+  const { activeDocumentId, editingNodeId } = useDesignStore.getState();
+  const assertSource = () => {
+    assertTarget();
+    const store = useDesignStore.getState();
+    if ((registered && globalThis.window?.__vooEditor !== editor) || store.activeDocumentId !== activeDocumentId || store.editingNodeId !== editingNodeId) {
+      throw toolError(TOOL_ERROR.INVALID_ARGS, "The target editor or document changed.");
+    }
+    const current = nodeOf(editor, source.id);
+    if (!current) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, "The source layer was removed.");
+    return current;
+  };
+  assertSource();
+  let renderedBounds;
+  const decode = async () => {
+    const rendered = method === "unlimited-svg" ? editor.exportSelectionPng?.([source.id]) : null;
+    renderedBounds = rendered?.bounds;
+    const url = rendered?.dataUrl ?? editor.exportNodePng?.(source.id) ?? imageSourceOf(source, editor);
+    if (!url) throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "The layer has no raster source; select an image layer.");
+    const bitmap = await (context.decodeImage ?? decodeImageToBitmap)(url);
+    if (!bitmap?.data?.length) throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Could not decode the source image (a data URL export may be needed).");
+    assertSource();
+    return bitmap;
+  };
+  if (method === "unlimited-svg") {
+    const target = new AbortController();
+    const { signal } = target;
+    const onCancel = () => target.abort(context.signal.reason);
+    context.signal?.addEventListener("abort", onCancel, { once: true });
+    const offTab = useDesignStore.subscribe(state => {
+      if (state.activeDocumentId !== activeDocumentId || state.editingNodeId !== editingNodeId) target.abort();
+    });
+    const offLayer = editor.subscribeRender?.(() => {
+      const current = editor.getDoc?.() ?? editor.getDocument?.();
+      if (!current?.nodes?.some(node => node.id === source.id)) target.abort();
+    }, { documentOnly: true });
+    try {
+      const bitmap = await decode();
+      const { vectorizeWithUnlimitedSvg } = await import("./unlimited-svg-layers.js");
+      signal.throwIfAborted();
+      return await vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSource, signal, renderedBounds);
+    } finally {
+      offTab();
+      offLayer?.();
+      context.signal?.removeEventListener("abort", onCancel);
+    }
   }
-  assertTarget();
+  const bitmap = await decode();
   const traced = traceBitmapToPaths(bitmap, {
     maxColors: Math.max(2, Math.min(16, finiteOrNull(args.colors) ?? 6)),
     minArea: Math.max(1, finiteOrNull(args.minArea) ?? 24)

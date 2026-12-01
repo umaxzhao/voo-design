@@ -143,10 +143,18 @@ to have performed.
 | Tool | Effect |
 | :--- | :--- |
 | `generate_vector` | Turns a prompt into editable SVG artwork (paths/rects) using the configured API agent model. |
-| `vectorize_image` | Traces a raster layer into editable vector paths locally (no provider). |
+| `vectorize_image` | Traces a raster layer locally by default. With `method: "unlimited-svg"`, sends the selected layer to the configured Unlimited-SVG service and imports its SVG as editable artwork. |
 | `edit_image` | Removes or replaces an image background through the configured image provider. |
 | `stock_image` | Searches Openverse (CC-licensed) and places a matching photo. |
 | `create_icon` | Inserts a vector icon (from built-in Lucide set) directly onto the canvas. |
+
+#### Unlimited-SVG image conversion
+
+1. Start an OpenAI-compatible vLLM service for `baidu/Unlimited-SVG` on a compatible NVIDIA BF16 GPU. Follow Baidu’s processor settings for 2048 × 2048 images without tiling, a context length of 32768 and the served name `Unlimited-SVG`. [Official model and serving example](https://github.com/baidu/Unlimited-SVG#vllm)
+2. In VOO Settings, open **Providers** and add a custom **OpenAI-compatible** provider. Enter the service base URL (for a local server or SSH tunnel, `http://127.0.0.1:10000/v1`) and add `Unlimited-SVG` to its model list. A service running on another host needs a browser-accessible HTTPS endpoint and CORS for the editor’s origin. Configure a key in the provider settings if the service requires authentication.
+3. Select one raster image, open the command palette (⌘K on macOS or Ctrl+K) and search for **Unlimited-SVG**. Running the command sends the selected image to that provider. To cancel an active conversion, reopen the palette and choose **Cancel Unlimited-SVG conversion**. The source stays on the canvas. Undo removes the generated artwork as one edit.
+
+From the Agent or MCP, call `vectorize_image` with `{"layerId":"<image layer ID>","method":"unlimited-svg"}`. When several providers list the model, select the intended provider's Unlimited-SVG model in Agent settings. Omitting `method` uses the offline tracer. Text-only artwork prompts continue to use `generate_vector`. The editor downloads no model weights.
 
 Mutations flash a visual focus overlay on the canvas
 (`src/canvas/editor/chrome_stage_overlays.js`) so you can see what the agent

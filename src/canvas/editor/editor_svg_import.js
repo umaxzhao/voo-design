@@ -523,12 +523,13 @@ function parsePaintProps(attrs, inherited = {}, defsMap = null) {
 }
 
 /** Normalises parsed SVG shapes into editor scene nodes. */
-export function parseSvgStringToNodes(svgString) {
+export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGroups = false } = {}) {
   if (!svgString || typeof svgString !== "string") {
     return { nodes: [], bounds: null, width: 0, height: 0 };
   }
 
   const svgTree = parseSvgTree(svgString);
+  validateTree?.(svgTree);
   const defsMap = buildDefsMap(svgTree);
   const nodes = [];
 
@@ -835,8 +836,8 @@ export function parseSvgStringToNodes(svgString) {
 
     if (tag === "g") {
       let groupId = parentGroupId;
-      if (attrs.id && !groupId) {
-        const group = createGroupNode({ x: 0, y: 0, width: 0, height: 0 });
+      if (attrs.id && (!groupId || preserveNamedGroups)) {
+        const group = createGroupNode({ x: 0, y: 0, width: 0, height: 0, parentId: groupId });
         group.name = attrs.id;
         nodes.push(group);
         groupId = group.id;
@@ -1014,6 +1015,7 @@ export function parseSvgStringToNodes(svgString) {
   return {
     nodes,
     bounds,
+    viewBox: { x: vbX, y: vbY, width: vbWidth, height: vbHeight },
     width: vbWidth || bounds.width,
     height: vbHeight || bounds.height,
   };

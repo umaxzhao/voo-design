@@ -34,7 +34,7 @@ export const CHAT_ERROR = Object.freeze({
 });
 
 /** Reads an SSE body, yielding each parsed JSON event. */
-async function* readSseJson(body, signal) {
+export async function* readSseJson(body, signal) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";

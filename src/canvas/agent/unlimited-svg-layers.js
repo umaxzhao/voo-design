@@ -1,0 +1,111 @@
+import { createGroupNode, NODE_KIND } from "../editor/scene_model.js";
+import { combinedBounds, nodeAABB, rectsIntersect } from "../editor/scene_geometry_bounds.js";
+import { parseSvgStringToNodes } from "../editor/editor_svg_import.js";
+import { finiteOrNull } from "./canvas-asset-shared.js";
+import { requestUnlimitedSvg } from "./unlimited-svg-client.js";
+import { invalidModelSvg, validateModelSvgTree } from "./unlimited-svg-validate.js";
+
+function sourceViewport(view, box, aspect) {
+  if (!view || !box || ![view.x, view.y, view.width, view.height, box.x, box.y, box.width, box.height].every(Number.isFinite)
+      || view.width <= 0 || view.height <= 0 || box.width <= 0 || box.height <= 0
+      || box.x < 0 || box.y < 0 || box.x + box.width > 1 || box.y + box.height > 1) {
+    invalidModelSvg("Invalid model SVG viewport or padding.");
+  }
+  // Gallery/export wrappers may already have cropped the model square. Their
+  // integer viewport can differ from the source aspect by a rounded pixel.
+  if (Math.abs(view.width - view.height) > 1 && Math.abs(view.width - view.height * aspect) <= Math.max(1, aspect)) return view;
+  return { x: view.x + box.x * view.width, y: view.y + box.y * view.height,
+    width: box.width * view.width, height: box.height * view.height };
+}
+
+function scaledOperands(sources, scaleX, scaleY) {
+  return sources.map(source => ({
+    ...source, x: source.x * scaleX, y: source.y * scaleY, w: source.w * scaleX, h: source.h * scaleY,
+    ...(source.cornerRadius ? { cornerRadius: source.cornerRadius * Math.min(scaleX, scaleY) } : {}),
+    ...(source.booleanSources ? { booleanSources: scaledOperands(source.booleanSources, scaleX, scaleY) } : {}),
+  }));
+}
+
+function placeNode(node, viewport, frame) {
+  const sx = frame.width / viewport.width, sy = frame.height / viewport.height;
+  // Path controls stay in their native baseWidth/baseHeight coordinate system.
+  return { ...node, parentId: node.parentId ?? frame.id,
+    x: frame.x + (node.x - viewport.x) * sx, y: frame.y + (node.y - viewport.y) * sy,
+    width: node.width * sx, height: node.height * sy,
+    ...(node.strokeWidth ? { strokeWidth: node.strokeWidth * Math.sqrt(sx * sy) } : {}),
+    ...(node.cornerRadius ? { cornerRadius: node.cornerRadius * Math.min(sx, sy) } : {}),
+    ...(node.fontSize ? { fontSize: node.fontSize * sy } : {}),
+    ...(node.letterSpacing ? { letterSpacing: node.letterSpacing * sx } : {}),
+    ...(node.sources ? { sources: scaledOperands(node.sources, sx, sy) } : {}),
+  };
+}
+
+function hasVisibleInk(node, viewport, byId) {
+  if (node.kind === NODE_KIND.GROUP || node.maskBase || node.opacity === 0) return false;
+  const hasPaint = value => value && value !== "transparent" && value !== "none";
+  const stroke = hasPaint(node.stroke) ? (node.strokeWidth ?? 0) / 2 : 0;
+  if (!stroke && !hasPaint(node.fill)) return false;
+  const b = nodeAABB(node);
+  let bounds = { x: b.x - stroke, y: b.y - stroke, width: b.width + 2 * stroke, height: b.height + 2 * stroke };
+  for (let clip = byId.get(node.clipTo); clip; clip = byId.get(clip.clipTo)) {
+    const mask = nodeAABB(clip);
+    if (!rectsIntersect(bounds, mask)) return false;
+    const x = Math.max(bounds.x, mask.x), y = Math.max(bounds.y, mask.y);
+    bounds = { x, y, width: Math.min(bounds.x + bounds.width, mask.x + mask.width) - x,
+      height: Math.min(bounds.y + bounds.height, mask.y + mask.height) - y };
+  }
+  return rectsIntersect(bounds, viewport);
+}
+
+function prepareModelArtwork({ svg, contentBox }, bounds, name) {
+  if (typeof svg !== "string" || !svg.length || svg.length > 2 * 1024 * 1024) invalidModelSvg("Empty or oversized model SVG.");
+  const warnings = new Set();
+  const { nodes, viewBox } = parseSvgStringToNodes(svg, {
+    validateTree: tree => validateModelSvgTree(tree, warnings), preserveNamedGroups: true,
+  });
+  const viewport = sourceViewport(viewBox, contentBox, bounds.width / bounds.height);
+  const frame = { ...createGroupNode({ ...bounds, name }), isFrame: true, clipContent: true,
+    fill: "transparent", strokeHidden: true, strokeWidth: 0 };
+  const byId = new Map(nodes.map(node => [node.id, node]));
+  const retained = new Set();
+  function retain(node) {
+    if (!node || retained.has(node.id)) return;
+    retained.add(node.id);
+    retain(byId.get(node.parentId));
+    retain(byId.get(node.clipTo));
+  }
+  const drawings = nodes.filter(node => hasVisibleInk(node, viewport, byId));
+  if (!drawings.length) invalidModelSvg("No editable artwork in the source image area.");
+  drawings.forEach(retain);
+  const placed = nodes.filter(node => retained.has(node.id)).map(node => placeNode(node, viewport, frame));
+  // The SVG importer emits named groups before their children with empty bounds.
+  const childBounds = new Map();
+  for (const node of [...placed].reverse()) {
+    if (node.kind === NODE_KIND.GROUP) Object.assign(node, combinedBounds(childBounds.get(node.id) ?? []));
+    if (!childBounds.has(node.parentId)) childBounds.set(node.parentId, []);
+    childBounds.get(node.parentId).push(nodeAABB(node));
+  }
+  return { nodes: [frame, ...placed], bounds, frame, drawings, warnings: [...warnings] };
+}
+
+export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSource, signal, renderedBounds) {
+  assertSource();
+  const response = await requestUnlimitedSvg(bitmap, { signal });
+  signal.throwIfAborted();
+  const source = assertSource();
+  const placement = renderedBounds ?? source;
+  const ratio = bitmap.width / bitmap.height;
+  const requestedWidth = finiteOrNull(args.width), requestedHeight = finiteOrNull(args.height);
+  const width = Math.max(1, requestedHeight == null ? requestedWidth ?? (placement.width || bitmap.width)
+    : Math.min(requestedWidth ?? Infinity, requestedHeight * ratio));
+  const bounds = { x: finiteOrNull(args.x) ?? Math.round((placement.x ?? 0) + (placement.width ?? bitmap.width) + 40), y: finiteOrNull(args.y) ?? placement.y ?? 0,
+    width, height: width / ratio };
+  const art = prepareModelArtwork(response, bounds, args.name ?? "Vectorized image");
+  assertSource();
+  // The normal SVG insertion action owns the single undo entry.
+  editor.insertPreparedSvg(art, { x: bounds.x + width / 2, y: bounds.y + bounds.height / 2 });
+  editor.selectExactly?.([art.frame.id]);
+  return { ok: true, method: "unlimited-svg", groupId: art.frame.id, layerIds: art.drawings.map(node => node.id),
+    ...bounds, colors: [...new Set(art.drawings.map(node => node.fill).filter(fill => typeof fill === "string" && fill !== "transparent"))],
+    paths: art.drawings.filter(node => node.kind === NODE_KIND.PATH).length, warnings: art.warnings };
+}

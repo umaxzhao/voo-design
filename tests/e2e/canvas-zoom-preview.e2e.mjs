@@ -46,18 +46,39 @@ await withEditorBrowser(async ({ page, errors }) => {
     await document.fonts.ready;
     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   });
-  await page.waitForFunction(() => document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset.artworkWarm === "true");
-  const before = await page.evaluate(() => window.__zoomProbe.artworkPaints);
+  await page.waitForFunction(() => {
+    const state = document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset;
+    return state?.artworkWarm === "true" && state.artworkState === "exact";
+  });
+  const before = await artwork.evaluate(canvas => {
+    const probe = window.__zoomProbe;
+    // Capture the paint count while the preview is on screen, even if the
+    // automation process resumes after the quiet timer has refined it.
+    const observer = new MutationObserver(() => {
+      if (canvas.dataset.artworkState === "preview") {
+        probe.preview = { zoom: window.__zoomStore.getState().editorCamera.zoom, paints: probe.artworkPaints };
+      }
+    });
+    observer.observe(canvas, { attributes: true, attributeFilter: ["data-artwork-state"] });
+    probe.stopObserving = () => observer.disconnect();
+    return { zoom: window.__zoomStore.getState().editorCamera.zoom, paints: probe.artworkPaints };
+  });
   await page.keyboard.down("Control");
   try {
     // Queue a real wheel burst without automation-induced idle gaps between inputs.
     await Promise.all(Array.from({ length: 4 }, () => page.mouse.wheel(0, -20)));
   } finally { await page.keyboard.up("Control"); }
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-  assert.equal(await artwork.getAttribute("data-artwork-state"), "preview");
-  assert.equal(await page.evaluate(() => window.__zoomProbe.artworkPaints), before,
-    "Continuous covered zoom must reuse artwork instead of rasterizing the layer tree");
+  const { preview, zoom } = await page.evaluate(() => {
+    window.__zoomProbe.stopObserving();
+    return { preview: window.__zoomProbe.preview, zoom: window.__zoomStore.getState().editorCamera.zoom };
+  });
+  assert.notEqual(zoom, before.zoom, "The wheel burst must change the camera");
+  assert.deepEqual(preview, { zoom, paints: before.paints },
+    "The final wheel zoom must present a preview without rasterizing the layer tree");
   await page.waitForFunction(() => document.querySelector('[data-testid="editor-artwork-fallback"]')?.dataset.artworkState === "exact");
+  assert.ok(await page.evaluate(() => window.__zoomProbe.artworkPaints) > before.paints,
+    "Settling the preview must rasterize exact artwork");
   const pixels = await page.evaluate(() => {
     const e = window.__vooEditor, canvas = document.querySelector('[data-testid="editor-artwork-fallback"]');
     const reference = document.createElement("canvas"), left = parseFloat(canvas.style.left), top = parseFloat(canvas.style.top);

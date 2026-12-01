@@ -28,6 +28,20 @@ The isolated browser opens a new document through a private MCP relay. Native
 tests set private user-data, Documents and workspace directories before starting
 Electron. No test edits the user's current document, workspace or OS Trash.
 
+## Unlimited-SVG image vectorization
+
+**Capability** `images.unlimited-svg`. The command palette and explicit `vectorize_image` method send the selected raster layer, including its edits, to a configured vLLM service. The default tracer runs offline. One insertion adds a clipped frame containing editable artwork beside the original. Undo and redo reuse the same result.
+
+| Official gallery SVG replayed in Chromium | Editable objects | Pixels differing from reference |
+| --- | ---: | ---: |
+| [City at night](https://unlimited-svg.github.io/case-gallery/assets/28b862fa92e58333cd00b64a.svg) | 449 | 13.51% |
+| [Ranking by region](https://unlimited-svg.github.io/case-gallery/assets/75f5d06f54d3bb650389b70c.svg) | 103, including 50 text layers | 5.54% |
+| [Calligraphy](https://unlimited-svg.github.io/case-gallery/assets/2691840b57ba6c4b5bbd7bbd.svg) | 69 | 24.36% |
+
+Each replay submitted the published raster through the editor and streamed the corresponding published SVG back. The comparison uses a white background, a 320 px long edge and an absolute difference greater than 16 in any RGB channel. All three preserved the source and restored the document in one undo. Pattern fills were omitted in these samples. The chart also reported omitted filters. Results do not measure inference speed or model quality on new input.
+
+`tests/unit/unlimited-svg-client.test.js` covers endpoint selection, credential binding, padding, streaming, malformed or incomplete output and cancellation. `tests/unit/unlimited-svg-layers.test.js` covers editable geometry, nesting, clipping and stale document or layer results. `tests/unit/canvas-preview.test.js` exercises the model-specific relay timeout. The registered `image-agent-complete` browser suite covers offline default tracing, the palette command and MCP rejection before mutation. Separate production checks exercise the settings form, file picker, palette conversion, undo and redo using an intercepted protocol response. Cancelling a held response aborts the request. Saving a VOO file and opening it in a fresh browser context retains the same editable child layers. The evidence directory and source revision are recorded in [quality progress](../quality-progress.md).
+
 ## Local document and artwork review, 2026-12-02
 
 The macOS Chromium run started at `6f1568c315a8468107b97065ca0ebe1a8d8d443d`.

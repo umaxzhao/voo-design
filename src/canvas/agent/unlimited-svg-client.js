@@ -1,0 +1,134 @@
+import { getStoredCustomProviders, isCustomProviderId, isValidCustomBaseUrl } from "../../shared/custom_providers.js";
+import { PROVIDER_MODELS_KEY, providerModelList } from "../../shared/provider_models.js";
+import { UNLIMITED_SVG_TIMEOUT_MS } from "../../shared/cli_bridge_protocol.js";
+import { getSettingAsync } from "../../shared/settings.js";
+import { credentialArea } from "../../shared/providers/credential_store.js";
+import { resolveChatCompletionsUrl } from "../../shared/chat_completions_url.js";
+import { AGENT_SETTING } from "./agent-settings.js";
+import { readSseJson } from "./chat_stream.js";
+import { abortable } from "./abortable.js";
+
+const MODEL_IDS = new Set(["Unlimited-SVG", "baidu/Unlimited-SVG"]);
+const INPUT_SIZE = 2048;
+
+async function modelEndpoint() {
+  const catalog = await getSettingAsync(PROVIDER_MODELS_KEY);
+  const selected = await getSettingAsync(AGENT_SETTING.MODEL);
+  const matches = [];
+  for (const provider of getStoredCustomProviders()) {
+    if (!isCustomProviderId(provider?.id) || (provider.protocol ?? "openai") !== "openai") continue;
+    const models = [...(Array.isArray(provider.models) ? provider.models : []), ...providerModelList(catalog, provider.id, "text")];
+    const ids = models.map(model => typeof model === "string" ? model : model?.id).filter(id => MODEL_IDS.has(id));
+    if (!ids.length) continue;
+    const prefix = "api:" + encodeURIComponent(provider.id) + ":";
+    const chosen = ids.find(id => prefix + encodeURIComponent(id) === selected);
+    matches.push({ provider, model: chosen ?? ids[0], selected: Boolean(chosen) });
+  }
+  if (!matches.length) throw Object.assign(new Error("Configure an OpenAI-compatible provider with the Unlimited-SVG model."), { code: "unlimitedSvgProviderMissing" });
+  const match = matches.length === 1 ? matches[0] : matches.find(entry => entry.selected);
+  if (!match) throw Object.assign(new Error("Select the Unlimited-SVG model from the intended provider."), { code: "unlimitedSvgProviderAmbiguous" });
+
+  const baseUrl = match.provider.defaultBaseUrl;
+  if (!isValidCustomBaseUrl(baseUrl)) throw new Error("Unlimited-SVG provider URL is invalid.");
+  const url = new URL(resolveChatCompletionsUrl(baseUrl)).href;
+  for (const scope of ["session", "local"]) {
+    const key = "ciw.provider." + match.provider.id + "." + scope;
+    const stored = (await credentialArea(scope)?.get(key))?.[key];
+    if (!stored?.apiKey) continue;
+    if (!isValidCustomBaseUrl(stored.baseUrl) || new URL(resolveChatCompletionsUrl(stored.baseUrl)).href !== url) {
+      throw Object.assign(new Error("The saved credential does not match the configured Unlimited-SVG endpoint."), {
+        code: "unlimitedSvgProviderEndpointMismatch",
+      });
+    }
+    return { url, apiKey: stored.apiKey, model: match.model };
+  }
+  return { url, model: match.model };
+}
+
+// ImageOps.pad uses Python's round-to-even for the resized edge and its centering.
+function roundPixel(value) {
+  const low = Math.floor(value);
+  return value - low === 0.5 ? low + low % 2 : Math.round(value);
+}
+
+function prepareImage({ data, width, height }) {
+  if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || data?.length !== width * height * 4) {
+    throw new Error("Unlimited-SVG requires a nonempty RGBA bitmap.");
+  }
+  const source = document.createElement("canvas");
+  source.width = width;
+  source.height = height;
+  const pixels = source.getContext("2d");
+  const image = pixels.createImageData(width, height);
+  image.data.set(data);
+  pixels.putImageData(image, 0, 0);
+  pixels.globalCompositeOperation = "destination-over";
+  pixels.fillStyle = "#ffffff";
+  pixels.fillRect(0, 0, width, height);
+
+  const square = document.createElement("canvas");
+  square.width = square.height = INPUT_SIZE;
+  const ctx = square.getContext("2d");
+  ctx.fillStyle = "#7f7f7f";
+  ctx.fillRect(0, 0, INPUT_SIZE, INPUT_SIZE);
+  const scale = INPUT_SIZE / Math.max(width, height);
+  const w = Math.max(1, roundPixel(width * scale));
+  const h = Math.max(1, roundPixel(height * scale));
+  const x = roundPixel((INPUT_SIZE - w) / 2);
+  const y = roundPixel((INPUT_SIZE - h) / 2);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, x, y, w, h);
+  const url = square.toDataURL("image/png");
+  if (!url.startsWith("data:image/png;base64,")) throw new Error("Could not encode the Unlimited-SVG input as PNG.");
+  return { url, contentBox: { x: x / INPUT_SIZE, y: y / INPUT_SIZE, width: w / INPUT_SIZE, height: h / INPUT_SIZE } };
+}
+
+function completionText(event) {
+  if (event.error) throw new Error("The Unlimited-SVG provider reported an inference error.");
+  const choice = event.choices?.[0];
+  if (choice?.finish_reason && choice.finish_reason !== "stop") {
+    throw new Error("Unlimited-SVG returned an incomplete completion (" + choice.finish_reason + ").");
+  }
+  return choice?.delta?.content ?? choice?.message?.content ?? "";
+}
+
+function extractSvg(text) {
+  // vLLM can wrap the SVG in explanation, markdown or model-specific tokens.
+  const start = text.search(/<svg(?=[\s>])/);
+  const end = text.lastIndexOf("</svg>");
+  if (start < 0 || end < start || /<!DOCTYPE|<!ENTITY/i.test(text)) throw new Error("Unlimited-SVG returned an incomplete or invalid SVG.");
+  const svg = text.slice(start, end + "</svg>".length);
+  const root = new DOMParser().parseFromString(svg, "application/xml").documentElement;
+  if (root.localName !== "svg" || root.getElementsByTagName("parsererror").length) throw new Error("Unlimited-SVG returned malformed XML.");
+  return svg;
+}
+
+/** Submit only this bitmap to its configured image-to-SVG endpoint. */
+export async function requestUnlimitedSvg(bitmap, { signal: callerSignal } = {}) {
+  const deadline = AbortSignal.timeout(UNLIMITED_SVG_TIMEOUT_MS);
+  const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
+  const { url, apiKey, model } = await abortable(modelEndpoint, signal);
+  signal?.throwIfAborted();
+  const image = prepareImage(bitmap);
+  const headers = { "Content-Type": "application/json" };
+  if (apiKey) headers.Authorization = "Bearer " + apiKey;
+  const response = await fetch(url, {
+    method: "POST", signal, headers, redirect: "error", credentials: "omit",
+    body: JSON.stringify({ model, stream: true, temperature: 0, top_p: 1, top_k: 0, repetition_penalty: 1, max_tokens: 30000,
+      messages: [{ role: "user", content: [
+        { type: "image_url", image_url: { url: image.url } },
+        { type: "text", text: "<image> SVG:" },
+      ] }],
+    }),
+  });
+  if (!response.ok) throw new Error("Unlimited-SVG provider returned HTTP " + response.status + ".");
+  let text = "";
+  if (response.headers.get("content-type")?.includes("application/json")) {
+    text = completionText(await response.json());
+  } else {
+    if (!response.body) throw new Error("The Unlimited-SVG provider returned no response body.");
+    for await (const event of readSseJson(response.body, signal)) text += completionText(event);
+  }
+  signal?.throwIfAborted();
+  return { svg: extractSvg(text), contentBox: image.contentBox };
+}

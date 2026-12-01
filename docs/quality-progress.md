@@ -1,5 +1,13 @@
 # 项目检查总进度
 
+## 2026-12-02 Unlimited-SVG 图片矢量化
+
+`images.unlimited-svg` 已覆盖命令面板、Agent 和 MCP 的图片转换。协议回放验证了 2048 × 2048 输入、指定端点、流式返回、原图保留、可编辑结果和单步撤销。三个百度公开 SVG 回放产生了 449、103、69 个可编辑对象，其中图表的 50 段文字仍可编辑。图案填充和部分滤镜会影响还原效果。真实 GPU 推理、耗时和模型对新图片的生成质量待验证。[样例、误差测量与验收范围](audits/image-editor-complete-audit.md#unlimited-svg-image-vectorization)
+
+预览基线 `46297e2f` 合并了图层面板 `2cbf5ce9`、画布索引 `b5314276` 和 Frame 标注 `ebaa2e23`。本次验收的应用源码树为 `16c02c4795b4ff1e4ea86d3af152c5b9fdd1ad7d`。外部证据目录为 `/private/tmp/voo-unlimited-svg-ldlhdKD0/`。其中 `final/feature.log` 和 `final/gallery.json` 分别记录专项断言和公开样例测量，`final/cancel.json` 和 `final/cold.json` 记录取消与 VOO 冷重开，`final/release.json` 用于记录干净提交的门禁结果。
+
+先前集成版 `19594b01` 的共享 Linux 门禁在第 35 步错过了缩放的瞬时预览。对照实验记录到预览出现后 168 ms 恢复精绘。现在测试在浏览器内记录最终缩放值、预览状态及绘制次数，并在停稳后逐字节核对画布像素。首次失败保留在 `release-19594b01-shared-failed.log`，故意关闭预览和增加绘制的两组对照见 `/private/tmp/voo-zoom-preview-observer-20261202/results.json`。
+
 ## 2026-12-02 Frame 旋转标注
 
 修复 Frame 标题和尺寸停留在水平位置的问题。基线 `2cbf5ce9` 上，测试 Frame 旋转 42° 时标题偏离目标约 90 px。修复后，属性面板拖动到 21°、42°、−20° 时标题同步转动；Linux X11 检查覆盖旋转后的标题点击和尺寸像素。专项范围、证据位置及完整检查的版本记录见[画布交互审查](audits/design-editor-interaction-audit.md#rotated-frame-annotations)。
