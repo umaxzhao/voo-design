@@ -1,5 +1,6 @@
 import * as ops from "./doc_ops.js";
-import { isLockedByGroup } from "./scene_model.js";
+import { toNodeLocal } from "./scene_geometry.js";
+import { isHiddenByGroup, isLockedByGroup } from "./scene_model.js";
 import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { captureMoveGestureFrame, moveGestureIds } from "./move_gesture.js";
 import { beginAltDuplicate } from "./move-gesture-transaction.js";
@@ -33,8 +34,10 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
 
   if (!actualHit && !forcedId) {
     const selectedNodes = api.getSelectedNodes?.() ?? [];
+    const doc = api.getDocument();
     actualHit = selectedNodes.find((node) => {
-      if (node.locked || node.lockPosition || isLockedByGroup(api.getDocument(), node)) return false;
+      if (node.visible === false || node.locked || node.lockPosition ||
+          isHiddenByGroup(doc, node) || isLockedByGroup(doc, node)) return false;
       const local = toNodeLocal(node, point);
       return local.x >= 0 && local.x <= node.width && local.y >= 0 && local.y <= node.height;
     }) ?? null;

@@ -410,6 +410,6 @@ export default {
   "editor.preview.mediaError": "部分媒体无法加载",
   "editor.preview.preparing": "正在准备预览…",
   "editor.preview.failed": "无法打开预览，请重试",
-  "editor.media.unsupportedFile": "请选择视频或GLB模型",
+  "editor.media.unsupportedFile": "请选择图像、PSD 或视频文件",
   "editor.media.import": "导入媒体",
 };

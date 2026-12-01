@@ -30,7 +30,6 @@ const isHarnessPanel = isHarnessPage();
 export default function App() {
   const activeDocumentId = useDesignStore(s => s.activeDocumentId);
   const welcomeOpen = useDesignStore((s) => s.welcomeOpen);
-  const canvasBackgroundColor = useDesignStore((s) => s.canvasBackgroundColor) ?? WORKSPACE_BACKGROUND;
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
   const agentOpen = useDesignStore((s) => s.agentPanelOpen);

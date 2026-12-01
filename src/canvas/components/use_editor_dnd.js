@@ -221,6 +221,10 @@ export function useEditorDnd({
       }
     },
     onDrop: (event) => {
+      if (event.defaultPrevented) {
+        setFileDragOver(false);
+        return;
+      }
       event.preventDefault();
       event.stopPropagation();
       setFileDragOver(false);

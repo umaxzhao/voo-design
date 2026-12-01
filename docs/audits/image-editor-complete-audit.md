@@ -28,6 +28,20 @@ The isolated browser opens a new document through a private MCP relay. Native
 tests set private user-data, Documents and workspace directories before starting
 Electron. No test edits the user's current document, workspace or OS Trash.
 
+## Local document and artwork review, 2026-12-02
+
+The macOS Chromium run started at `6f1568c315a8468107b97065ca0ebe1a8d8d443d`.
+The following rows describe the targeted working-tree corrections.
+
+| Capability | Failure reproduced | Verification scope |
+| --- | --- | --- |
+| `inspector.unified-fill` | Selection Colors omitted extra strokes, offered hidden primary colours and discarded embedded alpha on RGB edits. | `selection-colours.test.jsx` exercises explicit empty stacks, shorthand RGBA, extra strokes and hidden paints. A browser edit of two selected shapes changed both visible paints to `#ABCDEF88`, preserved their hidden `#1238` entries and round-tripped through one undo and redo. |
+| `compositing.artwork-parity` | A red Frame layout grid tinted a white pixel in both the page and selection PNG to RGBA (255, 235, 235, 255). | `frame-clip-review.e2e.mjs` checks the tinted pixel in the combined and split stage passes, then reads white (255, 255, 255, 255) from both exports. |
+| `images.adjustments` | On a bounded page, +60 brightness over a top-level `#444444` Frame picked up the white page instead of the Frame. | `frame-clip-review.e2e.mjs` checks the initial channel value 68 and adjusted value 221 on bounded and free canvases. |
+
+These cases cover a column grid, two selected shapes, and one brightness adjustment.
+Other grid/adjustment combinations, device inputs and operating systems require separate evidence.
+
 ## Functional coverage
 
 | Surface | Acceptance evidence | Boundary |
@@ -136,6 +150,13 @@ copying; deployment publishes them independently for first-use browser caching.
 Inference stays on the device. General 2x/4x share one weight rather than keeping
 duplicate models. Background-removal and repair weights retain their existing
 independent delivery and local-cache paths.
+
+For `platform.desktop-release`, the desktop asset copier accepts an absent
+target behind the optional local `public/models` link. The tracked upscale
+weights still reach `dist/models`. The named missing-target regression in
+`tests/unit/editor-public-assets.test.js` checks the copied bytes. An offline
+build with no usable source weights must still fail. This check covers
+packaging; model inference and signed installer checks have separate evidence.
 
 ## Explicit remaining evidence requirements
 

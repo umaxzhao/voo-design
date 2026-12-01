@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { verifyPreviewPixels } from "./canvas-preview-parity.mjs";
 import { verifySkiaRectPreview } from "./skia-rect-preview-parity.mjs";
 import { verifyCameraPixels } from "./canvas-camera-parity.mjs";
-import { assertFpsThreshold, fpsThreshold } from "./canvas-fps-gate.mjs";
+import { assertFpsThreshold, fpsThreshold, inspectFpsGpu } from "./canvas-fps-gate.mjs";
 import { summarizeCpuProfile } from "./cpu_profile_summary.mjs";
 import path from "node:path";
 import { spawn } from "node:child_process";
@@ -147,13 +147,15 @@ try {
   }
 
   try {
-    browser = await playwright.launch({ headless: true, args: LAUNCH_ARGS });
+    browser = await playwright.launch({ channel: "chromium", headless: true, args: LAUNCH_ARGS });
   } catch (error) {
     log(`Cannot measure canvas FPS: chromium could not launch (${error?.message || error}). Run \`npx playwright install chromium\`.`);
     process.exitCode = 1;
     throw new Error("Browser benchmark prerequisites unavailable");
   }
 
+  const gpu = await inspectFpsGpu(browser, GPU_MODE);
+  log(gpu);
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
   await page.addInitScript(enabled => {
     if (enabled) localStorage.setItem('voo.wasm-engine', '1');
@@ -387,7 +389,8 @@ try {
   const summary = {
     browser: browser.version(),
     launchArgs: LAUNCH_ARGS,
-    gpuMode: GPU_MODE,
+    requestedGpuMode: GPU_MODE,
+    ...gpu,
     renderer: "CanvasKit workspace with Canvas2D fallbacks",
     generatedAt: new Date().toISOString(),
     url,

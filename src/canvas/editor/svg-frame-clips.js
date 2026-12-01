@@ -4,7 +4,7 @@ import { svgNodeTransform } from "./editor_svg_xml.js";
 import { createFrameClipContext } from "./frame-clip-context.js";
 
 /** Each Frame clips only its descendants; its own outside stroke stays visible. */
-export function createSvgFrameClips(nodes, defs) {
+export function createSvgFrameClips(nodes, defs, viewport) {
   const { framesOf } = createFrameClipContext(nodes);
   const references = new Map();
   const referenceOf = (frame) => {
@@ -20,7 +20,13 @@ export function createSvgFrameClips(nodes, defs) {
     wrap(node, markup) {
       if (!markup.length) return markup;
       let content = markup.join("");
-      for (const frame of framesOf(node)) content = `<g clip-path="url(#${referenceOf(frame)})">${content}</g>`;
+      for (const frame of framesOf(node)) {
+        // The outer SVG already clips a rectangular Frame that matches its viewport.
+        if (!frame.rotation && !frame.shear && !frame.cornerRadius
+          && frame.x === viewport.x && frame.y === viewport.y
+          && frame.width === viewport.width && frame.height === viewport.height) continue;
+        content = `<g clip-path="url(#${referenceOf(frame)})">${content}</g>`;
+      }
       return [content];
     },
     page(doc, page, markup) {

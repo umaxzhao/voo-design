@@ -1,5 +1,6 @@
 // Stage selection outlines, bounding handles, and gradient control overlays.
 
+import { TOOL } from "./editor_constants.js";
 import { REGION_COLOR } from "./scene_model_core.js";
 import { NODE_KIND } from "./scene_model.js";
 import {
@@ -153,7 +154,7 @@ export function drawSelection(
   withHandles,
   node = null,
   showCornerRadius = false,
-  warpTool = null,
+  tool = null,
   gradientAdjusting = false,
   selectedPuppetPin = null,
   paintOutline = false,
@@ -276,8 +277,8 @@ export function drawSelection(
     }
   }
 
-  // The size chip reports live dimensions (W × H) during creation and transform
-  if (withHandles || (node && (node.width > 2 || node.height > 2))) {
+  const drawingShape = tool === TOOL.RECT || tool === TOOL.ELLIPSE || tool === TOOL.FRAME;
+  if (withHandles || (drawingShape && node && (node.width > 2 || node.height > 2))) {
     paintSizeLabel(
       ctx,
       docToScreenRect(rect, viewport),
@@ -289,17 +290,17 @@ export function drawSelection(
   // Perspective corners render only while the perspective tool is armed:
   // a stored grid from an earlier session must not show as a second,
   // confusing transform overlay when another tool is active.
-  if (node && warpTool === "perspective") {
+  if (node && tool === "perspective") {
     drawPerspectiveWarpChrome(ctx, node, viewport);
   }
 
   // The mesh grid renders only while mesh-warp or distort is armed, for the
   // same reason as the perspective corners: one transform overlay at a time.
-  if (warpTool === "distort") {
+  if (tool === "distort") {
     drawDistortMeshChrome(ctx, node, viewport);
   }
 
-  if (node && warpTool === "puppet_warp") {
+  if (node && tool === "puppet_warp") {
     drawPuppetWarpChrome(ctx, node, viewport, selectedPuppetPin);
   }
 

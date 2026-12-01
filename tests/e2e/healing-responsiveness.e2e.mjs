@@ -5,6 +5,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 // Real neural weights are separately exercised by image-network's AI repair case.
 const WORKER_FIXTURE = `self.onmessage = ({data}) => {
   self.postMessage({id:data.id,type:"progress",phase:"running"});
+  console.debug("repair fixture started inference");
   const started=performance.now();
   while(performance.now()-started<1000) {}
   const pixels=new Float32Array(3*512*512);
@@ -59,6 +60,11 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
     await page.mouse.move(points[1].x, points[1].y, { steps: 4 });
     await page.mouse.up();
   };
+  // The cancel dialog opens before async model loading creates or reuses a worker.
+  const strokeDuringInference = () => Promise.all([
+    page.waitForEvent("console", message => message.type() === "debug" && message.text() === "repair fixture started inference"),
+    stroke(),
+  ]);
   const original = await page.evaluate(id => window.__vooEditor.getNode(id).imageId, nodeId);
   await page.evaluate(() => {
     window.__repairHeartbeats = { count: 0, maxGap: 0, last: performance.now() };
@@ -78,14 +84,14 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   await tool("undo");
   assert.equal(await page.evaluate(id => window.__vooEditor.getNode(id).imageId, nodeId), original);
 
-  await stroke();
+  await strokeDuringInference();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await dialog.waitFor({ state: "detached" });
   await page.waitForTimeout(1100);
   assert.equal(await page.evaluate(id => window.__vooEditor.getNode(id).imageId, nodeId), original);
   assert.equal(closedCount, 1, "cancel must terminate expensive inference immediately");
 
-  await stroke();
+  await strokeDuringInference();
   const cancelBtn = dialog.getByRole("button", { name: "Cancel", exact: true });
   await cancelBtn.waitFor();
   await cancelBtn.focus();
@@ -95,7 +101,7 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   assert.equal(await page.evaluate(id => window.__vooEditor.getNode(id).imageId, nodeId), original);
   assert.equal(closedCount, 2, "Escape must cancel without a delayed bitmap write");
 
-  await stroke();
+  await strokeDuringInference();
   await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor();
   await page.evaluate(id => window.__vooEditor.removeNode(id), nodeId);
   await dialog.waitFor({ state: "detached" });

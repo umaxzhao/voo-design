@@ -80,5 +80,50 @@ await withEditorBrowser(async ({ page }) => {
     assert.deepEqual(result.svg, result.expected, `${result.name}: SVG`);
     assert.deepEqual(result.duplicateIds, [], `${result.name}: SVG definitions`);
   }
-  console.log(JSON.stringify({ passed: results.map(result => result.name) }, null, 2));
+  const grid = await page.evaluate(async () => {
+    const { draw } = await import("/src/canvas/editor/scene_renderer.js");
+    const gridFrame = { id: "grid-frame", kind: "group", isFrame: true, visible: true, x: 0, y: 0, width: 80, height: 80, fill: "#FFFFFF",
+      layoutGrid: { enabled: true, type: "columns", count: 1, margin: 0, gutter: 0, colour: "#ff0000" } };
+    const gridDoc = { width: 80, height: 80, isCanvasRoot: false, backgroundColor: "#ffffff", nodes: [gridFrame] };
+    const pixel = canvas => [...canvas.getContext("2d").getImageData(30, 30, 1, 1).data];
+    const canvas = document.createElement("canvas"); canvas.width = canvas.height = 80;
+    const ctx = canvas.getContext("2d");
+    const options = { doc: gridDoc, viewport: { zoom: 1, panX: 0, panY: 0 }, dpr: 1, bitmapOf: () => null };
+    draw(ctx, options);
+    const stage = pixel(canvas);
+    ctx.clearRect(0, 0, 80, 80);
+    draw(ctx, { ...options, artworkOnly: true });
+    draw(ctx, { ...options, overlaysOnly: true });
+    const splitStage = pixel(canvas);
+    const editor = window.__vooEditor;
+    editor.setDoc({ ...editor.getDocument(), ...gridDoc, crop: null });
+    const selection = editor.exportSelectionPng(["grid-frame"]);
+    const image = new Image(); image.src = selection.dataUrl; await image.decode();
+    ctx.drawImage(image, 0, 0);
+    const selected = pixel(canvas);
+    image.src = editor.exportPng(); await image.decode(); ctx.drawImage(image, 0, 0);
+    return { stage, splitStage, page: pixel(canvas), selection: selected };
+  });
+  assert.deepEqual(grid.stage, [255, 235, 235, 255], "the stage displays the Frame layout grid");
+  assert.deepEqual(grid.splitStage, grid.stage, "separate artwork/chrome passes show the same grid");
+  assert.deepEqual(grid.page, [255, 255, 255, 255], "the page export excludes layout grids");
+  assert.deepEqual(grid.selection, grid.page, "the Frame selection export excludes layout grids");
+  const frameAdjustment = await page.evaluate(async () => {
+    const { createExport } = await import("/src/canvas/editor/editor_export_raster.js");
+    const { createAdjustmentNode } = await import("/src/canvas/editor/scene_model.js");
+    const frame = { id: "root", kind: "group", isFrame: true, visible: true,
+      x: 0, y: 0, width: 80, height: 80, fill: "#444444" };
+    const tone = createAdjustmentNode({ width: 80, height: 80,
+      adjustments: { brightness: { enabled: true, value: 60 } } });
+    const pixel = (nodes, isCanvasRoot) => {
+      const doc = { width: 80, height: 80, isCanvasRoot, backgroundColor: "#ffffff", nodes };
+      const png = createExport({ getDoc: () => doc, bitmapSourceOf: () => null }).exportPngCanvas();
+      return [...png.getContext("2d").getImageData(30, 30, 1, 1).data];
+    };
+    return { before: pixel([frame], false), bounded: pixel([frame, tone], false), free: pixel([frame, tone], true) };
+  });
+  assert.deepEqual(frameAdjustment.before, [68, 68, 68, 255], "the bounded document paints the root Frame");
+  assert.deepEqual(frameAdjustment.bounded, [221, 221, 221, 255], "brightness operates on its painted Frame");
+  assert.deepEqual(frameAdjustment.free, frameAdjustment.bounded, "both page types filter the same artwork");
+  console.log(JSON.stringify({ passed: results.map(result => result.name), layoutGrid: grid, frameAdjustment }, null, 2));
 });

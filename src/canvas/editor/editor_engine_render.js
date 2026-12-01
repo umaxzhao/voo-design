@@ -271,6 +271,7 @@ export function renderEngineLayerPass({
   stageHeight = null,
   doc,
   nodeIds,
+  videoFrameOf,
   viewport,
   dpr,
   paintTools,
@@ -295,6 +296,7 @@ export function renderEngineLayerPass({
     dpr,
     pageBackground: false,
     includeRegions: false,
+    videoFrameOf,
     paintNodeIds,
     bypassAdjustments,
     bitmapOf: (node) =>

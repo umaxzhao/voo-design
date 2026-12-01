@@ -24,6 +24,11 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.waitForFunction(() => window.__vooEditor && !window.__vooStore.welcomeOpen, null, { timeout: 30000 });
   assert.equal(await page.evaluate(() => window.__vooStore.openDocuments.length), 1);
   assert.equal(await page.evaluate(() => window.__vooStore.fileName), "Design2.voo");
+  await page.evaluate(() => window.__vooStore.setCanvasBackgroundColor("#737373"));
+  const hasWorkspaceColor = color => document.querySelector('[data-testid="design-editor"]')?.style.backgroundColor === color;
+  await page.waitForFunction(hasWorkspaceColor, "rgb(115, 115, 115)");
+  await page.evaluate(() => window.__vooStore.setCanvasBackgroundColor(null));
+  await page.waitForFunction(hasWorkspaceColor, "rgb(82, 82, 82)");
   await assertEmptyCanvas(page);
   await verifyEmptyCanvasDrawing(page);
   const retained = await page.evaluate(async id => {

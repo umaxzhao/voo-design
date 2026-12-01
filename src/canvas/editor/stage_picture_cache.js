@@ -184,15 +184,22 @@ export function drawCachedStage(ctx, options, paint) {
     const v = tiles.exact?.viewport;
     if (!v || v.zoom !== options.viewport.zoom || v.panX !== options.viewport.panX || v.panY !== options.viewport.panY) {
       if (tiles.exact) tiles.exact.canvas.width = tiles.exact.canvas.height = 0;
-      tiles.exact = surface(ctx, options, paint, options.doc.nodes, true, 0);
+      // Rasterize text on the stage so direction, language and browser font
+      // defaults match the displayed canvas. Retain only the finished artwork.
+      paint(ctx, { ...options, dirtyRects: null, artworkOnly: true });
+      const canvas = document.createElement('canvas');
+      canvas.width = ctx.canvas.width;
+      canvas.height = ctx.canvas.height;
+      canvas.getContext('2d', ctx.getContextAttributes?.()).drawImage(ctx.canvas, 0, 0);
+      tiles.exact = { canvas, viewport: { ...options.viewport } };
+    } else {
+      // Copy physical pixels 1:1, including fractional-DPR viewport edges.
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.drawImage(tiles.exact.canvas, 0, 0);
+      ctx.restore();
     }
-    ctx.save();
-    // Copy physical pixels 1:1. Rounding a CSS size times fractional DPR can
-    // leave a partial last pixel; rescaling the snapshot would blur all edges.
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    ctx.drawImage(tiles.exact.canvas, 0, 0);
-    ctx.restore();
     paint(ctx, { ...options, overlaysOnly: true, dirtyRects: null });
     // The viewport's quiet timer triggers this branch. Never synchronously
     // rebuild all tiles after a zoom; warm one per animation frame without repainting the stage.

@@ -1,4 +1,5 @@
 import { createAuthoredFrame } from "./authored-frame-fixture.mjs";
+import { ownerKeyFromLink, roomSecretFromLink } from "../../src/canvas/collab/room.js";
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
@@ -76,7 +77,9 @@ await withEditorBrowser(async ({ page }) => {
     assert.equal(link.origin, "https://voo.run", "Share on loopback must hand recipients the public app");
     assert.equal(link.pathname, "/editor/");
     assert.match(link.searchParams.get("r"), /^[a-z2-9]{20}$/);
-    assert.match(link.hash, /^#k=[A-Za-z0-9_-]{22}$/);
+    assert.match(roomSecretFromLink(link.href), /^[A-Za-z0-9_-]{22}$/);
+    assert.match(ownerKeyFromLink(link.href), /^[A-Za-z0-9_-]{87}$/);
+    assert.equal(link.searchParams.has("k"), false, "The room secret stays in the fragment");
     assert.equal(await page.evaluate(() => window.__copiedShareLink), link.href, "Displayed and copied links are identical");
     if (previousLink) {
       assert.equal(link.searchParams.get("r"), previousLink.searchParams.get("r"));

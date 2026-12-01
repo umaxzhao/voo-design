@@ -1,3 +1,4 @@
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { applyContainerMask } from "./render-container-mask.js";
 import { NODE_KIND, isGroupNode, isHiddenByGroup, isInsideBooleanGroup } from "./scene_model.js";
 import { isBoxOffscreen, nodeVisualAABB } from "./viewport_culling.js";
@@ -88,11 +89,8 @@ export function drawArtworkNodes(ctx, options) {
       // A hidden folder hides everything inside it, and the folder row itself
       // is chrome — it never paints.
       // A child inside a boolean group is painted composited by the boolean group itself.
-      // Free-canvas root frames own their paint just like nested frames.
-      // Fixed-page artboard containers are represented by their child document.
-      const paintedFrame = Boolean(node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame");
       if (
-        (isGroupNode(node) && !paintedFrame) ||
+        (isGroupNode(node) && !isFrameSelectionBoundary(node)) ||
         isHiddenByGroup(doc, node) ||
         isInsideBooleanGroup(doc, node)
       )

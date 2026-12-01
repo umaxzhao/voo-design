@@ -47,6 +47,8 @@ export const EDITOR_MODULES = [
       "tests/e2e/document-dirty-state-checks.mjs", "src/canvas/editor/external-image-ingestion.js", "tests/unit/external-image-ingestion.test.js",
       "tests/e2e/external-image-history-checks.mjs", "tests/unit/scene-model-lint.test.js", "src/canvas/editor/editor_engine.js",
       "src/canvas/editor/editor_engine_assembly.js", "src/canvas/store/project_io.js",
+      "src/canvas/components/editor_media_import.js", "src/canvas/components/editor_hooks/use_editor_media_import.js",
+      "src/canvas/editor/video-layer-runtime.js", "tests/e2e/video-file-import.e2e.mjs", "tests/unit/video-import-ownership.test.js", "tests/unit/qa_visual.test.jsx",
       "src/canvas/components/editor_import_files.js", "src/canvas/media_export.js", "src/shared/media-export.js",
       "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
@@ -56,11 +58,11 @@ export const EDITOR_MODULES = [
     features: [
       "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.external-image-history", "documents.export-filename",
-      "documents.empty-canvas",
+      "documents.empty-canvas", "documents.video-import",
     ],
     suites: [
       "editor-session", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
-      "multi_document_tabs", "qa3_roundtrip", "roundtrip",
+      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import",
     ],
     remaining: [
       "Interrupted native writes, signed installer recovery and every legacy document version are not certified by browser round trips.",
@@ -72,6 +74,8 @@ export const EDITOR_MODULES = [
     paths: [
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
+      "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
+      "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
       "src/canvas/components/editor_hooks/use_editor_page_engine.js", "src/canvas/editor/free-artwork-hit-regions.js",
@@ -270,6 +274,7 @@ export const EDITOR_MODULES = [
     title: "Layout, constraints and design systems",
     paths: [
       "tests/unit/legacy-constraints-resize.test.js",
+      "src/canvas/agent/canvas_tools_component_*.js", "tests/unit/canvas_component_variants.test.js",
       "src/canvas/editor/*layout*", "src/canvas/editor/*constraint*", "src/canvas/editor/*variable*", "src/canvas/editor/*component*",
       "src/canvas/components/editor_properties/*layout*", "src/canvas/components/editor_properties/*constraint*",
       "src/canvas/components/editor_properties/*variant*", "src/canvas/design_systems/*", "tests/unit/auto-layout-sharing.test.js",
@@ -298,7 +303,7 @@ export const EDITOR_MODULES = [
       "tests/e2e/context-submenu-checks.mjs", "tests/unit/export_presets.test.js", "tests/unit/right_panel_phase1.test.jsx",
       "tests/unit/properties_panel_restructure.test.jsx", "src/canvas/color_picker/*", "src/canvas/components/popover_scope.js",
       "tests/e2e/unified-fill-*.mjs", "tests/unit/unified-fill-picker.test.jsx", "tests/unit/fill-paint-values.test.js",
-      "tests/unit/color_presets_gradient.test.js",
+      "tests/unit/color_presets_gradient.test.js", "tests/unit/selection-colours.test.jsx", "tests/unit/figma_panel_parity.test.jsx",
       "src/canvas/components/editor_properties/*", "src/canvas/components/*context*", "src/canvas/components/*taskbar*",
       "src/canvas/components/*toolbar*", "src/canvas/components/editor_pie_menu.jsx", "src/canvas/components/flat_select*",
       "src/canvas/components/settings*", "src/canvas/use_i18n.js", "src/shared/i18n*", "src/shared/i18n/*", "src/canvas/*layout.css",
@@ -367,6 +372,7 @@ export const EDITOR_MODULES = [
       "tests/unit/collab_share_secret.test.js", "src/App.jsx", "src/app_title_bar.jsx", "src/canvas/components/voo_brand_logo.jsx",
       "src/canvas/components/loading_modal.*", "tests/unit/loading_modal.test.jsx", "scripts/release-command-pool.mjs",
       "scripts/verify-editor-release.mjs", "tests/unit/release-command-pool.test.js", ".github/workflows/release.yml",
+      "scripts/editor-public-assets.mjs", "tests/unit/editor-public-assets.test.js",
       "scripts/desktop-release-plan.mjs", "scripts/build-desktop-release.mjs", "scripts/assemble-desktop-release.mjs",
       "scripts/smoke-desktop-release.mjs", "scripts/build-signed-mac.mjs", "scripts/mac-signing.cjs", "scripts/mac-release-environment.mjs",
       "scripts/notarize.cjs", "scripts/signing-env.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",

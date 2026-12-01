@@ -66,8 +66,8 @@ export async function resolveCodegenAssets(
   const imageIds = [
     ...new Set(
       scene.nodes
-        .filter((node) => node.kind === "image" && node.imageId)
-        .map((node) => node.imageId),
+        .map((node) => node.kind === "video" ? node.assetId : node.imageId)
+        .filter(Boolean),
     ),
   ];
   if (imageIds.length === 0) return { imageSources: null, imageSizes: null };
@@ -86,7 +86,7 @@ export async function resolveCodegenAssets(
       } catch {
         // An unreadable blob stays missing; the exporter reports the placeholder.
       }
-      if (typeof createImageBitmap === "function") {
+      if (!blob.type?.startsWith("video/") && typeof createImageBitmap === "function") {
         try {
           const bitmap = await createImageBitmap(blob);
           imageSizes.set(imageId, {

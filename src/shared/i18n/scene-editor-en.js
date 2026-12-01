@@ -418,6 +418,6 @@ export default {
   "editor.preview.mediaError": "Some media could not be loaded",
   "editor.preview.preparing": "Preparing preview…",
   "editor.preview.failed": "Could not prepare preview. Please try again.",
-  "editor.media.unsupportedFile": "Use a video or GLB model",
+  "editor.media.unsupportedFile": "Choose an image, PSD or video file",
   "editor.media.import": "Import media",
 };

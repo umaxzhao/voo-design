@@ -1,5 +1,20 @@
 # Design editor interaction audit
 
+## Pointer, Frame and workspace regressions · 2026-12-02
+
+| Capability | Reproduction and regression |
+| --- | --- |
+| `selection.hit-testing` | A selected object followed by an empty-space click reached an undefined coordinate conversion. The move-gesture regression exercises rotated bounds, blank space and hidden or locked ancestry. The existing `qa3_roundtrip` browser flow also reproduced the exception. |
+| `selection.shortcuts` | Pressing Alt over a sibling after moving the pointer reported the distances to the parent. The `frame-child-pointer` fixture measures the 68 px sibling gap. The cross-frame fixture checks key release, pointer exit and window blur. |
+| `compositing.selection-size-label` | Ordinary selection hover and image painting displayed a width/height badge. The container selection tests distinguish them from active resize handles and shape creation. |
+| Frame fit | Double-clicking a Frame handle could clip an off-grid child's right edge after rounding, and a former handle location of a hidden Frame could still resize it. The canvas double-click fixture checks pixel color at (221,84), hidden ancestry, selection and history. |
+| `workspace.cold-start-new` | Clearing the workspace backdrop caused the top-level app to reference an undefined default. The title-bar fixture changes the backdrop, clears it, checks the neutral editor surface and continues drawing in the same document. |
+| `documents.video-import` | The file picker and drop surface discarded supported video files. The video import fixture decodes a 96×64 WebM, exercises mixed image/video drop, undo and redo, inspects exported pixels and embedded HTML, and reopens the media from a portable project. A real Chromium video element verifies the minimum 1/16× rate survives source loading. Ownership tests cover delayed decode after a document switch. |
+| SVG export and import | Saving three SVG fixtures back to SVG moved their gradient centers and damaged text or mask rendering. The round-trip suite now compares the rendered pixels of the reimported SVG. The definitions test checks the gradient transform, nested rectangular mask geometry and escaped font and text. |
+| Settled camera rendering | A 67% zoom exposed a text mismatch when the cache rasterized on a canvas detached from the document. The camera test exercises inherited RTL direction, mixed text, a repeated cache hit and independent full repaints. The FPS report identifies Chromium's active driver. |
+
+The pointer cases use Chromium mouse and keyboard input. Physical pen, OS shortcut interception and other GPU drivers remain separate contexts.
+
 ## Borderless application chrome · 2026-11-02
 
 - Capability: `inspector.borderless-chrome`; latest explicit design decision supersedes the previous permission for panel/menu hairlines. Keep the existing large radii, neutral surfaces and editing behavior.

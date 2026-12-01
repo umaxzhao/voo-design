@@ -158,7 +158,9 @@ export function pathData(node) {
   const at = (point, handle = null) => {
     const x = Array.isArray(point) ? point[0] : point.x;
     const y = Array.isArray(point) ? point[1] : point.y;
-    return `${number(node.x + (x + (handle?.[0] ?? 0)) * scaleX)} ${number(node.y + (y + (handle?.[1] ?? 0)) * scaleY)}`;
+    const worldX = node.x + (x + (handle?.[0] ?? 0)) * scaleX;
+    const worldY = node.y + (y + (handle?.[1] ?? 0)) * scaleY;
+    return `${Number.isFinite(worldX) ? worldX : 0} ${Number.isFinite(worldY) ? worldY : 0}`;
   };
   const commands = [];
   let contourStart = 0;

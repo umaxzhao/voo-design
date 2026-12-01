@@ -75,11 +75,11 @@ const STATES = [
       await page.keyboard.press("Escape");
       await select(page, "Audit card");
       await stableScreenshot(page);
-      const artboard = await page.locator("[data-editor-artboard]").first().boundingBox();
-      if (!artboard) return false;
-      await page.mouse.click(artboard.x + artboard.width * 0.5, artboard.y + artboard.height * 0.6, { button: "right" });
-      await page.locator('[role="menu"]').first().waitFor({ timeout: 3000 }).catch(() => {});
-      return visible(page.locator('[role="menu"]'));
+      // The artboard may extend beyond a narrow window. Open the menu on
+      // the visible workspace so this state is exercised at every width.
+      await page.getByTestId("editor-pages").click({ button: "right" });
+      await page.locator('[data-editor-context-surface="root"]').waitFor();
+      return true;
     },
   },
   {

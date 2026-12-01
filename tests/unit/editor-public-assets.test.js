@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { build, createServer } from "vite";
@@ -100,6 +100,18 @@ describe("editor public-asset model policy", () => {
     expect(await readFile(join(root, "out/models/client.onnx"), "utf8")).toBe("tracked model bytes");
     expect(await readFile(join(root, "out/models/realesrgan-license.txt"), "utf8")).toBe("model notice");
     expect(await exists(join(root, "out/fonts/example.woff2"))).toBe(true);
+  });
+  it("bundles tracked weights when the optional local models link has a missing target", async () => {
+    const local = join(root, "public/models");
+    await rm(local, { recursive: true });
+    await symlink(join(root, "missing-models"), local, "junction");
+    const tracked = join(root, "vendor/client-models");
+    await mkdir(tracked, { recursive: true });
+    await writeFile(join(tracked, "client.onnx"), "tracked model bytes");
+
+    await copy({ bundleModels: true });
+
+    expect(await readFile(join(root, "out/models/client.onnx"), "utf8")).toBe("tracked model bytes");
   });
   it("serves tracked client weights on the same model URL during development", async () => {
     await rm(join(root, "public/models"), { recursive: true });

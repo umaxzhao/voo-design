@@ -23,7 +23,7 @@ function replaceInstanceNode(doc, instanceId, patch) {
 }
 
 /** Engine-provided instance override/swap methods take precedence, when wired. */
-function normalizeInstanceResult(result, instanceId) {
+export function normalizeInstanceResult(result, instanceId) {
   if (!result) return null;
   if (result === true || typeof result !== "object") {
     return { ok: true, instanceId, layerId: instanceId };

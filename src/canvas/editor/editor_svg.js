@@ -86,7 +86,7 @@ export function documentToSvg(
   const svgNodes = doc.nodes ?? [];
   const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)]);
   const body = [];
-  const frameClips = createSvgFrameClips(svgNodes, defs);
+  const frameClips = createSvgFrameClips(svgNodes, defs, page);
 
   if (!doc.isCanvasRoot && !transparent && doc.backgroundColor && doc.backgroundColor !== "transparent") {
     body.push(
@@ -239,11 +239,12 @@ export function documentToSvg(
         continue;
       }
       const node = containerPaintNode(entry.node, isolated);
+      if (node.maskBase) continue;
       if (node.clipTo) {
         // Chain compositing happens within the same isolated container scope.
         const baseId = node.clipTo, members = [];
         while (i < entries.length && entries[i].node?.clipTo === baseId) {
-          members.push(...nodeMarkup(entries[i].node, isolated));
+          if (!entries[i].node.maskBase) members.push(...nodeMarkup(entries[i].node, isolated));
           i += 1;
         }
         i -= 1;
@@ -253,7 +254,7 @@ export function documentToSvg(
         if (ref) out.push(`<g ${ref}>${members.join("")}</g>`);
         continue;
       }
-      if (!node.maskBase) out.push(...nodeMarkup(node, isolated));
+      out.push(...nodeMarkup(node, isolated));
     }
     return out;
   };

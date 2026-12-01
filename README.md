@@ -108,7 +108,6 @@ For the web editor, also run `npm run bridge`. Ask your agent to inspect the can
 
 ### Output
 - **Code export** — turn a document (or a selection) into a standalone HTML page with Tailwind classes, a single React component, or semantic HTML + CSS.
-- **Presentation editor** — build slide decks on the canvas and export them to PPTX and PDF.
 - **Image export** to PNG, JPG, WebP, SVG, PDF, PSD and a standalone HTML page.
 
 ### File formats

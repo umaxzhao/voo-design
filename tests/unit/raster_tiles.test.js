@@ -87,10 +87,17 @@ it('does not allocate an additional unbounded settled viewport snapshot', () => 
   expect(surfaces).toHaveLength(0);
   releaseStagePictureCache(ctx);
 }));
-it('copies settled snapshots in physical pixels without rescaling fractional-DPR edges', () => withCanvas((ctx) => {
+it('captures artwork from the destination before chrome and copies physical pixels on reuse', () => withCanvas((ctx, surfaces) => {
   const o = { ...options(), cameraMoving: false, dpr: 1.25, stageWidth: 801, stageHeight: 601 };
-  drawCachedStage(ctx, o, vi.fn());
-  expect(ctx.drawImage.mock.lastCall.slice(1)).toEqual([0, 0]);
+  const paint = vi.fn();
+  drawCachedStage(ctx, o, paint);
+  expect(paint.mock.calls.map(([target, args]) => [target === ctx, args.artworkOnly, args.overlaysOnly]))
+    .toEqual([[true, true, undefined], [true, undefined, true]]);
+  expect(surfaces[0]).toMatchObject({ width: ctx.canvas.width, height: ctx.canvas.height });
+  expect(ctx.drawImage).not.toHaveBeenCalled();
+  drawCachedStage(ctx, { ...o, hoveredNode: o.doc.nodes[0] }, paint);
+  expect(paint).toHaveBeenCalledTimes(3);
+  expect(ctx.drawImage).toHaveBeenCalledWith(surfaces[0], 0, 0);
   releaseStagePictureCache(ctx);
 }));
 

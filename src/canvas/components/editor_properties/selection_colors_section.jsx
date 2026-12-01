@@ -6,109 +6,81 @@ import { isCssGradient } from "../../color_picker/gradient_fill.js";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
 
-const HEX = /^#[0-9a-f]{3,8}$/i;
+const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i;
 
-function coloursOf(node, key) {
-  const list = node?.[key === "fill" ? "fills" : "strokeFills"];
-  if (Array.isArray(list) && list.length) {
-    return list
-      .filter((paint) => paint.visible !== false)
-      .map((paint) => paint.fill);
+function paintColour(value) {
+  if (typeof value !== "string") return null;
+  const colour = value.trim();
+  if (!HEX.test(colour)) return isCssGradient(colour) ? colour : null;
+  const digits = colour.slice(1).toUpperCase();
+  return "#" + (digits.length <= 4 ? [...digits].map(digit => digit + digit).join("") : digits);
+}
+
+/** Both the palette and a replacement must traverse the same visible paint slots. */
+function* visiblePaints(node) {
+  function* stack(key, field) {
+    for (const [index, paint] of (node[key] ?? []).entries()) {
+      if (paint && paint.visible !== false) yield { value: paint[field], key, field, index };
+    }
   }
-  return [node?.[key]];
+  if (Array.isArray(node.fills)) yield* stack("fills", "fill");
+  else if (!node.fillHidden) yield { value: node.fill, key: "fill" };
+  if (Array.isArray(node.strokeFills) && node.strokeFills.length) yield* stack("strokeFills", "fill");
+  else if (!node.strokeHidden) yield { value: node.stroke, key: "stroke" };
+  if (Array.isArray(node.strokes)) yield* stack("strokes", "stroke");
 }
 
 /** Keep each visible gradient intact; its stops are not separate page paints. */
 export function selectionColours(nodes = []) {
   const seen = new Map();
   for (const node of nodes) {
-    for (const key of ["fill", "stroke"]) {
-      for (const value of coloursOf(node, key)) {
-        if (typeof value !== "string") continue;
-        const colour = value.trim();
-        const gradient = isCssGradient(colour);
-        if (!gradient && !HEX.test(colour)) continue;
-        // Preserve gradient URLs and geometry metadata exactly for the preview.
-        const normalised = gradient ? colour : colour.toUpperCase();
-        const entry = seen.get(normalised) ?? {
-          colour: normalised,
-          gradient,
-          nodes: new Set(),
-        };
-        entry.nodes.add(node.id);
-        seen.set(normalised, entry);
-      }
+    for (const { value } of visiblePaints(node)) {
+      const colour = paintColour(value);
+      if (!colour) continue;
+      const entry = seen.get(colour) ?? { colour, gradient: isCssGradient(colour), nodes: new Set() };
+      entry.nodes.add(node.id);
+      seen.set(colour, entry);
     }
   }
   return [...seen.values()].map((entry) => ({ ...entry, nodes: [...entry.nodes] }));
 }
 
-/**
- * Replace a specific color across all selected nodes that use it (Figma Selection Colors).
- * Updates fill, stroke, and multiple paint arrays (fills, strokeFills) as one undoable operation.
- */
 export function replaceSelectionColour(engine, nodeIds = [], oldColour, newColour) {
-  if (!engine || !oldColour || !newColour || oldColour === newColour || !nodeIds.length) return false;
-  const targetColour = oldColour.trim().toUpperCase();
-  const nextColour = newColour.trim();
-  const doc = engine.getDocument();
-  if (!doc?.nodes) return false;
-  const nodeMap = new Map(doc.nodes.map((n) => [n.id, n]));
+  const target = paintColour(oldColour);
+  let next = paintColour(newColour);
+  if (!engine || !target || !next || !nodeIds.length) return false;
+  // The native picker supplies RGB only. Preserve embedded alpha for imported colours.
+  if (HEX.test(target) && target.length === 9 && HEX.test(next) && next.length === 7) {
+    next += target.slice(7);
+  }
+  if (next === target) return false;
 
-  let anyChanged = false;
-  for (const nodeId of nodeIds) {
-    const node = nodeMap.get(nodeId);
-    if (!node) continue;
+  const selected = new Set(nodeIds);
+  let changed = false;
+  for (const node of engine.getDocument()?.nodes ?? []) {
+    if (!selected.has(node.id)) continue;
     const patch = {};
-    let nodeChanged = false;
-
-    if (typeof node.fill === "string" && node.fill.trim().toUpperCase() === targetColour) {
-      patch.fill = nextColour;
-      nodeChanged = true;
-    }
-    if (typeof node.stroke === "string" && node.stroke.trim().toUpperCase() === targetColour) {
-      patch.stroke = nextColour;
-      nodeChanged = true;
-    }
-    if (Array.isArray(node.fills)) {
-      let fillsChanged = false;
-      const nextFills = node.fills.map((p) => {
-        if (typeof p.fill === "string" && p.fill.trim().toUpperCase() === targetColour) {
-          fillsChanged = true;
-          return { ...p, fill: nextColour };
+    for (const { value, key, field, index } of visiblePaints(node)) {
+      if (paintColour(value) !== target) continue;
+      if (index === undefined) {
+        patch[key] = next;
+      } else {
+        patch[key] ??= [...node[key]];
+        patch[key][index] = { ...node[key][index], [field]: next };
+        // Stacked fills and legacy stroke paints can mirror the primary scalar.
+        if (index === 0 && key !== "strokes") {
+          const primary = key === "fills" ? "fill" : "stroke";
+          if (paintColour(node[primary]) === target) patch[primary] = next;
         }
-        return p;
-      });
-      if (fillsChanged) {
-        patch.fills = nextFills;
-        nodeChanged = true;
       }
     }
-    if (Array.isArray(node.strokeFills)) {
-      let strokeFillsChanged = false;
-      const nextStrokeFills = node.strokeFills.map((p) => {
-        if (typeof p.fill === "string" && p.fill.trim().toUpperCase() === targetColour) {
-          strokeFillsChanged = true;
-          return { ...p, fill: nextColour };
-        }
-        return p;
-      });
-      if (strokeFillsChanged) {
-        patch.strokeFills = nextStrokeFills;
-        nodeChanged = true;
-      }
-    }
-
-    if (nodeChanged) {
-      engine.updateNode(nodeId, patch, { commit: false });
-      anyChanged = true;
+    if (Object.keys(patch).length) {
+      engine.updateNode(node.id, patch, { commit: false });
+      changed = true;
     }
   }
-
-  if (anyChanged) {
-    engine.commit("editor.history.entry.color");
-  }
-  return anyChanged;
+  if (changed) engine.commit("editor.history.entry.color");
+  return changed;
 }
 
 export default function SelectionColorsSection({ selectedNodes = [], engine }) {
@@ -123,8 +95,8 @@ export default function SelectionColorsSection({ selectedNodes = [], engine }) {
     >
       <div className="flex flex-col gap-1.5">
         {colours.map((entry) => {
-          const isHex = !entry.gradient && HEX.test(entry.colour);
-          const hexValue = isHex ? (entry.colour.length === 7 ? entry.colour : entry.colour.slice(0, 7)) : "#000000";
+          const isHex = !entry.gradient;
+          const hexValue = entry.colour.slice(0, 7);
           return (
             <div
               key={entry.colour}
@@ -156,7 +128,7 @@ export default function SelectionColorsSection({ selectedNodes = [], engine }) {
                 {entry.gradient ? t("editor.props.gradientLabel") : entry.colour}
               </span>
               <span className="shrink-0 text-[10px] font-mono tabular-nums text-neutral-400">
-                ×{new Set(entry.nodes).size}
+                ×{entry.nodes.length}
               </span>
               <button
                 type="button"

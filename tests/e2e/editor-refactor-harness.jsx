@@ -1,5 +1,6 @@
 import React, { useRef } from "react";
 import { createRoot } from "react-dom/client";
+import { setEditorEngineReady } from "../../src/canvas/editor-engine-events.js";
 import { useEditorFeedback } from "../../src/canvas/components/editor_hooks/use_editor_feedback.js";
 import { useEditorMediaImport } from "../../src/canvas/components/editor_hooks/use_editor_media_import.js";
 import { useEditorMobilePanels } from "../../src/canvas/components/editor_hooks/use_editor_mobile_panels.js";
@@ -31,7 +32,7 @@ export function mountEditorRefactorAudit() {
   pixelCanvas.width = 8; pixelCanvas.height = 8;
   const ctx = pixelCanvas.getContext("2d");
   ctx.fillStyle = "#444444"; ctx.fillRect(0, 0, 8, 8);
-  const documents = { first: { nodes: [] }, second: { nodes: [] } };
+  const documents = { first: { canvasId: "first", nodes: [] }, second: { canvasId: "second", nodes: [] } };
   const tools = { first: "select", second: "select" };
   const makeEngine = name => ({
     prepareImageInsertion: async file => {
@@ -42,7 +43,7 @@ export function mountEditorRefactorAudit() {
     insertPreparedImages: entries => entries.map(({ prepared, point }) => {
       record("insert-image", name, prepared.file.name, point);
       const node = { id: `${name}-${documents[name].nodes.length}`, kind: "image" };
-      documents[name] = { nodes: [...documents[name].nodes, node] };
+      documents[name] = { ...documents[name], nodes: [...documents[name].nodes, node] };
       return node;
     }),
     getSelectedIds: () => [],
@@ -58,10 +59,12 @@ export function mountEditorRefactorAudit() {
     toDocPoint: (x, y) => ({ x: x - 10, y: y - 20 }),
     getSelected: () => ({ id: `${name}-image`, kind: "image", adjustments: {} }),
     getDocument: () => documents[name],
+    getDocumentSession: () => 1, // Each fixture engine opens one document.
     getNodeBitmap: () => pixelCanvas,
     updateNode: (...args) => record("update", name, ...args),
   });
   api.engines = { first: makeEngine("first"), second: makeEngine("second") };
+  for (const engine of Object.values(api.engines)) setEditorEngineReady(engine, true);
   const enginesRef = { current: new Map(Object.entries(api.engines).map(([id, engine]) => [id, { engine }])) };
   const snapshotsRef = { current: new Map() };
   const focusEditorPage = id => record("focus", id);
@@ -105,7 +108,11 @@ export function mountEditorRefactorAudit() {
     </div>;
   }
   api.render = patch => { Object.assign(api.props, patch); root.render(<Harness />); };
-  api.close = () => { root.unmount(); element.remove(); };
+  api.close = () => {
+    for (const engine of Object.values(api.engines)) setEditorEngineReady(engine, false);
+    root.unmount();
+    element.remove();
+  };
   api.render();
   return api;
 }

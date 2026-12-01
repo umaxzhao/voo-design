@@ -33,6 +33,16 @@ export function isSvgString(str) {
   );
 }
 
+const XML_ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+function decodeXml(value) {
+  return value.replace(/&(amp|lt|gt|quot|apos|#x[\da-f]+|#\d+);/gi, (match, entity) => {
+    if (entity[0] !== "#") return XML_ENTITIES[entity] ?? match;
+    const hex = entity[1].toLowerCase() === "x";
+    const point = parseInt(entity.slice(hex ? 2 : 1), hex ? 16 : 10);
+    return point > 0 && point <= 0x10ffff ? String.fromCodePoint(point) : match;
+  });
+}
+
 /** Parses XML/HTML attributes from an attribute string. */
 function parseAttributes(attrStr) {
   const attrs = {};
@@ -42,7 +52,7 @@ function parseAttributes(attrStr) {
   while ((match = re.exec(attrStr)) !== null) {
     const key = match[1];
     const val = match[2] ?? match[3] ?? match[4] ?? "";
-    attrs[key] = val;
+    attrs[key] = decodeXml(val);
   }
   return attrs;
 }
@@ -216,7 +226,7 @@ function parseSvgTree(svgString) {
   while ((match = re.exec(svgString)) !== null) {
     if (match[0].startsWith("<!--")) continue;
     if (match[5]) {
-      const text = match[5].trim();
+      const text = decodeXml(match[5].trim());
       if (text && stack.length > 0) {
         const top = stack[stack.length - 1];
         top.text = top.text ? `${top.text} ${text}` : text;
@@ -373,8 +383,19 @@ function resolveGradient(def, defsMap) {
     .map((s) => `${s.color} ${Math.round(s.position)}%`);
 
   if (tag === "radialgradient") {
-    const cx = Math.round(parseCoordPercent(def.attrs.cx ?? def.attrs.fx, 0.5) * 100);
-    const cy = Math.round(parseCoordPercent(def.attrs.cy ?? def.attrs.fy, 0.5) * 100);
+    const matrix = resolveTransformMatrix(parseTransform(def.attrs.gradientTransform));
+    const center = applyTransformToPoint(
+      parseCoordPercent(def.attrs.cx ?? def.attrs.fx, 0.5),
+      parseCoordPercent(def.attrs.cy ?? def.attrs.fy, 0.5), matrix,
+    );
+    const percent = value => Math.round(value * 10000) / 100;
+    const cx = percent(center.x), cy = percent(center.y);
+    const radius = parseCoordPercent(def.attrs.r, 0.5);
+    const rx = percent(radius * (matrix ? Math.hypot(matrix[0], matrix[2]) : 1));
+    const ry = percent(radius * (matrix ? Math.hypot(matrix[1], matrix[3]) : 1));
+    if (rx !== 50 || ry !== 50) {
+      return `radial-gradient(ellipse ${rx}% ${ry}% at ${cx}% ${cy}%, ${stopStrings.join(", ")})`;
+    }
     if (cx !== 50 || cy !== 50) {
       return `radial-gradient(circle at ${cx}% ${cy}%, ${stopStrings.join(", ")})`;
     }
@@ -693,24 +714,35 @@ export function parseSvgStringToNodes(svgString) {
     return null;
   }
 
-  function resolveMaskOrClip(refAttr, matrix, parentClipId = null) {
+  function resolveMaskOrClip(refAttr, matrix, parentClipId = null, ancestors = new Set()) {
     if (!refAttr) return null;
     const match = /^url\(["']?#([^"')]+)["']?\)/i.exec(String(refAttr).trim());
     if (!match) return null;
     const def = defsMap.get(match[1]);
-    if (!def || !def.children || def.children.length === 0) return null;
+    if (!def || !def.children?.length || ancestors.has(def)) return null;
+    const stack = new Set([...ancestors, def]);
 
     const currentTransform = resolveTransformMatrix(parseTransform(def.attrs?.transform));
     const defMatrix = matrix && currentTransform ? multiplyMatrix(matrix, currentTransform) : currentTransform || matrix;
 
     const shapes = [];
-    for (const child of def.children) {
-      const childPaint = parsePaintProps(child.attrs || {}, {}, defsMap);
-      const childTransform = resolveTransformMatrix(parseTransform(child.attrs?.transform));
-      const childMatrix = defMatrix && childTransform ? multiplyMatrix(defMatrix, childTransform) : childTransform || defMatrix;
-      const shapeNode = parseShapeNode(child, childMatrix, childPaint);
-      if (shapeNode) shapes.push(shapeNode);
+    function collect(children, inherited, transform, clipId) {
+      for (const child of children) {
+        const attrs = child.attrs;
+        const paint = parsePaintProps(attrs, inherited, defsMap);
+        const local = resolveTransformMatrix(parseTransform(attrs.transform));
+        const combined = transform && local ? multiplyMatrix(transform, local) : local || transform;
+        const style = parseInlineStyle(attrs.style);
+        const clip = resolveMaskOrClip(attrs["clip-path"] || style["clip-path"], combined, clipId, stack) || clipId;
+        const mask = resolveMaskOrClip(attrs.mask || style.mask, combined, clip, stack) || clip;
+        if (child.tag === "g") collect(child.children, paint, combined, mask);
+        else {
+          const shape = parseShapeNode(child, combined, paint, mask);
+          if (shape) shapes.push(shape);
+        }
+      }
     }
+    collect(def.children, {}, defMatrix, parentClipId);
     if (shapes.length === 0) return null;
 
     if (def.tag === "clippath") {
@@ -718,7 +750,6 @@ export function parseSvgStringToNodes(svgString) {
         const clipBase = shapes[0];
         clipBase.maskBase = true;
         clipBase.fill = clipBase.fill && clipBase.fill !== "transparent" && clipBase.fill !== "none" ? clipBase.fill : "#ffffff";
-        if (parentClipId) clipBase.clipTo = parentClipId;
         nodes.push(clipBase);
         return clipBase.id;
       }
@@ -732,14 +763,6 @@ export function parseSvgStringToNodes(svgString) {
     }
 
     if (def.tag === "mask") {
-      const parentClip = parentClipId ? nodes.find((n) => n.id === parentClipId) : null;
-      if (parentClip && shapes[0]?.kind === "rect") {
-        shapes[0].x = parentClip.x;
-        shapes[0].y = parentClip.y;
-        shapes[0].width = parentClip.width;
-        shapes[0].height = parentClip.height;
-        shapes[0].cornerRadius = parentClip.cornerRadius;
-      }
       if (shapes.length === 1) {
         const maskBase = shapes[0];
         maskBase.maskBase = true;
@@ -747,7 +770,6 @@ export function parseSvgStringToNodes(svgString) {
         if (!maskBase.fill || maskBase.fill === "transparent" || maskBase.fill === "none") {
           maskBase.fill = "#ffffff";
         }
-        if (parentClipId) maskBase.clipTo = parentClipId;
         nodes.push(maskBase);
         return maskBase.id;
       }

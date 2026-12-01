@@ -110,3 +110,22 @@ describe('selection size label viewport policy', () => {
   expect(text).toEqual([`60 × ${height}`]);
  });
 });
+
+describe('size labels during creation and hover', () => {
+ it.each([
+   ['hover', null, false, false],
+   ['brush outline', 'brush', true, false],
+   ['frame creation', 'frame', false, true],
+   ['rectangle creation', 'rect', false, true],
+   ['ellipse creation', 'ellipse', false, true],
+ ])('%s requests the expected size label', (_name, tool, paintOutline, showLabel) => {
+   const ctx = {
+     save() {}, restore() {}, strokeRect() {}, fillRect() {},
+     measureText: () => ({ width: 32 }), fillText: vi.fn(),
+   };
+   const kind = tool === 'brush' ? 'image' : tool === 'frame' ? 'group' : tool ?? 'rect';
+   const node = { kind, isFrame: tool === 'frame', x: 20, y: 30, width: 80, height: 60 };
+   drawSelection(ctx, node, { zoom: 1, panX: 0, panY: 0 }, false, node, false, tool, false, null, paintOutline);
+   expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(showLabel ? ['80 × 60'] : []);
+ });
+});

@@ -2,6 +2,11 @@ import { getBaseDefaults, newId, NODE_KIND } from "./scene_doc_factory.js";
 
 const finite = (value, fallback) => (Number.isFinite(value) ? value : fallback);
 
+export const MIN_VIDEO_SPEED = 1 / 16;
+export const MAX_VIDEO_SPEED = 16;
+export const normalizeVideoSpeed = speed =>
+  Math.max(MIN_VIDEO_SPEED, Math.min(MAX_VIDEO_SPEED, finite(speed, 1)));
+
 export function isVideoNode(node) {
   return node?.kind === NODE_KIND.VIDEO;
 }
@@ -16,6 +21,7 @@ export function normalizeVideoNode(node) {
     media: {
       inPoint: Math.max(0, finite(media.inPoint, 0)),
       outPoint: Number.isFinite(media.outPoint) ? Math.max(0, media.outPoint) : null,
+      speed: normalizeVideoSpeed(media.speed),
       volume: Math.min(1, Math.max(0, finite(media.volume, 1))),
       muted: Boolean(media.muted),
       loop: media.loop !== false,

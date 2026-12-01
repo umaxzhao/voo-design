@@ -95,6 +95,7 @@ describe("Frame fit-to-content on handle double-click", () => {
       height: 140,
     });
     expect(api.selectExactly).toHaveBeenCalledWith(["f1"]);
+    expect(api.select).not.toHaveBeenCalled();
   });
 
   it("strictly preserves all child absolute coordinates (VOO absolute coordinate model)", () => {
@@ -176,7 +177,7 @@ describe("Frame fit-to-content on handle double-click", () => {
     expect(api.enterGroup).not.toHaveBeenCalled();
   });
 
-  it("snaps coordinates and dimensions to multiples of 4 when children are off-grid", () => {
+  it("encloses off-grid children in the smallest frame on the 4px grid", () => {
     const frame = {
       id: "f1",
       kind: "group",
@@ -190,10 +191,10 @@ describe("Frame fit-to-content on handle double-click", () => {
       id: "c1",
       parentId: "f1",
       kind: "rect",
-      x: 101, // 101 -> 100
-      y: 83,  // 83  -> 84
-      width: 121, // 121 -> 120
-      height: 62, // 62  -> 60
+      x: 101,
+      y: 83,
+      width: 121,
+      height: 62,
     };
 
     const { api, updateNode } = createEditorMock({
@@ -207,9 +208,9 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     expect(updateNode).toHaveBeenCalledWith("f1", {
       x: 100,
-      y: 84,
-      width: 120,
-      height: 64,
+      y: 80,
+      width: 124,
+      height: 68,
     });
   });
 

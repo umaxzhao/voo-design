@@ -132,6 +132,28 @@ await withEditorBrowser(async ({ page }) => {
     Math.abs(state.rect.width - target.rect.width) < 0.5,
   "the pressed Frame does not jump under the pointer");
   passed.push("Clicking artwork in another Frame selects it on the first press without a camera or layout jump");
+  const measurements = () => page.evaluate(guestId => {
+    const bars = e => e.getGuides().filter(g => ["gap_h", "gap_v"].includes(g.type)).length;
+    return {
+      guest: bars(window.__vooEditors[guestId]),
+      host: bars(Object.entries(window.__vooEditors).find(([id]) => id !== guestId)[1]),
+    };
+  }, guestId);
+  await page.mouse.move(target.x + 2, target.y + 2);
+  await page.keyboard.down("Alt");
+  assert.deepEqual(await measurements(), { guest: 4, host: 0 }, "only the hovered page measures its selected child");
+  await page.mouse.move(0, 0);
+  assert.deepEqual(await measurements(), { guest: 0, host: 0 });
+  await page.keyboard.up("Alt");
+  await page.keyboard.down("Alt");
+  assert.deepEqual(await measurements(), { guest: 0, host: 0 }, "Alt outside both stages must not replay an old hover");
+  await page.mouse.move(target.x + 2, target.y + 2);
+  assert.deepEqual(await measurements(), { guest: 4, host: 0 });
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  assert.deepEqual(await measurements(), { guest: 0, host: 0 }, "losing focus clears Alt measurement without a keyup");
+  await page.keyboard.up("Alt");
+  passed.push("Alt measurements belong to the hovered page and clear on pointer exit and window blur");
+
 });
 
 console.log(JSON.stringify({ passed }, null, 2));
