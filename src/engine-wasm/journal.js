@@ -1,13 +1,23 @@
-// Weak identities keep journals out of documents, serialization and the default path.
-const tracked = new WeakSet();
+// Link revisions by small tokens so pending drag journals never pin old node arrays.
+const revisions = new WeakMap();
+const structural = new WeakSet();
 const journals = new WeakMap();
-export const nodesTracked = nodes => tracked.has(nodes);
-export function trackNodes(nodes) { tracked.add(nodes); }
+export const nodesTracked = nodes => revisions.has(nodes);
+export function trackNodes(nodes, includeStructural = true) {
+  if (!revisions.has(nodes)) revisions.set(nodes, {});
+  if (includeStructural) structural.add(nodes);
+}
 export function journalNodes(before, after, supplied) {
-  if (!tracked.has(before) || before === after) return;
+  if (!nodesTracked(before) || before === after) return;
+  const includeStructural = structural.has(before);
+  // Only the native adapter needs z-order diffs. The R-tree reconciles structural
+  // replacements at its next read, without building maps during the mutation.
+  if (!supplied && !includeStructural) return;
+  trackNodes(after, includeStructural);
+  const previous = revisions.get(before);
+  const next = revisions.get(after);
   if (supplied) {
-    journals.set(after, { before, changes: supplied });
-    tracked.add(after);
+    journals.set(next, { before: previous, changes: supplied });
     return;
   }
   const old = new Map(before.map((node, z) => [node.id, { node, z }]));
@@ -18,14 +28,15 @@ export function journalNodes(before, after, supplied) {
     old.delete(node.id);
   });
   for (const id of old.keys()) changes.push({ id, remove: true });
-  journals.set(after, { before, changes });
-  tracked.add(after);
+  journals.set(next, { before: previous, changes });
 }
 export function changesSince(before, after) {
   const batches = [];
   const consumed = [];
   const visited = new Set();
-  for (let current = after; current !== before;) {
+  const start = revisions.get(before);
+  if (!start) return null;
+  for (let current = revisions.get(after); current !== start;) {
     if (visited.has(current)) return null;
     visited.add(current);
     const journal = journals.get(current);

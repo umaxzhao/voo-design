@@ -103,7 +103,7 @@ export function updateNodes(doc, updates) {
 
   if (patchMap.size === 0) return doc;
 
-  const changes = nodesTracked(doc.nodes) ? [] : null;
+  let changes = nodesTracked(doc.nodes) ? [] : null;
   return withNodes(
     doc,
     doc.nodes.map((node, z) => {
@@ -135,6 +135,7 @@ export function updateNodes(doc, updates) {
           delete updated[key];
         }
       }
+      if (updated.id !== node.id) changes = null;
       changes?.push({ node: updated, z });
       return updated;
     }),

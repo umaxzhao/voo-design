@@ -10,6 +10,7 @@
 
 import { NODE_KIND } from "./scene_model.js";
 import { nodeAABB } from "./scene_geometry.js";
+import { changesSince, trackNodes } from "../../engine-wasm/journal.js";
 import { SpatialIndex } from "./spatial_index.js";
 
 /**
@@ -230,6 +231,7 @@ export function buildSpatialIndex(nodes) {
   index.load(list.map(indexItem));
   const entries = new Map();
   for (const item of index.all()) entries.set(item.id, { node: item.node, item });
+  trackNodes(list, false);
   indexState.set(index, { nodes: list, entries });
   return index;
 }
@@ -261,26 +263,23 @@ export function syncSpatialIndex(index, nodes) {
 
   const budget = Math.max(MIN_INCREMENTAL_BUDGET, list.length * REBUILD_RATIO);
   const { entries } = state;
-  const seen = new Set();
-  const changed = [];
-  for (let i = 0; i < list.length; i += 1) {
-    const node = list[i];
-    const id = String(node.id);
-    seen.add(id);
-    if (entries.get(id)?.node === node) continue;
-    changed.push(node);
-    if (changed.length > budget) return buildSpatialIndex(list);
-  }
-  const removedIds = [];
-  if (entries.size + changed.length > seen.size) {
-    for (const id of entries.keys()) {
-      if (!seen.has(id)) removedIds.push(id);
+  const journal = changesSince(state.nodes, list);
+  let delta;
+  if (journal) {
+    if (journal.length > budget) return buildSpatialIndex(list);
+    delta = { changed: [], removedIds: [] };
+    for (const op of journal) {
+      if (op.remove) delta.removedIds.push(String(op.id));
+      else delta.changed.push(op.node);
     }
+  } else {
+    delta = diffIndexEntries(entries, list, budget);
+    if (!delta || delta.changed.length + delta.removedIds.length > budget) return buildSpatialIndex(list);
   }
-  if (changed.length + removedIds.length > budget) return buildSpatialIndex(list);
-
+  const { changed, removedIds } = delta;
   for (const id of removedIds) {
-    index.remove(entries.get(id).item);
+    const previous = entries.get(id);
+    if (previous) index.remove(previous.item);
     entries.delete(id);
   }
   for (const node of changed) {
@@ -290,8 +289,29 @@ export function syncSpatialIndex(index, nodes) {
     const item = index.insert(indexItem(node));
     if (item) entries.set(id, { node, item });
   }
+  trackNodes(list, false);
   state.nodes = list;
   return index;
+}
+
+function diffIndexEntries(entries, list, budget) {
+  const seen = new Set();
+  const changed = [];
+  for (let i = 0; i < list.length; i += 1) {
+    const node = list[i];
+    const id = String(node.id);
+    seen.add(id);
+    if (entries.get(id)?.node === node) continue;
+    changed.push(node);
+    if (changed.length > budget) return null;
+  }
+  const removedIds = [];
+  if (entries.size + changed.length > seen.size) {
+    for (const id of entries.keys()) {
+      if (!seen.has(id)) removedIds.push(id);
+    }
+  }
+  return { changed, removedIds };
 }
 
 /**
