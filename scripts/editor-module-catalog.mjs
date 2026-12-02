@@ -77,6 +77,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
+      "src/canvas/editor/hit-region-path.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
       "src/canvas/components/editor_hooks/use_editor_page_engine.js", "src/canvas/editor/free-artwork-hit-regions.js",
       "src/canvas/components/editor_hooks/use_editor_canvas_navigation.js",
@@ -106,6 +107,10 @@ export const EDITOR_MODULES = [
     title: "Selection and transforms",
     paths: [
       "tests/unit/legacy-tool-shortcuts.test.js", "tests/e2e/creation-session-fixture.mjs", "tests/unit/tool-mode-subscriptions.test.js",
+      "tests/e2e/frame-cursor-checks.mjs", "tests/unit/editor_cursors.test.js", "tests/unit/interaction_ergonomics_parity.test.js",
+      "src/canvas/editor/editor-cursors.js", "src/canvas/editor/cursor_assets.js", "src/canvas/editor/transform-cursor-hit.js",
+      "src/canvas/editor/scene_geometry_anchors.js",
+      "src/canvas/editor/render_canvas_base.js",
       "tests/e2e/rotated-frame-title-checks.mjs", "src/canvas/components/editor_page_frame_labels.jsx", "src/canvas/components/editor_hooks/use_editor_canvas_gestures.js", "src/canvas/editor/editor_pointer*", "src/canvas/editor/*hit-test*",
       "src/canvas/editor/selection*", "src/canvas/editor/transform*", "src/canvas/*shortcut*", "src/canvas/editor/drawing-gesture-*",
       "src/canvas/editor/move-gesture-*", "src/canvas/editor/editor-pointer-*", "src/canvas/editor/editor_engine_tools.js",

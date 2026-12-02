@@ -25,7 +25,7 @@ function mergeAligned(rectangles, horizontal) {
 }
 
 /** Reduce CSS path parsing for dense grids without filling gaps between artwork. */
-export function hitRegionPath(rectangles) {
+export function hitRegionPath(rectangles, circles = []) {
   const merged = mergeAligned(mergeAligned(rectangles, true), false);
   const paths = merged.map(({
     left,
@@ -33,6 +33,9 @@ export function hitRegionPath(rectangles) {
     right,
     bottom
   }) => `M${left} ${top}H${right}V${bottom}H${left}Z`);
+  for (const { x, y, radius: r } of circles) {
+    paths.push(`M${x + r} ${y}a${r} ${r} 0 1 1 ${-2 * r} 0a${r} ${r} 0 1 1 ${2 * r} 0Z`);
+  }
   return `path("${paths.join(" ") || "M0 0Z"}")`;
 }
 

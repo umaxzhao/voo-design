@@ -4,15 +4,16 @@
  * Extracted from editor_pointer_transform.js.
  */
 
-import { handleAtPoint, resizeRect } from "./scene_geometry.js";
+import { cursorForHandle, resizeRect } from "./scene_geometry.js";
 import {
-  unrotatePointAroundCenterRad,
   unrotateVectorRad,
 } from "./box_transform_math.js";
-import { HANDLE_GRAB_RADIUS } from "./scene_renderer.js";
+import { pixelTransformTarget } from "./transform-cursor-hit.js";
+import { rotationCursorForHandle } from "./editor-cursors.js";
 
 export function createCropPointerGestures({
   api,
+  stage,
   handleUnder,
   cropHandleUnder,
   getGesture,
@@ -75,47 +76,24 @@ export function createCropPointerGestures({
     const { rect, rotation = 0 } = transform;
     const cx = rect.x + rect.width / 2;
     const cy = rect.y + rect.height / 2;
-    const localPoint = unrotatePointAroundCenterRad(
-      point,
-      { x: cx, y: cy },
-      rotation,
-    );
-    const tol = HANDLE_GRAB_RADIUS / zoom;
-    const handle = handleAtPoint(rect, localPoint, tol);
-    const onGrip =
-      Math.abs(localPoint.x - cx) <= tol * 3 &&
-      localPoint.y <= rect.y &&
-      localPoint.y >= rect.y - 50 / zoom;
-    const cornerDistances = [
-      Math.hypot(localPoint.x - rect.x, localPoint.y - rect.y),
-      Math.hypot(localPoint.x - (rect.x + rect.width), localPoint.y - rect.y),
-      Math.hypot(
-        localPoint.x - (rect.x + rect.width),
-        localPoint.y - (rect.y + rect.height),
-      ),
-      Math.hypot(localPoint.x - rect.x, localPoint.y - (rect.y + rect.height)),
-    ];
-    const nearCorner = cornerDistances.some((d) => d > tol && d <= tol * 3.5);
-    const inside =
-      localPoint.x >= rect.x - tol &&
-      localPoint.x <= rect.x + rect.width + tol &&
-      localPoint.y >= rect.y - tol &&
-      localPoint.y <= rect.y + rect.height + tol;
-
-    if (handle) {
+    const target = pixelTransformTarget(transform, point, zoom);
+    if (target?.action === "resize") {
+      stage.style.cursor = cursorForHandle(target.handle, rotation * 180 / Math.PI);
       setGesture({
         kind: "selectionTransformResize",
-        handle,
+        handle: target.handle,
         start: { x: point.x, y: point.y },
       });
-    } else if (onGrip || nearCorner) {
+    } else if (target?.action === "rotate") {
+      stage.style.cursor = rotationCursorForHandle(target.handle, rotation * 180 / Math.PI);
       setGesture({
         kind: "selectionTransformRotate",
+        handle: target.handle,
         startAngle: Math.atan2(point.y - cy, point.x - cx) - rotation,
         cx,
         cy,
       });
-    } else if (inside) {
+    } else if (target?.action === "move") {
       setGesture({
         kind: "selectionTransformMove",
         start: { x: point.x, y: point.y },
@@ -159,6 +137,7 @@ export function createCropPointerGestures({
       const angle =
         Math.atan2(point.y - gesture.cy, point.x - gesture.cx) -
         gesture.startAngle;
+      stage.style.cursor = rotationCursorForHandle(gesture.handle, angle * 180 / Math.PI);
       api.setSelectionTransform?.({ rotation: angle });
     }
   }

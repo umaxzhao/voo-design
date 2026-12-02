@@ -84,12 +84,14 @@ export function attachFreeCanvasArtwork({
     const tool = engine.getTool?.() ?? TOOL.SELECT;
     const creation = tool !== TOOL.SELECT && tool !== TOOL.HAND;
     const creationPath = creation ? creationHitPath(hits, workspace) : null;
-    const pathKey = JSON.stringify([surface, tool, creationPath]);
+    const selection = tool === TOOL.SELECT ? engine.getSelectedIds?.() : null;
+    const pathKey = JSON.stringify([surface, tool, creationPath, selection]);
     if (previousDoc !== doc || previousPathKey !== pathKey) {
       // Creation tools need the whole workspace, including an empty canvas,
       // except where another page sits. Select/Hand keep artwork hit regions
       // so background panning is preserved.
-      hits.style.clipPath = creation ? creationPath : artworkHitPath(doc, surface);
+      hits.style.clipPath = creation ? creationPath :
+        artworkHitPath(doc, surface, selection?.length ? engine.getSelectedNodes() : []);
       previousDoc = doc;
       previousPathKey = pathKey;
     }

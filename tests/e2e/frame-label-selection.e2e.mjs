@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
+import { checkFrameCursors } from "./frame-cursor-checks.mjs";
 import { checkRotatedFrameTitle } from "./rotated-frame-title-checks.mjs";
 import { checkSelectionSizeLabels } from "./selection-size-label-checks.mjs";
 
@@ -99,5 +100,6 @@ await withEditorBrowser(async ({ page }) => {
   await checkRotatedFrameTitle(page);
   checks.push("Frame title stays on its rotated top edge and selects its Frame at the painted text");
   await checkSelectionSizeLabels(page);
+  await checkFrameCursors(page);
 });
 console.log(JSON.stringify({ passed: checks }, null, 2));
