@@ -14,6 +14,38 @@ const node = () => figmaMessageToPages(mixedNativeText()).pages[0].nodes[0];
 const context = () => ({ save() {}, restore() {}, measureText: vi.fn(() => ({ width: 999 })) });
 
 describe("native Figma typography fidelity", () => {
+  it("imports editable native path text with its marked baseline and rotated glyphs", () => {
+    const message = mixedNativeText();
+    const type = message.nodeChanges.find(n => n.type === "TEXT");
+    const blob = new Uint8Array(12 + 2 * 12 + 28);
+    const view = new DataView(blob.buffer);
+    view.setUint32(0, 2, true);
+    view.setUint32(4, 1, true);
+    view.setFloat32(28, 100, true);
+    view.setUint32(36, 0x1ffffff, true);
+    view.setUint32(52, 1, true);
+    Object.assign(type, {
+      type: "TEXT_PATH", size: { x: 100, y: 20 }, textAlignHorizontal: "LEFT",
+      vectorData: { normalizedSize: { x: 100, y: 20 }, vectorNetworkBlob: 1 },
+      textPathStart: { tValue: 0.5, forward: false },
+    });
+    message.blobs.push({ bytes: blob });
+    type.derivedTextData.glyphs[0].rotation = Math.PI / 2;
+    const text = figmaMessageToPages(message).pages[0].nodes[0];
+    expect(text.kind).toBe("text");
+    expect(text.textPath).toMatchObject({ closed: false, reverse: true, startOffset: 50 });
+    expect(text.textPath.points.map(p => [p.x, p.y])).toEqual([[0, 0], [100, 0]]);
+    expect(text.figmaText.path).toContain("M0 36");
+    const ctx = context();
+    expect(measureText(ctx, text)).toEqual({ width: 100, height: 20 });
+    expect(textElement(text)).toContain("<title>");
+    expect(textElement({ ...text, text: "B", x: 30 })).toContain("<textPath");
+    const edited = { ...text, textPath: { ...text.textPath, startOffset: 15 } };
+    expect(textElement(edited)).toContain("<textPath");
+    const restored = deserialiseDocument(serialiseDocument({ ...createDocument(100, 100), nodes: [text] }));
+    expect(textElement(restored.nodes[0])).toContain("<title>");
+  });
+
   it("treats RAW line height as an em ratio rather than pixels", () => {
     expect(textStyleOf({ lineHeight: { units: "RAW", value: 1.2 } }, 64).lineHeight).toBe(1.2);
   });

@@ -4,6 +4,8 @@
  * native format and loses nothing. Explicit export format overrides leave the
  * working document's name and dirty state untouched.
  */
+import { psdPenShapeDescriptor } from "../editor/psd-pen-shape.js";
+import { canWritePsdPointText } from "../editor/psd-type-export.js";
 import { NODE_KIND } from "../editor/scene_doc_factory.js";
 import { isSvgFileName, svgSaveLosses } from "./svg_document_io.js";
 import { figSaveLosses } from "../figma/voo-to-fig.js";
@@ -103,8 +105,8 @@ export function formatSaveLosses(format, { pageCount, sceneDoc }) {
 }
 
 /**
- * PSD stores every drawn layer as pixels, so text and vector shapes stop being
- * editable as such. Only the focused page is written.
+ * PSD keeps native type for representable point text. Other text and shape
+ * layers are rasterized. Only the focused page is written.
  */
 const PSD_RASTERIZED_KINDS = new Set([
   NODE_KIND.TEXT,
@@ -118,7 +120,7 @@ function psdSaveLosses({ pageCount, sceneDoc }) {
   const losses = [];
   if (pageCount > 1) losses.push({ key: "save.loss.pages" });
   const rasterized = (sceneDoc?.nodes ?? []).filter(
-    (node) => node.visible !== false && PSD_RASTERIZED_KINDS.has(node.kind),
+    (node) => node.visible !== false && PSD_RASTERIZED_KINDS.has(node.kind) && !canWritePsdPointText(node) && !psdPenShapeDescriptor(node, sceneDoc),
   ).length;
   if (rasterized > 0) {
     losses.push({ key: "psd.save.lossRasterized", params: { count: rasterized } });

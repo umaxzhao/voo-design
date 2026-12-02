@@ -306,7 +306,7 @@ function splitParagraph(paragraph, fragmented) {
  */
 export function measureText(ctx, node) {
   const cache = importedTextCache(node);
-  if (cache) return { width: node.width, height: node.height };
+  if (cache || node.textPath?.coordinateSpace === "local") return { width: node.width, height: node.height };
   ctx.save();
   ctx.font = textFont(node);
   const letterSpacing = node.letterSpacing ?? 0;

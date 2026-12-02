@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseFigmaPathContours } from "../../../src/canvas/figma/figma-path-nodes.js";
+import { parseGradient } from "../../../src/canvas/color_picker/gradient_fill.js";
 import { figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
 
 const guid = (localID) => ({ sessionID: 0, localID });
@@ -85,6 +86,65 @@ describe("parseFigmaPathContours", () => {
 });
 
 describe("Figma vector to pen path", () => {
+  it("retains ordered colored regions, their independent fill rules and one shared layer opacity", () => {
+    const msg = vectorMessage({ commands: squareCommands([0, 0], 10) });
+    const vector = msg.nodeChanges[1];
+    vector.opacity = 0.5;
+    vector.transform = { m00: 0, m10: 1, m01: -1, m11: 0, m02: 100, m12: 100 };
+    msg.blobs.push(pathBlob(squareCommands([2, 2], 5)));
+    vector.fillGeometry.push({ windingRule: "ODD", commandsBlob: 1, styleID: 7 });
+    vector.vectorData = { styleOverrideTable: [{ styleID: 7, fillPaints: [
+      { type: "SOLID", color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 0.75 },
+    ] }] };
+    const { pages } = figmaMessageToPages(msg);
+    const [group, bottom, top] = pages[0].nodes;
+    expect(group).toMatchObject({ kind: "group", name: "Icon", opacity: 0.5, rotation: 90 });
+    expect(bottom).toMatchObject({ kind: "path", parentId: group.id, fill: "#0000ff", opacity: 1, fillRule: "nonzero" });
+    expect(top).toMatchObject({ kind: "path", parentId: group.id, fill: "#ff0000", opacity: 1, fillOpacity: 0.75, fillRule: "evenodd", rotation: 90 });
+    expect(top.x - bottom.x).toBeCloseTo(3);
+    expect(top.y - bottom.y).toBeCloseTo(2);
+    expect(top.points).toHaveLength(4);
+  });
+
+  it("expresses a linear region ramp in the cropped path's box and preserves a single editable leaf", () => {
+    const msg = vectorMessage({ commands: squareCommands([2, 2], 5) });
+    const vector = msg.nodeChanges[1];
+    vector.fillGeometry[0].styleID = 8;
+    vector.vectorData = { styleOverrideTable: [{ styleID: 8, fillPaints: [{
+      type: "GRADIENT_LINEAR", transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 },
+      stops: [{ position: 0, color: { r: 1, g: 0, b: 0, a: 1 } }, { position: 1, color: { r: 0, g: 0, b: 1, a: 1 } }],
+    }] }] };
+    const nodes = figmaMessageToPages(msg).pages[0].nodes;
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].kind).toBe("path");
+    const ramp = parseGradient(nodes[0].fill);
+    expect(ramp.geometry).toMatchObject({ startX: -40, startY: 50, endX: 160, endY: 50 });
+  });
+
+  it("keeps a mask base as one leaf when the vector also contains region styles", () => {
+    const msg = vectorMessage({ commands: squareCommands([0, 0], 10) });
+    const vector = msg.nodeChanges[1];
+    vector.mask = true;
+    vector.fillGeometry.push({ windingRule: "ODD", commandsBlob: 0, styleID: 3 });
+    vector.vectorData = { styleOverrideTable: [{ styleID: 3, fillPaints: vector.fillPaints }] };
+    const nodes = figmaMessageToPages(msg).pages[0].nodes;
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0]).toMatchObject({ kind: "path", maskBase: true });
+  });
+
+  it("clips the composed region group once when it follows a semitransparent mask", () => {
+    const msg = vectorMessage({ commands: squareCommands([0, 0], 10) });
+    const vector = msg.nodeChanges[1];
+    vector.parentIndex.position = "#";
+    vector.fillGeometry.push({ windingRule: "ODD", commandsBlob: 0, styleID: 1 });
+    vector.vectorData = { styleOverrideTable: [{ styleID: 1, fillPaints: vector.fillPaints }] };
+    msg.nodeChanges.push({ guid: guid(2), parentIndex: { guid: guid(0), position: "!" }, type: "RECTANGLE",
+      size: vector.size, transform: vector.transform, fillPaints: vector.fillPaints, mask: true, opacity: 0.5 });
+    const [mask, group, ...regions] = figmaMessageToPages(msg).pages[0].nodes;
+    expect(group.clipTo).toBe(mask.id);
+    expect(regions.every(region => !region.clipTo && region.parentId === group.id)).toBe(true);
+  });
+
   it("maps a filled vector to an editable pen path, positioned on the page", () => {
     const { pages } = figmaMessageToPages(vectorMessage({ commands: squareCommands([0, 0], 10) }));
     const [node] = pages[0].nodes;

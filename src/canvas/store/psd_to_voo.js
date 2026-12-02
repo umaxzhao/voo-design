@@ -9,24 +9,26 @@
  *  - layer folders become group nodes whose members point back via `parentId`;
  *  - hidden flags, opacity and blend modes carry over.
  *
- * Not rebuilt yet: adjustment layers, layer effects, masks and text editability.
- * Text and smart-object layers arrive as the pixels Photoshop rendered for them.
+ * Uniform horizontal point type can be recovered from its native descriptor.
+ * Complex text and smart objects fall back to their Photoshop pixels.
  *
- * Layer order: ag-psd keeps the file's layer records, which this codebase's PSD
- * export writes topmost-first, so the walk below reverses them into the editor's
- * bottom-first `doc.nodes` order.
+ * ag-psd exposes the background first, matching the editor's paint order.
  */
 
+import { editablePsdVectorShape, psdVectorMaskDataUrl } from "./psd-vector-shape.js";
+import { editablePsdPointText } from "./psd-point-text.js";
 import { readPsd } from "ag-psd";
 import {
   createDocument,
   createImageNode,
-  getBaseDefaults,
+  DEFAULT_BLEND_MODE,
 } from "../editor/scene_doc_factory.js";
+import { createAdjustmentNode } from "../editor/scene_model_node_builders.js";
 import { createGroupNode } from "../editor/scene_model_groups.js";
 import { BLEND_MODE_TO_PSD } from "../editor/psd_export.js";
 import { VOO_FILE_FORMAT } from "../../../electron/voo_format.js";
 
+const PSD_RGB_MODE = 3;
 const PSD_TO_BLEND_MODE = Object.fromEntries(
   Object.entries(BLEND_MODE_TO_PSD).map(([mode, psdName]) => [psdName, mode]),
 );
@@ -37,6 +39,17 @@ function hasPixels(layer) {
   return Boolean(pixels && pixels.width > 0 && pixels.height > 0);
 }
 
+// Match ag-psd's display conversion for the editor's 8-bit canvas. Floating
+// point RGB is linear light. Alpha and mask coverage are always linear.
+function displayBytes(data) {
+  if (data instanceof Uint8ClampedArray) return data;
+  if (data instanceof Uint8Array) return new Uint8ClampedArray(data.buffer, data.byteOffset, data.length);
+  if (data instanceof Uint16Array) return Uint8ClampedArray.from(data, value => value >>> 8);
+  if (data instanceof Float32Array) return Uint8ClampedArray.from(data, (value, i) =>
+    Math.round(255 * (i % 4 === 3 ? value : Math.pow(Math.max(0, value), 1 / 2.2))));
+  throw new Error("psd-unsupported-pixel-depth");
+}
+
 /** PNG data URL from ag-psd pixel data. Needs a DOM canvas, as the editor does. */
 export function pixelsToPngDataUrl({ width, height, data }) {
   const canvas = document.createElement("canvas");
@@ -44,25 +57,79 @@ export function pixelsToPngDataUrl({ width, height, data }) {
   canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("psd-canvas-unavailable");
-  context.putImageData(new ImageData(data, width, height), 0, 0);
+  context.putImageData(new ImageData(displayBytes(data), width, height), 0, 0);
   return canvas.toDataURL("image/png");
+}
+
+/** Translate the PSD grayscale channel into a layer-sized editable alpha matte. */
+function importPixelMask(layer, assets, documentSize) {
+  const mask = layer.mask;
+  if (!mask || mask.disabled) {
+    const vectorMask = psdVectorMaskDataUrl(layer);
+    if (!vectorMask) return null;
+    const id = `mask-${crypto.randomUUID()}`;
+    assets[id] = vectorMask;
+    return id;
+  }
+  const { width, height } = documentSize ?? layer.imageData;
+  const channel = mask.imageData;
+  const layerX = layer.left ?? 0, layerY = layer.top ?? 0;
+  const docX = (mask.left ?? 0) + (mask.positionRelativeToLayer ? layerX : 0);
+  const docY = (mask.top ?? 0) + (mask.positionRelativeToLayer ? layerY : 0);
+  const left = documentSize ? docX : docX - layerX;
+  const top = documentSize ? docY : docY - layerY;
+  const density = mask.userMaskDensity ?? 1;
+  const maskScale = channel?.data instanceof Float32Array ? 255 : channel?.data instanceof Uint16Array ? 1 / 257 : 1;
+  const data = new Uint8ClampedArray(width * height * 4).fill(255);
+  for (let y = 0; y < height; y++) {
+    const my = y - top;
+    for (let x = 0; x < width; x++) {
+      const mx = x - left;
+      const inside = channel && mx >= 0 && my >= 0 && mx < channel.width && my < channel.height;
+      const coverage = inside ? channel.data[(my * channel.width + mx) * 4] * maskScale : mask.defaultColor ?? 0;
+      data[(y * width + x) * 4 + 3] = 255 - (255 - coverage) * density;
+    }
+  }
+  const id = `mask-${crypto.randomUUID()}`;
+  assets[id] = pixelsToPngDataUrl({ width, height, data });
+  return id;
 }
 
 function baseLayerFields(layer) {
   return {
-    ...getBaseDefaults(),
     visible: !layer.hidden,
     opacity: typeof layer.opacity === "number" ? layer.opacity : 1,
-    blendMode: PSD_TO_BLEND_MODE[layer.blendMode] ?? getBaseDefaults().blendMode,
+    blendMode: PSD_TO_BLEND_MODE[layer.blendMode] ?? DEFAULT_BLEND_MODE,
   };
+}
+
+/** Native adjustment layers operate on the backdrop and use document-space masks. */
+function editableAdjustment(layer, psd, assets) {
+  const adj = layer.adjustment;
+  if (!adj || psd.colorMode !== PSD_RGB_MODE || layer.clipping || layer.vectorMask || layer.effects) return null;
+  const kind = adj.type === "brightness/contrast" ? "brightness" : adj.type;
+  if (kind !== "brightness" && kind !== "invert") return null;
+  const brightness = adj.brightness ?? 0, contrast = adj.contrast ?? 0;
+  if (adj.useLegacy || adj.labColorOnly || adj.auto || (adj.meanValue ?? 127) !== 127 ||
+    Math.abs(brightness) > 100 || Math.abs(contrast) > 100) return null;
+  const node = createAdjustmentNode({ width: psd.width, height: psd.height,
+    name: layer.name || "Adjustment", adjustmentKind: kind });
+  Object.assign(node, baseLayerFields(layer));
+  if (kind === "invert") node.adjustments.invert.enabled = true;
+  else {
+    node.adjustments.brightness.value = brightness;
+    node.adjustments.contrast.value = contrast;
+  }
+  node.maskId = importPixelMask(layer, assets, psd);
+  return node;
 }
 
 /**
  * Turns one layer (and, for folders, its children) into flat editor nodes.
- * `out` collects nodes in topmost-first pre-order; `assets` collects PNGs.
+ * `out` collects nodes in paint order; `assets` collects PNGs.
  * Returns the bounding box of what was produced, or null if nothing was.
  */
-function collectLayer(layer, parentId, out, assets) {
+function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true) {
   const name = layer.name || "Layer";
 
   if (Array.isArray(layer.children)) {
@@ -73,13 +140,28 @@ function collectLayer(layer, parentId, out, assets) {
       name,
     };
     out.push(group);
-    const bounds = collectLayers(layer.children, group.id, out, assets);
+    const bounds = collectLayers(layer.children, group.id, out, assets, psd,
+      globalBackdrop && layer.blendMode === "pass through" && !layer.clipping);
     if (!bounds) {
       out.splice(groupIndex, 1);
       return null;
     }
     Object.assign(group, bounds);
     return bounds;
+  }
+
+  const adjustment = globalBackdrop && editableAdjustment(layer, psd, assets);
+  if (adjustment) {
+    if (parentId) adjustment.parentId = parentId;
+    out.push(adjustment);
+    return { x: 0, y: 0, width: psd.width, height: psd.height };
+  }
+
+  const editable = editablePsdPointText(layer) ?? editablePsdVectorShape(layer, psd.bitsPerChannel);
+  if (editable) {
+    out.push({ ...editable, ...baseLayerFields(layer), name, ...(parentId ? { parentId } : {}) });
+    const { x, y, width, height } = editable;
+    return { x, y, width, height };
   }
 
   if (!hasPixels(layer)) return null;
@@ -97,6 +179,7 @@ function collectLayer(layer, parentId, out, assets) {
       name,
     }),
     ...baseLayerFields(layer),
+    maskId: importPixelMask(layer, assets),
     ...(parentId ? { parentId } : {}),
   };
   out.push(node);
@@ -107,10 +190,10 @@ function collectLayer(layer, parentId, out, assets) {
  * Walks a layer list and returns the union box of everything it produced.
  * Groups use the same box (`x/y/width/height`) so the layers panel can show them.
  */
-function collectLayers(layers, parentId, out, assets) {
+function collectLayers(layers, parentId, out, assets, psd, globalBackdrop = true) {
   let box = null;
   for (const layer of layers) {
-    const childBox = collectLayer(layer, parentId, out, assets);
+    const childBox = collectLayer(layer, parentId, out, assets, psd, globalBackdrop);
     if (!childBox) continue;
     box = box ? unionBox(box, childBox) : childBox;
   }
@@ -140,14 +223,14 @@ export function psdBytesToVooFile(bytes) {
     throw new Error("invalid-psd-file");
   }
 
-  const topmostFirst = [];
   const images = {};
-  collectLayers(psd.children ?? [], null, topmostFirst, images);
 
   const doc = createDocument(psd.width, psd.height, "transparent");
-  // Reversing the whole pre-order list keeps every sibling set in bottom-first
-  // order, and a group's members still resolve through their parentId.
-  doc.nodes = topmostFirst.reverse();
+  if (psd.children?.length) {
+    collectLayers(psd.children, null, doc.nodes, images, psd);
+  } else if (hasPixels(psd)) {
+    collectLayer({ name: "Background", imageData: psd.imageData }, null, doc.nodes, images, psd);
+  }
 
   return {
     format: VOO_FILE_FORMAT,

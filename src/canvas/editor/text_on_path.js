@@ -8,6 +8,7 @@
  * Clean-room implementation based on differential geometry & Bezier curve theory.
  */
 
+import { escapeXml } from "./editor_svg_xml.js";
 import { textFont } from "./text_metrics.js";
 import { resolvePaintStyle } from "./render_basic_shapes.js";
 import { isMeshGradient } from "../color_picker/mesh_gradient.js";
@@ -388,8 +389,9 @@ export function layoutTextOnPath(ctx, node) {
 
     // Flip side orientation (bottom side flips 180 degrees so characters remain upright or read from underside)
     const effectiveNormalDist = (side === "bottom" ? -1 : 1) * (baselineOffset + baselineShift);
-    const glyphX = sample.x + normalX * effectiveNormalDist;
-    const glyphY = sample.y + normalY * effectiveNormalDist;
+    const local = textPath.coordinateSpace === "local";
+    const glyphX = sample.x + normalX * effectiveNormalDist + (local ? node.x : 0);
+    const glyphY = sample.y + normalY * effectiveNormalDist + (local ? node.y : 0);
 
     let displayAngle = angle;
     if (side === "bottom") {
@@ -545,10 +547,11 @@ export function pointsToSvgPathD(points, closed = false) {
  */
 export function textOnPathToSvg(node, measureCtx = null) {
   if (!node.textPath) return null;
-  const pathD = pointsToSvgPathD(
-    node.textPath.points || node.textPath.anchors,
-    node.textPath.closed,
-  );
+  let points = node.textPath.points || node.textPath.anchors;
+  const local = node.textPath.coordinateSpace === "local";
+  if (local && node.textPath.reverse) points = [...points].reverse().map(p => ({ ...p, in: p.out, out: p.in }));
+  if (local && node.textPath.reverse && node.textPath.closed) points.unshift(points.pop());
+  const pathD = pointsToSvgPathD(points, node.textPath.closed);
   if (!pathD) return null;
 
   const pathId = `text-path-${node.id || Math.random().toString(36).slice(2, 9)}`;
@@ -556,11 +559,14 @@ export function textOnPathToSvg(node, measureCtx = null) {
   const textAnchor = align === "center" ? "middle" : align === "right" ? "end" : "start";
 
   let startOffset = node.textPath.startOffset ?? 0;
-  if (align === "center") startOffset = "50%";
+  if (local) {
+    const length = buildArcLengthLUT(buildPathCurveSegments(points, node.textPath.closed)).totalLength;
+    startOffset += (align === "center" ? length / 2 : align === "right" ? length : 0);
+  } else if (align === "center") startOffset = "50%";
   else if (align === "right") startOffset = "100%";
   else startOffset = `${startOffset}px`;
 
-  const fontAttr = `font-family="${node.fontFamily || "sans-serif"}" font-size="${node.fontSize || 16}" font-weight="${node.fontWeight || "normal"}"`;
+  const fontAttr = `font-family="${escapeXml(node.fontFamily || "sans-serif")}" font-size="${node.fontSize || 16}" font-weight="${node.fontWeight || "normal"}"`;
   const fillAttr = `fill="${node.fill || "#000000"}" fill-opacity="${node.fillOpacity ?? 1}"`;
   const strokeAttr =
     node.stroke && (node.strokeWidth ?? 0) > 0
@@ -571,9 +577,9 @@ export function textOnPathToSvg(node, measureCtx = null) {
     <defs>
       <path id="${pathId}" d="${pathD}" fill="none"/>
     </defs>
-    <text ${fontAttr} ${fillAttr} ${strokeAttr} opacity="${node.opacity ?? 1}" text-anchor="${textAnchor}">
+    <text ${local ? `transform="translate(${node.x} ${node.y})"` : ""} ${fontAttr} ${fillAttr} ${strokeAttr} opacity="${node.opacity ?? 1}" text-anchor="${textAnchor}">
       <textPath href="#${pathId}" startOffset="${startOffset}">
-        ${node.text || ""}
+        ${escapeXml(node.text || "")}
       </textPath>
     </text>
   `.trim();

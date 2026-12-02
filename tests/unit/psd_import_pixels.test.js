@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { initializeCanvas, writePsd } from "ag-psd";
 import { psdBytesToVooFile as psdFromEditor } from "../../src/canvas/editor/psd_to_voo.js";
-import { psdBytesToVooFile as psdFromStore } from "../../src/canvas/store/psd_to_voo.js";
+import { pixelsToPngDataUrl, psdBytesToVooFile as psdFromStore } from "../../src/canvas/store/psd_to_voo.js";
 import {
   openVooProject,
   saveVooProject,
@@ -119,6 +119,55 @@ describe("PSD Import Bitmap Pixels and Persistence", () => {
     for (const key of assetKeys) {
       expect(vooFile.assets[key]).toBe(SAMPLE_PNG_DATA_URL);
     }
+  });
+
+  it("maps 16-bit and floating point PSD pixels to the editor's 8-bit bitmap", () => {
+    const encoded = [];
+    document.createElement = () => ({
+      getContext: () => ({ putImageData: image => encoded.push(Array.from(image.data)) }),
+      toDataURL: () => SAMPLE_PNG_DATA_URL,
+    });
+    pixelsToPngDataUrl({ width: 1, height: 1, data: Uint16Array.of(0, 32768, 65535, 16384) });
+    pixelsToPngDataUrl({ width: 1, height: 1, data: Float32Array.of(-0.25, 0.5, 1.5, 0.25) });
+    expect(encoded).toEqual([[0, 128, 255, 64], [0, 186, 255, 64]]);
+  });
+
+  it("imports an offset PSD user mask into a separate editable alpha asset", () => {
+    const bytes = writePsd({
+      width: 20, height: 20,
+      children: [{
+        name: "Masked photo", left: 4, top: 5,
+        imageData: solidPixels(4, 2, [90, 30, 20, 255]),
+        mask: {
+          left: 5, top: 6, defaultColor: 0,
+          imageData: solidPixels(2, 1, [128, 128, 128, 255]),
+        },
+      }],
+    });
+    const buffers = [];
+    document.createElement = () => ({
+      getContext: () => ({ putImageData: ({ data }) => buffers.push(Array.from(data)) }),
+      toDataURL: () => `data:image/png;base64,${buffers.length}`,
+    });
+    const file = psdFromEditor(bytes);
+    const [image] = file.document.nodes;
+    expect(image.maskId).toMatch(/^mask-/);
+    const pixelsFor = (id) => buffers[Number(file.assets[id].split(",")[1]) - 1];
+    expect(pixelsFor(image.imageId)).toEqual(Array.from(solidPixels(4, 2, [90, 30, 20, 255]).data));
+    expect(pixelsFor(image.maskId).filter((_, index) => index % 4 === 3))
+      .toEqual([0, 0, 0, 0, 0, 128, 128, 0]);
+  });
+
+  it("keeps disabled PSD user masks from hiding the image", () => {
+    const file = psdFromEditor(writePsd({
+      width: 2, height: 1,
+      children: [{
+        name: "Photo", imageData: solidPixels(2, 1, [45, 78, 90, 255]),
+        mask: { disabled: true, imageData: solidPixels(2, 1, [0, 0, 0, 255]) },
+      }],
+    }));
+    expect(file.document.nodes[0].maskId).toBeNull();
+    expect(Object.keys(file.assets)).toHaveLength(1);
   });
 
   it("hydrates PSD layer images into design store memory and database on open", async () => {

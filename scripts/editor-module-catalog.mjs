@@ -39,6 +39,7 @@ export const EDITOR_MODULES = [
     id: "documents",
     title: "Documents, persistence and history",
     paths: [
+      "src/canvas/editor/psd_export.js", "src/canvas/store/psd-pixel-cache.js", "tests/unit/psd_to_voo.test.js", "tests/unit/psd_import_pixels.test.js",
       "src/canvas/store/*", "src/storage/*", "src/services/*", "src/canvas/editor/editor_history*", "src/canvas/editor/editor_engine_history*",
       "src/canvas/undo*", "src/canvas/editor/editor-history-asset-pins.js", "tests/unit/editor-history-asset-pins.test.js",
       "src/canvas/editor/scene_model_serialization.js", "src/canvas/editor/scene-node-serialization.js",
@@ -56,7 +57,7 @@ export const EDITOR_MODULES = [
       "workspace", "layers", "images", "platform", "compositing", "layout",
     ],
     features: [
-      "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
+      "documents.psd-layer-roundtrip", "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.external-image-history", "documents.export-filename",
       "documents.empty-canvas", "documents.video-import",
     ],
@@ -205,17 +206,19 @@ export const EDITOR_MODULES = [
     id: "vectors",
     title: "Shapes, paths and Boolean geometry",
     paths: [
+      "src/canvas/store/psd-vector-shape.js", "src/canvas/editor/psd-pen-shape.js",
+      "tests/e2e/image-export-formats.e2e.mjs", "tests/unit/psd_vector_shape.test.js", "tests/unit/voo_to_fig.test.js",
       "tests/unit/figma/*", "src/canvas/editor/shape_geometry.js", "src/canvas/editor/*boolean*", "src/canvas/editor/*path*",
       "src/canvas/editor/*pen*", "src/canvas/editor/*svg*", "src/canvas/editor/editor_export*", "src/canvas/figma/*", "src/canvas/pen/*",
       "src/canvas/codegen/*", "tests/unit/pen-midpoint-insertion.test.js", "tests/unit/pen_curve_math.test.js",
       "tests/unit/figma_worker_subscription.test.js",
     ],
     related: [
-      "selection", "compositing", "documents", "inspector",
+      "selection", "compositing", "documents", "inspector", "images",
     ],
     features: [
       "vectors.path-edit", "vectors.midpoint-insertion", "vectors.booleans", "vectors.stroke", "vectors.format-losses",
-      "vectors.native-fig-properties", "vectors.import-subscriptions", "vectors.modifier-bend",
+      "vectors.psd-shapes", "vectors.psd-pen-save", "vectors.native-fig-properties", "vectors.fig-region-fills", "vectors.import-subscriptions", "vectors.modifier-bend",
     ],
     suites: [
       "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity",
@@ -229,6 +232,9 @@ export const EDITOR_MODULES = [
     id: "text",
     title: "Text editing and typography",
     paths: [
+      "src/canvas/figma/figma-text-path.js", "src/canvas/figma/figma-glyph-outline.js",
+      "src/canvas/editor/imported-text-cache.js", "src/canvas/store/psd-point-text.js", "src/canvas/editor/psd-type-export.js", "src/canvas/figma/figma-text.js",
+      "tests/unit/psd_to_voo.test.js", "tests/unit/voo_to_fig.test.js",
       "src/canvas/editor/scene_model_core.js", "src/canvas/editor/scene_styles.js",
       "tests/e2e/native-text-fidelity-checks.mjs", "tests/unit/figma/figma-text-fidelity.test.js", "tests/unit/figma/testing/native-text.js",
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
@@ -240,7 +246,7 @@ export const EDITOR_MODULES = [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
     ],
     features: [
-      "text.imported-appearance",
+      "text.figma-curved-type", "text.psd-point-type", "text.imported-appearance",
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
@@ -254,6 +260,7 @@ export const EDITOR_MODULES = [
     id: "images",
     title: "Image editing, filters and local AI",
     paths: [
+      "src/canvas/store/psd_to_voo.js", "tests/unit/psd_import_pixels.test.js",
       "src/canvas/editor/*paint*", "src/canvas/editor/*raster*", "src/canvas/editor/*adjust*", "src/canvas/editor/*filter*",
       "src/canvas/editor/*crop*", "src/canvas/editor/*bitmap*", "src/canvas/editor/*matting*", "src/canvas/editor/*upscal*",
       "src/canvas/editor/*repair*", "src/canvas/raster/*",

@@ -392,3 +392,28 @@ The persistent private `open-pencil-comparison/` visualization bundle includes
 raw reports, scripts, screenshots and a SHA-256 manifest; no private design is
 published. Twenty-one additional checks, full readable-scale fidelity and
 smooth large-scene zoom remain unverified or incomplete.
+
+
+## Native file editing and save fidelity, 2026-12-03
+
+The current writer uses the edited typeface, weight and italic flag, retaining the exact native face name while the face is unchanged. Rectangles and frames retain independent corners. Paths can retain a separate stroke, cap, join, alignment and dash pattern alongside fill geometry. Nested frames, groups, reflected paths and rotated shapes retain their affine placement in the coordinate system of the nearest exported frame.
+
+A 100 × 80 fixture combined an asymmetrically rounded rectangle with a 90-degree frame, group and green rectangle. Chromium opened the file using the file chooser. The geometric reference matched all 7,948 non-edge pixels before editing and 7,911 after changing the lower-left radius. Saving as FIG and reopening preserved all 8,000 pixels, including the antialiased boundary. The edit used the editor's shared node operation. Binary regressions separately checked 20 transformed corners across five layers, three path anchors, parentage and editable properties. Local evidence is in `/tmp/voo-fidelity-vector-check/affine/browser-oracle.json` and `/tmp/voo-fidelity-affine-all-fig.log`.
+
+FigCraft describes native FIG import as best effort. Its project status distinguishes its own example documents from validation against production Figma documents. [FigCraft's format and project status](https://github.com/storytold/figcraft#readme)
+
+
+Two external OpenPencil benchmark FIG files were opened locally. The thumbnail stored in `gold-preview.fig` is 400 × 239. Across the matching viewport, 43,213 of 95,600 pixels differed beyond 2/255. VOO loaded 927 layers, including 178 text and eight image layers. Thumbnail downsampling can contribute to the difference. A separate native export from the benchmark removes that ambiguity for nested instance 293733:8. Its Figma size is 33.5 × 7 while the VOO instance measured 67 × 24. At the same origin and crop, 5,408 of 15,008 pixels differed in the 8× reference.
+
+The native TEXT_PATH in `circle-text.fig` previously opened as a rectangle. VOO now imports its text, four cubic anchors, direction, offset and positioned glyph outlines. After changing “ArnoCoenen.art” to “Curved text 123” in the normal text editor, saving as VOO and reopening in a fresh browser session retained the text, anchors, direction and offset. The new text laid out 15 glyphs along the curve. FIG export still writes ordinary text and the save dialog identifies the loss.
+
+The icon in the same file previously opened as one gray path. Its 81 ordered regions now retain 12 fills, including a linear gradient. The individual regions are ordinary editable paths. In a separate 607 × 607 Chromium 159 render, the icon alone retained all 81 regions after a FIG save and reopen. Of 368,449 pixels, 28 changed, one by more than 2/255. The complete page still changes on FIG resave, including the curved text. Region masks, effects and unsupported paint types retain the previous fallback. Across the original thumbnail, restoring curved text reduced mismatched pixels from 108,476 to 68,908, and restoring the colored regions reduced them to 16,893. Source hashes and measurements are recorded in `/tmp/voo-fig-oracle-final-regions-mask.log` and `/tmp/voo-fidelity-vector-check/circle-region-proof.json`. Source files stayed local.
+
+The [FigCraft 0.19.0 release](https://github.com/storytold/figcraft/releases/tag/v0.19.0) also opened both of these same files offline. Its macOS CLI exported the named frames at 1× on transparent backgrounds. Both applications' exports were resampled to the same source thumbnail size. The counts below use the largest absolute RGBA-channel difference per pixel. The measured exports, dimensions and hashes are recorded in `/tmp/voo-figcraft-native-comparison.log`.
+
+| Native FIG | Source thumbnail pixels | VOO pixels differing by more than 2/255 | FigCraft pixels differing by more than 2/255 |
+| --- | ---: | ---: | ---: |
+| `circle-text.fig` | 160,000 | 16,893 | 30,501 |
+| `gold-preview.fig` | 95,600 | 43,213 | 12,706 |
+
+The “Figma design system” title in `gold-preview.fig` rendered about two to three thumbnail pixels below the reference. Switching off the 200 px foreground blur on the frame containing two radial gradients changed zero thumbnail pixels in the VOO export. The remaining differences extend beyond these two areas. Local diagnostics are in `/tmp/voo-fig-gold-title-diag.log`.

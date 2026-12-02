@@ -3,8 +3,9 @@
  *
  * The inverse of psd_import.js, at the fidelity the editor can guarantee:
  *  - painted nodes (image / rect / ellipse / path / text / boolean) become
- *    raster layers, rendered per node at its page size with adjustments baked
- *    in and the matte carried as a layer mask;
+ *    raster layers. Eligible point text and solid closed pen contours also keep
+ *    their native type or vector descriptors.
+ *    Plain bitmap mattes travel independently from their original pixels;
  *  - group nodes become layer groups;
  *  - adjustment nodes become real PSD adjustment layers (the common family —
  *    brightness/contrast, hue/saturation, exposure, vibrance, posterize,
@@ -17,6 +18,8 @@
  * print / wide-gamut for now), so no colour-space conversion happens here.
  */
 
+import { canWritePsdPointText, psdPointTextDescriptor } from "./psd-type-export.js";
+import { psdPenShapeDescriptor } from "./psd-pen-shape.js";
 import { writePsd } from "ag-psd";
 import { NODE_KIND, groupChildren } from "./scene_model.js";
 import { nodeAABB } from "./scene_geometry.js";
@@ -67,7 +70,7 @@ function boundsOf(node) {
 }
 
 /** A raster layer for one painted node. */
-function rasterLayer(node, rendered) {
+function rasterLayer(node, rendered, doc) {
   const bounds = rendered?.bounds ?? boundsOf(node);
   const layer = {
     name: node.name || node.kind,
@@ -75,14 +78,14 @@ function rasterLayer(node, rendered) {
     opacity: typeof node.opacity === "number" ? node.opacity : 1,
     blendMode: BLEND_MODE_TO_PSD[node.blendMode] ?? PSD_BLEND_DEFAULT,
   };
+  Object.assign(layer, psdPenShapeDescriptor(node, doc));
+  if (canWritePsdPointText(node)) layer.text = psdPointTextDescriptor(node);
   if (node.visible === false) layer.hidden = true;
   if (rendered?.imageData) layer.imageData = rendered.imageData;
   if (rendered?.maskData) {
     layer.mask = {
-      top: 0,
-      left: 0,
-      bottom: rendered.maskData.height,
-      right: rendered.maskData.width,
+      ...bounds,
+      defaultColor: 0,
       imageData: rendered.maskData,
     };
   }
@@ -98,7 +101,10 @@ function adjustmentLayer(node) {
   const value = (key) => adj[key]?.value ?? 0;
 
   /** ag-psd wants the adjustment descriptor under `layer.adjustment`. */
-  const wrap = (adjustment) => (adjustment ? { name, adjustment } : null);
+  const wrap = (adjustment) => ({ name, adjustment,
+    hidden: node.visible === false, opacity: node.opacity ?? 1,
+    blendMode: BLEND_MODE_TO_PSD[node.blendMode] ?? PSD_BLEND_DEFAULT,
+  });
 
   switch (kind) {
     case "brightness":
@@ -108,9 +114,7 @@ function adjustmentLayer(node) {
         adjustment.brightness = value("brightness");
       if (enabled("contrast") && value("contrast") !== 0)
         adjustment.contrast = value("contrast");
-      return adjustment.brightness || adjustment.contrast
-        ? wrap(adjustment)
-        : null;
+      return wrap(adjustment);
     }
     case "hue":
     case "saturation":
@@ -320,15 +324,20 @@ function solidColorImageData(color, width, height) {
  *   recompositing the layers) would display a blank page, so the real export
  *   path always passes it.
  */
-export function buildPsd({ doc, renderNode, renderComposite }) {
+export function buildPsd({ doc, renderNode, renderComposite, renderAdjustmentMask }) {
   const walk = (nodes) =>
-    [...nodes]
-      .reverse()
+    nodes
       .map((node) => {
         if (node.kind === NODE_KIND.REGION) return null;
-        if (node.visible === false && node.kind === NODE_KIND.GROUP)
-          return null;
-        if (node.kind === NODE_KIND.ADJUSTMENT) return adjustmentLayer(node);
+        if (node.kind === NODE_KIND.ADJUSTMENT) {
+          const layer = adjustmentLayer(node);
+          if (layer && node.maskId) {
+            const imageData = renderAdjustmentMask?.(node);
+            if (!imageData) throw new Error("psd-adjustment-mask-unavailable");
+            layer.mask = { top: 0, left: 0, defaultColor: 0, imageData };
+          }
+          return layer;
+        }
         if (node.kind === NODE_KIND.GROUP) {
           const children = walk(groupChildren(doc, node.id)).filter(Boolean);
           if (children.length === 0) return null;
@@ -336,17 +345,20 @@ export function buildPsd({ doc, renderNode, renderComposite }) {
             name: node.name || "Group",
             ...boundsOf(node),
             opened: true,
+            hidden: node.visible === false,
+            opacity: node.opacity ?? 1,
+            blendMode: node.blendMode && node.blendMode !== "source-over"
+              ? BLEND_MODE_TO_PSD[node.blendMode] ?? "pass through"
+              : "pass through",
             children,
           };
         }
         const rendered = renderNode(node);
-        return rendered ? rasterLayer(node, rendered) : null;
+        return rendered ? rasterLayer(node, rendered, doc) : null;
       })
       .filter(Boolean);
 
-  // PSD stores layers topmost-first; the editor paints doc.nodes[0] first
-  // (bottom), so the document order is reversed for the file. Grouped
-  // children live in doc.nodes too — they belong to their group's walk.
+  // ag-psd writes the first child as the bottom layer, including within folders.
   const children = walk(doc.nodes.filter((node) => !node.parentId));
 
   let background = null;
@@ -364,7 +376,7 @@ export function buildPsd({ doc, renderNode, renderComposite }) {
       blendMode: PSD_BLEND_DEFAULT,
       imageData: solidColorImageData(color, doc.width, doc.height),
     };
-    children.push(background);
+    children.unshift(background);
   }
 
   const psd = { width: doc.width, height: doc.height, children };

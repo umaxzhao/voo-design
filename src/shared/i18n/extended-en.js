@@ -2351,6 +2351,7 @@ export default {
   "settings.assistant.imageModelId": "Image model ID",
   "agent.panel.title": "VOO Agent",
   "fig.save.lossKinds": "{kinds} layers cannot be written to .fig yet",
+  "fig.save.lossTextPath": "{count} curved text layers will be saved as straight text",
   "fig.save.lossFills": "{count} layers with gradient or special fills will be saved without a fill",
   "pen.save.lossBackground": "Canvas background color cannot be written to .pen files",
   "pen.save.lossKinds": "{kinds} layers cannot be written to .pen files",

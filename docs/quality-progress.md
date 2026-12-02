@@ -1,5 +1,17 @@
 # 项目检查总进度
 
+## 2026-12-03 FIG、PSD 还原度与可编辑性
+
+本次以 `7b139f61` 为基线。VOO 仍不能完整还原任意 FIG 或 PSD。11 个公开 PSD 中，8 个导入后可见像素与文件自带的合成图完全一致。双图层样本还有 812 个像素相差 1 级。剪贴调整层样本有 41 个像素相差超过 2 级，32 位矢量蒙版样本有 409 个。文字外观相同的文件也可能以位图打开。[PSD 样本逐项结果及适用范围](audits/image-processing-audit.md#psd-import-and-editing-fidelity-2026-12-03)
+
+文字、图像和图形继续使用现有编辑入口。已验证可表达的 PSD 点文字、独立蒙版、亮度／对比度调整层、纯色贝塞尔路径，以及 FIG 字体、四角半径、描边和嵌套变换。一个 100 × 80 的 FIG 样本修改圆角、另存并重开后，8,000 个像素全部一致。外部 `gold-preview.fig` 的缩略图对照仍有 43,213 / 95,600 个像素差异超过 2 级，嵌套实例尺寸也有已复现的差异。[FIG 二进制与 Figma 参考图对照](audits/figma-import-audit.md#native-file-editing-and-save-fidelity-2026-12-03)
+
+真实 `circle-text.fig` 的沿路径文字已可编辑。改写并另存为 VOO，在新会话中重开后保留了全部 4 个曲线锚点、方向和起始偏移。另存为 FIG 时仍会转为普通文字。原先变灰的贴纸图标恢复了 81 个可编辑区域和 12 种填充。两项修复使整页与内嵌缩略图差异超过 2 级的像素从 108,476 降至 16,893（共 160,000）。
+
+用 FigCraft 0.19.0 打开同两份 FIG，贴纸与复杂界面分别有 30,501 和 12,706 个像素超过同一阈值。VOO 更接近贴纸原图，FigCraft 更接近复杂界面原图。用 PhotoCraft 0.23.1 打开同一批 PSD，两款编辑器各有 8 份与源合成图逐像素一致。11 份 PSD 在 VOO 中另存并重开，保存前后可见像素全部一致。真实样本中的两条路径重开后仍可编辑，锚点和手柄位置偏差小于 0.000008 px。PSD 写出为 8 位，重开可能多一层 Frame。逐文件结果见上方审查表。
+
+应用源码树为 `4f0ea4ffbeb7ab462ed515ebe8c1e14709128a65`。本机单测 5,536 项通过、4 项跳过。原始结果见 `/tmp/voo-fig-oracle-final-regions-mask.log`、`/tmp/voo-figcraft-native-comparison.log`、`/tmp/voo-fidelity-source-composite-final.json` 和 `/tmp/voo-photocraft-0231-oracle/comparison.json`。干净提交的 Linux X11 检查逐项结果归档到 `/tmp/voo-fidelity-x11-<完整提交号>/report.json`。
+
 ## 2026-12-03 Beta 12 桌面离线安装包
 
 发布候选合并了 Frame 四角修复 `a085e117` 与桌面模型和矢量化更新 `c40b1d14`。桌面安装包内置 U²-NetP、两个 LaMa 精度和两个 Real-ESRGAN 模型。图片矢量化使用独立推理服务。完整执行结果以该发布分支对应的 [Release 工作流](https://github.com/umaxzhao/voo-design/actions/workflows/release.yml?query=branch%3Acodex%2Frelease-beta12-offline) 为准。

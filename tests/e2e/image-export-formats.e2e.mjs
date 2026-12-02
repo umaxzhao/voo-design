@@ -121,5 +121,32 @@ await withEditorBrowser(async ({
       };
     });
   }
+  const cachedShape = await page.evaluate(async () => {
+    const { encodePsd } = await import("/src/canvas/editor/psd_export.js");
+    const { psdBytesToVooFile } = await import("/src/canvas/store/psd_to_voo.js");
+    const knots = [[2, 1], [6, 1], [6, 5], [2, 5]].map(([x, y]) => ({
+      linked: false, points: [x, y, x, y, x, y],
+    }));
+    const imageData = new ImageData(4, 4);
+    for (let i = 0; i < imageData.data.length; i += 4) imageData.data.set([64, 128, 192, 255], i);
+    const layer = { left: 2, top: 1, right: 6, bottom: 5, name: "Cached shape", imageData,
+      vectorFill: { type: "color", color: { r: 64, g: 128, b: 192 } },
+      vectorMask: { paths: [{ open: false, operation: "combine", fillRule: "non-zero", knots }] },
+    };
+    function openShape() {
+      return psdBytesToVooFile(encodePsd({ width: 8, height: 8, children: [layer] }));
+    }
+    const [matched] = openShape().document.nodes;
+    imageData.data[0] += 1;
+    const changed = openShape();
+    const [fallback] = changed.document.nodes;
+    const bitmap = await createImageBitmap(await (await fetch(changed.assets[fallback.imageId])).blob());
+    const ctx = new OffscreenCanvas(4, 4).getContext("2d");
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    return [matched.kind, matched.points.length, fallback.kind, ...ctx.getImageData(0, 0, 1, 1).data];
+  });
+  assert.deepEqual(cachedShape, ["path", 4, "image", 65, 128, 192, 255],
+    "An exact PSD shape cache restores anchors, while one different colour sample retains the source bitmap");
   audit.finish();
 });

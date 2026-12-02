@@ -149,7 +149,7 @@ export function parseFigmaPathContours(pathData) {
  * Closes each contour the way a fill needs: a last anchor that lands back on the
  * first is folded into it, and the closing point is marked with `close`.
  */
-function closeContour(contour, forceClosed) {
+export function closeContour(contour, forceClosed) {
   const closed = contour.closed || forceClosed;
   const anchors = contour.anchors;
   if (closed && anchors.length > 2 && samePoint(anchors[anchors.length - 1], anchors[0])) {

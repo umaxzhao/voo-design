@@ -6,7 +6,9 @@ import { createEllipseNode, createRectNode } from "../editor/scene_model_node_bu
 import { createGroupNode } from "../editor/scene_model_groups.js";
 import { NODE_KIND } from "../editor/scene_model_core.js";
 import { createTextNode } from "../editor/scene_model_text_effects.js";
+import { figmaVectorRegions } from "./figma-vector-regions.js";
 import { vectorToPenNode } from "./figma-path-nodes.js";
+import { editableFigmaTextPath } from "./figma-text-path.js";
 import { isFigmaFontAvailable, textStyleOf } from "./figma-text.js";
 import { textOutlinePath } from "./figma-glyph-outline.js";
 import { importedTextSignature } from "../editor/imported-text-cache.js";
@@ -61,11 +63,14 @@ function note(ctx, message) {
 function buildLeaf(node, box, ctx) {
   const fills = node.raw.fillPaints;
   const strokes = node.raw.strokePaints;
-  if (node.type === "TEXT") {
+  if (node.type === "TEXT" || node.type === "TEXT_PATH") {
     const text = asString(asObject(node.raw.textData)?.characters);
     if (!text) return null;
     const fontSize = asNumber(node.raw.fontSize, 0) > 0 ? asNumber(node.raw.fontSize) : undefined;
     const style = textStyleOf(node.raw, fontSize);
+    const curved = node.type === "TEXT_PATH";
+    const textPath = curved ? editableFigmaTextPath(node.raw, ctx.blobs, style.align) : null;
+    if (curved && !textPath) note(ctx, "text-path-geometry-unavailable");
     noteFont(ctx, style.figmaFont);
     // Keep text editable while preserving its original glyph appearance.
     // Decorations require separate native geometry and use editable layout.
@@ -82,7 +87,9 @@ function buildLeaf(node, box, ctx) {
         fontSize,
       }),
       ...fields,
-      ...(path ? { width: box.width, height: box.height } : {}),
+      ...(path || textPath ? { width: box.width, height: box.height } : {}),
+      ...(textPath ? { textPath } : {}),
+      ...(curved && solidPaintHex(strokes) ? { stroke: solidPaintHex(strokes), strokeWidth: asNumber(node.raw.strokeWeight) } : {}),
       figmaFont,
       fontMissing: !isFigmaFontAvailable(figmaFont.family),
       name: node.name,
@@ -145,7 +152,7 @@ function vectorColors(raw) {
   const fillColor = solidPaintHex(raw.fillPaints) ?? gradientPaintFill(raw.fillPaints);
   const strokeColor = solidPaintHex(raw.strokePaints);
   const hasFill = asArray(raw.fillGeometry).length > 0;
-  const hasOutline = hasFill || asArray(raw.strokeGeometry).length > 0;
+  const hasOutline = asArray(raw.strokeGeometry).length > 0;
   if (hasOutline) {
     const color = hasFill ? fillColor ?? strokeColor : strokeColor ?? fillColor;
     return { fill: color ?? "transparent", stroke: "transparent", strokeWidth: 0 };
@@ -211,7 +218,9 @@ export function emitChildren(children, originX, originY, parentId, out, ctx, emi
     emit(child, originX, originY, parentId, out, ctx);
     if (!activeMask) continue;
     for (const emitted of out.slice(before)) {
-      if (emitted.kind !== NODE_KIND.GROUP) emitted.clipTo = activeMask.id;
+      // Mask the sibling as one composite. Per-child clipping would apply a
+      // partial alpha repeatedly to overlapping regions and replace nested masks.
+      if (emitted.parentId === parentId) emitted.clipTo = activeMask.id;
     }
   }
 }
@@ -276,6 +285,21 @@ function emitNode(node, originX, originY, parentId, out, ctx) {
     return;
   }
 
+  const regions = figmaVectorRegions(node, box, ctx);
+  if (regions) {
+    if (regions.length === 1) {
+      const { fields, pen } = regions[0];
+      out.push(applyCommon({ ...node, raw: { ...node.raw, ...fields } }, ctx, { ...pen, parentId, name: node.name }));
+      return;
+    }
+    const group = applyCommon(node, ctx, createGroupNode({ ...box, parentId, name: node.name }));
+    out.push(group);
+    for (const [index, { fields, pen }] of regions.entries()) {
+      const name = node.name + " " + (index + 1);
+      out.push(applyCommon({ ...node, raw: fields }, ctx, { ...pen, parentId: group.id, name }));
+    }
+    return;
+  }
   const leaf = buildLeaf(node, box, ctx);
   if (!leaf) return;
   leaf.parentId = parentId ?? null;

@@ -1,5 +1,37 @@
 /** Pure geometric and bezier calculations for pen paths and anchor points. */
 
+import { fromNodeLocal } from "./scene_geometry_transform.js";
+
+/**
+ * A pen node's anchors in document space. Handles become world vectors: the
+ * node's linear transform (rotation, shear, flips) is applied to them, so the
+ * curve keeps its shape wherever the node is rotated.
+ */
+export function penAnchorsInDocument(node) {
+  const sx = node.baseWidth ? node.width / node.baseWidth : 1;
+  const sy = node.baseHeight ? node.height / node.baseHeight : 1;
+  const worldVector = (at, handle) => {
+    if (!handle) return null;
+    const start = fromNodeLocal(node, at);
+    const end = fromNodeLocal(node, {
+      x: at.x + handle[0] * sx,
+      y: at.y + handle[1] * sy,
+    });
+    return [end.x - start.x, end.y - start.y];
+  };
+  return node.points.map((p) => {
+    const at = { x: p.x * sx, y: p.y * sy };
+    const anchor = fromNodeLocal(node, at);
+    return {
+      x: anchor.x,
+      y: anchor.y,
+      in: worldVector(at, p.in),
+      out: worldVector(at, p.out),
+      close: false,
+    };
+  });
+}
+
 /** How close a click must land to the first anchor to close the path. */
 export const CLOSE_THRESHOLD = 8;
 /** Drags shorter than this leave the anchor straight. */

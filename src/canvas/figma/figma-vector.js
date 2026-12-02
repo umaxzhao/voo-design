@@ -1,8 +1,6 @@
 import { figmaArray, figmaNumber, figmaObject, } from "./figma-value.js";
 function compact(value) {
-    return Math.abs(value) < 0.005
-        ? "0"
-        : Number.parseFloat(value.toFixed(2)).toString();
+    return Number(value.toFixed(6)).toString();
 }
 function partial(parts) {
     return parts.length > 1 ? parts.join(" ") : null;
@@ -104,7 +102,7 @@ export function decodeFigmaVector(node, blobs) {
  * an open one with its stroke alone — so a filled, strokeless icon rebuilt
  * without the marker rendered as nothing at all.
  */
-export function decodeFigmaVectorNetwork(node, blobs) {
+export function decodeFigmaVectorNetwork(node, blobs, textStart = null) {
     const vectorData = figmaObject(node.vectorData);
     if (!vectorData)
         return null;
@@ -141,6 +139,8 @@ export function decodeFigmaVectorNetwork(node, blobs) {
     };
     for (let i = 0; i < segmentCount; i++) {
         const at = segmentsAt + i * segmentStride;
+        // Canonical networks store a style word immediately before each segment's endpoints.
+        if (textStart && segmentStride === 28 && (view.getUint32(at - 4, true) & 0x1ffffff) === 0x1ffffff) textStart.segment = i;
         const start = view.getUint32(at, true);
         const end = view.getUint32(at + 12, true);
         if (start >= vertexCount || end >= vertexCount)

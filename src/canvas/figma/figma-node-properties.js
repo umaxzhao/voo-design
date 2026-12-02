@@ -1,4 +1,5 @@
 import { normalizeCornerRadius } from "../editor/scene_model_core.js";
+import { dashPatternFor, effectiveStrokeCap, normalizeStrokeProps } from "../editor/stroke_style.js";
 import { normalizeAutoLayout } from "../editor/auto-layout-values.js";
 
 const HORIZONTAL = { MIN: "left", MAX: "right", CENTER: "center", STRETCH: "leftRight", SCALE: "scale" };
@@ -9,13 +10,39 @@ const ALIGN = { MIN: "start", MAX: "end", CENTER: "center", STRETCH: "stretch" }
 const DISTRIBUTE = { ...ALIGN, SPACE_BETWEEN: "space-between", SPACE_EVENLY: "space-between", SPACE_EVENLY_CSS: "space-evenly", SPACE_AROUND: "space-around" };
 const finite = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
+const CORNER_FIELDS = {
+  tl: "rectangleTopLeftCornerRadius", tr: "rectangleTopRightCornerRadius",
+  br: "rectangleBottomRightCornerRadius", bl: "rectangleBottomLeftCornerRadius",
+};
+
 export function figmaCornerRadius(raw) {
-  const fields = ["rectangleTopLeftCornerRadius", "rectangleTopRightCornerRadius", "rectangleBottomRightCornerRadius", "rectangleBottomLeftCornerRadius"];
-  if (fields.some(key => Number.isFinite(raw[key]))) {
-    const values = fields.map(key => finite(raw[key], finite(raw.cornerRadius)));
-    return normalizeCornerRadius(Object.fromEntries(["tl", "tr", "br", "bl"].map((key, index) => [key, values[index]])));
+  if (Object.values(CORNER_FIELDS).some(key => Number.isFinite(raw[key]))) {
+    return normalizeCornerRadius(Object.fromEntries(Object.entries(CORNER_FIELDS)
+      .map(([corner, field]) => [corner, finite(raw[field], finite(raw.cornerRadius))])));
   }
   return normalizeCornerRadius(raw.cornerRadius);
+}
+
+export function nativeCornerFields(node) {
+  const radius = normalizeCornerRadius(node.cornerRadius);
+  if (typeof radius === "number") return radius ? { cornerRadius: radius } : {};
+  return {
+    rectangleCornerRadiiIndependent: true,
+    ...Object.fromEntries(Object.entries(CORNER_FIELDS).map(([corner, field]) => [field, radius[corner]])),
+  };
+}
+
+export function nativeStrokeFields(node) {
+  const style = normalizeStrokeProps(node);
+  const align = node.strokeAlign == null && node.kind !== "path" ? "inside" : style.align;
+  const cap = effectiveStrokeCap(style.cap, style.dash);
+  return {
+    strokeAlign: align.toUpperCase(),
+    strokeJoin: node.kind === "rect" && node.strokeJoin == null ? "MITER" : style.join.toUpperCase(),
+    strokeCap: cap === "butt" ? "NONE" : cap.toUpperCase(),
+    dashPattern: dashPatternFor(style.dash, node.strokeWidth),
+    miterLimit: style.miterLimit,
+  };
 }
 
 export function figmaAutoLayout(raw) {

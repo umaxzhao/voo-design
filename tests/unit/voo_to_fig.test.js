@@ -45,6 +45,23 @@ describe("VOO to Figma writer", () => {
     expect(parsed.message.nodeChangeOrder).toBe("GUID");
   });
 
+  it("saves edits to an imported font face through native FIG bytes", async () => {
+    const title = SCENE.nodes.at(-1);
+    const imported = { family: "Acme", style: "Book Oblique", postscript: "Acme-BookOblique", version: "1" };
+    const encode = async (fontFamily, fontWeight, italic) => {
+      const nodes = [{ ...title, figmaFont: imported, fontFamily, fontWeight, italic }];
+      const container = buildFigContainer({ ...SCENE, nodes }, await createFigmaExportTemplate());
+      const parsed = await parseFigFile(await serializeFigFile(container));
+      return parsed.message.nodeChanges.find(node => node.type === "TEXT");
+    };
+    expect((await encode("'Acme', sans-serif", "400", true)).fontName.style).toBe("Book Oblique");
+    expect((await encode(undefined, undefined, undefined)).fontName.style).toBe("Book Oblique");
+    const edited = await encode("'Inter', sans-serif", "bold", false);
+    expect(edited.fontName).toEqual({ family: "Inter", style: "Bold", postscript: "" });
+    expect(edited.fontVersion).toBe("");
+    expect((await encode("'Acme', sans-serif", "normal", false)).fontName.style).toBe("Regular");
+  });
+
   it("embeds image bytes under the referenced Figma image hash", async () => {
     const image = { hash: new Uint8Array(20).fill(7), hashHex: "07".repeat(20), bytes: new Uint8Array([1, 2, 3]), name: "cover" };
     const scene = {
@@ -109,6 +126,7 @@ describe("VOO to Figma writer", () => {
     expect(rect.fillPaints[0].color).toEqual({ r: 1, g: 128 / 255, b: 0, a: 1 });
     expect(rect.strokePaints[0].color.r).toBe(0);
     expect(rect.strokeWeight).toBe(2);
+    expect(rect.strokeJoin).toBe("MITER");
     const dot = layers.find((node) => node.name === "Dot");
     expect(dot.type).toBe("ELLIPSE");
     expect(dot.visible).toBe(false);
