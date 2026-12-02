@@ -8,6 +8,13 @@
 
 已移除图层面板的「检查设计」行及其画布提示。以 `758561e8` 为基线，Chromium 实测空白文档中该按钮由 1 个降为 0 个，切换「资源」再返回后仍为 0 个。图层选择、搜索、重命名、显隐和撤销回归通过。专项日志、版本定位及其余待验范围见[面板审查](audits/panel-control-audit.md#manual-design-check-removal)。
 
+## 2026-12-02 画布索引和椭圆框选
+
+画布 `canvas.performance` 和选区 `selection.ellipse-marquee` 本轮局部验证。以 `758561e8` 为基线，`git diff --binary 758561e8 -- native/voo-engine/src src` 的 SHA-256 为 `96b1c082ff35d5ed78d3cfe59bdacebf6593200c894bde9cc0098505f03bc21d`。干净提交的门禁修订号和逐项状态见 `/private/tmp/voo-figcraft-release.json`。
+
+- 默认 R-tree 重放拖动变更。Rust 复用查询缓冲区并保留亚像素位移。7 项原生单测和 66 项相关编辑器单测通过。10 万个矩形的耗时和 1006 节点真实指针拖动的证据见[画布基准](performance/wasm-engine-bench.md)。该混合场景的 P95 帧间隔为 33.4 ms，两种后端读数相同。
+- 32° 椭圆的空角、横穿和包围均以真实鼠标验证。框选符合预期且不改变历史，见 `/private/tmp/voo-marquee-{baseline,candidate}-758.json`。描边、斜切、翻转和退化几何有单测覆盖。中心及外描边继续使用原有框选范围。真实触笔、非仿射变形轮廓和跨平台 GPU 表现仍待验证。
+
 ## 2026-12-02 本地功能审查与回归
 
 本轮以主线 `6f1568c3` 为基线。目录登记 12 个模块、130 组能力、128 个核心浏览器套件和 11 项独立检查。基线构建通过，设计检查覆盖 1496 个文件，单测 5412 项通过、4 项跳过。记录分开保存在 `/private/tmp/voo-review-20261202-En6UoF/`，其中 `baseline-release.log` 是基线日志，`core/qa3_roundtrip.log` 保留了点击选区外导致的浏览器异常。

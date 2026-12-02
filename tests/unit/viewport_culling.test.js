@@ -15,6 +15,8 @@ import {
   attachSpatialIndex,
 } from "../../src/canvas/editor/viewport_culling.js";
 
+import { updateNodes } from "../../src/canvas/editor/doc_ops_nodes.js";
+
 const VIEW = { panX: 0, panY: 0, zoom: 1 };
 
 describe("visibleWorldRect", () => {
@@ -293,6 +295,28 @@ describe("syncSpatialIndex", () => {
     const nodes = grid(10);
     const index = syncSpatialIndex(null, nodes);
     expect(index.size).toBe(10);
+  });
+
+  it("replays skipped drag previews without reading unchanged node IDs a second time", () => {
+    const nodes = grid(400);
+    const untouched = nodes[399];
+    let reads = 0;
+    nodes[399] = { ...untouched, get id() { reads++; return untouched.id; } };
+    const index = buildSpatialIndex(nodes);
+    let doc = updateNodes({ nodes }, [{ id: "n0", patch: { x: -50 } }]);
+    doc = updateNodes(doc, [{ id: "n0", patch: { x: -100 } }]);
+    reads = 0;
+    expect(syncSpatialIndex(index, doc.nodes)).toBe(index);
+    expect(reads).toBe(0);
+    expect(index.pointQuery({ x: -99, y: 1 })[0]?.node).toBe(doc.nodes[0]);
+    expect(syncSpatialIndex(index, nodes).pointQuery({ x: -99, y: 1 })).toEqual([]);
+  });
+
+  it("removes the previous ID when a patch renames an indexed node", () => {
+    const nodes = grid(200);
+    const index = buildSpatialIndex(nodes);
+    const doc = updateNodes({ nodes }, [{ id: "n0", patch: { id: "renamed" } }]);
+    expect(syncSpatialIndex(index, doc.nodes).pointQuery({ x: 1, y: 1 }).map(hit => hit.id)).toEqual(["renamed"]);
   });
 
   it("moves an edited node in place instead of rebuilding", () => {

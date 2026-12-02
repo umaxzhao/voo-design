@@ -74,6 +74,8 @@ export const EDITOR_MODULES = [
     paths: [
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
+      "native/voo-engine/*", "src/engine-wasm/*", "scripts/bench-wasm-engine.mjs",
+      "tests/unit/wasm_engine.test.js", "tests/unit/viewport_culling.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
@@ -105,6 +107,7 @@ export const EDITOR_MODULES = [
     id: "selection",
     title: "Selection and transforms",
     paths: [
+      "src/canvas/editor/doc_ops_selection.js", "tests/unit/spatial_index.test.js",
       "tests/unit/legacy-tool-shortcuts.test.js", "tests/e2e/creation-session-fixture.mjs", "tests/unit/tool-mode-subscriptions.test.js",
       "tests/e2e/rotated-frame-title-checks.mjs", "src/canvas/components/editor_page_frame_labels.jsx", "src/canvas/components/editor_hooks/use_editor_canvas_gestures.js", "src/canvas/editor/editor_pointer*", "src/canvas/editor/*hit-test*",
       "src/canvas/editor/selection*", "src/canvas/editor/transform*", "src/canvas/*shortcut*", "src/canvas/editor/drawing-gesture-*",
@@ -120,7 +123,7 @@ export const EDITOR_MODULES = [
       "canvas", "layers", "text", "vectors", "inspector",
     ],
     features: [
-      "selection.hit-testing", "selection.transforms", "selection.cancel", "selection.shortcuts", "selection.continuous-creation",
+      "selection.hit-testing", "selection.ellipse-marquee", "selection.transforms", "selection.cancel", "selection.shortcuts", "selection.continuous-creation",
       "selection.frame-title-selection", "selection.toolbar-hover-menu", "selection.overlap-cycling", "selection.hover-outline",
       "selection.frame-chrome-first-press", "selection.cross-frame-first-click",
     ],
