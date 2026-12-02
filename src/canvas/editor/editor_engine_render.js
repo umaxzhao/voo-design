@@ -32,7 +32,6 @@ export function renderEngineStage({
   healingMode,
   selectedPuppetPinId,
   hoveredNodeId,
-  designIssues = [],
   marqueeRect,
   textDraftRect,
   gradientAdjusting,
@@ -162,7 +161,6 @@ export function renderEngineStage({
     hoveredNode: hoveredNodeId && tool === TOOL.SELECT && findNode(doc, hoveredNodeId)
       ? getEffectiveNode(findNode(doc, hoveredNodeId))
       : null,
-    designIssues,
     warpTool: tool,
     selectedPuppetPin: selectedPuppetPinId,
     selectionSet:

@@ -5,6 +5,13 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 await withEditorBrowser(async ({ page, tool }) => {
   const checks = [];
   const panel = page.getByTestId("editor-layers-panel");
+  await panel.waitFor();
+  assert.equal(await panel.getByRole("button", { name: "Check design", exact: true }).count(), 0,
+    "the default Layers panel has no manual design check");
+  await panel.getByRole("tab", { name: "Assets", exact: true }).click();
+  await panel.getByRole("tab", { name: "Layers", exact: true }).click();
+  assert.equal(await panel.getByRole("button", { name: "Check design", exact: true }).count(), 0);
+  checks.push("the Layers panel omits the manual design check on open and after returning from Assets");
   const row = id => panel.locator(`#layer-row-${id}`);
   const selected = () => page.evaluate(() => window.__vooEditor.getSelectedIds());
   const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
