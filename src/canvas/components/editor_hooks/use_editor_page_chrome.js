@@ -3,7 +3,7 @@ import { useDesignStore } from "../../../store/design_store.js";
 import { effectivePage } from "../../editor/scene_model.js";
 import { docToScreenRect } from "../../editor/scene_renderer.js";
 import { visibleCanvasFrameLabels } from "../../editor/frame-canvas-labels.js";
-import { EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "../editor_panel_layout.js";
+import { canvasFrameTitleStyle, EDITOR_PAGE_HEADER_INSET, EDITOR_PAGE_TOOLBAR_GAP } from "../editor_panel_layout.js";
 
 /** The engine retains a 2D measurement canvas while Skia owns a separate canvas. */
 export function useEditorPageRefs(free) {
@@ -189,10 +189,8 @@ export function useEditorPageChrome({ props, refs, free, engine, renaming }) {
           label.hidden = true;
           continue;
         }
-        const frameRect = docToScreenRect(frame, liveViewport);
         label.hidden = false;
-        label.style.left = `${frameRect.x}px`;
-        label.style.top = `${frameRect.y - EDITOR_PAGE_HEADER_INSET}px`;
+        Object.assign(label.style, canvasFrameTitleStyle(frame, liveViewport));
       }
     };
     sync();

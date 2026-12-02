@@ -1,5 +1,7 @@
 // Stage selection outlines, bounding handles, and gradient control overlays.
 
+import { paintSizeLabel } from "./chrome_selection_size.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { TOOL } from "./editor_constants.js";
 import { REGION_COLOR } from "./scene_model_core.js";
 import { NODE_KIND } from "./scene_model.js";
@@ -25,14 +27,6 @@ import {
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
 const HANDLE_RING_WIDTH = 1;
-const CHROME_FONT_FAMILY = "system-ui, -apple-system, 'Segoe UI', sans-serif";
-const SIZE_LABEL_FONT_SIZE = 11;
-const SIZE_LABEL_HEIGHT = 18;
-const SIZE_LABEL_PADDING_X = 5;
-const SIZE_LABEL_GAP = 6;
-const SIZE_LABEL_RADIUS = 2;
-const SIZE_LABEL_TEXT = "#111111";
-
 /** Inset half a pixel so a one-pixel stroke lands on device pixel edges. */
 function strokeCrispRect(ctx, x, y, width, height) {
   const left = Math.round(x) + FRAME_WIDTH / 2;
@@ -65,78 +59,6 @@ function paintHandle(ctx, point, color, size = HANDLE_SIZE) {
   ctx.strokeStyle = color;
   ctx.lineWidth = HANDLE_RING_WIDTH;
   ctx.strokeRect(px - half + 0.5, py - half + 0.5, size, size);
-}
-
-/**
- * The W × H chip stays below the selection when space allows.
- *
- * Light ground, near-black text: the chip floats on top of the artwork, so it
- * has to stay legible against whatever is underneath, and a light ground keeps
- * the frame's colour as the only saturated thing on the node. A region carries
- * its own colour onto the chip, the same way it does onto its frame.
- */
-function paintSizeLabel(ctx, box, text, color) {
-  // A context without text metrics cannot size a chip; the frame and handles
-  // are the part that carries the selection, so the chip is simply skipped.
-  if (
-    typeof ctx.measureText !== "function" ||
-    typeof ctx.fillText !== "function"
-  ) {
-    return;
-  }
-  // A stub or partially-implemented surface can expose measureText yet hand
-  // back nothing usable. Measured before the save so an unmeasurable chip
-  // leaves the context untouched rather than stranding a restore.
-  const textWidth = ctx.measureText(text)?.width;
-  if (!Number.isFinite(textWidth)) return;
-  const width = textWidth + SIZE_LABEL_PADDING_X * 2;
-
-  ctx.save();
-  ctx.font = `500 ${SIZE_LABEL_FONT_SIZE}px ${CHROME_FONT_FAMILY}`;
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  const canvas = ctx.canvas;
-  const transformScale = ctx.getTransform?.().a || 1;
-  const stageWidth = canvas?.width / transformScale;
-  const stageHeight = canvas?.height / transformScale;
-  const left = Number.isFinite(stageWidth)
-    ? Math.max(
-        4,
-        Math.min(
-          Math.round(box.x + box.width / 2 - width / 2),
-          stageWidth - width - 4,
-        ),
-      )
-    : Math.round(box.x + box.width / 2 - width / 2);
-  const above = Math.round(box.y - SIZE_LABEL_HEIGHT - SIZE_LABEL_GAP);
-  const below = Math.round(box.y + box.height + SIZE_LABEL_GAP);
-  const fitsBelow = !Number.isFinite(stageHeight) ||
-    below + SIZE_LABEL_HEIGHT <= stageHeight - 4;
-  const preferredTop = fitsBelow ? below : above;
-  const top = Number.isFinite(stageHeight)
-    ? Math.max(
-        4,
-        Math.min(preferredTop, stageHeight - SIZE_LABEL_HEIGHT - 4),
-      )
-    : preferredTop;
-  ctx.fillStyle = color;
-  if (typeof ctx.roundRect === "function") {
-    ctx.beginPath();
-    ctx.roundRect(left, top, width, SIZE_LABEL_HEIGHT, SIZE_LABEL_RADIUS);
-    ctx.fill();
-  } else {
-    ctx.fillRect(left, top, width, SIZE_LABEL_HEIGHT);
-  }
-  ctx.fillStyle = SIZE_LABEL_TEXT;
-  ctx.fillText(text, left + width / 2, top + SIZE_LABEL_HEIGHT / 2);
-  ctx.restore();
-}
-
-/** The node's own size, which is what the chip reports — not the rotated box. */
-function sizeLabelText(node, rect) {
-  const width = node?.width ?? rect.width;
-  const height = node?.height ?? rect.height;
-  return `${Math.round(width)} × ${Math.round(height)}`;
 }
 
 /**
@@ -209,10 +131,11 @@ export function drawSelection(
   ctx.lineWidth = FRAME_WIDTH;
 
   let screenHandles;
+  let screenCorners;
   if (rotated) {
     ctx.beginPath();
-    nodeCorners(node).forEach((corner, index) => {
-      const screen = docToScreenPoint(corner, viewport);
+    screenCorners = nodeCorners(node).map(corner => docToScreenPoint(corner, viewport));
+    screenCorners.forEach((screen, index) => {
       if (index === 0) ctx.moveTo(screen.x, screen.y);
       else ctx.lineTo(screen.x, screen.y);
     });
@@ -282,8 +205,10 @@ export function drawSelection(
     paintSizeLabel(
       ctx,
       docToScreenRect(rect, viewport),
-      sizeLabelText(node, rect),
+      `${Math.round(node?.width ?? rect.width)} × ${Math.round(node?.height ?? rect.height)}`,
       strokeColor,
+      isFrameSelectionBoundary(node) ? screenCorners : null,
+      node,
     );
   }
 

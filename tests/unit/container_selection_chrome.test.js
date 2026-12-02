@@ -111,6 +111,38 @@ describe('selection size label viewport policy', () => {
  });
 });
 
+describe('rotated Frame size labels', () => {
+ it.each([
+   { rotation: 42, zoom: 1, dpr: 1, x: 160, y: 120 },
+   { rotation: -42, zoom: 0.5, dpr: 2, x: 160, y: 120 },
+   { rotation: 90, zoom: 2, dpr: 2, x: 1, y: 40, above: true },
+   { rotation: -42, zoom: 1, dpr: 2, x: 160, y: 120, flipH: true, flipV: true },
+ ])('anchors the unscaled label to the rotated edge at $rotation° and $zoom×', ({
+   rotation, zoom, dpr, x, y, above = false, flipH = false, flipV = false,
+ }) => {
+   const ctx = {
+     canvas: { width: 500 * dpr, height: 400 * dpr }, getTransform: () => ({ a: dpr }),
+     save() {}, restore() {}, strokeRect() {}, fillRect() {}, beginPath() {},
+     moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {},
+     translate: vi.fn(), rotate: vi.fn(), roundRect: vi.fn(), fillText: vi.fn(),
+     measureText: () => ({ width: 40 }),
+   };
+   const frame = { kind: 'group', isFrame: true, x, y, width: 80, height: 80, rotation, flipH, flipV };
+   drawSelection(ctx, frame, { zoom, panX: 0, panY: 0 }, true, frame);
+   const angle = rotation * Math.PI / 180;
+   const offset = (above ? -1 : 1) * (40 * zoom + 6 + 9);
+   const expectedX = (x + 40) * zoom - Math.sin(angle) * offset;
+   const expectedY = (y + 40) * zoom + Math.cos(angle) * offset;
+   expect(ctx.translate).toHaveBeenCalledTimes(1);
+   const [cx, cy] = ctx.translate.mock.calls[0];
+   expect(cx).toBeCloseTo(expectedX, 5);
+   expect(cy).toBeCloseTo(expectedY, 5);
+   expect(ctx.rotate).toHaveBeenCalledWith(angle);
+   expect(ctx.roundRect).toHaveBeenCalledWith(-25, -9, 50, 18, 2);
+   expect(ctx.fillText).toHaveBeenCalledWith('80 × 80', 0, 0);
+ });
+});
+
 describe('size labels during creation and hover', () => {
  it.each([
    ['hover', null, false, false],

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
+import { checkRotatedFrameTitle } from "./rotated-frame-title-checks.mjs";
 import { checkSelectionSizeLabels } from "./selection-size-label-checks.mjs";
 
 const checks = [];
@@ -95,6 +96,8 @@ await withEditorBrowser(async ({ page }) => {
   await settle(page);
   assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["label-frame-a"]);
   checks.push("The same title is keyboard operable through its native button semantics");
+  await checkRotatedFrameTitle(page);
+  checks.push("Frame title stays on its rotated top edge and selects its Frame at the painted text");
   await checkSelectionSizeLabels(page);
 });
 console.log(JSON.stringify({ passed: checks }, null, 2));

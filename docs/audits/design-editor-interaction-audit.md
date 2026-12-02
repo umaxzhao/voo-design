@@ -1,5 +1,11 @@
 # Design editor interaction audit
 
+## Rotated Frame annotations
+
+The `selection.frame-title-selection` and `compositing.selection-size-label` checks cover the outer Frame title and the dimensions of a selected Frame. The title sits at the transformed top-left corner. The chip follows the midpoint of the lower edge and keeps its gap in screen pixels. The renderer can place it on the opposite edge near the viewport boundary.
+
+With baseline `2cbf5ce9`, the title was 90.35 CSS px away from its expected position at 42° (`/private/tmp/voo-frame-rotation/title-before.log`), and four chip rotation assertions failed (`/private/tmp/voo-frame-chip/before.log`). Chromium exercised clicking the title at 42°, −33°, 90° and 0°. In a separate live inspector drag, the title tracked 21°, 42° and −20° while the pointer was held. Linux X11 screen probes verified the chip at 42°/1× and −42°/0.5×. See `/private/tmp/voo-frame-rotation/{scrub.log,frame-x11-checked.log,release.json}` for the probes and the exact clean gate revision. Physical touch and packaged desktop hosts are unverified for this change.
+
 ## Pointer, Frame and workspace regressions · 2026-12-02
 
 | Capability | Reproduction and regression |

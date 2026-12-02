@@ -32,6 +32,8 @@ export async function checkSelectionSizeLabels(page) {
     { zoom: 2, rotation: 0, ids: ["size-child"] },
     { zoom: 1, rotation: 30, ids: ["size-child"] },
     { zoom: 1, rotation: 0, ids: ["size-frame"] },
+    { zoom: 1, rotation: 42, ids: ["size-frame"] },
+    { zoom: 0.5, rotation: -42, ids: ["size-frame"] },
     { zoom: 1, rotation: 0, ids: ["size-child", "size-sibling"] },
   ]) {
     const sample = await page.evaluate(async ({ zoom, rotation, ids }) => {
@@ -40,36 +42,63 @@ export async function checkSelectionSizeLabels(page) {
       const { useDesignStore } = await import("/src/store/design_store.js");
       const e = window.__vooEditor;
       e.setDoc({ ...e.getDocument(), nodes: e.getDocument().nodes.map(node =>
-        node.id === "size-child" ? { ...node, rotation } : node) });
+        ({ ...node, rotation: node.id === ids[0] ? rotation : 0 })) });
       e.selectExactly(ids);
       useDesignStore.setState({ editorCamera: { zoom, panX: 400, panY: 300 }, pendingArtboardFitId: null });
       const nodes = ids.map(id => e.getNode(id));
       const box = nodes.length === 1 ? nodeAABB(nodes[0]) : combinedBounds(nodes);
-      return { box, color: SELECTION_COLOR, document: JSON.stringify(e.getDocument()) };
+      const rotatedFrame = nodes[0].isFrame && rotation ? nodes[0] : null;
+      return { box, rotatedFrame, color: SELECTION_COLOR, document: JSON.stringify(e.getDocument()) };
     }, scenario);
     await settle();
-    const points = await page.evaluate(box => {
+    const points = await page.evaluate(({ box, rotatedFrame }) => {
       const e = window.__vooEditor, zero = e.toDocPoint(0, 0), zoom = e.getViewport().zoom;
       const x = (box.x + box.width / 2 - zero.x) * zoom;
-      return { below: { x, y: (box.y + box.height - zero.y) * zoom + 8 },
+      const probes = { below: { x, y: (box.y + box.height - zero.y) * zoom + 8 },
         above: { x, y: (box.y - zero.y) * zoom - 22 } };
-    }, sample.box);
+      if (rotatedFrame) {
+        const frame = rotatedFrame;
+        const cx = (frame.x + frame.width / 2 - zero.x) * zoom;
+        const cy = (frame.y + frame.height / 2 - zero.y) * zoom;
+        const radians = frame.rotation * Math.PI / 180;
+        const distance = frame.height * zoom / 2 + 9;
+        // Two points along the chip's upper padding must rotate with the edge.
+        for (const offset of [-16, 16]) {
+          probes[offset] = {
+            x: cx + Math.cos(radians) * offset - Math.sin(radians) * distance,
+            y: cy + Math.sin(radians) * offset + Math.cos(radians) * distance,
+          };
+        }
+      }
+      return probes;
+    }, { box: sample.box, rotatedFrame: sample.rotatedFrame });
     const image = `data:image/png;base64,${(await page.screenshot()).toString("base64")}`;
-    const pixels = await page.evaluate(async ({ image, points }) => {
+    const expected = sample.color.slice(1).match(/../g).map(channel => parseInt(channel, 16));
+    const hits = await page.evaluate(async ({ image, points, expected }) => {
       const source = new Image(); source.src = image; await source.decode();
       const canvas = document.createElement("canvas"); canvas.width = source.width; canvas.height = source.height;
       const ctx = canvas.getContext("2d"); ctx.drawImage(source, 0, 0);
-      return Object.fromEntries(Object.entries(points).map(([name, p]) =>
-        [name, [...ctx.getImageData(Math.round(p.x), Math.round(p.y), 1, 1).data].slice(0, 3)]));
-    }, { image, points });
-    const expected = sample.color.slice(1).match(/../g).map(channel => parseInt(channel, 16));
-    if (scenario.ids.length === 1) {
-      assert.deepEqual(pixels.below, expected, `Visible size chip below ${JSON.stringify(scenario)}`);
+      return Object.fromEntries(Object.entries(points).map(([name, p]) => {
+        // Allow a one-pixel neighbourhood for antialiasing along the diagonal padding.
+        const radius = name === "below" || name === "above" ? 0 : 1;
+        const data = ctx.getImageData(Math.round(p.x) - radius, Math.round(p.y) - radius,
+          2 * radius + 1, 2 * radius + 1).data;
+        const hit = data.some((_, i) => i % 4 === 0 && expected.every((value, c) => data[i + c] === value));
+        return [name, hit];
+      }));
+    }, { image, points, expected });
+    if (sample.rotatedFrame) {
+      for (const offset of [-16, 16]) {
+        assert.ok(hits[offset], `Visible rotated chip at ${scenario.rotation}° / ${scenario.zoom}×`);
+      }
+      assert.equal(hits.below, false, "No chip below the axis-aligned bounds of a rotated Frame");
+    } else if (scenario.ids.length === 1) {
+      assert.ok(hits.below, `Visible size chip below ${JSON.stringify(scenario)}`);
     } else {
       // Multiple selection has handles but no size chip; retain that existing policy.
-      assert.notDeepEqual(pixels.below, expected, "No new multi-selection badge");
+      assert.equal(hits.below, false, "No new multi-selection badge");
     }
-    assert.notDeepEqual(pixels.above, expected, "The old upper badge must be absent");
+    assert.equal(hits.above, false, "The old upper badge must be absent");
     assert.equal(await page.evaluate(() => JSON.stringify(window.__vooEditor.getDocument())), sample.document);
     assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), scenario.ids);
   }
