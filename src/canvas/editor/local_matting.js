@@ -18,8 +18,7 @@
  *   `describeBackend` says which one ran so the UI can be honest about it.
  */
 
-import { getSettingAsync } from "../../shared/settings.js";
-import { MATTING_MODEL_KEY, resolveMattingModel } from "./matting_models.js";
+import { BUNDLED_MATTING_MODEL, currentMattingModel } from "./matting_models.js";
 import {
   isLocalMattingSupported,
   appRendererUsesSingleThreadedWasm,
@@ -49,18 +48,6 @@ import {
   toNormalisedTensor,
 } from "./matting_transform.js";
 import { featherMatte, refineMatte } from "./matte_refine.js";
-
-/**
- * The chosen model, resolved from settings at the moment it is needed.
- *
- * Read per call rather than captured once: changing the setting has to take
- * effect on the next cutout, and the session cache below keys off the id so a
- * change also retires the loaded session.
- */
-async function currentModel() {
-  const id = await getSettingAsync(MATTING_MODEL_KEY).catch(() => null);
-  return resolveMattingModel(id);
-}
 
 const MODEL_CACHE = MATTING_MODEL_CACHE;
 
@@ -105,7 +92,7 @@ export function describeBackend() {
  * panel asks about every model it lists, not just the active one.
  */
 export async function isModelCached(model) {
-  const target = model ?? (await currentModel());
+  const target = model ?? (await currentMattingModel());
   const filename = target.filename || (target.url ? target.url.split("/").pop() : "rmbg-1.4-fp16.onnx");
   return await isModelAssetCached({
     filename,
@@ -122,14 +109,14 @@ export async function isModelCached(model) {
  * they reach for the cutout button.
  */
 export async function downloadModel(model, { onProgress, signal } = {}) {
-  const target = model ?? (await currentModel());
+  const target = model ?? (await currentMattingModel());
   await loadModelBytes(target, onProgress, signal);
   return true;
 }
 
 /** Drops a model's weights, freeing the disk it took. */
 export async function deleteModel(model) {
-  const target = model ?? (await currentModel());
+  const target = model ?? (await currentMattingModel());
   if (loadedModelId === target.id) releaseLocalMatting();
   const filename = target.filename || (target.url ? target.url.split("/").pop() : "rmbg-1.4-fp16.onnx");
   return await deleteModelAsset({
@@ -343,9 +330,11 @@ export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine 
 
   const width = bitmap.naturalWidth ?? bitmap.width;
   const height = bitmap.naturalHeight ?? bitmap.height;
-  const model = await currentModel();
+  const model = await currentMattingModel();
   const size = model.inputSize;
-  const box = fitToModelInput(width, height, size);
+  // U²-NetP's reference input is stretched to 320² and scaled by the brightest RGB channel.
+  const isU2NetP = model.id === BUNDLED_MATTING_MODEL.id;
+  const box = isU2NetP ? { width: size, height: size, offsetX: 0, offsetY: 0 } : fitToModelInput(width, height, size);
 
   const { ort, session } = await getSession(model, onProgress, { host, _deps });
   onProgress?.({ phase: "running" });
@@ -353,14 +342,15 @@ export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine 
   const rgba = rasteriseForModel(bitmap, box, size);
   const tensor = new ort.Tensor(
     "float32",
-    toNormalisedTensor(rgba, size, model.mean, model.std),
+    toNormalisedTensor(rgba, size, model.mean, model.std, isU2NetP),
     [1, 3, size, size],
   );
 
   const feeds = { [session.inputNames[0]]: tensor };
+  const outputName = isU2NetP ? session.outputNames[0] : session.outputNames.at(-1);
   let output;
   try {
-    output = await session.run(feeds);
+    output = await session.run(feeds, [outputName]);
   } catch (error) {
     // An operator the provider cannot execute only shows up here. Retire that
     // provider, drop the session built on it, and let the caller's retry pick
@@ -377,18 +367,18 @@ export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine 
       return runLocalMatting(bitmap, { onProgress, host, _deps, refine });
     }
     throw error;
+  } finally {
+    tensor.dispose();
   }
-  // BiRefNet emits several supervision maps; the last is the refined one.
-  const names = session.outputNames;
-  const raw = output[names[names.length - 1]].data;
-
+  const raw = output[outputName].data;
   const probabilities = looksLikeProbabilities(raw);
   const square = new Float32Array(size * size);
   for (let i = 0; i < square.length; i += 1) {
     square[i] = probabilities ? raw[i] : sigmoid(raw[i]);
   }
 
-  const cropped = cropMask(square, box, size);
+  output[outputName].dispose();
+  const cropped = cropMask(isU2NetP ? normaliseMask(square) : square, box, size);
   // Only stretch/harden if the output has poor dynamic range (e.g. low-confidence unnormalised logits).
   // RMBG-1.4 produces clean 0..1 probabilities directly, where re-normalising damages dark regions.
   const processed = probabilities

@@ -1,6 +1,7 @@
 export default {
   "settings.weights.title": "图像编辑模型",
   "settings.weights.hint": "下载后即可在此设备离线使用对应工具。",
+  "settings.weights.u2netp": "移除背景（U²-NetP）",
   "settings.weights.cutout": "移除背景（RMBG-1.4）",
   "settings.weights.bundled": "随应用提供",
   "settings.weights.cached": "已下载",

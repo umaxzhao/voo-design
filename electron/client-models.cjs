@@ -6,7 +6,7 @@ exports.registerClientModelIpc = function registerClientModelIpc(ipcMain, app) {
   // on the allowlist, and the resolved path must stay inside the directory.
   const BUNDLED_MODEL_FILES = new Set(["lama_512_fp16.onnx", "lama_512_int8.onnx", "rmbg-1.4-fp16.onnx", "realesrgan-compact-2x.onnx", "realesrgan-compact-4x.onnx", "realesr-general-x4v3.onnx", "realesr-animevideov3.onnx", "isnet-general-fp16.onnx", "u2netp.onnx"]);
   function bundledModelDirs() {
-    const dirs = [path.join(__dirname, "../dist/models"), path.join(__dirname, "../public/models"), path.join(__dirname, "../vendor/client-models"), path.join(app.getAppPath(), "models"), path.join(app.getAppPath(), "dist/models"), path.join(app.getAppPath(), "public/models")];
+    const dirs = [path.join(__dirname, "../dist/models"), path.join(__dirname, "../public/models"), path.join(__dirname, "../vendor/client-models"), path.join(__dirname, "../vendor/desktop-models"), path.join(app.getAppPath(), "models"), path.join(app.getAppPath(), "dist/models"), path.join(app.getAppPath(), "public/models")];
     if (process.resourcesPath) {
       dirs.push(path.join(process.resourcesPath, "models"));
     }

@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { copyDesktopModels } from "../../scripts/desktop-model-bundle.mjs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -83,7 +85,7 @@ describe("editor public-asset model policy", () => {
       configFile: false, root, mode: "electron", logLevel: "silent",
       plugins: [editorPublicAssetsPlugin({ bundleModels: true })],
       build: { outDir: "out", copyPublicDir: false },
-    })).rejects.toThrow("requires a public/models directory");
+    })).rejects.toThrow("manifest.json");
   });
 
   it("does not copy public assets during an in-memory bundle analysis", async () => {
@@ -128,5 +130,42 @@ describe("editor public-asset model policy", () => {
       expect(response.headers.get("content-type")).toBe("application/octet-stream");
       expect(await response.text()).toBe("tracked model bytes");
     } finally { await server.close(); }
+  });
+});
+
+describe("desktop offline model bundle", () => {
+  async function createCatalog() {
+    for (const [group, name] of [["desktop-models", "repair"], ["client-models", "upscale"]]) {
+      const directory = join(root, "vendor", group);
+      await mkdir(directory, { recursive: true });
+      const model = { file: name + ".onnx", bytes: name.length, sha256: createHash("sha256").update(name).digest("hex"), url: "https://models.example/" + name };
+      await writeFile(join(directory, "manifest.json"), JSON.stringify({ models: [model], licenseFiles: [name + ".txt"] }));
+      await writeFile(join(directory, name + ".txt"), name + " notice");
+      await writeFile(join(directory, model.file), name);
+    }
+  }
+
+  it("copies only the verified catalog and licenses in electron mode", async () => {
+    await createCatalog();
+    await build({ configFile: false, root, mode: "electron", logLevel: "silent", plugins: [editorPublicAssetsPlugin()], build: { outDir: "out", copyPublicDir: false } });
+    expect(await readFile(join(root, "out/models/repair.onnx"), "utf8")).toBe("repair");
+    expect(await readFile(join(root, "out/models/upscale.txt"), "utf8")).toBe("upscale notice");
+    expect(await exists(join(root, "out/models/fixture.onnx"))).toBe(false);
+  });
+
+  it("fetches a missing weight at build time, rejects corruption, and reuses verified downloads offline", async () => {
+    await createCatalog();
+    const target = join(root, "out");
+    await rm(join(root, "vendor/desktop-models/repair.onnx"));
+    await expect(copyDesktopModels(root, target, async () => new Response("wrong!"))).rejects.toThrow("checksum mismatch");
+    const file = join(root, "vendor/desktop-models/repair.onnx");
+    const hash = createHash("sha256").update("repair").digest("hex");
+    await writeFile(file, `version https://git-lfs.github.com/spec/v1\noid sha256:${hash}\nsize 6\n`);
+    const fetchModel = vi.fn(async () => new Response("repair"));
+    await copyDesktopModels(root, target, fetchModel);
+    await copyDesktopModels(root, target, fetchModel);
+    expect(fetchModel).toHaveBeenCalledTimes(1);
+    await writeFile(join(root, "vendor/client-models/upscale.onnx"), "damaged");
+    await expect(copyDesktopModels(root, target, fetchModel)).rejects.toThrow("checksum mismatch: upscale.onnx");
   });
 });

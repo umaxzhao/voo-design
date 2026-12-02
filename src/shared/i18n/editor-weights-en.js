@@ -1,6 +1,7 @@
 export default {
   "settings.weights.title": "Image editing models",
   "settings.weights.hint": "Download a model to use its tool offline on this device.",
+  "settings.weights.u2netp": "Remove background (U²-NetP)",
   "settings.weights.cutout": "Remove background (RMBG-1.4)",
   "settings.weights.bundled": "Included with the app",
   "settings.weights.cached": "Downloaded",

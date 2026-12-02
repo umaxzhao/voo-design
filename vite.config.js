@@ -6,7 +6,7 @@ import { clientModelAssetsPlugin } from "./scripts/client-model-assets.mjs";
 import { editorPublicAssetsPlugin } from "./scripts/editor-public-assets.mjs";
 
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), clientModelAssetsPlugin(), editorPublicAssetsPlugin({ bundleModels: process.env.VOO_BUNDLE_MODELS === "1" || mode === "electron" }), ...(process.env.ANALYZE === "1" ? [visualizer({ filename: "analysis/bundle.html", gzipSize: true, brotliSize: true, open: false })] : [])],
+  plugins: [react(), clientModelAssetsPlugin(), editorPublicAssetsPlugin(), ...(process.env.ANALYZE === "1" ? [visualizer({ filename: "analysis/bundle.html", gzipSize: true, brotliSize: true, open: false })] : [])],
   base: "./",
   resolve: {
     // ONNX loads the single public/ort copy through env.wasm.wasmPaths.

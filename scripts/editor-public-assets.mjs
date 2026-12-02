@@ -1,3 +1,4 @@
+import { copyDesktopModels } from "./desktop-model-bundle.mjs";
 import { cp, mkdir, readdir, stat } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
@@ -57,11 +58,14 @@ export function editorPublicAssetsPlugin({ bundleModels = process.env.VOO_BUNDLE
     configResolved(resolved) { config = resolved; },
     async writeBundle() {
       if (config.build.write === false || config.publicDir === false) return;
+      const outDir = resolve(config.root, config.build.outDir);
+      const desktop = config.mode === "electron";
       await copyEditorPublicAssets({
         publicDir: config.publicDir,
-        outDir: resolve(config.root, config.build.outDir),
-        bundleModels,
+        outDir,
+        bundleModels: !desktop && bundleModels,
       });
+      if (desktop) await copyDesktopModels(config.root, outDir);
     },
   };
 }

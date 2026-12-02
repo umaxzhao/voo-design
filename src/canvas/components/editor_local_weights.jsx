@@ -3,22 +3,23 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../use_i18n.js";
 import { AI_REPAIR_MODELS, deleteAiRepairModel, downloadAiRepairModel } from "../editor/local_ai_repair.js";
 import { deleteModel, downloadModel } from "../editor/local_matting.js";
-import { formatModelSize, MATTING_MODELS } from "../editor/matting_models.js";
+import { currentMattingModel, formatModelSize } from "../editor/matting_models.js";
 import { modelAssetAvailability } from "../editor/model_asset_loader.js";
 import { AI_REPAIR_MODEL_CACHE, MATTING_MODEL_CACHE } from "../editor/model_cache_names.js";
 import SettingsSection from "./settings_section.jsx";
 import { Button } from "./ui/button.jsx";
 
-const WEIGHTS = [
-  ...MATTING_MODELS.map(model => ({
-    model, cacheName: MATTING_MODEL_CACHE, titleKey: "settings.weights.cutout",
+function mattingEntry(model) {
+  return {
+    model, cacheName: MATTING_MODEL_CACHE, titleKey: model.labelKey,
     download: options => downloadModel(model, options), remove: () => deleteModel(model),
-  })),
-  ...AI_REPAIR_MODELS.map(model => ({
-    model, cacheName: AI_REPAIR_MODEL_CACHE, titleKey: model.labelKey,
-    download: options => downloadAiRepairModel({ model, ...options }), remove: () => deleteAiRepairModel(model),
-  })),
-];
+  };
+}
+
+const REPAIR_WEIGHTS = AI_REPAIR_MODELS.map(model => ({
+  model, cacheName: AI_REPAIR_MODEL_CACHE, titleKey: model.labelKey,
+  download: options => downloadAiRepairModel({ model, ...options }), remove: () => deleteAiRepairModel(model),
+}));
 
 const ACTIONS = {
   cached: { kind: "remove", label: "settings.weights.remove" },
@@ -38,7 +39,7 @@ function WeightRow({ entry }) {
 
   function check() {
     return modelAssetAvailability({
-      filename: model.url.split("/").pop(), fallbackUrl: model.url, cacheName,
+      filename: model.filename ?? model.url.split("/").pop(), fallbackUrl: model.url, cacheName,
     });
   }
 
@@ -103,9 +104,19 @@ WeightRow.propTypes = { entry: PropTypes.object.isRequired };
 
 export default function EditorLocalWeights() {
   const { t } = useI18n();
+  const [cutout, setCutout] = useState(null);
+  const [readFailed, setReadFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    currentMattingModel().then(model => { if (active) setCutout(mattingEntry(model)); })
+      .catch(() => { if (active) setReadFailed(true); });
+    return () => { active = false; };
+  }, []);
   return (
     <SettingsSection title={t("settings.weights.title")} hint={t("settings.weights.hint")} testId="editor-local-weights">
-      {WEIGHTS.map(entry => <WeightRow key={entry.model.id} entry={entry} />)}
+      {cutout && <WeightRow entry={cutout} />}
+      {readFailed && <p role="status" className="text-xs text-neutral-400">{t("settings.weights.unknown")}</p>}
+      {REPAIR_WEIGHTS.map(entry => <WeightRow key={entry.model.id} entry={entry} />)}
       <p className="text-xs text-neutral-400">{t("settings.weights.fill")}</p>
     </SettingsSection>
   );

@@ -1,3 +1,4 @@
+import { verifyDesktopModels } from "./verify-desktop-models.mjs";
 import { listPackage, extractFile } from '@electron/asar';
 import { readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -30,7 +31,7 @@ function verifyRuntimeDependencies(archive, files) {
 }
 
 // Inspect the shipped archive, rather than trusting glob configuration alone.
-export function verifyPackage(appDir) {
+export function verifyPackage(appDir, modelCatalog) {
   const mac = appDir.endsWith('.app');
   const resources = path.join(appDir, mac ? 'Contents/Resources' : 'resources');
   const archive = path.join(resources, 'app.asar');
@@ -84,6 +85,7 @@ export function verifyPackage(appDir) {
   for (const file of ['scripts/mcp-server.mjs', 'electron/mcp_server/tool_catalog.js', 'node_modules/ws/package.json', 'cordis.patch.yml']) {
     if (!existsSync(path.join(resources, 'connector/voo', file))) throw new Error(`Missing prebuilt connector: ${file}`);
   }
+  verifyDesktopModels(archive, modelCatalog);
   return { archiveEntries: files.size, locales };
 }
 
