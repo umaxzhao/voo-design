@@ -203,3 +203,25 @@ it('matches reference bounds and queries while dragging 100 nodes across grid ce
   expect([...saved.transforms].every((v,i)=>v === (i%6===0 || i%6===3 ? 1:0))).toBe(true);
   a.free(); b.free();
 });
+
+it('keeps fractional drags hittable in both directions far from the canvas origin', async () => {
+  const index = new EditorWasmIndex(await createWasmScene(bytes));
+  try {
+    for (const sign of [1, -1]) {
+      const start = sign * 1_000_000;
+      const node = { id: 'a', kind: 'rect', x: start, y: 0, width: 30, height: 10 };
+      index.sync([node]);
+      for (let step = 1; step <= 300; step++) {
+        index.sync([{ ...node, x: start + sign * step * 0.02 }]);
+      }
+      const nearEdge = start + (sign > 0 ? 35.9 : -5.9);
+      expect(index.pointQuery({ x: nearEdge, y: 5 }).map(item => item.id)).toEqual(['a']);
+    }
+    const node = { id: 'b', kind: 'rect', x: 0, y: 0, width: 1, height: 1 };
+    index.sync([node]);
+    index.sync([{ ...node, x: 16_777_216.75 }]);
+    expect(index.pointQuery({ x: 16_777_217.7, y: 0 }).map(item => item.id)).toEqual(['b']);
+  } finally {
+    index.free();
+  }
+});

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { SpatialIndex } from "../../src/canvas/editor/spatial_index.js";
 import { nodeAtPoint } from "../../src/canvas/editor/doc_ops_nodes.js";
+import { fromNodeLocal } from "../../src/canvas/editor/scene_geometry.js";
 import { nodesWithin } from "../../src/canvas/editor/doc_ops_selection.js";
 import { buildSpatialIndex } from "../../src/canvas/editor/viewport_culling.js";
 import { NODE_KIND } from "../../src/canvas/editor/scene_model.js";
@@ -301,3 +302,50 @@ describe("Spatial Index Integration: nodeAtPoint & nodesWithin", () => {
   });
 });
 
+
+describe("ellipse marquee selection", () => {
+  const ellipse = { id: "oval", kind: NODE_KIND.ELLIPSE, x: 80, y: 50, width: 140, height: 80, rotation: 32 };
+
+  function expectSelection(node, rect, selected) {
+    const doc = { nodes: [node] };
+    const expected = selected ? [node] : [];
+    expect(nodesWithin(doc, rect)).toEqual(expected);
+    expect(nodesWithin(doc, rect, { spatialIndex: buildSpatialIndex(doc.nodes) })).toEqual(expected);
+  }
+
+  it.each([
+    { rotation: 32 },
+    { rotation: 0, shear: 31, flipH: true },
+    { rotation: -42, shear: -23, flipV: true },
+  ])("rejects the empty corner of a transformed ellipse with %o", (transform) => {
+    const node = { ...ellipse, ...transform };
+    const corner = fromNodeLocal(node, { x: 6, y: 5 });
+    expectSelection(node, { x: corner.x - 1, y: corner.y - 1, width: 2, height: 2 }, false);
+    const inside = fromNodeLocal(node, { x: 70, y: 5 });
+    expectSelection(node, { x: inside.x - 1, y: inside.y - 1, width: 2, height: 2 }, true);
+  });
+
+  it("selects an enclosed ellipse and a crossing edge whose endpoints are both outside", () => {
+    expectSelection(ellipse, { x: 0, y: 0, width: 300, height: 220 }, true);
+    expectSelection(ellipse, { x: 0, y: 75, width: 300, height: 0 }, true);
+    expectSelection(ellipse, { x: 150, y: 90, width: 0, height: 0 }, true);
+  });
+
+  it("includes a tangent point on the perimeter of an inside-stroked ellipse", () => {
+    const node = { ...ellipse, fill: "none", stroke: "#fff", strokeWidth: 4, strokeAlign: "inside" };
+    const point = fromNodeLocal(node, { x: node.width, y: node.height / 2 });
+    expectSelection(node, { ...point, width: 0, height: 0 }, true);
+  });
+
+  it.each(["center", "outside"])("retains hits in a visible %s stroke beyond the fill", (strokeAlign) => {
+    const node = { ...ellipse, stroke: "#fff", strokeWidth: 16, strokeAlign };
+    // Radius 1.04 lies outside the fill but within the stroke.
+    const point = fromNodeLocal(node, { x: 70 + 70 * 1.04 * 0.8, y: 40 + 40 * 1.04 * 0.6 });
+    expectSelection(node, { ...point, width: 0.1, height: 0.1 }, true);
+  });
+
+  it("keeps box selection for unrotated ellipses and rejects an ellipse with zero area", () => {
+    expectSelection({ ...ellipse, rotation: 0 }, { x: 81, y: 51, width: 2, height: 2 }, true);
+    expectSelection({ ...ellipse, width: 0 }, { x: 0, y: 0, width: 300, height: 220 }, false);
+  });
+});
