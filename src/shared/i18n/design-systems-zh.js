@@ -4,6 +4,7 @@ export default {
   "settings.tabPreferences": "常规偏好",
   "settings.tabAssistant": "AI 助手",
   "settings.tabProviders": "AI 供应商",
+  "settings.tabLocalModels": "本地模型管理",
   "settings.tabShortcuts": "快捷键速查",
   "designSystems.listTitle": "设计系统",
   "designSystems.listHint":

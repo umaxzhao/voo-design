@@ -19,6 +19,14 @@ export const CLI_BRIDGE_DEFAULT_PORT = 4179;
 export const CLI_BRIDGE_SERVICE_ID = "voo-cli-bridge";
 export const CLI_BRIDGE_PROTOCOL_VERSION = "1.0.0";
 
+// Baidu's reference vLLM client allows 6000 seconds for long SVG completions.
+export const UNLIMITED_SVG_TIMEOUT_MS = 6_000_000;
+export function canvasToolTimeoutMs(name, args) {
+  return name === "vectorize_image" && args?.method === "unlimited-svg"
+    ? UNLIMITED_SVG_TIMEOUT_MS + 5_000
+    : 60_000;
+}
+
 /** Native agent admission must agree in the renderer and every CLI host. */
 export const NATIVE_AGENT_CLI_IDS = Object.freeze([
   "codex",

@@ -79,17 +79,34 @@ function notarizationOptions(env, required = false) {
 }
 
 /** Inspect public signature metadata without exporting a certificate or key. */
-function verifyMacSignature(appPath, expectedTeamId, run = spawnSync) {
+function developerIdMetadata(file, expectedTeamId, run, deep) {
   if (!expectedTeamId) throw new Error('Expected macOS signing team is required.');
-  const verified = run('codesign', ['--verify', '--deep', '--strict', appPath], { encoding: 'utf8', timeout: 45000 });
+  const verified = run('codesign', ['--verify', ...deep, '--strict', file], { encoding: 'utf8', timeout: 45000 });
   if (verified.error || verified.status !== 0) throw new Error('macOS signature verification failed.');
-  const inspected = run('codesign', ['-dv', '--verbose=4', appPath], { encoding: 'utf8', timeout: 45000 });
+  const inspected = run('codesign', ['-dv', '--verbose=4', file], { encoding: 'utf8', timeout: 45000 });
   if (inspected.error || inspected.status !== 0) throw new Error('macOS signature inspection failed.');
   const details = `${inspected.stdout ?? ''}\n${inspected.stderr ?? ''}`;
   if (!/^Authority=Developer ID Application:/m.test(details)) throw new Error('Developer ID Application signature is required.');
   if (details.match(/^TeamIdentifier=(.+)$/m)?.[1]?.trim() !== expectedTeamId) throw new Error('macOS signing team does not match.');
+  return details;
+}
+
+function verifyMacSignature(appPath, expectedTeamId, run = spawnSync) {
+  const details = developerIdMetadata(appPath, expectedTeamId, run, ['--deep']);
   if (!/^CodeDirectory .*flags=.*\(.*runtime.*\)/m.test(details)) throw new Error('Hardened Runtime is required.');
   return { developerId: true, expectedTeam: true, hardenedRuntime: true };
+}
+
+function notarizeSignedDmg(dmgPath, expectedTeamId, submit, run = spawnSync, wait = waitForAppleRetry) {
+  developerIdMetadata(dmgPath, expectedTeamId, run, []);
+  if (submit(dmgPath)?.status !== 'Accepted') throw new Error('Apple did not accept the signed disk image.');
+  runAppleTrustCheck('xcrun', ['stapler', 'staple', dmgPath], run, wait);
+  // The ticket changes the file. Check the bytes recipients will download.
+  developerIdMetadata(dmgPath, expectedTeamId, run, []);
+  runAppleTrustCheck('hdiutil', ['verify', dmgPath], run, wait);
+  runAppleTrustCheck('xcrun', ['stapler', 'validate', dmgPath], run, wait);
+  runAppleTrustCheck('spctl', ['--assess', '--type', 'open', '--context', 'context:primary-signature', dmgPath], run, wait);
+  return { developerId: true, expectedTeam: true, stapled: true, gatekeeper: true, imageVerified: true };
 }
 
 function verifyNotarizedApp(appPath, expectedTeamId, run = spawnSync, wait = waitForAppleRetry) {
@@ -103,4 +120,4 @@ function verifyNotarizedApp(appPath, expectedTeamId, run = spawnSync, wait = wai
   return { ...signature, stapled: true, gatekeeper: true };
 }
 
-module.exports = { notarizationOptions, verifyMacSignature, verifyNotarizedApp, signingSourceRevision, selectDeveloperIdIdentity, recoverNotaryStapling };
+module.exports = { notarizationOptions, verifyMacSignature, verifyNotarizedApp, notarizeSignedDmg, signingSourceRevision, selectDeveloperIdIdentity, recoverNotaryStapling };

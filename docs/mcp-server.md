@@ -135,6 +135,10 @@ Image generation and placement (`generate_image`, `generate_image_web`,
 `generate_vector` needs the in-app API agent model (a nested text completion);
 an external MCP client receives `agentVectorNeedsApiModel` for it, while
 `vectorize_image`, `edit_image` and `stock_image` work from any client.
+
+For image-to-SVG inference through a configured Unlimited-SVG provider, pass
+`{"layerId":"<image layer ID>","method":"unlimited-svg"}` to `vectorize_image`.
+The default method traces the raster locally. [Provider setup and usage](./agents.md#unlimited-svg-image-conversion)
 Codex can still create native editable vector artwork directly in a composed
 layer tree: use `build_layout` with `type: "path"` and SVG path data in `d`,
 nested under the design's top-level frame. These are VOO path nodes, so their

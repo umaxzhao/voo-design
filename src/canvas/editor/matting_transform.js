@@ -56,16 +56,24 @@ export function toNormalisedTensor(
   size = MATTING_INPUT_SIZE,
   mean = IMAGENET_MEAN,
   std = IMAGENET_STD,
+  scaleToBrightest = false,
 ) {
   const pixels = size * size;
   if (rgba.length !== pixels * 4) {
     throw new Error("mattingTensorSizeMismatch");
   }
+  let divisor = 255;
+  if (scaleToBrightest) {
+    divisor = 1;
+    for (let i = 0; i < rgba.length; i += 4) {
+      divisor = Math.max(divisor, rgba[i], rgba[i + 1], rgba[i + 2]);
+    }
+  }
   const out = new Float32Array(pixels * 3);
   for (let i = 0; i < pixels; i += 1) {
-    const r = rgba[i * 4] / 255;
-    const g = rgba[i * 4 + 1] / 255;
-    const b = rgba[i * 4 + 2] / 255;
+    const r = rgba[i * 4] / divisor;
+    const g = rgba[i * 4 + 1] / divisor;
+    const b = rgba[i * 4 + 2] / divisor;
     out[i] = (r - mean[0]) / std[0];
     out[pixels + i] = (g - mean[1]) / std[1];
     out[pixels * 2 + i] = (b - mean[2]) / std[2];

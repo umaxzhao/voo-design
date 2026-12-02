@@ -1,4 +1,4 @@
-import { Keyboard as IconKeyboard } from "lucide-react";
+import { Cpu as IconCpu, Keyboard as IconKeyboard } from "lucide-react";
 import { IconPalette, IconServer, IconSliders, IconSparkles } from "../icons.jsx";
 
 /**
@@ -10,5 +10,6 @@ export const SETTINGS_TABS = [
   { id: "assistant", labelKey: "settings.tabAssistant", icon: IconSparkles },
   { id: "design-systems", labelKey: "settings.tabDesignSystems", icon: IconPalette },
   { id: "providers", labelKey: "settings.tabProviders", icon: IconServer },
+  { id: "local-models", labelKey: "settings.tabLocalModels", icon: IconCpu },
   { id: "shortcuts", labelKey: "settings.tabShortcuts", icon: IconKeyboard },
 ];

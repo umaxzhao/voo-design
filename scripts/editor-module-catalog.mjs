@@ -74,6 +74,8 @@ export const EDITOR_MODULES = [
     paths: [
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
+      "native/voo-engine/*", "src/engine-wasm/*", "scripts/bench-wasm-engine.mjs",
+      "tests/unit/wasm_engine.test.js", "tests/unit/viewport_culling.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
@@ -106,6 +108,7 @@ export const EDITOR_MODULES = [
     id: "selection",
     title: "Selection and transforms",
     paths: [
+      "src/canvas/editor/doc_ops_selection.js", "tests/unit/spatial_index.test.js",
       "tests/unit/legacy-tool-shortcuts.test.js", "tests/e2e/creation-session-fixture.mjs", "tests/unit/tool-mode-subscriptions.test.js",
       "tests/e2e/frame-cursor-checks.mjs", "tests/unit/editor_cursors.test.js", "tests/unit/interaction_ergonomics_parity.test.js",
       "src/canvas/editor/editor-cursors.js", "src/canvas/editor/cursor_assets.js", "src/canvas/editor/transform-cursor-hit.js",
@@ -125,7 +128,7 @@ export const EDITOR_MODULES = [
       "canvas", "layers", "text", "vectors", "inspector",
     ],
     features: [
-      "selection.hit-testing", "selection.transforms", "selection.cancel", "selection.shortcuts", "selection.continuous-creation",
+      "selection.hit-testing", "selection.ellipse-marquee", "selection.transforms", "selection.cancel", "selection.shortcuts", "selection.continuous-creation",
       "selection.frame-title-selection", "selection.toolbar-hover-menu", "selection.overlap-cycling", "selection.hover-outline",
       "selection.frame-chrome-first-press", "selection.cross-frame-first-click",
     ],
@@ -254,6 +257,9 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*paint*", "src/canvas/editor/*raster*", "src/canvas/editor/*adjust*", "src/canvas/editor/*filter*",
       "src/canvas/editor/*crop*", "src/canvas/editor/*bitmap*", "src/canvas/editor/*matting*", "src/canvas/editor/*upscal*",
       "src/canvas/editor/*repair*", "src/canvas/raster/*",
+      "src/canvas/agent/*unlimited-svg*", "src/canvas/agent/canvas-tools-image-assets.js",
+      "src/canvas/components/editor_hooks/use_unlimited_svg_command.js",
+      "tests/unit/*unlimited-svg*", "tests/e2e/image-agent-*", "tests/e2e/unlimited-svg-vectorization.mjs",
       "src/canvas/editor/model_asset_loader.js", "tests/unit/model_asset_loader.test.js",
       "tests/unit/ai-repair-worker-client.test.js", "tests/unit/ai-repair-tool.test.js", "tests/unit/ai-repair-backend.test.js", "tests/unit/healing-tool-menu.test.jsx",
       "scripts/deploy-editor.sh", "scripts/deploy-editor-runtime.sh", "scripts/nginx-editor-runtime.conf",
@@ -265,9 +271,10 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "images.retouch", "images.pixel-selections", "images.adjustments", "images.local-models", "images.ai-repair-responsiveness",
+      "images.unlimited-svg",
     ],
     suites: [
-      "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
+      "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
       "image-export-formats",
     ],
@@ -306,6 +313,7 @@ export const EDITOR_MODULES = [
     paths: [
       "tests/unit/legacy-panel-effects.test.js",
       "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
+      "src/canvas/components/editor_hooks/use_editor_palette_actions.js",
       "tests/e2e/context-submenu-checks.mjs", "tests/unit/export_presets.test.js", "tests/unit/right_panel_phase1.test.jsx",
       "tests/unit/properties_panel_restructure.test.jsx", "src/canvas/color_picker/*", "src/canvas/components/popover_scope.js",
       "tests/e2e/unified-fill-*.mjs", "tests/unit/unified-fill-picker.test.jsx", "tests/unit/fill-paint-values.test.js",
@@ -353,6 +361,7 @@ export const EDITOR_MODULES = [
     title: "Agent, runtime and platform integration",
     paths: [
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
+      "src/shared/cli_bridge_protocol.js", "electron/mcp_server/canvas_relay.js", "electron/mcp_server/stdio_server.js", "tests/unit/canvas-preview.test.js",
       "src/canvas/use_window_controls.js", "src/canvas/components/desktop_window_controls.jsx",
       "src/canvas/components/desktop-window-controls.module.css", "tests/unit/window-chrome.test.js",
       "tests/e2e/desktop-window-native.e2e.mjs",
@@ -381,7 +390,7 @@ export const EDITOR_MODULES = [
       "scripts/editor-public-assets.mjs", "tests/unit/editor-public-assets.test.js",
       "scripts/desktop-release-plan.mjs", "scripts/build-desktop-release.mjs", "scripts/assemble-desktop-release.mjs",
       "scripts/smoke-desktop-release.mjs", "scripts/build-signed-mac.mjs", "scripts/mac-signing.cjs", "scripts/mac-release-environment.mjs",
-      "scripts/notarize.cjs", "scripts/signing-env.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",
+      "scripts/notarize.cjs", "scripts/signing-env.mjs", "scripts/mac-dmg-release.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",
       "tests/unit/code_signing_stubs.test.js", "tests/unit/native-close-guard.test.js", "tests/unit/native_menu_close_tab.test.js", "tests/unit/electron_cli_bridge.test.js",
       "tests/e2e/editor-test-artifacts.mjs", "tests/unit/editor-test-artifacts.test.js", "src/canvas/components/collab_avatars.jsx",
       "tests/unit/design_quality_lint.test.js", "tests/e2e/agent-selection-context.e2e.mjs", "scripts/editor-check-plans.mjs",

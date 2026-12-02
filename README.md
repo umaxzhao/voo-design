@@ -218,9 +218,10 @@ npm run lint:design  # design-token lint
 
 ## AI models
 
-Model weights are not stored in this repository.
+**Desktop installers** include U²-NetP for background removal, LaMa FP16 and INT8 for AI repair, and the general and anime Real-ESRGAN models for upscaling. These tools load their weights from the application on first use, including with an empty profile and no network connection. Content-aware fill and spot healing use built-in pixel algorithms. Unlimited-SVG uses a separately configured inference service.
 
-- **Desktop packaging**: Electron builds bundle verified compact upscale weights from tracked `vendor/client-models` (run `git lfs pull` after checking out source). Optional additional `public/models` weights are included when present; otherwise those features use the same on-demand download path as the web app. Set `VOO_BUNDLE_MODELS=1` for an explicitly bundled build; this alone does not guarantee that every feature's weights are present.
+Desktop builds obtain each required weight at packaging time and verify its size and SHA-256 digest. For an offline build, put the files listed in each manifest beside that manifest before building. The application archive includes the model license notices. [Desktop weights](vendor/desktop-models/manifest.json) · [Upscaling weights](vendor/client-models/manifest.json)
+
 - **Web builds**: `npm run build` omits weights while retaining other public runtime assets. Models load when a feature is used, from a separately hosted `models/` beside the app first, then `VITE_MODEL_BASE_URL` (default `https://voo.run/editor/models`); valid downloads are cached by the browser. Use `VOO_BUNDLE_MODELS=1 npm run build` only for an explicitly bundled build.
 - The current deployment supplies RMBG background removal and the two LaMa repair weights. The three upscaler weights still require licensed provisioning; they are not included or verified here. See [independent weight deployment](docs/deploy-la.md).
 

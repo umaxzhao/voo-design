@@ -42,6 +42,13 @@ describe("fitToModelInput", () => {
 });
 
 describe("toNormalisedTensor", () => {
+  it("scales U²-NetP input by the brightest RGB channel, ignoring alpha", () => {
+    const rgba = new Uint8ClampedArray([10, 20, 40, 255]);
+    expect([...toNormalisedTensor(rgba, 1, [0, 0, 0], [1, 1, 1], true)]).toEqual([0.25, 0.5, 1]);
+    expect([...toNormalisedTensor(new Uint8ClampedArray([0, 0, 0, 255]), 1, [0, 0, 0], [1, 1, 1], true)]).toEqual([0, 0, 0]);
+  });
+
+
   it("converts interleaved RGBA to planar normalised floats", () => {
     const size = 2;
     const rgba = new Uint8ClampedArray([

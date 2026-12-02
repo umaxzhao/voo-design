@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { registerMcpRelayChannels } from "../../electron/mcp_server/canvas_relay.js";
 import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_EVENT as E } from "../../src/shared/cli_bridge_protocol.js";
 
@@ -57,4 +57,25 @@ it("does not expose preview links for a renderer without document identity suppo
   invoke(C.MCP_REGISTER_CANVAS, sender);
   expect(invoke(C.MCP_STATUS).previewUrl).toBeUndefined();
   relay.dispose();
+});
+
+it("allows a long model conversion while keeping the local trace timeout", async () => {
+  vi.useFakeTimers();
+  const { relay, invoke, sender } = fixture();
+  try {
+    let modelCall;
+    sender.send = (_channel, payload) => {
+      if (payload.args.method === "unlimited-svg") modelCall = payload;
+    };
+    invoke(C.MCP_REGISTER_CANVAS, sender, { documentId: "artwork" });
+    const model = invoke(C.MCP_CALL, sender, "vectorize_image", { method: "unlimited-svg" }).catch(error => error);
+    const local = invoke(C.MCP_CALL, sender, "vectorize_image", {}).catch(error => error);
+    await vi.advanceTimersByTimeAsync(61_000);
+    expect(await local).toBeInstanceOf(Error);
+    invoke(C.MCP_TOOL_RESULT, sender, { id: modelCall.id, ok: true, value: { paths: 23 } });
+    expect(await model).toEqual({ paths: 23 });
+  } finally {
+    relay.dispose();
+    vi.useRealTimers();
+  }
 });

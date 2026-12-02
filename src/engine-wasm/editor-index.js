@@ -46,7 +46,8 @@ export class EditorWasmIndex {
       let item;
       if (translated) {
         const dx = (node.x ?? 0) - (old.node.x ?? 0), dy = (node.y ?? 0) - (old.node.y ?? 0);
-        ops.push(2, slot, dx, dy, 0, 0, 0);
+        const lowX = dx - Math.fround(dx), lowY = dy - Math.fround(dy);
+        ops.push(lowX || lowY ? 3 : 2, slot, dx, dy, lowX, lowY, 0);
         item = { ...previous, node, minX: previous.minX + dx, minY: previous.minY + dy,
           maxX: previous.maxX + dx, maxY: previous.maxY + dy };
       } else {

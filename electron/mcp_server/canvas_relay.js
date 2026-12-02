@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_EVENT as E } from "../../src/shared/cli_bridge_protocol.js";
+import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_EVENT as E, canvasToolTimeoutMs } from "../../src/shared/cli_bridge_protocol.js";
 
 /** Register an isolated relay on an Electron IPC or WebSocket IPC facade. */
 export function registerMcpRelayChannels(ipcMain, { getPreviewBaseUrl } = {}) {
@@ -68,7 +68,7 @@ export function registerMcpRelayChannels(ipcMain, { getPreviewBaseUrl } = {}) {
         if (error) reject(error);
         else resolve(value);
       };
-      const timer = setTimeout(() => finish(new Error("Tool execution timeout")), 60000);
+      const timer = setTimeout(() => finish(new Error("Tool execution timeout")), canvasToolTimeoutMs(name, args));
       pending.set(id, { sender, finish });
       try { sender.send(E.MCP_TOOL_CALL, { id, name, args }); }
       catch (error) { finish(error); }

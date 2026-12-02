@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from "react";
 import { buildExtendedPaletteActions } from "../../commands/palette_actions.js";
 import { executeEditorCommand } from "../../editor/command_table.js";
 import { setLocale } from "../../../shared/i18n.js";
+import { useUnlimitedSvgCommand } from "./use_unlimited_svg_command.js";
 
 /** Bind palette commands to this render's focused engine and view actions. */
 export function useEditorPaletteActions({
@@ -13,6 +14,9 @@ export function useEditorPaletteActions({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const toggleCommandPalette = useCallback(() => setCommandPaletteOpen((previous) => !previous), []);
   const closeCommandPalette = useCallback(() => setCommandPaletteOpen(false), []);
+  const selected = engine?.getSelected?.();
+  const selectedImageId = selected?.kind === "image" && engine.getSelectedIds().length === 1 ? selected.id : null;
+  const { run: vectorize, running: vectorizing } = useUnlimitedSvgCommand(engine, selectedImageId);
 
   /**
    * Non-command-table actions the palette exposes: view toggles, zoom, panel
@@ -30,6 +34,12 @@ export function useEditorPaletteActions({
           window.dispatchEvent(new CustomEvent("voo:open-agent-panel")),
         setLocale,
       }),
+      ...(selectedImageId || vectorizing ? [{
+        id: "unlimited-svg",
+        labelKey: vectorizing ? "editor.unlimitedSvg.cancel" : "editor.unlimitedSvg.action",
+        keywords: ["Unlimited-SVG", "vectorize", "矢量化"],
+        run: vectorize,
+      }] : []),
       {
         id: "undo",
         labelKey: "editor.undo",
@@ -144,6 +154,9 @@ export function useEditorPaletteActions({
     ],
     [
       runTool,
+      selectedImageId,
+      vectorize,
+      vectorizing,
       handleCreateComponent,
       toggleGrid,
       presentationHistory,

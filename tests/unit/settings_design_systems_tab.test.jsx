@@ -13,7 +13,7 @@ import zh from "../../src/shared/i18n/design-systems-zh.js";
 
 describe("Design systems settings tab", () => {
   it("is not first and follows General, AI Assistant", () => {
-    expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual(["general", "assistant", "design-systems", "providers", "shortcuts"]);
+    expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual(["general", "assistant", "design-systems", "providers", "local-models", "shortcuts"]);
     expect(SETTINGS_TABS[0].id).not.toBe("design-systems");
   });
 

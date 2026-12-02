@@ -1,8 +1,20 @@
 # 项目检查总进度
 
+## 2026-12-03 Beta 12 桌面离线安装包
+
+发布候选合并了 Frame 四角修复 `a085e117` 与桌面模型和矢量化更新 `c40b1d14`。桌面安装包内置 U²-NetP、两个 LaMa 精度和两个 Real-ESRGAN 模型。图片矢量化使用独立推理服务。完整执行结果以该发布分支对应的 [Release 工作流](https://github.com/umaxzhao/voo-design/actions/workflows/release.yml?query=branch%3Acodex%2Frelease-beta12-offline) 为准。
+
 ## 2026-12-02 Frame 四角变换光标
 
 基线 `ebaa2e23` 的水平 Frame 在右上角显示了转过 270° 的旋转光标。修复后，四角各有对应的弧箭头，旋转和缩放光标随选框角度转动。Chromium 专项检查覆盖横向和纵向 Frame、空白画布上的角外命中，以及 Shift 拖动吸附。测量方法、未验平台及完整检查的精确提交记录见[画布交互审查](audits/design-editor-interaction-audit.md#frame-transform-cursors)。
+
+## 2026-12-02 Unlimited-SVG 图片矢量化
+
+`images.unlimited-svg` 已覆盖命令面板、Agent 和 MCP 的图片转换。协议回放验证了 2048 × 2048 输入、指定端点、流式返回、原图保留、可编辑结果和单步撤销。三个百度公开 SVG 回放产生了 449、103、69 个可编辑对象，其中图表的 50 段文字仍可编辑。图案填充和部分滤镜会影响还原效果。真实 GPU 推理、耗时和模型对新图片的生成质量待验证。[样例、误差测量与验收范围](audits/image-editor-complete-audit.md#unlimited-svg-image-vectorization)
+
+预览基线 `46297e2f` 合并了图层面板 `2cbf5ce9`、画布索引 `b5314276` 和 Frame 标注 `ebaa2e23`。本次验收的应用源码树为 `16c02c4795b4ff1e4ea86d3af152c5b9fdd1ad7d`。外部证据目录为 `/private/tmp/voo-unlimited-svg-ldlhdKD0/`。其中 `final/feature.log` 和 `final/gallery.json` 分别记录专项断言和公开样例测量，`final/cancel.json` 和 `final/cold.json` 记录取消与 VOO 冷重开，`final/release.json` 用于记录干净提交的门禁结果。
+
+先前集成版 `19594b01` 的共享 Linux 门禁在第 35 步错过了缩放的瞬时预览。对照实验记录到预览出现后 168 ms 恢复精绘。现在测试在浏览器内记录最终缩放值、预览状态及绘制次数，并在停稳后逐字节核对画布像素。首次失败保留在 `release-19594b01-shared-failed.log`，故意关闭预览和增加绘制的两组对照见 `/private/tmp/voo-zoom-preview-observer-20261202/results.json`。
 
 ## 2026-12-02 Frame 旋转标注
 
@@ -11,6 +23,13 @@
 ## 2026-12-02 图层面板精简
 
 已移除图层面板的「检查设计」行及其画布提示。以 `758561e8` 为基线，Chromium 实测空白文档中该按钮由 1 个降为 0 个，切换「资源」再返回后仍为 0 个。图层选择、搜索、重命名、显隐和撤销回归通过。专项日志、版本定位及其余待验范围见[面板审查](audits/panel-control-audit.md#manual-design-check-removal)。
+
+## 2026-12-02 画布索引和椭圆框选
+
+画布 `canvas.performance` 和选区 `selection.ellipse-marquee` 本轮局部验证。以 `758561e8` 为基线，`git diff --binary 758561e8 -- native/voo-engine/src src` 的 SHA-256 为 `96b1c082ff35d5ed78d3cfe59bdacebf6593200c894bde9cc0098505f03bc21d`。干净提交的门禁修订号和逐项状态见 `/private/tmp/voo-figcraft-release.json`。
+
+- 默认 R-tree 重放拖动变更。Rust 复用查询缓冲区并保留亚像素位移。7 项原生单测和 66 项相关编辑器单测通过。10 万个矩形的耗时和 1006 节点真实指针拖动的证据见[画布基准](performance/wasm-engine-bench.md)。该混合场景的 P95 帧间隔为 33.4 ms，两种后端读数相同。
+- 32° 椭圆的空角、横穿和包围均以真实鼠标验证。框选符合预期且不改变历史，见 `/private/tmp/voo-marquee-{baseline,candidate}-758.json`。描边、斜切、翻转和退化几何有单测覆盖。中心及外描边继续使用原有框选范围。真实触笔、非仿射变形轮廓和跨平台 GPU 表现仍待验证。
 
 ## 2026-12-02 本地功能审查与回归
 

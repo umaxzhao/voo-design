@@ -1,4 +1,21 @@
-# WASM engine phase 2 benchmark
+# Canvas index benchmarks
+
+## 2026-12-02 editor comparison
+
+Tested on macOS arm64, Node 24.22.3, against `758561e8`. The two runs per revision used the same script and grid in baseline, candidate, candidate, baseline order. Each entry below is the range of the two per-run medians for a 100,000-rectangle document.
+
+| Operation | Baseline | Candidate |
+| --- | ---: | ---: |
+| R-tree update of 100 positions | 12.09–20.32 ms | 2.47–2.65 ms |
+| R-tree update of 1,000 widths | 13.68–14.16 ms | 4.01–4.28 ms |
+| Rust viewport query | 47.75–59.18 µs | 22.02–23.44 µs |
+| Rust point query | 1.77–1.79 µs | 0.66–0.74 µs |
+
+Both backends include immutable document construction for updates. Every run produced checksum 6864348. The rebuilt WASM is 42,598 bytes, 18,502 bytes gzipped. Raw output is in `/private/tmp/voo-figcraft-bench-{base,candidate}{1,2}.log`.
+
+A separate headless Chromium 159 pointer test moved two frames and their four children through 64 pointer steps, with 1,000 offscreen rectangles. The four candidate runs in JS, WASM, WASM, JS order all measured a P95 requestAnimationFrame interval of 33.4 ms, matching the baseline. They checked six node positions, three sampled colors during preview, commit, undo and redo, and one history entry. Hardware presentation, glyph pixels, cold reopen and other devices remain unmeasured in this scenario. See `/private/tmp/voo-mixed-candidate-four-758561e8.json`.
+
+## Historical WASM engine phase 2 benchmark
 
 Node v26.7.0; darwin/arm64. Median microseconds per operation, five samples, 100 warmups and 200 timed queries; mutation batches use 5 warmups and 20 timed batches. Query results include sorting/copying. A hit is topmost AABB, not an exact shape hit. Production JS uses buildSpatialIndex/syncSpatialIndex from viewport_culling.js and its real SpatialIndex R-tree.
 

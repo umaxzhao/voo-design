@@ -33,6 +33,7 @@ const STORAGE_KEYS = [
   "agent.styleNote",
   "agent.mcpServers",
   "ciw.currentWorkflowId",
+  "ciw.providerModels",
   "ciw.locale",
   "ciw.selectorOverrides",
   "ciw.disabledSitePlatforms",

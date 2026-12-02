@@ -1,4 +1,5 @@
 {
+  "licenseFiles": ["realesrgan-license.txt"],
   "models": [
     {
       "file": "realesr-general-x4v3.onnx",
