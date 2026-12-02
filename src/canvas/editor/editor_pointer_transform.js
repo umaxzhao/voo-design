@@ -9,12 +9,8 @@ import { NODE_KIND, nodeRect } from "./scene_model.js";
 import { resolveCornerRadii } from "./scene_model_core.js";
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import {
-  combinedBounds,
   cursorForHandle,
   fromNodeLocal,
-  handleFromPoints,
-  handlePoints,
-  nodeAABB,
   resizeNodeRect,
   rotationFromPointer,
   toNodeLocal,
@@ -26,7 +22,8 @@ import { createCropPointerGestures } from "./editor_pointer_crop.js";
 import { visibleSelectedNode } from "./editor_pointer_hit_test.js";
 import { frameMoveId, startNodeMoveGesture } from "./move-gesture-start.js";
 import { editorSnapOptions, snapNodeBounds } from "./scene_snapping.js";
-import { rotationCursorForPoint } from "./editor-cursors.js";
+import { rotationCursorForHandle, visualHandle } from "./editor-cursors.js";
+import { multiTransformTarget } from "./transform-cursor-hit.js";
 import { resizeTextBox } from "./text-box-resize.js";
 
 export function scaleNodePoints(points, scaleX, scaleY) {
@@ -179,19 +176,10 @@ export function createTransformPointerGestures(ctx) {
       (node) => !node.locked && !node.lockPosition,
     );
     if (multiNodes.length > 1) {
-      const combined = combinedBounds(multiNodes.map((node) => nodeAABB(node)));
-      if (combined) {
-        const viewport = api.getViewport();
-        const screenHandles = handlePoints(combined).map((pt) => ({
-          handle: pt.handle,
-          ...docToScreenPoint(pt, viewport),
-        }));
-        const multiHandle = handleFromPoints(
-          screenHandles,
-          screenPoint(event),
-          HANDLE_GRAB_RADIUS,
-        );
-        if (multiHandle) {
+      const target = multiTransformTarget(api, multiNodes, point);
+      if (target) {
+        const { rect: combined, handle: multiHandle } = target;
+        if (target.action === "resize") {
           setGesture({
             kind: "resize",
             handle: multiHandle,
@@ -219,54 +207,14 @@ export function createTransformPointerGestures(ctx) {
           return;
         }
 
-        const cornerHandles = ["nw", "ne", "se", "sw"];
-        const screenCorners = screenHandles.filter((p) =>
-          cornerHandles.includes(p.handle),
-        );
-        const margin = 3 / (viewport.zoom || 1);
-        const isInsideCombined =
-          point.x >= combined.x - margin &&
-          point.x <= combined.x + combined.width + margin &&
-          point.y >= combined.y - margin &&
-          point.y <= combined.y + combined.height + margin;
-
-        // Match single-layer hit priority: corner rotation is an empty-space
-        // affordance, while another layer's body remains selectable.
-        if (!isInsideCombined && !api.nodeAtPoint(point)) {
-          const cursorPt = screenPoint(event);
-          const isNearCorner = screenCorners.some((corner) => {
-            const dist = Math.hypot(cursorPt.x - corner.x, cursorPt.y - corner.y);
-            return dist > HANDLE_GRAB_RADIUS + 2 && dist <= HANDLE_GRAB_RADIUS + 24;
-          });
-          if (isNearCorner) {
-            const center = {
-              x: combined.x + combined.width / 2,
-              y: combined.y + combined.height / 2,
-            };
-            const initialAngle = rotationFromPointer(center, point);
-            setGesture({
-              kind: "rotate",
-              multi: true,
-              center,
-              initialAngle,
-              startRotation: 0,
-              nodes: multiNodes.map((node) => ({
-                id: node.id,
-                x: node.x,
-                y: node.y,
-                width: node.width,
-                height: node.height,
-                rotation: node.rotation ?? 0,
-              })),
-            });
-            try {
-              stage.style.cursor = rotationCursorForPoint(center, point);
-            } catch {
-              stage.style.cursor = "crosshair";
-            }
-            return;
-          }
-        }
+        const center = { x: combined.x + combined.width / 2, y: combined.y + combined.height / 2 };
+        setGesture({
+          kind: "rotate", multi: true, center, handle: multiHandle,
+          initialAngle: rotationFromPointer(center, point), startRotation: 0,
+          nodes: multiNodes.map(({ id, x, y, width, height, rotation = 0 }) => ({ id, x, y, width, height, rotation })),
+        });
+        stage.style.cursor = rotationCursorForHandle(multiHandle);
+        return;
       }
     }
 
@@ -339,6 +287,7 @@ export function createTransformPointerGestures(ctx) {
       if (grabWarpControl(selected, event, point)) return;
 
       if (handle && !selected.lockPosition && !endpointEditable) {
+        stage.style.cursor = cursorForHandle(visualHandle(handle, selected), selected.rotation);
         setGesture({
           kind: "resize",
           id: selected.id,
@@ -358,7 +307,9 @@ export function createTransformPointerGestures(ctx) {
         });
         return;
       }
-      if (rotateHandleUnder(selected, event) && !selected.lockPosition) {
+      const rotate = !selected.lockPosition && rotateHandleUnder(selected, event);
+      if (rotate) {
+        const handle = visualHandle(rotate, selected);
         const center = {
           x: selected.x + selected.width / 2,
           y: selected.y + selected.height / 2,
@@ -367,15 +318,12 @@ export function createTransformPointerGestures(ctx) {
         setGesture({
           kind: "rotate",
           id: selected.id,
+          handle,
           center,
           initialAngle,
           startRotation: selected.rotation ?? 0,
         });
-        try {
-          stage.style.cursor = rotationCursorForPoint(center, point);
-        } catch {
-          stage.style.cursor = "crosshair";
-        }
+        stage.style.cursor = rotationCursorForHandle(handle, selected.rotation);
         return;
       }
     }
@@ -641,11 +589,6 @@ export function createTransformPointerGestures(ctx) {
   function dragRotate(event) {
     const gesture = getGesture();
     const point = api.toDocPoint(event.clientX, event.clientY);
-    try {
-      stage.style.cursor = rotationCursorForPoint(gesture.center, point);
-    } catch {
-      // Fallback
-    }
     const currentAngle = rotationFromPointer(gesture.center, point);
     let delta = currentAngle - gesture.initialAngle;
     let nextRotation = (gesture.startRotation + delta) % 360;
@@ -666,6 +609,7 @@ export function createTransformPointerGestures(ctx) {
       }
     }
     if (nextRotation > 180) nextRotation -= 360;
+    stage.style.cursor = rotationCursorForHandle(gesture.handle, nextRotation);
 
     if (gesture.multi && Array.isArray(gesture.nodes)) {
       const deltaAngle = nextRotation - gesture.startRotation;

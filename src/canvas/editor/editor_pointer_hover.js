@@ -7,10 +7,9 @@ import { NODE_KIND } from "./scene_model.js";
 import {
   cursorForHandle,
   fromNodeLocal,
-  handleAtPoint,
 } from "./scene_geometry.js";
-import { unrotatePointAroundCenterRad } from "./box_transform_math.js";
-import { rotationCursorForPoint } from "./editor-cursors.js";
+import { multiTransformTarget, pixelTransformTarget } from "./transform-cursor-hit.js";
+import { rotationCursorForHandle, visualHandle } from "./editor-cursors.js";
 import { computeAltDistanceGuides } from "./alt_distance_guides.js";
 import { HANDLE_GRAB_RADIUS } from "./scene_renderer.js";
 import { isCssGradient } from "../color_picker/gradient_fill.js";
@@ -65,60 +64,16 @@ export function createHoverCursorController({
       stage.style.cursor = "grab";
       return;
     }
-    if (api.getSelectionTransform?.()) {
-      const transform = api.getSelectionTransform();
-      if (transform?.rect) {
-        const zoom = Math.max(api.getViewport()?.zoom ?? 1, 0.01);
-        const point = api.toDocPoint(event.clientX, event.clientY);
-        const { rect, rotation = 0 } = transform;
-        const cx = rect.x + rect.width / 2;
-        const cy = rect.y + rect.height / 2;
-        const localPoint = unrotatePointAroundCenterRad(
-          point,
-          { x: cx, y: cy },
-          rotation,
-        );
-        const tol = HANDLE_GRAB_RADIUS / zoom;
-        const handle = handleAtPoint(rect, localPoint, tol);
-        const onGrip =
-          Math.abs(localPoint.x - cx) <= tol * 3 &&
-          localPoint.y <= rect.y &&
-          localPoint.y >= rect.y - 50 / zoom;
-        const cornerDistances = [
-          Math.hypot(localPoint.x - rect.x, localPoint.y - rect.y),
-          Math.hypot(
-            localPoint.x - (rect.x + rect.width),
-            localPoint.y - rect.y,
-          ),
-          Math.hypot(
-            localPoint.x - (rect.x + rect.width),
-            localPoint.y - (rect.y + rect.height),
-          ),
-          Math.hypot(
-            localPoint.x - rect.x,
-            localPoint.y - (rect.y + rect.height),
-          ),
-        ];
-        const nearCorner = cornerDistances.some(
-          (d) => d > tol && d <= tol * 3.5,
-        );
-        const inside =
-          localPoint.x >= rect.x - tol &&
-          localPoint.x <= rect.x + rect.width + tol &&
-          localPoint.y >= rect.y - tol &&
-          localPoint.y <= rect.y + rect.height + tol;
-        if (handle) {
-          stage.style.cursor = cursorForHandle(handle, rotation);
-          return;
-        }
-        if (onGrip || nearCorner) {
-          stage.style.cursor = rotationCursorForPoint({ x: cx, y: cy }, point);
-          return;
-        }
-        if (inside) {
-          stage.style.cursor = "move";
-          return;
-        }
+    const transform = api.getSelectionTransform?.();
+    if (transform?.rect) {
+      const point = api.toDocPoint(event.clientX, event.clientY);
+      const target = pixelTransformTarget(transform, point, api.getViewport()?.zoom || 1);
+      if (target) {
+        const degrees = (transform.rotation ?? 0) * 180 / Math.PI;
+        if (target.action === "resize") stage.style.cursor = cursorForHandle(target.handle, degrees);
+        else if (target.action === "rotate") stage.style.cursor = rotationCursorForHandle(target.handle, degrees);
+        else stage.style.cursor = "move";
+        return;
       }
     }
     const tool = api.getTool();
@@ -174,6 +129,14 @@ export function createHoverCursorController({
       return;
     }
     const crop = api.getCropRect();
+    const multiNodes = tool === TOOL.SELECT ? api.getSelectedNodes?.()?.filter(node => !node.locked && !node.lockPosition) : null;
+    if (multiNodes?.length > 1) {
+      const target = multiTransformTarget(api, multiNodes, api.toDocPoint(event.clientX, event.clientY));
+      if (target) {
+        stage.style.cursor = target.action === "resize" ? cursorForHandle(target.handle) : rotationCursorForHandle(target.handle);
+        return;
+      }
+    }
     const selected = visibleSelectedNode(api);
     const warpPoint = (() => {
       if (
@@ -298,7 +261,7 @@ export function createHoverCursorController({
 
     if (handle) {
       const rotation = crop || !selected ? 0 : (selected.rotation ?? 0);
-      stage.style.cursor = cursorForHandle(handle, rotation);
+      stage.style.cursor = cursorForHandle(visualHandle(handle, crop ? null : selected), rotation);
       api.setClonePreview?.(null);
       return;
     }
@@ -307,13 +270,9 @@ export function createHoverCursorController({
       api.setClonePreview?.(null);
       return;
     }
-    if (!crop && selected && rotateHandleUnder(selected, event)) {
-      const point = api.toDocPoint(event.clientX, event.clientY);
-      const center = {
-        x: selected.x + selected.width / 2,
-        y: selected.y + selected.height / 2,
-      };
-      stage.style.cursor = rotationCursorForPoint(center, point);
+    const rotate = !crop && selected && !selected.lockPosition && rotateHandleUnder(selected, event);
+    if (rotate) {
+      stage.style.cursor = rotationCursorForHandle(visualHandle(rotate, selected), selected.rotation);
       api.setClonePreview?.(null);
       return;
     }

@@ -169,7 +169,7 @@ describe("Mac QA interaction defect regression tests", () => {
     // NW corner is at (100, 100). Point at (88, 88) is at distance hypot(12, 12) ≈ 16.97px, inside HANDLE_GRAB_RADIUS (6) to 30px
     const event = { clientX: 88, clientY: 88 };
     const hit = rotateHandleUnder(targetNode, event);
-    expect(hit).toBe(true);
+    expect(hit).toBe("nw");
   });
 
   describe("hasHandleUnder hit testing and routing", () => {

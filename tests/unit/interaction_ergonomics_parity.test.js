@@ -1,20 +1,20 @@
 import { describe, it, expect, vi } from "vitest";
-import { rotationCursorForPoint } from "../../src/canvas/editor/editor-cursors.js";
+import { rotationCursorForHandle } from "../../src/canvas/editor/editor-cursors.js";
 import { createPenEdit } from "../../src/canvas/editor/editor_pen_edit.js";
 import { createPenDraft } from "../../src/canvas/editor/editor_pen_draft.js";
 import { NODE_KIND } from "../../src/canvas/editor/scene_model.js";
 
 describe("interaction_ergonomics_parity (Figma & Affinity)", () => {
   it("generates tangential rotation cursors around element center", () => {
-    const center = { x: 200, y: 200 };
     // Top right corner
-    const curTR = rotationCursorForPoint(center, { x: 300, y: 100 });
+    const curTR = rotationCursorForHandle("ne");
     expect(curTR).toContain("url(");
     expect(curTR).toContain("crosshair");
 
     // Bottom left corner
-    const curBL = rotationCursorForPoint(center, { x: 100, y: 300 });
+    const curBL = rotationCursorForHandle("sw");
     expect(curBL).toContain("url(");
+    expect(curBL).not.toBe(curTR);
   });
 
   it("nudges vector anchors in edit mode without moving non-selected anchors", () => {

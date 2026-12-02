@@ -1,3 +1,5 @@
+import { multiTransformTarget, rotationCornerAt } from "./transform-cursor-hit.js";
+import { ROTATION_CORNER_RADIUS } from "./render_canvas_base.js";
 import { orderedCandidates } from "./hit_test_candidates.js";
 /**
  * Hit testing helpers for pointer gestures on the canvas editor stage.
@@ -6,7 +8,6 @@ import { orderedCandidates } from "./hit_test_candidates.js";
 import * as ops from "./doc_ops.js";
 import { NODE_KIND } from "./scene_model.js";
 import {
-  combinedBounds,
   handleAtPoint,
   handleFromPoints,
   handlePoints,
@@ -141,10 +142,10 @@ export function createPointerHitTester({
   };
 
   /**
-   * Whether the pointer is on the selected node's rotate grip.
+   * Local rotation handle under the pointer, including the optional top grip.
    */
   const rotateHandleUnder = (node, event) => {
-    if (!node || node.locked || node.kind === NODE_KIND.REGION) return false;
+    if (!node || node.locked || node.kind === NODE_KIND.REGION) return null;
     const isFrame = Boolean(node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame");
     const targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
     const viewport = api.getViewport();
@@ -159,7 +160,7 @@ export function createPointerHitTester({
           Math.hypot(cursorPt.x - screenGrip.x, cursorPt.y - screenGrip.y) <=
           HANDLE_GRAB_RADIUS + 8
         ) {
-          return true;
+          return "n";
         }
       }
     }
@@ -168,7 +169,7 @@ export function createPointerHitTester({
     const docPt = api.toDocPoint(event.clientX, event.clientY);
     const local = toNodeLocal(targetNode, docPt);
     if (local.x >= 0 && local.x <= targetNode.width && local.y >= 0 && local.y <= targetNode.height) {
-      return false;
+      return null;
     }
 
     // Invisible corner rings must not capture a visible neighboring layer's
@@ -178,20 +179,14 @@ export function createPointerHitTester({
       const doc = api.getDocument?.();
       const nodeIndex = doc?.nodes?.findIndex((n) => n.id === node.id) ?? -1;
       const hitIndex = doc?.nodes?.findIndex((n) => n.id === bodyHit.id) ?? -1;
-      if (hitIndex > nodeIndex && bodyHit.id !== node.parentId) return false;
+      if (hitIndex > nodeIndex && bodyHit.id !== node.parentId) return null;
     }
 
     // 2. 4 corner handles rotation ring outside node bounds
-    const cornerHandles = ["nw", "ne", "se", "sw"];
-    const onScreenCorners = selectionHandlePoints(targetNode)
-      .filter((p) => cornerHandles.includes(p.handle))
-      .map((point) => ({ handle: point.handle, ...docToScreenPoint(point, viewport) }));
-
-    for (const corner of onScreenCorners) {
-      const dist = Math.hypot(cursorPt.x - corner.x, cursorPt.y - corner.y);
-      if (dist > HANDLE_GRAB_RADIUS && dist <= HANDLE_GRAB_RADIUS + 24) return true;
-    }
-    return false;
+    const corners = selectionHandlePoints(targetNode).map(point => ({
+      handle: point.handle, ...docToScreenPoint(point, viewport),
+    }));
+    return rotationCornerAt(corners, cursorPt, HANDLE_GRAB_RADIUS, ROTATION_CORNER_RADIUS);
   };
 
   /**
@@ -288,47 +283,7 @@ export function createPointerHitTester({
     }
 
     if (multiNodes.length > 1) {
-      const combined = combinedBounds(multiNodes.map((node) => nodeAABB(node)));
-      if (combined) {
-        const viewport = api.getViewport ? api.getViewport() : { panX: 0, panY: 0, zoom: 1 };
-        const screenHandles = handlePoints(combined).map((pt) => ({
-          handle: pt.handle,
-          ...docToScreenPoint(pt, viewport),
-        }));
-        const multiHandle = handleFromPoints(screenHandles, screenPoint(event), HANDLE_GRAB_RADIUS);
-        if (multiHandle) return true;
-
-        const cornerHandles = ["nw", "ne", "se", "sw"];
-        const screenCorners = screenHandles.filter((p) => cornerHandles.includes(p.handle));
-        const margin = 3 / (viewport?.zoom || 1);
-        const point = api.toDocPoint(event.clientX, event.clientY);
-        const isInsideCombined =
-          point.x >= combined.x - margin &&
-          point.x <= combined.x + combined.width + margin &&
-          point.y >= combined.y - margin &&
-          point.y <= combined.y + combined.height + margin;
-
-        const bodyHit = api.nodeAtPoint?.(point);
-        const doc = api.getDocument?.();
-        const hitIndex = doc?.nodes?.findIndex((n) => n.id === bodyHit?.id) ?? -1;
-        const maxMultiIndex = doc?.nodes
-          ? Math.max(...multiNodes.map((n) => doc.nodes.findIndex((docNode) => docNode.id === n.id)))
-          : -1;
-        const isOverForegroundOtherNode =
-          bodyHit &&
-          !multiNodes.some((n) => n.id === bodyHit.id || bodyHit.id === n.parentId) &&
-          hitIndex > maxMultiIndex;
-
-        if (!isInsideCombined && !isOverForegroundOtherNode) {
-          const cursorPt = screenPoint(event);
-          const isNearCorner = screenCorners.some((corner) => {
-            const dist = Math.hypot(cursorPt.x - corner.x, cursorPt.y - corner.y);
-            return dist > HANDLE_GRAB_RADIUS + 2 && dist <= HANDLE_GRAB_RADIUS + 24;
-          });
-          if (isNearCorner) return true;
-        }
-      }
-      return false;
+      return Boolean(multiTransformTarget(api, multiNodes, api.toDocPoint(event.clientX, event.clientY), { routeToStage: true }));
     }
 
     const selected = visibleSelectedNode(api);

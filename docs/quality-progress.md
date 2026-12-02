@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-02 Frame 四角变换光标
+
+基线 `ebaa2e23` 的水平 Frame 在右上角显示了转过 270° 的旋转光标。修复后，四角各有对应的弧箭头，旋转和缩放光标随选框角度转动。Chromium 专项检查覆盖横向和纵向 Frame、空白画布上的角外命中，以及 Shift 拖动吸附。测量方法、未验平台及完整检查的精确提交记录见[画布交互审查](audits/design-editor-interaction-audit.md#frame-transform-cursors)。
+
 ## 2026-12-02 Frame 旋转标注
 
 修复 Frame 标题和尺寸停留在水平位置的问题。基线 `2cbf5ce9` 上，测试 Frame 旋转 42° 时标题偏离目标约 90 px。修复后，属性面板拖动到 21°、42°、−20° 时标题同步转动；Linux X11 检查覆盖旋转后的标题点击和尺寸像素。专项范围、证据位置及完整检查的版本记录见[画布交互审查](audits/design-editor-interaction-audit.md#rotated-frame-annotations)。

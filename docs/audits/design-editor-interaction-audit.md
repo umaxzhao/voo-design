@@ -1,5 +1,15 @@
 # Design editor interaction audit
 
+## Frame transform cursors
+
+`selection.transforms` covers the rotation band outside each corner and the resize handle on it. Baseline `ebaa2e23` showed the upper-right arc turned 270° on a horizontal 220 × 72 Frame. The regression is retained in `tests/e2e/frame-cursor-checks.mjs` and the failing trace in `/private/tmp/voo-transform-cursors/baseline.log`.
+
+A second reproduction in the built editor used New → Frame and hit the workspace background 14 px outside the upper-right handle on both axes. The free-canvas hit surface extended just 8 px beyond artwork. Selecting now adds the circular corner targets to that surface, including at negative world coordinates. Deselecting releases them. See `/private/tmp/voo-transform-cursors/{built-2.log,free-before.log,free-after.log}` for the reproduced miss and the four-corner regression.
+
+The rotation arrow uses the upper-right bend shown in Figma’s [transform controls](https://help.figma.com/hc/en-us/articles/360039956914-Adjust-alignment-rotation-position-and-dimensions). The other corners turn this bend by 90°, 180° and 270°. Both arrows use a 24 CSS px viewport, matching stroke weights and a centered hotspot. Actual pointer moves exercise the four corners of wide and tall Frames at 0°, 42° and −33°. The check reads the active cursor and measures its painted diameter at 50% alpha. A Shift-drag also checks that the cursor follows the displayed 60° rotation before release.
+
+At 0°, 42° and −33° the respective rotation / resize diameters were 20.00 / 19.85, 19.92 / 19.24 and 19.72 / 19.65 CSS px. The per-corner measurements are in `/private/tmp/voo-transform-cursors/measured.log`. The release verifier records its exact revision and execution results in `/private/tmp/voo-transform-cursors/release.json`. The cursor measurement covers Chromium at device scale 1. Native pointer magnification, physical pen/touch and other browser engines remain unverified.
+
 ## Rotated Frame annotations
 
 The `selection.frame-title-selection` and `compositing.selection-size-label` checks cover the outer Frame title and the dimensions of a selected Frame. The title sits at the transformed top-left corner. The chip follows the midpoint of the lower edge and keeps its gap in screen pixels. The renderer can place it on the opposite edge near the viewport boundary.

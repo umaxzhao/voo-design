@@ -3,12 +3,7 @@
  */
 
 import { calculateRotationAngle } from "./box_transform_math.js";
-import {
-  DIAGONAL_NESW_CURSOR,
-  DIAGONAL_NWSE_CURSOR,
-  HORIZONTAL_SCALE_CURSOR,
-  VERTICAL_SCALE_CURSOR,
-} from "./cursor_assets.js";
+import { resizeCursorForAngle } from "./cursor_assets.js";
 import { fromNodeLocal } from "./scene_geometry_transform.js";
 import { nodeAABB } from "./scene_geometry_bounds.js";
 
@@ -162,14 +157,7 @@ export function rotationHandleGeometry(node, zoom) {
   };
 }
 
-/**
- * Mouse cursor for a handle, so the stage can hint the drag direction.
- *
- * Each handle owns a drag axis (e/w horizontal, nw/se at 45°, …); the node's
- * rotation turns that axis, and the result snaps to the nearest 45° bucket —
- * the four cursor shapes the platform has. At rotation 0 the buckets are
- * exactly the old fixed mapping. Shear is ignored: the hint stays cosmetic.
- */
+/** Screen-space axis for each local resize handle. */
 const HANDLE_AXIS_DEG = {
   e: 0,
   w: 0,
@@ -181,16 +169,7 @@ const HANDLE_AXIS_DEG = {
   sw: 135,
 };
 
-const AXIS_CURSORS = [
-  HORIZONTAL_SCALE_CURSOR,
-  DIAGONAL_NWSE_CURSOR,
-  VERTICAL_SCALE_CURSOR,
-  DIAGONAL_NESW_CURSOR,
-];
-
 export function cursorForHandle(handle, rotation = 0) {
   const axis = HANDLE_AXIS_DEG[handle];
-  if (axis === undefined) return "default";
-  const turned = (((axis + rotation) % 180) + 180) % 180;
-  return AXIS_CURSORS[Math.round(turned / 45) % 4];
+  return axis === undefined ? "default" : resizeCursorForAngle(axis + rotation);
 }

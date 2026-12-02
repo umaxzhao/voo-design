@@ -1,77 +1,18 @@
-/**
- * Custom editor cursors.
- *
- * Rotation assets currently come from the temporary Affinity reference set.
- * Keep the filenames and intrinsic dimensions stable when replacing them so
- * the center hotspots remain aligned with the pointer.
- */
+import { rotateCursorForAngle } from "./cursor_assets.js";
+import { transformTerms } from "./scene_geometry_transform.js";
 
-import { rotationFromPointer } from "./scene_geometry.js";
-import { rotateCursorForAngle as rotateCursorAsset } from "./cursor_assets.js";
+const CORNER_ANGLE = { ne: 0, se: 90, sw: 180, nw: 270, n: -45, s: 135 };
 
-export const ROTATION_CURSOR_ANGLE_STEP = 90;
-
-const ROTATION_CURSOR_HOTSPOTS = Object.freeze({
-  0: [11, 7],
-  15: [12, 9],
-  30: [12, 10],
-  45: [11, 12],
-  60: [10, 12],
-  75: [9, 12],
-  90: [7, 11],
-  105: [9, 12],
-  120: [10, 12],
-  135: [12, 12],
-  150: [12, 10],
-  165: [12, 9],
-  180: [11, 7],
-  195: [12, 9],
-  210: [12, 10],
-  225: [11, 11],
-  240: [10, 12],
-  255: [9, 12],
-  270: [7, 11],
-  285: [9, 12],
-  300: [10, 12],
-  315: [11, 11],
-  330: [12, 10],
-  345: [12, 9],
-});
-
-const CURSOR_ASSET_BASE = import.meta.env?.BASE_URL ?? "/";
-
-/** Snaps any finite angle to the nearest available clockwise cursor angle. */
-export function snapRotationCursorAngle(angle) {
-  if (!Number.isFinite(angle)) {
-    throw new TypeError("Rotation cursor angle must be finite");
-  }
-  const normalized = ((angle % 360) + 360) % 360;
-  return (
-    (Math.round(normalized / ROTATION_CURSOR_ANGLE_STEP) *
-      ROTATION_CURSOR_ANGLE_STEP) %
-    360
-  );
+/** Artwork flips exchange physical corners; the cursor itself stays unmirrored. */
+export function visualHandle(handle, node) {
+  if (!node?.flipH && !node?.flipV) return handle;
+  const transform = transformTerms(node);
+  let result = handle;
+  if (transform?.sx === -1) result = result.replace(/[ew]/, side => side === "e" ? "w" : "e");
+  if (transform?.sy === -1) result = result.replace(/[ns]/, side => side === "n" ? "s" : "n");
+  return result;
 }
 
-/** Returns a CSS cursor value with an explicit hotspot and system fallback. */
-export function rotationCursorForAngle(angle) {
-  // One supplied rotate cursor covers every snapped angle; the hotspot is the
-  // centre of its curved arrow.
-  return rotateCursorAsset(snapRotationCursorAngle(angle));
-}
-
-/** Aligns the double-arrow cursor tangentially around a transform centre. */
-export function rotationCursorForPoint(center, point) {
-  if (
-    !Number.isFinite(center?.x) ||
-    !Number.isFinite(center?.y) ||
-    !Number.isFinite(point?.x) ||
-    !Number.isFinite(point?.y)
-  ) {
-    throw new TypeError(
-      "Rotation cursor points must contain finite coordinates",
-    );
-  }
-  const angle = rotationFromPointer(center, point, true);
-  return rotationCursorForAngle((360 - angle) % 360);
+export function rotationCursorForHandle(handle, rotation = 0) {
+  return rotateCursorForAngle(CORNER_ANGLE[handle] + rotation);
 }
