@@ -29,6 +29,7 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
   const assets = new Map();
   const manifests = new Map();
   const evidence = [];
+  const signedImages = [];
   for (const target of DESKTOP_RELEASE_TARGETS) {
     const name = `${target.platform}-${target.arch}.json`;
     const matches = files.filter(file => path.basename(file) === name);
@@ -51,6 +52,12 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
         assert.equal(signed[key], true, `macOS signing receipt failed: ${key}`);
         assert.equal(report.signing?.[key], true, `Native receipt lacks macOS trust evidence: ${key}`);
       }
+      assert.equal(signed.dmg?.file, `VOO-Design-${version}-mac-${target.arch}.dmg`, 'Missing signed DMG receipt');
+      assert.deepEqual(report.signing?.dmg, signed.dmg, 'Native receipt lacks matching disk image evidence');
+      for (const key of ['developerId', 'expectedTeam', 'stapled', 'gatekeeper', 'imageVerified']) {
+        assert.equal(signed.dmg[key], true, `Disk image trust check failed: ${key}`);
+      }
+      signedImages.push(signed.dmg);
     }
   }
   for (const file of files) {
@@ -74,6 +81,20 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
       if (assets.has(name)) assert.ok(assets.get(name).equals(bytes), `Conflicting release asset: ${name}`);
       assets.set(name, bytes);
     }
+  }
+  for (const image of signedImages) {
+    const bytes = assets.get(image.file);
+    const blockmap = assets.get(image.file + '.blockmap');
+    assert.ok(bytes && blockmap, `Missing signed image or blockmap: ${image.file}`);
+    assert.equal(image.size, bytes.length, 'Signed disk image size mismatch');
+    assert.equal(image.sha256, digest(bytes), 'Signed disk image checksum mismatch');
+    assert.equal(image.blockmapSha256, digest(blockmap), 'Signed disk image blockmap checksum mismatch');
+    const sidecar = Buffer.from(`${image.sha256}  ${image.file}\n`);
+    const sidecarName = image.file + '.sha256';
+    for (const file of files.filter(file => path.basename(file) === sidecarName)) {
+      assert.ok(sidecar.equals(await readFile(file)), `Invalid disk image checksum file: ${sidecarName}`);
+    }
+    assets.set(sidecarName, sidecar);
   }
   for (const target of DESKTOP_RELEASE_TARGETS) {
     // AppImage uses the GNU architecture name; Node and smoke receipts use x64.
@@ -108,7 +129,7 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
     "Downloads: Windows x64 setup/portable, macOS Intel and Apple Silicon DMG/ZIP, Linux x64 AppImage.\n\n" +
     "All four native runner checks passed: packaged startup, real pointer drawing/undo, native filesystem roundtrip and reopening the physical project in a fresh process/profile.\n\n" +
     (requireMacSigning
-      ? "Both macOS architectures passed separate Developer ID, expected-team, Hardened Runtime, stapling and Gatekeeper checks. Windows Authenticode signing is not certified.\n\n"
+      ? "Both macOS architectures passed Developer ID and Gatekeeper checks for the app and disk image, app Hardened Runtime checks, ticket validation and disk image integrity checks. Windows Authenticode signing is not certified.\n\n"
       : "Signing/notarization is not certified by these smoke checks. Without configured CI signing credentials, preview builds are unsigned/not notarized and OS trust prompts may block installation.\n\n") +
     "Still unverified: interactive installer UX, live paid/CLI/model services, and upgrading from an older installed version. This is not a stable release or a complete product certification.\n\n" +
     "Verify downloads with SHA256SUMS.txt. Update manifests and every generated blockmap are included.\n";

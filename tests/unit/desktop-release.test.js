@@ -1,10 +1,12 @@
 import { describe, it, expect, afterEach } from "vitest";
-import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises";
+import { mkdtemp, mkdir, writeFile, readFile, appendFile, rm } from "node:fs/promises";
+import { gunzipSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import os from "node:os";
 import { assembleDesktopRelease } from "../../scripts/assemble-desktop-release.mjs";
+import { finalizeSignedDmg } from "../../scripts/mac-dmg-release.mjs";
 import { DESKTOP_RELEASE_TARGETS, desktopReleasePlan, releaseChannel, canonicalProjectNodes } from "../../scripts/desktop-release-plan.mjs";
 
 const require = createRequire(import.meta.url);
@@ -96,16 +98,54 @@ describe("desktop release acceptance", () => {
     const trust = { developerId: true, expectedTeam: true, hardenedRuntime: true, stapled: true, gatekeeper: true };
     for (const arch of ['x64', 'arm64']) {
       const directory = path.join(options.inputDir, `mac-${arch}`);
+      const dmg = await finalizeSignedDmg(directory, version, arch, () => ({
+        developerId: true, expectedTeam: true, stapled: true, gatekeeper: true, imageVerified: true,
+      }));
+      const signing = { ...trust, dmg };
       const file = path.join(directory, `mac-${arch}.json`);
       const report = JSON.parse(await readFile(file, 'utf8'));
-      await writeFile(file, JSON.stringify({ ...report, signing: trust }));
-      await writeFile(path.join(directory, `signing-mac-${arch}.json`), JSON.stringify({ version, revision, platform: 'mac', arch, ...trust }));
+      await writeFile(file, JSON.stringify({ ...report, signing }));
+      await writeFile(path.join(directory, `signing-mac-${arch}.json`), JSON.stringify({ version, revision, platform: 'mac', arch, ...signing }));
     }
     await assembleDesktopRelease({ ...options, requireMacSigning: true });
     expect(await readFile(path.join(options.outputDir, 'RELEASE-NOTES.md'), 'utf8')).toContain('Both macOS architectures passed');
+    const blockmap = path.join(options.inputDir, 'mac-arm64', `VOO-Design-${version}-mac-arm64.dmg.blockmap`);
+    const originalBlockmap = await readFile(blockmap);
+    await appendFile(blockmap, 'tamper');
+    await expect(assembleDesktopRelease({ ...options, requireMacSigning: true })).rejects.toThrow('blockmap checksum');
+    await writeFile(blockmap, originalBlockmap);
     const stale = path.join(options.inputDir, 'mac-arm64/signing-mac-arm64.json');
     const receipt = JSON.parse(await readFile(stale, 'utf8'));
     await writeFile(stale, JSON.stringify({ ...receipt, revision: 'b'.repeat(40) }));
     await expect(assembleDesktopRelease({ ...options, outputDir: options.outputDir + '-stale', requireMacSigning: true })).rejects.toThrow();
+  });
+  it('rebuilds the DMG blockmap, download checksum and updater SHA-512 from the stapled bytes', async () => {
+    const options = await fixture();
+    const directory = path.join(options.inputDir, 'mac-arm64');
+    const file = `VOO-Design-${version}-mac-arm64.dmg`;
+    const manifestPath = path.join(directory, 'beta-mac.yml');
+    const previous = yaml.load(await readFile(manifestPath, 'utf8'));
+    await writeFile(manifestPath, yaml.dump({ ...previous, path: file, sha512: 'before' }));
+    await expect(finalizeSignedDmg(directory, version, 'arm64', async staged => {
+      await appendFile(staged, 'incomplete ticket');
+      throw new Error('ticket rejected');
+    })).rejects.toThrow('ticket rejected');
+    expect(await readFile(path.join(directory, file), 'utf8')).toBe(`test payload ${file}`);
+    const receipt = await finalizeSignedDmg(directory, version, 'arm64', async staged => {
+      await appendFile(staged, 'accepted ticket');
+      return { stapled: true };
+    });
+    const bytes = await readFile(path.join(directory, file));
+    const metadata = yaml.load(await readFile(manifestPath, 'utf8'));
+    const sha512 = createHash('sha512').update(bytes).digest('base64');
+    expect(metadata.files).toEqual([{ url: file, size: bytes.length, sha512 }, previous.files[1]]);
+    expect(metadata.sha512).toBe(sha512);
+    const map = JSON.parse(gunzipSync(await readFile(path.join(directory, file + '.blockmap'))));
+    const { blake2b } = require('@noble/hashes/blake2.js');
+    expect(map.files[0].sizes).toEqual([bytes.length]);
+    expect(map.files[0].checksums).toEqual([Buffer.from(blake2b(bytes, { dkLen: 18 })).toString('base64')]);
+    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    expect(receipt).toMatchObject({ file, sha256, size: bytes.length });
+    expect(await readFile(path.join(directory, file + '.sha256'), 'utf8')).toBe(`${sha256}  ${file}\n`);
   });
 });

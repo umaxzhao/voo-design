@@ -132,28 +132,22 @@ async function modelBytes(model, onProgress, signal) {
   });
 }
 
-function maskBounds(data, width, height) {
-  let left = width;
-  let top = height;
-  let right = -1;
-  let bottom = -1;
-  for (let y = 0; y < height; y += 1) {
+function includeMaskRows(bounds, data, width, firstRow) {
+  const rows = data.length / (width * 4);
+  for (let y = 0; y < rows; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const offset = (y * width + x) * 4;
-      if (data[offset + 3] <= MASK_THRESHOLD && data[offset] <= MASK_THRESHOLD)
-        continue;
-      left = Math.min(left, x);
-      top = Math.min(top, y);
-      right = Math.max(right, x);
-      bottom = Math.max(bottom, y);
+      if (!data[offset + 3]) continue;
+      bounds.left = Math.min(bounds.left, x);
+      bounds.top = Math.min(bounds.top, firstRow + y);
+      bounds.right = Math.max(bounds.right, x);
+      bounds.bottom = Math.max(bounds.bottom, firstRow + y);
     }
   }
-  return right < left ? null : { left, top, right, bottom };
 }
 
-export function repairCropForMask(maskData, width, height) {
-  const bounds = maskBounds(maskData, width, height);
-  if (!bounds) return null;
+function cropFromBounds(bounds, width, height) {
+  if (bounds.right < bounds.left) return null;
   const damagedSide = Math.max(
     bounds.right - bounds.left + 1,
     bounds.bottom - bounds.top + 1,
@@ -169,6 +163,23 @@ export function repairCropForMask(maskData, width, height) {
     x: Math.max(0, Math.min(width - side, Math.round(centreX - side / 2))),
     y: Math.max(0, Math.min(height - side, Math.round(centreY - side / 2))),
   };
+}
+
+export function repairCropForMask(maskData, width, height) {
+  const bounds = { left: width, top: height, right: -1, bottom: -1 };
+  includeMaskRows(bounds, maskData, width, 0);
+  return cropFromBounds(bounds, width, height);
+}
+
+function repairCropForCanvas(context, width, height) {
+  const bounds = { left: width, top: height, right: -1, bottom: -1 };
+  // Limit each readback to about 4 MiB, even for large artwork.
+  const rowsPerRead = Math.max(1, Math.floor((1024 * 1024) / width));
+  for (let y = 0; y < height; y += rowsPerRead) {
+    const rows = Math.min(rowsPerRead, height - y);
+    includeMaskRows(bounds, context.getImageData(0, y, width, rows).data, width, y);
+  }
+  return cropFromBounds(bounds, width, height);
 }
 
 function canvas(width, height) {
@@ -193,12 +204,11 @@ export function createAiRepairInput(image, mask) {
   return values;
 }
 
-function patchImage(output, mask) {
+function patchImage(output) {
   const plane = INPUT_SIZE * INPUT_SIZE;
   const result = new ImageData(INPUT_SIZE, INPUT_SIZE);
   for (let index = 0; index < plane; index += 1) {
     const pixel = index * 4;
-    const alpha = Math.max(mask[pixel], mask[pixel + 3]);
     result.data[pixel] = Math.round(
       Math.max(0, Math.min(1, output[index])) * 255,
     );
@@ -208,7 +218,7 @@ function patchImage(output, mask) {
     result.data[pixel + 2] = Math.round(
       Math.max(0, Math.min(1, output[plane * 2 + index])) * 255,
     );
-    result.data[pixel + 3] = alpha;
+    result.data[pixel + 3] = 255;
   }
   return result;
 }
@@ -231,8 +241,7 @@ export async function inpaintWithLocalAi(
   if (!sourceContext || !maskContext)
     throw new Error("aiRepairCanvasUnavailable");
 
-  const fullMask = maskContext.getImageData(0, 0, width, height);
-  const crop = repairCropForMask(fullMask.data, width, height);
+  const crop = repairCropForCanvas(maskContext, width, height);
   if (!crop) return sourceCanvas.toDataURL("image/png");
 
   const inputCanvas = canvas(INPUT_SIZE, INPUT_SIZE);
@@ -286,16 +295,18 @@ export async function inpaintWithLocalAi(
   }
   signal?.throwIfAborted();
 
-  const patchCanvas = canvas(INPUT_SIZE, INPUT_SIZE);
-  const patchContext = patchCanvas.getContext("2d");
-  if (!patchContext) throw new Error("aiRepairCanvasUnavailable");
-  patchContext.putImageData(patchImage(repaired, mask), 0, 0);
+  inputContext.putImageData(patchImage(repaired), 0, 0);
   const result = canvas(width, height);
   const resultContext = result.getContext("2d");
   if (!resultContext) throw new Error("aiRepairCanvasUnavailable");
-  resultContext.drawImage(sourceCanvas, 0, 0);
+  // Scale only the predicted RGB. Apply the brush alpha once on its original
+  // pixel grid, including feathered edges, before compositing over the source.
+  resultContext.save();
+  resultContext.beginPath();
+  resultContext.rect(crop.x, crop.y, crop.side, crop.side);
+  resultContext.clip();
   resultContext.drawImage(
-    patchCanvas,
+    inputCanvas,
     0,
     0,
     INPUT_SIZE,
@@ -305,5 +316,10 @@ export async function inpaintWithLocalAi(
     crop.side,
     crop.side,
   );
+  resultContext.globalCompositeOperation = "destination-in";
+  resultContext.drawImage(maskCanvas, 0, 0);
+  resultContext.restore();
+  resultContext.globalCompositeOperation = "destination-over";
+  resultContext.drawImage(sourceCanvas, 0, 0);
   return result.toDataURL("image/png");
 }

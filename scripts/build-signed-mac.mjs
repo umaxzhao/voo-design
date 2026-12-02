@@ -4,9 +4,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadMacReleaseEnvironment, redactMacDiagnostics, macSmokeEnvironment } from './mac-release-environment.mjs';
 import { desktopReleasePlan } from './desktop-release-plan.mjs';
+import { finalizeSignedDmg } from './mac-dmg-release.mjs';
 
 const require = createRequire(import.meta.url);
-const { notarizationOptions, verifyNotarizedApp, signingSourceRevision, selectDeveloperIdIdentity } = require('./mac-signing.cjs');
+const { notarizationOptions, verifyNotarizedApp, notarizeSignedDmg, signingSourceRevision, selectDeveloperIdIdentity } = require('./mac-signing.cjs');
 const [arch = process.arch] = process.argv.slice(2);
 if (process.platform !== 'darwin' || process.arch !== arch) throw new Error('Signed release requires its native macOS architecture.');
 if (!process.env.npm_execpath) throw new Error('Run through npm run release:mac-signed.');
@@ -47,13 +48,20 @@ console.log('Existing Developer ID and Apple notarization authentication passed.
 const build = run(process.execPath, [process.env.npm_execpath, 'run', 'release:build', '--', 'mac', arch], 30 * 60 * 1000);
 process.stdout.write(build.output);
 const plan = desktopReleasePlan('mac', arch);
-const trust = verifyNotarizedApp(plan.appDir, env.VOO_APPLE_TEAM_ID);
+const appTrust = verifyNotarizedApp(plan.appDir, env.VOO_APPLE_TEAM_ID);
+const { version } = require('../package.json');
+const dmg = await finalizeSignedDmg(plan.output, version, arch, image =>
+  notarizeSignedDmg(image, env.VOO_APPLE_TEAM_ID, file => {
+    const reply = run('xcrun', ['notarytool', 'submit', file, ...authArgs, '--wait', '--output-format', 'json'], 60 * 60 * 1000);
+    return JSON.parse(reply.stdout);
+  }));
+const trust = { ...appTrust, dmg };
 const smoke = run(process.execPath, [process.env.npm_execpath, 'run', 'release:smoke', '--', 'mac', arch], 5 * 60 * 1000, macSmokeEnvironment(env));
 process.stdout.write(smoke.output);
 const evidence = path.join(plan.output, 'evidence');
 await mkdir(evidence, { recursive: true });
 await writeFile(path.join(evidence, `signing-mac-${arch}.json`), JSON.stringify({
-  version: require('../package.json').version, revision: env.GITHUB_SHA,
+  version, revision: env.GITHUB_SHA,
   platform: 'mac', arch, ...trust, credentialValuesDisclosed: false,
 }, null, 2));
 const smokeFile = path.join(evidence, `mac-${arch}.json`);

@@ -95,11 +95,14 @@ The `afterSign` hook supports exactly one authentication route:
   `APPLE_API_ISSUER`, matching VOO-Run's App Store Connect route.
 - `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD` and `APPLE_TEAM_ID`.
 
-`build.mac.notarize=false` prevents duplicate submissions: this hook owns
-notarization and uses the already locked `@electron/notarize` dependency.
-Required builds check the expected Developer ID team and Hardened Runtime
-before submission, then validate the stapled app and Gatekeeper assessment.
-No private key or certificate is exported or imported by this local route.
+`build.mac.notarize=false` gives the hook control over app notarization using
+the locked `@electron/notarize` dependency. Required builds check the
+Developer ID team and Hardened Runtime, then validate the stapled app with
+Gatekeeper. The ZIP and DMG both carry that app. The signed release command
+also signs the DMG with the same Developer ID, submits the image to Apple,
+staples its ticket after acceptance, and checks its disk image checksum,
+signature, ticket and Gatekeeper policy. It rebuilds the DMG blockmap,
+updater SHA-512, size and downloadable SHA-256 file from the stapled image.
 
 ## Reuse an existing release configuration
 
@@ -132,11 +135,27 @@ GITHUB_SHA=<verified-app-commit> node scripts/assemble-desktop-release.mjs \
   desktop-artifacts release-ready --require-mac-signing
 ```
 
-Both matching-commit/architecture Mac trust receipts and the corresponding
-native smoke evidence are mandatory. A stale, partial or unsigned receipt
-fails; old unsigned Beta1 remains unchanged. This gate certifies the app's
-signature, stapling and Gatekeeper assessment, not manual installer interaction
-or upgrades from an older installation.
+Assembly verifies both native macOS receipts against the release commit and
+architecture. It checks the delivered DMG and its blockmap against the
+signed-build receipt, and includes the DMG checksum beside the installer.
+
+To check a downloaded release locally, put the DMG and its matching
+`.dmg.sha256` file in the same directory and run these commands there.
+Set `image` to the downloaded filename.
+
+```bash
+image="VOO-Design-1.0.0-beta.12-mac-arm64.dmg"
+shasum -a 256 -c "${image}.sha256"
+hdiutil verify "$image"
+codesign --verify --strict --verbose=2 "$image"
+codesign -dv --verbose=4 "$image"
+xcrun stapler validate "$image"
+spctl --assess --type open --context context:primary-signature --verbose=4 "$image"
+```
+
+The signature details identify the Developer ID Application certificate and
+team. Gatekeeper checks the outer image under its disk image opening policy.
+[Apple Technical Note TN2206](https://developer.apple.com/library/archive/technotes/tn2206/)
 
 ## GitHub Actions secrets and releases
 

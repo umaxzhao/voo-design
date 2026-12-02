@@ -269,7 +269,7 @@ export const EDITOR_MODULES = [
       "images.unlimited-svg",
     ],
     suites: [
-      "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
+      "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
       "image-export-formats",
     ],
@@ -385,7 +385,7 @@ export const EDITOR_MODULES = [
       "scripts/editor-public-assets.mjs", "tests/unit/editor-public-assets.test.js",
       "scripts/desktop-release-plan.mjs", "scripts/build-desktop-release.mjs", "scripts/assemble-desktop-release.mjs",
       "scripts/smoke-desktop-release.mjs", "scripts/build-signed-mac.mjs", "scripts/mac-signing.cjs", "scripts/mac-release-environment.mjs",
-      "scripts/notarize.cjs", "scripts/signing-env.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",
+      "scripts/notarize.cjs", "scripts/signing-env.mjs", "scripts/mac-dmg-release.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",
       "tests/unit/code_signing_stubs.test.js", "tests/unit/native-close-guard.test.js", "tests/unit/native_menu_close_tab.test.js", "tests/unit/electron_cli_bridge.test.js",
       "tests/e2e/editor-test-artifacts.mjs", "tests/unit/editor-test-artifacts.test.js", "src/canvas/components/collab_avatars.jsx",
       "tests/unit/design_quality_lint.test.js", "tests/e2e/agent-selection-context.e2e.mjs", "scripts/editor-check-plans.mjs",

@@ -6,7 +6,7 @@ import { parseMacReleaseEnvironment, redactMacDiagnostics, macSmokeEnvironment }
 import { prepareSigningEnv } from '../../scripts/signing-env.mjs';
 
 const require = createRequire(import.meta.url);
-const { notarizationOptions, verifyMacSignature, verifyNotarizedApp, signingSourceRevision, selectDeveloperIdIdentity, recoverNotaryStapling } = require('../../scripts/mac-signing.cjs');
+const { notarizationOptions, verifyMacSignature, verifyNotarizedApp, notarizeSignedDmg, signingSourceRevision, selectDeveloperIdIdentity, recoverNotaryStapling } = require('../../scripts/mac-signing.cjs');
 const api = { APPLE_API_KEY: '/fixture/key.p8', APPLE_API_KEY_ID: 'fixture-id', APPLE_API_ISSUER: 'fixture-issuer' };
 const trust = { developerId: true, expectedTeam: true, hardenedRuntime: true, stapled: true, gatekeeper: true };
 
@@ -101,6 +101,32 @@ describe('reuse existing macOS signing configuration', () => {
 describe('Apple ticket delivery failures remain fail-closed and diagnosable', () => {
   const metadata = 'Authority=Developer ID Application: Fixture\nTeamIdentifier=TEAM123456\nCodeDirectory v=20500 flags=0x10000(runtime) hashes=1';
   const valid = (command, args) => ({ status: 0, stderr: args[0] === '-dv' ? metadata : '' });
+  it('validates the outer image before submitting, then verifies its stapled bytes with disk image policy', () => {
+    const file = '/fixture/release.dmg';
+    const submit = vi.fn(() => ({ status: 'Accepted' }));
+    const run = vi.fn(valid);
+    expect(notarizeSignedDmg(file, 'TEAM123456', submit, run)).toMatchObject({ imageVerified: true, gatekeeper: true });
+    expect(submit).toHaveBeenCalledWith(file);
+    expect(run.mock.invocationCallOrder[1]).toBeLessThan(submit.mock.invocationCallOrder[0]);
+    expect(run.mock.invocationCallOrder[2]).toBeGreaterThan(submit.mock.invocationCallOrder[0]);
+    expect(run.mock.calls.map(([command, args]) => [command, ...args])).toEqual([
+      ['codesign', '--verify', '--strict', file], ['codesign', '-dv', '--verbose=4', file],
+      ['xcrun', 'stapler', 'staple', file],
+      ['codesign', '--verify', '--strict', file], ['codesign', '-dv', '--verbose=4', file],
+      ['hdiutil', 'verify', file], ['xcrun', 'stapler', 'validate', file],
+      ['spctl', '--assess', '--type', 'open', '--context', 'context:primary-signature', file],
+    ]);
+  });
+  it('stops before submission for a wrong team, before stapling on rejection, and on a damaged disk image', () => {
+    const submit = vi.fn(() => ({ status: 'Invalid' }));
+    const run = vi.fn(valid);
+    expect(() => notarizeSignedDmg('sample.dmg', 'OTHER', submit, run)).toThrow('team');
+    expect(submit).not.toHaveBeenCalled();
+    expect(() => notarizeSignedDmg('sample.dmg', 'TEAM123456', submit, run)).toThrow('did not accept');
+    expect(run.mock.calls.some(([cmd]) => cmd === 'xcrun')).toBe(false);
+    const damaged = (cmd, args) => cmd === 'hdiutil' ? { status: 1, stderr: 'bad checksum' } : valid(cmd, args);
+    expect(() => notarizeSignedDmg('sample.dmg', 'TEAM123456', () => ({ status: 'Accepted' }), damaged)).toThrow('bad checksum');
+  });
   it('retries a timed-out ticket validation and still requires the real successful command', () => {
     let calls = 0;
     const wait = vi.fn();
