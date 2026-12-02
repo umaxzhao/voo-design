@@ -14,6 +14,8 @@
  * artboard keeps a usable width.
  */
 
+import { docToScreenPoint } from "../editor/chrome_coords.js";
+import { fromNodeLocal } from "../editor/scene_geometry_transform.js";
 import { fitScale } from "../editor/editor_constants.js";
 
 /** Stage edge + panel + gap to the artboard. */
@@ -36,6 +38,20 @@ export const EDITOR_TOOLBAR_INSET = 14 + 48 + 10;
  * the artboard.
  */
 export const EDITOR_PAGE_HEADER_INSET = 20;
+
+/** Position the title in the frame's axes, keeping its gap in screen pixels. */
+export function canvasFrameTitleStyle(frame, viewport) {
+  const topLeft = fromNodeLocal(frame, {
+    x: frame.flipH ? frame.width : 0,
+    y: frame.flipV ? frame.height : 0,
+  });
+  const anchor = docToScreenPoint(topLeft, viewport);
+  return {
+    left: `${anchor.x}px`,
+    top: `${anchor.y}px`,
+    transform: `rotate(${frame.rotation || 0}deg) translateY(-${EDITOR_PAGE_HEADER_INSET}px)`,
+  };
+}
 
 /**
  * Clear space between the page header row and the page tool row (contextual

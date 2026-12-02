@@ -80,7 +80,8 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
       "src/canvas/components/editor_hooks/use_editor_page_engine.js", "src/canvas/editor/free-artwork-hit-regions.js",
       "src/canvas/components/editor_hooks/use_editor_canvas_navigation.js",
-      "src/canvas/components/editor_hooks/use_editor_shared_camera.js",
+      "src/canvas/components/editor_hooks/use_editor_shared_camera.js", "src/canvas/components/editor_hooks/use_editor_page_chrome.js",
+      "src/canvas/components/editor_panel_layout.js",
       "src/canvas/components/editor_hooks/editor_camera_restore.js",
       "tests/unit/document_tab_camera_restore.test.js",
       "tests/unit/free-artwork-hit-regions.test.js", "src/canvas/editor/frame-canvas-labels.js", "tests/unit/frame-canvas-labels.test.js",
@@ -105,7 +106,7 @@ export const EDITOR_MODULES = [
     title: "Selection and transforms",
     paths: [
       "tests/unit/legacy-tool-shortcuts.test.js", "tests/e2e/creation-session-fixture.mjs", "tests/unit/tool-mode-subscriptions.test.js",
-      "src/canvas/components/editor_page_frame_labels.jsx", "src/canvas/components/editor_hooks/use_editor_canvas_gestures.js", "src/canvas/editor/editor_pointer*", "src/canvas/editor/*hit-test*",
+      "tests/e2e/rotated-frame-title-checks.mjs", "src/canvas/components/editor_page_frame_labels.jsx", "src/canvas/components/editor_hooks/use_editor_canvas_gestures.js", "src/canvas/editor/editor_pointer*", "src/canvas/editor/*hit-test*",
       "src/canvas/editor/selection*", "src/canvas/editor/transform*", "src/canvas/*shortcut*", "src/canvas/editor/drawing-gesture-*",
       "src/canvas/editor/move-gesture-*", "src/canvas/editor/editor-pointer-*", "src/canvas/editor/editor_engine_tools.js",
       "src/canvas/editor/editor_transform_api.js", "src/canvas/editor/editor_engine_assembly.js",

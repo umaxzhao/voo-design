@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-02 Frame 旋转标注
+
+修复 Frame 标题和尺寸停留在水平位置的问题。基线 `2cbf5ce9` 上，测试 Frame 旋转 42° 时标题偏离目标约 90 px。修复后，属性面板拖动到 21°、42°、−20° 时标题同步转动；Linux X11 检查覆盖旋转后的标题点击和尺寸像素。专项范围、证据位置及完整检查的版本记录见[画布交互审查](audits/design-editor-interaction-audit.md#rotated-frame-annotations)。
+
 ## 2026-12-02 图层面板精简
 
 已移除图层面板的「检查设计」行及其画布提示。以 `758561e8` 为基线，Chromium 实测空白文档中该按钮由 1 个降为 0 个，切换「资源」再返回后仍为 0 个。图层选择、搜索、重命名、显隐和撤销回归通过。专项日志、版本定位及其余待验范围见[面板审查](audits/panel-control-audit.md#manual-design-check-removal)。
