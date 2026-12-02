@@ -23,6 +23,12 @@ exports.registerClientModelIpc = function registerClientModelIpc(ipcMain, app) {
     }
     return null;
   }
+  ipcMain.handle("model:isBundled", async (_, modelName) => {
+    const fullPath = resolveBundledModelPath(modelName);
+    if (!fullPath) return false;
+    const info = await fs.promises.stat(fullPath);
+    return info.isFile() && info.size > 0;
+  });
   ipcMain.handle("model:loadBytes", async (_, modelName) => {
     const fullPath = resolveBundledModelPath(modelName);
     if (!fullPath) return null;

@@ -1,0 +1,18 @@
+export default {
+  "settings.weights.title": "图像编辑模型",
+  "settings.weights.hint": "下载后即可在此设备离线使用对应工具。",
+  "settings.weights.cutout": "移除背景（RMBG-1.4）",
+  "settings.weights.bundled": "随应用提供",
+  "settings.weights.cached": "已下载",
+  "settings.weights.missing": "可下载",
+  "settings.weights.checking": "检查中…",
+  "settings.weights.unknown": "无法读取存储状态",
+  "settings.weights.downloading": "下载中",
+  "settings.weights.download": "下载",
+  "settings.weights.remove": "清除缓存",
+  "settings.weights.check": "重新检查",
+  "settings.weights.failed": "操作失败，请检查网络和本机存储后重试。",
+  "settings.weights.cacheFailed": "文件未能保存供离线使用，请检查可用存储空间。",
+  "settings.weights.removeFailed": "文件仍在缓存中，请重试。",
+  "settings.weights.fill": "内容识别填充和污点修复使用内置算法，可直接离线使用。",
+};

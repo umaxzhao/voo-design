@@ -1,3 +1,4 @@
+import editorWeights from "./editor-weights-zh.js";
 import fillPicker from "./fill-picker-zh.js";
 /**
  * Simplified Chinese (zh) dictionary. Complete aggregate dictionary.
@@ -34,6 +35,7 @@ import designSystemsZh from "./design-systems-zh.js";
 import settingsUiZh from "./settings-ui-zh.js";
 
 export default {
+  ...editorWeights,
   ...fillPicker,
   "agent.providers.hint": "Codex CLI · Claude Code CLI · 自定义模型",
   "agent.providers.customHint": "在 AI 服务商中添加兼容 OpenAI 的服务商和文本模型。",

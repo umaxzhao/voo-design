@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -11,6 +11,8 @@ import SettingsDesignSystems from "./settings_design_systems.jsx";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
+
+const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
 
 export default function SettingsDrawer({
   open = false,
@@ -137,6 +139,11 @@ export default function SettingsDrawer({
                 </button>
               )}
               {activeTab === "providers" && <ProviderSettings />}
+              {activeTab === "local-models" && (
+                <Suspense fallback={<p role="status" className="text-xs text-neutral-400">{t("common.loading")}</p>}>
+                  <SettingsLocalModels />
+                </Suspense>
+              )}
               {activeTab === "assistant" && (
                 <AgentSettings
                   onOpenProviders={() => setActiveTab("providers")}

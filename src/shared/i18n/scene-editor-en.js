@@ -356,7 +356,7 @@ export default {
   "editor.unlimitedSvg.partial": "Added editable vector layers. Some SVG effects could not be reproduced.",
   "editor.unlimitedSvg.cancelled": "Image vectorization cancelled",
   "editor.unlimitedSvg.endpointMismatch": "The service URL has changed. Save or clear the key for the current URL in provider settings.",
-  "editor.unlimitedSvg.configure": "In Settings, add an OpenAI-compatible provider with the Unlimited-SVG model and its service URL.",
+  "editor.unlimitedSvg.configure": "Open Settings → Local models to connect Unlimited-SVG on this computer. For another host, add an OpenAI-compatible AI provider.",
   "editor.unlimitedSvg.ambiguous": "Multiple providers offer Unlimited-SVG. Select the intended provider’s Unlimited-SVG model in Agent settings.",
   "editor.unlimitedSvg.failed": "Couldn’t convert this image. Check the Unlimited-SVG service and try again.",
   "editor.media.importUnavailable": "Media import unavailable",

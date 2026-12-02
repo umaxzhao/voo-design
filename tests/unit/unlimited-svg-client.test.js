@@ -3,6 +3,7 @@ import { requestUnlimitedSvg } from "../../src/canvas/agent/unlimited-svg-client
 import { CUSTOM_PROVIDERS_KEY } from "../../src/shared/custom_providers.js";
 import { setSetting } from "../../src/shared/settings.js";
 import { PROVIDER_MODELS_KEY } from "../../src/shared/provider_models.js";
+import { saveLocalUnlimitedSvg, removeLocalUnlimitedSvg } from "../../src/shared/unlimited-svg-local.js";
 
 const png = "data:image/png;base64,dGVzdA==";
 const svg = '<svg viewBox="0 0 2048 2048"><path d="M0 0L2 2"/></svg>';
@@ -47,6 +48,19 @@ beforeEach(async () => {
   configure([provider]);
 });
 afterEach(() => vi.unstubAllGlobals());
+
+it("prefers the configured local endpoint, and restores custom routing after removal", async () => {
+  await saveLocalUnlimitedSvg({ baseUrl: "http://localhost:3030", apiKey: "local-token", model: "baidu/Unlimited-SVG" });
+  await requestUnlimitedSvg(bitmap);
+  const [url, options] = fetchMock.mock.calls[0];
+  expect(url).toBe("http://localhost:3030/v1/chat/completions");
+  expect(options.headers.Authorization).toBe("Bearer local-token");
+  expect(JSON.parse(options.body).model).toBe("baidu/Unlimited-SVG");
+  await removeLocalUnlimitedSvg();
+  await requestUnlimitedSvg(bitmap);
+  expect(fetchMock.mock.calls[1][0]).toBe("http://127.0.0.1:10000/v1/chat/completions");
+  expect(fetchMock.mock.calls[1][1].headers).not.toHaveProperty("Authorization");
+});
 
 it("sends one centered 2048 PNG, with white compositing and the vLLM generation contract", async () => {
   const result = await requestUnlimitedSvg(bitmap);

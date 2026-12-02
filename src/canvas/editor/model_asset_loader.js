@@ -131,24 +131,14 @@ async function deleteIndexedDbModel(key) {
   });
 }
 
-/**
- * Checks browser caches or native IPC availability without reading whole native models.
- * The native result is capability-only: this API cannot cheaply certify a particular file.
- *
- * @param {object} options
- * @param {string} options.filename - The model file name (e.g. "rmbg-1.4-fp16.onnx").
- * @param {string} [options.fallbackUrl] - The remote model URL.
- * @param {string} [options.cacheName] - Name of the CacheStorage bucket.
- * @returns {Promise<boolean>}
- */
-export async function isModelAssetCached({
+/** Inspect this weight on disk or in the browser cache without a network request. */
+export async function modelAssetAvailability({
   filename,
   fallbackUrl,
   cacheName = DEFAULT_MODEL_CACHE_NAME,
 }) {
-  // Preserve native UI behavior without reading a 100MB model for a badge.
-  // Capability is not proof this particular optional weight is installed.
-  if (typeof window !== "undefined" && window.electronAPI?.loadModelBytes) return true;
+  const bridge = globalThis.window?.electronAPI;
+  if (bridge?.isModelBundled && await bridge.isModelBundled(filename)) return "bundled";
 
   const localUrl = resolveLocalModelUrl(filename);
   const cacheKeys = [localUrl, fallbackUrl, `/models/${filename}`, filename].filter(Boolean);
@@ -159,7 +149,7 @@ export async function isModelAssetCached({
     for (const key of cacheKeys) {
       try {
         const match = await cache.match(key);
-        if (match && await isValidCachedModelResponse(match)) return true;
+        if (match && await isValidCachedModelResponse(match)) return "cached";
         if (match) await cache.delete(key);
       } catch {
         // continue
@@ -171,14 +161,18 @@ export async function isModelAssetCached({
   for (const key of cacheKeys) {
     try {
       const data = await getIndexedDbModel(key);
-      if (isValidModelPayload(data)) return true;
+      if (isValidModelPayload(data)) return "cached";
       if (data) await deleteIndexedDbModel(key);
     } catch {
       // continue
     }
   }
 
-  return false;
+  return "missing";
+}
+
+export async function isModelAssetCached(options) {
+  return (await modelAssetAvailability(options)) !== "missing";
 }
 
 /**

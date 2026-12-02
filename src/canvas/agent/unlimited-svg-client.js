@@ -4,21 +4,23 @@ import { UNLIMITED_SVG_TIMEOUT_MS } from "../../shared/cli_bridge_protocol.js";
 import { getSettingAsync } from "../../shared/settings.js";
 import { credentialArea } from "../../shared/providers/credential_store.js";
 import { resolveChatCompletionsUrl } from "../../shared/chat_completions_url.js";
+import { isUnlimitedSvgModel, localUnlimitedSvgEndpoint } from "../../shared/unlimited-svg-local.js";
 import { AGENT_SETTING } from "./agent-settings.js";
 import { readSseJson } from "./chat_stream.js";
 import { abortable } from "./abortable.js";
 
-const MODEL_IDS = new Set(["Unlimited-SVG", "baidu/Unlimited-SVG"]);
 const INPUT_SIZE = 2048;
 
 async function modelEndpoint() {
+  const local = await localUnlimitedSvgEndpoint();
+  if (local) return local;
   const catalog = await getSettingAsync(PROVIDER_MODELS_KEY);
   const selected = await getSettingAsync(AGENT_SETTING.MODEL);
   const matches = [];
   for (const provider of getStoredCustomProviders()) {
     if (!isCustomProviderId(provider?.id) || (provider.protocol ?? "openai") !== "openai") continue;
     const models = [...(Array.isArray(provider.models) ? provider.models : []), ...providerModelList(catalog, provider.id, "text")];
-    const ids = models.map(model => typeof model === "string" ? model : model?.id).filter(id => MODEL_IDS.has(id));
+    const ids = models.map(model => typeof model === "string" ? model : model?.id).filter(isUnlimitedSvgModel);
     if (!ids.length) continue;
     const prefix = "api:" + encodeURIComponent(provider.id) + ":";
     const chosen = ids.find(id => prefix + encodeURIComponent(id) === selected);

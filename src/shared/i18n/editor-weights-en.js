@@ -1,0 +1,18 @@
+export default {
+  "settings.weights.title": "Image editing models",
+  "settings.weights.hint": "Download a model to use its tool offline on this device.",
+  "settings.weights.cutout": "Remove background (RMBG-1.4)",
+  "settings.weights.bundled": "Included with the app",
+  "settings.weights.cached": "Downloaded",
+  "settings.weights.missing": "Available to download",
+  "settings.weights.checking": "Checking…",
+  "settings.weights.unknown": "Could not check storage",
+  "settings.weights.downloading": "Downloading",
+  "settings.weights.download": "Download",
+  "settings.weights.remove": "Remove download",
+  "settings.weights.check": "Check again",
+  "settings.weights.failed": "The operation failed. Check your connection and device storage, then try again.",
+  "settings.weights.cacheFailed": "The file could not be saved for offline use. Check available storage.",
+  "settings.weights.removeFailed": "The file is still cached. Try clearing it again.",
+  "settings.weights.fill": "Content-aware fill and spot healing work offline without a model download.",
+};

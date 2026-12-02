@@ -1,7 +1,7 @@
 /**
  * Background removal that runs in the page, with no third-party service.
  *
- * BiRefNet produces the alpha matte; everything after that — feathering,
+ * The configured segmentation model produces the alpha matte; everything after that — feathering,
  * erase/restore, compositing, export — is the editor's existing mask
  * pipeline, because this module hands back exactly what `engine.applyMask`
  * already takes: a PNG whose alpha channel is the matte.
@@ -121,9 +121,9 @@ export async function isModelCached(model) {
  * decision the user makes when it suits them, not a surprise the first time
  * they reach for the cutout button.
  */
-export async function downloadModel(model, { onProgress } = {}) {
+export async function downloadModel(model, { onProgress, signal } = {}) {
   const target = model ?? (await currentModel());
-  await loadModelBytes(target, onProgress);
+  await loadModelBytes(target, onProgress, signal);
   return true;
 }
 
@@ -145,13 +145,13 @@ export async function deleteModel(model) {
  * Progress matters here: this is a hundred-megabyte download and a UI that
  * only says "working" for two minutes reads as a hang.
  */
-async function loadModelBytes(model, onProgress) {
+async function loadModelBytes(model, onProgress, signal) {
   const filename = model.filename || (model.url ? model.url.split("/").pop() : "rmbg-1.4-fp16.onnx");
   return await loadModelAssetBytes({
     filename,
     fallbackUrl: model.url,
     cacheName: MODEL_CACHE,
-    onProgress,
+    onProgress, signal,
   });
 }
 

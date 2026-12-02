@@ -352,7 +352,7 @@ export default {
   "editor.unlimitedSvg.partial": "已添加可编辑矢量图层，部分 SVG 效果未能还原。",
   "editor.unlimitedSvg.cancelled": "已取消图片矢量化",
   "editor.unlimitedSvg.endpointMismatch": "服务地址已更改，请在服务商设置中为当前地址重新保存或清除密钥。",
-  "editor.unlimitedSvg.configure": "请在设置中添加 OpenAI 兼容服务商，填写推理服务地址，并将 Unlimited-SVG 加入模型列表。",
+  "editor.unlimitedSvg.configure": "请在「设置 → 本地模型管理」连接本机 Unlimited-SVG。如需使用其他主机，请在「AI 供应商」中添加 OpenAI 兼容服务。",
   "editor.unlimitedSvg.ambiguous": "多个服务商提供 Unlimited-SVG，请在 Agent 设置中选中要使用的服务商及其 Unlimited-SVG 模型。",
   "editor.unlimitedSvg.failed": "图片转换失败，请检查 Unlimited-SVG 推理服务后重试。",
   "editor.media.importUnavailable": "媒体导入暂不可用",

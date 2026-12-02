@@ -26,7 +26,7 @@ export const AI_REPAIR_MODELS = [
   {
     id: "lama-512-fp16",
     url: `${MODEL_BASE_URL}/lama_512_fp16.onnx`,
-    bytes: 110_000_000,
+    bytes: 106_559_381,
     licence: "Apache-2.0",
     labelKey: "settings.aiRepair.lamaFast",
     hintKey: "settings.aiRepair.lamaFastHint",
@@ -35,7 +35,7 @@ export const AI_REPAIR_MODELS = [
   {
     id: "lama-512-int8",
     url: `${MODEL_BASE_URL}/lama_512_int8.onnx`,
-    bytes: 62_100_000,
+    bytes: 62_074_990,
     licence: "Apache-2.0",
     labelKey: "settings.aiRepair.lamaCompatible",
     hintKey: "settings.aiRepair.lamaCompatibleHint",

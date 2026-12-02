@@ -7,11 +7,6 @@ import { MODEL_BASE_URL } from "../../shared/app_endpoints.js";
  * normalisation, download size, licence — because that is what makes swapping
  * one for another a configuration change rather than a code change. The
  * pipeline reads these fields; it knows nothing about any particular model.
- *
- * Two are offered rather than one because the choice is a real trade: a 4MB
- * download that is ready almost immediately, against a 20x larger one that
- * holds fine edges — hair, fur, foliage — far better. Neither answer is right
- * for everyone, so the setting exists.
  */
 
 /** Storage key for the chosen model; a plain string id. */
@@ -56,6 +51,5 @@ export function resolveMattingModel(id) {
 /** A size a person can read, for the settings row. */
 export function formatModelSize(bytes) {
   if (!(bytes > 0)) return "";
-  const mb = bytes / 1_048_576;
-  return mb >= 100 ? `${Math.round(mb)} MB` : `${mb.toFixed(1)} MB`;
+  return `${(bytes / 1_000_000).toFixed(1)} MB`;
 }
