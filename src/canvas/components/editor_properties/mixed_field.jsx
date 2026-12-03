@@ -26,6 +26,8 @@ export default function MixedField({
   const { t } = useI18n();
   const [draft, setDraft] = useState("");
   const focusedRef = useRef(false);
+  const inputRef = useRef(null);
+  const scrubDraft = useRef(null);
   const editable = typeof onValueChange === "function";
 
   const scrub = useScrubDrag({
@@ -33,11 +35,25 @@ export default function MixedField({
     step,
     min,
     max,
-    onScrub: (val) => {
-      if (editable) onValueChange(val);
+    // Publishing mid-drag would replace this mixed field with a single-value
+    // field, losing pointer capture. Keep the preview here until release.
+    getStartValue: () => Number(inputRef.current?.value) || 0,
+    onScrub: (next) => {
+      scrubDraft.current = next;
+      setDraft(String(next));
     },
     onScrubEnd: () => {
+      const next = scrubDraft.current;
+      scrubDraft.current = null;
+      focusedRef.current = false;
+      inputRef.current?.blur();
+      setDraft("");
+      onValueChange(next);
       commitNow?.();
+    },
+    onScrubCancel: () => {
+      scrubDraft.current = null;
+      setDraft("");
     },
   });
 
@@ -78,6 +94,8 @@ export default function MixedField({
       </span>
       {editable ? (
         <input
+          {...scrub}
+          ref={inputRef}
           type="text"
           role="spinbutton"
           inputMode="decimal"
@@ -91,7 +109,7 @@ export default function MixedField({
           }}
           onChange={(event) => setDraft(event.target.value)}
           onBlur={() => {
-            if (!focusedRef.current) return;
+            if (!focusedRef.current || scrubDraft.current !== null) return;
             focusedRef.current = false;
             commit();
           }}
@@ -124,7 +142,7 @@ export default function MixedField({
             }
           }}
           onKeyUp={(event) => event.stopPropagation()}
-          className="ml-auto w-full min-w-0 bg-transparent text-right text-[11px] font-mono tabular-nums text-neutral-200 outline-none placeholder:text-neutral-400 placeholder:italic cursor-text"
+          className="ml-auto w-full min-w-0 bg-transparent text-right text-[11px] font-mono tabular-nums text-neutral-200 outline-none placeholder:text-neutral-400 placeholder:italic touch-pan-y cursor-ew-resize focus:cursor-text"
         />
       ) : (
         <span className="ml-auto text-neutral-400 italic">{placeholderText}</span>

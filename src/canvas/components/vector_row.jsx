@@ -1,3 +1,4 @@
+import PanelNumberInput from "./panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import { ICON_STROKE_WIDTH, IconLock, IconUnlock } from "../icons.jsx";
@@ -78,12 +79,17 @@ function VectorField({
           —
         </span>
       ) : null}
-      <input
+      <PanelNumberInput
         ref={inputRef}
-        type="number"
         aria-label={ariaLabel}
         className={INPUT_CLASS}
         value={draft}
+        snapStepOnShift={snapStepOnShift}
+        onScrubCommit={next => {
+          setDraft(display(next));
+          field.onChange(next);
+          field.onCommit?.();
+        }}
         placeholder={mixed ? "—" : undefined}
         min={min}
         max={max}

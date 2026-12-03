@@ -1,3 +1,4 @@
+import PanelNumberInput from "../components/panel_number_input.jsx";
 import PropTypes from "prop-types";
 import FlatSelect from "../components/flat_select.jsx";
 import { HexField } from "../components/editor_properties/paint_hex_field.jsx";
@@ -27,7 +28,7 @@ export default function TextureFillControls({
     }))} triggerClassName="!w-full !rounded-xl !bg-neutral-800 !text-[11px]" portal panelClassName="!z-[300]" />
     <label className="flex min-h-8 items-center gap-2 text-[11px] text-neutral-200">
       <span>{t("editor.fillPicker.textureScale")}</span>
-      <input key={texture.scale} type="number" min={25} max={400} step={5} defaultValue={texture.scale} aria-label={t("editor.fillPicker.textureScale")} className="min-w-0 flex-1 rounded-lg bg-neutral-800 px-2 py-1 text-right tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-mint/40" onKeyDown={event => {
+      <PanelNumberInput key={texture.scale} min={25} max={400} step={5} defaultValue={texture.scale} onScrubCommit={scale => patch({ scale })} aria-label={t("editor.fillPicker.textureScale")} className="min-w-0 flex-1 rounded-lg bg-neutral-800 px-2 py-1 text-right tabular-nums outline-none focus-visible:ring-1 focus-visible:ring-mint/40" onKeyDown={event => {
         if (event.key === "Enter") event.currentTarget.blur();
       }} onBlur={event => {
         const number = Number(event.target.value);

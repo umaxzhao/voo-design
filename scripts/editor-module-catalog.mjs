@@ -23,7 +23,7 @@ export const EDITOR_MODULES = [
       "documents", "inspector", "platform",
     ],
     features: [
-      "workspace.projects", "workspace.covers", "workspace.assets", "workspace.templates", "workspace.settings-entry", "workspace.project-tabs",
+      "workspace.projects", "workspace.covers", "workspace.assets", "workspace.asset-batch-import", "workspace.templates", "workspace.settings-entry", "workspace.project-tabs",
       "workspace.touch-file-open", "workspace.file-actions-ready", "workspace.cold-start-new", "workspace.import-references",
       "workspace.bitmap-import",
     ],
@@ -162,7 +162,7 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "layers.nesting", "layers.placement", "layers.reparent", "layers.duplicate-delete-lock", "layers.container-boundaries", "layers.model-cache",
-      "layers.panel-width", "layers.section-container", "layers.frame-tool-first-gesture",
+      "layers.panel-group-dividers", "layers.panel-width", "layers.section-container", "layers.frame-tool-first-gesture",
     ],
     suites: [
       "editor-layers-composition", "image-layer-window", "frame-alt-duplicate", "frame-reparent-contracts", "nested-placement",
@@ -318,8 +318,8 @@ export const EDITOR_MODULES = [
     id: "inspector",
     title: "Inspector, menus and shared UI",
     paths: [
-      "tests/unit/legacy-panel-effects.test.js",
-      "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
+      "tests/e2e/editor-layers-composition.e2e.mjs", "tests/unit/legacy-panel-effects.test.js",
+      "src/canvas/components/panel_number_input.jsx", "src/canvas/components/use_scrub_drag.js", "src/canvas/components/vector_row.jsx", "src/canvas/components/scrub_field.jsx", "tests/e2e/inspector-control-cases.mjs", "tests/e2e/typography-inspector-cases.mjs", "tests/e2e/inspector-dropdown-surfaces.mjs",
       "src/canvas/components/editor_hooks/use_editor_palette_actions.js",
       "tests/e2e/context-submenu-checks.mjs", "tests/unit/export_presets.test.js", "tests/unit/right_panel_phase1.test.jsx",
       "tests/unit/properties_panel_restructure.test.jsx", "src/canvas/color_picker/*", "src/canvas/components/popover_scope.js",
@@ -349,7 +349,7 @@ export const EDITOR_MODULES = [
       "selection", "layers", "text", "images", "layout",
     ],
     features: [
-      "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
+      "inspector.numeric-scrub", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",
       "inspector.export-dialog-overlay",

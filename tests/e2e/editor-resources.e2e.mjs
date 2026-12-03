@@ -10,9 +10,9 @@ await withEditorBrowser(async ({ page, tool }) => {
   });
   await page.getByTestId('editor-layers-tab-assets').click();
   const resources=page.getByTestId('editor-resource-browser');
-  await resources.getByText('Import images, SVG or .voo templates, or save a selection to reuse it.',{exact:true}).waitFor();
+  await resources.getByText('No assets yet',{exact:true}).waitFor({timeout:5000});
   await resources.getByRole('button',{name:'Save selection to resources',exact:true}).click();
-  const saved=resources.getByRole('button',{name:/^Insert resource: SavedCard-/});
+  const saved=resources.getByRole('button',{name:'Insert resource: SavedCard',exact:true});
   await saved.waitFor();
   await saved.click();
   await page.waitForFunction(()=>window.__vooEditor.getDocument().nodes.filter(n=>n.name==='SavedCard').length===2);
@@ -38,7 +38,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   // Import a genuine PNG and prove hydrated pixels appear after insertion.
   const png=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=16;c.height=12;const x=c.getContext('2d');x.fillStyle='#00ff00';x.fillRect(0,0,16,12);return c.toDataURL();});
   await resources.locator('input[type=file]').setInputFiles({name:'Green.png',mimeType:'image/png',buffer:Buffer.from(png.split(',')[1],'base64')});
-  const image=resources.getByRole('button',{name:/^Insert resource: Green-/});await image.waitFor();await image.click();
+  const image=resources.getByRole('button',{name:'Insert resource: Green',exact:true});await image.waitFor();await image.click();
   await page.waitForFunction(()=>window.__vooEditor.getDocument().nodes.some(n=>n.kind==='image'));
   await page.waitForFunction(()=>{
     const e=window.__vooEditor,n=e.getDocument().nodes.find(n=>n.kind==='image');
@@ -69,9 +69,19 @@ await withEditorBrowser(async ({ page, tool }) => {
   await page.getByTestId('editor-layers-tab-assets').click();
   await image.waitFor();
   await page.screenshot({path:editorArtifactPath('voo-resources-desktop.png')});
-  await resources.locator('input[type=file]').setInputFiles({name:'Broken.voo',mimeType:'application/octet-stream',buffer:Buffer.from('{}')});
-  await resources.getByRole('alert').waitFor();
-  await resources.getByRole('button',{name:/^Move resource to trash: Green-/}).click();
+  await resources.locator('input[type=file]').setInputFiles([
+    {name:'Broken.voo',mimeType:'application/octet-stream',buffer:Buffer.from('{}')},
+    {name:'Second green.png',mimeType:'image/png',buffer:Buffer.from(png.split(',')[1],'base64')},
+  ]);
+  await resources.getByRole('alert').filter({hasText:'Broken.voo'}).waitFor();
+  await resources.getByRole('button',{name:'Insert resource: Second green',exact:true}).waitFor();
+  await page.getByTestId('editor-layers-panel').getByRole('button',{name:searchLabel,exact:true}).click();
+  const search=page.getByRole('textbox',{name:'Search resources…',exact:true});
+  await search.fill('Second');
+  await search.press('ArrowDown');
+  assert.equal(await resources.getByRole('button',{name:'Insert resource: Second green',exact:true}).evaluate(el=>el===document.activeElement),true);
+  await search.fill('');
+  await resources.getByRole('button',{name:'Move resource to trash: Green',exact:true}).click();
   await image.waitFor({state:'detached'});
   const trashed=await page.evaluate(async()=>{
     const {workspaceStorage}=await import('/src/services/workspace_storage.js');

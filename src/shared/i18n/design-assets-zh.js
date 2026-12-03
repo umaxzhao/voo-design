@@ -13,8 +13,8 @@ export default {
   "editor.assets.failed": "操作未完成，请检查文件及工作区权限。",
   "editor.assets.tooLarge": "资源文件不能超过 50 MB。",
   "editor.assets.noResults": "没有匹配的资源",
-  "editor.assets.emptyLibrary": "导入图片、SVG 或 .voo 模板，也可以将选区保存为可复用资源。",
-  "editor.assets.folderHint": "Resources · 工作台资源库",
+  "editor.assets.emptyLibrary": "暂无资源",
+  "editor.assets.importFailed": "未能导入：{files}",
   "editor.assets.search": "搜索资源…",
   "editor.assets.insertHistory": "插入资源",
 

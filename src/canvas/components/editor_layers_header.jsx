@@ -122,7 +122,10 @@ export default function EditorLayersHeader({
         }
       } else if (event.key === "ArrowDown" || event.key === "Enter") {
         event.preventDefault();
-        listRef.current?.focus?.();
+        const target = panelTab === "assets"
+          ? event.currentTarget.closest("aside")?.querySelector("button[data-resource-id]:not(:disabled)")
+          : listRef.current;
+        target?.focus();
       }
     }}
     placeholder={t(panelTab === "assets" ? "editor.assets.search" : "editor.layers.search")}

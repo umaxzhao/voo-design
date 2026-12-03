@@ -13,8 +13,8 @@ export default {
   "editor.assets.failed": "Unable to complete this action. Check the file and workspace permissions.",
   "editor.assets.tooLarge": "Resources must be smaller than 50 MB.",
   "editor.assets.noResults": "No matching resources",
-  "editor.assets.emptyLibrary": "Import images, SVG or .voo templates, or save a selection to reuse it.",
-  "editor.assets.folderHint": "Resources · Your workspace library",
+  "editor.assets.emptyLibrary": "No assets yet",
+  "editor.assets.importFailed": "Couldn’t import {files}",
   "editor.assets.search": "Search resources…",
   "editor.assets.insertHistory": "Insert resource",
 

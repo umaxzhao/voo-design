@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import { MIN_VIDEO_SPEED, MAX_VIDEO_SPEED } from "../../editor/scene-video.js";
 import { EDITOR_BETA_ENABLED } from "../../editor-beta-features.js";
 import PropTypes from "prop-types";
@@ -58,14 +59,18 @@ function NumberField({
   return (
     <div className="flex min-w-0 items-center gap-2 text-[11px] text-neutral-400">
       <span className="w-20 shrink-0">{t(label)}</span>
-      <input
+      <PanelNumberInput
         className={`${fieldClass} min-w-0 flex-1 pr-2`}
-        type="number"
         aria-label={t(label)}
         min={min}
         max={max}
         step={step}
         value={draft}
+        onScrubCommit={next => {
+          setDraft(String(next));
+          onChange(next);
+          onCommit?.();
+        }}
         placeholder={nullable ? t("editor.media.auto") : undefined}
         onChange={(event) => {
           const raw = event.target.value;

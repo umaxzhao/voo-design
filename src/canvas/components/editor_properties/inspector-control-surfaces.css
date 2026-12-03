@@ -10,6 +10,11 @@
   --inspector-label: #a3a3a3;
 }
 
+/* Separate top-level property groups while leaving their internal fields together. */
+[data-testid="editor-properties-panel"] > div > [data-inspector-section] + [data-inspector-section] {
+  border-top: 1px solid rgb(255 255 255 / 6%);
+}
+
 html[data-theme="light"] [data-testid="editor-properties-panel"] {
   --inspector-field-surface: #f5f5f5;
   --inspector-select-surface: #ffffff;

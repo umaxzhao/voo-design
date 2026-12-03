@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import { useState } from "react";
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
@@ -8,23 +9,26 @@ const FIELD_CLASS =
 /** One labelled number field; applies on blur or Enter, reverts when the value is not usable. */
 function NumberField({ label, value, min, ariaLabel, onApply }) {
   const [draft, setDraft] = useState(String(Math.round(value)));
-  const commit = () => {
-    const next = Number(draft);
+  const commit = raw => {
+    const next = Number(raw);
     if (!Number.isFinite(next) || next < min) {
       setDraft(String(Math.round(value)));
       return;
     }
+    setDraft(String(Math.round(next)));
     if (Math.round(next) !== Math.round(value)) onApply(Math.round(next));
   };
   return (
     <label className="flex items-center gap-2">
       <span className="w-3 text-[10px] font-mono text-neutral-500">{label}</span>
-      <input
-        type="number"
+      <PanelNumberInput
+        min={min}
+        step={1}
+        onScrubCommit={commit}
         aria-label={ariaLabel}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        onBlur={commit}
+        onBlur={() => commit(draft)}
         onKeyDown={(event) => {
           if (event.key === "Enter") event.currentTarget.blur();
         }}

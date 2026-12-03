@@ -22,6 +22,26 @@ export async function verifyNumberInputCheckpoint(page) {
     await input.blur();
     await page.waitForFunction(() => document.querySelector("#number-checkpoint-host input")?.value === "0");
     assert.deepEqual(await page.evaluate(() => window.__numberCheckpoint), { value: 0, commits: [30, 25] });
+
+    const box = await input.boundingBox();
+    const x = box.x + box.width / 2;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 30, y, { steps: 4 });
+    assert.equal(await input.inputValue(), "20", "dragging the digits previews the new value");
+    await page.mouse.up();
+    await page.waitForFunction(() => document.querySelector("#number-checkpoint-host input")?.value === "0");
+    assert.deepEqual(await page.evaluate(() => window.__numberCheckpoint), { value: 0, commits: [30, 25, 20] });
+
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 15, y, { steps: 4 });
+    assert.equal(await input.inputValue(), "-10");
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    assert.equal(await input.inputValue(), "0");
+    assert.deepEqual(await page.evaluate(() => window.__numberCheckpoint), { value: 0, commits: [30, 25, 20] });
   } finally {
     await page.evaluate(() => {
       window.__numberCheckpointRoot.unmount();
@@ -29,5 +49,36 @@ export async function verifyNumberInputCheckpoint(page) {
       delete window.__numberCheckpointRoot;
       delete window.__numberCheckpoint;
     });
+  }
+}
+
+/** Drag the number itself, including fields that apply an engine command on release. */
+export async function verifyPanelNumberDrags(page) {
+  const id = await page.evaluate(async () => {
+    const { createEllipseNode } = await import("/src/canvas/editor/scene_model.js");
+    const node = createEllipseNode({ x: 100, y: 90, width: 80, height: 70 });
+    const e = window.__vooEditor;
+    e.setDoc({ ...e.getDocument(), nodes: [node] });
+    e.selectExactly([node.id]);
+    return node.id;
+  });
+  const drag = async (field, dx) => {
+    await field.scrollIntoViewIfNeeded();
+    const box = await field.boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height / 2;
+    await page.mouse.move(x, y); await page.mouse.down();
+    await page.mouse.move(x + dx, y, { steps: 6 }); await page.mouse.up();
+  };
+  const inspector = page.getByTestId("editor-properties-panel");
+  const layers = page.getByTestId("editor-layers-panel");
+  for (const [field, key, before, after, dx] of [
+    [inspector.getByRole("spinbutton", { name: "X", exact: true }), "x", 100, 120, 30],
+    [layers.getByRole("spinbutton", { name: "Opacity", exact: true }), "opacity", 1, 0.8, -30],
+    [inspector.getByRole("spinbutton", { name: "Inner radius ratio", exact: true }), "arcInnerRadius", 0, 0.2, 30],
+  ]) {
+    await drag(field, dx);
+    await page.waitForFunction(([id, key, expected]) => window.__vooEditor.getNode(id)[key] === expected, [id, key, after], { timeout: 4000 });
+    await page.evaluate(() => window.__vooEditor.undo());
+    await page.waitForFunction(([id, key, expected]) => (window.__vooEditor.getNode(id)[key] ?? expected) === expected, [id, key, before]);
   }
 }

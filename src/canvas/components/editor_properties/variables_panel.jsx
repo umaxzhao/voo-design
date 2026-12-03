@@ -14,6 +14,7 @@
  * closes; every control has an aria label.
  */
 
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -82,10 +83,10 @@ TextField.propTypes = {
 /** Number editor; invalid/NaN input is discarded (state stays unchanged). */
 function NumberField({ value, ariaLabel, syncKey, onCommit }) {
   return (
-    <input
+    <PanelNumberInput
       key={syncKey}
-      type="number"
       step="any"
+      onScrubCommit={next => { if (next !== value) onCommit(next); }}
       defaultValue={value}
       aria-label={ariaLabel}
       onKeyDown={(event) => {

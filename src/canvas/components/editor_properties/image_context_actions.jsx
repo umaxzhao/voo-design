@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useRef, useState } from "react";
 import { useI18n } from "../../use_i18n.js";
@@ -76,9 +77,8 @@ export default function ImageContextActions({
         <div className="flex items-stretch gap-1.5">
           <label className="flex min-h-8 min-w-0 flex-1 items-center justify-between gap-1 rounded-lg bg-white/[0.04] px-2 text-[10px] text-neutral-400">
             <span className="truncate">{t("editor.frequencySeparation.radius")}</span>
-            <input
+            <PanelNumberInput
               ref={frequencyRadiusRef}
-              type="number"
               min="1"
               max="100"
               defaultValue="10"
