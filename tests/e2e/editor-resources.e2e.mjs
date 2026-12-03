@@ -80,6 +80,9 @@ await withEditorBrowser(async ({ page, tool }) => {
   await search.fill('Second');
   await search.press('ArrowDown');
   assert.equal(await resources.getByRole('button',{name:'Insert resource: Second green',exact:true}).evaluate(el=>el===document.activeElement),true);
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(()=>window.__vooEditor.getDocument().nodes.some(n=>n.kind==='image'));
+  await tool('undo');
   await search.fill('');
   await resources.getByRole('button',{name:'Move resource to trash: Green',exact:true}).click();
   await image.waitFor({state:'detached'});

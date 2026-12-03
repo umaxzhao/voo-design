@@ -62,15 +62,8 @@ export default function EditorLayersHeader({
       <button
         type="button"
         onClick={() => {
-          setShowSearch(prev => {
-            const next = !prev;
-            if (next) {
-              setTimeout(() => searchInputRef.current?.focus(), 50);
-            } else {
-              setSearch("");
-            }
-            return next;
-          });
+          if (showSearch) setSearch("");
+          setShowSearch(!showSearch);
         }}
         aria-label={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
         title={t(panelTab === "assets" ? "editor.assets.searchToggle" : "editor.layers.searchToggle")}
@@ -107,6 +100,7 @@ export default function EditorLayersHeader({
     </button> : null}
   </div>;
   const searchField = showSearch ? <input
+    autoFocus
     ref={searchInputRef}
     type="text"
     value={search}
