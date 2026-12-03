@@ -110,7 +110,7 @@ export function effectsOf(raw) {
     if (!effect || effect.visible === false) continue;
     if (effect.type === 'DROP_SHADOW' && !shadows.shadow) shadows.shadow = shadowOf(effect);
     else if (effect.type === 'INNER_SHADOW' && !shadows.innerShadow) shadows.innerShadow = shadowOf(effect);
-    else if (effect.type === 'FOREGROUND_BLUR' && !node.layerBlur) node.layerBlur = radiusOf(effect);
+    else if (effect.type === 'FOREGROUND_BLUR' && !node.layerBlur) node.layerBlur = radiusOf(effect) / 2;
     else if (effect.type === 'BACKGROUND_BLUR' && !node.backgroundBlur) node.backgroundBlur = radiusOf(effect);
     else if ((effect.type === 'NOISE' || effect.type === 'GRAIN') && !node.noise) node.noise = grainOf(effect);
   }

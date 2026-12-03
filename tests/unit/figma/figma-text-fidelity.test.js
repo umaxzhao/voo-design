@@ -3,34 +3,23 @@ import { figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
 import { textStyleOf } from "../../../src/canvas/figma/figma-text.js";
 import { measureText } from "../../../src/canvas/editor/text_metrics.js";
 import { createDocument, serialiseDocument, deserialiseDocument } from "../../../src/canvas/editor/scene_model.js";
-import { mixedNativeText } from "./testing/native-text.js";
+import { mixedNativeText, nativePathText } from "./testing/native-text.js";
 import { textElement } from "../../../src/canvas/editor/editor_svg_text.js";
 import { requiresCanvas2dMediaFallback } from "../../../src/canvas/editor/skia_scene_adapter.js";
 import { expandInstances } from "../../../src/canvas/figma/figma-instances.js";
 import { paintImportedText } from "../../../src/canvas/editor/render-imported-text.js";
 import { normalizeStyles } from "../../../src/canvas/editor/scene_styles.js";
 
+import { buildFigContainer, figSaveLosses } from "../../../src/canvas/figma/voo-to-fig.js";
+import { createFigmaExportTemplate } from "../../../src/canvas/figma/figma-schema.js";
+import { parseFigFile, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
+
 const node = () => figmaMessageToPages(mixedNativeText()).pages[0].nodes[0];
 const context = () => ({ save() {}, restore() {}, measureText: vi.fn(() => ({ width: 999 })) });
 
 describe("native Figma typography fidelity", () => {
   it("imports editable native path text with its marked baseline and rotated glyphs", () => {
-    const message = mixedNativeText();
-    const type = message.nodeChanges.find(n => n.type === "TEXT");
-    const blob = new Uint8Array(12 + 2 * 12 + 28);
-    const view = new DataView(blob.buffer);
-    view.setUint32(0, 2, true);
-    view.setUint32(4, 1, true);
-    view.setFloat32(28, 100, true);
-    view.setUint32(36, 0x1ffffff, true);
-    view.setUint32(52, 1, true);
-    Object.assign(type, {
-      type: "TEXT_PATH", size: { x: 100, y: 20 }, textAlignHorizontal: "LEFT",
-      vectorData: { normalizedSize: { x: 100, y: 20 }, vectorNetworkBlob: 1 },
-      textPathStart: { tValue: 0.5, forward: false },
-    });
-    message.blobs.push({ bytes: blob });
-    type.derivedTextData.glyphs[0].rotation = Math.PI / 2;
+    const message = nativePathText();
     const text = figmaMessageToPages(message).pages[0].nodes[0];
     expect(text.kind).toBe("text");
     expect(text.textPath).toMatchObject({ closed: false, reverse: true, startOffset: 50 });
@@ -46,6 +35,54 @@ describe("native Figma typography fidelity", () => {
     expect(textElement(restored.nodes[0])).toContain("<title>");
   });
 
+  it("keeps native curved text, its glyph blobs and changed baseline start through binary FIG save and reopen", async () => {
+    const source = nativePathText();
+    const original = figmaMessageToPages(source).pages[0].nodes[0];
+    // A VOO save must retain native glyph bytes and their document-local references.
+    const imported = deserialiseDocument(JSON.parse(JSON.stringify(serialiseDocument({
+      ...createDocument(200, 150), nodes: [original],
+    })))).nodes[0];
+    const template = await createFigmaExportTemplate();
+    for (const edit of [false, true]) {
+      const text = edit ? { ...imported, text: "Edit", textPath: { ...imported.textPath, startOffset: 15 } } : imported;
+      const doc = { ...createDocument(200, 150), nodes: [text] };
+      const reopened = await parseFigFile(await serializeFigFile(buildFigContainer(doc, template)));
+      const record = reopened.message.nodeChanges.find(n => n.type === "TEXT_PATH");
+      expect(record).toBeDefined();
+      expect(figSaveLosses(doc)).toEqual([]);
+      expect(record.textData.characters).toBe(text.text);
+      expect(record.textPathStart.forward).toBe(false);
+      const layer = figmaMessageToPages(reopened.message).pages[0].nodes[0];
+      expect(layer.textPath.startOffset).toBeCloseTo(text.textPath.startOffset, 4);
+      expect(layer.textPath.points).toEqual(text.textPath.points);
+      if (edit) {
+        expect(record.derivedTextData).toBeUndefined();
+        expect(layer.figmaText).toBeUndefined();
+      } else {
+        expect(layer.figmaText.path).toBe(imported.figmaText.path);
+        expect(record.textData.characterStyleIDs).toEqual([5, 5, 0]);
+        expect(record.derivedTextData.glyphs.map(g => g.rotation)).toEqual([Math.fround(Math.PI / 2), 0]);
+      }
+    }
+    const unsupported = { ...imported, textPath: { ...imported.textPath, side: "bottom" } };
+    expect(figSaveLosses({ nodes: [unsupported] })).toContainEqual({ key: "fig.save.lossTextPath", params: { count: 1 } });
+  });
+
+  it("writes a nonfirst start segment for editor-created document-space curves and selects a capable schema", async () => {
+    const original = figmaMessageToPages(nativePathText()).pages[0].nodes[0];
+    const doc = { ...createDocument(200, 150), nodes: [{ ...original, figmaText: undefined, x: 20, y: 30,
+      textPath: { points: [{ x: 20, y: 30 }, { x: 60, y: 30 }, { x: 110, y: 30 }], startOffset: 70 } }] };
+    const oldSchema = { version: 100, schema: { definitions: [] } };
+    expect(await createFigmaExportTemplate(oldSchema, { nodes: [] })).toBe(oldSchema);
+    const template = await createFigmaExportTemplate(oldSchema, doc);
+    const saved = await parseFigFile(await serializeFigFile(buildFigContainer(doc, template)));
+    const layer = figmaMessageToPages(saved.message).pages[0].nodes[0];
+    expect(layer.textPath.points.map(({ x, y }) => [x, y])).toEqual([[0, 0], [40, 0], [90, 0]]);
+    expect(layer.textPath.startOffset).toBeCloseTo(70, 4);
+    const legacy = { ...original, figmaText: { ...original.figmaText, nativePath: undefined } };
+    expect(figSaveLosses({ nodes: [legacy] })).toEqual([{ key: "fig.save.lossPathGlyphs", params: { count: 1 } }]);
+  });
+
   it("treats RAW line height as an em ratio rather than pixels", () => {
     expect(textStyleOf({ lineHeight: { units: "RAW", value: 1.2 } }, 64).lineHeight).toBe(1.2);
   });
@@ -57,6 +94,26 @@ describe("native Figma typography fidelity", () => {
     expect(text.fontSize).toBe(64);
     expect(text.figmaText?.path).toBe("M0 36 L18 0 L36 36 Z M0 112 L32 48 L64 112 Z");
     expect(text.figmaText?.textData.styleOverrideTable).toEqual([{ styleID: 5, fontSize: 36 }]);
+  });
+
+  it("round-trips straight mixed-size glyphs and drops their layout when the text changes", async () => {
+    const original = node();
+    const template = await createFigmaExportTemplate();
+    for (const text of [original, { ...original, text: "Edited" }]) {
+      const doc = { ...createDocument(400, 200), nodes: [text] };
+      const saved = await parseFigFile(await serializeFigFile(buildFigContainer(doc, template)));
+      const record = saved.message.nodeChanges.find(n => n.type === "TEXT");
+      const reopened = figmaMessageToPages(saved.message).pages[0].nodes[0];
+      expect(reopened.text).toBe(text.text);
+      if (text === original) {
+        expect(reopened.figmaText?.path).toBe(original.figmaText.path);
+        expect(record.textData.characterStyleIDs).toEqual([5, 5, 0]);
+        expect(record.size).toEqual({ x: 258, y: 126 });
+      } else {
+        expect(record.derivedTextData).toBeUndefined();
+        expect(record.textData.characterStyleIDs).toBeUndefined();
+      }
+    }
   });
 
   it("uses the original layout without any replacement-font measurement", () => {

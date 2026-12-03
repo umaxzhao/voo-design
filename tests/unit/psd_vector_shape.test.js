@@ -47,6 +47,27 @@ describe("PSD closed RGB shapes", () => {
     expect(psdVectorMaskDataUrl({ ...cachedShape, vectorFill: undefined, mask: { fromVectorData: true } })).toBeNull();
   });
 
+  it("retains original linked handles and releases only a knot whose tangent was broken", () => {
+    const linked = { ...path, knots: [
+      { ...knot(4, 3, [2, 2], [8, 5]), linked: true },
+      knot(12, 5, [11, 4], [15, 8]),
+      { ...knot(8, 12), linked: true },
+    ] };
+    const bytes = writePsd({ width: 16, height: 16, children: [{ ...shape, vectorMask: { paths: [linked] } }] });
+    const [node] = psdBytesToVooFile(bytes).document.nodes;
+    const flags = points => {
+      const doc = { width: 32, height: 32, nodes: [{ ...node, fill: "#ca2042", width: node.width * 2, points }] };
+      const native = writePsd(buildPsd({ doc, renderNode: () => ({}) }));
+      return readPsd(native, { useImageData: true }).children[0].vectorMask.paths[0].knots.map(knot => knot.linked);
+    };
+    expect(flags(node.points)).toEqual([true, false, true]);
+    const edit = out => node.points.map((point, index) => index ? point : { ...point, out });
+    expect(flags(edit([6, 3]))).toEqual([true, false, true]);
+    expect(flags(edit([6, 1]))).toEqual([false, false, true]);
+    expect(flags(edit([-6, -3]))).toEqual([false, false, true]);
+    expect(flags(edit(null))).toEqual([false, false, true]);
+  });
+
   it("writes the edited closed curve as native knots with its current placement and solid fill", () => {
     const editable = editablePsdVectorShape(shape);
     const node = { ...editable, x: 8, y: 6, width: editable.width * 2, fill: "#1268a4" };

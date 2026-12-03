@@ -40,6 +40,7 @@ export const EDITOR_MODULES = [
     title: "Documents, persistence and history",
     paths: [
       "src/canvas/editor/psd_export.js", "src/canvas/store/psd-pixel-cache.js", "tests/unit/psd_to_voo.test.js", "tests/unit/psd_import_pixels.test.js",
+      "tests/e2e/psd-source-roundtrip-checks.mjs", "src/canvas/editor/editor_export_api.js", "src/store/design_store.js",
       "src/canvas/store/*", "src/storage/*", "src/services/*", "src/canvas/editor/editor_history*", "src/canvas/editor/editor_engine_history*",
       "src/canvas/undo*", "src/canvas/editor/editor-history-asset-pins.js", "tests/unit/editor-history-asset-pins.test.js",
       "src/canvas/editor/scene_model_serialization.js", "src/canvas/editor/scene-node-serialization.js",
@@ -57,9 +58,10 @@ export const EDITOR_MODULES = [
       "workspace", "layers", "images", "platform", "compositing", "layout",
     ],
     features: [
-      "documents.psd-layer-roundtrip", "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
+      "documents.psd-clipped-adjustments", "documents.psd-layer-roundtrip", "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.external-image-history", "documents.export-filename",
       "documents.empty-canvas", "documents.video-import",
+      "documents.psd-high-depth-source", "documents.psd-page-frame-roundtrip",
     ],
     suites: [
       "editor-session", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
@@ -178,6 +180,7 @@ export const EDITOR_MODULES = [
     paths: [
       "tests/e2e/custom-blend-viewport-checks.mjs", "tests/unit/custom-blend-viewport.test.js",
       "src/canvas/editor/blend_math.js", "tests/unit/blend_math.test.js",
+      "src/canvas/store/psd-vector-shape.js", "tests/e2e/image-layer-alpha.e2e.mjs",
       "src/canvas/editor/clipping-chain-cache.js", "src/canvas/editor/layer-pass-document.js", "tests/e2e/selection-size-label-checks.mjs",
       "tests/unit/container_selection_chrome.test.js", "tests/unit/clipping-chain-cache.test.js", "tests/unit/layer-pass-document.test.js",
       "src/canvas/editor/chrome*", "src/canvas/editor/render*", "src/canvas/editor/skia*", "src/canvas/editor/*mask*", "src/canvas/editor/*opacity*",
@@ -191,6 +194,7 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "compositing.custom-blend-viewport",
+      "compositing.container-blur", "compositing.psd-vector-mattes",
       "compositing.selection-size-label", "compositing.mask-cache", "compositing.masks", "compositing.frame-clips", "compositing.alpha",
       "compositing.artwork-parity", "compositing.clip-run-culling", "compositing.effect-resources",
     ],
@@ -218,7 +222,8 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "vectors.path-edit", "vectors.midpoint-insertion", "vectors.booleans", "vectors.stroke", "vectors.format-losses",
-      "vectors.psd-shapes", "vectors.psd-pen-save", "vectors.native-fig-properties", "vectors.fig-region-fills", "vectors.import-subscriptions", "vectors.modifier-bend",
+      "vectors.fig-instance-scale",
+      "vectors.psd-shapes", "vectors.psd-pen-save", "vectors.psd-linked-knots", "vectors.native-fig-properties", "vectors.fig-region-fills", "vectors.import-subscriptions", "vectors.modifier-bend",
     ],
     suites: [
       "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity",
@@ -233,7 +238,7 @@ export const EDITOR_MODULES = [
     title: "Text editing and typography",
     paths: [
       "src/canvas/figma/figma-text-path.js", "src/canvas/figma/figma-glyph-outline.js",
-      "src/canvas/editor/imported-text-cache.js", "src/canvas/store/psd-point-text.js", "src/canvas/editor/psd-type-export.js", "src/canvas/figma/figma-text.js",
+      "src/canvas/editor/psd-text-coverage.js", "src/canvas/editor/imported-text-cache.js", "src/canvas/store/psd-point-text.js", "src/canvas/editor/psd-type-export.js", "src/canvas/figma/figma-text.js",
       "tests/unit/psd_to_voo.test.js", "tests/unit/voo_to_fig.test.js",
       "src/canvas/editor/scene_model_core.js", "src/canvas/editor/scene_styles.js",
       "tests/e2e/native-text-fidelity-checks.mjs", "tests/unit/figma/figma-text-fidelity.test.js", "tests/unit/figma/testing/native-text.js",
@@ -246,7 +251,8 @@ export const EDITOR_MODULES = [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
     ],
     features: [
-      "text.figma-curved-type", "text.psd-point-type", "text.imported-appearance",
+      "text.figma-curved-type", "text.figma-curved-save", "text.psd-point-type", "text.psd-original-glyph-pixels", "text.imported-appearance",
+      "text.figma-glyph-save",
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [

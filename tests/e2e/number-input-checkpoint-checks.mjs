@@ -26,9 +26,14 @@ export async function verifyNumberInputCheckpoint(page) {
     const box = await input.boundingBox();
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
+    const nativeDragAllowed = () => input.evaluate(field =>
+      field.dispatchEvent(new DragEvent("dragstart", { bubbles: true, cancelable: true })));
+    assert.equal(await nativeDragAllowed(), true, "idle fields leave native drag events alone");
     await page.mouse.move(x, y);
     await page.mouse.down();
-    await page.mouse.move(x + 30, y, { steps: 4 });
+    await page.mouse.move(x + 7.5, y);
+    assert.equal(await nativeDragAllowed(), false, "selected text must not hand the active numeric scrub to HTML drag-and-drop");
+    await page.mouse.move(x + 30, y, { steps: 3 });
     assert.equal(await input.inputValue(), "20", "dragging the digits previews the new value");
     await page.mouse.up();
     await page.waitForFunction(() => document.querySelector("#number-checkpoint-host input")?.value === "0");

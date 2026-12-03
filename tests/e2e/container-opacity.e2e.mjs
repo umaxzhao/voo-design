@@ -45,6 +45,21 @@ await withEditorBrowser(async ({ page, tool }) => {
   };
   await check("ordinary Group composites overlapping children once instead of multiplying alpha per child",
     [group(), rect("a"), rect("b", { x: 130 })], [[100, 120], [150, 120], [220, 120]], [PINK, PINK, PINK]);
+  // Two touching fills are a single silhouette. The seam stays opaque, and the
+  // Gaussian reaches outside the children but cannot escape the ancestor frame.
+  const foreground = await page.evaluate(async nodes => window.__opacityProbe(nodes,
+    [[76, 120], [80, 120], [128, 120], [172, 120], [178, 120]]),
+    [group("clip", { x: 78, y: 30, width: 98, height: 200, opacity: 1, isFrame: true }),
+      group("group", { parentId: "clip", layerBlur: 8, opacity: 1 }),
+      rect("left", { width: 48 }), rect("right", { x: 128, width: 48 })]);
+  for (const [kind, [outside, edge, seam, inside, after]] of Object.entries(foreground)) {
+    assertPixel(outside, WHITE, kind + " left ancestor clip");
+    assertPixel(after, WHITE, kind + " right ancestor clip");
+    assert.ok(edge[1] > 95 && edge[1] < 145, kind + " half-plane edge " + edge);
+    assert.ok(inside[1] > 40 && inside[1] < 120, kind + " right edge " + inside);
+    assertPixel(seam, [255, 0, 0, 255], kind + " opaque seam");
+  }
+  checks.push("group foreground blur acts on the merged silhouette inside its ancestor clip");
   const blended = {
     "source-over": [[192, 64, 64, 255], [64, 64, 192, 255]],
     multiply: [[128, 64, 64, 255], [64, 64, 128, 255]],

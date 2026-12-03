@@ -1,9 +1,11 @@
+import { activePsdTextCoverage, psdTextCoverageBounds } from "./psd-text-coverage.js";
 import { getTextLayout, textFont } from "./text_metrics.js";
 import { isDefaultAdjustments } from "./scene_model_core.js";
 
 /** A verified native face is available for point type recovered from a PSD. */
 export function canWritePsdPointText(node) {
-  const font = node.psdFont;
+  const font = node.psdFont, cached = activePsdTextCoverage(node);
+  if (cached && (node.width !== cached.boxWidth || node.height !== cached.boxHeight)) return false;
   return node.kind === "text" && font?.name && font.family === node.fontFamily &&
     font.weight === node.fontWeight && font.italic === Boolean(node.italic) &&
     typeof node.text === "string" && node.text.length > 0 && node.fontSize > 0 &&
@@ -39,6 +41,12 @@ export function psdPointTextDescriptor(node) {
 
 /** Integer document-space bounds, including italic overhang and underlines. */
 export function psdTextPixelBounds(node, ctx) {
+  const cache = activePsdTextCoverage(node);
+  if (cache) {
+    const box = psdTextCoverageBounds(node, cache);
+    const x = Math.floor(box.x), y = Math.floor(box.y);
+    return { x, y, width: Math.ceil(box.x + box.width) - x, height: Math.ceil(box.y + box.height) - y };
+  }
   const { baseline, lines, lineOffsets, widths } = getTextLayout(ctx, node);
   ctx.save();
   ctx.font = textFont(node);

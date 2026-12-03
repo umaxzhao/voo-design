@@ -14,6 +14,7 @@ import { toSkiaBlendMode, strokeOf } from "./skia_adapter_paint.js";
 import { isBoxOffscreen } from "./viewport_culling.js";
 import { hasUnsupportedBooleanSources } from "./unsupported-boolean-sources.js";
 import { isMeshGradient } from "../color_picker/mesh_gradient.js";
+import { activePsdTextCoverage } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
 
 /** Where a page sits in world space when several are laid out at once. */
@@ -45,7 +46,7 @@ function requiresNodeFallback(node) {
   // or per-paint blends. Use the compositor that preserves their pixels.
   node.maskBase || node.clipTo || Array.isArray(node.fills) ||
   // The adapter cannot express native glyph outlines as editable Skia text.
-  importedTextCache(node) ||
+  importedTextCache(node) || activePsdTextCoverage(node) ||
   // Mesh fills use Skia image paints. Glyph and stroke image paints have
   // no equivalent adapter representation, so retain the 2D silhouette.
   node.kind === "text" && isMeshGradient(node.fill) || isMeshGradient(node.stroke) || hasUnsupportedBooleanSources(node) || node.fillHidden || node.strokeHidden || Array.isArray(node.strokes) && node.strokes.some(stroke => stroke?.visible !== false && stroke?.strokeWidth > 0) ||

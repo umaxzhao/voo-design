@@ -1,6 +1,7 @@
 // Text node typography layout, decorations, and warped text rendering.
 
 import { readNodeTransform } from "./scene_state_contract.js";
+import { activePsdTextCoverage, psdTextCoverageBounds, psdTextCoverageCanvas } from "./psd-text-coverage.js";
 import { paintImportedText } from "./render-imported-text.js";
 import {
   getTextLayout,
@@ -23,6 +24,16 @@ import {
 } from "./render_warp_geometry.js";
 
 export function paintTextBody(ctx, node) {
+  const cached = activePsdTextCoverage(node);
+  const bitmap = cached && psdTextCoverageCanvas(cached, node.fill);
+  if (bitmap) {
+    const bounds = psdTextCoverageBounds(node, cached);
+    ctx.save();
+    ctx.globalAlpha *= node.fillOpacity ?? 1;
+    ctx.drawImage(bitmap, bounds.x, bounds.y, bounds.width, bounds.height);
+    ctx.restore();
+    return;
+  }
   if (paintImportedText(ctx, node)) return;
   if (node.textPath && (node.textPath.points?.length || node.textPath.anchors?.length)) {
     paintTextOnPath(ctx, node);

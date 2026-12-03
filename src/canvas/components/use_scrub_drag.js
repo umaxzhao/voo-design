@@ -139,6 +139,11 @@ export function useScrubDrag({
     );
   }, []);
 
+  const onDragStart = useCallback((event) => {
+    // Chromium can start dragging the selected digits and cancel pointer capture mid-scrub.
+    if (dragRef.current && event.currentTarget.tagName === "INPUT") event.preventDefault();
+  }, []);
+
   const onPointerUp = useCallback((event) => {
     if (dragRef.current?.pointerId === event.pointerId) finish(false);
   }, [finish]);
@@ -146,5 +151,5 @@ export function useScrubDrag({
     if (dragRef.current?.pointerId === event.pointerId) finish(true);
   }, [finish]);
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel, onDragStart };
 }

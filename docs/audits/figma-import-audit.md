@@ -417,3 +417,16 @@ The [FigCraft 0.19.0 release](https://github.com/storytold/figcraft/releases/tag
 | `gold-preview.fig` | 95,600 | 43,213 | 12,706 |
 
 The “Figma design system” title in `gold-preview.fig` rendered about two to three thumbnail pixels below the reference. Switching off the 200 px foreground blur on the frame containing two radial gradients changed zero thumbnail pixels in the VOO export. The remaining differences extend beyond these two areas. Local diagnostics are in `/tmp/voo-fig-gold-title-diag.log`.
+
+## Measured FIG gaps
+
+The December 3 follow-up uses baseline `b730806f` and application source tree `660c6dc801ffe5e7e9d4d3b6a5500bd7feb143d9`. File hashes and Chrome comparisons are in `/tmp/voo-gap-fig-oracle.log`. The two comparisons against embedded Figma thumbnails use the preceding viewport and per-channel threshold.
+
+| Source or operation | Observed result |
+| --- | --- |
+| Open the 927-layer gold preview | 17,450 / 95,600 thumbnail pixels differ by more than 2/255, down from 43,213. Independent frame padding aligns the title with the reference. Rendering a group's foreground blur now blurs the completed subtree, including its gradient children. FigCraft's earlier count on this reference was 12,706. |
+| Save the gold preview to FIG and open it in a fresh browser | The title stays at y=248. All 178 text layers retain their native glyph outlines. The isolated blur group matches its pre-save export at every one of 965,200 pixels. Across the **whole page**, 9,623 pixels differ by more than 2/255 between the two VOO exports. The reopened page differs from the source thumbnail at 16,860 / 95,600 pixels. |
+| Nested instance 293733:8 | Correct root 33.5 × 7, child 13.5 × 7 and leaf 5 × 5. At 8×, the Figma PNG and VOO export match all 15,008 pixels, previously 5,408 mismatches. A second edited instance matches all 16,800 pixels of its independent reference. |
+| Curve text in the circle sticker | Both the original 14-glyph label and a 15-glyph edit save as native TEXT_PATH. Each retains four anchors, direction and start offset. Each 800 × 800 isolated text export matches its own fresh reopen exactly. The **whole sticker** still differs from the embedded thumbnail at 16,893 / 160,000 pixels. FigCraft's earlier count was 30,501. |
+
+Imported straight and curved glyph data is reused only while the editable text and typography match. Reusing a native curve also requires the same geometry. Other edits use the existing text layout. The measurements exercise the VOO browser editor, the FIG writer and VOO reopening the native file. Unsupported curve configurations, detached component relationships, mode-dependent variable aliases, broader third-party files and reopening in Figma Desktop require separate acceptance. Detailed exports are in `/tmp/voo-gold-final-save/gold-region-proof.json`, `/tmp/voo-nested-final-proof.log` and `/tmp/voo-b730-fig-curve-oracle.log`.

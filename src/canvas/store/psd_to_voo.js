@@ -104,11 +104,13 @@ function baseLayerFields(layer) {
 }
 
 /** Native adjustment layers operate on the backdrop and use document-space masks. */
-function editableAdjustment(layer, psd, assets) {
+function editableAdjustment(layer, psd, assets, clipBase) {
   const adj = layer.adjustment;
-  if (!adj || psd.colorMode !== PSD_RGB_MODE || layer.clipping || layer.vectorMask || layer.effects) return null;
-  const kind = adj.type === "brightness/contrast" ? "brightness" : adj.type;
-  if (kind !== "brightness" && kind !== "invert") return null;
+  if (!adj || psd.colorMode !== PSD_RGB_MODE || (layer.clipping && !clipBase) || layer.vectorMask || layer.effects) return null;
+  const kind = { "brightness/contrast": "brightness", "hue/saturation": "hue", invert: "invert" }[adj.type];
+  if (!kind) return null;
+  if (kind === "hue" && ["reds", "yellows", "greens", "cyans", "blues", "magentas"].some(
+    range => adj[range]?.hue || adj[range]?.saturation || adj[range]?.lightness)) return null;
   const brightness = adj.brightness ?? 0, contrast = adj.contrast ?? 0;
   if (adj.useLegacy || adj.labColorOnly || adj.auto || (adj.meanValue ?? 127) !== 127 ||
     Math.abs(brightness) > 100 || Math.abs(contrast) > 100) return null;
@@ -116,10 +118,13 @@ function editableAdjustment(layer, psd, assets) {
     name: layer.name || "Adjustment", adjustmentKind: kind });
   Object.assign(node, baseLayerFields(layer));
   if (kind === "invert") node.adjustments.invert.enabled = true;
-  else {
+  else if (kind === "hue") {
+    for (const field of ["hue", "saturation", "lightness"]) node.adjustments[field].value = adj.master?.[field] ?? 0;
+  } else {
     node.adjustments.brightness.value = brightness;
     node.adjustments.contrast.value = contrast;
   }
+  if (layer.clipping) node.clipTo = clipBase.id;
   node.maskId = importPixelMask(layer, assets, psd);
   return node;
 }
@@ -129,7 +134,7 @@ function editableAdjustment(layer, psd, assets) {
  * `out` collects nodes in paint order; `assets` collects PNGs.
  * Returns the bounding box of what was produced, or null if nothing was.
  */
-function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true) {
+function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true, clipBase = null) {
   const name = layer.name || "Layer";
 
   if (Array.isArray(layer.children)) {
@@ -150,7 +155,7 @@ function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true) 
     return bounds;
   }
 
-  const adjustment = globalBackdrop && editableAdjustment(layer, psd, assets);
+  const adjustment = (globalBackdrop || (layer.clipping && clipBase)) && editableAdjustment(layer, psd, assets, clipBase);
   if (adjustment) {
     if (parentId) adjustment.parentId = parentId;
     out.push(adjustment);
@@ -182,6 +187,12 @@ function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true) 
     maskId: importPixelMask(layer, assets),
     ...(parentId ? { parentId } : {}),
   };
+  if (node.maskId && layer.vectorMask && (!layer.mask || layer.mask.disabled)) {
+    // Brush edits persist a fresh matte asset. Keep the original knots for PSD
+    // round trips while this matte, image mapping and geometry still match.
+    node.psdVectorMask = { imageId, maskId: node.maskId, x: node.x, y: node.y, width, height,
+      descriptor: layer.vectorMask };
+  }
   out.push(node);
   return { x: node.x, y: node.y, width, height };
 }
@@ -191,9 +202,17 @@ function collectLayer(layer, parentId, out, assets, psd, globalBackdrop = true) 
  * Groups use the same box (`x/y/width/height`) so the layers panel can show them.
  */
 function collectLayers(layers, parentId, out, assets, psd, globalBackdrop = true) {
-  let box = null;
+  let box = null, clipBase = null;
   for (const layer of layers) {
-    const childBox = collectLayer(layer, parentId, out, assets, psd, globalBackdrop);
+    const index = out.length;
+    const childBox = collectLayer(layer, parentId, out, assets, psd, globalBackdrop, clipBase);
+    const node = out[index];
+    if (!layer.clipping) {
+      clipBase = node && node.kind !== "group" && node.kind !== "adjustment" ? node : null;
+    } else if (!node?.clipTo) {
+      // A clipped bitmap or unsupported descriptor breaks the modeled adjustment chain.
+      clipBase = null;
+    }
     if (!childBox) continue;
     box = box ? unionBox(box, childBox) : childBox;
   }
@@ -226,6 +245,7 @@ export function psdBytesToVooFile(bytes) {
   const images = {};
 
   const doc = createDocument(psd.width, psd.height, "transparent");
+  doc.psdDepth = psd.bitsPerChannel ?? 8;
   if (psd.children?.length) {
     collectLayers(psd.children, null, doc.nodes, images, psd);
   } else if (hasPixels(psd)) {

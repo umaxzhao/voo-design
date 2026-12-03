@@ -1,3 +1,4 @@
+import { resolvedLayoutOverrides, scaledInstanceFields } from "./figma-instance-scale.js";
 /**
  * Expands component instances into their own layers.
  *
@@ -17,7 +18,7 @@ const EXPANDED_SESSION_ID = 0x7fffffff;
 /** Nesting guard: a component that instantiates itself stops here instead of looping. */
 const MAX_INSTANCE_DEPTH = 16;
 /** Override fields that describe the file, not the layer, so they are not applied. */
-const NON_VISUAL_FIELDS = new Set(["guidPath", "exportSettings", "pluginData", "pluginRelaunchData"]);
+const NON_VISUAL_FIELDS = new Set(["guid", "parentIndex", "phase", "guidPath", "exportSettings", "pluginData", "pluginRelaunchData"]);
 const TEXT_LAYOUT_FIELDS = new Set(["fontName", "fontSize", "textData", "lineHeight", "letterSpacing",
   "textAutoResize", "textAlignHorizontal", "textAlignVertical", "textCase", "fontVariations"]);
 
@@ -35,10 +36,28 @@ function indexBy(entries, keyFor) {
   return map;
 }
 
-/** The layer an override or derived entry refers to: the last guid of its path. */
-function targetKeyOf(entry) {
-  const guids = entry?.guidPath?.guids ?? [];
-  return guids.length > 0 ? keyOf(guids[guids.length - 1]) : null;
+// A native GUID path has one segment per nested instance boundary, then the
+// target master node. Identical leaves in sibling occurrences are distinct.
+function occurrenceScope(instance, ownerScale, contentScale, variableOf) {
+  const root = { children: new Map(), overrides: [], derived: [] };
+  const append = (entry, field, value) => {
+    const guids = entry.guidPath?.guids;
+    if (!guids?.length) return;
+    let cursor = root;
+    for (const guid of guids) {
+      const key = keyOf(guid);
+      if (!cursor.children.has(key)) cursor.children.set(key, { children: new Map(), overrides: [], derived: [] });
+      cursor = cursor.children.get(key);
+    }
+    cursor[field].push(value);
+  };
+  for (const entry of instance.symbolData.symbolOverrides ?? []) {
+    append(entry, "overrides", resolvedLayoutOverrides(entry, contentScale, variableOf));
+  }
+  for (const entry of instance.derivedSymbolData ?? []) {
+    append(entry, "derived", scaledInstanceFields(entry, ownerScale));
+  }
+  return root;
 }
 
 function applyOverride(copy, override) {
@@ -62,75 +81,54 @@ export function expandInstances(changes) {
   const byKey = new Map(changes.map((change) => [keyOf(change.guid), change]));
   const childrenOf = indexBy(changes, (change) => (change.parentIndex ? keyOf(change.parentIndex.guid) : null));
   const out = [...changes];
-  const outIndexByKey = new Map();
-  for (let i = 0; i < changes.length; i++) {
-    const k = keyOf(changes[i]?.guid);
-    if (k) outIndexByKey.set(k, i);
-  }
+  const variableOf = guid => byKey.get(keyOf(guid));
+  const queue = [];
   let nextLocalId = 1;
-  const queue = changes
-    .filter((change) => change.type === "INSTANCE" && change.symbolData?.symbolID)
-    .map((instance) => ({ instance, depth: 0 }));
-
-  const copyTree = (source, parentGuid, overridesFor, derivedFor, depth, queueNext) => {
-    const sourceKey = keyOf(source.guid);
-    const copy = {
-      ...source,
-      guid: { sessionID: EXPANDED_SESSION_ID, localID: nextLocalId++ },
-      parentIndex: { guid: parentGuid, position: source.parentIndex?.position ?? "" },
+  function enqueue(instance, index, ownerScale, inherited, depth) {
+    if (instance.type === "INSTANCE" && instance.symbolData?.symbolID && depth < MAX_INSTANCE_DEPTH) {
+      queue.push({ instance, index, ownerScale, inherited, depth });
+    }
+  }
+  changes.forEach((change, index) => enqueue(change, index, 1, [], 0));
+  for (let cursor = 0; cursor < queue.length; cursor++) {
+    const { instance, index, ownerScale, inherited, depth } = queue[cursor];
+    const masterKey = keyOf(instance.symbolData.symbolID);
+    if (!byKey.has(masterKey)) continue;
+    const scale = instance.symbolData.uniformScaleFactor;
+    const contentScale = ownerScale * (Number.isFinite(scale) && scale > 0 ? scale : 1);
+    const local = occurrenceScope(instance, ownerScale, contentScale, variableOf);
+    const scopes = [local, ...inherited];
+    const rootFields = local.children.get(masterKey);
+    if (rootFields) {
+      const host = { ...instance };
+      // A placed host has already resolved its own size and position. Root
+      // declarations fill absent fields, never replace the placed dimensions.
+      for (const override of rootFields.overrides) applyOverride(host, override);
+      for (const entry of rootFields.derived) applyOverride(host, entry);
+      for (const scope of inherited) {
+        for (const override of scope.overrides) applyOverride(host, override);
+        for (const entry of scope.derived) applyOverride(host, entry);
+      }
+      for (const field of ["size", "transform"]) if (instance[field]) host[field] = instance[field];
+      out[index] = host;
+    }
+    const copyTree = (source, parentGuid) => {
+      const sourceKey = keyOf(source.guid);
+      const copy = { ...scaledInstanceFields(source, contentScale),
+        guid: { sessionID: EXPANDED_SESSION_ID, localID: nextLocalId++ },
+        parentIndex: { guid: parentGuid, position: source.parentIndex?.position ?? "" } };
+      const owned = scopes.map(scope => scope.children.get(sourceKey)).filter(Boolean);
+      // Nearer declarations win over the nested master's own declarations.
+      // Per-owner geometry is already resolved and therefore applied last.
+      for (const scope of owned) {
+        for (const override of scope.overrides) applyOverride(copy, override);
+        for (const entry of scope.derived) applyOverride(copy, entry);
+      }
+      const copyIndex = out.push(copy) - 1;
+      enqueue(copy, copyIndex, contentScale, owned, depth + 1);
+      for (const child of childrenOf.get(sourceKey) ?? []) copyTree(child, copy.guid);
     };
-    for (const override of overridesFor.get(sourceKey) ?? []) applyOverride(copy, override);
-    const derived = derivedFor.get(sourceKey)?.[0];
-    if (derived?.fillGeometry) copy.fillGeometry = derived.fillGeometry;
-    if (derived?.strokeGeometry) copy.strokeGeometry = derived.strokeGeometry;
-    if (copy.type === "TEXT" && derived?.derivedTextData) {
-      copy.derivedTextData = derived.derivedTextData;
-      if (derived.size) copy.size = derived.size;
-    }
-    const copyIndex = out.length;
-    out.push(copy);
-    const copyKey = keyOf(copy.guid);
-    if (copyKey) outIndexByKey.set(copyKey, copyIndex);
-
-    if (copy.type === "INSTANCE" && copy.symbolData?.symbolID) queueNext.push({ instance: copy, depth });
-    for (const child of childrenOf.get(sourceKey) ?? []) {
-      copyTree(child, copy.guid, overridesFor, derivedFor, depth, queueNext);
-    }
-    return copy;
-  };
-
-  // A cursor avoids shifting the remaining instance queue on every expansion.
-  for (let queueIndex = 0; queueIndex < queue.length; queueIndex++) {
-    const { instance, depth } = queue[queueIndex];
-    const master = byKey.get(keyOf(instance.symbolData.symbolID));
-    if (!master || depth >= MAX_INSTANCE_DEPTH) continue;
-
-    const overridesFor = indexBy(instance.symbolData.symbolOverrides ?? [], targetKeyOf);
-    const derivedFor = indexBy(instance.derivedSymbolData ?? [], targetKeyOf);
-
-    // The instance record itself can carry overrides and derived geometry. Apply
-    // them to a copy, so the input change list is left as it was.
-    const host = { ...instance };
-    for (const override of overridesFor.get(keyOf(master.guid)) ?? []) applyOverride(host, override);
-    const derivedRoot = derivedFor.get(keyOf(master.guid))?.[0];
-    if (derivedRoot?.fillGeometry) host.fillGeometry = derivedRoot.fillGeometry;
-
-    // O(1) indexed lookup instead of O(N) linear search
-    const instKey = keyOf(instance.guid);
-    const targetIdx = instKey ? outIndexByKey.get(instKey) : undefined;
-    if (targetIdx !== undefined) {
-      out[targetIdx] = host;
-      if (instKey) outIndexByKey.set(instKey, targetIdx);
-    } else {
-      const fallbackIdx = out.indexOf(instance);
-      if (fallbackIdx >= 0) out[fallbackIdx] = host;
-    }
-
-    const queueNext = [];
-    for (const child of childrenOf.get(keyOf(master.guid)) ?? []) {
-      copyTree(child, host.guid, overridesFor, derivedFor, depth + 1, queueNext);
-    }
-    queue.push(...queueNext);
+    for (const child of childrenOf.get(masterKey) ?? []) copyTree(child, instance.guid);
   }
   return out;
 }

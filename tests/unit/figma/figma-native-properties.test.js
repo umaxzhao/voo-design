@@ -1,3 +1,4 @@
+import { reflowAutoLayout } from "../../../src/canvas/editor/auto-layout-reflow.js";
 import { describe, expect, it } from "vitest";
 import { figmaMessageToPages, figmaMessageToVooFile } from "../../../src/canvas/figma/figma-to-voo.js";
 import { reflowConstraints } from "../../../src/canvas/editor/scene_constraints.js";
@@ -47,6 +48,21 @@ describe("native Figma properties from real-file losses", () => {
     expect(child.constraints).toEqual({ horizontal: "right", vertical: "topBottom" });
     const resized = reflowConstraints(doc, { parentId: frame.id, oldBox: frame, newBox: { ...frame, width: 300, height: 150 } });
     expect(resized.nodes.find(n => n.id === child.id)).toMatchObject({ x: 250, y: 10, height: 70 });
+  });
+
+  it("uses base padding for omitted sides and preserves the next row's authored position on reflow", () => {
+    const page = imported([
+      node(2, "FRAME", 1, { size: { x: 100, y: 63 }, stackMode: "VERTICAL", stackSpacing: 5 }),
+      node(3, "FRAME", 2, { size: { x: 100, y: 48 }, stackMode: "HORIZONTAL",
+        stackCounterSizing: "RESIZE_TO_FIT_WITH_IMPLICIT_SIZE", stackPadding: 3,
+        stackHorizontalPadding: 12, stackVerticalPadding: 15 }),
+      node(4, "RECTANGLE", 3, { size: { x: 30, y: 30 }, transform: { m02: 12, m12: 15 } }),
+      node(5, "RECTANGLE", 2, { size: { x: 10, y: 10 }, transform: { m02: 0, m12: 53 } }),
+    ]);
+    const doc = reflowAutoLayout(page);
+    expect(doc.nodes.find(n => n.name === "Node 3")).toMatchObject({ height: 48,
+      autoLayout: { padding: { top: 15, right: 3, bottom: 3, left: 12 } } });
+    expect(doc.nodes.find(n => n.name === "Node 5").y).toBe(53);
   });
 
   it("keeps layout sizing, spacing and absolute children editable", () => {

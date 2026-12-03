@@ -5,7 +5,7 @@ function compact(value) {
 function partial(parts) {
     return parts.length > 1 ? parts.join(" ") : null;
 }
-export function decodeFigmaPathBlob(blob) {
+export function decodeFigmaPathBlob(blob, scale = 1) {
     if (blob.length < 9)
         return null;
     const view = new DataView(blob.buffer, blob.byteOffset, blob.byteLength);
@@ -19,7 +19,7 @@ export function decodeFigmaPathBlob(blob) {
             const values = Array.from({ length: count }, () => {
                 const value = view.getFloat32(offset, true);
                 offset += 4;
-                return value;
+                return value * scale;
             });
             return values;
         };
@@ -71,7 +71,7 @@ export function decodeFigmaVector(node, blobs) {
             : figmaObject(blobValue)?.bytes;
         if (!(blob instanceof Uint8Array))
             continue;
-        const path = decodeFigmaPathBlob(blob);
+        const path = decodeFigmaPathBlob(blob, geometry.coordinateScale);
         if (path)
             paths.push(path);
     }

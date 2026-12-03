@@ -8,7 +8,7 @@ import { NODE_KIND } from "../editor/scene_model_core.js";
 import { createTextNode } from "../editor/scene_model_text_effects.js";
 import { figmaVectorRegions } from "./figma-vector-regions.js";
 import { vectorToPenNode } from "./figma-path-nodes.js";
-import { editableFigmaTextPath } from "./figma-text-path.js";
+import { captureNativeText, editableFigmaTextPath } from "./figma-text-path.js";
 import { isFigmaFontAvailable, textStyleOf } from "./figma-text.js";
 import { textOutlinePath } from "./figma-glyph-outline.js";
 import { importedTextSignature } from "../editor/imported-text-cache.js";
@@ -95,8 +95,9 @@ function buildLeaf(node, box, ctx) {
       name: node.name,
     });
     if (path) {
-      layer.figmaText = { path, width: box.width, height: box.height,
-        signature: importedTextSignature(layer), textData: structuredClone(node.raw.textData) };
+      const native = (!curved || textPath) && captureNativeText(node.raw, ctx.blobs, textPath, style.align);
+      layer.figmaText = { path, width: box.width, height: box.height, originalFill: layer.fill,
+        signature: importedTextSignature(layer), ...(native || { textData: structuredClone(node.raw.textData) }) };
     }
     return layer;
   }

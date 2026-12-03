@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { serializeFigArchive } from "../../src/canvas/figma/fig-file.js";
 import { loadFigmaSchema } from "../../src/canvas/figma/figma-schema.js";
-import { mixedNativeText } from "../unit/figma/testing/native-text.js";
+import { mixedNativeText, nativePathText } from "../unit/figma/testing/native-text.js";
 
 export async function verifyNativeTextFidelity(page) {
   await page.evaluate(() => {
@@ -90,6 +90,39 @@ export async function verifyNativeTextFidelity(page) {
     await page.getByTestId("editor-top-bar").waitFor();
     await pick("NativeTextCache.voo", saved);
     assert.deepEqual((await pixels()).data, original.data, "Portable cold reopen retains original glyph appearance without installed fonts");
+
+    const curved = await serializeFigArchive({ version: 106, schema: await loadFigmaSchema(), message: nativePathText() },
+      { name: "Curved type", images: new Map() });
+    const openCurve = async (name, bytes) => {
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await page.getByTestId("editor-top-bar").waitFor();
+      const opened = await page.evaluate(async ({ name, data }) => {
+        const { openVooProject } = await import("/src/canvas/store/project_io.js");
+        return (await openVooProject({ fileOrPath: new File([Uint8Array.from(data)], name) })).success;
+      }, { name, data: Array.from(bytes) });
+      assert.equal(opened, true);
+      await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some(n => n.textPath));
+    };
+    await openCurve("NativeCurve.fig", curved);
+    for (const edited of [false, true]) {
+      const savedCurve = await page.evaluate(async edit => {
+        const engine = window.__vooEditor, layer = engine.getDocument().nodes.find(n => n.textPath);
+        if (edit) engine.updateNode(layer.id, { text: "Edit" });
+        const { buildFigContainer } = await import("/src/canvas/figma/voo-to-fig.js");
+        const { createFigmaExportTemplate } = await import("/src/canvas/figma/figma-schema.js");
+        const { serializeFigArchive } = await import("/src/canvas/figma/fig-file.js");
+        const container = buildFigContainer(engine.getDocument(), await createFigmaExportTemplate());
+        return Array.from(await serializeFigArchive(container, { name: "Saved curve", images: new Map() }));
+      }, edited);
+      const before = await pixels();
+      await openCurve("SavedCurve.fig", savedCurve);
+      const restored = await page.evaluate(() => {
+        const node = window.__vooEditor.getDocument().nodes.find(n => n.textPath);
+        return { text: node.text, points: node.textPath.points.length, originalGlyphs: Boolean(node.figmaText?.path) };
+      });
+      assert.deepEqual(restored, { text: edited ? "Edit" : "A\nB", points: 2, originalGlyphs: !edited });
+      assert.deepEqual(await pixels(), before, "Cold native FIG reopen preserves the curved text layer pixels");
+    }
   } finally {
     await page.evaluate(() => {
       if (window.__nativeMeasureOriginal) CanvasRenderingContext2D.prototype.measureText = window.__nativeMeasureOriginal;

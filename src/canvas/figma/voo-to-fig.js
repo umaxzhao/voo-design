@@ -4,12 +4,15 @@
  * using the same Kiwi records the importer reads; unsupported layer kinds are
  * reported by `figSaveLosses` before the file is written.
  */
+import { activePsdTextCoverage } from "../editor/psd-text-coverage.js";
 import { parseGradient, isCssGradient } from "../color_picker/gradient_fill.js";
 import { NODE_KIND } from "../editor/scene_doc_factory.js";
 import { bytesToBase64 } from "../../shared/base64.js";
 import { pathData } from "../editor/editor_svg_shapes.js";
 import { nativeLayerTransform } from "./figma-node-transform.js";
 import { nativeCornerFields, nativeStrokeFields } from "./figma-node-properties.js";
+import { importedTextCache } from "../editor/imported-text-cache.js";
+import { canReuseNativePath, figmaTextCurve, nativeTextCurveFields, nativeStraightTextFields } from "./figma-text-path.js";
 import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
 
@@ -135,10 +138,19 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
       .map((node) => node.kind),
   );
   if (kinds.size > 0) losses.push({ key: "fig.save.lossKinds", params: { kinds: [...kinds].join(", ") } });
-  const curvedText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.textPath).length;
-  if (curvedText) losses.push({ key: "fig.save.lossTextPath", params: { count: curvedText } });
+  let straight = 0, relayout = 0;
+  for (const node of nodes) {
+    if (node.kind !== NODE_KIND.TEXT || !node.textPath) continue;
+    const curve = figmaTextCurve(node);
+    if (!curve) straight++;
+    else if (importedTextCache(node) && !canReuseNativePath(node, { x: node.width, y: node.height }, curve.align)) relayout++;
+  }
+  if (straight) losses.push({ key: "fig.save.lossTextPath", params: { count: straight } });
+  if (relayout) losses.push({ key: "fig.save.lossPathGlyphs", params: { count: relayout } });
   const unsupportedFills = nodes.filter((node) => isWritable(node) && (!hasSupportedFill(node) || hasUnsupportedMeshStroke(node))).length;
   if (unsupportedFills > 0) losses.push({ key: "fig.save.lossFills", params: { count: unsupportedFills } });
+  const cachedPsdText = nodes.filter(node => node.kind === NODE_KIND.TEXT && activePsdTextCoverage(node)).length;
+  if (cachedPsdText) losses.push({ key: "fig.save.lossPsdTextPixels", params: { count: cachedPsdText } });
   return losses;
 }
 
@@ -177,19 +189,23 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
     },
     transform: nativeLayerTransform(node, frame),
     ...(node.strokeWidth > 0 ? nativeStrokeFields(node) : {}),
+    // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
+    ...(node.layerBlur > 0 ? { effects: [{ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 }] } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
     fillPaints: fillsOf(node, imageAssets),
     ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : "ALPHA" } : {}),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
   };
   if (isText) {
+    const curve = node.textPath && figmaTextCurve(node);
+    if (curve) base.size = { x: Math.max(1, node.width), y: Math.max(1, node.height) };
     return {
       ...base,
       type: "TEXT",
       fontSize,
       fontName: { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" },
       textData: { characters: String(node.text ?? "") },
-      textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[node.align] ?? "LEFT",
+      textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT",
       textAlignVertical: "TOP",
       textDecoration: node.underline ? "UNDERLINE" : "NONE",
       textAutoResize: node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT",
@@ -207,6 +223,7 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
       letterSpacing: { value: node.letterSpacing ?? 0, units: "PIXELS" },
       paragraphIndent: node.paragraphIndent ?? 0,
       paragraphSpacing: node.paragraphSpacing ?? 0,
+      ...(curve ? nativeTextCurveFields(node, base.size, curve, blobs, encodeVectorNetwork) : nativeStraightTextFields(node, blobs)),
     };
   }
   if (node.kind === NODE_KIND.PATH) {
@@ -266,7 +283,7 @@ function encodeFigmaPath(path) {
   return new Uint8Array(encoded);
 }
 
-function encodeVectorNetwork(contours) {
+function encodeVectorNetwork(contours, textStartSegment = -1) {
   const vertices = [];
   const segments = [];
   for (const contour of contours) {
@@ -294,7 +311,9 @@ function encodeVectorNetwork(contours) {
     view.setUint32(offset + 8, 0, true);
     offset += 12;
   }
-  for (const segment of segments) {
+  for (const [index, segment] of segments.entries()) {
+    // The text-start style word directly precedes the marked segment's vertex index.
+    if (index === textStartSegment) view.setUint32(offset - 4, 0x1ffffff, true);
     view.setUint32(offset, segment.start, true);
     view.setFloat32(offset + 4, segment.startTangent?.[0] ?? 0, true);
     view.setFloat32(offset + 8, segment.startTangent?.[1] ?? 0, true);

@@ -5,8 +5,9 @@ import { inflateSync } from "node:zlib";
 import { parseFigFile } from "../../src/canvas/figma/fig-file.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 import { imageAudit } from "./image-audit-fixture.mjs";
+import { checkPsdSourceRoundtrip } from "./psd-source-roundtrip-checks.mjs";
 await withEditorBrowser(async ({
-  page
+  page, origin
 }) => {
   const audit = imageAudit(page, "export-formats");
   for (const [format, label] of [["png", "PNG"], ["jpeg", "JPEG"], ["webp", "WebP"], ["svg", "SVG"], ["fig", "Figma"], ["psd", "PSD"], ["pdf", "PDF"]]) {
@@ -148,5 +149,26 @@ await withEditorBrowser(async ({
   });
   assert.deepEqual(cachedShape, ["path", 4, "image", 65, 128, 192, 255],
     "An exact PSD shape cache restores anchors, while one different colour sample retains the source bitmap");
+  const cachedType = await page.evaluate(async () => {
+    const { encodePsd } = await import("/src/canvas/editor/psd_export.js");
+    const { paintTextBody } = await import("/src/canvas/editor/render_text_node.js");
+    const { psdBytesToVooFile } = await import("/src/canvas/store/psd_to_voo.js");
+    const imageData = new ImageData(4, 2);
+    imageData.data[3] = 57;
+    imageData.data[7] = 255;
+    const file = psdBytesToVooFile(encodePsd({ width: 80, height: 50, children: [{ left: 15, top: 23, imageData,
+      text: { text: "Original", shapeType: "point", transform: [1, 0, 0, 1, 15, 32],
+        style: { font: { name: "ArialMT" }, fontSize: 13, fillColor: { r: 0, g: 0, b: 0 } } } }] }));
+    const [layer] = file.document.nodes;
+    const ctx = new OffscreenCanvas(80, 50).getContext("2d");
+    paintTextBody(ctx, { ...layer, fill: "#ff0000" });
+    const original = [...ctx.getImageData(15, 23, 2, 1).data];
+    ctx.clearRect(0, 0, 80, 50);
+    paintTextBody(ctx, { ...layer, text: "   " });
+    return [layer.kind, original, ctx.getImageData(15, 23, 2, 1).data.some(v => v !== 0)];
+  });
+  assert.deepEqual(cachedType, ["text", [255, 0, 0, 57, 255, 0, 0, 255], false],
+    "Original Photoshop glyph coverage supports recoloring and is invalidated when the user changes the text");
   audit.finish();
+  await checkPsdSourceRoundtrip(page.context().browser(), origin);
 });

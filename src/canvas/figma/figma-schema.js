@@ -60,7 +60,13 @@ export function loadFigmaSchema() {
 }
 
 /** Create the protocol template used when exporting a VOO document with no Figma source. */
-export async function createFigmaExportTemplate() {
+export async function createFigmaExportTemplate(source = null, sceneDoc = null) {
+    if (source) {
+        const curved = sceneDoc?.nodes?.some(node => node.kind === "text" && node.textPath);
+        const defs = source.schema?.definitions ?? [];
+        const field = (type, name) => defs.find(d => d.name === type)?.fields.some(f => f.name === name);
+        if (!curved || (field("NodeType", "TEXT_PATH") && field("NodeChange", "textPathStart"))) return source;
+    }
     return {
         version: FIGMA_KIWI_VERSION,
         schema: await loadFigmaSchema(),

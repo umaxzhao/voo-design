@@ -18,6 +18,7 @@
  * print / wide-gamut for now), so no colour-space conversion happens here.
  */
 
+import { matchesPsdVectorMask } from "../store/psd-vector-shape.js";
 import { canWritePsdPointText, psdPointTextDescriptor } from "./psd-type-export.js";
 import { psdPenShapeDescriptor } from "./psd-pen-shape.js";
 import { writePsd } from "ag-psd";
@@ -69,6 +70,17 @@ function boundsOf(node) {
   };
 }
 
+function isPsdPageFrame(page, doc) {
+  return page.isFrame && page.psdPageFrameId === page.id && page.name === "Frame" &&
+    page.visible !== false && !page.locked && (page.opacity ?? 1) === 1 &&
+    (!page.blendMode || page.blendMode === "source-over") &&
+    page.x === 0 && page.y === 0 && page.width === doc.width && page.height === doc.height &&
+    !page.rotation && !page.shear && !page.flipH && !page.flipV && !page.maskId && !page.clipTo &&
+    !page.cornerRadius && page.clipContent !== false && !page.autoLayout && !page.layerBlur && !page.backgroundBlur &&
+    page.fill === "transparent" && !page.fills?.some(p => p.visible !== false && p.fill !== "transparent") &&
+    !page.stroke && !page.strokes?.length && !Object.values(page.effects ?? {}).some(e => e?.enabled);
+}
+
 /** A raster layer for one painted node. */
 function rasterLayer(node, rendered, doc) {
   const bounds = rendered?.bounds ?? boundsOf(node);
@@ -83,11 +95,15 @@ function rasterLayer(node, rendered, doc) {
   if (node.visible === false) layer.hidden = true;
   if (rendered?.imageData) layer.imageData = rendered.imageData;
   if (rendered?.maskData) {
-    layer.mask = {
-      ...bounds,
-      defaultColor: 0,
-      imageData: rendered.maskData,
-    };
+    const source = node.psdVectorMask;
+    if (source?.descriptor && source.imageId === node.imageId && source.maskId === node.maskId &&
+        source.x === node.x && source.y === node.y && source.width === node.width && source.height === node.height &&
+        !node.crop && !node.fills?.length && (!node.fill || node.fill === "transparent") &&
+        matchesPsdVectorMask(source, rendered.maskData)) {
+      layer.vectorMask = source.descriptor;
+    } else {
+      layer.mask = { ...bounds, defaultColor: 0, imageData: rendered.maskData };
+    }
   }
   return layer;
 }
@@ -101,7 +117,7 @@ function adjustmentLayer(node) {
   const value = (key) => adj[key]?.value ?? 0;
 
   /** ag-psd wants the adjustment descriptor under `layer.adjustment`. */
-  const wrap = (adjustment) => ({ name, adjustment,
+  const wrap = (adjustment) => ({ name, adjustment, clipping: Boolean(node.clipTo),
     hidden: node.visible === false, opacity: node.opacity ?? 1,
     blendMode: BLEND_MODE_TO_PSD[node.blendMode] ?? PSD_BLEND_DEFAULT,
   });
@@ -122,7 +138,6 @@ function adjustmentLayer(node) {
       const hue = enabled("hue") ? value("hue") : 0;
       const saturation = enabled("saturation") ? value("saturation") : 0;
       const lightness = enabled("lightness") ? value("lightness") : 0;
-      if (!hue && !saturation && !lightness) return null;
       return wrap({
         type: "hue/saturation",
         master: { hue, saturation, lightness },
@@ -359,7 +374,10 @@ export function buildPsd({ doc, renderNode, renderComposite, renderAdjustmentMas
       .filter(Boolean);
 
   // ag-psd writes the first child as the bottom layer, including within folders.
-  const children = walk(doc.nodes.filter((node) => !node.parentId));
+  const roots = doc.nodes.filter(node => !node.parentId);
+  // A PSD page has no folder around its root layers. Keep authored Frames,
+  // including a renamed, moved or styled import Frame, as explicit folders.
+  const children = walk(roots.flatMap(root => isPsdPageFrame(root, doc) ? groupChildren(doc, root.id) : [root]));
 
   let background = null;
   if (doc.backgroundColor && doc.backgroundColor !== "transparent") {
