@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { AlignLeft } from "lucide-react";
 import { WelcomeSidebar } from "./welcome_sidebar.jsx";
@@ -26,44 +26,56 @@ export function WelcomeCollapsibleSidebar({
   handleCreateFolder,
   handleDeleteFolder,
 }) {
+  const restoreFocusRef = useRef(false);
+  const showToggleButton = sidebarIsNarrow && !sidebarExpanded;
+
+  useEffect(() => {
+    if (showToggleButton && restoreFocusRef.current) {
+      restoreFocusRef.current = false;
+      sidebarToggleRef?.current?.focus();
+    }
+  }, [showToggleButton, sidebarToggleRef]);
+
+  const dismissNarrowSidebar = () => {
+    restoreFocusRef.current = true;
+    closeSidebar();
+  };
+
   return (
     <>
-      {/* Floating Circular Sidebar Toggle Button */}
-      <button
-        ref={sidebarToggleRef}
-        type="button"
-        data-testid="welcome-sidebar-toggle"
-        aria-label={t("welcome.sidebar.toggle")}
-        aria-expanded={sidebarExpanded}
-        aria-controls="welcome-sidebar"
-        onClick={toggleSidebar}
-        className="welcome-sidebar-toggle-btn absolute left-3 top-3 z-30 flex size-9 md:size-9 max-md:size-11 items-center justify-center rounded-full bg-neutral-900/90 text-neutral-300 shadow-pop backdrop-blur-md transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] cursor-pointer"
-      >
-        <AlignLeft size={16} />
-      </button>
+      {/* Floating Circular Sidebar Toggle Button — mobile/narrow collapsed state only */}
+      {showToggleButton && (
+        <button
+          ref={sidebarToggleRef}
+          type="button"
+          data-testid="welcome-sidebar-toggle"
+          aria-label={t("welcome.sidebar.toggle")}
+          aria-expanded={false}
+          aria-controls="welcome-sidebar"
+          onClick={toggleSidebar}
+          className="welcome-sidebar-toggle-btn absolute left-3 top-3 z-30 flex size-11 items-center justify-center rounded-full bg-neutral-900/90 text-neutral-300 shadow-pop backdrop-blur-md transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] cursor-pointer"
+        >
+          <AlignLeft size={16} />
+        </button>
+      )}
 
       {/* Narrow Screen Overlay Backdrop */}
       {sidebarIsNarrow && sidebarExpanded && (
         <div
           data-testid="welcome-sidebar-backdrop"
-          onClick={() => {
-            closeSidebar();
-            sidebarToggleRef.current?.focus();
-          }}
+          onClick={dismissNarrowSidebar}
           className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
         />
       )}
 
-      {/* Sidebar with Desktop Collapse and Mobile Drawer Portal */}
+      {/* Sidebar: always visible on desktop, overlay drawer on narrow screens */}
       <div
         className={`${
           sidebarIsNarrow
             ? sidebarExpanded
               ? "fixed inset-y-0 left-0 z-50 flex w-72 flex-col shadow-panel"
               : "hidden"
-            : sidebarExpanded
-              ? "flex shrink-0"
-              : "hidden"
+            : "flex shrink-0"
         }`}
       >
         <WelcomeSidebar
@@ -90,10 +102,7 @@ export function WelcomeCollapsibleSidebar({
           handleCreateFolder={handleCreateFolder}
           handleDeleteFolder={handleDeleteFolder}
           onClose={() => {
-            if (sidebarIsNarrow) {
-              closeSidebar();
-              sidebarToggleRef.current?.focus();
-            }
+            if (sidebarIsNarrow) dismissNarrowSidebar();
           }}
         />
       </div>

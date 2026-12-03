@@ -1,43 +1,20 @@
 import { useState, useEffect, useCallback } from "react";
 
-const STORAGE_KEY = "voo-welcome-sidebar-expanded";
-
 function isNarrowScreen() {
   if (typeof window === "undefined") return false;
   return window.innerWidth <= 768;
 }
 
-function readStoredExpanded() {
-  if (isNarrowScreen()) return false;
-  try {
-    if (typeof localStorage === "undefined") return true;
-    const item = localStorage.getItem(STORAGE_KEY);
-    return item === null ? true : item === "true";
-  } catch {
-    return true;
-  }
-}
-
 export function useWelcomeSidebarState() {
   const [isNarrow, setIsNarrow] = useState(isNarrowScreen);
-  const [expanded, setExpanded] = useState(readStoredExpanded);
+  const [expanded, setExpanded] = useState(() => !isNarrowScreen());
 
   useEffect(() => {
     const handleResize = () => {
       const narrow = isNarrowScreen();
       setIsNarrow(narrow);
-      if (narrow) {
-        // Narrow screens default to collapsed floating overlay
-        setExpanded(false);
-      } else {
-        // Read stored preference on desktop resize
-        try {
-          const item = localStorage.getItem(STORAGE_KEY);
-          setExpanded(item === null ? true : item === "true");
-        } catch {
-          setExpanded(true);
-        }
-      }
+      // Desktop keeps the sidebar open; narrow screens default to collapsed overlay.
+      setExpanded(!narrow);
     };
 
     window.addEventListener("resize", handleResize);
@@ -45,24 +22,11 @@ export function useWelcomeSidebarState() {
   }, []);
 
   const toggle = useCallback(() => {
-    setExpanded((prev) => {
-      const next = !prev;
-      if (!isNarrowScreen()) {
-        try {
-          localStorage.setItem(STORAGE_KEY, String(next));
-        } catch {}
-      }
-      return next;
-    });
+    setExpanded((prev) => !prev);
   }, []);
 
   const close = useCallback(() => {
     setExpanded(false);
-    if (!isNarrowScreen()) {
-      try {
-        localStorage.setItem(STORAGE_KEY, "false");
-      } catch {}
-    }
   }, []);
 
   return {
