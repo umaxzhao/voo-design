@@ -8,9 +8,14 @@ export async function verifyCameraPixels() {
     cached.width = full.width = Math.round(501 * dpr); cached.height = full.height = Math.round(401 * dpr);
     const parent = document.createElement("div");
     Object.assign(parent.style, { position: "fixed", left: "-10000px", top: "0", width: "501px", height: "401px" });
+    parent.dir = "rtl";
     cached.style.position = "absolute";
     parent.append(cached, full); document.body.append(parent);
     const ctx = cached.getContext("2d", { willReadFrequently });
+    const reference = full.getContext("2d", { willReadFrequently });
+    const submissionCanvas = document.createElement("canvas");
+    submissionCanvas.width = submissionCanvas.height = 1;
+    const submit = submissionCanvas.getContext("2d");
     const nodes = [createRectNode({ x: 20, y: 30, width: 230, height: 200, fill: "#3366ff" }),
       createRectNode({ x: 100, y: 90, width: 220, height: 160, fill: "#ff6633", opacity: .5 }),
       { ...createTextNode({ x: 40, y: 65, text: "Wrapped text 你好 canvas", fill: "#102030", fontSize: 18 }),
@@ -24,13 +29,23 @@ export async function verifyCameraPixels() {
           viewport: { zoom: zoom + i * .01, panX: 13.25 - i * 10, panY: -31.5 + i * 7 } });
         if (!parent.querySelector("[data-canvas-tile-layer]") || cached.style.visibility !== "hidden") throw new Error("Camera did not present independent tile layers");
         options = { ...options, viewport: { zoom, panX: 13.25, panY: -31.5 }, cameraMoving: false };
-        for (const content of [nodes, [{ ...nodes[0], x: 45 }, ...nodes.slice(1)],
-          [nodes[0], nodes[1], { ...nodes[2], text: "Edited paragraph with a new wrap width", boxWidth: 150 }], nodes]) {
+        for (const content of [nodes, nodes, [{ ...nodes[0], x: 45 }, ...nodes.slice(1)],
+          [nodes[0], nodes[1], { ...nodes[2], text: "Edited עברית (123) 你好 with a new wrap width", boxWidth: 150 }], nodes]) {
           options = { ...options, doc: { ...options.doc, nodes: content, backgroundColor: zoom === 1.37 ? "#ddeeff" : "#ffffff" },
             selectionNode: content[0], selectionRect: { x: content[0].x, y: 30, width: 230, height: 200 } };
           draw(ctx, options);
           if (parent.querySelector("[data-canvas-tile-layer]")) throw new Error("Settled camera retained a preview layer");
-          draw(full.getContext("2d", { willReadFrequently }), { ...options, cullOffscreen: false });
+          // An independent full repaint with the same submission boundary as the
+          // displayed artwork. Metal can quantize an antialiased page corner
+          // differently if the artwork and its overlays are rasterized in one batch.
+          const uncached = { ...options, cullOffscreen: false };
+          if (willReadFrequently) {
+            draw(reference, uncached);
+          } else {
+            draw(reference, { ...uncached, artworkOnly: true });
+            submit.drawImage(full, 0, 0);
+            draw(reference, { ...uncached, overlaysOnly: true });
+          }
           if (cached.toDataURL() !== full.toDataURL()) {
             const a = ctx.getImageData(0, 0, cached.width, cached.height).data;
             const b = full.getContext("2d").getImageData(0, 0, full.width, full.height).data;

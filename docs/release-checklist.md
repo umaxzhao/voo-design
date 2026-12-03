@@ -19,6 +19,15 @@ Web previews and ordinary PR merges are separate from desktop publication.
 Future download lists expose installers only; keep required updater metadata,
 and retain CI/signing reports in Actions evidence. Do not rewrite Beta2 assets.
 
+## Desktop close recovery
+
+`platform.desktop-close` uses the native unsaved-work prompt when the
+renderer has crashed, including a crash while querying its unload state.
+Keeping the window open allows another close attempt. Explicitly discarding
+allows the window to close. The two renderer-exit cases are registered in
+`tests/unit/native-close-guard.test.js`. A live renderer that remains busy
+without exiting is a separate recovery context.
+
 ## Signed Beta2 publication — 2026-11-01
 
 [Beta2](https://github.com/umaxzhao/voo-design/releases/tag/v1.0.0-beta.2)

@@ -187,6 +187,7 @@
       "executableName": "voo-design",
       "syncDesktopName": true
     },
+    "afterPack": "scripts/verify-desktop-models.mjs",
     "afterSign": "scripts/notarize.cjs",
     "publish": [
       {

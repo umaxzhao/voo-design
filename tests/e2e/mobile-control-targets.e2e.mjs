@@ -15,6 +15,7 @@ for (const hasTouch of [false, true]) {
         '.app-title-brand-row > button',
         '[data-testid="mobile-project-switcher"]',
         '[data-testid="editor-toolbar"] button:not(.editor-toolbar-menu-trigger)',
+        ...(width < 768 ? ['[data-testid="editor-toolbar"] .editor-toolbar-menu-trigger:not([aria-hidden="true"])'] : []),
         '[data-testid="editor-contextual-taskbar"] button',
         '[data-testid="editor-contextual-taskbar"] input[type="color"]',
         '.editor-mobile-panel-toggle',

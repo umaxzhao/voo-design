@@ -1,5 +1,68 @@
 # 项目检查总进度
 
+## 2026-12-03 Beta 12 桌面离线安装包
+
+发布候选合并了 Frame 四角修复 `a085e117` 与桌面模型和矢量化更新 `c40b1d14`。桌面安装包内置 U²-NetP、两个 LaMa 精度和两个 Real-ESRGAN 模型。图片矢量化使用独立推理服务。完整执行结果以该发布分支对应的 [Release 工作流](https://github.com/umaxzhao/voo-design/actions/workflows/release.yml?query=branch%3Acodex%2Frelease-beta12-offline) 为准。
+
+## 2026-12-02 Frame 四角变换光标
+
+基线 `ebaa2e23` 的水平 Frame 在右上角显示了转过 270° 的旋转光标。修复后，四角各有对应的弧箭头，旋转和缩放光标随选框角度转动。Chromium 专项检查覆盖横向和纵向 Frame、空白画布上的角外命中，以及 Shift 拖动吸附。测量方法、未验平台及完整检查的精确提交记录见[画布交互审查](audits/design-editor-interaction-audit.md#frame-transform-cursors)。
+
+## 2026-12-02 Unlimited-SVG 图片矢量化
+
+`images.unlimited-svg` 已覆盖命令面板、Agent 和 MCP 的图片转换。协议回放验证了 2048 × 2048 输入、指定端点、流式返回、原图保留、可编辑结果和单步撤销。三个百度公开 SVG 回放产生了 449、103、69 个可编辑对象，其中图表的 50 段文字仍可编辑。图案填充和部分滤镜会影响还原效果。真实 GPU 推理、耗时和模型对新图片的生成质量待验证。[样例、误差测量与验收范围](audits/image-editor-complete-audit.md#unlimited-svg-image-vectorization)
+
+预览基线 `46297e2f` 合并了图层面板 `2cbf5ce9`、画布索引 `b5314276` 和 Frame 标注 `ebaa2e23`。本次验收的应用源码树为 `16c02c4795b4ff1e4ea86d3af152c5b9fdd1ad7d`。外部证据目录为 `/private/tmp/voo-unlimited-svg-ldlhdKD0/`。其中 `final/feature.log` 和 `final/gallery.json` 分别记录专项断言和公开样例测量，`final/cancel.json` 和 `final/cold.json` 记录取消与 VOO 冷重开，`final/release.json` 用于记录干净提交的门禁结果。
+
+先前集成版 `19594b01` 的共享 Linux 门禁在第 35 步错过了缩放的瞬时预览。对照实验记录到预览出现后 168 ms 恢复精绘。现在测试在浏览器内记录最终缩放值、预览状态及绘制次数，并在停稳后逐字节核对画布像素。首次失败保留在 `release-19594b01-shared-failed.log`，故意关闭预览和增加绘制的两组对照见 `/private/tmp/voo-zoom-preview-observer-20261202/results.json`。
+
+## 2026-12-02 Frame 旋转标注
+
+修复 Frame 标题和尺寸停留在水平位置的问题。基线 `2cbf5ce9` 上，测试 Frame 旋转 42° 时标题偏离目标约 90 px。修复后，属性面板拖动到 21°、42°、−20° 时标题同步转动；Linux X11 检查覆盖旋转后的标题点击和尺寸像素。专项范围、证据位置及完整检查的版本记录见[画布交互审查](audits/design-editor-interaction-audit.md#rotated-frame-annotations)。
+
+## 2026-12-02 图层面板精简
+
+已移除图层面板的「检查设计」行及其画布提示。以 `758561e8` 为基线，Chromium 实测空白文档中该按钮由 1 个降为 0 个，切换「资源」再返回后仍为 0 个。图层选择、搜索、重命名、显隐和撤销回归通过。专项日志、版本定位及其余待验范围见[面板审查](audits/panel-control-audit.md#manual-design-check-removal)。
+
+## 2026-12-02 画布索引和椭圆框选
+
+画布 `canvas.performance` 和选区 `selection.ellipse-marquee` 本轮局部验证。以 `758561e8` 为基线，`git diff --binary 758561e8 -- native/voo-engine/src src` 的 SHA-256 为 `96b1c082ff35d5ed78d3cfe59bdacebf6593200c894bde9cc0098505f03bc21d`。干净提交的门禁修订号和逐项状态见 `/private/tmp/voo-figcraft-release.json`。
+
+- 默认 R-tree 重放拖动变更。Rust 复用查询缓冲区并保留亚像素位移。7 项原生单测和 66 项相关编辑器单测通过。10 万个矩形的耗时和 1006 节点真实指针拖动的证据见[画布基准](performance/wasm-engine-bench.md)。该混合场景的 P95 帧间隔为 33.4 ms，两种后端读数相同。
+- 32° 椭圆的空角、横穿和包围均以真实鼠标验证。框选符合预期且不改变历史，见 `/private/tmp/voo-marquee-{baseline,candidate}-758.json`。描边、斜切、翻转和退化几何有单测覆盖。中心及外描边继续使用原有框选范围。真实触笔、非仿射变形轮廓和跨平台 GPU 表现仍待验证。
+
+## 2026-12-02 本地功能审查与回归
+
+本轮以主线 `6f1568c3` 为基线。目录登记 12 个模块、130 组能力、128 个核心浏览器套件和 11 项独立检查。基线构建通过，设计检查覆盖 1496 个文件，单测 5412 项通过、4 项跳过。记录分开保存在 `/private/tmp/voo-review-20261202-En6UoF/`，其中 `baseline-release.log` 是基线日志，`core/qa3_roundtrip.log` 保留了点击选区外导致的浏览器异常。
+
+| 模块 | 本地复现与回归证据 |
+| --- | --- |
+| 工作区、文档 | 背景颜色清空后保留画布；新建、绘制和选择、撤销重做、ZIP 下载、重新加载草稿和生成本机分享链接已通过。见 `background-before.log`、`background-after.log`、`critical-integrated.log`。 |
+| 选择、画布 | 修复选中对象后点击空白、修饰键重放丢失坐标，以及在画笔或普通悬停时出现尺寸标签。见 `/private/tmp/voo-canvas-{dec02-after,browser-green}.log` 和 `/private/tmp/voo-size-dec02-green.log`。 |
+| 合成、图像、属性面板 | 修复选择色遗漏额外描边和改写隐藏填充；修复 Frame 网格进入 PNG，以及有界画布调整层丢失 Frame 底色。见 `/private/tmp/voo-docimage-selection-ui.log` 与 `/private/tmp/voo-docimage-adjustment-green.log`。 |
+| 布局、Agent | 修复组件实例按名称切换变体时，宿主提供切换方法会触发未定义函数。成功和拒绝路径均已覆盖。见 `variants-before.log` 与 `variants-after.log`。 |
+| 桌面平台 | 失效的可选模型目录链接不再阻断有内置模型的打包；渲染进程崩溃后，关闭窗口会提供原生确认。见 `/tmp/voo-desktop-assets-after-20261202.log`、`/tmp/voo-desktop-crash-after-20261202.log`。 |
+
+窄屏深色界面按 390、768、1440px 和中英文扫描了 48 个状态。390px 鼠标布局下的 14×14px 工具选项按钮、右键菜单的 28px 行高均已修复。修复后扫描的 48 个状态无布局违规，8 组工具的 96 个输入组合通过。见 `/private/tmp/voo-dark-ui-dec02-complete.ndjson` 与 `/private/tmp/voo-menu-functional-dec02.ndjson`。
+
+视频选择器和拖放已接回设计文档的视频图层，并新登记 `documents.video-import`，目录现有 131 组能力和 129 个核心浏览器套件。96×64 WebM 验证了画布播放、剪裁后 PNG 像素、撤销重做、与 PNG 混合拖放、HTML 内嵌及新进程重开。见 `/private/tmp/voo-docimage-video-proof2.log`。在 macOS 的 Chromium 156 和 Chrome 158 上，使用 H.264 视频和 AAC 音轨的 MP4、MOV、M4V 均能播放。六组均验证了不同时间点的画面，以及静音、全音量和四分之一音量的音频采样。见 `/private/tmp/voo-media-avc-audit-final-dec02-{chrome,pinned}.log`。可用倍速统一为 1/16× 到 16×；最低倍速在实际浏览器重新加载后保持生效，见 `/private/tmp/voo-video-speed-green2-browser.log`。提交 `015dbf27` 已移除音频与 3D 图层，以及独立演示文稿的工作区操作。已同步选择器格式和 README 的功能说明。普通画布 PDF 导出由现有格式测试覆盖。
+
+干净的中间集成快照 `4e739c7f902e7788c63b35e98bf3d9e71ab99c16` 的全量单测为 5427 项通过、4 项跳过，日志为 `candidate-unit.log`。该快照在 macOS arm64 的 Chromium 156 上通过了默认 30 FPS 门槛：1000、5000 和 20000 图层各测平移、缩放、拖动；最低读数出现在 20000 图层拖动，为 36.20 FPS。原始记录为 `fps.json`。
+
+独立图像检查覆盖公开图库、抠图、对象选择、修复、三种超分和离线缓存，8 项均通过；详细源码哈希和证据见 `/private/tmp/voo-docimage-evidence-index.json` 和 `/private/tmp/voo-docimage-network-default/network.json`。后续修改需以最终源码重新核验。物理笔和 IME、签名安装与跨版本升级、真实账户模型调用及其他系统本机操作仍需单独验证。
+
+在 Ubuntu 24.04 arm64 的 X11 会话中，中间快照 `4e739c7f` 的 12 组像素检查和 2 组原生窗口检查均通过。窗口截图由 `xdotool` 定位，使用 `import -window` 获取。逐组结果见 `/private/tmp/voo-x11.l3Ckla/pixel-frozen.log` 和 `native-results.log`。
+
+集成快照 `8da28117` 通过构建、1496 文件的设计检查和 5435 项单测，4 项跳过。浏览器总门禁在第 18 步发现 `qa_flows` 仍要求选择器列出已退役的音频和 3D 格式。修正该断言后，真实 SVG 插入和后续画布操作均通过；失败及复测见 `final-release-8da28117-failed.json` 与 `qa-flows-picker-green.log`。同版本的 macOS Electron 图像检查 5/5、免费图库及本地模型 8/8；图库在 Openverse 超时后从 Wikimedia Commons 取得图片。见 `final-image/electron.json`、`final-image/network.json`。Linux 原生窗口装饰、最大化还原及绘图见 `final-native-window-verified.log` 和 `final-linux-native.log`。
+
+默认无头浏览器使用 SwiftShader。单独在 Apple M4 Pro Metal 上运行时，九组帧率达标，但 67% 缩放下的缓存与完整重绘存在像素差。驱动和失败断言记录在 `final-fps-metal-system-info.json`、`final-fps-metal-before.json`。修复后先在显示画布上绘制正文，再缓存其物理像素；停稳后切换选中和悬停状态时仍能复用缓存。Metal 专项验证了混合方向文字，20000 个对象场景的悬停、切换选中均达到 60 FPS。
+
+同轮补跑还修正了两个检查环境问题。修复工具的取消测试现在先等待真实 Worker 开始推理，再按取消、Escape 或删除源图；三种操作均能终止 Worker，证据见 `healing-fixed-8da28117.log`。多页面导入的测试引擎现在具备正式引擎的文档会话和就绪状态；复测结果见 `editor-refactor-fixed-8da28117.log`。
+
+最终集成门禁的源码提交、退出状态和各套件结果以验证器生成的 `final-release.json` 为准。
+
+SVG、FIG、PSD 各三个夹具保存为 VOO 并重开，九例节点树相同、像素差为零。首次 SVG 同格式往返时，三例约有 10% 的像素发生变化。现已修复径向渐变的坐标变换、字体名的 XML 转义、嵌套遮罩与路径坐标精度。修复后三个 SVG 原格式往返的像素差均为零，已加入验收断言。见 `/private/tmp/voo-svg-green/roundtrip-after.md`。
+
 ## 1.0.0-beta.11 桌面与 Web 正式发布：全平台门禁与四端原生构建全绿（已发布 Pre-release）：2026-11-05
 
 - **结论**：**已正式发布 Pre-release [v1.0.0-beta.11](https://github.com/umaxzhao/voo-design/releases/tag/v1.0.0-beta.11)**。

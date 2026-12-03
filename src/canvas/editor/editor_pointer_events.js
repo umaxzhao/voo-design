@@ -2,7 +2,7 @@
  * Pointer down tool routing and double-click handlers for the editor stage.
  */
 
-import { NODE_KIND, canConvertToPath } from "./scene_model.js";
+import { NODE_KIND, canConvertToPath, isHiddenByGroup, isLockedByGroup } from "./scene_model.js";
 import { TOOL, toolUsesColor } from "./editor_constants.js";
 import { marqueeItemForMode } from "./tool_families.js";
 import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
@@ -24,6 +24,9 @@ function getFrameHandleUnder(frame, point, api) {
 }
 
 function findHitHandle(frame, point, event, api, nodeHandleUnder) {
+  const doc = api.getDocument?.();
+  if (frame.visible === false || frame.locked || frame.lockPosition ||
+      (doc && (isHiddenByGroup(doc, frame) || isLockedByGroup(doc, frame)))) return null;
   if (typeof nodeHandleUnder === "function") {
     const handle = nodeHandleUnder(frame, event);
     if (handle) return handle;
@@ -252,7 +255,6 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
     }
 
     if (targetFrame && hitHandle) {
-      if (targetFrame.locked || targetFrame.lockPosition) return;
       const directChildren = (doc?.nodes ?? []).filter(
         (node) => node.parentId === targetFrame.id && node.kind !== NODE_KIND.REGION,
       );
@@ -261,11 +263,13 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
       const aabb = nodesBounds(directChildren);
       if (!aabb) return;
 
-      const snap4 = (v) => Math.round(v / 4) * 4;
-      const newX = snap4(aabb.x);
-      const newY = snap4(aabb.y);
-      const newWidth = Math.max(4, snap4(aabb.width));
-      const newHeight = Math.max(4, snap4(aabb.height));
+      // Snap the enclosing edges outward so clipped Frames retain all child pixels.
+      const newX = Math.floor(aabb.x / 4) * 4;
+      const newY = Math.floor(aabb.y / 4) * 4;
+      const right = Math.ceil((aabb.x + aabb.width) / 4) * 4;
+      const bottom = Math.ceil((aabb.y + aabb.height) / 4) * 4;
+      const newWidth = Math.max(4, right - newX);
+      const newHeight = Math.max(4, bottom - newY);
 
       const changed =
         targetFrame.x !== newX ||
@@ -292,7 +296,8 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
           );
         }
       }
-      api.selectExactly?.([targetFrame.id]) ?? api.select?.(targetFrame.id);
+      if (api.selectExactly) api.selectExactly([targetFrame.id]);
+      else api.select?.(targetFrame.id);
       return;
     }
   }

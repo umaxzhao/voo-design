@@ -177,8 +177,13 @@ try {
     for (const clip of geometry.clips) assert.ok(geometry.left >= clip.left && geometry.right <= clip.right, "Filter field must stay inside clipping ancestors");
   }
   await page.screenshot({ path: join(screenshotDirectory, "02-live-filter-fields.png") });
-  const accept = await page.getByTestId("editor-media-file-input").getAttribute("accept");
-  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "audio/*", "video/*", ".glb", ".obj"]) assert.ok(accept.split(",").includes(token));
+  const accept = (await page.getByTestId("editor-media-file-input").getAttribute("accept")).split(",");
+  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "video/*", ".mp4", ".webm", ".mov", ".m4v"]) {
+    assert.ok(accept.includes(token), `Picker must offer ${token}`);
+  }
+  for (const token of ["audio/*", ".glb", ".obj"]) {
+    assert.ok(!accept.includes(token), `Picker must omit unsupported ${token}`);
+  }
 
   // A real picker upload must reach image insertion, not the media-only importer.
   const beforeImport = await page.evaluate(() => window.__vooEditor.getDocument().nodes.length);

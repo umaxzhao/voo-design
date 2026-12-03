@@ -28,6 +28,34 @@ The isolated browser opens a new document through a private MCP relay. Native
 tests set private user-data, Documents and workspace directories before starting
 Electron. No test edits the user's current document, workspace or OS Trash.
 
+## Unlimited-SVG image vectorization
+
+**Capability** `images.unlimited-svg`. The command palette and explicit `vectorize_image` method send the selected raster layer, including its edits, to a configured vLLM service. The default tracer runs offline. One insertion adds a clipped frame containing editable artwork beside the original. Undo and redo reuse the same result.
+
+| Official gallery SVG replayed in Chromium | Editable objects | Pixels differing from reference |
+| --- | ---: | ---: |
+| [City at night](https://unlimited-svg.github.io/case-gallery/assets/28b862fa92e58333cd00b64a.svg) | 449 | 13.51% |
+| [Ranking by region](https://unlimited-svg.github.io/case-gallery/assets/75f5d06f54d3bb650389b70c.svg) | 103, including 50 text layers | 5.54% |
+| [Calligraphy](https://unlimited-svg.github.io/case-gallery/assets/2691840b57ba6c4b5bbd7bbd.svg) | 69 | 24.36% |
+
+Each replay submitted the published raster through the editor and streamed the corresponding published SVG back. The comparison uses a white background, a 320 px long edge and an absolute difference greater than 16 in any RGB channel. All three preserved the source and restored the document in one undo. Pattern fills were omitted in these samples. The chart also reported omitted filters. Results do not measure inference speed or model quality on new input.
+
+`tests/unit/unlimited-svg-client.test.js` covers endpoint selection, credential binding, padding, streaming, malformed or incomplete output and cancellation. `tests/unit/unlimited-svg-layers.test.js` covers editable geometry, nesting, clipping and stale document or layer results. `tests/unit/canvas-preview.test.js` exercises the model-specific relay timeout. The registered `image-agent-complete` browser suite covers offline default tracing, the palette command and MCP rejection before mutation. Separate production checks exercise the settings form, file picker, palette conversion, undo and redo using an intercepted protocol response. Cancelling a held response aborts the request. Saving a VOO file and opening it in a fresh browser context retains the same editable child layers. The evidence directory and source revision are recorded in [quality progress](../quality-progress.md).
+
+## Local document and artwork review, 2026-12-02
+
+The macOS Chromium run started at `6f1568c315a8468107b97065ca0ebe1a8d8d443d`.
+The following rows describe the targeted working-tree corrections.
+
+| Capability | Failure reproduced | Verification scope |
+| --- | --- | --- |
+| `inspector.unified-fill` | Selection Colors omitted extra strokes, offered hidden primary colours and discarded embedded alpha on RGB edits. | `selection-colours.test.jsx` exercises explicit empty stacks, shorthand RGBA, extra strokes and hidden paints. A browser edit of two selected shapes changed both visible paints to `#ABCDEF88`, preserved their hidden `#1238` entries and round-tripped through one undo and redo. |
+| `compositing.artwork-parity` | A red Frame layout grid tinted a white pixel in both the page and selection PNG to RGBA (255, 235, 235, 255). | `frame-clip-review.e2e.mjs` checks the tinted pixel in the combined and split stage passes, then reads white (255, 255, 255, 255) from both exports. |
+| `images.adjustments` | On a bounded page, +60 brightness over a top-level `#444444` Frame picked up the white page instead of the Frame. | `frame-clip-review.e2e.mjs` checks the initial channel value 68 and adjusted value 221 on bounded and free canvases. |
+
+These cases cover a column grid, two selected shapes, and one brightness adjustment.
+Other grid/adjustment combinations, device inputs and operating systems require separate evidence.
+
 ## Functional coverage
 
 | Surface | Acceptance evidence | Boundary |
@@ -136,6 +164,13 @@ copying; deployment publishes them independently for first-use browser caching.
 Inference stays on the device. General 2x/4x share one weight rather than keeping
 duplicate models. Background-removal and repair weights retain their existing
 independent delivery and local-cache paths.
+
+For `platform.desktop-release`, the desktop asset copier accepts an absent
+target behind the optional local `public/models` link. The tracked upscale
+weights still reach `dist/models`. The named missing-target regression in
+`tests/unit/editor-public-assets.test.js` checks the copied bytes. An offline
+build with no usable source weights must still fail. This check covers
+packaging; model inference and signed installer checks have separate evidence.
 
 ## Explicit remaining evidence requirements
 

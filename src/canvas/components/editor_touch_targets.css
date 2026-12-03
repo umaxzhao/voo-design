@@ -21,6 +21,28 @@
     );
 }
 
+@media (width < 768px) {
+  [data-editor-context-surface] [role="menuitem"] {
+    min-height: 48px;
+  }
+}
+
+/* A narrow mouse window keeps separate tool and menu actions. Give each
+   its own space in the existing horizontally scrollable toolbar. */
+@media (width < 768px) and (pointer: fine) {
+  [data-testid="design-editor"] .editor-toolbar-family {
+    width: max-content;
+    height: 48px;
+  }
+
+  [data-testid="design-editor"] .editor-toolbar-family > .editor-toolbar-menu-trigger {
+    position: static;
+    transform: none;
+    width: 48px;
+    height: 48px;
+  }
+}
+
 @media (hover: none) and (pointer: coarse) {
   [data-testid="design-editor"] .editor-toolbar-family,
   [data-testid="design-editor"] .editor-toolbar-family [data-toolbar-touch-tool] {

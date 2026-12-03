@@ -107,12 +107,12 @@ export function createEditor({
   const ctx = canvas.getContext("2d");
   let doc = createDocument(1024, 1024, DEFAULT_PAGE_BACKGROUND);
   let docVersion = 0;
+  let documentSession = 0;
   let renderVersion = 0;
   let draftRender = false;
   let renderedDpr = 1;
   let selectedPuppetPinId = null;
   let hoveredNodeId = null;
-  let designIssues = [];
   let marqueeRect = null;
   let textDraftRect = null;
   let gradientAdjusting = null;
@@ -316,6 +316,7 @@ export function createEditor({
     history,
     cache,
     glAdjustments,
+    videoFrameOf: videoLayers.frame,
     viewportTools,
     getViewportCenter: () => {
       if (!stage.clientWidth || !stage.clientHeight) return null;
@@ -402,7 +403,6 @@ export function createEditor({
       healingMode: ctrl.toolsController.getHealingMode(),
       selectedPuppetPinId,
       hoveredNodeId,
-      designIssues,
       marqueeRect,
       textDraftRect,
       gradientAdjusting,
@@ -489,6 +489,7 @@ export function createEditor({
       return sourceWorkflowNodeId;
     },
     getDocument: getDoc,
+    getDocumentSession: () => documentSession,
     // `designSystemId` records which registry system the applied copy came from;
     // omit it to keep the current id, pass null to clear it.
     setDesignSystem({ designTokens, designMd, designSystemId }) {
@@ -516,7 +517,10 @@ export function createEditor({
       });
     },
     toDocPoint: viewportTools.toDocPoint,
-    open: ctrl.initController.open,
+    open(...args) {
+      documentSession += 1;
+      return ctrl.initController.open(...args);
+    },
     setDoc,
     serialise: () => serialiseDocument(doc),
 
@@ -861,6 +865,7 @@ export function createEditor({
         stageWidth: surface.stageWidth,
         stageHeight: surface.stageHeight,
         dpr: renderedDpr,
+        videoFrameOf: videoLayers.frame,
         paintTools: ctrl.paintTools,
         maskTools: ctrl.maskTools,
         glAdjustments,
@@ -903,10 +908,6 @@ export function createEditor({
     setHoveredNode(id) {
       if (hoveredNodeId === id) return;
       hoveredNodeId = id;
-      requestRender();
-    },
-    setDesignIssues(issues) {
-      designIssues = Array.isArray(issues) ? issues : [];
       requestRender();
     },
 

@@ -58,6 +58,16 @@ await withEditorBrowser(async ({ page }) => {
   assert.deepEqual(after, [seed.first], "A normal click must select only the image inside its Frame");
   checks.push("clicking an unselected image in the authored root Frame selects only that child");
 
+  const sibling = await client({ x: 216, y: 116 });
+  await page.mouse.move(sibling.x, sibling.y);
+  const gaps = () => page.evaluate(() => window.__vooEditor.getGuides().filter(g => g.type === "gap_h" || g.type === "gap_v"));
+  await page.keyboard.down("Alt");
+  assert.deepEqual(await gaps(), [{ type: "gap_h", x1: 132, x2: 200, y: 116, label: "68" }]);
+  await page.keyboard.up("Alt");
+  assert.deepEqual(await gaps(), []);
+  assert.deepEqual(await selectedIds(), [seed.first]);
+  checks.push("pressing and releasing Alt over a stationary sibling measures its 68px gap and preserves selection");
+
   await drag({ x: 116, y: 116 }, { x: 40, y: 20 });
   const moved = await page.evaluate(seed => ({ first: window.__vooEditor.getNode(seed.first),
     second: window.__vooEditor.getNode(seed.second), frame: window.__vooEditor.getNode(seed.frame) }), seed);

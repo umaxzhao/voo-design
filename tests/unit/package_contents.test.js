@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { createPackage } from '@electron/asar';
 import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
@@ -5,8 +6,10 @@ import path from 'node:path';
 import { finished } from 'node:stream/promises';
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateBundledNotices } from '../../scripts/bundled-third-party-notices.mjs';
-import { verifyPackage, normalizeArchiveEntry, archiveEntryPath } from '../../scripts/verify-package.mjs';
+import { verifyPackage as inspectPackage, normalizeArchiveEntry, archiveEntryPath } from '../../scripts/verify-package.mjs';
 
+const model = { file: 'fixture.onnx', bytes: 2, sha256: createHash('sha256').update('{}').digest('hex') };
+const verifyPackage = app => inspectPackage(app, { models: [model], notices: [] });
 const roots = [];
 async function fixture({ omit, extra, runtimeDependencies, missingEmbeddedNotice = false, locales = ['en-US', 'zh-CN'] } = {}) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'voo-package-test-'));
@@ -20,7 +23,7 @@ async function fixture({ omit, extra, runtimeDependencies, missingEmbeddedNotice
     'dist/ort/ort-wasm-simd-threaded.wasm', 'dist/ort/ort-wasm-simd-threaded.mjs',
     'dist/ort/ort-wasm-simd-threaded.jsep.wasm', 'dist/ort/ort-wasm-simd-threaded.jsep.mjs',
     'dist/ort/ort-wasm-simd-threaded.asyncify.wasm', 'dist/ort/ort-wasm-simd-threaded.asyncify.mjs',
-    'dist/assets/voo_engine_bg-fixture.wasm',
+    'dist/assets/voo_engine_bg-fixture.wasm', 'dist/models/fixture.onnx',
     'dist/fonts/inter.woff2', 'dist/fonts/zcool-kuaile.woff2',
     'dist/fonts/intel-one-mono-regular.woff2', 'dist/fonts/inter.OFL.txt',
     'node_modules/ws/package.json', 'node_modules/ws/index.js',
@@ -94,6 +97,15 @@ describe('shipped package inspection', () => {
   it('rejects missing embedded licenses in the actual ASAR', async () => {
     const app = await fixture({ missingEmbeddedNotice: true });
     expect(() => verifyPackage(app)).toThrow('Missing embedded component license');
+  });
+  it('rejects an archive that omits a required model', async () => {
+    const app = await fixture({ omit: 'dist/models/fixture.onnx' });
+    expect(() => verifyPackage(app)).toThrow('Missing packaged desktop model asset: fixture.onnx');
+  });
+  it('rejects a same-size model with different bytes in the archive', async () => {
+    const app = await fixture();
+    const different = { ...model, sha256: createHash('sha256').update('xx').digest('hex') };
+    expect(() => inspectPackage(app, { models: [different], notices: [] })).toThrow('checksum mismatch');
   });
   it('rejects missing runtime dependencies', async () => {
     const app = await fixture({ omit: 'node_modules/ws/package.json' });

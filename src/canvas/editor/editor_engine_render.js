@@ -32,7 +32,6 @@ export function renderEngineStage({
   healingMode,
   selectedPuppetPinId,
   hoveredNodeId,
-  designIssues = [],
   marqueeRect,
   textDraftRect,
   gradientAdjusting,
@@ -162,7 +161,6 @@ export function renderEngineStage({
     hoveredNode: hoveredNodeId && tool === TOOL.SELECT && findNode(doc, hoveredNodeId)
       ? getEffectiveNode(findNode(doc, hoveredNodeId))
       : null,
-    designIssues,
     warpTool: tool,
     selectedPuppetPin: selectedPuppetPinId,
     selectionSet:
@@ -271,6 +269,7 @@ export function renderEngineLayerPass({
   stageHeight = null,
   doc,
   nodeIds,
+  videoFrameOf,
   viewport,
   dpr,
   paintTools,
@@ -295,6 +294,7 @@ export function renderEngineLayerPass({
     dpr,
     pageBackground: false,
     includeRegions: false,
+    videoFrameOf,
     paintNodeIds,
     bypassAdjustments,
     bitmapOf: (node) =>

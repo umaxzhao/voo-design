@@ -523,7 +523,7 @@ export function buildRenderTree(
   }
 
   function videoDescriptor(node, cssClass, origin, flowOptions) {
-    const source = safeVideoSource(node.src);
+    const source = safeVideoSource(lookup(imageSources, [node.assetId, node.id]) ?? node.src);
     if (!source) {
       addWarning("videoMissing", node);
       return placeholderDescriptor(node, cssClass, origin);

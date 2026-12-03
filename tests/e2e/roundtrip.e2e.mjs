@@ -120,3 +120,9 @@ await writeFile(`${shots}/${phase}-report.json`,JSON.stringify(rows,null,2));
 const table=['| Fixture | Nodes | Native tree | Native pixel Δ % | Original tree | Original pixel Δ % | Error |','|---|---:|---|---:|---|---:|---|',...rows.map(r=>`| ${r.fixture} | ${r.nodes??'-'} → ${r.reopenedNodes??'-'} | ${r.native?.tree??'-'} | ${r.native?.pixel??'-'} | ${r.original?.tree??'-'} | ${r.original?.pixel??'-'} | ${(r.error||'').replaceAll('\n',' ').replaceAll('|','/')} |`)];
 await writeFile(`${process.env.ROUNDTRIP_REPORT_DIR || shots}/roundtrip-${phase}.md`,table.join('\n')+'\n');
 if(phase==='after')assert.ok(rows.length > 0 && rows.every(r=>!r.error&&r.native?.tree&&r.native.pixel===0),'All native round trips must preserve nodes and pixels; see report');
+
+if (phase === "after") {
+  for (const row of rows.filter(item => item.fixture.endsWith(".svg"))) {
+    assert.equal(row.original?.pixel, 0, `SVG save and reopen must preserve painted pixels: ${row.fixture}`);
+  }
+}

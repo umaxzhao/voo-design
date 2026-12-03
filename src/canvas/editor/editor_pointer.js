@@ -291,9 +291,9 @@ export function attachPointerHandlers({
   };
 
   const onPointerMove = (event) => {
-    lastPointerEvent = event;
     if (!gesture) {
-      if (onCanvas(event)) {
+      lastPointerEvent = onCanvas(event) ? event : null;
+      if (lastPointerEvent) {
         if (api.getPolygonDraft?.()) {
           api.updatePolygonPreview(
             api.toDocPoint(event.clientX, event.clientY),
@@ -323,6 +323,7 @@ export function attachPointerHandlers({
       return;
     }
 
+    lastPointerEvent = event;
     // Heavy geometric & snapping gestures coalesce with rAF to sustain 60/120FPS.
     // Kind names match transform/crop gesture creators (not a generic "transform").
     if (
@@ -373,17 +374,19 @@ export function attachPointerHandlers({
     handleEditorDoubleClick(event, { api, nodeHandleUnder });
   };
 
+  const onPointerLeave = () => {
+    if (!gesture) lastPointerEvent = null;
+    hover.clearLastPointerEvent();
+    api.setClonePreview?.(null);
+  };
+
   const keyboard = createPointerKeyboard({
     stage, shared, getGesture: () => gesture,
     getLastPointerEvent: () => lastPointerEvent,
     setSpaceDown: value => { spaceDown = value; },
-    dispatchMove, onPointerUp, hover,
+    dispatchMove: (event, active) => { flushPendingMove(); dispatchMove(event, active); },
+    onPointerUp, hover, clearHover: onPointerLeave,
   });
-
-  const onPointerLeave = () => {
-    hover.clearLastPointerEvent?.();
-    api.setClonePreview?.(null);
-  };
 
   const onAuxClick = (event) => {
     if (event.button === 1) event.preventDefault();

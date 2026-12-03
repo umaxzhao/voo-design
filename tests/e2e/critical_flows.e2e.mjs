@@ -1,9 +1,12 @@
 // Commercial critical-path checks against the running VOO preview.
 // Run with: VOO_URL=http://127.0.0.1:4173/ node tests/e2e/critical_flows.e2e.mjs
+// Start the loopback CLI bridge and signaling server before running this suite.
+import assert from "node:assert/strict";
 const results = [];
 const signalingUrl = process.env.VOO_SIGNALING_URL || "ws://127.0.0.1:8787";
 let browser;
 let page;
+let rectangle;
 
 const signalingHost = new URL(signalingUrl).hostname;
 if (!["127.0.0.1", "localhost", "[::1]"].includes(signalingHost)) {
@@ -56,9 +59,7 @@ try {
 
   await flow("Load", async () => {
     await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
-    await page.locator("body").waitFor({ state: "visible" });
-    if (!(await page.locator("body").innerText()).trim()) throw new Error("welcome page is empty");
-    await page.waitForTimeout(1200);
+    await page.locator(".welcome-dashboard").waitFor({ state: "visible" });
     if (pageErrors.length || consoleErrors.length) {
       throw new Error([...pageErrors, ...consoleErrors].join(" | "));
     }
@@ -69,7 +70,8 @@ try {
     const button = page.getByRole("button", { name: "New", exact: true });
     if (!(await button.count())) return 'Welcome "New" button is unavailable';
     await button.first().click();
-    await page.getByRole("button", { name: "Undo", exact: true }).waitFor({ state: "attached", timeout: 20000 });
+    await page.waitForFunction(() => window.__vooEditor && document.querySelector('[data-testid="design-editor"] [data-open-guard]')
+      ?.getAttribute("data-open-guard") === "off");
     return null;
   });
 
@@ -91,7 +93,10 @@ try {
     const layers = page.getByRole("complementary", { name: "Layers" });
     if (!(await layers.count())) return 'Layers panel accessible name "Layers" is unavailable';
     await layers.waitFor({ state: "visible" });
-    await page.getByRole("button", { name: /Rectangle/ }).first().click();
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some(node => node.kind === "rect"));
+    rectangle = await page.evaluate(() => window.__vooEditor.getDocument().nodes.find(node => node.kind === "rect"));
+    await layers.locator(`[data-layer-row-id="${rectangle.id}"] button.flex-1`).first().click();
+    await page.waitForFunction(id => window.__vooEditor.getSelectedIds().includes(id), rectangle.id);
     const properties = page.locator('[data-testid="editor-properties-panel"]');
     if (!(await properties.count())) return 'Properties panel test surface is unavailable';
     await properties.waitFor({ state: "visible" });
@@ -103,16 +108,20 @@ try {
     const redo = page.getByRole("button", { name: "Redo", exact: true });
     if (!(await undo.count()) || !(await redo.count())) return "Undo/Redo accessible buttons are unavailable";
     await undo.click();
+    await page.waitForFunction(id => !window.__vooEditor.getNode(id), rectangle.id);
     await redo.click();
+    await page.waitForFunction(id => !!window.__vooEditor.getNode(id), rectangle.id);
     return null;
   });
 
   await flow("Export", async () => {
-    const exportButton = page.getByRole("button", { name: "Export project as a portable .zip snapshot", exact: true });
-    if (!(await exportButton.count())) return 'Project export action is unavailable';
-    const downloadEvent = page.waitForEvent("download", { timeout: 10000 });
-    await exportButton.click();
-    const download = await downloadEvent;
+    await page.keyboard.press("Control+k");
+    const palette = page.getByTestId("command-palette");
+    await palette.getByRole("combobox").fill("portable .zip snapshot");
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 10000 }),
+      palette.getByRole("option").filter({ hasText: /portable \.zip snapshot/i }).click(),
+    ]);
     if (!download.suggestedFilename().toLowerCase().endsWith(".zip")) {
       throw new Error(`download filename is not ZIP: ${download.suggestedFilename()}`);
     }
@@ -120,8 +129,7 @@ try {
   });
 
   await flow("Save", async () => {
-    const nodeIdsBeforeReload = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map(node => node.id));
-    if (nodeIdsBeforeReload.length < 2) throw new Error("created canvas content is missing before reload");
+    assert.ok(rectangle, "The draw flow must create a rectangle before reload");
     await page.waitForFunction(() => window.__draftWriteObserved, null, { timeout: 15000 });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByRole("button", { name: "Drafts", exact: true }).click();
@@ -130,11 +138,9 @@ try {
     await draft.click();
     await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')
       ?.getAttribute("data-open-guard") === "off", null, { timeout: 60000 });
-    await page.locator('[data-testid="editor-canvas-frame-label"]').first().waitFor({ state: "visible", timeout: 20000 });
-    const restoredNodeIds = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map(node => node.id));
-    if (restoredNodeIds.length < nodeIdsBeforeReload.length) {
-      throw new Error(`auto-saved canvas nodes were not restored from Drafts (before ${nodeIdsBeforeReload.length}, after ${restoredNodeIds.length})`);
-    }
+    const restored = await page.evaluate(id => window.__vooEditor.getNode(id), rectangle.id);
+    assert.ok(restored, "The same rectangle must be present after reopening the draft");
+    for (const field of ["kind", "x", "y", "width", "height", "fill"]) assert.deepEqual(restored[field], rectangle[field]);
     return null;
   });
 

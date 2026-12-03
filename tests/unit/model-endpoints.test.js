@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 beforeEach(() => { vi.resetModules(); vi.stubEnv("VITE_MODEL_BASE_URL", ""); });
-afterEach(() => { vi.unstubAllEnvs(); vi.resetModules(); });
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.resetModules(); });
 
 describe("local model distribution endpoints", () => {
   it("defaults to the deployed editor model directory", async () => {
@@ -11,6 +11,17 @@ describe("local model distribution endpoints", () => {
     expect(MODEL_BASE_URL).toBe("https://voo.run/editor/models");
     expect(MATTING_MODELS[0].url).toBe(`${MODEL_BASE_URL}/rmbg-1.4-fp16.onnx`);
     expect(UPSCALE_MODELS.every(model => model.url.startsWith(`${MODEL_BASE_URL}/`))).toBe(true);
+  });
+
+  it("prefers the physical desktop cutout and preserves the web model for other installations", async () => {
+    const { currentMattingModel } = await import("../../src/canvas/editor/matting_models.js");
+    expect((await currentMattingModel()).id).toBe("rmbg-1.4");
+    const isModelBundled = vi.fn().mockResolvedValue(true);
+    vi.stubGlobal("window", { electronAPI: { isModelBundled } });
+    expect((await currentMattingModel()).id).toBe("u2netp");
+    expect(isModelBundled).toHaveBeenCalledWith("u2netp.onnx");
+    isModelBundled.mockResolvedValue(false);
+    expect((await currentMattingModel()).id).toBe("rmbg-1.4");
   });
 
   it("retains custom model hosting overrides and removes trailing slashes", async () => {

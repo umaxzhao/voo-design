@@ -1,5 +1,9 @@
 # Panel Control Audit Report (WB-02)
 
+## Manual design check removal
+
+The Layers panel no longer mounts the manual check, issue list or canvas markers. The retired capability was `inspector.design-issue-review`. The independent Agent lint tool keeps its existing tests. On baseline `758561e8`, the new absence assertion found one button. The `editor-layers-composition` browser suite verifies zero on document open and after switching back from Assets, followed by layer interactions. Local evidence is in `/private/tmp/voo-remove-layer-check/red.log` and `green-final.log`. The clean gate records its exact Git revision and execution status in `/private/tmp/voo-remove-layer-check/release.json`. Physical touch and native desktop interaction are outside this panel check.
+
 ## Welcome settings entry — 2026-10-31
 
 - Capability: `workspace.settings-entry`; ownership: workspace; regression: `ui-home-settings`.

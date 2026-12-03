@@ -13,6 +13,7 @@ const HANDLE_HIT_SLOP = 4;
 
 /** How far from a handle centre a pointer still grabs it, in screen pixels. */
 export const HANDLE_GRAB_RADIUS = HANDLE_SIZE / 2 + HANDLE_HIT_SLOP;
+export const ROTATION_CORNER_RADIUS = HANDLE_GRAB_RADIUS + 24;
 
 /** Checkerboard square size in document units; it scales with the zoom like
     Photoshop's transparency grid. */

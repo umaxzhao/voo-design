@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import { createPointerKeyboard } from "../../src/canvas/editor/editor-pointer-bindings.js";
 import { computeAltDistanceGuides } from "../../src/canvas/editor/alt_distance_guides.js";
 
 describe("Alt distance measurement guides (Figma parity)", () => {
@@ -42,5 +43,26 @@ describe("Alt distance measurement guides (Figma parity)", () => {
     const node = { id: "a", x: 0, y: 0, width: 10, height: 10 };
     expect(computeAltDistanceGuides(node, node)).toEqual([]);
     expect(computeAltDistanceGuides(null, node)).toEqual([]);
+  });
+});
+
+describe("keyboard modifier replay at a stationary pointer", () => {
+  it("retains inherited pointer coordinates on Alt-hover and Shift-drag", () => {
+    // Browser PointerEvent exposes coordinates and pen pressure on its prototype.
+    const pointer = Object.create({ clientX: 143, clientY: 87, pressure: 0.7, pointerId: 3 });
+    let gesture = null;
+    const hover = { updateHoverCursor: vi.fn() };
+    const dispatchMove = vi.fn();
+    const keyboard = createPointerKeyboard({
+      stage: { style: {} }, shared: true, getGesture: () => gesture, getLastPointerEvent: () => pointer,
+      setSpaceDown: vi.fn(), dispatchMove, onPointerUp: vi.fn(), hover,
+    });
+    keyboard.onKeyDown({ key: "Alt" });
+    expect(hover.updateHoverCursor).toHaveBeenCalledWith(expect.objectContaining({ clientX: 143, clientY: 87, altKey: true }));
+    keyboard.onKeyUp({ key: "Alt" });
+    expect(hover.updateHoverCursor).toHaveBeenLastCalledWith(expect.objectContaining({ clientX: 143, clientY: 87, altKey: false }));
+    gesture = { kind: "shape" };
+    keyboard.onKeyDown({ key: "Shift" });
+    expect(dispatchMove).toHaveBeenCalledWith(expect.objectContaining({ clientX: 143, clientY: 87, pressure: 0.7, shiftKey: true }), gesture);
   });
 });

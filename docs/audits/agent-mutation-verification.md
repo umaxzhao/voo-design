@@ -4,6 +4,14 @@
 
 ## Changes and confirmed defects
 
+The December 2026 local review exercised the existing `layout.components` tool through
+`executeCanvasTool("set_instance_variant", …)`. With a host-provided variant setter,
+selecting a named variant raised a ReferenceError while interpreting its result. The
+tool now shares response normalization and argument error mapping with the instance
+operations. The engine-backed success and rejection assertions in
+`tests/unit/canvas_component_variants.test.js` accompany the existing document-fallback
+and property-matrix checks. External authenticated CLI execution remains separate.
+
 The documentation reorganization was already committed in main before this follow-up. It was not recommitted wholesale. The remaining capability gaps were checked against the actual panel, model normalizers, renderer and MCP tool catalog.
 
 - Paint tools now expose structured gradients with stops/geometry, layer/background blur, the supported layer-effect stack, blend mode, stroke opacity/alignment/cap/join/miter/dashes, and existing basic paints. Effect stack replacement and opacity units are documented in [agents.md](../agents.md#style-and-typography-patch-units).

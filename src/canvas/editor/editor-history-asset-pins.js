@@ -13,6 +13,7 @@ export function createHistoryAssetPins() {
       const { imageId, maskId } = node;
       if (imageId) ids.add(imageId);
       if (maskId) ids.add(maskId);
+      if (node.assetId) ids.add(node.assetId);
     }
     assetsByNodes.set(nodes, { length: nodes.length, ids });
     return ids;

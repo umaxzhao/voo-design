@@ -33,10 +33,14 @@ describe("QA visual defaults and imports", () => {
     const psd = { name: "test.psd" };
     await importPickedEditorFile(engine, psd, options);
     expect(options.openDocument).toHaveBeenCalledWith(psd);
-    for (const name of ["test.mp3", "test.mp4", "test.glb", "test.obj"]) {
+    for (const name of ["test.mp4", "test.WEBM", "test.mov", "test.m4v"]) {
       const file = { name };
       await importPickedEditorFile(engine, file, options);
       expect(options.importMedia).toHaveBeenLastCalledWith(file);
     }
+    for (const name of ["audio.mp3", "audio.wav", "mesh.glb", "mesh.obj"]) {
+      await expect(importPickedEditorFile(engine, { name }, options)).rejects.toThrow("editor.media.unsupportedFile");
+    }
+    expect(EDITOR_MEDIA_ACCEPT).not.toMatch(/audio|\.glb|\.obj/);
   });
 });

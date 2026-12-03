@@ -68,6 +68,25 @@ describe("SVG import with defs, gradients, clipPath, mask and text", () => {
     expect(exportedSvg).toContain("#2966BB");
   });
 
+  it("restores transformed radial gradients, escaped text and nested mask geometry", () => {
+    const source = `<svg width="100" height="80">
+      <defs><radialGradient id="g" cx="0" cy="0" r="1" gradientTransform="translate(.35 .6) scale(.4 .2)">
+        <stop stop-color="white"/><stop offset="1" stop-color="blue"/></radialGradient>
+        <clipPath id="clip"><rect x="20" y="10" width="40" height="40"/></clipPath>
+        <mask id="mask"><g clip-path="url(#clip)"><rect width="90" height="70" fill="white"/></g></mask>
+      </defs>
+      <ellipse cx="50" cy="40" rx="50" ry="40" fill="url(#g)" mask="url(#mask)"/>
+      <text x="5" y="20" font-family="&#39;Segoe UI&#39;">A&amp;B &lt;C&gt;</text>
+    </svg>`;
+    const { nodes } = parseSvgStringToNodes(source);
+    const ellipse = nodes.find(node => node.kind === "ellipse");
+    const mask = nodes.find(node => node.id === ellipse.clipTo);
+    expect(ellipse.fill).toContain("ellipse 40% 20% at 35% 60%");
+    expect(mask).toMatchObject({ x: 0, y: 0, width: 90, height: 70, maskType: "luminance" });
+    expect(nodes.find(node => node.id === mask.clipTo)).toMatchObject({ x: 20, y: 10, width: 40 });
+    expect(nodes.find(node => node.kind === "text")).toMatchObject({ fontFamily: "Segoe UI", text: "A&B <C>" });
+  });
+
   it("parses graphic-1.svg in svg_to_nodes without black blocks or dropouts", () => {
     const result = parseSvgToNodes(graphic1Svg);
     expect(result.warnings).toEqual([]);

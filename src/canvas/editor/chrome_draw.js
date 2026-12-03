@@ -24,7 +24,6 @@ import { drawArtworkNodes } from "./chrome-artwork-nodes.js";
 import { drawLayoutGrids } from "./chrome_layout_grid.js";
 import { drawRegions } from "./chrome_regions.js";
 import { drawSections } from "./chrome_sections.js";
-import { drawDesignIssueMarkers } from "./chrome_design_issues.js";
 import { drawSelection, drawSelectionSet } from "./chrome_selection.js";
 import {
   drawCrop,
@@ -50,6 +49,17 @@ import {
   drawRemoveStroke,
 } from "./chrome_retouch.js";
 import { drawCloneAnchor, drawClonePreview } from "./chrome_clone.js";
+
+function enterPageSpace(ctx, doc, page, viewport) {
+  ctx.save();
+  ctx.translate(viewport.panX, viewport.panY);
+  ctx.scale(viewport.zoom, viewport.zoom);
+  if (!doc.isCanvasRoot) {
+    ctx.beginPath();
+    roundRectPath(ctx, page.x, page.y, page.width, page.height, doc.cornerRadius ?? 0);
+    ctx.clip();
+  }
+}
 
 /**
  * Paints one frame.
@@ -77,7 +87,6 @@ function drawUncached(
     selectionRect,
     selectionNode = null,
     hoveredNode = null,
-    designIssues = [],
     selectionSet = null,
     marqueeRect = null,
     textDraftRect = null,
@@ -158,16 +167,7 @@ function drawUncached(
     }
 
     // Ordinary artboards clip to their bounds; imported canvas roots are unbounded.
-    ctx.save();
-    ctx.translate(viewport.panX, viewport.panY);
-    ctx.scale(viewport.zoom, viewport.zoom);
-    // Artboards clip to their bounds; a frame's corner radius rounds both the
-    // clip and its page fill so the canvas artwork matches the DOM frame.
-    if (!doc.isCanvasRoot) {
-      ctx.beginPath();
-      roundRectPath(ctx, page.x, page.y, page.width, page.height, doc.cornerRadius ?? 0);
-      ctx.clip();
-    }
+    enterPageSpace(ctx, doc, page, viewport);
 
     if (!doc.isCanvasRoot && pageBackground) {
       ctx.beginPath();
@@ -230,43 +230,44 @@ function drawUncached(
       visibleSet, culledIds, visibleRect, docVersion, fullResolution, bitmapOf,
       maskOf, gpu, bypassAdjustments, selectionTransformBox, videoFrameOf, stageCache });
 
-    // Per-frame layout grids first (below the global pixel grid): they are
-    // view-only chrome and clipped to the frame that owns them.
-    drawLayoutGrids(ctx, doc, viewport, { hiddenNodeId });
-
-    // View-only grid overlay (never exported): hairline columns and rows in
-    // document space, drawn over nodes so it serves as an active alignment aid.
-    const isGridEnabled = Boolean(
-      grid && grid.enabled !== false && (grid.enabled || grid.visible) && grid.size > 0,
-    );
-    if (isGridEnabled) {
-      const gridSize = grid.size || 32;
-      ctx.save();
-      ctx.lineWidth = 1 / viewport.zoom;
-      ctx.beginPath();
-      const startX = page.x - (page.x % gridSize);
-      for (let x = startX; x <= page.x + page.width; x += gridSize) {
-        ctx.moveTo(x, page.y);
-        ctx.lineTo(x, page.y + page.height);
-      }
-      const startY = page.y - (page.y % gridSize);
-      for (let y = startY; y <= page.y + page.height; y += gridSize) {
-        ctx.moveTo(page.x, y);
-        ctx.lineTo(page.x + page.width, y);
-      }
-      // Dual stroke: subtle dark hairline for bright/white backgrounds,
-      // plus mint hairline for dark backgrounds, visible at all contrasts.
-      ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
-      ctx.stroke();
-      ctx.strokeStyle = "rgba(178, 255, 214, 0.32)";
-      ctx.stroke();
-      ctx.restore();
-    }
-
     ctx.restore();
-
   }
   if (artworkOnly) { ctx.restore(); return; }
+
+  enterPageSpace(ctx, doc, page, viewport);
+  // Per-frame layout grids first (below the global pixel grid): they are
+  // view-only chrome and clipped to the frame that owns them.
+  drawLayoutGrids(ctx, doc, viewport, { hiddenNodeId });
+
+  // View-only grid overlay (never exported): hairline columns and rows in
+  // document space, drawn over nodes so it serves as an active alignment aid.
+  const isGridEnabled = Boolean(
+    grid && grid.enabled !== false && (grid.enabled || grid.visible) && grid.size > 0,
+  );
+  if (isGridEnabled) {
+    const gridSize = grid.size || 32;
+    ctx.save();
+    ctx.lineWidth = 1 / viewport.zoom;
+    ctx.beginPath();
+    const startX = page.x - (page.x % gridSize);
+    for (let x = startX; x <= page.x + page.width; x += gridSize) {
+      ctx.moveTo(x, page.y);
+      ctx.lineTo(x, page.y + page.height);
+    }
+    const startY = page.y - (page.y % gridSize);
+    for (let y = startY; y <= page.y + page.height; y += gridSize) {
+      ctx.moveTo(page.x, y);
+      ctx.lineTo(page.x + page.width, y);
+    }
+    // Dual stroke: subtle dark hairline for bright/white backgrounds,
+    // plus mint hairline for dark backgrounds, visible at all contrasts.
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.stroke();
+    ctx.strokeStyle = "rgba(178, 255, 214, 0.32)";
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
 
   // Anchors are interaction chrome. Shared GPU artwork skips this pass, so
   // painting them in the artwork branch made otherwise editable paths blind.
@@ -286,7 +287,6 @@ function drawUncached(
 
   if (includeRegions && !isPlainRectList(doc.nodes)) drawRegions(ctx, doc, viewport, hiddenLabelId);
   if (includeRegions && !isPlainRectList(doc.nodes)) drawSections(ctx, doc.nodes, viewport);
-  drawDesignIssueMarkers(ctx, doc, designIssues, viewport);
 
   if (cropRect) drawCrop(ctx, cropRect, doc, viewport);
   else if (selectionSet) drawSelectionSet(ctx, selectionSet, viewport);

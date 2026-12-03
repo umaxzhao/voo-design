@@ -20,6 +20,7 @@ import {
   serializeStyles,
 } from "./scene_styles.js";
 import { normalizeBooleanNode } from "./scene-boolean-serialization.js";
+import { normalizeVideoSpeed } from "./scene-video.js";
 import { normalizeStoredImageCrop } from "./image_layer_crop.js";
 import { documentStrokeFields } from "./stroke-paint-passes.js";
 import { restoreSerializedNodeLinks } from "./scene-serialized-links.js";
@@ -194,6 +195,9 @@ export function deserialiseDocument(value) {
     }
     // Keyframe tracks belonged to the removed animation editor; old files drop them.
     delete readableNode.animations;
+    if (node.kind === NODE_KIND.VIDEO) {
+      readableNode.media = { ...node.media, speed: normalizeVideoSpeed(node.media?.speed) };
+    }
     return canvasComposition.normalizeCanvasNode(readableNode);
   });
   const variablesPatch = deserializeVariables(value);

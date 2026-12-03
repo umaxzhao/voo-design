@@ -72,4 +72,4 @@ for (const n of [1000, 5000, 20000, 100000]) {
   linear.free(); native.free();
 }
 console.log(`
-Checksum: ${checksum}. Uniform 30×30 nodes on 40-unit spacing; 800×600 cull viewport. Linear mutation timings exclude immutable document construction and are a kernel reference only. Editor and WASM timings include document construction; WASM journals avoid the R-tree's identity scan and include consuming native dirty tiles/rectangles each mutation batch. No browser, CanvasKit raster or end-to-end FPS measurements. Dense overlaps/giant viewports can degrade to O(N).`);
+Checksum: ${checksum}. Uniform 30×30 nodes on 40-unit spacing; 800×600 cull viewport. Linear mutation timings exclude immutable document construction and are a kernel reference only. Editor and WASM timings include document construction. Both editor backends consume mutation journals; the WASM path also consumes native dirty tiles/rectangles each mutation batch. No browser, CanvasKit raster or end-to-end FPS measurements. Dense overlaps/giant viewports can degrade to O(N).`);

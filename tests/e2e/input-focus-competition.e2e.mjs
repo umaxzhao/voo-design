@@ -48,6 +48,8 @@ await withEditorBrowser(async ({ page }) => {
   await settle();
   assert.deepEqual(await active(), { tag: "INPUT", label: "X", value: "100" },
     "the numeric field keeps focus after the rename commits");
+  assert.deepEqual(await xField.evaluate(field => [field.selectionStart, field.selectionEnd]), [0, 3],
+    "focusing the numeric field selects its existing value for replacement");
   await page.keyboard.type("5");
   const typed = await page.evaluate(() => ({
     x: window.__vooEditor.getNode("focus-rect").x,
@@ -55,7 +57,7 @@ await withEditorBrowser(async ({ page }) => {
     opacity: window.__vooEditor.getNode("focus-rect").opacity,
     name: window.__vooEditor.getNode("focus-rect").name,
   }));
-  assert.equal(typed.x, 1005, "the digit belongs to the numeric field");
+  assert.equal(typed.x, 5, "typing replaces the selected coordinate");
   assert.equal(typed.tool, "select", "a digit must not switch tools");
   assert.equal(typed.opacity, undefined, "a digit must not change layer opacity");
   assert.equal(typed.name, "Renamed", "the rename committed once when the field lost focus");
@@ -67,11 +69,10 @@ await withEditorBrowser(async ({ page }) => {
   await rename.click();
   await settle();
   assert.deepEqual(await active(), { tag: "INPUT", label: "Rename layer", value: "Renamed" });
-  // The click lands where the pointer is (mid-field when the field is narrow); the
-  // contract is that focus stays in the field, so move the caret to the end explicitly.
-  await page.keyboard.press("End");
+  const caret = await rename.evaluate(field => field.selectionStart);
   await page.keyboard.type("!");
-  assert.equal(await rename.inputValue(), "Renamed!", "typing continues inside the rename field");
+  const expectedName = "Renamed".slice(0, caret) + "!" + "Renamed".slice(caret);
+  assert.equal(await rename.inputValue(), expectedName, "typing inserts at the clicked caret");
   await rename.press("Escape");
   assert.equal(await page.evaluate(() => window.__vooEditor.getNode("focus-rect").name), "Renamed");
 

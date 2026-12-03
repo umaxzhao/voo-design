@@ -192,8 +192,10 @@ await withEditorBrowser(async ({ page, origin }) => {
   assert.equal(await drawer.getByText("Local guest profile", { exact: true }).count(), 1);
   assert.equal(await drawer.getByText("Display name", { exact: true }).count(), 1);
   const tabs = drawer.getByRole("tab");
-  assert.equal(await tabs.count(), 5);
-  for (let index = 0; index < 5; index += 1) {
+  const tabCount = await tabs.count();
+  assert.equal(tabCount, 6);
+  assert.equal(await drawer.getByRole("tab", { name: "Local models", exact: true }).count(), 1);
+  for (let index = 0; index < tabCount; index += 1) {
     await tabs.nth(index).click();
     assert.equal(await tabs.nth(index).getAttribute("aria-selected"), "true");
     assert.equal(await drawer.locator("main[role=tabpanel]").getAttribute("aria-labelledby"), await tabs.nth(index).getAttribute("id"));

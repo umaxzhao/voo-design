@@ -1,5 +1,6 @@
-import { nodeAABB } from "./scene_geometry.js";
-import { isHiddenByGroup } from "./scene_model.js";
+import { handlePoints, nodeAABB, nodesBounds, selectionHandlePoints } from "./scene_geometry.js";
+import { isHiddenByGroup, isLockedByGroup, NODE_KIND } from "./scene_model.js";
+import { ROTATION_CORNER_RADIUS } from "./render_canvas_base.js";
 import { createFrameClipContext } from "./frame-clip-context.js";
 import { hitRegionPath } from "./hit-region-path.js";
 
@@ -49,8 +50,8 @@ export function artworkWorldHitRegions(doc) {
   return rectangles;
 }
 
-/** Preserve the exact eight-screen-pixel pointer reach while the camera changes. */
-export function artworkHitPath(doc, surface) {
+/** Keep artwork padding and the selected corner hit targets constant in screen pixels. */
+export function artworkHitPath(doc, surface, selection = []) {
   const { zoom, panX, panY } = surface.viewport;
   const rectangles = [];
   for (const box of artworkWorldHitRegions(doc)) {
@@ -59,5 +60,16 @@ export function artworkHitPath(doc, surface) {
     if (rect.right < 0 || rect.bottom < 0 || rect.left > surface.stageWidth || rect.top > surface.stageHeight) continue;
     rectangles.push(rect);
   }
-  return hitRegionPath(rectangles);
+  const movable = selection.filter(node => node.visible !== false && !node.locked && !node.lockPosition &&
+    !isHiddenByGroup(doc, node) && !isLockedByGroup(doc, node));
+  let corners = [];
+  if (movable.length > 1) {
+    corners = handlePoints(nodesBounds(movable));
+  } else if (movable.length && movable[0].kind !== NODE_KIND.REGION) {
+    corners = selectionHandlePoints(movable[0]);
+  }
+  const circles = corners.map(({ x, y }) => ({
+    x: x * zoom + panX, y: y * zoom + panY, radius: ROTATION_CORNER_RADIUS,
+  }));
+  return hitRegionPath(rectangles, circles);
 }

@@ -242,11 +242,15 @@ describe("model_asset_loader (Offline & Local Bundle & Browser Caching)", () => 
     expect(globalThis.fetch).toHaveBeenCalledWith("https://models.test/test.onnx");
   });
 
-  it("preserves native IPC availability reporting without reading a large model for status", async () => {
+  it("checks individual desktop weights without reading their bytes or downloading them", async () => {
     const loadModelBytes = vi.fn();
-    globalThis.window = { electronAPI: { loadModelBytes } };
-    expect(await isModelAssetCached({ filename: "optional.onnx" })).toBe(true);
+    const isModelBundled = vi.fn(async filename => filename === "present.onnx");
+    globalThis.window = { electronAPI: { loadModelBytes, isModelBundled } };
+    expect(await isModelAssetCached({ filename: "present.onnx" })).toBe(true);
+    expect(await isModelAssetCached({ filename: "absent.onnx" })).toBe(false);
     expect(loadModelBytes).not.toHaveBeenCalled();
+    delete globalThis.window.electronAPI.isModelBundled;
+    expect(await isModelAssetCached({ filename: "absent.onnx" })).toBe(false);
   });
 
   it("reports poisoned HTML cache entries as absent and removes them without fetching", async () => {

@@ -1,6 +1,6 @@
 // Clipboard bridge for HTML/CSS handoff, including persisted image assets.
 
-import { getImageBlobMap } from "../store/db.js";
+import { getImageBlobMap, getImageDataUrls } from "../store/db.js";
 import { documentToHtml } from "./editor_html_export.js";
 
 function blobToDataUrl(blob) {
@@ -38,7 +38,10 @@ export async function buildEditorHtml(
       bitmap.close();
     }),
   );
+  const videoIds = doc.nodes.filter(node => node.kind === "video" && node.assetId).map(node => node.assetId);
+  const videos = await getImageDataUrls([...new Set(videoIds)]);
   return documentToHtml(doc, {
+    videoSourceOf: node => videos.get(node.assetId) ?? node.src,
     selectedIds,
     imageSourceOf: (node) => {
       const hasAdjustments = Boolean(node.adjustments && Object.keys(node.adjustments).length > 0);

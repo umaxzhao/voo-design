@@ -1,12 +1,8 @@
 import { useCallback, useRef, useState } from "react";
-import {
-  editorMediaFileKind,
-  importEditorMediaFile,
-} from "../editor_media_import.js";
-import { importPickedEditorFile, isEditorImageFile } from "../editor_import_files.js";
+import { importEditorMediaFile, mediaImportTarget } from "../editor_media_import.js";
+import { importPickedEditorFile, isEditorImageFile, isEditorVideoFile } from "../editor_import_files.js";
 import { importEditorImageBatch } from "../editor_image_batch.js";
 import { TOOL } from "../../editor/editor_constants.js";
-import { useDesignStore } from "../../../store/design_store.js";
 
 /** Route picker and dropped media to the page under the interaction. */
 export function useEditorMediaImport({
@@ -29,29 +25,35 @@ export function useEditorMediaImport({
       setMediaImportBusy(true);
       setMediaImportError(null);
       const previousTool = activeEngine.getTool();
+      const isCurrent = mediaImportTarget(activeEngine);
       void (async () => {
         const imageBatch = files.every(
           (file) => isEditorImageFile(file) && !/\.psd$/i.test(file.name ?? ""),
         );
         if (imageBatch) return importEditorImageBatch(activeEngine, files, point);
         for (const file of files) {
+          if (!isCurrent()) return;
+          if (isEditorImageFile(file) && !/\.psd$/i.test(file.name ?? "")) {
+            await importEditorImageBatch(activeEngine, [file], point);
+            continue;
+          }
           await importPickedEditorFile(activeEngine, file, {
             point,
             openDocument: openVooDocument,
             importMedia: (file) => importEditorMediaFile(
-              activeEngine, file, useDesignStore.getState(), { point },
+              activeEngine, file, point, isCurrent,
             ),
           });
         }
       })()
         .then(() => {
-          if (activeEngine.getTool() === previousTool) {
+          if (isCurrent() && activeEngine.getTool() === previousTool) {
             activeEngine.setTool(TOOL.SELECT);
           }
         })
         .catch((error) => {
           console.error("[Design Editor] Media import failed", error);
-          setMediaImportError(t("editor.media.importFailed"));
+          setMediaImportError(t(error.message === "editor.media.unsupportedFile" ? error.message : "editor.media.importFailed"));
         })
         .finally(() => setMediaImportBusy(false));
     },
@@ -75,10 +77,19 @@ export function useEditorMediaImport({
 
   const handleMediaDrop = useCallback(
     (event) => {
-      const files = Array.from(event.dataTransfer?.files ?? []).filter(
-        editorMediaFileKind,
-      );
-      if (!files.length) return;
+      const all = Array.from(event.dataTransfer?.files ?? []);
+      // Images and project files have their own drop handlers on the page.
+      if (all.some(file => /\.(?:voo|json)$/i.test(file.name))) return;
+      if (!all.some(isEditorVideoFile)) {
+        if (all.length && all.every(file => file.type?.startsWith("audio/") ||
+          /\.(?:mp3|wav|m4a|ogg|oga|glb|obj)$/i.test(file.name) || file.type?.startsWith("model/"))) {
+          event.preventDefault();
+          setMediaImportError(t("editor.media.unsupportedFile"));
+        }
+        return;
+      }
+      // Own the mixed batch; the bubbling page handler still clears its drag highlight.
+      const files = all.filter(file => isEditorVideoFile(file) || isEditorImageFile(file) || /\.psd$/i.test(file.name));
       event.preventDefault();
 
       const pageElement =
@@ -105,13 +116,13 @@ export function useEditorMediaImport({
       }
 
       const point =
-        targetEntry && targetEngine?.toDocPoint
+        targetEngine?.toDocPoint
           ? targetEngine.toDocPoint(event.clientX, event.clientY)
           : null;
 
       importMediaFiles(files, { point, targetEngine });
     },
-    [engine, enginesRef, focusedId, focusEditorPage, importMediaFiles],
+    [engine, enginesRef, focusedId, focusEditorPage, importMediaFiles, t],
   );
 
 

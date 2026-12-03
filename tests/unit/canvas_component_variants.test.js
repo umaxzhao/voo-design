@@ -223,6 +223,23 @@ describe("component variant tools", () => {
       executeCanvasTool("list_component_variants", {}),
     ).rejects.toMatchObject({ code: "agentInvalidArgs" });
   });
+
+  it("returns the engine result for a named variant and preserves rejected argument details", async () => {
+    const created = await executeCanvasTool("create_component_variant", {
+      sourceComponentId: "master_button", variantName: "Dark",
+    });
+    editor.setInstanceVariant = ({ instanceId, variantName }) => {
+      if (variantName !== "Dark") throw new Error("Unknown variant name");
+      return { instanceId };
+    };
+    const select = variantName => executeCanvasTool("set_instance_variant", { instanceId: "inst_1", variantName });
+    await expect(select("Dark")).resolves.toMatchObject({
+      ok: true, layerId: "inst_1", variantName: "Dark", variantGroupId: created.variantGroupId,
+    });
+    await expect(select("Missing")).rejects.toMatchObject({
+      code: "agentInvalidArgs", message: expect.stringContaining("Unknown variant name"),
+    });
+  });
 });
 
 describe("duplicateComponentMaster", () => {

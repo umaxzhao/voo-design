@@ -1,8 +1,8 @@
 /** Variant tools for component masters and instances. */
 import { newComponentId, variantNameOf, variantGroupOf, createVariantDocument, createVariantMatrix, matchVariantProperties, parseVariantName, variantProperties } from "../editor/component_variants.js";
 import { createComponentVariantBatch as buildComponentVariantBatch } from "../editor/component_variant_batch.js";
-import { invalidArgs, requireEditor, requireId, getDocument, commitDocument, componentEntries, requireComponent } from "./canvas_tools_component_shared.js";
-import { requireInstance, swapInstance } from "./canvas_tools_component_instances.js";
+import { invalidArgs, mapEngineError, requireEditor, requireId, getDocument, commitDocument, componentEntries, requireComponent } from "./canvas_tools_component_shared.js";
+import { normalizeInstanceResult, requireInstance, swapInstance } from "./canvas_tools_component_instances.js";
 
 export function createComponentVariant(args = {}) {
   const editor = requireEditor();

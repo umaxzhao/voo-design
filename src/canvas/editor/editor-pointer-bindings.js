@@ -40,7 +40,7 @@ const cancellable = gesture => CANCELLABLE_KINDS.has(gesture?.kind);
 
 /** Keyboard modifiers and cancellation share the same active pointer transaction. */
 export function createPointerKeyboard({ stage, shared, getGesture, getLastPointerEvent,
-  setSpaceDown, dispatchMove, onPointerUp, hover }) {
+  setSpaceDown, dispatchMove, onPointerUp, hover, clearHover }) {
   const cancelActiveGesture = () => {
     const gesture = getGesture();
     if (!cancellable(gesture)) return false;
@@ -49,15 +49,20 @@ export function createPointerKeyboard({ stage, shared, getGesture, getLastPointe
   };
   const updateModifiers = (event, down) => {
     const gesture = getGesture(), pointer = getLastPointerEvent();
-    if (["Shift", "Alt", "Meta", "Control"].includes(event.key) && gesture && pointer) {
-      dispatchMove({ ...pointer,
-        shiftKey: event.key === "Shift" ? down : event.shiftKey,
-        altKey: event.key === "Alt" ? down : event.altKey,
-        metaKey: event.key === "Meta" ? down : event.metaKey,
-        ctrlKey: event.key === "Control" ? down : event.ctrlKey,
-      }, gesture);
-    }
-    if (event.key === "Alt" && !gesture && pointer) hover.updateHoverCursor({ ...pointer, altKey: down });
+    if (!pointer || !["Shift", "Alt", "Meta", "Control"].includes(event.key)) return;
+    if (!gesture && event.key !== "Alt") return;
+    // Native PointerEvent coordinates and pressure are inherited DOM properties.
+    const move = {
+      clientX: pointer.clientX,
+      clientY: pointer.clientY,
+      pressure: pointer.pressure,
+      shiftKey: event.key === "Shift" ? down : event.shiftKey,
+      altKey: event.key === "Alt" ? down : event.altKey,
+      metaKey: event.key === "Meta" ? down : event.metaKey,
+      ctrlKey: event.key === "Control" ? down : event.ctrlKey,
+    };
+    if (gesture) dispatchMove(move, gesture);
+    else hover.updateHoverCursor(move);
   };
   const onKeyDown = event => {
     if (event.repeat) return;
@@ -81,6 +86,7 @@ export function createPointerKeyboard({ stage, shared, getGesture, getLastPointe
   };
   const onWindowBlur = () => {
     cancelActiveGesture();
+    clearHover?.();
     setSpaceDown(false);
     if (!getGesture()) stage.style.cursor = "default";
   };

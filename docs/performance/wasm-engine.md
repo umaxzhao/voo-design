@@ -4,7 +4,7 @@ Enable with `localStorage.setItem('voo.wasm-engine', '1')` and reload; remove th
 
 ## Mutation journals and dragging
 
-`src/engine-wasm/journal.js` stores journals in weak identity maps outside the document. Only node arrays registered by a native adapter collect journals. `updateNode`/`updateNodes` collect changed nodes and z positions during the existing immutable-document map, avoiding a second full-list identity scan at render time. `withNodes` records additions, removals, reordered IDs and derived boolean changes; structural operations still scan at mutation time to capture all changed z positions. Consecutive edits before a frame coalesce by dirty ID into one native batch. Consumed journal links are released. Camera frames with the same node array do no synchronization.
+`src/engine-wasm/journal.js` stores journals in weak identity maps outside the document. Node arrays registered by either spatial index collect patch journals. Small opacity, geometry and drag edits supply their changed IDs directly to the default R-tree. Undo, independent edits and unsynchronized indexes can reconcile from the immutable document. Revision tokens keep previous node arrays out of the journal chain. `updateNode`/`updateNodes` collect changed nodes and z positions during the existing immutable-document map, avoiding a second full-list identity scan at render time. For native indexes, `withNodes` records additions, removals, reordered IDs and derived boolean changes; structural operations still scan at mutation time to capture all changed z positions. Consecutive edits before a frame coalesce by dirty ID into one native batch. Consumed journal links are released. Camera frames with the same node array do no synchronization.
 
 Initial load, document replacement, undo and uninstrumented replacement lists use a full reconciliation. Unchanged entries are retained; only changed operations cross the boundary. Text measurement or other operations that replace a node list outside `withNodes` also use this fallback. The journal is not a replacement for immutable document construction or evaluation: these remain O(N) in existing mutation paths.
 
@@ -12,15 +12,16 @@ Rust stores AABB coordinates, z, liveness and accumulated drag translations in c
 
 - `1`: upsert `[minX,minY,maxX,maxY,z]`; resets the accumulated translation.
 - `0`: remove; ignores the remaining fields.
+- `3` uses high and low float32 pairs `[dxHigh,dyHigh,dxLow,dyLow]` for deltas that lose precision in a single float32. Rust sums the parts in float64.
 - `2`: translate an existing slot by `[dx,dy]`; ignores the remaining fields. Rust updates bounds, grid membership, translation and old/new dirty regions.
 
-The adapter recognizes pure x/y edits and batches opcode 2 for them, including multi-selection drag previews. JS retains current node payloads for narrow-phase hits and the original drawing payload for the accumulated native translation. Geometry/style changes use upserts. Drag-end document/history commits retain their existing behavior; no JS R-tree is built on the enabled path. The existing pointer/document code still constructs preview documents; this phase does not move all gesture evaluation into Rust.
+The adapter recognizes pure x/y edits and batches translation records for them, including multi-selection drag previews. JS retains current node payloads for narrow-phase hits and the original drawing payload for the accumulated native translation. Geometry/style changes use upserts. Drag-end document/history commits retain their existing behavior; no JS R-tree is built on the enabled path. The existing pointer/document code still constructs preview documents; this phase does not move all gesture evaluation into Rust.
 
-Inputs must be finite ordered bounds, nonnegative slots and z values representable in float32 (integer precision through 2^24). Visual bounds include existing effect padding and are rounded outward before upload. Broad-phase results are checked against original JS bounds; exact shape semantics remain in JS. Float32 translation precision is a limitation at extreme coordinates and over long repeated drags.
+Inputs must be finite ordered bounds, nonnegative slots and z values representable in float32 (integer precision through 2^24). Visual bounds include existing effect padding and are rounded outward before upload. Broad-phase results are checked against original JS bounds; exact shape semantics remain in JS. Rust accumulates bounds and translations in float64 and rounds dirty rectangles outward on readback. Packed draw transforms remain float32.
 
 ## Queries and packed drawing
 
-The 256-unit uniform grid deduplicates candidates and sorts by z then slot. Nodes spanning more than 256 cells use a large-object bucket. Large queries scan live slots instead of enumerating an unbounded grid. Dense overlaps, giant nodes or very large viewports may degrade to O(N), plus sorting.
+The 256-unit uniform grid keeps memberships on same-cell moves, reuses query output, deduplicates candidates using per-slot stamps and sorts by z then slot. Nodes spanning more than 256 cells use a large-object bucket. Large queries scan live slots instead of enumerating an unbounded grid. Dense overlaps, giant nodes or very large viewports may degrade to O(N), plus sorting.
 
 `query(minX,minY,maxX,maxY)` returns ascending-z slots; `hitTest(x,y)` returns the topmost AABB slot or -1. The editor uses `search`/`pointQuery` followed by its established exact tests.
 
@@ -45,6 +46,12 @@ Tile dirtiness is **consumed**: use one cache owner per provider, then distribut
 Current recording eligibility is deliberately conservative: one origin-aligned page containing plain solid rectangles, including opacity and visibility. Effects, masks, resource-dependent content, complex geometry, motion and multi-page placement retain the existing Skia path. Expanding recording eligibility requires parity for clips, cross-tile effects and resource revisions. Canvas2D rendering keeps its existing cache and dirty-rectangle behavior.
 
 The fps4 WIP diff at `/workspace/tmp/fps4-wip.diff` was reviewed. It owns the stage raster tile layer, exact settled snapshots and overlays. This phase neither copies that code nor changes `stage_picture_cache.js`, viewport code, `editor_engine.js` or `editor_engine_render.js`; `/workspace/wt-fps4` was not modified. fps4 can consume the dirty-provider protocol above in place of `changedRectBounds` and call its existing tile invalidation methods. No duplicate raster tile layer or overlay implementation was added. WASM tile/cache policy stays isolated under `src/engine-wasm/`.
+
+## Figcraft source comparison
+
+Figcraft records the ID of each mutated node in its document model. VOO reuses the changed IDs from its existing immutable document operations when updating the R-tree. [Figcraft document mutation at 6f52f12](https://github.com/storytold/figcraft/blob/6f52f12116aece46e1340a2607645916ebb530c9/crates/doc/src/lib.rs#L425-L479)
+
+Figcraft's marquee tests distinguish a rotated ellipse's body from the empty corners of its rotated box. VOO implements that distinction in its shared selection operation for affine ellipses. The regression covers indexed and linear selection, intersections with the perimeter and the existing hit areas of extended strokes. [Figcraft marquee tests at 6f52f12](https://github.com/storytold/figcraft/blob/6f52f12116aece46e1340a2607645916ebb530c9/crates/engine/src/marquee_behaviour_tests.rs)
 
 ## Build and verification
 

@@ -1,0 +1,17 @@
+U²-Net small (u2netp.onnx)
+Xuebin Qin, Zichen Zhang, Chenyang Huang, Masood Dehghan, Osmar R. Zaiane
+and Martin Jagersand. U²-Net: Going Deeper with Nested U-Structure for
+Salient Object Detection, Pattern Recognition, 2020.
+Model project: https://github.com/xuebinqin/U-2-Net
+ONNX distribution: https://github.com/danielgatis/rembg/releases/tag/v0.0.0
+See u2net-license.txt for the Apache License, Version 2.0, and
+rembg-license.txt for the rembg project's MIT license.
+The distributed ONNX file is copied unchanged from the rembg release.
+
+LaMa (lama_512_fp16.onnx, lama_512_int8.onnx)
+Copyright 2021 Samsung Research.
+Model project: https://github.com/advimman/lama
+512 × 512 ONNX exports: https://huggingface.co/g-ronimo/lama
+The ONNX publisher distributes these precision-specific exports under the
+Apache License, Version 2.0. See lama-license.txt. The files are bundled
+as published. The bundle manifest records each source URL and SHA-256 hash.

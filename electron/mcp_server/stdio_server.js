@@ -1,6 +1,6 @@
 import { WebSocket } from "ws";
 import { createInterface } from "node:readline";
-import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_DEFAULT_PORT } from "../../src/shared/cli_bridge_protocol.js";
+import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_DEFAULT_PORT, canvasToolTimeoutMs } from "../../src/shared/cli_bridge_protocol.js";
 import { readBridgeToken } from "../../src/shared/cli_bridge_token.js";
 import { buildMcpTools } from "./tool_catalog.js";
 
@@ -133,7 +133,7 @@ function createBridgeClient() {
           pending.delete(id);
           if (error) reject(error); else resolve(value);
         };
-        const timer = setTimeout(() => finish(new Error("Tool execution timeout")), 65000);
+        const timer = setTimeout(() => finish(new Error("Tool execution timeout")), canvasToolTimeoutMs(name, args) + 5_000);
         pending.set(id, { finish });
         try {
           ws.send(JSON.stringify({ type: "invoke", id,

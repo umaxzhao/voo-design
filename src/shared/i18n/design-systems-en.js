@@ -4,6 +4,7 @@ export default {
   "settings.tabPreferences": "General",
   "settings.tabAssistant": "AI Assistant",
   "settings.tabProviders": "AI Providers",
+  "settings.tabLocalModels": "Local models",
   "settings.tabShortcuts": "Shortcuts",
   "designSystems.listTitle": "Design systems",
   "designSystems.listHint":

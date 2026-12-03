@@ -1,3 +1,5 @@
+import { applyContainerMask } from "./render-container-mask.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { luminanceToAlpha } from "./mask-alpha.js";
 // Clipping-mask chains and adjustment-layer backdrop compositing passes.
 
@@ -95,7 +97,7 @@ export function drawClippingChain(
     if (original.clipTo !== baseId) break;
     if (!allowedNodeIds.has(original.id)) continue;
     const member = containerPaintNode(original, isolatedContainers);
-    if (member.id === hiddenNodeId || member.visible === false) continue;
+    if (member.maskBase || member.id === hiddenNodeId || member.visible === false) continue;
     if (
       (isGroupNode(member) && !member.isFrame) ||
       isHiddenByGroup(doc, member) ||
@@ -108,7 +110,7 @@ export function drawClippingChain(
 
   const cacheKey = `${docVersion}|${startIndex}|${baseId}|${hiddenNodeId ?? ""}|${paintScopeKey}|${JSON.stringify([...isolatedContainers])}|${doc.width}x${doc.height}|${canvasWidth}x${canvasHeight}|${fullResolution ? 1 : 0}`;
   const cached = cachedClippingChain(doc, cacheKey);
-  const resources = clippingResources([base, ...chain], bitmapOf, maskOf);
+  const resources = base.clipTo ? null : clippingResources([base, ...chain], bitmapOf, maskOf);
   if (cached && sameClippingResources(resources, cached.resources)) {
     ctx.drawImage(cached.canvas, cached.x, cached.y);
     return;
@@ -163,6 +165,9 @@ export function drawClippingChain(
       luminanceToAlpha(pixels.data);
       maskCtx.putImageData(pixels, 0, 0);
     }
+    if (base.clipTo) applyContainerMask(maskCtx, base, {
+      doc, isolatedContainers, opacityPlan, frameClips, bitmapOf, maskOf, gpu, bypassAdjustments, docVersion,
+    });
   }
   offCtx.save();
   offCtx.setTransform(1, 0, 0, 1, 0, 0);
@@ -234,7 +239,7 @@ export function drawAdjustmentLayer(
         const prev = doc.nodes[i];
         if (
           prev.id === hiddenNodeId ||
-          (isGroupNode(prev) && !(prev.isFrame && (prev.parentId || doc.isCanvasRoot))) ||
+          (isGroupNode(prev) && !isFrameSelectionBoundary(prev)) ||
           isHiddenByGroup(doc, prev) ||
           isInsideBooleanGroup(doc, prev) ||
           prev.visible === false

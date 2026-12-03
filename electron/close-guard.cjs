@@ -11,9 +11,23 @@ exports.createCloseGuard = function createCloseGuard({ app, dialog, getWindow })
     if (approvedWindow === win) return Promise.resolve(true);
     if (pending) return pending;
     pending = (async () => {
-      const dirty = await win.webContents.executeJavaScript(
-        "!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))",
-      );
+      const contents = win.webContents;
+      let dirty = true;
+      if (!contents.isCrashed?.()) {
+        // A renderer that exits during the query can leave its promise pending.
+        // Keep the native discard choice available when edits cannot be inspected.
+        let onCrash;
+        const crashed = new Promise(resolve => { onCrash = () => resolve(true); });
+        contents.once?.("render-process-gone", onCrash);
+        try {
+          const query = contents.executeJavaScript(
+            "!window.dispatchEvent(new Event('beforeunload', { cancelable: true }))",
+          );
+          dirty = await Promise.race([query, crashed]);
+        } finally {
+          contents.removeListener?.("render-process-gone", onCrash);
+        }
+      }
       if (dirty) {
         const text = closeMessages(app.getLocale?.() ?? "en");
         const { response } = await dialog.showMessageBox(win, { type: "question",

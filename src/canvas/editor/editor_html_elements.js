@@ -46,7 +46,7 @@ export function safeImageSource(value) {
 
 export function safeVideoSource(value) {
   if (typeof value !== "string") return null;
-  if (/^data:video\/(?:mp4|webm|ogg);base64,[a-z\d+/=]+$/i.test(value))
+  if (/^data:video\/(?:mp4|webm|ogg|quicktime|x-m4v);base64,[a-z\d+/=]+$/i.test(value))
     return value;
   try {
     const url = new URL(value);

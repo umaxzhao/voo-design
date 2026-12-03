@@ -1,3 +1,4 @@
+import { MIN_VIDEO_SPEED, MAX_VIDEO_SPEED } from "../../editor/scene-video.js";
 import { EDITOR_BETA_ENABLED } from "../../editor-beta-features.js";
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
@@ -8,7 +9,7 @@ const NUMBER_FIELDS = {
   video: [
     ["inPoint", "editor.media.trimIn", 0, 86400, 0.01],
     ["outPoint", "editor.media.trimOut", 0, 86400, 0.01],
-    ["speed", "editor.media.speed", 0.01, 16, 0.01],
+    ["speed", "editor.media.speed", MIN_VIDEO_SPEED, MAX_VIDEO_SPEED, "any"],
     ["volume", "editor.media.volume", 0, 1, 0.01],
   ],
   audio: [
@@ -101,7 +102,7 @@ NumberField.propTypes = {
   value: PropTypes.number,
   min: PropTypes.number.isRequired,
   max: PropTypes.number.isRequired,
-  step: PropTypes.number.isRequired,
+  step: PropTypes.oneOfType([PropTypes.number, PropTypes.oneOf(["any"])]).isRequired,
   nullable: PropTypes.bool,
   onChange: PropTypes.func.isRequired,
   onCommit: PropTypes.func,

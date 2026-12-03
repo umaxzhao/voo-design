@@ -110,3 +110,54 @@ describe('selection size label viewport policy', () => {
   expect(text).toEqual([`60 × ${height}`]);
  });
 });
+
+describe('rotated Frame size labels', () => {
+ it.each([
+   { rotation: 42, zoom: 1, dpr: 1, x: 160, y: 120 },
+   { rotation: -42, zoom: 0.5, dpr: 2, x: 160, y: 120 },
+   { rotation: 90, zoom: 2, dpr: 2, x: 1, y: 40, above: true },
+   { rotation: -42, zoom: 1, dpr: 2, x: 160, y: 120, flipH: true, flipV: true },
+ ])('anchors the unscaled label to the rotated edge at $rotation° and $zoom×', ({
+   rotation, zoom, dpr, x, y, above = false, flipH = false, flipV = false,
+ }) => {
+   const ctx = {
+     canvas: { width: 500 * dpr, height: 400 * dpr }, getTransform: () => ({ a: dpr }),
+     save() {}, restore() {}, strokeRect() {}, fillRect() {}, beginPath() {},
+     moveTo() {}, lineTo() {}, closePath() {}, stroke() {}, fill() {},
+     translate: vi.fn(), rotate: vi.fn(), roundRect: vi.fn(), fillText: vi.fn(),
+     measureText: () => ({ width: 40 }),
+   };
+   const frame = { kind: 'group', isFrame: true, x, y, width: 80, height: 80, rotation, flipH, flipV };
+   drawSelection(ctx, frame, { zoom, panX: 0, panY: 0 }, true, frame);
+   const angle = rotation * Math.PI / 180;
+   const offset = (above ? -1 : 1) * (40 * zoom + 6 + 9);
+   const expectedX = (x + 40) * zoom - Math.sin(angle) * offset;
+   const expectedY = (y + 40) * zoom + Math.cos(angle) * offset;
+   expect(ctx.translate).toHaveBeenCalledTimes(1);
+   const [cx, cy] = ctx.translate.mock.calls[0];
+   expect(cx).toBeCloseTo(expectedX, 5);
+   expect(cy).toBeCloseTo(expectedY, 5);
+   expect(ctx.rotate).toHaveBeenCalledWith(angle);
+   expect(ctx.roundRect).toHaveBeenCalledWith(-25, -9, 50, 18, 2);
+   expect(ctx.fillText).toHaveBeenCalledWith('80 × 80', 0, 0);
+ });
+});
+
+describe('size labels during creation and hover', () => {
+ it.each([
+   ['hover', null, false, false],
+   ['brush outline', 'brush', true, false],
+   ['frame creation', 'frame', false, true],
+   ['rectangle creation', 'rect', false, true],
+   ['ellipse creation', 'ellipse', false, true],
+ ])('%s requests the expected size label', (_name, tool, paintOutline, showLabel) => {
+   const ctx = {
+     save() {}, restore() {}, strokeRect() {}, fillRect() {},
+     measureText: () => ({ width: 32 }), fillText: vi.fn(),
+   };
+   const kind = tool === 'brush' ? 'image' : tool === 'frame' ? 'group' : tool ?? 'rect';
+   const node = { kind, isFrame: tool === 'frame', x: 20, y: 30, width: 80, height: 60 };
+   drawSelection(ctx, node, { zoom: 1, panX: 0, panY: 0 }, false, node, false, tool, false, null, paintOutline);
+   expect(ctx.fillText.mock.calls.map(([label]) => label)).toEqual(showLabel ? ['80 × 60'] : []);
+ });
+});

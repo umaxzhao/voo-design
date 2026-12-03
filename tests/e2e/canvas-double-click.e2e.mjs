@@ -226,6 +226,25 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(redone.width, 200, "Redo must reapply frame fitted width");
   assert.equal(redone.height, 120, "Redo must reapply frame fitted height");
 
+  // Fitting a clipping Frame must retain every painted child pixel, including off-grid edges.
+  const offGrid = { ...fitChild, x: 101, y: 83, width: 121, height: 62 };
+  await reset([{ ...fitFrame, clipContent: true }, offGrid]);
+  await page.evaluate(() => window.__vooEditor.selectExactly(["fit-frame"]));
+  const edgeColor = () => page.evaluate(() => window.__vooEditor.sampleColorAt({ x: 221, y: 84 }));
+  assert.equal(await edgeColor(), "#ff0000");
+  await doubleClick({ x: 450, y: 350 });
+  assert.equal(await edgeColor(), "#ff0000", "Fit to content must preserve the painted right edge");
+  assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["fit-frame"]);
+
+  for (const state of [{ visible: false }, { locked: true }]) {
+    const parent = { ...fitFrame, id: "fit-owner", x: 0, y: 0, width: 550, height: 380, ...state };
+    await reset([parent, { ...fitFrame, parentId: parent.id }, fitChild]);
+    const before = await node("fit-frame");
+    await doubleClick({ x: 450, y: 350 });
+    assert.deepEqual(await node("fit-frame"), before, "a hidden or locked ancestor makes the child Frame's handles inert");
+  }
+  checks.push("off-grid fit preserves child edge pixels; hidden and locked ancestors protect nested Frame dimensions");
+
   // Empty frame double-click handle must be no-op
   const emptyFrame = { id: "empty-frame", kind: "group", isFrame: true, x: 80, y: 80, width: 300, height: 200, fill: "#333333" };
   await reset([emptyFrame]);
