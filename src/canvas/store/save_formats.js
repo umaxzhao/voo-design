@@ -96,9 +96,9 @@ export function replaceDocumentExtension(name, extension) {
  * Lists what a save in `format` would drop, as `{ key, params }` translation
  * entries. Empty when nothing is lost. `.voo` never loses anything.
  */
-export function formatSaveLosses(format, { pageCount, sceneDoc }) {
+export function formatSaveLosses(format, { pageCount, sceneDoc, psdOutputDepth }) {
   if (format === "svg") return svgSaveLosses({ pageCount, sceneDoc });
-  if (format === "psd") return psdSaveLosses({ pageCount, sceneDoc });
+  if (format === "psd") return psdSaveLosses({ pageCount, sceneDoc, psdOutputDepth });
   if (format === "fig") return figSaveLosses(sceneDoc, { pageCount });
   if (format === "pen") return penSaveLosses(sceneDoc, { pageCount });
   return [];
@@ -116,9 +116,11 @@ const PSD_RASTERIZED_KINDS = new Set([
   NODE_KIND.BOOLEAN,
 ]);
 
-function psdSaveLosses({ pageCount, sceneDoc }) {
+function psdSaveLosses({ pageCount, sceneDoc, psdOutputDepth }) {
   const losses = [];
   if (pageCount > 1) losses.push({ key: "save.loss.pages" });
+  if (psdOutputDepth > 8 && psdOutputDepth === sceneDoc?.psdDepth) return losses;
+  if (sceneDoc?.psdDepth > 8) losses.push({ key: "psd.save.lossDepth", params: { depth: sceneDoc.psdDepth } });
   const rasterized = (sceneDoc?.nodes ?? []).filter(
     (node) => node.visible !== false && PSD_RASTERIZED_KINDS.has(node.kind) && !canWritePsdPointText(node) && !psdPenShapeDescriptor(node, sceneDoc),
   ).length;

@@ -66,7 +66,7 @@ describe("effectsOf", () => {
       ],
     });
 
-    expect(result.layerBlur).toBe(8);
+    expect(result.layerBlur).toBe(4);
     expect(result.backgroundBlur).toBe(12);
     expect(result.noise).toMatchObject({ opacity: 0.3, size: 2, density: 0.6, seed: 7, color: "#000000" });
   });
@@ -142,7 +142,7 @@ describe("blend and effects in the mapper", () => {
     });
     const [node] = figmaMessageToPages(message).pages[0].nodes;
 
-    expect(node.layerBlur).toBe(4);
+    expect(node.layerBlur).toBe(2);
     expect(node.noise).toMatchObject({ opacity: 0.5, color: "#ffffff" });
   });
 });

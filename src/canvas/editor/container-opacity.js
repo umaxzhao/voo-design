@@ -30,7 +30,7 @@ export function createContainerOpacityPlan(allNodes) {
     let current = node;
     while (current && !visited.has(current.id)) {
       visited.add(current.id);
-      if (containerOpacity(current) !== 1 || (current.kind === "group" && current.clipTo)) path.push(current);
+      if (containerOpacity(current) !== 1 || (current.kind === "group" && (current.clipTo || current.layerBlur > 0))) path.push(current);
       current = byId.get(current.parentId);
     }
     path.reverse();
@@ -75,7 +75,7 @@ export function containerPaintNode(node, isolated) {
   // Stable immutable paint objects keep per-node effect caches alive during navigation.
   let paint = isolatedPaints.get(node);
   if (!paint) {
-    paint = { ...node, opacity: 1, blendMode: "source-over", ...(node.clipTo ? { clipTo: null } : {}) };
+    paint = { ...node, opacity: 1, ...(node.layerBlur > 0 ? { layerBlur: 0 } : {}), blendMode: "source-over", ...(node.clipTo ? { clipTo: null } : {}) };
     isolatedPaints.set(node, paint);
   }
   return paint;

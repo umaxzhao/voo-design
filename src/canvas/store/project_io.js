@@ -264,7 +264,7 @@ async function encodeForFormat(format, { vooFile, engine, sceneDoc, figSource, p
     return new Uint8Array(await engine.exportPsd());
   }
   if (format === "fig") {
-    const template = figSource ?? await createFigmaExportTemplate();
+    const template = await createFigmaExportTemplate(figSource, sceneDoc);
     const imageAssets = await collectFigmaImageAssets(sceneDoc);
     const container = buildFigContainer(sceneDoc, template, { pageName, imageAssets });
     return serializeFigArchive(container, { name: fileName, images: imageAssets });
@@ -447,7 +447,13 @@ export async function saveVooProject({
 
   const format = formatOverride ?? saveFormatOf(store.fileName);
   if (!SAVE_FORMATS[format]) throw new Error("unsupported-save-format");
-  const losses = formatSaveLosses(format, { pageCount: pages.length, sceneDoc: primaryDoc });
+  // For a high-depth source the actual encoded result determines whether
+  // Save will lower its precision. Keep these bytes through the existing dialog.
+  const precisionPsd = format === "psd" && primaryDoc.psdDepth > 8
+    ? await encodeForFormat(format, { engine: focusedEngine }) : null;
+  const losses = formatSaveLosses(format, {
+    pageCount: pages.length, sceneDoc: primaryDoc, psdOutputDepth: precisionPsd?.[23],
+  });
   if (losses.length > 0 && !confirmSaveLosses(losses)) return { canceled: true };
   const rawSuggestedName =
     store.fileName ||
@@ -455,7 +461,7 @@ export async function saveVooProject({
       ? `${pageTitle()}.voo`
       : `${primaryPage?.label || "Untitled"}.voo`);
   const finalSuggestedName = replaceDocumentExtension(rawSuggestedName, SAVE_FORMATS[format].extension);
-  const fileBytes = await encodeForFormat(format, {
+  const fileBytes = precisionPsd ?? await encodeForFormat(format, {
     vooFile,
     engine: focusedEngine,
     sceneDoc: primaryDoc,
@@ -581,7 +587,19 @@ async function binaryDesignToVooFile(bytes, sourceName, callbacks = {}) {
     return { vooFile, fonts, figSource };
   }
   const { psdBytesToVooFile } = await import("./psd_to_voo.js");
-  return { vooFile: psdBytesToVooFile(bytes), fonts: [], figSource: null };
+  const header = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  // The decoder can uncompress channel data in place. Capture the original
+  // before reading it so a 16/32-bit Save As can keep every native sample.
+  const original = [16, 32].includes(header[23]) ? new Blob([bytes]) : null;
+  const vooFile = psdBytesToVooFile(bytes);
+  let psdSource = null;
+  if (original) {
+    const { promoteFixedPageToFrame } = await import("../editor/page_to_canvas_root.js");
+    const { rememberPsdSource } = await import("./psd-source.js");
+    vooFile.document = promoteFixedPageToFrame(vooFile.document);
+    psdSource = rememberPsdSource(original, vooFile.document, vooFile.assets);
+  }
+  return { vooFile, fonts: [], figSource: null, psdSource };
 }
 
 /** Opens a picked PSD as a new, unsaved design: its layers become editable nodes. */
@@ -614,7 +632,7 @@ async function openBinaryDesignSource({ store, bytes, sourceName, sourcePath, ha
     pendingImageBlobs.set(assetId, blob);
     if (pendingImageBlobs.size >= 16) flushImageBlobs();
   };
-  const { vooFile, fonts, figSource } = await binaryDesignToVooFile(bytes, sourceName, {
+  const { vooFile, fonts, figSource, psdSource } = await binaryDesignToVooFile(bytes, sourceName, {
     onProgress,
     onChunk,
     onAsset: /\.fig$/i.test(sourceName) ? onAsset : undefined,
@@ -653,6 +671,7 @@ async function openBinaryDesignSource({ store, bytes, sourceName, sourcePath, ha
     fileName,
     fileHandle: keepsSource ? handle : null,
     figSource,
+    psdSource,
   });
   addRecentFile({ name: sourceName, path: sourcePath, preview: null });
   // Families the editor does not ship: they show in the design with a fallback face.

@@ -17,10 +17,12 @@ export function createSvgFrameClips(nodes, defs, viewport) {
     return id;
   };
   return {
-    wrap(node, markup) {
+    framesOf,
+    wrap(node, markup, ignoredFrames = []) {
       if (!markup.length) return markup;
       let content = markup.join("");
       for (const frame of framesOf(node)) {
+        if (ignoredFrames.includes(frame)) continue;
         // The outer SVG already clips a rectangular Frame that matches its viewport.
         if (!frame.rotation && !frame.shear && !frame.cornerRadius
           && frame.x === viewport.x && frame.y === viewport.y

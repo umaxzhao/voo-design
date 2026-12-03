@@ -15,6 +15,14 @@ describe("isolated container opacity", () => {
     expect(containerOpacity(nodes[2])).toBe(1);
   });
 
+  it("isolates an opaque blurred container and removes the effect from its inner frame surface", () => {
+    const frame = group("g", { opacity: 1, isFrame: true, layerBlur: 6 }), child = rect("r", { parentId: "g" });
+    const nodes = [frame, child];
+    expect(createContainerOpacityPlan(nodes).entries(nodes)).toEqual([{ container: frame, nodes }]);
+    expect(containerPaintNode(frame, new Set(["g"])).layerBlur).toBe(0);
+    expect(frame.layerBlur).toBe(6);
+  });
+
   it("retains member order and puts an interleaved subtree at its first member", () => {
     const g = group("g"), first = rect("a", { parentId: "g" });
     const last = rect("b", { parentId: "g" }), sibling = rect("sibling");

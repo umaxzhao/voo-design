@@ -1,3 +1,4 @@
+import { capturePsdTextCoverage } from "../editor/psd-text-coverage.js";
 import { matchesPsdPixels } from "./psd-pixel-cache.js";
 import { paintTextBody } from "../editor/render_text_node.js";
 import { psdTextPixelBounds } from "../editor/psd-type-export.js";
@@ -63,7 +64,11 @@ export function editablePsdPointText(layer) {
   const [px, py] = type.pointBase ?? [0, 0];
   const inset = style.align === "right" ? width : style.align === "center" ? width / 2 : 0;
   Object.assign(node, { x: tx + px - inset, y: ty + py - baseline, width, height });
-  if (layer.imageData?.width && !matchesPsdPixels(layer, psdTextPixelBounds(node, ctx), paint => paintTextBody(paint, node))) return null;
+  if (layer.imageData?.width && !matchesPsdPixels(layer, psdTextPixelBounds(node, ctx), paint => paintTextBody(paint, node))) {
+    const coverage = capturePsdTextCoverage(layer, node);
+    if (!coverage) return null;
+    node.psdTextPixels = coverage;
+  }
   node.psdFont = {
     name: type.style.font.name, family: style.fontFamily, weight: style.fontWeight, italic: style.italic,
     fauxBold: Boolean(type.style.fauxBold), fauxItalic: Boolean(type.style.fauxItalic),

@@ -33,6 +33,17 @@ const SCENE = {
 };
 
 describe("VOO to Figma writer", () => {
+  it("preserves a group foreground blur through the native binary radius", async () => {
+    const nodes = [{ id: "group", kind: NODE_KIND.GROUP, name: "Blur group", x: 0, y: 0,
+      width: 70, height: 45, layerBlur: 12.5, opacity: 0.75 }];
+    const container = buildFigContainer({ ...SCENE, nodes }, await createFigmaExportTemplate());
+    const reopened = await parseFigFile(await serializeFigFile(container));
+    const group = reopened.message.nodeChanges.find(n => n.name === "Blur group");
+    expect(group.effects).toMatchObject([{ type: "FOREGROUND_BLUR", visible: true, radius: 25 }]);
+    const { effectsOf } = await import("../../src/canvas/figma/figma-effects.js");
+    expect(effectsOf(group).layerBlur).toBe(12.5);
+  });
+
   it("creates a native Figma file from a VOO document without an imported Figma source", async () => {
     const template = await createFigmaExportTemplate();
     const container = buildFigContainer(SCENE, template, { pageName: "Cover" });

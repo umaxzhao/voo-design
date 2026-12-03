@@ -124,8 +124,15 @@ export function createExportApi({
     async exportPsd() {
       await maskTools.flushMasks();
       await paintTools.flushPaints();
-      const { buildPsd, encodePsd } = await import("./psd_export.js");
       const doc = getDoc();
+      if (doc.psdDepth > 8) {
+        const [{ unchangedPsdBytes }, { useDesignStore }] = await Promise.all([
+          import("../store/psd-source.js"), import("../../store/design_store.js"),
+        ]);
+        const original = await unchangedPsdBytes(useDesignStore.getState().psdSource, doc);
+        if (original) return original;
+      }
+      const { buildPsd, encodePsd } = await import("./psd_export.js");
       const maskedAdjustments = doc.nodes.filter(node => node.kind === NODE_KIND.ADJUSTMENT && node.maskId);
       if (maskedAdjustments.length) await cache.preload(maskedAdjustments);
       const psd = buildPsd({

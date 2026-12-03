@@ -66,6 +66,7 @@ export function serializeDocumentFields(doc) {
     backgroundColor: doc.backgroundColor ?? "transparent",
     ...documentStrokeFields(doc),
     ...(doc.isCanvasRoot === true ? { isCanvasRoot: true } : {}),
+    ...([8, 16, 32].includes(doc.psdDepth) ? { psdDepth: doc.psdDepth } : {}),
     ...(colorVariables.length > 0 ? { colorVariables } : {}),
     // A non-destructive crop travels with the document; without it the full
     // canvas is shown.
@@ -227,6 +228,7 @@ export function deserialiseDocument(value) {
     backgroundColor: value.backgroundColor ?? "transparent",
     ...documentStrokeFields(value),
     ...(value.isCanvasRoot === true ? { isCanvasRoot: true } : {}),
+    ...([8, 16, 32].includes(value.psdDepth) ? { psdDepth: value.psdDepth } : {}),
     ...(colorVariables.length > 0 ? { colorVariables } : {}),
     // A non-destructive crop comes back only when it is a sane, in-bounds
     // rect; anything else is dropped so the full canvas shows instead.

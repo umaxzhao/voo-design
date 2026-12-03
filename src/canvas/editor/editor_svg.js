@@ -199,11 +199,11 @@ export function documentToSvg(
     }
     return out;
   };
-  const nodeMarkup = (node, isolated) => {
+  const nodeMarkup = (node, isolated, ignoredFrames) => {
     node = containerPaintNode(node, isolated);
     if (isHiddenByGroup(doc, node) || isInsideBooleanGroup(doc, node)) return [];
     const raster = rasterOf?.(node.isFrame ? { ...node, kind: NODE_KIND.RECT } : node);
-    return frameClips.wrap(node, raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs));
+    return frameClips.wrap(node, raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs), ignoredFrames);
   };
 
   const nodes = doc.nodes ?? [];
@@ -217,16 +217,25 @@ export function documentToSvg(
   }
   const clipRefOf = createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPlan });
 
-  const renderNodes = (paintNodes, isolated = new Set()) => {
+  const renderNodes = (paintNodes, isolated = new Set(), ignoredFrames = []) => {
     const out = [], entries = opacityPlan.entries(paintNodes, isolated);
     for (let i = 0; i < entries.length; i += 1) {
       const entry = entries[i];
       if (entry.container) {
         const opacity = containerOpacity(entry.container);
         if (opacity === 0) continue;
-        const inner = renderNodes(entry.nodes, new Set([...isolated, entry.container.id]));
+        const blur = entry.container.layerBlur;
+        const innerFrames = blur > 0 ? frameClips.framesOf(entry.container) : ignoredFrames;
+        const inner = renderNodes(entry.nodes, new Set([...isolated, entry.container.id]), innerFrames);
         if (inner.length) {
-          const content = `<g opacity="${number(opacity)}"${svgContainerBlend(entry.container)}>${inner.join("")}</g>`;
+          let filter = "";
+          if (blur > 0) {
+            const id = `group-blur-${defs.length}`, pad = 3 * blur;
+            defs.push(`<filter id="${id}" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB" x="${number(page.x - pad)}" y="${number(page.y - pad)}" width="${number(page.width + 2 * pad)}" height="${number(page.height + 2 * pad)}"><feGaussianBlur stdDeviation="${number(blur)}"/></filter>`);
+            filter = ` filter="url(#${id})"`;
+          }
+          let content = `<g opacity="${number(opacity)}"${svgContainerBlend(entry.container)}${filter}>${inner.join("")}</g>`;
+          if (blur > 0) content = frameClips.wrap(entry.container, [content], ignoredFrames).join("");
           if (!entry.container.clipTo) out.push(content);
           else {
             const base = byId.get(entry.container.clipTo);
@@ -244,7 +253,7 @@ export function documentToSvg(
         // Chain compositing happens within the same isolated container scope.
         const baseId = node.clipTo, members = [];
         while (i < entries.length && entries[i].node?.clipTo === baseId) {
-          if (!entries[i].node.maskBase) members.push(...nodeMarkup(entries[i].node, isolated));
+          if (!entries[i].node.maskBase) members.push(...nodeMarkup(entries[i].node, isolated, ignoredFrames));
           i += 1;
         }
         i -= 1;
@@ -254,7 +263,7 @@ export function documentToSvg(
         if (ref) out.push(`<g ${ref}>${members.join("")}</g>`);
         continue;
       }
-      out.push(...nodeMarkup(node, isolated));
+      out.push(...nodeMarkup(node, isolated, ignoredFrames));
     }
     return out;
   };

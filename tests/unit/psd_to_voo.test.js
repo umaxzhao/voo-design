@@ -214,6 +214,25 @@ describe("psdBytesToVooFile", () => {
     expect(psdBytesToVooFile(new Uint8Array(encodePsd(mismatched))).document.nodes[0].kind).toBe("image");
   });
 
+  it("keeps uniform point type editable when the source glyph mask differs from local font rendering", () => {
+    const source = { text: "Original", shapeType: "point", transform: [1, 0, 0, 1, 15, 32],
+      style: { font: { name: "ArialMT" }, fontSize: 13, fillColor: { r: 0, g: 0, b: 0 } } };
+    const imageData = solidPixels(4, 2, [0, 0, 0, 0]);
+    imageData.data[3] = 57;
+    imageData.data[7] = 255;
+    const file = psdBytesToVooFile(writePsd({ width: 80, height: 50,
+      children: [{ name: "Type", left: 15, top: 23, text: source, imageData }] }));
+    const [node] = file.document.nodes;
+    expect(node).toMatchObject({ kind: "text", text: "Original", psdFont: { name: "ArialMT" },
+      psdTextPixels: { width: 4, height: 2 } });
+    expect(formatSaveLosses("fig", { pageCount: 1, sceneDoc: file.document }))
+      .toContainEqual({ key: "fig.save.lossPsdTextPixels", params: { count: 1 } });
+    const [layer] = readPsd(encodePsd(buildPsd({ doc: file.document,
+      renderNode: () => ({ imageData }) })), { useImageData: true }).children;
+    expect(layer.text.text).toBe("Original");
+    expect(layer.text.transform).toEqual([1, 0, 0, 1, 15, 32]);
+  });
+
   it("retains the original pixels for type with a nonuniform transform", () => {
     const text = { text: "Tilt", transform: [1, 0.5, 0, 1, 20, 50] };
     const children = [{ name: "Warped type", text, imageData: solidPixels(8, 8, [1, 2, 3, 255]) }];
@@ -277,7 +296,22 @@ describe("psdBytesToVooFile", () => {
       { name: "Clip", clipping: true, adjustment: { type: "invert" } },
     ];
     const { document } = psdBytesToVooFile(writePsd({ width: 4, height: 4, children }));
-    expect(document.nodes.some(n => n.kind === "adjustment")).toBe(false);
+    const [base, clip] = document.nodes;
+    expect(clip).toMatchObject({ kind: "adjustment", clipTo: base.id, adjustmentKind: "invert" });
+    const bytes = encodePsd(buildPsd({ doc: document, renderNode: () => ({ imageData: children[0].imageData }) }));
+    expect(readPsd(bytes, { useImageData: true }).children[1].clipping).toBe(true);
+    const reopened = psdBytesToVooFile(bytes).document.nodes;
+    expect(reopened[1].clipTo).toBe(reopened[0].id);
+  });
+
+  it("retains master hue without applying unsupported ranged edits globally", () => {
+    const color = { hue: 124, saturation: 0, lightness: 0 };
+    const base = { name: "Base", imageData: solidPixels(2, 2, [255, 0, 0, 255]) };
+    const layer = { name: "Color", clipping: true, adjustment: { type: "hue/saturation", master: color } };
+    const read = (children) => psdBytesToVooFile(writePsd({width: 2, height: 2, children})).document.nodes;
+    const nodes = read([base, layer]);
+    expect(nodes[1]).toMatchObject({ clipTo: nodes[0].id, adjustments: { hue: { value: 124 } } });
+    expect(read([base, { ...layer, adjustment: { ...layer.adjustment, reds: color } }])).toHaveLength(1);
   });
 
   it("fails fast on bytes that are not a PSD", () => {

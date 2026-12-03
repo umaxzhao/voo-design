@@ -34,7 +34,7 @@ function createDefaultPage(id = DEFAULT_PAGE_ID, label = "Design 1", canvasType 
 const DOCUMENT_FIELDS = [
   "nodes", "edges", "images", "editingNodeId", "editingNodeIds", "editingGroupId",
   "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession",
-  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "figSource",
+  "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "figSource", "psdSource",
   "isDirty", "canvasBackgroundColor", "editingPresentationId",
   "undoStack", "redoStack",
 ];
@@ -73,7 +73,7 @@ export const useDesignStore = create((set, get) => {
     get().suspendDocument();
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
-      edges: [], images: {}, figSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
+      edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
       pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
@@ -103,6 +103,7 @@ export const useDesignStore = create((set, get) => {
         edges: [],
         images: {},
         figSource: null,
+        psdSource: null,
         canvasBackgroundColor: WORKSPACE_BACKGROUND,
         streamingPreview: null,
         streamingPreviewNodeId: null,
@@ -156,6 +157,7 @@ export const useDesignStore = create((set, get) => {
   setCanvasBackgroundColor: (color) => set({ canvasBackgroundColor: color, isDirty: true }),
   /** The Figma envelope a `.fig` was opened from; saving writes back in the same schema. */
   figSource: null,
+  psdSource: null,
   isDirty: false,
 
   // Agent Panel & Hybrid Architecture State
@@ -695,7 +697,7 @@ export const useDesignStore = create((set, get) => {
     });
   },
 
-  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, figSource = null }) => {
+  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, figSource = null, psdSource = null }) => {
     const doc = vooData?.document;
     if (!doc) return;
     const incomingImages = {
@@ -707,6 +709,7 @@ export const useDesignStore = create((set, get) => {
     cameraBatcher.flush();
     set({
       figSource,
+      psdSource,
       images: incomingImages,
       canvasBackgroundColor: doc.canvasBackgroundColor ?? WORKSPACE_BACKGROUND,
       editorPageCameras: {},

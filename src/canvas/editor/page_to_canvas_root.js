@@ -56,6 +56,7 @@ export function promoteFixedPageToFrame(doc, frameName = "Frame") {
     effects: doc.effects ?? [],
   };
 
+  if (doc.psdDepth) frame.psdPageFrameId = frame.id;
   const nodes = (doc.nodes ?? []).map((node) =>
     node.parentId ? node : { ...node, parentId: frame.id },
   );

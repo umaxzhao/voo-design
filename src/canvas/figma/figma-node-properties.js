@@ -47,14 +47,14 @@ export function nativeStrokeFields(node) {
 
 export function figmaAutoLayout(raw) {
   if (!["HORIZONTAL", "VERTICAL"].includes(raw.stackMode)) return null;
+  const basePadding = finite(raw.stackPadding);
   const horizontal = raw.stackMode === "HORIZONTAL";
   const hug = value => typeof value === "string" && value.startsWith("RESIZE_TO_FIT") ? "hug" : "fixed";
   return normalizeAutoLayout({
     direction: horizontal ? "horizontal" : "vertical",
     gap: finite(raw.stackSpacing), crossGap: finite(raw.stackCounterSpacing, finite(raw.stackSpacing)),
-    padding: { left: finite(raw.stackHorizontalPadding), top: finite(raw.stackVerticalPadding),
-      right: finite(raw.stackPaddingRight, finite(raw.stackHorizontalPadding)),
-      bottom: finite(raw.stackPaddingBottom, finite(raw.stackVerticalPadding)) },
+    padding: { left: finite(raw.stackHorizontalPadding, basePadding), top: finite(raw.stackVerticalPadding, basePadding),
+      right: finite(raw.stackPaddingRight, basePadding), bottom: finite(raw.stackPaddingBottom, basePadding) },
     justifyContent: DISTRIBUTE[raw.stackPrimaryAlignItems] ?? "start",
     alignItems: ALIGN[raw.stackCounterAlignItems] ?? "start",
     widthMode: hug(horizontal ? raw.stackPrimarySizing : raw.stackCounterSizing),

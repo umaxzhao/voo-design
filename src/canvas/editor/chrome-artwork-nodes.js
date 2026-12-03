@@ -8,6 +8,8 @@ import { createFrameClipContext } from "./frame-clip-context.js";
 import { createFrameClipRun } from "./render-frame-clips.js";
 import { createContainerOpacityPlan, containerPaintNode } from "./container-opacity.js";
 import { drawContainerOpacity } from "./render-container-opacity.js";
+import { drawIsolatedStyle } from "./render-isolated-style.js";
+import { isCustomBlendMode } from "./blend_math.js";
 import { drawIsolatedAdjustment } from "./render-isolated-adjustment.js";
 
 const artworkPlanCache = new WeakMap();
@@ -49,7 +51,7 @@ export function drawArtworkNodes(ctx, options) {
   const isFullDocNodes = paintNodes === doc.nodes && isolatedContainers.size === 0;
   const cached = isFullDocNodes ? getCachedArtworkPlan(doc.nodes) : null;
   const canvas = ctx.canvas;
-  const clips = cached ? cached.clips : createFrameClipContext(doc.nodes);
+  const clips = options.frameClips ?? (cached ? cached.clips : createFrameClipContext(doc.nodes));
   const opacityPlan = cached ? cached.opacityPlan : (options.opacityPlan ?? createContainerOpacityPlan(doc.nodes));
   const entries = opacityPlan.entries(paintNodes, isolatedContainers);
   const allowedNodeIds = cached ? cached.allowedNodeIds : new Set(paintNodes.map((node) => node.id));
@@ -59,20 +61,27 @@ export function drawArtworkNodes(ctx, options) {
     for (let position = 0; position < entries.length; position += 1) {
       const entry = entries[position];
       if (entry.container) {
-        clipRun.use([]);
+        const blur = entry.container.layerBlur > 0;
+        const outerFrames = blur ? clips.framesOf(entry.container) : [];
+        clipRun.use(outerFrames);
+        // Clip the completed blur to ancestor frames. Its own frame still clips
+        // its children inside the filter, so its silhouette can form a halo.
+        const innerClips = outerFrames.length ? {
+          framesOf: node => clips.framesOf(node).filter(frame => !outerFrames.includes(frame)),
+        } : clips;
         const isolated = new Set([...isolatedContainers, entry.container.id]);
         drawContainerOpacity(ctx, entry.container, (target) => {
           drawArtworkNodes(target, {
-            doc, paintNodeIds, hiddenNodeId, visibleSet, culledIds, visibleRect, docVersion,
+            doc, paintNodeIds, hiddenNodeId, visibleSet: blur ? null : visibleSet, culledIds: blur ? null : culledIds, visibleRect, docVersion,
             fullResolution, bitmapOf, maskOf, gpu, bypassAdjustments, selectionTransformBox,
             videoFrameOf, stageCache: null, paintNodes: entry.nodes,
-            isolatedContainers: isolated, opacityPlan,
+            isolatedContainers: isolated, opacityPlan, frameClips: innerClips,
+            deferPageClip: options.deferPageClip || blur,
           });
-          if (entry.container.clipTo) applyContainerMask(target, entry.container, {
-            doc, isolatedContainers: isolated, opacityPlan, frameClips: clips,
-            bitmapOf, maskOf, gpu, bypassAdjustments, docVersion,
-          });
-        }, doc);
+        }, options.deferPageClip ? null : doc, entry.container.clipTo ? target => applyContainerMask(target, entry.container, {
+          doc, isolatedContainers: isolated, opacityPlan, frameClips: clips,
+          bitmapOf, maskOf, gpu, bypassAdjustments, docVersion,
+        }) : null);
         continue;
       }
       const node = containerPaintNode(entry.node, isolatedContainers);
@@ -162,6 +171,28 @@ export function drawArtworkNodes(ctx, options) {
       };
       const frames = clips.framesOf(node);
       clipRun.use(frames);
+      // A clipped adjustment changes the painted base, including its soft alpha,
+      // before compositing it over lower siblings. A stencil base paints nothing.
+      let end = position;
+      while (entries[end + 1]?.node?.kind === NODE_KIND.ADJUSTMENT &&
+        entries[end + 1].node.clipTo === node.id) end++;
+      if (end > position) {
+        const adjustments = entries.slice(position + 1, end + 1).map(item => item.node)
+          .filter(adj => adj.visible !== false && adj.id !== hiddenNodeId && !isHiddenByGroup(doc, adj));
+        position = end;
+        if (!bypassAdjustments && adjustments.length) {
+          const paintAdjustedBase = target => {
+            drawNode(target, { ...node, opacity: 1, blendMode: "source-over" }, bitmapOf, maskOf, gpu, false, renderState);
+            for (const adj of adjustments) drawIsolatedAdjustment(target, adj, doc, clips.framesOf(adj), maskOf);
+          };
+          if (isCustomBlendMode(node.blendMode)) {
+            drawContainerOpacity(ctx, { ...node, kind: "group" }, paintAdjustedBase, doc);
+          } else {
+            drawIsolatedStyle(ctx, node, paintAdjustedBase);
+          }
+          continue;
+        }
+      }
       const paintNode = (target) =>
         drawNode(target, node, bitmapOf, maskOf, gpu, bypassAdjustments, renderState);
       // A parent's clip can change without replacing the child object. Its

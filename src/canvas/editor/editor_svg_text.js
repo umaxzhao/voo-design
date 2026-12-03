@@ -95,6 +95,7 @@ export function calculateSvgTextAnchorOffset(textAnchor, textWidth) {
   return 0;
 }
 
+import { activePsdTextCoverage, psdTextCoverageBounds, psdTextCoverageCanvas } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
 
 /** The lines a text node exports: wrap when a metric source is available. */
@@ -116,6 +117,12 @@ function textTransformAttr(node) {
 export function textElement(node, measureCtx, idOf = () => null) {
   // A CSS url(data:image/svg+xml,...) is not an SVG paint server. Resolve
   // fill and stroke through the same local definitions used by vector shapes.
+  const coverage = activePsdTextCoverage(node);
+  const bitmap = coverage && psdTextCoverageCanvas(coverage, node.fill);
+  if (bitmap) {
+    const { x, y, width, height } = psdTextCoverageBounds(node, coverage);
+    return `<image${textTransformAttr(node)} preserveAspectRatio="none" x="${number(x)}" y="${number(y)}" width="${number(width)}" height="${number(height)}" opacity="${number(node.fillOpacity ?? 1)}" href="${bitmap.toDataURL("image/png")}"><title>${escapeXml(node.text)}</title></image>`;
+  }
   const cache = importedTextCache(node);
   const paintBox = cache ? { ...node, x: 0, y: 0, width: cache.width, height: cache.height } : node;
   const fill = idOf(node.fill, paintBox) ?? node.fill ?? "#000000";

@@ -27,3 +27,23 @@ export function mixedNativeText() {
     ],
   };
 }
+
+export function nativePathText() {
+  const message = mixedNativeText();
+  const type = message.nodeChanges.find(n => n.type === "TEXT");
+  const blob = new Uint8Array(12 + 2 * 12 + 28);
+  const view = new DataView(blob.buffer);
+  view.setUint32(0, 2, true);
+  view.setUint32(4, 1, true);
+  view.setFloat32(28, 100, true);
+  view.setUint32(36, 0x1ffffff, true);
+  view.setUint32(52, 1, true);
+  Object.assign(type, {
+    type: "TEXT_PATH", size: { x: 100, y: 20 }, textAlignHorizontal: "LEFT",
+    vectorData: { normalizedSize: { x: 100, y: 20 }, vectorNetworkBlob: 1 },
+    textPathStart: { tValue: 0.5, forward: false },
+  });
+  message.blobs.push({ bytes: blob });
+  type.derivedTextData.glyphs[0].rotation = Math.fround(Math.PI / 2);
+  return message;
+}
