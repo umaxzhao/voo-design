@@ -23,16 +23,18 @@ export default function ProfileSection() {
   const [identity, setIdentity] = useState(loadIdentity);
   const [broken, setBroken] = useState(false);
   const [mode, setMode] = useState("login");
+  const [authOpen, setAuthOpen] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
   const [submitError, setSubmitError] = useState("");
+  const showAuthForm = !isLoggedIn && (authOpen || Boolean(submitError || authError));
 
   useEffect(() => {
-    if (!isLoggedIn && oauthProvidersState === "idle") {
+    if (showAuthForm && oauthProvidersState === "idle") {
       void loadOAuthProviders();
     }
-  }, [isLoggedIn, loadOAuthProviders, oauthProvidersState]);
+  }, [showAuthForm, loadOAuthProviders, oauthProvidersState]);
 
   const updateGuestIdentity = (patch) => {
     setIdentity((curr) => {
@@ -78,34 +80,74 @@ export default function ProfileSection() {
       title={t("settings.profile")}
       hint={t("settings.profileHint")}
     >
-      <div className="flex items-center gap-3">
-        <div
-          data-testid="profile-avatar"
-          className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-neutral-100"
-        >
-          {initialsFor(displayName)}
-          {currentAvatar && !broken ? (
-            <img
-              src={currentAvatar}
-              alt=""
-              draggable={false}
-              onError={() => setBroken(true)}
-              className="absolute inset-0 h-full w-full object-cover"
-            />
-          ) : null}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div
+            data-testid="profile-avatar"
+            className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-neutral-100"
+          >
+            {initialsFor(displayName)}
+            {currentAvatar && !broken ? (
+              <img
+                src={currentAvatar}
+                alt=""
+                draggable={false}
+                onError={() => setBroken(true)}
+                className="absolute inset-0 h-full w-full object-cover"
+              />
+            ) : null}
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="truncate text-xs font-medium text-neutral-100">{displayName}</span>
+            <span className="truncate text-[11px] text-neutral-400">
+              {isLoggedIn ? user?.email : t("collab.guestBadge")}
+            </span>
+          </div>
         </div>
-        <div className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-xs font-medium text-neutral-200">{displayName}</span>
-          <span className="text-xs text-neutral-400">
-            {isLoggedIn ? user?.email : t("collab.guestBadge")}
-          </span>
-        </div>
+        {isLoggedIn ? (
+          <button
+            type="button"
+            onClick={() => void logout()}
+            className="shrink-0 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            {t("user.signOut")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-testid="profile-auth-toggle"
+            aria-expanded={showAuthForm}
+            onClick={() => {
+              setSubmitError("");
+              setAuthOpen((curr) => !curr);
+            }}
+            className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+              showAuthForm
+                ? "bg-white/[0.08] text-neutral-200 hover:bg-white/[0.12]"
+                : "bg-white/[0.08] text-neutral-100 hover:bg-white/[0.14]"
+            }`}
+          >
+            {showAuthForm ? t("common.cancel") : t("user.signIn")}
+          </button>
+        )}
       </div>
 
       {!isLoggedIn && (
-        <>
+        <SettingsField label={t("collab.nameField")}>
+          <input
+            type="text"
+            value={identity.name || ""}
+            onChange={(e) => updateGuestIdentity({ name: e.target.value })}
+            placeholder={t("collab.namePlaceholder")}
+            className={SETTINGS_INPUT_CLASS}
+          />
+        </SettingsField>
+      )}
+
+      {showAuthForm && (
+        <div className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
           <div className="flex flex-col gap-2">
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {["google", "github"].map((provider) => {
                 const isAvailable = oauthProvidersList.includes(provider);
                 return (
@@ -118,12 +160,12 @@ export default function ProfileSection() {
                       (oauthProvidersState === "ready" && !isAvailable)
                     }
                     onClick={() => handleOAuth(provider)}
-                    className="flex min-h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.05] px-3 text-xs text-neutral-200 outline-none hover:bg-white/[0.1] disabled:cursor-wait disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    className="flex min-h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.05] px-3 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
-                    <span aria-hidden="true" className="font-semibold uppercase">
+                    <span aria-hidden="true" className="font-medium uppercase">
                       {provider === "google" ? "G" : "GH"}
                     </span>
-                    <span>
+                    <span className="truncate">
                       {oauthBusyProvider === provider
                         ? t("user.oauthLoading")
                         : t(
@@ -141,17 +183,17 @@ export default function ProfileSection() {
             </div>
             {oauthProvidersState === "ready" &&
             oauthProvidersList.length === 0 ? (
-              <p className="text-xs text-neutral-500">{t("user.oauthSetupRequired")}</p>
+              <p className="text-[11px] text-neutral-500">{t("user.oauthSetupRequired")}</p>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-3 text-xs text-neutral-500">
+          <div className="flex items-center gap-3 text-[11px] text-neutral-500">
             <span className="h-px flex-1 bg-white/10" />
             <span>{t("user.oauthOr")}</span>
             <span className="h-px flex-1 bg-white/10" />
           </div>
 
-          <form className="flex flex-col gap-2" onSubmit={handleSubmit}>
+          <form className="flex flex-col gap-2.5" onSubmit={handleSubmit}>
             {mode === "register" ? (
               <SettingsField label={t("user.nicknameLabel")}>
                 <input
@@ -197,7 +239,7 @@ export default function ProfileSection() {
             <button
               type="submit"
               disabled={authBusy}
-              className="min-h-9 rounded-xl bg-[#a7ffd4] px-3 text-xs font-medium text-black hover:bg-[#a7ffd4] disabled:opacity-50"
+              className="mt-0.5 min-h-9 rounded-xl bg-[#a7ffd4] px-3 text-xs font-medium text-black outline-none transition-opacity hover:opacity-90 disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/60"
             >
               {authBusy && !oauthBusyProvider
                 ? t("user.authSubmitting")
@@ -226,30 +268,11 @@ export default function ProfileSection() {
               )}
             </button>
           </div>
-
-          <SettingsField label={t("collab.nameField")}>
-            <input
-              type="text"
-              value={identity.name || ""}
-              onChange={(e) => updateGuestIdentity({ name: e.target.value })}
-              placeholder={t("collab.namePlaceholder")}
-              className={SETTINGS_INPUT_CLASS}
-            />
-          </SettingsField>
-        </>
+        </div>
       )}
 
       {isLoggedIn ? (
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs text-neutral-400">{t("user.cloudAccount")}</span>
-          <button
-            type="button"
-            onClick={() => void logout()}
-            className="rounded-lg px-3 py-1.5 text-xs text-neutral-300 hover:bg-white/[0.06]"
-          >
-            {t("user.signOut")}
-          </button>
-        </div>
+        <div className="text-[11px] text-neutral-400">{t("user.cloudAccount")}</div>
       ) : null}
     </SettingsSection>
   );

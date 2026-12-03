@@ -11,8 +11,8 @@ export const SETTINGS_LABEL_CLASS = "flex min-w-0 flex-col gap-1.5 text-xs text-
 
 export default function SettingsSection({ title, hint, testId, children }) {
   return (
-    <section data-testid={testId} className="flex flex-col gap-2 rounded-xl bg-neutral-900 p-3">
-      <div className="text-xs font-medium text-neutral-400">
+    <section data-testid={testId} className="flex flex-col gap-3.5 rounded-2xl bg-neutral-900 p-4 sm:p-5">
+      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-400">
         <InfoHint label={title} text={hint} />
       </div>
       {children}

@@ -291,27 +291,31 @@ export default function ProviderSettings({ activeProviderId = null }) {
           onCancel={handleCancelCustom}
         />
       ) : active ? (
-        <>
-          <ProviderCard
-            key={active.id}
-            flush
-            providerId={active.id}
-            label={active.labelKey ? t(active.labelKey) : active.label}
-            description={
-              active.descriptionKey ? t(active.descriptionKey) : undefined
-            }
-            defaultBaseUrl={active.defaultBaseUrl}
-            isCustom={Boolean(active.isCustom)}
-            onDeleteCustom={() => handleDeleteCustom(active.id)}
-            onEditCustom={() => handleEditCustom(active.id)}
-          />
+        <div className="flex flex-col gap-4">
+          <div className="rounded-2xl bg-neutral-900 p-4 sm:p-5">
+            <ProviderCard
+              key={active.id}
+              flush
+              providerId={active.id}
+              label={active.labelKey ? t(active.labelKey) : active.label}
+              description={
+                active.descriptionKey ? t(active.descriptionKey) : undefined
+              }
+              defaultBaseUrl={active.defaultBaseUrl}
+              isCustom={Boolean(active.isCustom)}
+              onDeleteCustom={() => handleDeleteCustom(active.id)}
+              onEditCustom={() => handleEditCustom(active.id)}
+            />
+          </div>
 
-          <ProviderModelList
-            key={`${active.id}-models`}
-            providerId={active.id}
-            configured={Boolean(provider.configs[active.id])}
-          />
-        </>
+          <div className="rounded-2xl bg-neutral-900 p-4 sm:p-5">
+            <ProviderModelList
+              key={`${active.id}-models`}
+              providerId={active.id}
+              configured={Boolean(provider.configs[active.id])}
+            />
+          </div>
+        </div>
       ) : (
         /* Empty State */
         <div className="flex flex-col items-center justify-center py-10 px-4 text-center rounded-2xl bg-white/[0.02]">

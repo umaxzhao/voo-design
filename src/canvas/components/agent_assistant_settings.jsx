@@ -23,8 +23,8 @@ export default function AgentAssistantSettings() {
   const [imageSize, setImageSize] = useState(() =>
     readSetting(AGENT_SETTING.DEFAULT_IMAGE_SIZE, AGENT_DEFAULTS.defaultImageSize),
   );
-  const [maxSteps, setMaxSteps] = useState(() =>
-    readSetting(AGENT_SETTING.MAX_STEPS, AGENT_DEFAULTS.maxSteps),
+  const [maxStepsDraft, setMaxStepsDraft] = useState(() =>
+    String(readSetting(AGENT_SETTING.MAX_STEPS, AGENT_DEFAULTS.maxSteps)),
   );
   const [styleNote, setStyleNote] = useState(() =>
     readSetting(AGENT_SETTING.STYLE_NOTE, AGENT_DEFAULTS.styleNote),
@@ -37,67 +37,96 @@ export default function AgentAssistantSettings() {
     save(key, value);
   };
 
+  const commitMaxSteps = (raw) => {
+    const parsed = Number.parseInt(raw, 10);
+    const clamped = Number.isFinite(parsed)
+      ? Math.min(MAX_STEPS, Math.max(MIN_STEPS, parsed))
+      : AGENT_DEFAULTS.maxSteps;
+    setMaxStepsDraft(String(clamped));
+    save(AGENT_SETTING.MAX_STEPS, clamped);
+  };
+
   return (
     <SettingsSection title={t("settings.assistant.title")} hint={t("settings.assistant.hint")}>
-      <SettingsRow label={t("settings.assistant.confirmBeforeImage")}>
-        <Switch
-          label={t("settings.assistant.confirmBeforeImage")}
-          checked={confirmBeforeImage}
-          onChange={(next) => toggle(AGENT_SETTING.CONFIRM_BEFORE_IMAGE, next, setConfirmBeforeImage)}
-        />
-      </SettingsRow>
-
-      <SettingsRow label={t("settings.assistant.useSelection")}>
-        <Switch
-          label={t("settings.assistant.useSelection")}
-          checked={useSelection}
-          onChange={(next) => toggle(AGENT_SETTING.USE_SELECTION_BY_DEFAULT, next, setUseSelection)}
-        />
-      </SettingsRow>
-
-      <SettingsRow label={t("settings.assistant.imageSize")}>
-        <div className="w-40">
-          <FlatSelect
-            label={t("settings.assistant.imageSize")}
-            value={imageSize}
-            onChange={(next) => {
-              setImageSize(next);
-              save(AGENT_SETTING.DEFAULT_IMAGE_SIZE, next);
-            }}
-            options={IMAGE_SIZE_PRESETS.map((size) => ({ value: size, label: size }))}
-            className="w-full"
-            triggerClassName={SELECT_TRIGGER_CLASS}
-            widthClass="w-full"
-          />
+      <div className="flex flex-col divide-y divide-white/[0.06]">
+        <div className="pb-2">
+          <SettingsRow label={t("settings.assistant.confirmBeforeImage")}>
+            <Switch
+              label={t("settings.assistant.confirmBeforeImage")}
+              checked={confirmBeforeImage}
+              onChange={(next) => toggle(AGENT_SETTING.CONFIRM_BEFORE_IMAGE, next, setConfirmBeforeImage)}
+            />
+          </SettingsRow>
         </div>
-      </SettingsRow>
 
-      <SettingsRow label={`${t("settings.assistant.maxSteps")} (${MIN_STEPS}–${MAX_STEPS})`}>
-        <input
-          type="number"
-          aria-label={t("settings.assistant.maxSteps")}
-          min={MIN_STEPS}
-          max={MAX_STEPS}
-          value={maxSteps}
-          onChange={(event) => {
-            const next = Math.min(MAX_STEPS, Math.max(MIN_STEPS, Number(event.target.value) || MIN_STEPS));
-            setMaxSteps(next);
-            save(AGENT_SETTING.MAX_STEPS, next);
-          }}
-          className={`${SETTINGS_INPUT_CLASS} !w-24`}
-        />
-      </SettingsRow>
+        <div className="py-2">
+          <SettingsRow label={t("settings.assistant.useSelection")}>
+            <Switch
+              label={t("settings.assistant.useSelection")}
+              checked={useSelection}
+              onChange={(next) => toggle(AGENT_SETTING.USE_SELECTION_BY_DEFAULT, next, setUseSelection)}
+            />
+          </SettingsRow>
+        </div>
 
-      <SettingsField label={t("settings.assistant.styleNote")}>
-        <textarea
-          rows={2}
-          value={styleNote}
-          placeholder={t("settings.assistant.styleNotePlaceholder")}
-          onChange={(event) => setStyleNote(event.target.value)}
-          onBlur={() => save(AGENT_SETTING.STYLE_NOTE, styleNote.trim())}
-          className={SETTINGS_INPUT_CLASS}
-        />
-      </SettingsField>
+        <div className="py-2">
+          <SettingsRow label={t("settings.assistant.imageSize")}>
+            <div className="w-40">
+              <FlatSelect
+                label={t("settings.assistant.imageSize")}
+                value={imageSize}
+                onChange={(next) => {
+                  setImageSize(next);
+                  save(AGENT_SETTING.DEFAULT_IMAGE_SIZE, next);
+                }}
+                options={IMAGE_SIZE_PRESETS.map((size) => ({ value: size, label: size }))}
+                className="w-full"
+                triggerClassName={SELECT_TRIGGER_CLASS}
+                widthClass="w-full"
+              />
+            </div>
+          </SettingsRow>
+        </div>
+
+        <div className="py-2">
+          <SettingsRow label={`${t("settings.assistant.maxSteps")} (${MIN_STEPS}–${MAX_STEPS})`}>
+            <input
+              type="number"
+              aria-label={t("settings.assistant.maxSteps")}
+              min={MIN_STEPS}
+              max={MAX_STEPS}
+              value={maxStepsDraft}
+              onChange={(event) => {
+                const raw = event.target.value;
+                setMaxStepsDraft(raw);
+                const parsed = Number.parseInt(raw, 10);
+                if (Number.isFinite(parsed) && parsed >= MIN_STEPS && parsed <= MAX_STEPS) {
+                  save(AGENT_SETTING.MAX_STEPS, parsed);
+                }
+              }}
+              onBlur={() => commitMaxSteps(maxStepsDraft)}
+              className={`${SETTINGS_INPUT_CLASS} !w-24`}
+            />
+          </SettingsRow>
+        </div>
+
+        <div className="pt-3">
+          <SettingsField label={t("settings.assistant.styleNote")}>
+            <textarea
+              rows={2}
+              value={styleNote}
+              placeholder={t("settings.assistant.styleNotePlaceholder")}
+              onChange={(event) => {
+                const next = event.target.value;
+                setStyleNote(next);
+                save(AGENT_SETTING.STYLE_NOTE, next.trim());
+              }}
+              onBlur={() => save(AGENT_SETTING.STYLE_NOTE, styleNote.trim())}
+              className={SETTINGS_INPUT_CLASS}
+            />
+          </SettingsField>
+        </div>
+      </div>
     </SettingsSection>
   );
 }

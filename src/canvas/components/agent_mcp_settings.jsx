@@ -32,15 +32,19 @@ export default function AgentMcpSettings() {
     } catch { setError(true); }
   };
   return <SettingsSection title={t('agent.mcp.title')} hint={t('agent.mcp.hint')}>
-    {servers.map(server => <div key={server.id} className="flex items-center justify-between text-xs text-neutral-300">
-      <span>{server.id} · {server.type}</span>
-      <button type="button" className={LINK_BUTTON_CLASS} onClick={() => save(servers.filter(item => item.id !== server.id))}>{t('agent.mcp.remove')}</button>
-    </div>)}
+    {servers.length > 0 && (
+      <div className="flex flex-col gap-2">
+        {servers.map(server => <div key={server.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200">
+          <span className="min-w-0 truncate">{server.id} · <span className="text-neutral-400">{server.type}</span></span>
+          <button type="button" className={LINK_BUTTON_CLASS} onClick={() => save(servers.filter(item => item.id !== server.id))}>{t('agent.mcp.remove')}</button>
+        </div>)}
+      </div>
+    )}
     <button type="button" data-testid="agent-mcp-form-toggle" aria-expanded={formOpen} aria-controls={formId}
-      className={LINK_BUTTON_CLASS} onClick={() => setFormOpen(open => !open)}>
+      className="min-h-8 self-start rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" onClick={() => setFormOpen(open => !open)}>
       {t(formOpen ? 'agent.mcp.hideForm' : 'agent.mcp.showForm')}
     </button>
-    {formOpen && <form id={formId} onSubmit={add} className="flex flex-col gap-2">
+    {formOpen && <form id={formId} onSubmit={add} className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
       <SettingsField label={t('agent.mcp.type')}><CustomSelect className={SETTINGS_INPUT_CLASS} value={type} onChange={e => { setType(e.target.value); setTarget(''); setValues('{}'); }}>
         <option value="stdio">{t('agent.mcp.stdio')}</option><option value="http">{t('agent.mcp.http')}</option>
       </CustomSelect></SettingsField>
