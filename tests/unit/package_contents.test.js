@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { finished } from 'node:stream/promises';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { generateBundledNotices } from '../../scripts/bundled-third-party-notices.mjs';
 import { verifyPackage as inspectPackage, normalizeArchiveEntry, archiveEntryPath } from '../../scripts/verify-package.mjs';
 
@@ -53,7 +53,10 @@ async function fixture({ omit, extra, runtimeDependencies, missingEmbeddedNotice
   return app;
 }
 
-afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))); });
+afterEach(async () => {
+  vi.unstubAllEnvs();
+  await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true })));
+});
 
 describe('shipped package inspection', () => {
   it('normalizes native Windows and POSIX ASAR listings before enforcing the same required files', () => {
@@ -101,6 +104,17 @@ describe('shipped package inspection', () => {
   it('rejects an archive that omits a required model', async () => {
     const app = await fixture({ omit: 'dist/models/fixture.onnx' });
     expect(() => verifyPackage(app)).toThrow('Missing packaged desktop model asset: fixture.onnx');
+  });
+  it('rejects bundled weights in the standard archive and accepts an archive without any', async () => {
+    vi.stubEnv('VOO_BUNDLE_MODELS', '');
+    const bundled = await fixture();
+    expect(() => inspectPackage(bundled)).toThrow('Unexpected packaged desktop model asset: dist/models/fixture.onnx');
+    expect(inspectPackage(await fixture({ omit: 'dist/models/fixture.onnx' })).archiveEntries).toBeGreaterThan(1);
+  });
+  it('accepts an explicitly cataloged vectorizer WASM in the full-model archive', async () => {
+    const app = await fixture({ extra: 'dist/models/rustorizer.wasm' });
+    expect(inspectPackage(app, { models: [model, { ...model, file: 'rustorizer.wasm' }], notices: [] }).archiveEntries)
+      .toBeGreaterThan(1);
   });
   it('rejects a same-size model with different bytes in the archive', async () => {
     const app = await fixture();

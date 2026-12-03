@@ -15,3 +15,16 @@ Model project: https://github.com/advimman/lama
 The ONNX publisher distributes these precision-specific exports under the
 Apache License, Version 2.0. See lama-license.txt. The files are bundled
 as published. The bundle manifest records each source URL and SHA-256 hash.
+
+BEN3 open model (ben3-fp16.onnx)
+Prama LLC / BackgroundErase.
+Model project: https://huggingface.co/PramaLLC/BEN3
+ONNX FP16 export: https://huggingface.co/geek-at/BEN3-ONNX
+Code and open weights are licensed under the MIT License; the fine-tuned
+DINOv3 ViT-B/16 encoder is subject to the Meta DINOv3 License.
+See dinov3-license.txt.
+
+Rustorizer (rustorizer.wasm)
+Copyright (c) 2026 Dev Chauhan.
+Project: https://github.com/dqev/rustorizer
+Distributed under the MIT License. See rustorizer-license.txt.

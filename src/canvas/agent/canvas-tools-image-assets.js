@@ -1,5 +1,6 @@
 import { useDesignStore } from "../../store/design_store.js";
 import { getSetting } from "../../shared/settings.js";
+import { dataUrlToBlob } from "../../shared/db_wire.js";
 import { runImageJob } from "./image_generation.js";
 import { traceBitmapToPaths } from "./image_trace.js";
 import { commitAssetExpansion } from "./agent-asset-transaction.js";
@@ -10,7 +11,7 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
   type: "function",
   function: {
     name: "vectorize_image",
-    description: "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, " + "marks, icons or posters. Explicit unlimited-svg sends the image to the configured multimodal SVG provider.",
+    description: "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, " + "marks, icons or posters. Method rustorizer runs the local Rustorizer WASM vectorizer for smooth curves, circles and gradients. Explicit unlimited-svg sends the image to the configured multimodal SVG provider.",
     parameters: {
       type: "object",
       properties: {
@@ -18,7 +19,7 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
           type: "string",
           description: "Image layer to trace."
         },
-        method: { type: "string", enum: ["local", "unlimited-svg"], description: "Vectorization method (default local)." },
+        method: { type: "string", enum: ["local", "rustorizer", "unlimited-svg"], description: "Vectorization method (default local)." },
         colors: {
           type: "number",
           description: "Palette size 2-16 (default 6)."
@@ -110,15 +111,25 @@ async function decodeImageToBitmap(url) {
     height: canvas.height
   };
 }
+async function imageUrlToBytes(url, signal) {
+  if (url.startsWith("data:")) return new Uint8Array(await dataUrlToBlob(url).arrayBuffer());
+  if (/^(https?:|blob:)/.test(url)) {
+    const response = await fetch(url, { signal });
+    if (!response.ok) throw new Error(`Image download failed: HTTP ${response.status}`);
+    return new Uint8Array(await response.arrayBuffer());
+  }
+  return null;
+}
+
 export async function vectorizeImage(args = {}, context = {}) {
   const method = args.method === undefined ? "local" : args.method;
-  if (!["local", "unlimited-svg"].includes(method)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization method.");
+  if (!["local", "rustorizer", "unlimited-svg"].includes(method)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization method.");
   const editor = context.editor ?? requireEditor();
   const assertTarget = assetTargetGuard(editor, context.signal);
   const source = nodeOf(editor, args.layerId);
   if (!source) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, `Unknown layerId: ${args.layerId}`);
-  if (method === "unlimited-svg" && source.kind !== "image") {
-    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Unlimited-SVG requires an image layer.");
+  if ((method === "unlimited-svg" || method === "rustorizer") && source.kind !== "image") {
+    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Image vectorization requires an image layer.");
   }
   const registered = globalThis.window?.__vooEditor === editor;
   const { activeDocumentId, editingNodeId } = useDesignStore.getState();
@@ -134,17 +145,21 @@ export async function vectorizeImage(args = {}, context = {}) {
   };
   assertSource();
   let renderedBounds;
-  const decode = async () => {
-    const rendered = method === "unlimited-svg" ? editor.exportSelectionPng?.([source.id]) : null;
+  const resolveImageUrl = () => {
+    const rendered = (method === "unlimited-svg" || method === "rustorizer") ? editor.exportSelectionPng?.([source.id]) : null;
     renderedBounds = rendered?.bounds;
     const url = rendered?.dataUrl ?? editor.exportNodePng?.(source.id) ?? imageSourceOf(source, editor);
     if (!url) throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "The layer has no raster source; select an image layer.");
+    return url;
+  };
+  const decode = async () => {
+    const url = resolveImageUrl();
     const bitmap = await (context.decodeImage ?? decodeImageToBitmap)(url);
     if (!bitmap?.data?.length) throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Could not decode the source image (a data URL export may be needed).");
     assertSource();
     return bitmap;
   };
-  if (method === "unlimited-svg") {
+  if (method === "rustorizer" || method === "unlimited-svg") {
     const target = new AbortController();
     const { signal } = target;
     const onCancel = () => target.abort(context.signal.reason);
@@ -157,6 +172,17 @@ export async function vectorizeImage(args = {}, context = {}) {
       if (!current?.nodes?.some(node => node.id === source.id)) target.abort();
     }, { documentOnly: true });
     try {
+      if (method === "rustorizer") {
+        const url = resolveImageUrl();
+        const bytes = await imageUrlToBytes(url, signal);
+        if (!bytes?.byteLength) throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Could not read raster image bytes for vectorization.");
+        const { vectorizeWithRustorizer } = await import("./rustorizer-layers.js");
+        signal.throwIfAborted();
+        return await vectorizeWithRustorizer(editor, bytes, args, assertSource, signal, renderedBounds, {
+          onProgress: context.onProgress,
+          wasmBytes: context.wasmBytes,
+        });
+      }
       const bitmap = await decode();
       const { vectorizeWithUnlimitedSvg } = await import("./unlimited-svg-layers.js");
       signal.throwIfAborted();

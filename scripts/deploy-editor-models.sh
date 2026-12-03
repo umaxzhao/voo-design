@@ -4,9 +4,8 @@ set -euo pipefail
 TARGET="${VOO_DEPLOY_TARGET:-la2}"
 REMOTE_PATH="/srv/voo-run/current/web/public/editor/models"
 SSH_OPTIONS="ssh -o ControlMaster=no -o BatchMode=yes -o ConnectTimeout=12"
-# These are the background-removal and LaMa weights served by this installation.
-# Small verified upscalers are bundled for desktop and cached on first use on the web.
-REQUIRED_MODELS=(rmbg-1.4-fp16.onnx lama_512_fp16.onnx lama_512_int8.onnx realesr-general-x4v3.onnx realesr-animevideov3.onnx)
+NEW_MODELS=(u2netp.onnx ben3-fp16.onnx rustorizer.wasm)
+REQUIRED_MODELS=(rmbg-1.4-fp16.onnx lama_512_fp16.onnx lama_512_int8.onnx realesr-general-x4v3.onnx realesr-animevideov3.onnx "${NEW_MODELS[@]}")
 
 if [ "$TARGET" != "la2" ]; then
   echo "Error: Only the configured 'la2' SSH target is permitted." >&2
@@ -19,8 +18,15 @@ fi
 
 if [ "${1:-}" = "--client" ]; then
   node scripts/verify-client-models.mjs
+  STAGING="$(mktemp -d)"
+  trap 'rm -rf -- "$STAGING"' EXIT
+  node --input-type=module -e '
+    import { copyDesktopModels } from "./scripts/desktop-model-bundle.mjs";
+    await copyDesktopModels(process.cwd(), process.argv[1], fetch, process.argv.slice(2));
+  ' "$STAGING" "${NEW_MODELS[@]}"
   $SSH_OPTIONS "$TARGET" "mkdir -p '$REMOTE_PATH'"
   rsync -az -e "$SSH_OPTIONS" vendor/client-models/ "${TARGET}:${REMOTE_PATH}/"
+  rsync -az -e "$SSH_OPTIONS" "$STAGING/models/" "${TARGET}:${REMOTE_PATH}/"
 elif [ "${1:-}" != "--check" ]; then
   SOURCE="${VOO_DEPLOY_MODELS_SOURCE:?Set VOO_DEPLOY_MODELS_SOURCE to the licensed model directory}"
   for MODEL in "${REQUIRED_MODELS[@]}"; do
@@ -31,7 +37,7 @@ elif [ "${1:-}" != "--check" ]; then
   done
   $SSH_OPTIONS "$TARGET" "mkdir -p '$REMOTE_PATH'"
   # Weight publication is independent of web builds. Preserve legacy weights.
-  rsync -az --include '*/' --include '*.onnx' --exclude '*' -e "$SSH_OPTIONS" "$SOURCE/" "${TARGET}:${REMOTE_PATH}/"
+  rsync -az --include '*/' --include '*.onnx' --include '*.wasm' --exclude '*' -e "$SSH_OPTIONS" "$SOURCE/" "${TARGET}:${REMOTE_PATH}/"
 fi
 
 for MODEL in "${REQUIRED_MODELS[@]}"; do

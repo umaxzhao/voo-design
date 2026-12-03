@@ -59,13 +59,12 @@ export function editorPublicAssetsPlugin({ bundleModels = process.env.VOO_BUNDLE
     async writeBundle() {
       if (config.build.write === false || config.publicDir === false) return;
       const outDir = resolve(config.root, config.build.outDir);
-      const desktop = config.mode === "electron";
       await copyEditorPublicAssets({
         publicDir: config.publicDir,
         outDir,
-        bundleModels: !desktop && bundleModels,
+        bundleModels: config.mode !== "electron" && bundleModels,
       });
-      if (desktop) await copyDesktopModels(config.root, outDir);
+      if (config.mode === "electron" && bundleModels) await copyDesktopModels(config.root, outDir);
     },
   };
 }

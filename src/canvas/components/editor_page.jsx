@@ -53,6 +53,8 @@ export default function EditorPage({
   portraitRetouchBusy = false,
   onSplitLayers = null,
   splitLayersBusy = false,
+  onVectorize = null,
+  vectorizeBusy = false,
   onUpscale = null,
   upscaleBusy = false,
   onAddAdjustmentLayer = null,
@@ -90,7 +92,7 @@ export default function EditorPage({
     onVisibility, onRegionCutout, onAddPoint, onRepaint, onRepaintNode,
     onRepaintSelection, onOutpaintSubmit, onAddCanvas, onDeleteCanvas, isLast,
     cutoutBusy, repaintBusy, onAutoMask, autoMaskBusy, onAutoEnhance,
-    onPortraitRetouch, portraitRetouchBusy, onSplitLayers, splitLayersBusy, onUpscale,
+    onPortraitRetouch, portraitRetouchBusy, onSplitLayers, splitLayersBusy, onVectorize, vectorizeBusy, onUpscale,
     upscaleBusy, onAddAdjustmentLayer, onApplyPreset, getBitmap, componentUses,
     onRenamePage, titlePanHandlers, onBodyPointerDown, pageTitleActions, resolveCanvas,
     selectedInstanceChild, onSelectInstanceChild, onOpenCanvasSource, adjustingInstanceId, onAdjustView,
@@ -162,6 +164,8 @@ export default function EditorPage({
       portraitRetouchBusy,
       onSplitLayers,
       splitLayersBusy,
+      onVectorize,
+      vectorizeBusy,
     },
   };
   return free ? <EditorFreePage page={content} /> : <EditorFullPage page={content} />;

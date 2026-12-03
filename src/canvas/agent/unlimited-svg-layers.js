@@ -34,10 +34,24 @@ function placeNode(node, viewport, frame) {
     width: node.width * sx, height: node.height * sy,
     ...(node.strokeWidth ? { strokeWidth: node.strokeWidth * Math.sqrt(sx * sy) } : {}),
     ...(node.cornerRadius ? { cornerRadius: node.cornerRadius * Math.min(sx, sy) } : {}),
+    ...(node.layerBlur ? { layerBlur: node.layerBlur * Math.sqrt(sx * sy) } : {}),
     ...(node.fontSize ? { fontSize: node.fontSize * sy } : {}),
     ...(node.letterSpacing ? { letterSpacing: node.letterSpacing * sx } : {}),
     ...(node.sources ? { sources: scaledOperands(node.sources, sx, sy) } : {}),
   };
+}
+
+export function placeVectorizedNodes(nodes, viewport, bounds, name) {
+  const frame = { ...createGroupNode({ ...bounds, name }), isFrame: true, clipContent: true,
+    fill: "transparent", strokeHidden: true, strokeWidth: 0 };
+  const placed = nodes.map(node => placeNode(node, viewport, frame));
+  const childBounds = new Map();
+  for (const node of [...placed].reverse()) {
+    if (node.kind === NODE_KIND.GROUP) Object.assign(node, combinedBounds(childBounds.get(node.id) ?? []));
+    if (!childBounds.has(node.parentId)) childBounds.set(node.parentId, []);
+    childBounds.get(node.parentId).push(nodeAABB(node));
+  }
+  return { nodes: [frame, ...placed], bounds, frame };
 }
 
 function hasVisibleInk(node, viewport, byId) {
@@ -64,8 +78,6 @@ function prepareModelArtwork({ svg, contentBox }, bounds, name) {
     validateTree: tree => validateModelSvgTree(tree, warnings), preserveNamedGroups: true,
   });
   const viewport = sourceViewport(viewBox, contentBox, bounds.width / bounds.height);
-  const frame = { ...createGroupNode({ ...bounds, name }), isFrame: true, clipContent: true,
-    fill: "transparent", strokeHidden: true, strokeWidth: 0 };
   const byId = new Map(nodes.map(node => [node.id, node]));
   const retained = new Set();
   function retain(node) {
@@ -77,15 +89,8 @@ function prepareModelArtwork({ svg, contentBox }, bounds, name) {
   const drawings = nodes.filter(node => hasVisibleInk(node, viewport, byId));
   if (!drawings.length) invalidModelSvg("No editable artwork in the source image area.");
   drawings.forEach(retain);
-  const placed = nodes.filter(node => retained.has(node.id)).map(node => placeNode(node, viewport, frame));
-  // The SVG importer emits named groups before their children with empty bounds.
-  const childBounds = new Map();
-  for (const node of [...placed].reverse()) {
-    if (node.kind === NODE_KIND.GROUP) Object.assign(node, combinedBounds(childBounds.get(node.id) ?? []));
-    if (!childBounds.has(node.parentId)) childBounds.set(node.parentId, []);
-    childBounds.get(node.parentId).push(nodeAABB(node));
-  }
-  return { nodes: [frame, ...placed], bounds, frame, drawings, warnings: [...warnings] };
+  return { ...placeVectorizedNodes(nodes.filter(node => retained.has(node.id)), viewport, bounds, name),
+    drawings, warnings: [...warnings] };
 }
 
 export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSource, signal, renderedBounds) {

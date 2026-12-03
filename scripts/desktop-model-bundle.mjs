@@ -12,7 +12,7 @@ export function desktopModelCatalog(root) {
     const manifest = JSON.parse(readFileSync(join(directory, "manifest.json"), "utf8"));
     if (!manifest.models?.length) throw new Error(`Empty desktop model manifest: ${group}`);
     for (const model of manifest.models) {
-      if (!/^[a-zA-Z0-9_-]+\.onnx$/.test(model.file) || !Number.isSafeInteger(model.bytes) ||
+      if (!/^[a-zA-Z0-9_-]+\.(?:onnx|wasm)$/.test(model.file) || !Number.isSafeInteger(model.bytes) ||
           model.bytes < 1 || !/^[a-f0-9]{64}$/.test(model.sha256) || !model.url?.startsWith("https://")) {
         throw new Error(`Invalid desktop model manifest entry: ${model.file}`);
       }
@@ -85,11 +85,16 @@ async function locateModel(root, model, fetchImpl) {
   }
 }
 
-export async function copyDesktopModels(root, outDir, fetchImpl = fetch) {
+export async function copyDesktopModels(root, outDir, fetchImpl = fetch, filenames) {
   const { models, notices } = desktopModelCatalog(root);
+  const selected = filenames ? filenames.map(file => {
+    const model = models.find(entry => entry.file === file);
+    if (!model) throw new Error(`Unknown desktop model asset: ${file}`);
+    return model;
+  }) : models;
   const target = join(outDir, "models");
   await mkdir(target, { recursive: true });
-  for (const model of models) {
+  for (const model of selected) {
     const source = await locateModel(root, model, fetchImpl);
     const dest = join(target, model.file);
     await copyFile(source, dest);

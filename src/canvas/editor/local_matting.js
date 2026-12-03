@@ -67,12 +67,12 @@ let loadedModelId = null;
  */
 const refusedProviders = new Set();
 
-function availableProviders() {
+function availableProviders(modelId) {
   const all =
     typeof navigator === "object" && navigator.gpu
       ? ["webgpu", "wasm"]
       : ["wasm"];
-  const usable = all.filter((name) => !refusedProviders.has(name));
+  const usable = all.filter((name) => !refusedProviders.has(`${modelId}:${name}`));
   // Never strand the caller with nothing: if everything has been refused, try
   // the list again rather than reporting no backend at all.
   return usable.length > 0 ? usable : all;
@@ -145,25 +145,25 @@ async function loadModelBytes(model, onProgress, signal) {
 export { appRendererUsesSingleThreadedWasm, ensureMattingModule, isMattingModuleInstalled };
 
 /** Builds (once) the inference session, preferring WebGPU. */
-async function getSession(model, onProgress, options = {}) {
+function getSession(model, onProgress, options = {}) {
   // A different model than the session was built for makes it useless.
   if (loadedModelId && loadedModelId !== model.id) releaseLocalMatting();
   if (sessionPromise) return sessionPromise;
-  sessionPromise = (async () => {
+  loadedModelId = model.id;
+  const pending = (async () => {
     const ort = await loadOrtRuntime(onProgress, options);
     const bytes = await loadModelBytes(model, onProgress);
     onProgress?.({ phase: "compiling" });
 
-    const providers = availableProviders();
+    const providers = availableProviders(model.id);
     for (const provider of providers) {
       try {
         const session = await ort.InferenceSession.create(bytes, {
           executionProviders: [provider],
           graphOptimizationLevel: "all",
         });
-        activeBackend = provider;
-        loadedModelId = model.id;
-        return { ort, session };
+        if (sessionPromise === pending) activeBackend = provider;
+        return { ort, session, backend: provider };
       } catch (error) {
         // A WebGPU failure is worth reporting but not worth failing on: the
         // WASM path below still produces a matte, just slower.
@@ -173,10 +173,11 @@ async function getSession(model, onProgress, options = {}) {
     throw new Error("mattingNoBackend");
   })().catch((error) => {
     // A failed build must not poison every later attempt.
-    sessionPromise = null;
+    if (sessionPromise === pending) releaseLocalMatting();
     throw error;
   });
-  return sessionPromise;
+  sessionPromise = pending;
+  return pending;
 }
 
 /** Draws a bitmap letterboxed into a square canvas and reads its pixels back. */
@@ -321,6 +322,11 @@ async function encodeMatte(mask, width, height) {
  *   itself cannot tell anyone.
  */
 export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine = {} } = {}) {
+  const model = await currentMattingModel();
+  return runMattingModel(model, bitmap, { onProgress, host, _deps, refine });
+}
+
+async function runMattingModel(model, bitmap, { onProgress, host, _deps, refine }) {
   if (!isLocalMattingSupported()) throw new Error("mattingUnsupported");
 
   const moduleCheck = await ensureMattingModule({ host, onProgress, _deps });
@@ -330,13 +336,13 @@ export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine 
 
   const width = bitmap.naturalWidth ?? bitmap.width;
   const height = bitmap.naturalHeight ?? bitmap.height;
-  const model = await currentMattingModel();
   const size = model.inputSize;
   // U²-NetP's reference input is stretched to 320² and scaled by the brightest RGB channel.
   const isU2NetP = model.id === BUNDLED_MATTING_MODEL.id;
   const box = isU2NetP ? { width: size, height: size, offsetX: 0, offsetY: 0 } : fitToModelInput(width, height, size);
 
-  const { ort, session } = await getSession(model, onProgress, { host, _deps });
+  const pending = getSession(model, onProgress, { host, _deps });
+  const { ort, session, backend } = await pending;
   onProgress?.({ phase: "running" });
 
   const rgba = rasteriseForModel(bitmap, box, size);
@@ -355,16 +361,17 @@ export async function runLocalMatting(bitmap, { onProgress, host, _deps, refine 
     // An operator the provider cannot execute only shows up here. Retire that
     // provider, drop the session built on it, and let the caller's retry pick
     // the next one — silently returning a broken matte would be worse.
-    if (activeBackend && !refusedProviders.has(activeBackend)) {
+    const refusal = `${model.id}:${backend}`;
+    if (!refusedProviders.has(refusal)) {
       console.warn(
-        `matting: ${activeBackend} refused the graph, retrying`,
+        `matting: ${backend} refused the graph, retrying`,
         error,
       );
-      refusedProviders.add(activeBackend);
-      releaseLocalMatting();
+      refusedProviders.add(refusal);
+      if (sessionPromise === pending) releaseLocalMatting();
       // Every option is carried across: the retry is a second attempt at the
       // same cutout, not a different one.
-      return runLocalMatting(bitmap, { onProgress, host, _deps, refine });
+      return runMattingModel(model, bitmap, { onProgress, host, _deps, refine });
     }
     throw error;
   } finally {

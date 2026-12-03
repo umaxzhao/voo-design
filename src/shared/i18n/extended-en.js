@@ -612,6 +612,8 @@ export default {
   "editor.ai.failed": "AI edit failed. Try again.",
   "editor.taskbar.outpaint": "Expand",
   "editor.taskbar.splitLayers": "Split Layers",
+  "editor.taskbar.vectorize": "Vectorize to SVG",
+  "editor.taskbar.vectorizeHint": "Trace pixels into editable vector shapes locally with Rustorizer",
   "editor.taskbar.splitLayersUnavailableWeb":
     "AI layer split requires the Chrome extension or desktop app",
   "editor.taskbar.splitError": "Failed to split layers, please try again",

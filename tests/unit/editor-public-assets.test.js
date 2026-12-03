@@ -135,20 +135,31 @@ describe("editor public-asset model policy", () => {
 
 describe("desktop offline model bundle", () => {
   async function createCatalog() {
-    for (const [group, name] of [["desktop-models", "repair"], ["client-models", "upscale"]]) {
+    for (const [group, name, extension] of [["desktop-models", "repair", "onnx"], ["client-models", "upscale", "wasm"]]) {
       const directory = join(root, "vendor", group);
       await mkdir(directory, { recursive: true });
-      const model = { file: name + ".onnx", bytes: name.length, sha256: createHash("sha256").update(name).digest("hex"), url: "https://models.example/" + name };
+      const model = { file: `${name}.${extension}`, bytes: name.length, sha256: createHash("sha256").update(name).digest("hex"), url: "https://models.example/" + name };
       await writeFile(join(directory, "manifest.json"), JSON.stringify({ models: [model], licenseFiles: [name + ".txt"] }));
       await writeFile(join(directory, name + ".txt"), name + " notice");
       await writeFile(join(directory, model.file), name);
     }
   }
 
-  it("copies only the verified catalog and licenses in electron mode", async () => {
+  const desktop = bundleModels => build({ configFile: false, root, mode: "electron", logLevel: "silent",
+    plugins: [editorPublicAssetsPlugin({ bundleModels })], build: { outDir: "out", copyPublicDir: false } });
+
+  it("omits all model files in a standard desktop build even when local weights exist", async () => {
     await createCatalog();
-    await build({ configFile: false, root, mode: "electron", logLevel: "silent", plugins: [editorPublicAssetsPlugin()], build: { outDir: "out", copyPublicDir: false } });
+    await desktop(false);
+    expect(await exists(join(root, "out/models"))).toBe(false);
+    expect(await exists(join(root, "out/ort/runtime.wasm"))).toBe(true);
+  });
+
+  it("copies only the verified catalog and licenses in a full-model desktop build", async () => {
+    await createCatalog();
+    await desktop(true);
     expect(await readFile(join(root, "out/models/repair.onnx"), "utf8")).toBe("repair");
+    expect(await readFile(join(root, "out/models/upscale.wasm"), "utf8")).toBe("upscale");
     expect(await readFile(join(root, "out/models/upscale.txt"), "utf8")).toBe("upscale notice");
     expect(await exists(join(root, "out/models/fixture.onnx"))).toBe(false);
   });
@@ -165,7 +176,7 @@ describe("desktop offline model bundle", () => {
     await copyDesktopModels(root, target, fetchModel);
     await copyDesktopModels(root, target, fetchModel);
     expect(fetchModel).toHaveBeenCalledTimes(1);
-    await writeFile(join(root, "vendor/client-models/upscale.onnx"), "damaged");
-    await expect(copyDesktopModels(root, target, fetchModel)).rejects.toThrow("checksum mismatch: upscale.onnx");
+    await writeFile(join(root, "vendor/client-models/upscale.wasm"), "damaged");
+    await expect(copyDesktopModels(root, target, fetchModel)).rejects.toThrow("checksum mismatch: upscale.wasm");
   });
 });

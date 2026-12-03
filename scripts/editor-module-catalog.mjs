@@ -272,8 +272,11 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*repair*", "src/canvas/raster/*",
       "src/canvas/agent/*unlimited-svg*", "src/canvas/agent/canvas-tools-image-assets.js",
       "src/canvas/components/editor_hooks/use_unlimited_svg_command.js",
+      "src/canvas/agent/rustorizer-layers.js", "src/canvas/editor/local_vectorize.js", "src/canvas/editor/rustorizer_*.js",
+      "src/canvas/components/editor_hooks/use_vectorize_image_command.js", "tests/unit/rustorizer-layers.test.js",
       "tests/unit/*unlimited-svg*", "tests/e2e/image-agent-*", "tests/e2e/unlimited-svg-vectorization.mjs",
-      "src/canvas/editor/model_asset_loader.js", "tests/unit/model_asset_loader.test.js",
+      "src/canvas/editor/model_asset_loader.js", "src/canvas/editor/model_cache_names.js",
+      "src/canvas/components/editor_local_weights.jsx", "tests/unit/model_asset_loader.test.js", "tests/unit/model-endpoints.test.js",
       "tests/unit/ai-repair-worker-client.test.js", "tests/unit/ai-repair-tool.test.js", "tests/unit/ai-repair-backend.test.js", "tests/unit/healing-tool-menu.test.jsx",
       "scripts/deploy-editor.sh", "scripts/deploy-editor-runtime.sh", "scripts/nginx-editor-runtime.conf",
       "scripts/verify-editor-runtime.mjs", "tests/unit/editor-runtime.test.js",
@@ -284,7 +287,7 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "images.retouch", "images.pixel-selections", "images.adjustments", "images.local-models", "images.ai-repair-responsiveness",
-      "images.unlimited-svg",
+      "images.unlimited-svg", "images.rustorizer-vectorization", "images.ben3-matting",
     ],
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
@@ -401,6 +404,8 @@ export const EDITOR_MODULES = [
       "src/canvas/components/loading_modal.*", "tests/unit/loading_modal.test.jsx", "scripts/release-command-pool.mjs",
       "scripts/verify-editor-release.mjs", "tests/unit/release-command-pool.test.js", ".github/workflows/release.yml",
       "scripts/editor-public-assets.mjs", "tests/unit/editor-public-assets.test.js",
+      "scripts/desktop-model-bundle.mjs", "scripts/verify-desktop-models.mjs", "scripts/deploy-editor-models.sh",
+      "vendor/desktop-models/*",
       "scripts/desktop-release-plan.mjs", "scripts/build-desktop-release.mjs", "scripts/assemble-desktop-release.mjs",
       "scripts/smoke-desktop-release.mjs", "scripts/build-signed-mac.mjs", "scripts/mac-signing.cjs", "scripts/mac-release-environment.mjs",
       "scripts/notarize.cjs", "scripts/signing-env.mjs", "scripts/mac-dmg-release.mjs", "tests/unit/mac-signing.test.js", "tests/unit/desktop-release.test.js",
@@ -436,6 +441,7 @@ export const EDITOR_MODULES = [
       "platform.native-agent-entry", "platform.native-inspector", "platform.native-island-anchor", "platform.agent-section",
       "platform.native-export-menu",
       "platform.linux-window-chrome", "platform.mint-frame-parity",
+      "platform.desktop-model-editions",
     ],
     suites: [
       "app-error-recovery",

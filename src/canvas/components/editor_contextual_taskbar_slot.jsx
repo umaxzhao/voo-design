@@ -32,6 +32,8 @@ export default function EditorContextualTaskBarSlot({
   portraitRetouchBusy,
   onSplitLayers,
   splitLayersBusy,
+  onVectorize,
+  vectorizeBusy,
 }) {
   const floatingRect = useContextualTaskbarRect(engine, floating && focused);
   if (!doc || !focused) return null;
@@ -77,6 +79,8 @@ export default function EditorContextualTaskBarSlot({
       portraitRetouchBusy={portraitRetouchBusy}
       onSplitLayers={onSplitLayers}
       splitLayersBusy={splitLayersBusy}
+      onVectorize={onVectorize}
+      vectorizeBusy={vectorizeBusy}
       onAddAdjustmentLayer={onAddAdjustmentLayer}
       onApplyPreset={onApplyPreset}
       getBitmap={getBitmap}
@@ -115,4 +119,6 @@ EditorContextualTaskBarSlot.propTypes = {
   portraitRetouchBusy: PropTypes.bool,
   onSplitLayers: PropTypes.func,
   splitLayersBusy: PropTypes.bool,
+  onVectorize: PropTypes.func,
+  vectorizeBusy: PropTypes.bool,
 };
