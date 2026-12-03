@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import {
   getRecentFiles,
   getDrafts,
@@ -18,6 +18,7 @@ import { resolveSortOptions, sortFileList } from "./welcome_helpers.js";
 export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }) {
   // File collection for current tab
   const [fileList, setFileList] = useState([]);
+  const scanSeqRef = useRef(0);
 
   // Active workspace state
   const [, setWorkspaceConfig] = useState(() => {
@@ -33,6 +34,7 @@ export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }
 
   // Fetch files based on current tab, search, category, sort from workspaceStorage
   const reloadFiles = useCallback(async () => {
+    const seq = ++scanSeqRef.current;
     const { sortField, sortOrder } = resolveSortOptions(sortBy);
 
     const options = {
@@ -41,9 +43,20 @@ export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }
       sortOrder,
     };
 
+    const applyFolderFilter = (list) => {
+      if (activeTab === "folder" && activeFolder) {
+        return (list || []).filter((file) => file.folder === activeFolder);
+      }
+      if (activeTab === "recents" || activeTab === "starred" || activeTab === "drafts") {
+        // Root tabs hide files that already belong to a project folder.
+        return (list || []).filter((file) => !file.folder);
+      }
+      return list || [];
+    };
+
     try {
       let files = [];
-      if (activeTab === "recents") {
+      if (activeTab === "recents" || activeTab === "folder") {
         const workspaceFiles = await workspaceStorage.scanFiles(options);
         const localRecents = getRecentFiles(options);
         const seen = new Set();
@@ -90,13 +103,10 @@ export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }
         files = collectDraftFiles(all, getDrafts(options));
       }
 
+      if (seq !== scanSeqRef.current) return;
+
       // A project folder shows only the files that live in that subdirectory.
-      if (activeFolder) {
-        files = (files || []).filter((file) => file.folder === activeFolder);
-      } else if (activeTab === "recents" || activeTab === "starred" || activeTab === "drafts") {
-        // Root tabs hide files that already belong to a project folder.
-        files = (files || []).filter((file) => !file.folder);
-      }
+      files = applyFolderFilter(files);
 
       // Sort merged list
       if (files && files.length > 0) {
@@ -105,13 +115,14 @@ export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }
 
       setFileList(files || []);
     } catch (err) {
+      if (seq !== scanSeqRef.current) return;
       console.warn("[VOO] reloadFiles failed with workspaceStorage, falling back to recent_files:", err);
-      if (activeTab === "recents") {
-        setFileList(getRecentFiles(options));
+      if (activeTab === "recents" || activeTab === "folder") {
+        setFileList(applyFolderFilter(getRecentFiles(options)));
       } else if (activeTab === "drafts") {
-        setFileList(getDrafts(options));
+        setFileList(applyFolderFilter(getDrafts(options)));
       } else if (activeTab === "starred") {
-        setFileList(getStarredFiles(options));
+        setFileList(applyFolderFilter(getStarredFiles(options)));
       } else if (activeTab === "trash") {
         setFileList(getTrashFiles(options));
       }

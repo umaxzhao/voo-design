@@ -19,11 +19,14 @@ function readStoredExpanded() {
 }
 
 export function useWelcomeSidebarState() {
+  const [isNarrow, setIsNarrow] = useState(isNarrowScreen);
   const [expanded, setExpanded] = useState(readStoredExpanded);
 
   useEffect(() => {
     const handleResize = () => {
-      if (isNarrowScreen()) {
+      const narrow = isNarrowScreen();
+      setIsNarrow(narrow);
+      if (narrow) {
         // Narrow screens default to collapsed floating overlay
         setExpanded(false);
       } else {
@@ -64,7 +67,7 @@ export function useWelcomeSidebarState() {
 
   return {
     expanded,
-    isNarrow: isNarrowScreen(),
+    isNarrow,
     toggle,
     close,
   };

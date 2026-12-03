@@ -2,6 +2,7 @@ import React from "react";
 import WelcomeFileCover from "./welcome_file_cover.jsx";
 import {
   File,
+  FolderOpen,
   Star,
   Trash2,
   MoreHorizontal,
@@ -21,6 +22,7 @@ export function WelcomeFileCollection({
   mode,
   tabType = "recents",
   activeTab,
+  activeFolder,
   fileList,
   menuRef,
   sortBy,
@@ -48,7 +50,8 @@ export function WelcomeFileCollection({
   /** Title, count, sort and view controls shown above every file list. */
   function renderFileListToolbar() {
     const title =
-      activeTab === "recents" ? t("welcome.nav.recents")
+      activeTab === "folder" && activeFolder ? activeFolder
+      : activeTab === "recents" ? t("welcome.nav.recents")
       : activeTab === "drafts" ? t("welcome.nav.drafts")
       : activeTab === "starred" ? t("welcome.nav.starred")
       : t("welcome.nav.trash");
@@ -67,7 +70,10 @@ export function WelcomeFileCollection({
               type="button"
               aria-haspopup="menu"
               aria-expanded={sortMenuOpen}
-              onClick={() => setSortMenuOpen(!sortMenuOpen)}
+              onClick={() => {
+                setActiveMenuId(null);
+                setSortMenuOpen(!sortMenuOpen);
+              }}
               className="flex items-center gap-1.5 rounded-xl bg-neutral-900/80 hover:bg-neutral-800 px-2.5 py-1.5 text-xs text-neutral-300 transition-colors cursor-pointer"
             >
               <span>{sortLabelMap[sortBy] || t("welcome.sort.lastModified")}</span>
@@ -167,6 +173,16 @@ export function WelcomeFileCollection({
         );
       }
 
+      if (tabType === "folder") {
+        return (
+          <div className="flex flex-col items-center justify-center p-16 text-center rounded-3xl bg-neutral-900/20">
+            <FolderOpen size={28} className="text-neutral-500 mb-3" />
+            <p className="text-xs font-medium text-neutral-200">{t("welcome.empty.folder")}</p>
+            <p className="text-[11px] text-neutral-500 mt-1 max-w-sm">{t("welcome.empty.folderDesc")}</p>
+          </div>
+        );
+      }
+
       return null;
     }
 
@@ -185,6 +201,7 @@ export function WelcomeFileCollection({
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
+                  setSortMenuOpen(false);
                   setActiveMenuId(item.id);
                 }}
                 className="group relative flex flex-col rounded-2xl bg-neutral-900/40 hover:bg-neutral-900/90 transition-all cursor-pointer"
@@ -192,10 +209,18 @@ export function WelcomeFileCollection({
                 <button
                   type="button"
                   aria-label={item.name}
-                  onClick={() => (isTrash ? handleRestore(null, item.id) : handleOpenRecent(item))}
+                  onClick={() => {
+                    if (isTrash) {
+                      setSortMenuOpen(false);
+                      setActiveMenuId(isMenuOpen ? null : item.id);
+                      return;
+                    }
+                    handleOpenRecent(item);
+                  }}
                   onContextMenu={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
+                    setSortMenuOpen(false);
                     setActiveMenuId(item.id);
                   }}
                   className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-mint"
@@ -228,6 +253,7 @@ export function WelcomeFileCollection({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
+                          setSortMenuOpen(false);
                           setActiveMenuId(isMenuOpen ? null : item.id);
                         }}
                         className="flex size-12 sm:size-6 items-center justify-center rounded-xl bg-black/60 text-neutral-300 hover:text-white backdrop-blur-md transition-colors"
@@ -315,10 +341,18 @@ export function WelcomeFileCollection({
               <div
                 key={item.id}
                 data-welcome-file-id={item.id}
-                onClick={() => (isTrash ? handleRestore(null, item.id) : handleOpenRecent(item))}
+                onClick={() => {
+                  if (isTrash) {
+                    setSortMenuOpen(false);
+                    setActiveMenuId(isMenuOpen ? null : item.id);
+                    return;
+                  }
+                  handleOpenRecent(item);
+                }}
                 onContextMenu={(e) => {
                   e.preventDefault();
                   e.stopPropagation();
+                  setSortMenuOpen(false);
                   setActiveMenuId(item.id);
                 }}
                 className="group grid grid-cols-12 gap-3 px-4 py-2.5 items-center hover:bg-neutral-900/60 transition-colors cursor-pointer text-xs"
@@ -342,7 +376,7 @@ export function WelcomeFileCollection({
 
                   <File size={13} className="shrink-0 text-neutral-400" />
 
-                  <button type="button" onClick={(event) => { event.stopPropagation(); isTrash ? handleRestore(null, item.id) : handleOpenRecent(item); }} className="truncate text-left font-medium text-neutral-200 group-hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint">
+                  <button type="button" onClick={(event) => { event.stopPropagation(); if (isTrash) { setSortMenuOpen(false); setActiveMenuId(isMenuOpen ? null : item.id); return; } handleOpenRecent(item); }} className="truncate text-left font-medium text-neutral-200 group-hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-mint">
                     {item.name || "Untitled.voo"}
                   </button>
 
@@ -370,6 +404,7 @@ export function WelcomeFileCollection({
                     title={t("welcome.actions.more")}
                     onClick={(e) => {
                       e.stopPropagation();
+                      setSortMenuOpen(false);
                       setActiveMenuId(isMenuOpen ? null : item.id);
                     }}
                     className="p-1 rounded-xl text-neutral-500 hover:text-white hover:bg-neutral-800 transition-colors"

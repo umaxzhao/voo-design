@@ -94,7 +94,7 @@ export default function WelcomeDashboard() {
     setFolderError,
     handleCreateFolder,
     handleDeleteFolder,
-  } = useWelcomeFolders({ t, activeFolder, setActiveFolder });
+  } = useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveTab });
 
   const { handleCreateNew, handleUseTemplate } = useWelcomeCreate({
     t,
@@ -127,6 +127,7 @@ export default function WelcomeDashboard() {
     const selection = prepareCommunityTemplate(template, locale);
     if (selection.type === "design") return handleUseTemplate(selection.template);
     setPromptText(selection.prompt);
+    setActiveFolder(null);
     setActiveTab("recents");
   };
 
@@ -194,6 +195,7 @@ export default function WelcomeDashboard() {
     items: fileList,
     mode: viewMode,
     activeTab,
+    activeFolder,
     fileList,
     menuRef,
     sortBy,
@@ -222,10 +224,12 @@ export default function WelcomeDashboard() {
   return (
     <div
       data-active-tab={activeTab}
+      data-active-folder={activeFolder || ""}
       data-mobile-search-open={mobileSearchOpen ? "true" : "false"}
       data-sidebar-expanded={sidebarExpanded ? "true" : "false"}
       className="welcome-dashboard relative flex flex-col lg:flex-row h-full w-full select-none bg-black text-neutral-100 overflow-hidden rounded-3xl"
       onDragOver={(e) => {
+        if (!e.dataTransfer?.types?.includes("Files")) return;
         e.preventDefault();
         setIsDragOver(true);
       }}
@@ -348,6 +352,13 @@ export default function WelcomeDashboard() {
         {activeTab === "trash" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
             <WelcomeFileCollection {...sharedCollectionProps} tabType="trash" />
+          </div>
+        )}
+
+        {/* =================== PROJECT FOLDER VIEW =================== */}
+        {activeTab === "folder" && activeFolder && (
+          <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
+            <WelcomeFileCollection {...sharedCollectionProps} tabType="folder" />
           </div>
         )}
 

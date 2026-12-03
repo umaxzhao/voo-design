@@ -125,6 +125,8 @@ export default {
   "welcome.empty.trashDesc": "Deleted files will appear here and can be restored.",
   "welcome.empty.drafts": "No drafts yet",
   "welcome.empty.draftsDesc": "Unsaved canvases will be organized as local drafts here.",
+  "welcome.empty.folder": "No files in this project yet",
+  "welcome.empty.folderDesc": "Use “Move to” in a file’s menu to organize designs into this project.",
   "welcome.dialog.renameTitle": "Rename file",
   "welcome.dialog.renamePlaceholder": "Enter new file name",
   "welcome.dialog.confirm": "Confirm",
