@@ -85,6 +85,27 @@ export function textStyleOf(raw, fontSize) {
     letterSpacing: letterSpacingPx(raw.letterSpacing, fontSize),
     // Fixed-width text wraps at its frame; auto-width text sizes to its lines.
     boxWidth: autoResize === "WIDTH_AND_HEIGHT" || autoResize === undefined ? 0 : Math.max(1, Number(raw.size?.x) || 0),
-    figmaFont: { family, style },
+    figmaFont: { family, style, ...(fontName.postscript ? { postscript: fontName.postscript } : {}),
+      ...(raw.fontVersion ? { version: raw.fontVersion } : {}) },
   };
+}
+
+const FACE_WEIGHTS = {
+  100: "Thin", 200: "Extra Light", 300: "Light", 400: "Regular", 500: "Medium",
+  600: "Semi Bold", 700: "Bold", 800: "Extra Bold", 900: "Black",
+};
+const numericWeight = weight => ({ normal: "400", bold: "700" })[weight] ?? String(weight);
+
+/** Reuse an imported face's exact naming until the user changes that face. */
+export function exportFontFace(node) {
+  const original = node.figmaFont;
+  const family = String(node.fontFamily ?? original?.family ?? "Inter")
+    .split(",")[0].trim().replace(/^['"]|['"]$/g, "") || "Inter";
+  const weight = numericWeight(node.fontWeight ?? weightOfStyle(original?.style ?? ""));
+  const italic = Boolean(node.italic ?? /italic|oblique/i.test(original?.style ?? ""));
+  if (family === original?.family && original.style &&
+      weight === numericWeight(weightOfStyle(original.style)) &&
+      italic === /italic|oblique/i.test(original.style)) return original;
+  const style = FACE_WEIGHTS[weight] ?? "Regular";
+  return { family, style: italic ? (style === "Regular" ? "Italic" : `${style} Italic`) : style };
 }

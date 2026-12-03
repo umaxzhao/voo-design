@@ -120,7 +120,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
   const paintBox = cache ? { ...node, x: 0, y: 0, width: cache.width, height: cache.height } : node;
   const fill = idOf(node.fill, paintBox) ?? node.fill ?? "#000000";
   const stroke = idOf(node.stroke) ?? node.stroke;
-  if (node.textPath) {
+  if (node.textPath && !cache) {
     const svg = textOnPathToSvg({ ...node, fill, stroke }, measureCtx);
     if (svg) {
       const transform = textTransformAttr(node);

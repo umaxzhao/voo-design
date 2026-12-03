@@ -1,3 +1,5 @@
+import { fromNodeLocal, toNodeLocal } from "../editor/scene_geometry_transform.js";
+
 const IDENTITY = [1, 0, 0, 1, 0, 0];
 const number = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
 
@@ -9,6 +11,22 @@ function multiply(a, b) {
   return [a[0] * b[0] + a[2] * b[1], a[1] * b[0] + a[3] * b[1],
     a[0] * b[2] + a[2] * b[3], a[1] * b[2] + a[3] * b[3],
     a[0] * b[4] + a[2] * b[5] + a[4], a[1] * b[4] + a[3] * b[5] + a[5]];
+}
+
+/** Express the layer's local coordinate basis in its nearest native frame's space. */
+export function nativeLayerTransform(node, frame) {
+  const map = (x, y) => {
+    const world = fromNodeLocal(node, { x, y });
+    return frame ? toNodeLocal(frame, world) : world;
+  };
+  const origin = map(0, 0);
+  const u = map(1, 0);
+  const v = map(0, 1);
+  return {
+    m00: u.x - origin.x, m10: u.y - origin.y,
+    m01: v.x - origin.x, m11: v.y - origin.y,
+    m02: origin.x, m12: origin.y,
+  };
 }
 
 /** Compose native parent spaces once; descendants remain in document space. */

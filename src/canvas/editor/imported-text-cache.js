@@ -8,6 +8,7 @@ export function importedTextSignature(node) {
     node.lineHeight ?? LINE_HEIGHT_RATIO, node.letterSpacing ?? 0, node.boxWidth ?? 0,
     node.direction ?? "horizontal", node.textCase ?? "original",
     node.paragraphSpacing ?? 0, node.baselineShift ?? 0, node.highlight ?? null,
+    ...(node.textPath ? [node.textPath] : []),
   ]);
 }
 
@@ -15,7 +16,7 @@ export function importedTextSignature(node) {
 export function importedTextCache(node) {
   if (node.kind !== "text") return null;
   const cache = node.figmaText;
-  if (!cache || node.textPath || !(cache.width > 0) || !(cache.height > 0) ||
+  if (!cache || !(cache.width > 0) || !(cache.height > 0) ||
       typeof cache.path !== "string" || !cache.path ||
       cache.signature !== importedTextSignature(node)) return null;
   return cache;

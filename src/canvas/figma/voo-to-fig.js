@@ -8,6 +8,9 @@ import { parseGradient, isCssGradient } from "../color_picker/gradient_fill.js";
 import { NODE_KIND } from "../editor/scene_doc_factory.js";
 import { bytesToBase64 } from "../../shared/base64.js";
 import { pathData } from "../editor/editor_svg_shapes.js";
+import { nativeLayerTransform } from "./figma-node-transform.js";
+import { nativeCornerFields, nativeStrokeFields } from "./figma-node-properties.js";
+import { exportFontFace } from "./figma-text.js";
 import { parseFigmaPathContours } from "./figma-path-nodes.js";
 
 /** Layers written here live in their own session; the file's DOCUMENT and CANVAS use session 0. */
@@ -132,6 +135,8 @@ export function figSaveLosses(sceneDoc, { pageCount } = {}) {
       .map((node) => node.kind),
   );
   if (kinds.size > 0) losses.push({ key: "fig.save.lossKinds", params: { kinds: [...kinds].join(", ") } });
+  const curvedText = nodes.filter(node => node.kind === NODE_KIND.TEXT && node.textPath).length;
+  if (curvedText) losses.push({ key: "fig.save.lossTextPath", params: { count: curvedText } });
   const unsupportedFills = nodes.filter((node) => isWritable(node) && (!hasSupportedFill(node) || hasUnsupportedMeshStroke(node))).length;
   if (unsupportedFills > 0) losses.push({ key: "fig.save.lossFills", params: { count: unsupportedFills } });
   return losses;
@@ -155,9 +160,9 @@ function writtenParentId(node, byId) {
   return null;
 }
 
-function layerRecord({ guid, parentGuid, position, node, origin, imageAssets, blobs }) {
+function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs }) {
   const isText = node.kind === NODE_KIND.TEXT;
-  const fontName = isText ? figmaFontName(node) : null;
+  const fontName = isText ? exportFontFace(node) : null;
   const fontSize = Math.max(1, node.fontSize ?? 16);
   const base = {
     guid,
@@ -170,8 +175,8 @@ function layerRecord({ guid, parentGuid, position, node, origin, imageAssets, bl
       x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, node.width),
       y: isText ? Math.max(node.height, fontSize * 1.2, 1) : node.height,
     },
-    transform: { ...IDENTITY, m02: node.x - origin.x, m12: node.y - origin.y },
-    strokeAlign: "INSIDE",
+    transform: nativeLayerTransform(node, frame),
+    ...(node.strokeWidth > 0 ? nativeStrokeFields(node) : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
     fillPaints: fillsOf(node, imageAssets),
     ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : "ALPHA" } : {}),
@@ -182,7 +187,7 @@ function layerRecord({ guid, parentGuid, position, node, origin, imageAssets, bl
       ...base,
       type: "TEXT",
       fontSize,
-      fontName: { ...fontName, postscript: node.figmaFont?.postscript ?? "" },
+      fontName: { family: fontName.family, style: fontName.style, postscript: fontName.postscript ?? "" },
       textData: { characters: String(node.text ?? "") },
       textAlignHorizontal: ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[node.align] ?? "LEFT",
       textAlignVertical: "TOP",
@@ -190,7 +195,7 @@ function layerRecord({ guid, parentGuid, position, node, origin, imageAssets, bl
       textAutoResize: node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT",
       textUserLayoutVersion: 5,
       textExplicitLayoutVersion: 1,
-      fontVersion: node.figmaFont?.version ?? "",
+      fontVersion: fontName.version ?? "",
       fontVariations: [],
       fontVariantCommonLigatures: true,
       fontVariantContextualLigatures: true,
@@ -229,17 +234,15 @@ function layerRecord({ guid, parentGuid, position, node, origin, imageAssets, bl
     return {
       ...base,
       type: isFrame ? "FRAME" : "GROUP",
-      ...(isFrame ? { frameMaskDisabled: node.clipContent === false } : {}),
+      ...(isFrame ? { frameMaskDisabled: node.clipContent === false, ...nativeCornerFields(node) } : {}),
       ...autoLayoutFields(isFrame ? node.autoLayout : null),
     };
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
     return { ...base, type: "ELLIPSE" };
   }
-  if (node.cornerRadius > 0) {
-    return { ...base, type: "ROUNDED_RECTANGLE", cornerRadius: node.cornerRadius };
-  }
-  return { ...base, type: "RECTANGLE" };
+  const corners = nativeCornerFields(node);
+  return { ...base, type: corners.cornerRadius ? "ROUNDED_RECTANGLE" : "RECTANGLE", ...corners };
 }
 
 function encodeFigmaPath(path) {
@@ -336,23 +339,6 @@ function newOriginFileKey() {
   return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-function figmaFontName(node) {
-  if (node.figmaFont?.family) {
-    return { family: node.figmaFont.family, style: node.figmaFont.style ?? "Regular" };
-  }
-  const family = String(node.fontFamily ?? "Inter")
-    .split(",")[0]
-    .trim()
-    .replace(/^['"]|['"]$/g, "") || "Inter";
-  const weight = String(node.fontWeight ?? "400");
-  const style = ({
-    "100": "Thin", "200": "Extra Light", "300": "Light", "400": "Regular",
-    normal: "Regular", "500": "Medium", "600": "Semi Bold", "700": "Bold",
-    "800": "Extra Bold", "900": "Black",
-  })[weight] ?? "Regular";
-  return { family, style: `${style}${node.italic ? " Italic" : ""}` };
-}
-
 /**
  * Builds a container (`schema`, `version`, `message`) for one page. Children of
  * a group keep their absolute VOO position, converted to be relative to the frame.
@@ -370,15 +356,16 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   const layers = [];
   const blobs = [];
   let nextLocalId = 1;
-  const emitChildren = (parentKey, parentGuid, origin) => {
+  const emitChildren = (parentKey, parentGuid, frame) => {
     (childrenOf.get(parentKey) ?? []).forEach((node, index) => {
       const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
       nextLocalId += 1;
-      layers.push(layerRecord({ guid, parentGuid, position: positionKey(index), node, origin, imageAssets, blobs }));
-      if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, { x: node.x, y: node.y });
+      const layer = layerRecord({ guid, parentGuid, position: positionKey(index), node, frame, imageAssets, blobs });
+      layers.push(layer);
+      if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
     });
   };
-  emitChildren("", CANVAS_GUID, { x: 0, y: 0 });
+  emitChildren("", CANVAS_GUID, null);
 
   const background = parseHexColor(sceneDoc?.backgroundColor) ?? { r: 1, g: 1, b: 1, a: 1 };
   const document = {

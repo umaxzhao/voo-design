@@ -76,12 +76,16 @@ export function textOutlinePath(raw, blobs) {
   for (const glyph of glyphs) {
     const blob = blobBytes(blobs, glyph.commandsBlob);
     const origin = figmaObject(glyph.position);
-    if (!blob || !origin || !(glyph.fontSize > 0) || !Number.isFinite(glyph.fontSize) || glyph.rotation) return "";
+    if (!blob || !origin || !(glyph.fontSize > 0) || !Number.isFinite(glyph.fontSize) || !Number.isFinite(glyph.rotation ?? 0)) return "";
     const size = glyph.fontSize;
     const originX = Number(origin.x);
     const originY = Number(origin.y);
     if (!Number.isFinite(originX) || !Number.isFinite(originY)) return "";
-    const path = exactGlyphPath(blob, (x, y) => [originX + x * size, originY - y * size]);
+    // Native rotations are counterclockwise; the saved glyph has a Y-up em space.
+    const angle = glyph.rotation ?? 0, cos = Math.cos(angle), sin = Math.sin(angle);
+    const path = exactGlyphPath(blob, (x, y) => [
+      originX + (x * cos - y * sin) * size, originY - (x * sin + y * cos) * size,
+    ]);
     if (path === null) return "";
     parts.push(path);
   }

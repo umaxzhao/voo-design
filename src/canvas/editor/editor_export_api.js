@@ -4,10 +4,31 @@
  * Exposes single-node rasterisation, PSD export generation, and quick-mask logic.
  */
 
+import { canWritePsdPointText, psdTextPixelBounds } from "./psd-type-export.js";
 import { drawNode } from "./render_nodes.js";
 import { nodeAABB } from "./scene_geometry.js";
 import { NODE_KIND } from "./scene_model.js";
-import { normalizeImageCrop } from "./image_layer_crop.js";
+import { drawImageCrop } from "./image_layer_crop.js";
+import { buildToneLut } from "./tone_lut.js";
+import { readNodeTransform } from "./scene_state_contract.js";
+import { isImagePaint } from "./render_basic_shapes.js";
+
+/** ag-psd writes the red channel of an RGB mask. VOO mattes use alpha. */
+function grayscaleMask(width, height, draw) {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("psd-canvas-unavailable");
+  draw(ctx);
+  const image = ctx.getImageData(0, 0, width, height);
+  const data = image.data;
+  for (let i = 0; i < data.length; i += 4) {
+    data[i] = data[i + 1] = data[i + 2] = data[i + 3];
+    data[i + 3] = 255;
+  }
+  return image;
+}
 
 /**
  * Engine-facing export-domain API.
@@ -44,17 +65,21 @@ export function createExportApi({
     const hasTransform = Boolean(
       node.rotation || node.shear || node.perspectiveQuad,
     );
-    const bounds = hasTransform
-      ? nodeAABB(node)
-      : { x: node.x, y: node.y, width: node.width, height: node.height };
-    const width = Math.max(1, Math.round(bounds.width));
-    const height = Math.max(1, Math.round(bounds.height));
     const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return null;
-    ctx.translate(-bounds.x, -bounds.y);
+    const bounds = canWritePsdPointText(node) ? psdTextPixelBounds(node, ctx) : hasTransform
+      ? nodeAABB(node)
+      : { x: node.x, y: node.y, width: node.width, height: node.height };
+    // PSD layer rectangles are integer pixel bounds. Render on the document's
+    // pixel grid so fractional edges keep their original antialias coverage.
+    const left = Math.floor(bounds.x);
+    const top = Math.floor(bounds.y);
+    const width = Math.max(1, Math.ceil(bounds.x + bounds.width) - left);
+    const height = Math.max(1, Math.ceil(bounds.y + bounds.height) - top);
+    canvas.width = width;
+    canvas.height = height;
+    ctx.translate(-left, -top);
     const gpu = glAdjustments
       ? {
           renderer: glAdjustments,
@@ -63,55 +88,33 @@ export function createExportApi({
           fullResolution: true,
         }
       : null;
+    const matte = maskTools?.maskSourceOf?.(node);
+    // Styles and spatial filters may paint outside masked pixels. Keep their
+    // raster result when it cannot be represented by a separate PSD mask.
+    const separateMask = matte && node.kind === NODE_KIND.IMAGE && !hasTransform && !node.flipH && !node.flipV &&
+      readNodeTransform(node, { ignoreIdentity: true }).kind === "none" &&
+      (!node.fill || node.fill === "transparent" || isImagePaint(node.fill)) &&
+      !node.fills?.length && !node.strokeWidth && !node.strokes?.length &&
+      !node.layerBlur && !node.backgroundBlur && !(node.noise?.opacity > 0) &&
+      !Object.values(node.effects ?? {}).some(effect => effect?.enabled) &&
+      !buildToneLut(node.adjustments).active;
     drawNode(
       ctx,
       { ...node, visible: true, opacity: 1, blendMode: "source-over" },
       (n) => cache.get(n) ?? null,
-      (n) => maskTools?.maskSourceOf?.(n) ?? null,
+      () => separateMask ? null : matte,
       gpu,
       false,
     );
     const imageData = ctx.getImageData(0, 0, width, height);
-    let maskData = null;
-    const matte = maskTools?.maskSourceOf?.(node);
-    if (matte) {
-      const maskCanvas = document.createElement("canvas");
-      maskCanvas.width = width;
-      maskCanvas.height = height;
-      const maskCtx = maskCanvas.getContext("2d");
-      if (maskCtx) {
-        if (node.kind === NODE_KIND.IMAGE && node.crop) {
-          const sourceWidth = matte.naturalWidth ?? matte.width;
-          const sourceHeight = matte.naturalHeight ?? matte.height;
-          const crop = normalizeImageCrop(node, sourceWidth, sourceHeight);
-          const scaleX = matte.width / sourceWidth;
-          const scaleY = matte.height / sourceHeight;
-          maskCtx.drawImage(
-            matte,
-            crop.x * scaleX,
-            crop.y * scaleY,
-            crop.width * scaleX,
-            crop.height * scaleY,
-            0,
-            0,
-            width,
-            height,
-          );
-        } else {
-          maskCtx.drawImage(matte, 0, 0, width, height);
-        }
-        maskData = maskCtx.getImageData(0, 0, width, height);
-      }
-    }
+    const maskData = separateMask ? grayscaleMask(width, height, maskCtx => {
+      maskCtx.translate(-left, -top);
+      drawImageCrop(maskCtx, matte, node, cache.get(node) ?? matte);
+    }) : null;
     return {
       imageData,
       maskData,
-      bounds: {
-        top: Math.round(bounds.y),
-        left: Math.round(bounds.x),
-        bottom: Math.round(bounds.y + bounds.height),
-        right: Math.round(bounds.x + bounds.width),
-      },
+      bounds: { top, left, bottom: top + height, right: left + width },
     };
   }
 
@@ -122,8 +125,16 @@ export function createExportApi({
       await maskTools.flushMasks();
       await paintTools.flushPaints();
       const { buildPsd, encodePsd } = await import("./psd_export.js");
+      const doc = getDoc();
+      const maskedAdjustments = doc.nodes.filter(node => node.kind === NODE_KIND.ADJUSTMENT && node.maskId);
+      if (maskedAdjustments.length) await cache.preload(maskedAdjustments);
       const psd = buildPsd({
-        doc: getDoc(),
+        doc,
+        renderAdjustmentMask(node) {
+          const matte = maskTools.maskSourceOf(node);
+          return matte && grayscaleMask(doc.width, doc.height, ctx =>
+            ctx.drawImage(matte, 0, 0, doc.width, doc.height));
+        },
         renderNode: renderNodeImageData,
         // The file's composite image must show the picture, not the bare page
         // colour — reuse the PNG export's whole-page render for it.

@@ -6,6 +6,59 @@ await withEditorBrowser(async ({
   tool
 }) => {
   const audit = imageAudit(page, "layer-alpha");
+  const masked = await audit.seed();
+  const roundtrip = await page.evaluate(async id => {
+    const engine = window.__vooEditor;
+    const mask = new OffscreenCanvas(96, 96);
+    const context = mask.getContext("2d");
+    context.fillStyle = "rgba(255,255,255,.5)";
+    context.fillRect(0, 0, 48, 96);
+    await engine.applyMask(id, await mask.convertToBlob());
+    engine.updateNode(id, { name: "Soft edge" });
+    const { psdBytesToVooFile } = await import("/src/canvas/store/psd_to_voo.js");
+    const file = psdBytesToVooFile(await engine.exportPsd());
+    const photo = file.document.nodes.find(n => n.name === "Soft edge");
+    async function alphaAt(assetId, x) {
+      const bitmap = await createImageBitmap(await (await fetch(file.assets[assetId])).blob());
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return ctx.getImageData(x, 2, 1, 1).data[3];
+    }
+    return {
+      imageAlpha: await alphaAt(photo.imageId, 2),
+      maskAlpha: await alphaAt(photo.maskId, 2),
+      hiddenAlpha: await alphaAt(photo.maskId, 60),
+    };
+  }, masked.id);
+  assert.deepEqual(roundtrip, { imageAlpha: 255, maskAlpha: 128, hiddenAlpha: 0 },
+    "PSD roundtrip must keep both original pixels and their offset editable mask");
+  const blurredMask = await page.evaluate(async id => {
+    const engine = window.__vooEditor;
+    engine.updateNode(id, { layerBlur: 4 });
+    const { psdBytesToVooFile } = await import("/src/canvas/store/psd_to_voo.js");
+    const { document } = psdBytesToVooFile(await engine.exportPsd());
+    return document.nodes.find(node => node.name === "Soft edge").maskId;
+  }, masked.id);
+  assert.equal(blurredMask, null, "a mask applied before blur must be baked into the PSD layer");
+  const fractional = await page.evaluate(async () => {
+    const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
+    const { psdBytesToVooFile } = await import("/src/canvas/store/psd_to_voo.js");
+    const e = window.__vooEditor;
+    const rect = createRectNode({ x: 10.25, y: 20.25, width: 2.5, height: 2.5, fill: "#ffffff" });
+    e.setDoc({ ...e.getDocument(), nodes: [{ ...rect, name: "Fractional rectangle" }] });
+    const reopened = psdBytesToVooFile(await e.exportPsd());
+    const node = reopened.document.nodes.find(n => n.name === "Fractional rectangle");
+    const image = await createImageBitmap(await (await fetch(reopened.assets[node.imageId])).blob());
+    const ctx = new OffscreenCanvas(3, 3).getContext("2d");
+    ctx.drawImage(image, node.x - 10, node.y - 20);
+    image.close();
+    return Array.from(ctx.getImageData(0, 0, 3, 3).data).filter((_, index) => index % 4 === 3);
+  });
+  assert.equal(fractional[4], 255);
+  assert.ok(fractional[0] > 100 && fractional[0] < 180 && Math.abs(fractional[0] - fractional[8]) <= 1,
+    `PSD raster layers retain subpixel coverage on opposite corners: ${fractional}`);
   for (const kind of ["innerShadow", "innerGlow", "satin", "gradientOverlay", "fill", "stroke", "bevel"]) {
     await audit.record(kind, async () => {
       const node = await audit.seed();

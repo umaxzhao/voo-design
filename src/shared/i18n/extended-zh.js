@@ -2276,6 +2276,7 @@ export default {
   "settings.assistant.imageModelId": "图片模型 ID",
   "agent.panel.title": "VOO Agent",
   "fig.save.lossKinds": "{kinds} 图层暂时无法写入 .fig",
+  "fig.save.lossTextPath": "{count} 个路径文字图层将保存为普通直排版文字",
   "fig.save.lossFills": "{count} 个图层的渐变或特殊填充将保存为无填充",
   "pen.save.lossBackground": "画布背景色无法写入 .pen 文件",
   "pen.save.lossKinds": "{kinds} 图层暂时无法写入 .pen 文件",
