@@ -523,7 +523,7 @@ function parsePaintProps(attrs, inherited = {}, defsMap = null) {
 }
 
 /** Normalises parsed SVG shapes into editor scene nodes. */
-export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGroups = false } = {}) {
+export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGroups = false, preserveGaussianBlur = false } = {}) {
   if (!svgString || typeof svgString !== "string") {
     return { nodes: [], bounds: null, width: 0, height: 0 };
   }
@@ -788,6 +788,20 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return null;
   }
 
+  function resolveFilterBlur(filterAttr, defs) {
+    if (!filterAttr || !defs) return 0;
+    const match = filterAttr.match(/url\(\s*['"]?#([^'")\s]+)['"]?\s*\)/i);
+    if (!match) return 0;
+    const def = defs.get(match[1]);
+    if (!def || def.tag !== "filter") return 0;
+    const blurEl = (def.children ?? []).find((child) => child.tag === "fegaussianblur");
+    if (!blurEl) return 0;
+    const raw = String(blurEl.attrs?.stddeviation ?? blurEl.attrs?.stdDeviation ?? "").trim();
+    const parts = raw.split(/[\s,]+/).map(Number).filter((v) => Number.isFinite(v) && v > 0);
+    if (!parts.length) return 0;
+    return parts.length >= 2 ? Math.sqrt(parts[0] * parts[1]) : parts[0];
+  }
+
   function walk(
     element,
     inheritedStyle = {},
@@ -812,6 +826,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const style = parseInlineStyle(attrs.style);
     const clipAttr = attrs["clip-path"] || style["clip-path"];
     const maskAttr = attrs["mask"] || style["mask"];
+    const filterAttr = attrs.filter || style.filter;
+    const filterBlur = preserveGaussianBlur ? resolveFilterBlur(filterAttr, defsMap) : 0;
     const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId);
     const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId);
     const effectiveClipId = elemMaskId || elemClipId || currentClipId;
@@ -836,45 +852,33 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
 
     if (tag === "g") {
       let groupId = parentGroupId;
-      if (attrs.id && (!groupId || preserveNamedGroups)) {
+      let childClipId = effectiveClipId;
+      if (filterBlur > 0 || (attrs.id && (!groupId || preserveNamedGroups))) {
         const group = createGroupNode({ x: 0, y: 0, width: 0, height: 0, parentId: groupId });
-        group.name = attrs.id;
+        if (attrs.id) group.name = attrs.id;
+        else if (filterBlur > 0) group.name = "Blur";
+        if (filterBlur > 0) {
+          group.layerBlur = filterBlur;
+          if (effectiveClipId) {
+            group.clipTo = effectiveClipId;
+            childClipId = null;
+          }
+        }
         nodes.push(group);
         groupId = group.id;
       }
       for (const child of children) {
-        walk(child, paint, matrix, groupId, effectiveClipId);
+        walk(child, paint, matrix, groupId, childClipId);
       }
       return;
     }
 
-    if (tag === "path") {
+    if (tag === "path" || tag === "rect" || tag === "circle" || tag === "ellipse" || tag === "line" || tag === "polyline" || tag === "polygon") {
       const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
-      if (node) nodes.push(node);
-      return;
-    }
-
-    if (tag === "rect") {
-      const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
-      if (node) nodes.push(node);
-      return;
-    }
-
-    if (tag === "circle" || tag === "ellipse") {
-      const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
-      if (node) nodes.push(node);
-      return;
-    }
-
-    if (tag === "line") {
-      const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
-      if (node) nodes.push(node);
-      return;
-    }
-
-    if (tag === "polyline" || tag === "polygon") {
-      const node = parseShapeNode(element, matrix, paint, effectiveClipId, parentGroupId);
-      if (node) nodes.push(node);
+      if (node) {
+        if (filterBlur > 0) node.layerBlur = filterBlur;
+        nodes.push(node);
+      }
       return;
     }
 

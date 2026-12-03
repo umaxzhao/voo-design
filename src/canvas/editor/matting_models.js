@@ -22,6 +22,8 @@ const RMBG_NORM = {
 export const MATTING_MODELS = [
   {
     id: "rmbg-1.4",
+    label: "RMBG-1.4",
+    filename: "rmbg-1.4-fp16.onnx",
     url: `${MODEL_BASE_URL}/rmbg-1.4-fp16.onnx`,
     bytes: 88_217_533,
     inputSize: 1024,
@@ -30,12 +32,26 @@ export const MATTING_MODELS = [
     hintKey: "settings.matting.rmbgHint",
     ...RMBG_NORM,
   },
+  {
+    id: "ben3",
+    label: "BEN3",
+    filename: "ben3-fp16.onnx",
+    url: `${MODEL_BASE_URL}/ben3-fp16.onnx`,
+    bytes: 216_904_922,
+    inputSize: 1024,
+    licence: "mit-dinov3",
+    labelKey: "settings.weights.ben3",
+    mean: IMAGENET_MEAN,
+    std: IMAGENET_STD,
+  },
 ];
 
 /** rembg's U2NetP export has a fused, full-resolution mask at output index zero. */
 export const BUNDLED_MATTING_MODEL = {
   id: "u2netp",
+  label: "U²-NetP",
   filename: "u2netp.onnx",
+  url: `${MODEL_BASE_URL}/u2netp.onnx`,
   bytes: 4_574_861,
   inputSize: 320,
   mean: IMAGENET_MEAN,
@@ -54,6 +70,7 @@ export const DEFAULT_MATTING_MODEL_ID = "rmbg-1.4";
  * and a cutout that quietly uses the default beats one that cannot run.
  */
 export function resolveMattingModel(id) {
+  if (id === BUNDLED_MATTING_MODEL.id) return BUNDLED_MATTING_MODEL;
   return (
     MATTING_MODELS.find((model) => model.id === id) ??
     MATTING_MODELS.find((model) => model.id === DEFAULT_MATTING_MODEL_ID) ??
@@ -63,10 +80,11 @@ export function resolveMattingModel(id) {
 
 export async function currentMattingModel() {
   const desktop = globalThis.window?.electronAPI;
+  const id = await getSettingAsync(MATTING_MODEL_KEY).catch(() => null);
+  if (id === BUNDLED_MATTING_MODEL.id || MATTING_MODELS.some(model => model.id === id)) return resolveMattingModel(id);
   if (desktop?.isModelBundled && await desktop.isModelBundled(BUNDLED_MATTING_MODEL.filename)) {
     return BUNDLED_MATTING_MODEL;
   }
-  const id = await getSettingAsync(MATTING_MODEL_KEY).catch(() => null);
   return resolveMattingModel(id);
 }
 

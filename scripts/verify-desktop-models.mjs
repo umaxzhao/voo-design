@@ -7,8 +7,20 @@ import { assertModelDigest, desktopModelCatalog } from "./desktop-model-bundle.m
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 
-export function verifyDesktopModels(archive, catalog = desktopModelCatalog(projectRoot)) {
+export function expectedDesktopModels() {
+  return process.env.VOO_BUNDLE_MODELS === "1"
+    ? desktopModelCatalog(projectRoot)
+    : { models: [], notices: [] };
+}
+
+export function verifyDesktopModels(archive, catalog = expectedDesktopModels()) {
   const entries = new Set(listPackage(archive).map(file => file.replaceAll("\\", "/").replace(/^\/+/, "")));
+  const expected = new Set([...catalog.models, ...catalog.notices].map(({ file }) => `dist/models/${file}`));
+  for (const entry of entries) {
+    if (entry.startsWith("dist/models/") && !expected.has(entry)) {
+      throw new Error(`Unexpected packaged desktop model asset: ${entry}`);
+    }
+  }
   function bytesOf(file) {
     if (!entries.has(`dist/models/${file}`)) throw new Error(`Missing packaged desktop model asset: ${file}`);
     return extractFile(archive, join("dist", "models", file));

@@ -3,6 +3,7 @@ import { buildExtendedPaletteActions } from "../../commands/palette_actions.js";
 import { executeEditorCommand } from "../../editor/command_table.js";
 import { setLocale } from "../../../shared/i18n.js";
 import { useUnlimitedSvgCommand } from "./use_unlimited_svg_command.js";
+import { useVectorizeImageCommand } from "./use_vectorize_image_command.js";
 
 /** Bind palette commands to this render's focused engine and view actions. */
 export function useEditorPaletteActions({
@@ -17,6 +18,7 @@ export function useEditorPaletteActions({
   const selected = engine?.getSelected?.();
   const selectedImageId = selected?.kind === "image" && engine.getSelectedIds().length === 1 ? selected.id : null;
   const { run: vectorize, running: vectorizing } = useUnlimitedSvgCommand(engine, selectedImageId);
+  const { run: vectorizeLocal, running: vectorizingLocal } = useVectorizeImageCommand(engine, selectedImageId);
 
   /**
    * Non-command-table actions the palette exposes: view toggles, zoom, panel
@@ -34,6 +36,12 @@ export function useEditorPaletteActions({
           window.dispatchEvent(new CustomEvent("voo:open-agent-panel")),
         setLocale,
       }),
+      ...(selectedImageId || vectorizingLocal ? [{
+        id: "rustorizer-vectorize",
+        labelKey: vectorizingLocal ? "editor.vectorize.cancel" : "editor.vectorize.action",
+        keywords: ["Rustorizer", "SVG", "vectorize", "trace", "转矢量", "矢量化"],
+        run: vectorizeLocal,
+      }] : []),
       ...(selectedImageId || vectorizing ? [{
         id: "unlimited-svg",
         labelKey: vectorizing ? "editor.unlimitedSvg.cancel" : "editor.unlimitedSvg.action",
@@ -157,6 +165,8 @@ export function useEditorPaletteActions({
       selectedImageId,
       vectorize,
       vectorizing,
+      vectorizeLocal,
+      vectorizingLocal,
       handleCreateComponent,
       toggleGrid,
       presentationHistory,
@@ -200,5 +210,8 @@ export function useEditorPaletteActions({
     [engine],
   );
 
-  return { commandPaletteOpen, toggleCommandPalette, closeCommandPalette, paletteActions, runPaletteCommand };
+  return {
+    commandPaletteOpen, toggleCommandPalette, closeCommandPalette, paletteActions, runPaletteCommand,
+    vectorizeLocal, vectorizingLocal,
+  };
 }

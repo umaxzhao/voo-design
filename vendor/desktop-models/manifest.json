@@ -23,12 +23,30 @@
       "url": "https://huggingface.co/g-ronimo/lama/resolve/386a67cedf9b8bb4fe76798c10c8d77abc0a5cc8/lama_512_int8.onnx",
       "license": "Apache-2.0",
       "upstream": "https://github.com/advimman/lama"
+    },
+    {
+      "file": "ben3-fp16.onnx",
+      "bytes": 216904922,
+      "sha256": "11fe05150ad79bc12ff1b700e0d3e1d01994018723726c4533b4cf158b151005",
+      "url": "https://huggingface.co/geek-at/BEN3-ONNX/resolve/497d28ec0c6a0c0c154a687a56550392c040fc79/onnx/model_fp16.onnx",
+      "license": "MIT / DINOv3",
+      "upstream": "https://huggingface.co/PramaLLC/BEN3"
+    },
+    {
+      "file": "rustorizer.wasm",
+      "bytes": 1463712,
+      "sha256": "3fb686ea6051eb460a415d0cd7c64c7dfea7fdb88053c47d5ab1e40f4066406e",
+      "url": "https://raw.githubusercontent.com/dqev/rustorizer/7b5fccb8aa10f6f66033767ccc6227afa68ea6f7/web/studio/rustorizer.wasm",
+      "license": "MIT",
+      "upstream": "https://github.com/dqev/rustorizer"
     }
   ],
   "licenseFiles": [
     "image-model-notices.txt",
     "lama-license.txt",
     "u2net-license.txt",
-    "rembg-license.txt"
+    "rembg-license.txt",
+    "dinov3-license.txt",
+    "rustorizer-license.txt"
   ]
 }

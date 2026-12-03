@@ -1,4 +1,4 @@
-import { verifyDesktopModels } from "./verify-desktop-models.mjs";
+import { expectedDesktopModels, verifyDesktopModels } from "./verify-desktop-models.mjs";
 import { listPackage, extractFile } from '@electron/asar';
 import { readdirSync, existsSync } from 'node:fs';
 import path from 'node:path';
@@ -31,7 +31,7 @@ function verifyRuntimeDependencies(archive, files) {
 }
 
 // Inspect the shipped archive, rather than trusting glob configuration alone.
-export function verifyPackage(appDir, modelCatalog) {
+export function verifyPackage(appDir, modelCatalog = expectedDesktopModels()) {
   const mac = appDir.endsWith('.app');
   const resources = path.join(appDir, mac ? 'Contents/Resources' : 'resources');
   const archive = path.join(resources, 'app.asar');
@@ -59,7 +59,8 @@ export function verifyPackage(appDir, modelCatalog) {
   const wasm = [...files].filter(file => file.endsWith('.wasm'));
   const engineWasm = wasm.filter(file => /^dist\/assets\/voo_engine_bg-[\w-]+\.wasm$/.test(file));
   if (engineWasm.length !== 1) throw new Error('Expected exactly one native canvas engine WASM');
-  const unexpectedWasm = wasm.filter(file => !required.includes(file) && !engineWasm.includes(file));
+  const modelAssets = modelCatalog.models.map(({ file }) => `dist/models/${file}`);
+  const unexpectedWasm = wasm.filter(file => !required.includes(file) && !engineWasm.includes(file) && !modelAssets.includes(file));
   if (unexpectedWasm.length) throw new Error(`Unexpected WASM payload: ${unexpectedWasm.join(', ')}`);
   verifyRuntimeDependencies(archive, files);
   const forbidden = [...files].filter(file =>

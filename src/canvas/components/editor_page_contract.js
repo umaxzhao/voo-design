@@ -45,6 +45,8 @@ export const editorPagePropTypes = {
   portraitRetouchBusy: PropTypes.bool,
   onSplitLayers: PropTypes.func,
   splitLayersBusy: PropTypes.bool,
+  onVectorize: PropTypes.func,
+  vectorizeBusy: PropTypes.bool,
   onUpscale: PropTypes.func,
   upscaleBusy: PropTypes.bool,
   autoMaskBusy: PropTypes.bool,

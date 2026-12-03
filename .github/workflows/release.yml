@@ -8,6 +8,10 @@ on:
         description: Assemble a draft prerelease after all native checks pass
         type: boolean
         default: false
+      full_models:
+        description: Build full-model installers as Actions artifacts
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -82,6 +86,7 @@ jobs:
       - run: npm ci
       - name: Package on the native architecture
         env:
+          VOO_BUNDLE_MODELS: ${{ inputs.full_models && '1' || '0' }}
           CSC_LINK: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
           CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
           WIN_CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || '' }}
@@ -97,6 +102,7 @@ jobs:
         if: matrix.platform != 'linux'
         run: npm run release:smoke -- ${{ matrix.platform }} ${{ matrix.arch }}
       - uses: actions/upload-artifact@v4
+        if: ${{ !inputs.full_models }}
         with:
           name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
           if-no-files-found: error
@@ -111,6 +117,21 @@ jobs:
             release/latest*.yml
             release/evidence/*
       - uses: actions/upload-artifact@v4
+        if: inputs.full_models
+        with:
+          name: full-models-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: |
+            release/*-full-models.AppImage
+            release/*-full-models.dmg
+            release/*-full-models.exe
+      - uses: actions/upload-artifact@v4
+        if: inputs.full_models
+        with:
+          name: full-models-evidence-${{ matrix.platform }}-${{ matrix.arch }}
+          if-no-files-found: error
+          path: release/evidence/*
+      - uses: actions/upload-artifact@v4
         if: failure()
         with:
           name: diagnostics-${{ matrix.platform }}-${{ matrix.arch }}
@@ -118,7 +139,7 @@ jobs:
           if-no-files-found: ignore
   draft:
     needs: [checks, build]
-    if: startsWith(github.ref, 'refs/tags/') || inputs.create_draft
+    if: ${{ !inputs.full_models && (startsWith(github.ref, 'refs/tags/') || inputs.create_draft) }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write

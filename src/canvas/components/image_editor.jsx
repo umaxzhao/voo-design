@@ -1130,6 +1130,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
   const {
     commandPaletteOpen, toggleCommandPalette, closeCommandPalette, paletteActions, runPaletteCommand,
+    vectorizeLocal, vectorizingLocal,
   } = useEditorPaletteActions({
     engine, runTool, handleCreateComponent, toggleGrid, presentationHistory, multi,
     zoomSharedStep, zoomSharedHundred, fitAll, toggleRulers, toggleGuides,
@@ -1483,6 +1484,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                     portraitRetouchBusy={retouchBusy}
                     onSplitLayers={splitLayers}
                     splitLayersBusy={splitLayersBusy}
+                    onVectorize={vectorizeLocal}
+                    vectorizeBusy={vectorizingLocal}
                     onBodyPointerDown={(event) =>
                       onArtboardBodyPointerDown(nodeId, event)
                     }
@@ -1658,6 +1661,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 portraitRetouchBusy={retouchBusy}
                 onSplitLayers={splitLayers}
                 splitLayersBusy={splitLayersBusy}
+                onVectorize={vectorizeLocal}
+                vectorizeBusy={vectorizingLocal}
                 onAddPoint={(region) => {
                   if (engine && region) {
                     const host = regionHost(engine.getDocument(), region);
@@ -2159,6 +2164,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               portraitRetouchBusy: retouchBusy,
               onSplitLayers: splitLayers,
               splitLayersBusy,
+              onVectorize: vectorizeLocal,
+              vectorizeBusy: vectorizingLocal,
             }}
             parentLayout={parentLayout}
             parentIsFrame={parentIsFrame}

@@ -31,4 +31,14 @@ describe("local model distribution endpoints", () => {
     expect(MODEL_BASE_URL).toBe("https://models.example.test/weights");
     expect(MATTING_MODELS[0].url).toBe("https://models.example.test/weights/rmbg-1.4-fp16.onnx");
   });
+
+  it("honors explicitly selected BEN3 in both the bundled and the download edition", async () => {
+    const { setSetting } = await import("../../src/shared/settings.js");
+    const { currentMattingModel, MATTING_MODEL_KEY } = await import("../../src/canvas/editor/matting_models.js");
+    await setSetting(MATTING_MODEL_KEY, "ben3");
+    vi.stubGlobal("window", { electronAPI: { isModelBundled: vi.fn().mockResolvedValue(true) } });
+    expect(await currentMattingModel()).toMatchObject({ id: "ben3", url: "https://voo.run/editor/models/ben3-fp16.onnx" });
+    vi.unstubAllGlobals();
+    expect((await currentMattingModel()).id).toBe("ben3");
+  });
 });

@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-04 本地矢量化、BEN3 与桌面模型版本
+
+`images.rustorizer-vectorization`、`images.ben3-matting`、`platform.desktop-model-editions` 覆盖部分通过。Windows Chrome 实测从底部 AI 工具菜单把图片转成可编辑圆形和路径，一次撤销恢复原文档。Agent 再跑一次共启动两个 Worker，复用首次下载的 WASM。真实 BEN3 ONNX 用单线程 WASM 接受 1024 × 1024 RGB 张量并输出同尺寸的有限浮点遮罩。标准构建不含模型资源，完整模型构建通过七个资产的大小和哈希校验。Windows 全量单测剩余失败已在父版本复现。证据、修订和未验收范围见 [图像审查](audits/image-processing-audit.md#rustorizer-ben3-and-model-editions)。
+
 ## 2026-12-03 已复现的 FIG 与 PSD 差距修复
 
 [换机继续优化的交接文档](audits/fig-psd-handoff.md)列出了已上线版本 `ee14c130` 的已知差距、公开样本、复现命令和已有回归。优先项是复杂 FIG 另存重开的 9,623 个超阈值像素，以及 32 位 PSD 对源合成图的 395 个超阈值像素。

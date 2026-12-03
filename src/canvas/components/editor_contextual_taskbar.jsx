@@ -83,6 +83,8 @@ function EditorContextualTaskBar({
   portraitRetouchBusy,
   onSplitLayers,
   splitLayersBusy,
+  onVectorize,
+  vectorizeBusy,
   onAddAdjustmentLayer,
   onApplyPreset,
   getBitmap,
@@ -360,7 +362,7 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
-    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onRepaint={() => setAiInputOpen(true)} onDone={() => setMoreOpen(false)} /></div>}
+    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onRepaint={() => setAiInputOpen(true)} onDone={() => setMoreOpen(false)} /></div>}
   </nav>;
   return mobilePortal ? createPortal(toolbar, mobilePortal) : toolbar;
 }

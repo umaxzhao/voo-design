@@ -1,6 +1,7 @@
 import PropTypes from "prop-types";
 import { useState } from "react";
 import {
+  IconBend,
   IconExpand,
   IconImageUpscale,
   IconLayers,
@@ -177,6 +178,8 @@ export function EditorAiMenuSection({
   portraitRetouchBusy = false,
   onSplitLayers = null,
   splitLayersBusy = false,
+  onVectorize = null,
+  vectorizeBusy = false,
   onRepaint = null,
   repaintBusy = false,
   onDone,
@@ -283,6 +286,16 @@ export function EditorAiMenuSection({
           onClick={run(onSplitLayers)}
         />
       ) : null}
+      {onVectorize ? (
+        <AiMenuItem
+          icon={IconBend}
+          label={t("editor.taskbar.vectorize")}
+          title={t("editor.taskbar.vectorizeHint")}
+          testId="more-vectorize"
+          disabled={vectorizeBusy}
+          onClick={run(onVectorize)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -296,6 +309,8 @@ EditorAiMenuSection.propTypes = {
   portraitRetouchBusy: PropTypes.bool,
   onSplitLayers: PropTypes.func,
   splitLayersBusy: PropTypes.bool,
+  onVectorize: PropTypes.func,
+  vectorizeBusy: PropTypes.bool,
   onRepaint: PropTypes.func,
   repaintBusy: PropTypes.bool,
   onDone: PropTypes.func.isRequired,

@@ -1,24 +1,57 @@
 import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "../use_i18n.js";
+import { setSetting } from "../../shared/settings.js";
 import { AI_REPAIR_MODELS, deleteAiRepairModel, downloadAiRepairModel } from "../editor/local_ai_repair.js";
 import { deleteModel, downloadModel } from "../editor/local_matting.js";
-import { currentMattingModel, formatModelSize } from "../editor/matting_models.js";
+import {
+  BUNDLED_MATTING_MODEL,
+  MATTING_MODEL_KEY,
+  MATTING_MODELS,
+  currentMattingModel,
+  formatModelSize,
+} from "../editor/matting_models.js";
+import {
+  RUSTORIZER_MODEL,
+  deleteRustorizerModel,
+  downloadRustorizerModel,
+} from "../editor/local_vectorize.js";
 import { modelAssetAvailability } from "../editor/model_asset_loader.js";
-import { AI_REPAIR_MODEL_CACHE, MATTING_MODEL_CACHE } from "../editor/model_cache_names.js";
+import {
+  AI_REPAIR_MODEL_CACHE,
+  MATTING_MODEL_CACHE,
+  VECTORIZE_MODEL_CACHE,
+} from "../editor/model_cache_names.js";
 import SettingsSection from "./settings_section.jsx";
+import FlatSelect from "./flat_select.jsx";
 import { Button } from "./ui/button.jsx";
 
 function mattingEntry(model) {
   return {
-    model, cacheName: MATTING_MODEL_CACHE, titleKey: model.labelKey,
-    download: options => downloadModel(model, options), remove: () => deleteModel(model),
+    model,
+    cacheName: MATTING_MODEL_CACHE,
+    titleKey: model.labelKey,
+    download: (options) => downloadModel(model, options),
+    remove: () => deleteModel(model),
   };
 }
 
-const REPAIR_WEIGHTS = AI_REPAIR_MODELS.map(model => ({
-  model, cacheName: AI_REPAIR_MODEL_CACHE, titleKey: model.labelKey,
-  download: options => downloadAiRepairModel({ model, ...options }), remove: () => deleteAiRepairModel(model),
+const VECTORIZE_WEIGHT = {
+  model: RUSTORIZER_MODEL,
+  cacheName: VECTORIZE_MODEL_CACHE,
+  titleKey: RUSTORIZER_MODEL.labelKey,
+  download: (options) => downloadRustorizerModel(options),
+  remove: () => deleteRustorizerModel(),
+};
+
+const CUTOUT_WEIGHTS = [BUNDLED_MATTING_MODEL, ...MATTING_MODELS].map(mattingEntry);
+
+const REPAIR_WEIGHTS = AI_REPAIR_MODELS.map((model) => ({
+  model,
+  cacheName: AI_REPAIR_MODEL_CACHE,
+  titleKey: model.labelKey,
+  download: (options) => downloadAiRepairModel({ model, ...options }),
+  remove: () => deleteAiRepairModel(model),
 }));
 
 const ACTIONS = {
@@ -39,14 +72,17 @@ function WeightRow({ entry }) {
 
   function check() {
     return modelAssetAvailability({
-      filename: model.filename ?? model.url.split("/").pop(), fallbackUrl: model.url, cacheName,
+      filename: model.filename ?? model.url.split("/").pop(),
+      fallbackUrl: model.url,
+      cacheName,
     });
   }
 
   useEffect(() => {
     mounted.current = true;
     let current = true;
-    check().then(result => { if (current) setAvailability(result); })
+    check()
+      .then((result) => { if (current) setAvailability(result); })
       .catch(() => { if (current) setAvailability("unknown"); });
     return () => { current = false; mounted.current = false; operation.current?.abort(); };
   }, [model, cacheName]);
@@ -62,7 +98,7 @@ function WeightRow({ entry }) {
       if (kind === "download") {
         await entry.download({
           signal: controller.signal,
-          onProgress: progress => { if (mounted.current) setPercent(progress.percent ?? null); },
+          onProgress: (progress) => { if (mounted.current) setPercent(progress.percent ?? null); },
         });
       } else if (kind === "remove") {
         await entry.remove();
@@ -88,7 +124,8 @@ function WeightRow({ entry }) {
       <div className="min-w-0">
         <div className="text-xs text-neutral-200">{t(titleKey)}</div>
         <div className="text-[11px] text-neutral-400" role="status">
-          {formatModelSize(model.bytes)} · {t(`settings.weights.${status}`)}{action === "download" && percent != null ? ` ${percent}%` : ""}
+          {formatModelSize(model.bytes)} · {t(`settings.weights.${status}`)}
+          {action === "download" && percent != null ? ` ${percent}%` : ""}
         </div>
         {notice && <div role="alert" className="text-xs text-neutral-300">{t(notice)}</div>}
       </div>
@@ -104,19 +141,47 @@ WeightRow.propTypes = { entry: PropTypes.object.isRequired };
 
 export default function EditorLocalWeights() {
   const { t } = useI18n();
-  const [cutout, setCutout] = useState(null);
+  const [activeCutoutId, setActiveCutoutId] = useState(null);
   const [readFailed, setReadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+
   useEffect(() => {
     let active = true;
-    currentMattingModel().then(model => { if (active) setCutout(mattingEntry(model)); })
+    currentMattingModel()
+      .then(model => { if (active) setActiveCutoutId(model.id); })
       .catch(() => { if (active) setReadFailed(true); });
     return () => { active = false; };
   }, []);
+
+  async function selectCutoutModel(modelId) {
+    setSaving(true);
+    setReadFailed(false);
+    try {
+      await setSetting(MATTING_MODEL_KEY, modelId);
+      setActiveCutoutId(modelId);
+    } catch {
+      setReadFailed(true);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
     <SettingsSection title={t("settings.weights.title")} hint={t("settings.weights.hint")} testId="editor-local-weights">
-      {cutout && <WeightRow entry={cutout} />}
-      {readFailed && <p role="status" className="text-xs text-neutral-400">{t("settings.weights.unknown")}</p>}
-      {REPAIR_WEIGHTS.map(entry => <WeightRow key={entry.model.id} entry={entry} />)}
+      {activeCutoutId && (
+        <FlatSelect
+          label={t("settings.weights.cutoutModel")}
+          value={activeCutoutId}
+          onChange={id => void selectCutoutModel(id)}
+          options={CUTOUT_WEIGHTS.map(({ model }) => ({ value: model.id, label: model.label }))}
+          triggerProps={{ "data-testid": "local-cutout-model" }}
+          disabled={saving}
+        />
+      )}
+      {readFailed && <p role="status" className="text-xs text-neutral-400">{t("settings.weights.failed")}</p>}
+      {CUTOUT_WEIGHTS.map(entry => <WeightRow key={entry.model.id} entry={entry} />)}
+      <WeightRow entry={VECTORIZE_WEIGHT} />
+      {REPAIR_WEIGHTS.map((entry) => <WeightRow key={entry.model.id} entry={entry} />)}
       <p className="text-xs text-neutral-400">{t("settings.weights.fill")}</p>
     </SettingsSection>
   );

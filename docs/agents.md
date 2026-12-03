@@ -154,7 +154,9 @@ to have performed.
 2. For a service on this computer, open **Settings → Local models**, enter its base URL (typically `http://127.0.0.1:10000/v1`) and optional key, then test and save the connection. This connection takes priority for vectorization. For a remote service, open **AI Providers**, add an OpenAI-compatible provider and list `Unlimited-SVG` as a model. The endpoint must be reachable from the editor and allow its origin via CORS.
 3. Select one raster image, open the command palette (⌘K on macOS or Ctrl+K) and search for **Unlimited-SVG**. Running the command sends the selected image to that provider. To cancel an active conversion, reopen the palette and choose **Cancel Unlimited-SVG conversion**. The source stays on the canvas. Undo removes the generated artwork as one edit.
 
-From the Agent or MCP, call `vectorize_image` with `{"layerId":"<image layer ID>","method":"unlimited-svg"}`. When several providers list the model, select the intended provider's Unlimited-SVG model in Agent settings. Omitting `method` uses the offline tracer. Text-only artwork prompts continue to use `generate_vector`. The editor downloads no model weights.
+From the Agent or MCP, call `vectorize_image` with `{"layerId":"<image layer ID>","method":"unlimited-svg"}`. When several providers list the model, select the intended provider's Unlimited-SVG model in Agent settings. Omitting `method` uses the offline tracer. Text-only artwork prompts continue to use `generate_vector`.
+
+For Rustorizer, use **Vectorize image** in the bottom **AI tools** menu or the command palette. Agent and MCP calls use `{"layerId":"<image layer ID>","method":"rustorizer"}`. The editor traces the rendered image on device and puts an editable Frame beside the source in one undo step. Standard builds download and cache the Rustorizer module on first use. Full Models installers include it.
 
 Mutations flash a visual focus overlay on the canvas
 (`src/canvas/editor/chrome_stage_overlays.js`) so you can see what the agent
