@@ -424,7 +424,13 @@
   border-radius: 0;
 }
 
-/* Prompt hierarchy comes from a filled well, without a rim or glow. */
+@property --prompt-rim-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* Agent panel composer stays a quiet filled well; the home prompt box carries the flowing rim. */
 .agent-composer {
   background: #0a0a0a;
 }
@@ -434,6 +440,52 @@
   isolation: isolate;
   border: 0;
   background: #171717;
+}
+
+.welcome-prompt-root .prompt-composer {
+  border: 1px solid transparent;
+  background: linear-gradient(rgb(23 23 23), rgb(23 23 23)) padding-box;
+  box-shadow:
+    0 0 18px rgb(178 255 214 / 0.16),
+    0 0 36px rgb(229 178 255 / 0.12);
+}
+
+.welcome-prompt-root .prompt-composer::before {
+  --prompt-rim-angle: 0deg;
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: conic-gradient(from var(--prompt-rim-angle), #b2ffd6, #e5b2ff, transparent 35%, #b2ffd6);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  pointer-events: none;
+  opacity: 0.45;
+  transition: opacity 0.2s ease;
+  animation: prompt-rim-spin 6s linear infinite;
+}
+
+.welcome-prompt-root .prompt-composer:focus-within::before {
+  opacity: 0.85;
+}
+
+.welcome-prompt-root .prompt-composer:has(textarea:not(:placeholder-shown))::before {
+  opacity: 1;
+}
+
+@keyframes prompt-rim-spin {
+  to {
+    --prompt-rim-angle: 360deg;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .welcome-prompt-root .prompt-composer::before {
+    animation: none;
+  }
 }
 
 .prompt-composer:focus-within * {
