@@ -55,16 +55,16 @@ export function WelcomeSidebar({
   useEffect(() => {
     if (!folderMenu) return undefined;
     const closeOnPointerDown = () => setFolderMenu(null);
-    const closeOnEscape = (event) => {
-      if (event.key === "Escape") setFolderMenu(null);
-    };
     window.addEventListener("pointerdown", closeOnPointerDown);
-    window.addEventListener("keydown", closeOnEscape);
     return () => {
       window.removeEventListener("pointerdown", closeOnPointerDown);
-      window.removeEventListener("keydown", closeOnEscape);
     };
   }, [folderMenu]);
+
+  const selectTab = (tab) => {
+    setActiveFolder(null);
+    setActiveTab(tab);
+  };
 
   const openFolderMenu = (event, folder) => {
     event.preventDefault();
@@ -79,16 +79,22 @@ export function WelcomeSidebar({
   };
 
   return (
-    <aside data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between lg:w-60 max-h-[34dvh] overflow-y-auto lg:max-h-none lg:overflow-visible">
+    <aside id="welcome-sidebar" data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between lg:w-60 max-h-[34dvh] overflow-y-auto lg:max-h-none lg:overflow-visible">
       <div className="welcome-sidebar-content space-y-4">
 
         {/* Search lives in the sidebar, top-left, not in each page header */}
-        <div className="welcome-sidebar-search relative pl-10">
-          <Search size={13} className="absolute left-13 top-1/2 -translate-y-1/2 text-neutral-400" />
+        <div className="welcome-sidebar-search relative">
+          <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
+            onChange={(e) => {
+              const next = e.target.value;
+              setSearchQuery(next);
+              if (next.trim() && (activeTab === "design-systems" || activeTab === "shortcuts")) {
+                selectTab("recents");
+              }
+            }}
             placeholder={t("welcome.search.placeholder")}
             data-search-field
             className="w-full h-8 pl-8 pr-7 text-xs rounded-xl bg-neutral-900/80 text-neutral-200 placeholder-neutral-400 focus:outline-none focus:bg-neutral-800 transition-colors"
@@ -108,12 +114,9 @@ export function WelcomeSidebar({
         <div className="welcome-sidebar-primary-nav space-y-0.5">
           <button
             type="button"
-            onClick={() => {
-              setActiveFolder(null);
-              setActiveTab("recents");
-            }}
+            onClick={() => selectTab("recents")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === "recents"
+              activeTab === "recents" && !activeFolder
                 ? "bg-neutral-800/90 text-white"
                 : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
             }`}
@@ -127,7 +130,7 @@ export function WelcomeSidebar({
 
           <button
             type="button"
-            onClick={() => setActiveTab("drafts")}
+            onClick={() => selectTab("drafts")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === "drafts"
                 ? "bg-neutral-800/90 text-white"
@@ -140,7 +143,7 @@ export function WelcomeSidebar({
 
           <button
             type="button"
-            onClick={() => setActiveTab("starred")}
+            onClick={() => selectTab("starred")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === "starred"
                 ? "bg-neutral-800/90 text-white"
@@ -153,7 +156,7 @@ export function WelcomeSidebar({
 
           <button
             type="button"
-            onClick={() => setActiveTab("trash")}
+            onClick={() => selectTab("trash")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === "trash"
                 ? "bg-neutral-800/90 text-white"
@@ -197,6 +200,15 @@ export function WelcomeSidebar({
                   setFolderName(e.target.value);
                   setFolderError("");
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setCreatingFolder(false);
+                    setFolderName("");
+                    setFolderError("");
+                  }
+                }}
                 onBlur={() => {
                   if (!folderName.trim()) setCreatingFolder(false);
                 }}
@@ -214,7 +226,7 @@ export function WelcomeSidebar({
               data-testid="sidebar-folder"
               onContextMenu={(event) => openFolderMenu(event, folder)}
               className={`group w-full flex items-center gap-2 rounded-xl pr-1 transition-colors ${
-                activeFolder === folder.name
+                activeTab === "folder" && activeFolder === folder.name
                   ? "bg-neutral-800/90 text-white"
                   : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
               }`}
@@ -223,7 +235,7 @@ export function WelcomeSidebar({
                 type="button"
                 onClick={() => {
                   setActiveFolder(folder.name);
-                  setActiveTab("recents");
+                  setActiveTab("folder");
                 }}
                 className="min-w-0 flex flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-xs font-medium cursor-pointer"
               >
@@ -278,7 +290,7 @@ export function WelcomeSidebar({
 
           <button
             type="button"
-            onClick={() => setActiveTab("design-systems")}
+            onClick={() => selectTab("design-systems")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === "design-systems"
                 ? "bg-neutral-800/90 text-white"
@@ -296,7 +308,7 @@ export function WelcomeSidebar({
 
           <button
             type="button"
-            onClick={() => setActiveTab("shortcuts")}
+            onClick={() => selectTab("shortcuts")}
             className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
               activeTab === "shortcuts"
                 ? "bg-neutral-800/90 text-white"

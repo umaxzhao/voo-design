@@ -41,7 +41,10 @@ export default function ScrubField({
     max,
     onScrub: onValueChange,
     onTap: () => !disabled && inputRef.current?.focus(),
-    onScrubStart,
+    onScrubStart: () => {
+      inputRef.current?.blur();
+      onScrubStart?.();
+    },
     // A released scrub is an interaction boundary: land the snapshot.
     onScrubEnd: () => {
       onScrubEnd?.();
@@ -86,10 +89,12 @@ export default function ScrubField({
         placeholder={placeholder}
         onValueChange={onValueChange}
         onCommit={onCommit}
+        onScrubStart={onScrubStart}
+        onScrubEnd={onScrubEnd}
         ariaLabel={ariaLabel}
         inputRef={inputRef}
         disabled={disabled}
-        className="h-full w-full min-w-0 bg-transparent px-2 text-[11px] font-mono tabular-nums text-neutral-100 outline-none cursor-text disabled:cursor-not-allowed"
+        className="h-full w-full min-w-0 bg-transparent px-2 text-[11px] font-mono tabular-nums text-neutral-100 outline-none cursor-ew-resize focus:cursor-text disabled:cursor-not-allowed"
       />
       {suffix ? (
         <span

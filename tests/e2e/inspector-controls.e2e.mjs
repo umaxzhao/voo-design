@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
-import { verifyNumberInputCheckpoint } from "./number-input-checkpoint-checks.mjs";
+import { verifyNumberInputCheckpoint, verifyPanelNumberDrags } from "./number-input-checkpoint-checks.mjs";
 
 await withEditorBrowser(async ({ page, tool, errors }) => {
   await verifyNumberInputCheckpoint(page);
-  const checks = ["numeric field reconciles a coalesced commit/undo and retains focused typing, Escape and blur semantics"];
+  await verifyPanelNumberDrags(page);
+  const checks = ["pointer drags on X, layer opacity and decimal arc radius commit once and undo", "numeric field reconciles a coalesced commit/undo and retains focused typing, Escape and blur semantics"];
   const mount = async (kind, id) => {
     await page.evaluate(async ({ kind, id }) => {
       const { mountAuditPanel } = await import("/tests/e2e/inspector-audit-panel.mjs");

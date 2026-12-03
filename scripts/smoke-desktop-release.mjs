@@ -79,6 +79,11 @@ try {
   let page = await open("first-profile");
   await page.getByTestId("editor-top-bar").getByRole("button", { name: "New", exact: true }).click();
   await page.waitForFunction(() => window.__vooEditor && document.querySelector('[data-open-guard="off"]'));
+  const layers = page.getByTestId("editor-layers-panel");
+  await layers.getByRole("tab", { name: "Layers", exact: true }).waitFor();
+  assert.equal(await layers.getByRole("button", { name: "Check design", exact: true }).count(), 0,
+    "the installed renderer must omit the retired design check");
+  checks.push("installed Layers panel omits Check design");
   const before = await page.evaluate(() => window.__vooEditor.getDocument().nodes.length);
   const canvas = page.locator("[data-editor-artboard]").first();
   const box = await canvas.boundingBox();

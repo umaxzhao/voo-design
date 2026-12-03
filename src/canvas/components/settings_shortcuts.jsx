@@ -70,9 +70,16 @@ export default function SettingsShortcuts({ asSection = true }) {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Escape" && query) {
+              e.preventDefault();
+              e.stopPropagation();
+              setQuery("");
+            }
+          }}
           placeholder={t("settings.shortcuts.search")}
           aria-label={t("editor.shortcuts.title")}
-          className="h-8 w-full rounded-xl bg-white/[0.06] pl-8 pr-8 text-xs text-neutral-200 placeholder-neutral-400 outline-none transition-all focus:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          className="h-9 w-full rounded-xl bg-white/[0.06] pl-9 pr-9 text-xs text-neutral-200 placeholder-neutral-400 outline-none transition-colors focus:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         />
         {query ? (
           <button
@@ -80,7 +87,7 @@ export default function SettingsShortcuts({ asSection = true }) {
             onClick={() => setQuery("")}
             aria-label={t("settings.shortcuts.clear")}
             title={t("settings.shortcuts.clear")}
-            className="absolute right-2 flex size-5 items-center justify-center rounded-full text-neutral-400 hover:text-white"
+            className="absolute right-2.5 flex size-5 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-white"
           >
             <IconClose size={12} strokeWidth={ICON_STROKE_WIDTH} />
           </button>
@@ -88,9 +95,9 @@ export default function SettingsShortcuts({ asSection = true }) {
       </div>
 
       {/* Groups */}
-      <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-4">
         {filteredGroups.length === 0 ? (
-          <div className="py-8 text-center text-xs text-neutral-500">
+          <div className="rounded-2xl bg-neutral-900 py-10 text-center text-xs text-neutral-400">
             {t("settings.shortcuts.noMatching")}
           </div>
         ) : (
@@ -98,21 +105,21 @@ export default function SettingsShortcuts({ asSection = true }) {
             const groupTitle = t(group.titleKey);
 
             return (
-              <div key={group.id} className="flex flex-col gap-2">
-                <h4 className="text-[11px] font-medium tracking-wider text-neutral-400 uppercase">
+              <section key={group.id} className="flex flex-col gap-2.5 rounded-2xl bg-neutral-900 p-4 sm:p-5">
+                <h4 className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-400">
                   {groupTitle}
                 </h4>
-                <div>
+                <div className="flex flex-col divide-y divide-white/[0.05]">
                   {group.shortcuts.map((item) => {
                     const label = t(item.labelKey);
 
                     return (
                       <div
                         key={`${item.labelKey}:${item.key}`}
-                        className="flex items-center justify-between px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-4 rounded-lg px-2 py-2 text-xs transition-colors hover:bg-white/[0.04]"
                       >
-                        <span className="text-neutral-300 font-normal">{label}</span>
-                        <div className="flex items-center gap-1">
+                        <span className="font-normal text-neutral-200">{label}</span>
+                        <div className="flex shrink-0 items-center gap-1">
                           {item.key.split(" / ").map((kPart, i, arr) => (
                             <span key={kPart} className="flex items-center gap-1">
                               <Kbd>{kPart}</Kbd>
@@ -126,7 +133,7 @@ export default function SettingsShortcuts({ asSection = true }) {
                     );
                   })}
                 </div>
-              </div>
+              </section>
             );
           })
         )}

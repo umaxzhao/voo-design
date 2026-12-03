@@ -44,6 +44,7 @@ export function useWelcomeFileActions({ reloadFiles, setActiveMenuId }) {
       const res = await workspaceStorage.moveToFolder(id, folderName || null);
       if (!res?.ok) {
         console.warn("[VOO] moveToFolder failed:", res?.error);
+        reportFailure(new Error(res?.error || "move-failed"));
         return;
       }
       const movedFile = res.file;
@@ -57,7 +58,10 @@ export function useWelcomeFileActions({ reloadFiles, setActiveMenuId }) {
       });
     } catch (err) {
       console.warn("[VOO] workspaceStorage.moveToFolder error:", err);
+      reportFailure(err);
       return;
+    } finally {
+      setActiveMenuId(null);
     }
     await reloadFiles();
   };
@@ -118,6 +122,7 @@ export function useWelcomeFileActions({ reloadFiles, setActiveMenuId }) {
         });
       } catch (err) {
         console.warn("[VOO] workspaceStorage.renameFile error:", err);
+        reportFailure(err);
         return;
       }
       await reloadFiles();
@@ -149,27 +154,43 @@ export function useWelcomeFileActions({ reloadFiles, setActiveMenuId }) {
         category: source.category,
         preview: source.preview,
       });
-      if (!copied?.ok) return;
+      if (!copied?.ok) {
+        reportFailure(new Error(copied?.error || "duplicate-failed"));
+        return;
+      }
+      let finalFile = copied;
+      if (source.folder) {
+        const moved = await workspaceStorage.moveToFolder(
+          copied.id || copyName,
+          source.folder,
+        );
+        if (moved?.ok && moved.file) {
+          finalFile = { ...copied, ...moved.file };
+          setFileFolder(finalFile.id || copyName, source.folder);
+        }
+      }
       addRecentFile({
-        name: copied.name || copyName,
-        path: copied.path || null,
-        category: copied.category || source.category,
-        preview: copied.preview || source.preview || null,
-        size: copied.size || bytes.byteLength,
+        name: finalFile.name || copyName,
+        path: finalFile.path || null,
+        category: finalFile.category || source.category,
+        preview: finalFile.preview || source.preview || null,
+        size: finalFile.size || bytes.byteLength,
         isDraft: false,
       });
-      syncRecentFile(copied.name || copyName, {
-        id: copied.id || copyName,
-        name: copied.name || copyName,
-        path: copied.path || null,
-        size: copied.size || bytes.byteLength,
-        category: copied.category || source.category,
-        preview: copied.preview || source.preview || null,
+      syncRecentFile(finalFile.name || copyName, {
+        id: finalFile.id || copyName,
+        name: finalFile.name || copyName,
+        path: finalFile.path || null,
+        size: finalFile.size || bytes.byteLength,
+        category: finalFile.category || source.category,
+        preview: finalFile.preview || source.preview || null,
+        folder: source.folder || null,
         isDraft: false,
       });
       await reloadFiles();
     } catch (err) {
       console.warn("[VOO] workspace file duplication failed:", err);
+      reportFailure(err);
     }
     setActiveMenuId(null);
   };

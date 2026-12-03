@@ -1,3 +1,4 @@
+import PanelNumberInput from "../components/panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useState } from "react";
 import { hexToRgb, rgbToHex } from "./color_math.js";
@@ -45,8 +46,11 @@ function ChannelField({ label, ariaLabel, value, max, onCommit }) {
   return (
     <div className={FIELD_CLASS}>
       <span className="text-[9px] uppercase text-neutral-500">{label}</span>
-      <input
-        type="number"
+      <PanelNumberInput
+        onScrubCommit={next => {
+          setDraft(null);
+          onCommit(Math.round(next));
+        }}
         min={0}
         max={max}
         aria-label={ariaLabel}

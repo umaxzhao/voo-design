@@ -11,7 +11,7 @@ export default function EditorLayersAssets({ model }) {
   const { t } = useI18n();
   const { assetEngine: engine, canvasPages = [], resolveCanvas, query = "", selectedIds = [], assetNodes = [] } = model;
   const [source, setSource] = useState("workspace");
-  const [items, setItems] = useState([]);
+  const [catalog, setCatalog] = useState({ source: null, items: [] });
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -45,10 +45,14 @@ export default function EditorLayersAssets({ model }) {
       }
       if (source === "templates") return (await import("../resources/resource_catalog.js")).templateResources();
       const { listWorkspaceResources } = await import("../resources/workspace_resources.js");
-      return listWorkspaceResources();
+      const files = await listWorkspaceResources();
+      return files.map(file => ({
+        ...file,
+        name: file.name.replace(/(?:-[a-f0-9]{8})?\.voo$/i, ""),
+      }));
     };
-    load().then(result => { if (!cancelled) setItems(result); })
-      .catch(() => { if (!cancelled) { setItems([]); setError(t("editor.assets.loadFailed")); } })
+    load().then(result => { if (!cancelled) setCatalog({ source, items: result }); })
+      .catch(() => { if (!cancelled) { setCatalog({ source, items: [] }); setError(t("editor.assets.loadFailed")); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [source, revision, catalogKey, model.activeCanvasId, t]);
@@ -82,7 +86,7 @@ export default function EditorLayersAssets({ model }) {
     assertTarget();
     await hydrateVooImages(file);
     assertTarget();
-    insertResourceNodes(target, file.document, point, item.name.replace(/\.voo$/i, ""));
+    insertResourceNodes(target, file.document, point, item.name);
   });
   const saveSelection = () => run(async (target, assertTarget) => {
     const { selectionResource } = await import("../resources/resource_nodes.js");
@@ -99,6 +103,28 @@ export default function EditorLayersAssets({ model }) {
     await saveWorkspaceResource(file, doc.nodes.find(node => !node.parentId)?.name || "Resource");
     if (live.current) { setSource("workspace"); setRevision(value => value + 1); }
   });
+  const importFiles = files => run(async (_target, assertTarget) => {
+    const { importResourceFile } = await import("../resources/workspace_resources.js");
+    const failed = [];
+    for (const file of files) {
+      assertTarget();
+      try {
+        await importResourceFile(file);
+      } catch (failure) {
+        failed.push(failure.message === "resource-too-large"
+          ? `${file.name} (${t("editor.assets.tooLarge")})`
+          : file.name);
+      }
+    }
+    assertTarget();
+    if (failed.length < files.length) {
+      setSource("workspace");
+      setRevision(value => value + 1);
+    }
+    if (failed.length) setError(t("editor.assets.importFailed", { files: failed.join(", ") }));
+  });
+  const items = catalog.source === source ? catalog.items : [];
+  const pending = loading || catalog.source !== source;
   const visible = items.filter(item => `${item.name} ${item.category ?? ""}`.toLowerCase().includes(query));
   return <div data-testid="editor-resource-browser" className="flex min-h-0 flex-1 flex-col gap-2">
     <div className="editor-resource-toolbar flex min-w-0 items-center gap-1">
@@ -110,22 +136,17 @@ export default function EditorLayersAssets({ model }) {
     </div>
     <input ref={picker} type="file" multiple accept=".voo,.svg,.png,.jpg,.jpeg,.webp" className="hidden" aria-label={t("editor.assets.import")} onChange={event => {
       const files = [...event.target.files]; event.target.value = "";
-      void run(async (_target, assertTarget) => {
-        const { importResourceFile } = await import("../resources/workspace_resources.js");
-        assertTarget();
-        for (const file of files) { await importResourceFile(file); assertTarget(); }
-        if (live.current) { setSource("workspace"); setRevision(value => value + 1); }
-      });
+      if (files.length) void importFiles(files);
     }} />
     {error && <p role="alert" className="text-[11px] text-rose-400">{error}</p>}
-    {loading || busy ? <p role="status" className="py-3 text-[11px] text-neutral-400">{t("editor.assets.loading")}</p> : null}
-    <div className="ui-scroll min-h-0 flex-1 overflow-y-auto" aria-busy={loading || busy}>
-      {!loading && !visible.length ? <div className="flex flex-col items-center gap-2 px-2 py-5 text-center text-[11px] text-neutral-400"><FolderOpen size={24} strokeWidth={1.5} />{t(query ? "editor.assets.noResults" : "editor.assets.emptyLibrary")}</div> : null}
+    {pending || busy ? <p role="status" className="py-3 text-[11px] text-neutral-400">{t("editor.assets.loading")}</p> : null}
+    <div className="ui-scroll min-h-0 flex-1 overflow-y-auto" aria-busy={pending || busy}>
+      {!pending && !busy && !error && !visible.length ? <div className="flex flex-col items-center gap-2 px-2 py-5 text-center text-[11px] text-neutral-400"><FolderOpen size={24} strokeWidth={1.5} />{t(query ? "editor.assets.noResults" : "editor.assets.emptyLibrary")}</div> : null}
       <div className="editor-resource-grid grid grid-cols-2 gap-2">
         {visible.map(item => <div key={item.id} className="group relative min-w-0">
           <button type="button" data-resource-id={item.id} disabled={busy} onClick={() => insert(item)} aria-label={`${t("editor.assets.insert")}: ${item.name}`} className="w-full min-w-0 rounded-xl bg-white/[0.04] p-1.5 text-left hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-mint disabled:opacity-40">
             <span className="flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-neutral-900">{item.preview ? <img src={item.preview} alt="" className="size-full object-contain" /> : <Layers size={24} strokeWidth={1.5} />}</span>
-            <span className="mt-1 block truncate text-[10px] text-neutral-300" title={item.name}>{item.name.replace(/-[a-f0-9]{8}\.voo$/i, "").replace(/\.voo$/i, "")}</span>
+            <span className="mt-1 block truncate text-[10px] text-neutral-300" title={item.name}>{item.name}</span>
           </button>
           {source === "workspace" && <button data-resource-remove type="button" aria-label={`${t("editor.assets.remove")}: ${item.name}`} disabled={busy} onClick={() => run(async () => {
             const result = await workspaceStorage.moveToTrash(item.path || item.id);
@@ -134,7 +155,6 @@ export default function EditorLayersAssets({ model }) {
         </div>)}
       </div>
     </div>
-    <p className="text-[10px] text-neutral-400">{t("editor.assets.folderHint")}</p>
   </div>;
 }
 if (import.meta.env.DEV) {

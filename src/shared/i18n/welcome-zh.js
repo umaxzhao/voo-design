@@ -125,6 +125,8 @@ export default {
   "welcome.empty.trashDesc": "被删除的文件会出现在这里，可随时恢复",
   "welcome.empty.drafts": "暂无草稿",
   "welcome.empty.draftsDesc": "新建的未存盘工程会自动在此归档为本地草稿",
+  "welcome.empty.folder": "此项目文件夹暂无文件",
+  "welcome.empty.folderDesc": "可在文件菜单中选择“移到”将设计移入此项目",
   "welcome.dialog.renameTitle": "重命名文件",
   "welcome.dialog.renamePlaceholder": "输入新文件名",
   "welcome.dialog.confirm": "确认",

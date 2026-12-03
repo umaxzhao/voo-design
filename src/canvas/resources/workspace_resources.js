@@ -49,7 +49,7 @@ export async function saveWorkspaceResource(file, name) {
     const result = await workspaceStorage.createFolder(RESOURCE_FOLDER);
     if (!result.ok && result.error !== "already_exists") throw new Error("resource-folder-failed");
   }
-  const safeName = String(name || "Resource").replace(/\.(voo|png|jpe?g|webp|svg)$/i, "").replace(/[\s\\/:*?"<>|]+/g, "").slice(0, 80) || "Resource";
+  const safeName = String(name || "Resource").replace(/\.(voo|png|jpe?g|webp|svg)$/i, "").replace(/[\\/:*?"<>|]+/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "Resource";
   // Unique filenames keep repeated imports from overwriting existing library items.
   const filename = `${safeName}-${crypto.randomUUID().slice(0, 8)}.voo`;
   if (workspaceStorage.getDriver() !== driver) throw new Error("resource-workspace-changed");

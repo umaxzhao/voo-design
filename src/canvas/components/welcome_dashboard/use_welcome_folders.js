@@ -3,7 +3,7 @@ import { forgetDeletedFolderRecents } from "./welcome-trash-actions.js";
 import { workspaceStorage } from "../../../services/workspace_storage.js";
 
 /** Project folder list plus the inline "new folder" form state and submit handler. */
-export function useWelcomeFolders({ t, activeFolder, setActiveFolder }) {
+export function useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveTab }) {
   const [folders, setFolders] = useState([]);
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [folderName, setFolderName] = useState("");
@@ -63,7 +63,10 @@ export function useWelcomeFolders({ t, activeFolder, setActiveFolder }) {
       const result = await workspaceStorage.deleteFolder(folder.name);
       if (result.ok) {
         forgetDeletedFolderRecents(result.originalPath);
-        if (activeFolder === folder.name) setActiveFolder(null);
+        if (activeFolder === folder.name) {
+          setActiveFolder(null);
+          setActiveTab?.("recents");
+        }
         await loadFolders();
         return;
       }

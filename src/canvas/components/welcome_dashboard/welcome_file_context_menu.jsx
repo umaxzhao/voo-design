@@ -290,7 +290,10 @@ export function WelcomeFileContextMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={() => handleOpenRecent(item)}
+            onClick={() => {
+              onClose?.();
+              handleOpenRecent(item);
+            }}
             className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800 cursor-pointer"
           >
             <FolderOpen size={12} className="text-neutral-400" />
@@ -299,7 +302,10 @@ export function WelcomeFileContextMenu({
           <button
             type="button"
             role="menuitem"
-            onClick={handleOpenLocal}
+            onClick={(e) => {
+              onClose?.();
+              handleOpenLocal(e);
+            }}
             className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800 cursor-pointer"
           >
             <FolderOpen size={12} className="text-neutral-400" />

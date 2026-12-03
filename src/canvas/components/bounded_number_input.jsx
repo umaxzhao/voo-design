@@ -1,3 +1,4 @@
+import { useScrubDrag } from "./use_scrub_drag.js";
 import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import { createEditorGestureTransaction } from "../../shared/editor-gesture-transaction.js";
@@ -37,6 +38,8 @@ export default function BoundedNumberInput({
   step = 1,
   onValueChange,
   onCommit = undefined,
+  onScrubStart,
+  onScrubEnd,
   className = undefined,
   placeholder = undefined,
   ariaLabel,
@@ -60,7 +63,7 @@ export default function BoundedNumberInput({
   const emittedValueRef = useRef(value);
   const onCommitRef = useRef(onCommit);
   const transactionRef = useRef(null);
-  const lastPropValueRef = useRef(value);
+  const scrubStart = useRef(null);
 
   onCommitRef.current = onCommit;
   if (!transactionRef.current) {
@@ -70,9 +73,7 @@ export default function BoundedNumberInput({
   }
 
   useEffect(() => {
-    lastPropValueRef.current = value;
-
-    if (!focusedRef.current) {
+    if (!focusedRef.current && scrubStart.current === null) {
       const nextDraft = String(value);
       committedValueRef.current = value;
       emittedValueRef.current = value;
@@ -107,7 +108,9 @@ export default function BoundedNumberInput({
   };
 
   const commit = () => {
-    const nextValue = normalize(draftRef.current);
+    const nextValue = draftRef.current === String(committedValueRef.current)
+      ? committedValueRef.current
+      : normalize(draftRef.current);
     const nextDraft = String(nextValue);
     draftRef.current = nextDraft;
     setDraft(nextDraft);
@@ -122,8 +125,43 @@ export default function BoundedNumberInput({
     return transaction.commit(NUMBER_INPUT_GESTURE_KEY);
   };
 
+  const scrub = useScrubDrag({
+    value, min, max, step,
+    getStartValue: () => emittedValueRef.current,
+    onScrubStart: () => {
+      // Finish any keyboard edit before starting a separate pointer gesture.
+      localInputRef.current?.blur();
+      scrubStart.current = emittedValueRef.current;
+      onScrubStart?.();
+    },
+    onScrub: (next) => {
+      draftRef.current = String(next);
+      setDraft(draftRef.current);
+    },
+    onScrubEnd: () => {
+      const next = Number(draftRef.current);
+      const changed = next !== scrubStart.current;
+      scrubStart.current = null;
+      if (changed) {
+        committedValueRef.current = next;
+        emitValue(next);
+      }
+      onScrubEnd?.();
+      if (changed) onCommitRef.current?.();
+    },
+    onScrubCancel: (base) => {
+      scrubStart.current = null;
+      draftRef.current = String(base);
+      setDraft(draftRef.current);
+      committedValueRef.current = base;
+      onScrubEnd?.();
+    },
+  });
+
   return (
     <input
+      {...(disabled ? {} : scrub)}
+      style={{ touchAction: "pan-y" }}
       type="text"
       role="spinbutton"
       inputMode="decimal"
@@ -232,6 +270,8 @@ BoundedNumberInput.propTypes = {
   onValueChange: PropTypes.func.isRequired,
   /** Called when an interaction ends (blur, Enter, arrow step). */
   onCommit: PropTypes.func,
+  onScrubStart: PropTypes.func,
+  onScrubEnd: PropTypes.func,
   className: PropTypes.string,
   ariaLabel: PropTypes.string.isRequired,
   inputRef: PropTypes.oneOfType([

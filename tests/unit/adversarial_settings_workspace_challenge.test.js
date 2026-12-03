@@ -189,7 +189,7 @@ describe("Adversarial Empirical Challenge: SettingsDrawer Workspace Section", ()
       expect(html).toContain('data-testid="workspace-current-path"');
     });
 
-    it("2.3 identifies UX gap: workspace-current-path lacks title attribute for hover inspection", () => {
+    it("2.3 includes title attribute on workspace-current-path for hover inspection", () => {
       const path = "/Users/designer/Deep/Nested/Path";
       setSetting("voo.workspace.path", path);
 
@@ -197,10 +197,8 @@ describe("Adversarial Empirical Challenge: SettingsDrawer Workspace Section", ()
         React.createElement(WorkspaceSettingsSection)
       );
 
-      // The container element should ideally have title attribute so truncated views can be hovered
-      // Empirical observation: <div data-testid="workspace-current-path" ...> does NOT include title={config.path}
       const hasTitle = html.includes(`title="${path}"`);
-      expect(hasTitle).toBe(false); // Confirms finding: title tooltip is omitted
+      expect(hasTitle).toBe(true);
     });
 
     it("2.4 action buttons have flex-wrap for narrow mobile viewports", () => {

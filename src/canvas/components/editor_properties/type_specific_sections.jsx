@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from 'prop-types';
 import { StaticSection, fieldClass, sectionRowClass } from './property_section.jsx';
 import ScrubField from '../scrub_field.jsx';
@@ -25,13 +26,22 @@ export function downloadSelectionPng(engine, object) {
 export default function TypeSpecificSections({ object, sections, showDimensions = true, positionAction = null, editAndCommit, edit = null, commitNow = null, engine }) {
   const { t } = useI18n();
   const has = section => sections.includes(section);
-  const number = (label, key, fallback, min, max) => <label className="block text-[11px]" key={key}>{label}<input className={fieldClass} type="number" aria-label={label} value={object[key] ?? fallback} min={min} max={max} onChange={event => {
-    if (event.target.value === '') return;
-    const value = Number(event.target.value);
-    if (Number.isFinite(value)) editAndCommit({ [key]: Math.max(min, Math.min(max, value)) });
-  }} /></label>;
+  const number = (label, key, fallback, min, max, step = 1) => {
+    const apply = next => editAndCommit({ [key]: Math.max(min, Math.min(max, next)) });
+    return <label className="block text-[11px]" key={key}>
+      {label}
+      <PanelNumberInput className={fieldClass} aria-label={label}
+        value={object[key] ?? fallback} min={min} max={max} step={step}
+        onScrubCommit={apply}
+        onChange={event => {
+          const next = event.target.valueAsNumber;
+          if (Number.isFinite(next)) apply(next);
+        }}
+      />
+    </label>;
+  };
   return <>
-    {has('arc') && <StaticSection title={t('editor.props.arc')} storageKey="arc"><div className="grid grid-cols-2 gap-2">{number(t('editor.props.arcStart'), 'arcStart', 0, -360, 360)}{number(t('editor.props.arcSweep'), 'arcSweep', 360, 0.01, 360)}{number(t('editor.props.arcInnerRadius'), 'arcInnerRadius', 0, 0, 0.99)}</div></StaticSection>}
+    {has('arc') && <StaticSection title={t('editor.props.arc')} storageKey="arc"><div className="grid grid-cols-2 gap-2">{number(t('editor.props.arcStart'), 'arcStart', 0, -360, 360)}{number(t('editor.props.arcSweep'), 'arcSweep', 360, 0.01, 360)}{number(t('editor.props.arcInnerRadius'), 'arcInnerRadius', 0, 0, 0.99, 0.01)}</div></StaticSection>}
     {(has('layoutGrid') || has('autoLayout')) && (() => {
       const layout = normalizeAutoLayout(object.autoLayout);
       const grid = normalizeLayoutGrid(object.layoutGrid);

@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 
@@ -8,16 +9,20 @@ export default function LayoutNumberInput({ value, onChange, optional = false, .
   const focused = useRef(false);
   const cancelled = useRef(false);
   useEffect(() => { if (!focused.current) setDraft(text); }, [text]);
-  return <input {...props} type="number" min="0" step="1" value={draft}
+  const commit = raw => {
+    const next = raw === "" && optional ? null : Number(raw);
+    if (next !== null && !Number.isFinite(next)) { setDraft(text); return; }
+    const normalized = next === null ? null : Math.max(0, next);
+    setDraft(normalized == null ? "" : String(normalized));
+    if (normalized !== value) onChange(normalized);
+  };
+  return <PanelNumberInput {...props} min="0" step="1" value={draft} onScrubCommit={commit}
     onFocus={() => { focused.current = true; cancelled.current = false; }}
     onChange={(event) => setDraft(event.target.value)}
     onBlur={() => {
       focused.current = false;
       if (cancelled.current) { cancelled.current = false; return; }
-      const next = draft === "" && optional ? null : Number(draft);
-      if (next !== null && !Number.isFinite(next)) { setDraft(text); return; }
-      const normalized = next === null ? null : Math.max(0, next);
-      if (normalized !== value) onChange(normalized);
+      commit(draft);
     }}
     onKeyDown={(event) => {
       event.stopPropagation();

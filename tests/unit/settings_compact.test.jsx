@@ -109,4 +109,22 @@ describe("compact settings", () => {
     expect(tabs.filter((tab) => tab.includes('aria-current="page"'))).toHaveLength(1);
     expect(html.match(/<nav[^>]*>/)[0]).toContain("gap-1");
   });
+
+  it("prioritizes preferences before profile and collapses cloud sign-in behind a toggle by default", () => {
+    const html = renderToStaticMarkup(<SettingsDrawer open initialTab="general" onClose={() => {}} />);
+    const appearanceIndex = html.indexOf("settings-light-theme");
+    const rulersIndex = html.indexOf("settings-show-rulers");
+    const autoSaveIndex = html.indexOf("settings-auto-save-drafts");
+    const workspaceIndex = html.indexOf("settings-workspace-section");
+    const profileIndex = html.indexOf("settings-profile-section");
+    expect(appearanceIndex).toBeGreaterThan(-1);
+    expect(rulersIndex).toBeGreaterThan(appearanceIndex);
+    expect(autoSaveIndex).toBeGreaterThan(rulersIndex);
+    expect(workspaceIndex).toBeGreaterThan(autoSaveIndex);
+    expect(profileIndex).toBeGreaterThan(workspaceIndex);
+    expect(html).toContain('data-testid="profile-auth-toggle"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain("collab.nameField");
+    expect(html).not.toContain('type="password"');
+  });
 });

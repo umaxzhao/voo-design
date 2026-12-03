@@ -19,7 +19,7 @@ import { t as defaultTranslate } from "../../shared/i18n.js";
 import SettingsSection from "./settings_section.jsx";
 import SettingsRow from "./settings_row.jsx";
 import ProfileSection from "./settings_profile.jsx";
-import LanguageSection from "./settings_language.jsx";
+import { LanguageRow } from "./settings_language.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { useEditorTheme } from "../use_editor_theme.js";
 import {
@@ -176,18 +176,18 @@ export function WorkspaceSettingsSection() {
       title={t("settings.workspace.title") || "项目工作区"}
       hint={t("settings.workspace.hint") || "管理设计工程文件（.voo、.fig、.psd、.svg）存储与同步的本地物理目录。"}
     >
-      <div data-testid="settings-workspace-section" className="flex flex-col gap-2">
+      <div data-testid="settings-workspace-section" className="flex flex-col gap-3">
         {/* Active Path Box */}
-        <div className="flex flex-col gap-1 rounded-xl bg-white/[0.04] p-3">
+        <div className="flex flex-col gap-1.5 rounded-xl bg-white/[0.04] p-3.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
-              <span className="text-xs text-neutral-400 font-medium">
+              <span className="text-[11px] font-medium text-neutral-400">
                 {t("settings.workspace.activePath") || "当前工作区"}
               </span>
             </div>
             <span
               data-testid="workspace-platform-badge"
-              className="rounded-full bg-white/[0.08] px-2 py-0.5 text-xs font-medium text-neutral-300 shrink-0"
+              className="shrink-0 rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] font-medium text-neutral-300"
             >
               {getPlatformBadge(config.type)}
             </span>
@@ -195,7 +195,8 @@ export function WorkspaceSettingsSection() {
 
           <div
             data-testid="workspace-current-path"
-            className="font-mono text-xs text-neutral-200 break-all select-all pt-0.5"
+            title={config.path}
+            className="select-all break-all font-mono text-xs leading-relaxed text-neutral-200"
           >
             {config.path}
           </div>
@@ -213,7 +214,7 @@ export function WorkspaceSettingsSection() {
             type="button"
             data-testid="workspace-change-dir-btn"
             onClick={handleChangeDirectory}
-            className="flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none hover:bg-white/[0.1] transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            className="flex min-h-8 items-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <IconFolderOpen size={14} />
             <span>{t("settings.workspace.changeDir") || "更换目录"}</span>
@@ -224,7 +225,7 @@ export function WorkspaceSettingsSection() {
             data-testid="workspace-rescan-btn"
             disabled={scanning}
             onClick={handleRescan}
-            className="flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none hover:bg-white/[0.1] transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            className="flex min-h-8 items-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <IconRefresh size={14} className={scanning ? "animate-spin" : ""} />
             <span>{scanStatus || t("settings.workspace.rescan") || "重新扫描"}</span>
@@ -235,7 +236,7 @@ export function WorkspaceSettingsSection() {
               type="button"
               data-testid="workspace-reveal-btn"
               onClick={handleReveal}
-              className="flex items-center gap-1.5 rounded-xl bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none hover:bg-white/[0.1] transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              className="flex min-h-8 items-center gap-1.5 rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
               <IconExternalLink size={14} />
               <span>{t("settings.workspace.revealInFinder") || "在访达中显示"}</span>
@@ -265,6 +266,31 @@ export function CanvasSettingsSection() {
   );
 }
 
+function EditingSettingsSection() {
+  const { t } = useI18n();
+  const { showRulers, setShowRulers } = useShowRulers();
+  const rulersLabel = t("settings.canvas.showRulers");
+  return (
+    <SettingsSection title={t("settings.canvas.title")} hint={t("settings.canvas.rulersHint")}>
+      <div className="flex flex-col divide-y divide-white/[0.06]">
+        <div className="pb-2">
+          <SettingsRow label={rulersLabel} hint={t("settings.canvas.rulersHint")}>
+            <Switch
+              testId="settings-show-rulers"
+              checked={showRulers}
+              onChange={setShowRulers}
+              label={rulersLabel}
+            />
+          </SettingsRow>
+        </div>
+        <div className="pt-2">
+          <AutoSaveRow />
+        </div>
+      </div>
+    </SettingsSection>
+  );
+}
+
 export function AppearanceSettingsSection() {
   const { t } = useI18n();
   const { theme, setTheme } = useEditorTheme();
@@ -274,18 +300,24 @@ export function AppearanceSettingsSection() {
       title={t("settings.appearance.title")}
       hint={t("settings.appearance.hint")}
     >
-      <SettingsRow
-        label={label}
-        hint={t("settings.appearance.lightThemeHint")}
-      >
-        <Switch
-          testId="settings-light-theme"
-          checked={theme === "light"}
-          onChange={(next) => setTheme(next ? "light" : "dark")}
-          label={label}
-        />
-      </SettingsRow>
-      <AutoSaveRow />
+      <div className="flex flex-col divide-y divide-white/[0.06]">
+        <div className="pb-2">
+          <LanguageRow />
+        </div>
+        <div className="pt-2">
+          <SettingsRow
+            label={label}
+            hint={t("settings.appearance.lightThemeHint")}
+          >
+            <Switch
+              testId="settings-light-theme"
+              checked={theme === "light"}
+              onChange={(next) => setTheme(next ? "light" : "dark")}
+              label={label}
+            />
+          </SettingsRow>
+        </div>
+      </div>
     </SettingsSection>
   );
 }
@@ -312,11 +344,10 @@ function AutoSaveRow() {
 export default function SettingsGeneral() {
   return (
     <div className="flex flex-col gap-4">
-      <ProfileSection />
       <AppearanceSettingsSection />
-      <CanvasSettingsSection />
+      <EditingSettingsSection />
       <WorkspaceSettingsSection />
-      <LanguageSection />
+      <ProfileSection />
     </div>
   );
 }

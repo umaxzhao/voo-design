@@ -10,6 +10,7 @@
  * @module circular_array_section
  */
 
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useCallback, useEffect, useState } from "react";
 import { CIRCULAR_MODIFIER_TYPE } from "../../editor/scene-circular-array-validation.js";
@@ -29,11 +30,11 @@ function NumberInput({ label, value, min, max, step = 1, onChange, testId }) {
   return (
     <label className="flex items-center justify-between gap-2 py-1">
       <span className="text-[11px] text-neutral-400">{label}</span>
-      <input
-        type="number"
+      <PanelNumberInput
         data-testid={testId}
         className="w-20 rounded-lg bg-neutral-800 px-2 py-1 text-right text-[12px] text-neutral-100 tabular-nums"
         value={Number.isFinite(value) ? value : 0}
+        onScrubCommit={onChange}
         min={min}
         max={max}
         step={step}

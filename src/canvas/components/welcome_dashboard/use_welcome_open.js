@@ -62,13 +62,27 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
       /\.(voo|zip|json|psd|fig|pen|svg)$/i.test(f.name ?? ""),
     );
     if (sourceFile) {
-      const res = await openVooProject({
-        store: useDesignStore.getState(),
-        fileOrPath: sourceFile,
-        onImageSource: openBitmap,
-      });
-      if (res?.success) {
-        setWelcomeOpen(false);
+      setOpenNotice(null);
+      try {
+        const res = await openVooProject({
+          store: useDesignStore.getState(),
+          fileOrPath: sourceFile,
+          onImageSource: openBitmap,
+        });
+        if (res?.success) {
+          setWelcomeOpen(false);
+        } else if (res && !res.cancelled) {
+          setOpenNotice({
+            key: OPEN_FAILED_KEY,
+            reason: res.error || res.reason || "",
+          });
+        }
+      } catch (err) {
+        console.error("[VOO] Failed to open dropped project:", err);
+        setOpenNotice({
+          key: OPEN_FAILED_KEY,
+          reason: err instanceof Error ? err.message : String(err),
+        });
       }
     }
   };

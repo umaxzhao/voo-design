@@ -9,6 +9,7 @@
  * - Subscribes to engine.subscribeRender to ensure real-time synchronization on Undo/Redo or doc updates.
  */
 
+import PanelNumberInput from "../panel_number_input.jsx";
 import PropTypes from "prop-types";
 import { useCallback, useEffect, useId, useState } from "react";
 import { GRID_MODIFIER_TYPE } from "../../editor/scene-grid-array.js";
@@ -46,8 +47,8 @@ function NumberInput({
     setHasError(false);
   }, [value]);
 
-  const commit = useCallback(() => {
-    const raw = draft.trim();
+  const commit = useCallback(input => {
+    const raw = String(input).trim();
     const num = Number(raw);
 
     if (raw === "" || !Number.isFinite(num)) {
@@ -73,7 +74,7 @@ function NumberInput({
     if (num !== value) {
       onChange(num);
     }
-  }, [draft, value, min, max, isInteger, onChange]);
+  }, [value, min, max, isInteger, onChange]);
 
   return (
     <label
@@ -81,10 +82,9 @@ function NumberInput({
       className="flex min-w-0 items-center gap-2 text-[11px] text-neutral-400"
     >
       <span className="w-16 shrink-0 truncate">{label}</span>
-      <input
+      <PanelNumberInput
         id={inputId}
         data-testid={testId}
-        type="number"
         aria-label={ariaLabel || label}
         aria-invalid={hasError ? "true" : "false"}
         className={hasError ? ERROR_FIELD_CLASS : FIELD_CLASS}
@@ -96,7 +96,8 @@ function NumberInput({
           setHasError(false);
           setDraft(e.target.value);
         }}
-        onBlur={commit}
+        onBlur={() => commit(draft)}
+        onScrubCommit={next => commit(isInteger ? Math.round(next) : next)}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Enter") {

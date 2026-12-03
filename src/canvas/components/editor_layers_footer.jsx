@@ -22,7 +22,7 @@ export default function EditorLayersFooter({
     onRemove
   } = model;
   return <div
-    className="flex items-center justify-between pt-2 mt-2 px-1"
+    className="flex items-center justify-between mt-2 border-t border-white/[0.06] pt-2 px-1"
   >
     <div
       className="flex items-center gap-1"

@@ -20,6 +20,8 @@ export function useScrubDrag({
   min,
   max,
   snapStepOnShift = null,
+  getStartValue,
+  onScrubCancel,
   onScrub,
   onTap,
   onScrubStart,
@@ -32,6 +34,8 @@ export function useScrubDrag({
     min,
     max,
     snapStepOnShift,
+    getStartValue,
+    onScrubCancel,
     onScrub,
     onTap,
     onScrubStart,
@@ -45,6 +49,8 @@ export function useScrubDrag({
       min,
       max,
       snapStepOnShift,
+      getStartValue,
+      onScrubCancel,
       onScrub,
       onTap,
       onScrubStart,
@@ -56,9 +62,14 @@ export function useScrubDrag({
     const drag = dragRef.current;
     if (!drag) return;
     dragRef.current = null;
+    drag.removeListeners();
     if (drag.moved) {
       document.body.style.cursor = drag.previousCursor;
-      latestRef.current.onScrubEnd?.();
+      if (cancelled && latestRef.current.onScrubCancel) {
+        latestRef.current.onScrubCancel(drag.base);
+      } else {
+        latestRef.current.onScrubEnd?.();
+      }
     } else if (!cancelled) {
       latestRef.current.onTap?.();
     }
@@ -68,6 +79,7 @@ export function useScrubDrag({
   // the body cursor stuck on ew-resize.
   useEffect(
     () => () => {
+      dragRef.current?.removeListeners();
       if (dragRef.current?.moved) {
         document.body.style.cursor = dragRef.current.previousCursor;
       }
@@ -77,21 +89,36 @@ export function useScrubDrag({
   );
 
   const onPointerDown = useCallback((event) => {
-    if (event.button !== 0) return;
-    // Block text selection during the drag; click still fires afterwards.
-    event.preventDefault();
+    if (event.button !== 0 || event.isPrimary === false || dragRef.current) return;
+    // Keep native focus, caret and double-click selection on editable numbers.
+    if (event.currentTarget.tagName !== "INPUT") event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
+    const cancel = () => finish(true);
+    const escape = (keyEvent) => {
+      if (keyEvent.key === "Escape" && dragRef.current?.moved) {
+        keyEvent.preventDefault();
+        keyEvent.stopPropagation();
+        cancel();
+      }
+    };
+    window.addEventListener("blur", cancel);
+    window.addEventListener("keydown", escape, true);
     dragRef.current = {
+      pointerId: event.pointerId,
+      removeListeners() {
+        window.removeEventListener("blur", cancel);
+        window.removeEventListener("keydown", escape, true);
+      },
       startX: event.clientX,
-      base: latestRef.current.value,
+      base: latestRef.current.getStartValue?.(event) ?? latestRef.current.value,
       moved: false,
       previousCursor: document.body.style.cursor,
     };
-  }, []);
+  }, [finish]);
 
   const onPointerMove = useCallback((event) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || drag.pointerId !== event.pointerId) return;
     const deltaPx = event.clientX - drag.startX;
     if (!drag.moved && Math.abs(deltaPx) < SCRUB_CLICK_THRESHOLD_PX) return;
     if (!drag.moved) {
@@ -112,8 +139,12 @@ export function useScrubDrag({
     );
   }, []);
 
-  const onPointerUp = useCallback(() => finish(false), [finish]);
-  const onPointerCancel = useCallback(() => finish(true), [finish]);
+  const onPointerUp = useCallback((event) => {
+    if (dragRef.current?.pointerId === event.pointerId) finish(false);
+  }, [finish]);
+  const onPointerCancel = useCallback((event) => {
+    if (dragRef.current?.pointerId === event.pointerId) finish(true);
+  }, [finish]);
 
-  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel };
+  return { onPointerDown, onPointerMove, onPointerUp, onPointerCancel, onLostPointerCapture: onPointerCancel };
 }

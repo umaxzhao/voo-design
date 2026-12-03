@@ -100,15 +100,14 @@ export default function FlatSelect({
       const spaceAbove = rect.top;
       const upwards = spaceBelow < 200 && spaceAbove > spaceBelow;
       setOpenUpwards(upwards);
-      const width = Math.min(Math.max(rect.width, 240), window.innerWidth - 16);
+      const width = Math.min(Math.max(rect.width, 200), window.innerWidth - 16);
+      const fitsLeftAligned = rect.left + width <= window.innerWidth - 8;
+      const rawLeft = fitsLeftAligned ? rect.left : rect.right - width;
       setPosition({
         position: "fixed",
         zIndex: 150,
         width,
-        left: Math.max(
-          8,
-          Math.min(rect.right - width, window.innerWidth - width - 8),
-        ),
+        left: Math.max(8, Math.min(rawLeft, window.innerWidth - width - 8)),
         ...(upwards
           ? { bottom: window.innerHeight - rect.top + 4 }
           : { top: rect.bottom + 4 }),

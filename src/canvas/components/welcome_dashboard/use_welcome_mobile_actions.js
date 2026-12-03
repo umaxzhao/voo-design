@@ -19,8 +19,8 @@ export function useWelcomeMobileActions({
         setActiveFolder(null);
         setMobileSearchOpen(false);
       } else if (action === "folder") {
-        setActiveTab("recents");
         setActiveFolder(value);
+        setActiveTab("folder");
         setMobileSearchOpen(false);
       } else if (action === "search") {
         setActiveTab("recents");

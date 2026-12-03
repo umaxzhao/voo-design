@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 await withEditorBrowser(async ({ page, errors }) => {
-  // 1. Desktop viewport (1440px): sidebar is expanded by default
+  // 1. Desktop viewport (1440px): sidebar is always visible and has no floating toggle icon
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.evaluate(async () => {
     const { useDesignStore } = await import("/src/store/design_store.js");
@@ -11,47 +11,23 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.waitForTimeout(400);
 
   const toggleBtn = page.getByTestId("welcome-sidebar-toggle");
-  await toggleBtn.waitFor();
   const sidebar = page.getByTestId("welcome-sidebar");
   assert.equal(await sidebar.isVisible(), true, "1440px desktop: sidebar is visible by default");
+  assert.equal(await toggleBtn.count(), 0, "1440px desktop: no floating nav icon in top-left");
 
-  // Verify toggle button does not overlap search input when sidebar is expanded on desktop
   const searchInput = page.locator("[data-search-field]");
-  const btnBox1440 = await toggleBtn.boundingBox();
   const searchBox1440 = await searchInput.boundingBox();
-  const overlapsSearch = !(
-    btnBox1440.x + btnBox1440.width <= searchBox1440.x ||
-    searchBox1440.x + searchBox1440.width <= btnBox1440.x ||
-    btnBox1440.y + btnBox1440.height <= searchBox1440.y ||
-    searchBox1440.y + searchBox1440.height <= btnBox1440.y
-  );
-  assert.equal(overlapsSearch, false, "Toggle button and search input do not overlap in 1440px expanded state");
-
   const searchCenterTarget = await page.evaluate(({ x, y }) => {
     return document.elementFromPoint(x, y)?.getAttribute("data-search-field");
   }, { x: searchBox1440.x + searchBox1440.width / 2, y: searchBox1440.y + searchBox1440.height / 2 });
   assert.equal(searchCenterTarget, "true", "Center of search box hits search input itself");
-
-  // Toggle to collapse
-  await toggleBtn.click();
-  await page.waitForTimeout(200);
-  assert.equal(await sidebar.isVisible(), false, "Sidebar collapses after clicking toggle button");
-  assert.equal(await toggleBtn.getAttribute("aria-expanded"), "false");
-
-  // Verify preference remembered in localStorage
-  const storedValue = await page.evaluate(() => localStorage.getItem("voo-welcome-sidebar-expanded"));
-  assert.equal(storedValue, "false", "Collapse preference persisted to localStorage");
-
-  // Toggle to expand again
-  await toggleBtn.click();
-  await page.waitForTimeout(200);
-  assert.equal(await sidebar.isVisible(), true, "Sidebar expands after clicking toggle button again");
 
   // 2. Narrow screen and 590px: default collapsed with circular button
   await page.setViewportSize({ width: 590, height: 800 });
   await page.waitForTimeout(400);
 
   assert.equal(await sidebar.isVisible(), false, "590px narrow window: sidebar is collapsed by default");
+  await toggleBtn.waitFor();
   const btnBox = await toggleBtn.boundingBox();
   assert.ok(btnBox.width >= 44 && btnBox.height >= 44, "Toggle button touch target is >= 44px on mobile/narrow screen");
 
@@ -62,10 +38,11 @@ await withEditorBrowser(async ({ page, errors }) => {
     assert.ok(cardBox.width >= 120, `Card width must be >= 120px without vertical distortion (got ${cardBox.width}px)`);
   }
 
-  // Click toggle to open overlay drawer
+  // Click toggle to open overlay drawer; toggle button hides while drawer is open
   await toggleBtn.click();
   await page.waitForTimeout(200);
   assert.equal(await sidebar.isVisible(), true, "Sidebar drawer opens as an overlay on click");
+  assert.equal(await toggleBtn.count(), 0, "Toggle button hides while mobile drawer is open");
   const backdrop = page.getByTestId("welcome-sidebar-backdrop");
   assert.equal(await backdrop.isVisible(), true, "Backdrop is visible when overlay drawer is open");
 

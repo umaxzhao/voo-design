@@ -1,3 +1,4 @@
+import PanelNumberInput from "../panel_number_input.jsx";
 import {
   Columns2,
   Rows2,
@@ -37,12 +38,12 @@ export function AutoLayoutFields({
       className="flex min-w-0 flex-col gap-1 text-[10px] text-neutral-400"
     >
       <span>{label}</span>
-      <input
-        type="number"
+      <PanelNumberInput
         min="0"
         step="1"
         className={FIELD_CLASS}
         aria-label={label}
+        onScrubCommit={onChange}
         value={value}
         onChange={(event) => {
           const next = Number(event.target.value);
@@ -96,6 +97,9 @@ export function AutoLayoutFields({
     );
   const horizontal = layout.direction === "horizontal";
   const positions = ["start", "center", "end"];
+  const setPair = (first, second, value) => change({
+    padding: { ...layout.padding, [first]: value, [second]: value },
+  });
   const pairedPadding = (axis, first, second, Icon) => (
     <label
       data-inspector-control="field"
@@ -107,11 +111,11 @@ export function AutoLayoutFields({
         className="shrink-0 text-neutral-400"
         aria-hidden="true"
       />
-      <input
-        type="number"
+      <PanelNumberInput
         min="0"
         step="1"
         aria-label={t(`editor.autoLayout.padding${axis}`)}
+        onScrubCommit={value => setPair(first, second, value)}
         placeholder={t("editor.autoLayout.mixed")}
         className="w-full min-w-0 bg-transparent text-[11px] text-neutral-100 outline-none"
         value={
@@ -122,14 +126,7 @@ export function AutoLayoutFields({
         onChange={(event) => {
           if (event.target.value === "") return;
           const value = Number(event.target.value);
-          if (Number.isFinite(value))
-            change({
-              padding: {
-                ...layout.padding,
-                [first]: Math.max(0, value),
-                [second]: Math.max(0, value),
-              },
-            });
+          if (Number.isFinite(value)) setPair(first, second, Math.max(0, value));
         }}
       />
     </label>
@@ -215,12 +212,12 @@ export function AutoLayoutFields({
               className="shrink-0 text-neutral-400"
               aria-hidden="true"
             />
-            <input
-              type="number"
+            <PanelNumberInput
               min="0"
               step="1"
               aria-label={t("editor.autoLayout.gap")}
               value={layout.gap}
+              onScrubCommit={gap => change({ gap })}
               className="w-full min-w-0 bg-transparent text-[11px] text-neutral-100 outline-none"
               onChange={(event) => {
                 if (event.target.value === "") return;

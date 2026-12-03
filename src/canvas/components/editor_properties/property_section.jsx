@@ -14,8 +14,7 @@ export const fieldClass =
 export const sectionTitleClass =
   "inspector-section-title max-w-full overflow-hidden text-ellipsis whitespace-nowrap text-[9px] font-mono font-medium text-neutral-400 uppercase tracking-[0.14em]";
 
-/** The separator and vertical rhythm every section in the panel shares. */
-// One vertical rhythm separates groups through whitespace, without rules.
+/** Shared vertical spacing for section headings and bodies. */
 const sectionRhythmClass =
   "pb-3 pt-1.5 first:pt-0";
 const emptySectionRhythmClass = "py-3";

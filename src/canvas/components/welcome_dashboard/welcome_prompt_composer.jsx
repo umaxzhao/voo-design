@@ -95,7 +95,11 @@ export function WelcomePromptComposer({
     };
     place();
     window.addEventListener("resize", place);
-    return () => window.removeEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+    };
   }, [advancedOpen]);
   return <div ref={rootRef} data-advanced-open={advancedOpen ? "true" : "false"} className="welcome-prompt-root relative w-full">
     <form ref={formRef} onSubmit={onSubmit} className={`prompt-composer relative mt-0 min-w-0 rounded-2xl p-4 transition-colors ${advancedOpen ? "z-[300]" : ""}`}>
@@ -130,7 +134,7 @@ export function WelcomePromptComposer({
             <TuneIcon size={14} />
           </button>
 
-          <button type="submit" disabled={submitting} className="ml-auto flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-mint disabled:opacity-50" title={t("welcome.actions.createNowTitle")} aria-label={t("welcome.actions.createNowTitle")}>
+          <button type="submit" disabled={submitting} className="flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-black transition-colors hover:bg-mint disabled:opacity-50" title={t("welcome.actions.createNowTitle")} aria-label={t("welcome.actions.createNowTitle")}>
             <svg className="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5}>
               <line x1="12" y1="19" x2="12" y2="5" />
               <polyline points="5 12 12 5 19 12" />

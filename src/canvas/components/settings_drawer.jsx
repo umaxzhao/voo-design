@@ -24,6 +24,7 @@ export default function SettingsDrawer({
     TABS.some((tab) => tab.id === initialTab) ? initialTab : "general"
   );
   const dialogRef = useRef(null);
+  const mainRef = useRef(null);
   const tabsId = useId();
   const service = useLocalService();
   useModalFocus({ open, dialogRef, onClose });
@@ -34,6 +35,13 @@ export default function SettingsDrawer({
       setActiveTab(initialTab);
     }
   }, [open, initialTab]);
+
+  // Reset content scroll position when switching categories
+  useEffect(() => {
+    if (mainRef.current) {
+      mainRef.current.scrollTop = 0;
+    }
+  }, [activeTab]);
 
   if (!open) return null;
 
@@ -66,8 +74,8 @@ export default function SettingsDrawer({
         data-testid="settings-drawer"
         className="flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-neutral-950 text-neutral-200 shadow-panel"
       >
-        <header className="flex shrink-0 items-center justify-between gap-4 px-5 py-3">
-          <h1 className="text-xs uppercase tracking-[0.14em] text-neutral-400">
+        <header className="flex shrink-0 items-center justify-between gap-4 px-5 py-3.5 md:px-6">
+          <h1 className="text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-400">
             {title}
           </h1>
           <button
@@ -75,16 +83,16 @@ export default function SettingsDrawer({
             onClick={onClose}
             aria-label={t("common.close")}
             title={t("settings.closeHint")}
-            className="flex size-12 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none hover:bg-white/[0.08] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            className="flex size-9 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
-            <IconClose size={16} />
+            <IconClose size={15} />
           </button>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
             aria-label={t("settings.categories")}
-            className="grid shrink-0 grid-cols-2 gap-1 p-2 md:flex md:w-52 md:flex-col md:bg-neutral-900"
+            className="grid shrink-0 grid-cols-2 gap-1 p-2.5 md:flex md:w-56 md:flex-col md:bg-neutral-900 md:p-3"
           >
             <div role="tablist" aria-label={t("settings.categories")} className="contents">
               {TABS.map((tab) => {
@@ -110,10 +118,10 @@ export default function SettingsDrawer({
                       setActiveTab(next.id);
                       document.getElementById(`${tabsId}-${next.id}`)?.focus();
                     }}
-                    className={`flex h-10 min-w-0 items-center justify-start gap-2 rounded-lg px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.08] text-neutral-100" : "text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-200"}`}
+                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-lg px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.1] font-medium text-neutral-100" : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
                   >
                     <Icon size={15} className="shrink-0" />
-                    <span>{tabLabel(tab)}</span>
+                    <span className="truncate">{tabLabel(tab)}</span>
                   </button>
                 );
               })}
@@ -121,23 +129,25 @@ export default function SettingsDrawer({
           </nav>
 
           <main
-            key={activeTab}
+            ref={mainRef}
             role="tabpanel"
             id={`${tabsId}-panel`}
             aria-labelledby={`${tabsId}-${activeTab}`}
-            className="ui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto p-4"
+            className="ui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6"
           >
-            <div className="flex flex-col gap-4">
-              <h2 className="text-xs font-medium text-neutral-200">{activeLabel}</h2>
-              {activeTab === "providers" && (service.native || service.available) && (
-                <button
-                  type="button"
-                  onClick={openWizard}
-                  className="self-start rounded-lg bg-white/[0.04] px-3 py-2 text-xs text-neutral-200 hover:bg-white/[0.08] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                >
-                  {t("titlebar.cliWizard")}
-                </button>
-              )}
+            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-[15px] font-medium text-neutral-100">{activeLabel}</h2>
+                {activeTab === "providers" && (service.native || service.available) && (
+                  <button
+                    type="button"
+                    onClick={openWizard}
+                    className="rounded-lg bg-white/[0.06] px-3 py-1.5 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                  >
+                    {t("titlebar.cliWizard")}
+                  </button>
+                )}
+              </div>
               {activeTab === "providers" && <ProviderSettings />}
               {activeTab === "local-models" && (
                 <Suspense fallback={<p role="status" className="text-xs text-neutral-400">{t("common.loading")}</p>}>

@@ -29,6 +29,23 @@ await withEditorBrowser(async ({ page, tool }) => {
   await row("red").getByText("Red child", { exact: true }).waitFor();
   await row("red").getByText("Red child", { exact: true }).click();
   assert.deepEqual(await selected(), ["red"]);
+  const sideSwitch = panel.locator(".editor-panel-side-swap");
+  await sideSwitch.click();
+  const properties = page.getByTestId("editor-properties-panel");
+  assert.ok((await panel.boundingBox()).x > (await properties.boundingBox()).x);
+  assert.equal(await panel.getByRole("button", { name: /check design|检查设计/i }).count(), 0);
+  const edges = await panel.getByRole("listbox").evaluate(list => [
+    getComputedStyle(list.previousElementSibling).borderBottomWidth,
+    getComputedStyle(list.nextElementSibling).borderTopWidth,
+  ]);
+  assert.deepEqual(edges, ["1px", "1px"], "layer rows are separated from controls and footer");
+  const sections = properties.locator("[data-inspector-section] + [data-inspector-section]");
+  assert.ok(await sections.count() > 0);
+  assert.ok(await sections.evaluateAll(items => items.every(item => getComputedStyle(item).borderTopWidth === "1px")),
+    "adjacent inspector groups have a single divider");
+  assert.equal(await sections.first().evaluate(item => getComputedStyle(item).borderTopColor), "rgba(255, 255, 255, 0.06)");
+  await sideSwitch.click();
+  checks.push("both dock positions omit Check design and delimit layer controls, rows, footer and inspector groups");
   await row("green").getByText("Green child", { exact: true }).click({ modifiers: ["Meta"] });
   assert.deepEqual(new Set(await selected()), new Set(["red", "green"]));
   await row("folder").getByText("Folder", { exact: true }).click();
