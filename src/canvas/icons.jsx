@@ -640,6 +640,8 @@ export { List as IconListUnordered } from "lucide-react";
 export { ListOrdered as IconListOrdered } from "lucide-react";
 export { Sparkles as IconSparkles } from "lucide-react";
 export { Wand2 as IconWand } from "lucide-react";
+export { WandSparkles as IconAiTools } from "lucide-react";
+export { ImageUpscale as IconImageUpscale } from "lucide-react";
 export { PencilSparkles as IconReversePrompt } from "lucide-react";
 export { Sparkles as IconSparkle } from "lucide-react";
 export {

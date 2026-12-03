@@ -188,6 +188,47 @@ describe("selection quickbar", () => {
       }),
     });
   });
+  it("consolidates image AI tools into one purple-icon AI group and menu", () => {
+    const props = {
+      selected: { id: "img-1", kind: "image" },
+      removeBackground: vi.fn(),
+      onOutpaint: vi.fn(),
+      onUpscale: vi.fn(),
+      onAutoEnhance: vi.fn(),
+      onPortraitRetouch: vi.fn(),
+      onSplitLayers: vi.fn(),
+    };
+    const tree = render(props);
+    const aiGroup = find(tree, "editor-taskbar-ai-group");
+    expect(aiGroup).toBeTruthy();
+    for (const id of ["ai-remove-bg", "more", "ai-sparkle"]) {
+      expect(find(aiGroup, id)).toBeTruthy();
+    }
+    const groupHtml = renderToStaticMarkup(aiGroup);
+    expect(groupHtml).toContain('data-testid="editor-taskbar-ai-remove-bg"');
+    expect(groupHtml).toContain('data-testid="editor-taskbar-more"');
+    expect(groupHtml).toContain('data-testid="editor-taskbar-ai-sparkle"');
+    expect(groupHtml.match(/text-accent-purple/g)?.length).toBe(3);
+
+    find(aiGroup, "more").props.onClick();
+    const openHtml = renderToStaticMarkup(render(props));
+    expect(openHtml).toContain('data-testid="more-ai-section"');
+    for (const testId of [
+      "editor-taskbar-ai-repaint",
+      "more-outpaint",
+      "more-upscale-2x",
+      "more-upscale-4x",
+      "more-upscale-anime",
+      "more-auto-enhance",
+      "more-retouch",
+      "more-split-layers",
+    ]) {
+      expect(openHtml).toContain(`data-testid="${testId}"`);
+    }
+    // 3 toolbar AI buttons + 8 AI menu items = 11 purple icons.
+    expect(openHtml.match(/text-accent-purple/g)?.length).toBe(11);
+  });
+
   it("clamps horizontally without pushing the bar over a frame near the viewport bottom", () => {
     const result = clampQuickbar(
       {
