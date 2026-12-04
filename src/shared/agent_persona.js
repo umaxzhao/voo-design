@@ -17,6 +17,8 @@ export const AGENT_CUSTOM_NAMES_STORAGE_KEY = "voo.agent.customNames";
 export const AGENT_ACTIVE_PERSONA_STORAGE_KEY = "voo.agent.activePersonaId";
 export const AGENT_CUSTOM_PERSONAS_STORAGE_KEY = "voo.agent.customPersonas";
 export const AGENT_BOT_CHANGED_EVENT = "voo:agent-bot-changed";
+export const AGENT_DOCK_BOTS_STORAGE_KEY = "voo.agent.dockBotIds";
+export const AGENT_DOCK_CHANGED_EVENT = "voo:agent-dock-changed";
 
 /** Field length limits for custom personas and names. */
 export const PERSONA_NAME_MAX = 40;
@@ -363,6 +365,84 @@ export function setActiveDesignBot(botId) {
     }
   }
   return bot;
+}
+
+const VALID_ROSTER_IDS = new Set(DESIGN_BOT_MENU_ORDER);
+
+function normalizeDockBotIds(ids) {
+  const raw = Array.isArray(ids) ? ids : [];
+  const seen = new Set();
+  const next = [];
+  for (const id of raw) {
+    if (typeof id === "string" && VALID_ROSTER_IDS.has(id) && !seen.has(id)) {
+      seen.add(id);
+      next.push(id);
+    }
+  }
+  if (next.length === 0) {
+    const active = getActiveDesignBot();
+    next.push(VALID_ROSTER_IDS.has(active.id) ? active.id : "general");
+  }
+  return next;
+}
+
+/** Return the list of Design Bot IDs pinned in the bottom-right canvas dock. */
+export function getDockDesignBotIds() {
+  const stored = getSetting(AGENT_DOCK_BOTS_STORAGE_KEY);
+  if (Array.isArray(stored) && stored.length > 0) {
+    return normalizeDockBotIds(stored);
+  }
+  if (typeof stored === "string" && stored.trim()) {
+    try {
+      const parsed = JSON.parse(stored);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return normalizeDockBotIds(parsed);
+      }
+    } catch {
+      // Fall back to active bot.
+    }
+  }
+  return normalizeDockBotIds([getActiveDesignBot().id]);
+}
+
+/** Return the full Design Bot objects pinned in the bottom-right canvas dock. */
+export function getDockDesignBots() {
+  return getDockDesignBotIds().map((id) => getDesignBotById(id));
+}
+
+/** Persist the pinned Design Bot squad and notify listeners. */
+export function setDockDesignBotIds(ids) {
+  const normalized = normalizeDockBotIds(ids);
+  setSetting(AGENT_DOCK_BOTS_STORAGE_KEY, JSON.stringify(normalized));
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(AGENT_DOCK_CHANGED_EVENT, { detail: { botIds: normalized } }),
+      );
+    } catch {
+      // Non-DOM test environments may lack CustomEvent.
+    }
+  }
+  return normalized;
+}
+
+/** Toggle a Design Bot in or out of the bottom-right canvas squad (minimum 1 bot). */
+export function toggleDockDesignBot(botId) {
+  const bot = getDesignBotById(botId);
+  const current = getDockDesignBotIds();
+  if (current.includes(bot.id)) {
+    if (current.length <= 1) return current;
+    const next = current.filter((id) => id !== bot.id);
+    setDockDesignBotIds(next);
+    if (getActiveDesignBot().id === bot.id) {
+      setActiveDesignBot(next[0]);
+    }
+    return next;
+  }
+  const next = [...current, bot.id];
+  setDockDesignBotIds(next);
+  setActiveDesignBot(bot.id);
+  return next;
 }
 
 /** Sanitize a custom persona object, clamping fields to their maximum length without throwing. */

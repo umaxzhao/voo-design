@@ -2,7 +2,7 @@ import React, { useEffect, useState, Suspense, lazy } from "react";
 import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
 import AppTitleBar from "./app_title_bar.jsx";
-import DesignBotAvatar from "./canvas/components/agent-panel/design_bot_avatar.jsx";
+import DesignBotDock from "./canvas/components/agent-panel/design_bot_dock.jsx";
 import { useActiveDesignBot } from "./canvas/components/agent-panel/use_active_design_bot.js";
 const WelcomeDashboard = lazy(() => import("./canvas/components/welcome_dashboard.jsx"));
 import PageSwitcher from "./canvas/components/page_switcher.jsx";
@@ -223,24 +223,11 @@ export default function App() {
         )}
         {!welcomeOpen && !browserDrawerOpen && <PageSwitcher />}
         {!agentOpen && !welcomeOpen && !browserDrawerOpen && (
-          <button
-            type="button"
-            onClick={() => setAgentOpen(true)}
-            aria-label={t("agent.panel.open")}
-            title={`${activeBot.bot.codename} · ${t(activeBot.bot.roleKey)}`}
-            data-testid="design-bot-fab"
-            data-bot-id={activeBot.id}
-            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-12 items-center justify-center rounded-2xl bg-transparent"
-          >
-            <span className="voo-ai-fab-icon flex items-center justify-center">
-              <DesignBotAvatar
-                bot={activeBot}
-                size={44}
-                mood={agentGenerating ? "thinking" : "idle"}
-                animated
-              />
-            </span>
-          </button>
+          <DesignBotDock
+            activeBot={activeBot}
+            agentGenerating={agentGenerating}
+            onOpenPanel={() => setAgentOpen(true)}
+          />
         )}
       </div>
       {/* Covers everything while a document opens, so partial frames never show. */}

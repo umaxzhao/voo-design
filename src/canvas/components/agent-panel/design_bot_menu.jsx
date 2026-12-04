@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { Check } from "lucide-react";
+import { Check, Pin } from "lucide-react";
 import { getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
+import { useDockDesignBots } from "./use_active_design_bot.js";
 
 /** Compact popover for switching the active Design Bot from the panel header. */
 export default function DesignBotMenu({
@@ -14,6 +15,8 @@ export default function DesignBotMenu({
 }) {
   const menuRef = useRef(null);
   const bots = getDesignBots("menu");
+  const [dockBots, toggleDockBot] = useDockDesignBots();
+  const dockedIds = new Set(dockBots.map((b) => b.id));
 
   useEffect(() => {
     const menu = menuRef.current;
@@ -75,46 +78,68 @@ export default function DesignBotMenu({
       <div className="flex flex-col gap-0.5">
         {bots.map((bot) => {
           const isActive = bot.id === activeBotId;
+          const isPinned = dockedIds.has(bot.id);
           return (
-            <button
+            <div
               key={bot.id}
-              type="button"
-              role="option"
-              aria-selected={isActive}
-              data-testid={`design-bot-option-${bot.id}`}
-              onClick={() => {
-                onSelect(bot.id);
-                onClose();
-              }}
-              className={`flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors ${
+              className={`flex w-full items-center gap-1 rounded-xl pr-1 transition-colors ${
                 isActive
                   ? "bg-white/[0.08] text-white"
                   : "text-neutral-200 hover:bg-white/[0.06]"
               }`}
             >
-              <DesignBotAvatar bot={bot} size={28} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[12px] font-semibold text-neutral-100">
-                    {bot.bot.codename}
-                  </span>
-                  <span className="truncate text-[10px] text-neutral-400">
-                    {t(bot.bot.roleKey)}
-                  </span>
+              <button
+                type="button"
+                role="option"
+                aria-selected={isActive}
+                data-testid={`design-bot-option-${bot.id}`}
+                onClick={() => {
+                  onSelect(bot.id);
+                  onClose();
+                }}
+                className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left"
+              >
+                <DesignBotAvatar bot={bot} size={28} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[12px] font-semibold text-neutral-100">
+                      {bot.bot.codename}
+                    </span>
+                    <span className="truncate text-[10px] text-neutral-400">
+                      {t(bot.bot.roleKey)}
+                    </span>
+                  </div>
+                  <p className="truncate text-[11px] text-neutral-400">
+                    {t(bot.bot.traitKey)}
+                  </p>
                 </div>
-                <p className="truncate text-[11px] text-neutral-400">
-                  {t(bot.bot.traitKey)}
-                </p>
-              </div>
-              {isActive && (
-                <Check
-                  size={14}
-                  strokeWidth={1.5}
-                  className="shrink-0 text-neutral-200"
-                  aria-hidden="true"
-                />
-              )}
-            </button>
+                {isActive && (
+                  <Check
+                    size={14}
+                    strokeWidth={1.5}
+                    className="shrink-0 text-neutral-200"
+                    aria-hidden="true"
+                  />
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid={`design-bot-pin-${bot.id}`}
+                aria-pressed={isPinned}
+                title={t("agent.bot.dock.manage")}
+                aria-label={t("agent.bot.dock.manage")}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  toggleDockBot(bot.id);
+                }}
+                className={`flex size-7 shrink-0 items-center justify-center rounded-lg transition-colors hover:bg-white/10 ${
+                  isPinned ? "text-white" : "text-neutral-500 hover:text-neutral-200"
+                }`}
+                style={isPinned ? { color: bot.bot.color } : undefined}
+              >
+                <Pin size={12} strokeWidth={1.75} />
+              </button>
+            </div>
           );
         })}
       </div>

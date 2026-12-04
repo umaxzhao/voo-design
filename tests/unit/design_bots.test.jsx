@@ -15,11 +15,15 @@ import {
   getActiveDesignBot,
   getDesignBotById,
   getDesignBots,
+  getDockDesignBotIds,
   setActiveDesignBot,
+  setDockDesignBotIds,
+  toggleDockDesignBot,
 } from "../../src/shared/agent_persona.js";
 import { runAgentTurn } from "../../src/canvas/agent/canvas_agent.js";
 import CanvasAgentPanel from "../../src/canvas/components/canvas_agent_panel.jsx";
 import DesignBotAvatar from "../../src/canvas/components/agent-panel/design_bot_avatar.jsx";
+import DesignBotDock from "../../src/canvas/components/agent-panel/design_bot_dock.jsx";
 import extendedZh from "../../src/shared/i18n/extended-zh.js";
 import extendedEn from "../../src/shared/i18n/extended-en.js";
 
@@ -124,12 +128,48 @@ describe("VOO Design Bots", () => {
     expect(html.match(/voo-ai-fab-icon/g)).toHaveLength(1);
   });
 
-  it("renders the active Design Bot directly in the bottom-right FAB without an opaque box", async () => {
+  it("renders the DesignBotDock in App.jsx and lines up all pinned bots in the bottom-right corner", async () => {
     const fs = await import("node:fs");
     const appSrc = fs.readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
-    expect(appSrc).toContain('data-testid="design-bot-fab"');
-    expect(appSrc).toContain("data-bot-id={activeBot.id}");
-    expect(appSrc).toContain("bg-transparent");
-    expect(appSrc).toContain("size={44}");
+    expect(appSrc).toContain("<DesignBotDock");
+
+    setDockDesignBotIds(["general", "designer", "copywriter"]);
+    expect(getDockDesignBotIds()).toEqual(["general", "designer", "copywriter"]);
+
+    const html = renderToStaticMarkup(
+      <DesignBotDock
+        activeBot={getDesignBotById("general")}
+        onOpenPanel={() => {}}
+      />,
+    );
+    expect(html).toContain('data-testid="design-bot-dock"');
+    expect(html).toContain('data-testid="design-bot-fab"');
+    expect(html).toContain('data-testid="design-bot-dock-item-designer"');
+    expect(html).toContain('data-testid="design-bot-dock-item-copywriter"');
+    expect(html).toContain('data-testid="design-bot-dock-add"');
+    expect(html).toContain("bg-transparent");
+  });
+
+  it("toggles bots in the corner squad (keeping at least 1) and renders the hover quick-prompt bubble", () => {
+    setDockDesignBotIds(["general"]);
+    // Cannot remove the last remaining bot
+    expect(toggleDockDesignBot("general")).toEqual(["general"]);
+    // Add Hex and Mint
+    expect(toggleDockDesignBot("designer")).toEqual(["general", "designer"]);
+    expect(toggleDockDesignBot("copywriter")).toEqual(["general", "designer", "copywriter"]);
+    // Remove Hex
+    expect(toggleDockDesignBot("designer")).toEqual(["general", "copywriter"]);
+
+    const bubbleHtml = renderToStaticMarkup(
+      <DesignBotDock
+        activeBot={getDesignBotById("general")}
+        initialHoveredBotId="copywriter"
+        onOpenPanel={() => {}}
+      />,
+    );
+    expect(bubbleHtml).toContain('data-testid="design-bot-quick-prompt"');
+    expect(bubbleHtml).toContain('data-testid="design-bot-quick-input"');
+    expect(bubbleHtml).toContain('data-testid="design-bot-quick-submit"');
+    expect(bubbleHtml).toContain("Mint");
   });
 });

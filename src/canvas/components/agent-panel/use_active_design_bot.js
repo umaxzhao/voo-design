@@ -2,8 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AGENT_ACTIVE_PERSONA_STORAGE_KEY,
   AGENT_BOT_CHANGED_EVENT,
+  AGENT_DOCK_BOTS_STORAGE_KEY,
+  AGENT_DOCK_CHANGED_EVENT,
   getActiveDesignBot,
+  getDockDesignBots,
   setActiveDesignBot,
+  setDockDesignBotIds,
+  toggleDockDesignBot,
 } from "../../../shared/agent_persona.js";
 import { onSettingChange } from "../../../shared/settings.js";
 
@@ -33,4 +38,46 @@ export function useActiveDesignBot() {
   }, []);
 
   return [activeBot, selectBot];
+}
+
+/** Shared pinned Design Bot squad for the bottom-right canvas dock. */
+export function useDockDesignBots() {
+  const [dockBots, setDockBotsState] = useState(() => getDockDesignBots());
+
+  useEffect(() => {
+    const sync = () => setDockBotsState(getDockDesignBots());
+    const unsubDock = onSettingChange(AGENT_DOCK_BOTS_STORAGE_KEY, sync);
+    const unsubActive = onSettingChange(AGENT_ACTIVE_PERSONA_STORAGE_KEY, sync);
+    const onStorage = (event) => {
+      if (
+        !event?.key ||
+        event.key === AGENT_DOCK_BOTS_STORAGE_KEY ||
+        event.key === AGENT_ACTIVE_PERSONA_STORAGE_KEY
+      ) {
+        sync();
+      }
+    };
+    window.addEventListener(AGENT_DOCK_CHANGED_EVENT, sync);
+    window.addEventListener(AGENT_BOT_CHANGED_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      unsubDock();
+      unsubActive();
+      window.removeEventListener(AGENT_DOCK_CHANGED_EVENT, sync);
+      window.removeEventListener(AGENT_BOT_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const toggleBot = useCallback((botId) => {
+    toggleDockDesignBot(botId);
+    setDockBotsState(getDockDesignBots());
+  }, []);
+
+  const setBotIds = useCallback((ids) => {
+    setDockDesignBotIds(ids);
+    setDockBotsState(getDockDesignBots());
+  }, []);
+
+  return [dockBots, toggleBot, setBotIds];
 }
