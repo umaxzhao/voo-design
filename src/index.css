@@ -1367,11 +1367,13 @@ select {
 }
 
 .voo-ai-fab {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.45));
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
 
 .voo-ai-fab:hover {
   transform: scale(1.08);
+  filter: drop-shadow(0 8px 20px rgba(0, 0, 0, 0.55));
 }
 
 .voo-ai-fab-icon {

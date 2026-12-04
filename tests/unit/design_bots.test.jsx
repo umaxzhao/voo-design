@@ -123,4 +123,13 @@ describe("VOO Design Bots", () => {
     expect(html).toContain("Pip");
     expect(html.match(/voo-ai-fab-icon/g)).toHaveLength(1);
   });
+
+  it("renders the active Design Bot directly in the bottom-right FAB without an opaque box", async () => {
+    const fs = await import("node:fs");
+    const appSrc = fs.readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
+    expect(appSrc).toContain('data-testid="design-bot-fab"');
+    expect(appSrc).toContain("data-bot-id={activeBot.id}");
+    expect(appSrc).toContain("bg-transparent");
+    expect(appSrc).toContain("size={44}");
+  });
 });

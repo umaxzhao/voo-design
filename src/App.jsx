@@ -35,6 +35,7 @@ export default function App() {
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
   const agentOpen = useDesignStore((s) => s.agentPanelOpen);
+  const agentGenerating = useDesignStore((s) => s.agentGenerating);
   const [activeBot] = useActiveDesignBot();
   const setAgentOpen = useDesignStore((s) => s.setAgentPanelOpen);
   const browserDrawerOpen = useDesignStore((s) => s.browserDrawerOpen);
@@ -226,11 +227,18 @@ export default function App() {
             type="button"
             onClick={() => setAgentOpen(true)}
             aria-label={t("agent.panel.open")}
-            title={`${activeBot.bot.codename} · ${t("agent.panel.open")}`}
-            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-12 items-center justify-center rounded-2xl border border-white/[0.12] bg-[#141414] shadow-panel"
+            title={`${activeBot.bot.codename} · ${t(activeBot.bot.roleKey)}`}
+            data-testid="design-bot-fab"
+            data-bot-id={activeBot.id}
+            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-12 items-center justify-center rounded-2xl bg-transparent"
           >
             <span className="voo-ai-fab-icon flex items-center justify-center">
-              <DesignBotAvatar bot={activeBot} size={32} animated />
+              <DesignBotAvatar
+                bot={activeBot}
+                size={44}
+                mood={agentGenerating ? "thinking" : "idle"}
+                animated
+              />
             </span>
           </button>
         )}
