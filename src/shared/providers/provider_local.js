@@ -41,26 +41,36 @@ import {
   startBackendOnDemand,
 } from "./local_backend_lifecycle.js";
 
+import { getConnectedVooEngineEndpoint } from "../voo_engine_client.js";
+
 /** The backend and endpoint a request should use, read fresh. */
 async function currentTarget(mediaType = API_MEDIA_TYPE.IMAGE) {
   const [kind, storedEndpoint] = await Promise.all([
     getSettingAsync(LOCAL_BACKEND_KIND_KEY).catch(() => null),
     getSettingAsync(LOCAL_ENDPOINT_KEY).catch(() => null),
   ]);
-  // A 3D route has its own runtime. Switching to it must not disconnect the
-  // image engine or reinterpret its saved endpoint as a Hunyuan endpoint.
+  // Plan A: all local media (including 3D via Hunyuan3D-Swift) route through
+  // the unified VOO Local Engine unless the user explicitly selected legacy :8081.
+  const useLegacyHunyuan =
+    mediaType === API_MEDIA_TYPE.MODEL_3D && kind === LOCAL_BACKEND_KIND.HUNYUAN3D;
   const backend = resolveLocalBackend(
-    mediaType === API_MEDIA_TYPE.MODEL_3D
+    useLegacyHunyuan
       ? LOCAL_BACKEND_KIND.HUNYUAN3D
       : LOCAL_BACKEND_KIND.VOO_ENGINE,
   );
+  const connectedEndpoint =
+    backend.kind === LOCAL_BACKEND_KIND.VOO_ENGINE
+      ? getConnectedVooEngineEndpoint()
+      : null;
+  const explicitForBackend = Boolean(
+    storedEndpoint && (!kind || kind === backend.kind),
+  );
   return {
     backend,
-    endpoint:
-      kind === backend.kind && storedEndpoint
-        ? storedEndpoint
-        : backend.defaultEndpoint,
-    isExplicit: Boolean(kind === backend.kind && storedEndpoint),
+    endpoint: explicitForBackend
+      ? storedEndpoint
+      : connectedEndpoint || backend.defaultEndpoint,
+    isExplicit: explicitForBackend || Boolean(connectedEndpoint),
   };
 }
 

@@ -247,6 +247,17 @@ import("./hy3d_swift_manager.js").then(({ registerHy3dSwiftIpc }) => {
 }).catch((err) => {
   console.warn("[electron] Could not register Hunyuan3D-Swift IPC:", err);
 });
+// Unified VOO Local Engine (Plan A): probe-first reuse or on-demand local daemon.
+let localEngineRuntime = null;
+import("./local_engine_manager.js").then(({ registerLocalEngineIpc }) => {
+  localEngineRuntime = registerLocalEngineIpc(ipcMain, {
+    app,
+    dialog,
+    getWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+  });
+}).catch((err) => {
+  console.warn("[electron] Could not register VOO Local Engine IPC:", err);
+});
 // Register Workspace Manager IPC Handlers
 try {
   const { registerWorkspaceIpc } = require("./workspace_manager.cjs");
@@ -307,6 +318,7 @@ app.on("before-quit", (event) => {
       cliBridgeRetry = null;
       await cliBridgeStartup;
       if (cliBridge) await cliBridge.close();
+      if (localEngineRuntime) await localEngineRuntime.dispose();
       if (hy3dSwiftRuntime) await hy3dSwiftRuntime.dispose();
       await loopbackCollab.stop();
       cliBridge = null;

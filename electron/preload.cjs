@@ -60,6 +60,19 @@ contextBridge.exposeInMainWorld("vooDesktop", {
   webImageGenerate: (args) => ipcRenderer.invoke("webImage:generate", args),
   webImageCancel: (jobId) => ipcRenderer.invoke("webImage:cancel", jobId),
   onWebImageProgress: (handler) => subscribe("webImage:progress", handler),
+  localEngine: {
+    status: () => ipcRenderer.invoke("voo:local-engine-status"),
+    ensureRunning: () => ipcRenderer.invoke("voo:local-engine-ensure-running"),
+    start: () => ipcRenderer.invoke("voo:local-engine-start"),
+    stop: () => ipcRenderer.invoke("voo:local-engine-stop"),
+    setStorageDir: (modelsRoot) =>
+      ipcRenderer.invoke("voo:local-engine-set-storage-dir", modelsRoot),
+    chooseStorageDir: () => ipcRenderer.invoke("voo:local-engine-choose-storage-dir"),
+    request: (request) => ipcRenderer.invoke("voo:local-engine-request", request),
+  },
+  localBackend: {
+    request: (request) => ipcRenderer.invoke("voo:local-engine-request", request),
+  },
   hy3dSwift: {
     status: (overrides) => ipcRenderer.invoke("voo:hy3d-status", overrides),
     getConfig: () => ipcRenderer.invoke("voo:hy3d-get-config"),

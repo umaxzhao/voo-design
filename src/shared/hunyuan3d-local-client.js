@@ -1,22 +1,10 @@
 /**
- * Hunyuan3D 2.1, driven straight from VOO instead of through ComfyUI.
- *
- * Tencent ships a first-party FastAPI server in the Hunyuan3D-2.1 repo
- * (`python api_server.py`, default `127.0.0.1:8081`) with exactly the two
- * things a canvas node needs:
- *
- *  - `POST /send` accepts one base64 image and returns `{uid}` immediately;
- *  - `GET /status/{uid}` reports `processing` → `texturing` → `completed`
- *    (with the finished GLB as `model_base64`), or `error`.
- *
- * That maps onto this codebase's submit-then-poll job shape without a local
- * ComfyUI graph, custom node pack, or multipart upload — the image is already
- * a data URL, so it is stripped and posted as JSON.
- *
- * Lifecycle is separate: Electron can install/run the MLX adapter, while a
- * user-started Tencent server remains usable without a managed installation.
- * Both implement this same health/submit/poll contract over loopback.
+ * @deprecated Legacy Python FastAPI client (`127.0.0.1:8081`) for Tencent
+ * Hunyuan3D 2.1. VOO Plan A routes local 3D generation through the unified
+ * VOO Local Engine (`src/shared/voo_engine_client.js`) backed by native Swift
+ * `Hunyuan3D-Swift` (`hy3d`). Kept only for explicit manual external servers.
  */
+export const HUNYUAN3D_LOCAL_DEPRECATED = true;
 
 import {
   LocalBackendError,

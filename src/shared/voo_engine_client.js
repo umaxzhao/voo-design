@@ -1,24 +1,10 @@
 /**
- * The VOO Local Engine: stable-diffusion.cpp's `sd-server`, driven directly.
+ * Unified VOO Local Engine client (Plan A).
  *
- * This is the backend that makes VOO a local inference platform rather than a
- * client of one. `sd-server` is a single native binary (CUDA / Vulkan / Metal /
- * CPU), so VOO can install it, point it at a model file, and own the whole
- * local stack without a Python environment.
- *
- * It speaks three APIs; this client uses the native one:
- *
- *  - `GET  /sdcpp/v1/capabilities`   what the loaded model can do
- *  - `POST /sdcpp/v1/img_gen`        submit an async image job (202 → job id)
- *  - `POST /sdcpp/v1/vid_gen`        submit an async video job
- *  - `GET  /sdcpp/v1/jobs/{id}`      poll it (`queued`/`generating`/…)
- *  - `POST /sdcpp/v1/jobs/{id}/cancel`
- *
- * The async job shape is exactly what the local capability contract models, so
- * the provider does not need to know anything engine-specific. `img_gen` covers
- * text-to-image and image-to-image: a request with `init_image` edits, one
- * without generates. That is what lets one backend row declare both
- * `image-generation` and `image-edit`.
+ * Talks to the single loopback VOO Local Engine daemon (`127.0.0.1:1234` by
+ * default) shared by Web (`voo.run` / localhost) and the lightweight Electron
+ * desktop app, while preserving full compatibility with standalone `sd-server`
+ * (`/sdcpp/v1/*`) endpoints.
  */
 
 import {
@@ -27,23 +13,355 @@ import {
   normaliseEndpoint,
 } from "./local_transport.js";
 import { LOCAL_CAPABILITY } from "./local_capabilities.js";
+import {
+  VOO_LOCAL_CAPABILITY_ID,
+  VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
+  VOO_LOCAL_ENGINE_SERVICE,
+  isValidAssetFilename,
+} from "./local_engine_contract.js";
 
-export const VOO_ENGINE_DEFAULT_ENDPOINT = "http://127.0.0.1:1234";
+export const VOO_ENGINE_DEFAULT_ENDPOINT = VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
 export const VOO_ENGINE_LABEL = "VOO Local Engine";
+
+const TOKEN_BY_ENDPOINT = new Map();
+let connectedEngineEndpoint = null;
 
 function endpointUrl(endpoint, pathname) {
   return `${normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)}${pathname}`;
 }
+
+export function getConnectedVooEngineEndpoint() {
+  return connectedEngineEndpoint;
+}
+
+export function setConnectedVooEngineEndpoint(endpoint) {
+  connectedEngineEndpoint = endpoint ? normaliseEndpoint(endpoint) : null;
+  return connectedEngineEndpoint;
+}
+
+export function getVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) {
+  return TOKEN_BY_ENDPOINT.get(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)) ?? null;
+}
+
+export function setVooEngineAuthToken(endpoint, token) {
+  const key = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  if (token) TOKEN_BY_ENDPOINT.set(key, String(token));
+  else TOKEN_BY_ENDPOINT.delete(key);
+}
+
+export function clearVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) {
+  TOKEN_BY_ENDPOINT.delete(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT));
+}
+
+export function vooEngineAssetUrl(filename, endpoint = connectedEngineEndpoint) {
+  if (!endpoint || !isValidAssetFilename(filename)) return null;
+  return endpointUrl(endpoint, `/assets/${encodeURIComponent(filename)}`);
+}
+
+async function authHeaders(endpoint, { token, fetch: fetchImpl, pairCode } = {}) {
+  const base = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  let activeToken = token || getVooEngineAuthToken(base);
+  if (!activeToken && typeof window !== "undefined" && window.vooDesktop?.localEngine?.status) {
+    try {
+      const desktopStatus = await window.vooDesktop.localEngine.status();
+      if (desktopStatus?.token) {
+        activeToken = desktopStatus.token;
+        setVooEngineAuthToken(base, activeToken);
+      }
+    } catch {
+      // fall through to HTTP handshake
+    }
+  }
+  if (!activeToken) {
+    try {
+      const hand = await handshakeVooLocalEngine(base, {
+        pairCode,
+        fetch: fetchImpl,
+      });
+      if (hand?.token) activeToken = hand.token;
+    } catch {
+      // let request surface 401 cleanly
+    }
+  }
+  return activeToken ? { Authorization: `Bearer ${activeToken}` } : {};
+}
+
+// ---- Unified VOO Local Engine API ----
+
+export async function fetchVooEngineHealth(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 2500, fetch: fetchImpl } = {},
+) {
+  const health = await localRequest(endpointUrl(endpoint, "/health"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+  if (health?.ok && health?.service === VOO_LOCAL_ENGINE_SERVICE) {
+    setConnectedVooEngineEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  }
+  return health;
+}
+
+export async function handshakeVooLocalEngine(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { client = "web", pairCode = "", timeoutMs = 4000, fetch: fetchImpl } = {},
+) {
+  const base = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  const res = await localRequest(endpointUrl(base, "/auth/handshake"), {
+    method: "POST",
+    json: { client, ...(pairCode ? { pairCode } : {}) },
+    headers: {
+      "X-Voo-Client": client,
+      ...(pairCode ? { "X-Voo-Pair-Code": pairCode } : {}),
+    },
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+  if (res?.ok && res?.token) {
+    setVooEngineAuthToken(base, res.token);
+    setConnectedVooEngineEndpoint(base);
+  }
+  return res;
+}
+
+export async function discoverVooLocalEngine({
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  ensureDesktopRunning = false,
+  pairCode = "",
+  timeoutMs = 2500,
+  fetch: fetchImpl,
+} = {}) {
+  const desktopBridge =
+    typeof window !== "undefined" ? window.vooDesktop?.localEngine : null;
+
+  if (desktopBridge && !fetchImpl) {
+    const status = ensureDesktopRunning
+      ? await desktopBridge.ensureRunning()
+      : await desktopBridge.status();
+    if (status?.serving) {
+      const ep = status.endpoint || endpoint;
+      setConnectedVooEngineEndpoint(ep);
+      if (status.token) setVooEngineAuthToken(ep, status.token);
+      return {
+        connected: true,
+        source: status.mode || "desktop",
+        endpoint: ep,
+        health: status.health,
+        capabilities: status.capabilities,
+        runtimes: status.runtimes,
+        modelsRoot: status.modelsRoot,
+        models: status.models || [],
+      };
+    }
+    return {
+      connected: false,
+      source: "desktop",
+      endpoint: status?.endpoint || endpoint,
+      health: null,
+      capabilities: null,
+      runtimes: null,
+      modelsRoot: status?.modelsRoot ?? null,
+      models: [],
+    };
+  }
+
+  try {
+    const base = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+    const health = await fetchVooEngineHealth(base, { timeoutMs, fetch: fetchImpl });
+    if (!health?.ok || health?.service !== VOO_LOCAL_ENGINE_SERVICE) {
+      setConnectedVooEngineEndpoint(null);
+      return { connected: false, source: "web", endpoint: base, health: null, models: [] };
+    }
+    if (!getVooEngineAuthToken(base)) {
+      await handshakeVooLocalEngine(base, {
+        client: "web",
+        pairCode,
+        timeoutMs,
+        fetch: fetchImpl,
+      }).catch(() => {});
+    }
+    const [capRes, modRes] = await Promise.all([
+      fetchVooEngineCapabilities(base, { timeoutMs, fetch: fetchImpl }).catch(() => null),
+      fetchVooEngineModels(base, { timeoutMs, fetch: fetchImpl }).catch(() => null),
+    ]);
+    return {
+      connected: true,
+      source: "web",
+      endpoint: base,
+      health,
+      capabilities: capRes?.capabilities ?? null,
+      runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
+      modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+      models: modRes?.models ?? [],
+    };
+  } catch {
+    setConnectedVooEngineEndpoint(null);
+    return {
+      connected: false,
+      source: "web",
+      endpoint: normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT),
+      health: null,
+      capabilities: null,
+      runtimes: null,
+      modelsRoot: null,
+      models: [],
+    };
+  }
+}
+
+export async function fetchVooEngineCapabilities(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/capabilities"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+export async function fetchVooEngineModels(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/models"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+export async function setVooEngineStorageDir(
+  modelsRoot,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const desktopBridge =
+    typeof window !== "undefined" ? window.vooDesktop?.localEngine : null;
+  if (desktopBridge?.setStorageDir && !fetchImpl) {
+    return desktopBridge.setStorageDir(modelsRoot);
+  }
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(endpointUrl(endpoint, "/models/storage"), {
+    method: "POST",
+    json: { modelsRoot },
+    headers,
+    timeoutMs: 10000,
+    fetch: fetchImpl,
+  });
+}
+
+export async function installVooEngineModel(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, sourceUrl, expectedSha256, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/install`),
+    {
+      method: "POST",
+      json: {
+        ...(sourceUrl ? { sourceUrl } : {}),
+        ...(expectedSha256 ? { expectedSha256 } : {}),
+      },
+      headers,
+      timeoutMs: 15000,
+      fetch: fetchImpl,
+    },
+  );
+}
+
+export async function getVooEngineModelProgress(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, fetch: fetchImpl } = {},
+) {
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/progress`),
+    { timeoutMs: 5000, fetch: fetchImpl },
+  );
+}
+
+export async function cancelVooEngineModelInstall(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}/cancel`),
+    { method: "POST", headers, timeoutMs: 5000, fetch: fetchImpl },
+  );
+}
+
+export async function removeVooEngineModel(
+  modelId,
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/models/${encodeURIComponent(modelId)}`),
+    { method: "DELETE", headers, timeoutMs: 10000, fetch: fetchImpl },
+  );
+}
+
+export async function submitVooUnifiedJob(
+  { capability, model = null, input = {} },
+  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  const res = await localRequest(endpointUrl(endpoint, "/jobs"), {
+    method: "POST",
+    json: { capability, model, input },
+    headers,
+    timeoutMs: 60000,
+    fetch: fetchImpl,
+  });
+  const id = res?.job?.id;
+  if (typeof id !== "string" || !id.trim()) {
+    throw new LocalBackendError("localBackend.submitRejected", { res });
+  }
+  return { uid: id, job: res.job };
+}
+
+export async function pollVooUnifiedJob({
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  uid,
+  token,
+  fetch: fetchImpl,
+} = {}) {
+  if (typeof uid !== "string" || !uid.trim()) {
+    throw new LocalBackendError("localBackend.unknownTask");
+  }
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  const res = await localRequest(
+    endpointUrl(endpoint, `/jobs/${encodeURIComponent(uid)}`),
+    { headers, timeoutMs: 30000, fetch: fetchImpl },
+  );
+  return res?.job ?? null;
+}
+
+export async function cancelVooUnifiedJob({
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  uid,
+  token,
+  fetch: fetchImpl,
+} = {}) {
+  if (typeof uid !== "string" || !uid.trim()) return { ok: false };
+  try {
+    const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+    await localRequest(
+      endpointUrl(endpoint, `/jobs/${encodeURIComponent(uid)}`),
+      { method: "DELETE", headers, timeoutMs: 15000, fetch: fetchImpl },
+    );
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, code: error?.code ?? "localBackend.failed" };
+  }
+}
+
+// ---- Unified + Backwards-Compatible sd-server / Provider Adapters ----
 
 /** The engine's own description of itself. */
 export function engineModelName(capabilities) {
   return capabilities?.model?.stem ?? capabilities?.model?.name ?? null;
 }
 
-/**
- * The engine modes the loaded model serves. Older builds report only
- * `current_mode`, which counts too.
- */
 function servedModes(capabilities) {
   return Array.isArray(capabilities?.supported_modes)
     ? capabilities.supported_modes
@@ -52,19 +370,17 @@ function servedModes(capabilities) {
       : [];
 }
 
-/** True when the loaded model serves a given engine mode. */
 function supportsMode(capabilities, mode) {
   return servedModes(capabilities).includes(mode);
 }
 
-/** True when the loaded model accepts a source image / mask. */
 function supportsImageEdit(capabilities) {
   const features =
     capabilities?.features_by_mode?.img_gen ?? capabilities?.features ?? {};
   return Boolean(features?.init_image);
 }
 
-/** Reads `/sdcpp/v1/capabilities`, the engine's identity and feature set. */
+/** Reads `/sdcpp/v1/capabilities`, the sd-server identity and feature set. */
 export async function readEngineCapabilities(
   endpoint,
   { timeoutMs = 2500, fetch: fetchImpl } = {},
@@ -75,11 +391,50 @@ export async function readEngineCapabilities(
   });
 }
 
-/** True when a VOO engine answers on this endpoint. */
+/**
+ * True when a VOO Local Engine (unified daemon OR standalone `sd-server`)
+ * answers on this endpoint.
+ */
 export async function pingVooEngine(
   endpoint,
   { timeoutMs = 2500, fetch: fetchImpl } = {},
 ) {
+  // 1. Prefer unified VOO Local Engine `/health`
+  try {
+    const health = await fetchVooEngineHealth(endpoint, {
+      timeoutMs,
+      fetch: fetchImpl,
+    });
+    if (health?.ok && health?.service === VOO_LOCAL_ENGINE_SERVICE) {
+      const capSnap = await fetchVooEngineCapabilities(endpoint, {
+        timeoutMs,
+        fetch: fetchImpl,
+      }).catch(() => null);
+      const modes = [];
+      if (capSnap?.capabilities?.[VOO_LOCAL_CAPABILITY_ID.IMAGE]?.ready) {
+        modes.push("img_gen");
+      }
+      if (capSnap?.capabilities?.[VOO_LOCAL_CAPABILITY_ID.THREE_D]?.ready) {
+        modes.push("model3d");
+      }
+      return {
+        ok: true,
+        engine: "voo-local-engine",
+        version: health.version,
+        platform: health.platform,
+        modelsRoot: health.modelsRoot,
+        model:
+          capSnap?.capabilities?.[VOO_LOCAL_CAPABILITY_ID.IMAGE]?.readyModels?.[0] ??
+          capSnap?.capabilities?.[VOO_LOCAL_CAPABILITY_ID.THREE_D]?.readyModels?.[0] ??
+          "voo-local-engine",
+        modes: modes.length > 0 ? modes : null,
+        capabilities: capSnap?.capabilities ?? null,
+      };
+    }
+  } catch {
+    // fall back to legacy standalone sd-server check
+  }
+
   const capabilities = await readEngineCapabilities(endpoint, {
     timeoutMs,
     fetch: fetchImpl,
@@ -98,19 +453,33 @@ export async function pingVooEngine(
   };
 }
 
-/**
- * The loaded model's names, for one capability.
- *
- * `sd-server` serves one model per process, so the "library" is really the
- * model the engine is currently running; the settings library is what switches
- * it. A model that cannot take a source image is not listed under `image-edit`,
- * which is what keeps it out of the editor's edit picker.
- */
 export async function listVooEngineModels(
   endpoint,
   capability,
   { fetch: fetchImpl } = {},
 ) {
+  if (capability === LOCAL_CAPABILITY.MODEL_3D_GENERATION) {
+    return listVooEngine3dModels(endpoint, { fetch: fetchImpl });
+  }
+
+  try {
+    const capSnap = await fetchVooEngineCapabilities(endpoint, {
+      fetch: fetchImpl,
+    });
+    if (capSnap?.ok && capSnap?.service === VOO_LOCAL_ENGINE_SERVICE) {
+      const readyImage = capSnap.capabilities?.[VOO_LOCAL_CAPABILITY_ID.IMAGE]?.readyModels ?? [];
+      if (
+        capability === LOCAL_CAPABILITY.IMAGE_GENERATION ||
+        capability === LOCAL_CAPABILITY.IMAGE_EDIT
+      ) {
+        return readyImage;
+      }
+      return [];
+    }
+  } catch {
+    // fall through to standalone sd-server
+  }
+
   const capabilities = await readEngineCapabilities(endpoint, {
     fetch: fetchImpl,
   });
@@ -127,6 +496,81 @@ export async function listVooEngineModels(
     return [];
   }
   return [name];
+}
+
+export async function listVooEngine3dModels(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { fetch: fetchImpl } = {},
+) {
+  const capSnap = await fetchVooEngineCapabilities(endpoint, { fetch: fetchImpl });
+  if (!capSnap?.ok || !capSnap?.capabilities?.[VOO_LOCAL_CAPABILITY_ID.THREE_D]?.ready) {
+    return [];
+  }
+  return capSnap.capabilities[VOO_LOCAL_CAPABILITY_ID.THREE_D].readyModels ?? [];
+}
+
+export async function submitVooEngine3dJob({
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  image,
+  request = {},
+  token,
+  fetch: fetchImpl,
+} = {}) {
+  const imageInput = image || request.imageDataUrl || request.image;
+  if (!imageInput) {
+    throw new LocalBackendError("hunyuan3d.imageRequired");
+  }
+  return submitVooUnifiedJob(
+    {
+      capability: VOO_LOCAL_CAPABILITY_ID.THREE_D,
+      model: request.model || request.shapeSlot || "shape-small",
+      input: {
+        mode: request.texture ? "generate" : (request.mode || "shape"),
+        shapeSlot: request.shapeSlot || request.model || "shape-small",
+        paintSlot: request.paintSlot,
+        imageDataUrl: imageInput,
+        steps: request.steps,
+        octree: request.octree,
+        quantize: request.quantize,
+        seed: request.seed,
+        noSuperres: request.noSuperres,
+      },
+    },
+    { endpoint, token, fetch: fetchImpl },
+  );
+}
+
+export async function pollVooEngine3dJob({
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  uid,
+  token,
+  fetch: fetchImpl,
+} = {}) {
+  const job = await pollVooUnifiedJob({ endpoint, uid, token, fetch: fetchImpl });
+  const status = String(job?.status ?? "").toLowerCase();
+  if (status === "completed") {
+    const dataUrl =
+      job?.result?.dataUrl ||
+      (job?.result?.glbBase64
+        ? `data:model/gltf-binary;base64,${job.result.glbBase64}`
+        : null);
+    if (!dataUrl) {
+      throw new LocalBackendError("localBackend.noOutput", { job });
+    }
+    return { status: "completed", urls: [dataUrl], meta: job.result };
+  }
+  if (status === "failed" || status === "cancelled") {
+    return {
+      status: "failed",
+      error: job?.error?.code ?? "localBackend.executionFailed",
+      errorMessage: job?.error?.message ?? null,
+    };
+  }
+  return {
+    status: status === "queued" ? "pending" : "processing",
+    phase: job?.phase || status || "processing",
+    percent: job?.percent ?? 0,
+  };
 }
 
 /** The `img_gen` body for one job; a source image turns it into an edit. */
@@ -166,13 +610,18 @@ export async function submitVooEngineJob({
   request,
   image,
   mask,
+  token,
+  fetch: fetchImpl,
 } = {}) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   const submitted = await localRequest(
     endpointUrl(endpoint, "/sdcpp/v1/img_gen"),
     {
       method: "POST",
       json: buildEngineGenerationBody({ request, image, mask }),
+      headers,
       timeoutMs: 60000,
+      fetch: fetchImpl,
     },
   );
   const uid = submitted?.id;
@@ -212,23 +661,26 @@ export async function submitVooEngineVideoJob({
   endpoint,
   request,
   image,
+  token,
+  fetch: fetchImpl,
 } = {}) {
-  const capabilities = await readEngineCapabilities(endpoint);
+  const capabilities = await readEngineCapabilities(endpoint, { fetch: fetchImpl });
   const formats =
     capabilities?.output_formats_by_mode?.vid_gen ??
     (capabilities?.current_mode === "vid_gen"
       ? capabilities.output_formats
       : []);
-  // AVI is built into sd-server. WebM depends on a build flag, so request it
-  // only when the running engine advertises support.
   const outputFormat =
     Array.isArray(formats) && formats.includes("webm") ? "webm" : "avi";
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   const submitted = await localRequest(
     endpointUrl(endpoint, "/sdcpp/v1/vid_gen"),
     {
       method: "POST",
       json: buildEngineVideoBody({ request, image, outputFormat }),
+      headers,
       timeoutMs: 60000,
+      fetch: fetchImpl,
     },
   );
   if (typeof submitted?.id !== "string" || !submitted.id.trim()) {
@@ -243,19 +695,14 @@ const JOB_STATUS = {
   processing: "processing",
 };
 
-/**
- * One poll, in the provider's status vocabulary.
- *
- * Called repeatedly by the provider layer rather than looping here, so a Stop
- * request lands between polls instead of waiting out a generation.
- */
-export async function pollVooEngineJob({ endpoint, uid } = {}) {
+export async function pollVooEngineJob({ endpoint, uid, token, fetch: fetchImpl } = {}) {
   if (typeof uid !== "string" || !uid.trim()) {
     throw new LocalBackendError("localBackend.unknownTask");
   }
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   const job = await localRequest(
     endpointUrl(endpoint, `/sdcpp/v1/jobs/${encodeURIComponent(uid)}`),
-    { timeoutMs: 30000 },
+    { headers, timeoutMs: 30000, fetch: fetchImpl },
   );
   const status = String(job?.status ?? "").toLowerCase();
 
@@ -286,13 +733,14 @@ export async function pollVooEngineJob({ endpoint, uid } = {}) {
   };
 }
 
-export async function pollVooEngineVideoJob({ endpoint, uid } = {}) {
+export async function pollVooEngineVideoJob({ endpoint, uid, token, fetch: fetchImpl } = {}) {
   if (typeof uid !== "string" || !uid.trim()) {
     throw new LocalBackendError("localBackend.unknownTask");
   }
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   const job = await localRequest(
     endpointUrl(endpoint, `/sdcpp/v1/jobs/${encodeURIComponent(uid)}`),
-    { timeoutMs: 30000 },
+    { headers, timeoutMs: 30000, fetch: fetchImpl },
   );
   const status = String(job?.status ?? "").toLowerCase();
   if (status === "completed") {
@@ -322,12 +770,13 @@ export async function pollVooEngineVideoJob({ endpoint, uid } = {}) {
 }
 
 /** Best-effort server-side cancel; the provider's Stop stays UI-driven. */
-export async function cancelVooEngineJob({ endpoint, uid } = {}) {
+export async function cancelVooEngineJob({ endpoint, uid, token, fetch: fetchImpl } = {}) {
   if (typeof uid !== "string" || !uid.trim()) return { ok: false };
   try {
+    const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
     await localRequest(
       endpointUrl(endpoint, `/sdcpp/v1/jobs/${encodeURIComponent(uid)}/cancel`),
-      { method: "POST", timeoutMs: 15000 },
+      { method: "POST", headers, timeoutMs: 15000, fetch: fetchImpl },
     );
     return { ok: true };
   } catch (error) {

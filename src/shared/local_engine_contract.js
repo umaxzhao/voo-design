@@ -1,0 +1,314 @@
+/**
+ * Shared contract for the unified VOO Local Engine (Plan A).
+ *
+ * Pure JS (no Node, Electron, or DOM dependencies) so the local daemon,
+ * Electron main process, preload bridge, web/desktop frontend clients,
+ * macOS packager, and tests all share one canonical schema.
+ */
+
+import { HY3D_MODEL_SLOTS } from "./hy3d_swift_contract.js";
+
+export const VOO_LOCAL_ENGINE_SERVICE = "voo-local-engine";
+export const VOO_LOCAL_ENGINE_VERSION = "0.1.0";
+export const VOO_LOCAL_ENGINE_DEFAULT_HOST = "127.0.0.1";
+export const VOO_LOCAL_ENGINE_DEFAULT_PORT = 1234;
+export const VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT = `http://${VOO_LOCAL_ENGINE_DEFAULT_HOST}:${VOO_LOCAL_ENGINE_DEFAULT_PORT}`;
+export const VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR = "/Volumes/TD/models";
+
+export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
+  ENDPOINT: "voo.localEngineEndpoint",
+  TOKEN: "voo.localEngineToken",
+  MODELS_ROOT: "voo.localEngineModelsRoot",
+});
+
+export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
+  STATUS: "voo:local-engine-status",
+  ENSURE_RUNNING: "voo:local-engine-ensure-running",
+  START: "voo:local-engine-start",
+  STOP: "voo:local-engine-stop",
+  SET_STORAGE_DIR: "voo:local-engine-set-storage-dir",
+  CHOOSE_STORAGE_DIR: "voo:local-engine-choose-storage-dir",
+  REQUEST: "voo:local-engine-request",
+});
+
+export const VOO_LOCAL_CAPABILITY_ID = Object.freeze({
+  MATTING: "matting",
+  REPAIR: "repair",
+  VECTORIZE: "vectorize",
+  UPSCALE: "upscale",
+  IMAGE: "image",
+  THREE_D: "3d",
+});
+
+export const VOO_LOCAL_ENGINE_CAPABILITY_ORDER = Object.freeze([
+  VOO_LOCAL_CAPABILITY_ID.MATTING,
+  VOO_LOCAL_CAPABILITY_ID.REPAIR,
+  VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+  VOO_LOCAL_CAPABILITY_ID.UPSCALE,
+  VOO_LOCAL_CAPABILITY_ID.IMAGE,
+  VOO_LOCAL_CAPABILITY_ID.THREE_D,
+]);
+
+/**
+ * Lightweight model/WASM assets served from `/assets/:filename`.
+ * Bundled into the single ~250-350 MB macOS VOO Local Engine installer
+ * (with `ben3-fp16` kept in the managed downloadable tier so the core
+ * installer stays compact while still supporting one-click upgrade).
+ */
+export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
+  Object.freeze({
+    id: "realesr-general-x4v3",
+    name: "Real-ESRGAN General x4v3",
+    capability: VOO_LOCAL_CAPABILITY_ID.UPSCALE,
+    tier: "bundled",
+    filename: "realesr-general-x4v3.onnx",
+    expectedBytes: 4_866_428,
+    sha256: "a946f7a9397021b9b6b7e71df3d2821b04cc09ff244423b7ca79cb191ce4a00e",
+    sourceUrl:
+      "https://huggingface.co/skillsafe-ai/realesr-general-x4v3/resolve/042a40bc4c918349ad3e2e607a68ae509a4c27b5/model.onnx",
+    license: "BSD-3-Clause",
+    vendorGroup: "client-models",
+    recommended: true,
+  }),
+  Object.freeze({
+    id: "realesr-animevideov3",
+    name: "Real-ESRGAN AnimeVideo v3",
+    capability: VOO_LOCAL_CAPABILITY_ID.UPSCALE,
+    tier: "bundled",
+    filename: "realesr-animevideov3.onnx",
+    expectedBytes: 2_492_908,
+    sha256: "78baa685a1a92cac6e14ab2af2a8ad0ef56fa48629563b1414e3a7acc54d86e2",
+    sourceUrl:
+      "https://huggingface.co/skillsafe-ai/realesr-animevideov3/resolve/185e9142d439d17e3fb99395600fb7d08af09de5/model.onnx",
+    license: "BSD-3-Clause",
+    vendorGroup: "client-models",
+    recommended: false,
+  }),
+  Object.freeze({
+    id: "u2netp",
+    name: "U2-NetP Fast Cutout",
+    capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    tier: "bundled",
+    filename: "u2netp.onnx",
+    expectedBytes: 4_574_861,
+    sha256: "309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8",
+    sourceUrl: "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx",
+    license: "Apache-2.0",
+    vendorGroup: "desktop-models",
+    recommended: true,
+  }),
+  Object.freeze({
+    id: "rmbg-1.4-fp16",
+    name: "RMBG-1.4 FP16 Cutout",
+    capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    tier: "bundled",
+    filename: "rmbg-1.4-fp16.onnx",
+    expectedBytes: 88_217_533,
+    sha256: null,
+    sourceUrl: "https://voo.run/editor/models/rmbg-1.4-fp16.onnx",
+    license: "bria-rmbg-1.4",
+    vendorGroup: "desktop-models",
+    recommended: true,
+  }),
+  Object.freeze({
+    id: "lama-512-int8",
+    name: "LaMa 512 INT8 Repair",
+    capability: VOO_LOCAL_CAPABILITY_ID.REPAIR,
+    tier: "bundled",
+    filename: "lama_512_int8.onnx",
+    expectedBytes: 62_074_990,
+    sha256: "cab19978adc306622fe37ef60d4a52103b99c98141d499c2a2366a7ed1255dbe",
+    sourceUrl:
+      "https://huggingface.co/g-ronimo/lama/resolve/386a67cedf9b8bb4fe76798c10c8d77abc0a5cc8/lama_512_int8.onnx",
+    license: "Apache-2.0",
+    vendorGroup: "desktop-models",
+    recommended: true,
+  }),
+  Object.freeze({
+    id: "lama-512-fp16",
+    name: "LaMa 512 FP16 Repair (WebGPU)",
+    capability: VOO_LOCAL_CAPABILITY_ID.REPAIR,
+    tier: "bundled",
+    filename: "lama_512_fp16.onnx",
+    expectedBytes: 106_559_381,
+    sha256: "1fa042eaf30a6660b9190f0a1512d27bdceff90fab172af295303cdf2905e516",
+    sourceUrl:
+      "https://huggingface.co/g-ronimo/lama/resolve/386a67cedf9b8bb4fe76798c10c8d77abc0a5cc8/lama_512_fp16.onnx",
+    license: "Apache-2.0",
+    vendorGroup: "desktop-models",
+    recommended: false,
+  }),
+  Object.freeze({
+    id: "rustorizer",
+    name: "Rustorizer Vectorizer (WASM)",
+    capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    tier: "bundled",
+    filename: "rustorizer.wasm",
+    expectedBytes: 1_463_712,
+    sha256: "3fb686ea6051eb460a415d0cd7c64c7dfea7fdb88053c47d5ab1e40f4066406e",
+    sourceUrl:
+      "https://raw.githubusercontent.com/dqev/rustorizer/7b5fccb8aa10f6f66033767ccc6227afa68ea6f7/web/studio/rustorizer.wasm",
+    license: "MIT",
+    vendorGroup: "desktop-models",
+    recommended: true,
+  }),
+]);
+
+/**
+ * Heavy or optional models managed by VOO Local Engine with resumable
+ * downloads, SHA-256 verification, and custom external disk storage.
+ */
+export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
+  ...HY3D_MODEL_SLOTS.map((slot) =>
+    Object.freeze({
+      id: slot.id,
+      name:
+        slot.id === "shape-small"
+          ? "Hunyuan3D Shape Small"
+          : slot.id === "shape-large"
+            ? "Hunyuan3D Shape Large Turbo"
+            : slot.id === "paint-small"
+              ? "Hunyuan3D Paint Small RGB"
+              : "Hunyuan3D Paint Large PBR",
+      capability: VOO_LOCAL_CAPABILITY_ID.THREE_D,
+      tier: "managed",
+      runtime: "hy3d",
+      subdir: `hunyuan3d-mlx/${slot.subdir}`,
+      hy3dSlotId: slot.id,
+      hy3dKind: slot.kind,
+      repo: slot.repo,
+      files: slot.files ?? null,
+      expectedBytes:
+        slot.id === "shape-small"
+          ? 3_819_958_234
+          : slot.id === "shape-large"
+            ? 5_400_000_000
+            : slot.id === "paint-small"
+              ? 12_000_000_000
+              : 18_000_000_000,
+      sha256: null,
+      peakMemoryGb: slot.peakMemoryGb,
+      highMemory: Boolean(slot.highMemory),
+      recommended: Boolean(slot.recommended),
+      license: "Tencent Hunyuan3D Community License",
+    }),
+  ),
+  Object.freeze({
+    id: "ben3-fp16",
+    name: "BEN3 FP16 High-Precision Cutout",
+    capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    tier: "managed",
+    runtime: "onnx-asset",
+    filename: "ben3-fp16.onnx",
+    subdir: "assets",
+    expectedBytes: 216_904_922,
+    sha256: "11fe05150ad79bc12ff1b700e0d3e1d01994018723726c4533b4cf158b151005",
+    sourceUrl:
+      "https://huggingface.co/geek-at/BEN3-ONNX/resolve/497d28ec0c6a0c0c154a687a56550392c040fc79/onnx/model_fp16.onnx",
+    peakMemoryGb: 2.0,
+    highMemory: false,
+    recommended: false,
+    license: "MIT / DINOv3",
+    vendorGroup: "desktop-models",
+  }),
+  Object.freeze({
+    id: "sd-server-qwen-image",
+    name: "Qwen Image 2.1 (Q4 · sd-server)",
+    capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+    tier: "managed",
+    runtime: "sd-server",
+    subdir: "sd-server/qwen-image-2.1-q4",
+    filename: "qwen-image-2.1-q4.gguf",
+    repo: "leejet/Qwen-Image-2.1-GGUF",
+    sourceUrl: null,
+    expectedBytes: 11_100_000_000,
+    sha256: null,
+    peakMemoryGb: 14.0,
+    highMemory: true,
+    recommended: false,
+    license: "Qwen Research License",
+    configurableSource: true,
+  }),
+  Object.freeze({
+    id: "unlimited-svg",
+    name: "Unlimited-SVG (Local Vector LLM)",
+    capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    tier: "managed",
+    runtime: "unlimited-svg",
+    subdir: "unlimited-svg",
+    repo: "baidu/Unlimited-SVG",
+    sourceUrl: null,
+    expectedBytes: 8_000_000_000,
+    sha256: null,
+    peakMemoryGb: 12.0,
+    highMemory: true,
+    recommended: false,
+    license: "Apache-2.0",
+    configurableSource: true,
+  }),
+]);
+
+export const VOO_ALL_CATALOG_MODELS = Object.freeze([
+  ...VOO_LIGHTWEIGHT_ASSETS,
+  ...VOO_MANAGED_HEAVY_MODELS,
+]);
+
+export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
+  new Set([
+    ...VOO_LIGHTWEIGHT_ASSETS.map((m) => m.filename),
+    "ben3-fp16.onnx",
+    "realesrgan-compact-2x.onnx",
+    "realesrgan-compact-4x.onnx",
+    "isnet-general-fp16.onnx",
+  ]),
+);
+
+export function getCatalogModelById(modelId) {
+  return VOO_ALL_CATALOG_MODELS.find((m) => m.id === modelId) ?? null;
+}
+
+export function isValidAssetFilename(filename) {
+  if (typeof filename !== "string") return false;
+  if (!filename || filename.includes("/") || filename.includes("\\") || filename.includes("..")) {
+    return false;
+  }
+  return VOO_ALLOWED_ASSET_FILENAMES.has(filename);
+}
+
+/**
+ * Checks whether an HTTP `Origin` header is allowed to access VOO Local Engine.
+ * Supports local dev (`localhost` / `127.0.0.1`), Electron (`file://`, `voo://app`),
+ * Chrome extensions, and `https://voo.run` (and its subdomains).
+ */
+export function isAllowedEngineOrigin(origin, extraOrigins = []) {
+  if (!origin || typeof origin !== "string") return false;
+  const trimmed = origin.trim();
+  if (!trimmed || trimmed === "null") return false;
+
+  if (Array.isArray(extraOrigins) && extraOrigins.includes(trimmed)) {
+    return true;
+  }
+  if (trimmed === "voo://app" || trimmed.startsWith("chrome-extension://")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    const { protocol, hostname } = parsed;
+    if (protocol === "file:") return true;
+    if (
+      (protocol === "http:" || protocol === "https:") &&
+      (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]")
+    ) {
+      return true;
+    }
+    if (
+      protocol === "https:" &&
+      (hostname === "voo.run" || hostname.endsWith(".voo.run"))
+    ) {
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}

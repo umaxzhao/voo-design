@@ -1,0 +1,415 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createLocalEngineServer } from "../../electron/local_engine_server.js";
+import {
+  createLocalEngineManager,
+  registerLocalEngineIpc,
+} from "../../electron/local_engine_manager.js";
+import { buildLocalEngineMacosPackage } from "../../scripts/build-local-engine-macos.mjs";
+import {
+  HY3D_DEFAULT_BINARY_CANDIDATES,
+} from "../../src/shared/hy3d_swift_contract.js";
+import {
+  VOO_LOCAL_ENGINE_IPC_CHANNEL,
+  VOO_LOCAL_ENGINE_SERVICE,
+} from "../../src/shared/local_engine_contract.js";
+
+const cleanups = [];
+
+function makeTempDir(prefix = "voo-local-engine-test-") {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  cleanups.push(async () => fs.rmSync(dir, { recursive: true, force: true }));
+  return dir;
+}
+
+async function startRangeFileServer(payloadBuffer) {
+  const requests = [];
+  const server = http.createServer((req, res) => {
+    requests.push({ url: req.url, range: req.headers.range ?? null });
+    const range = req.headers.range;
+    if (range && /^bytes=(\d+)-(\d*)$/.test(range)) {
+      const [, startStr, endStr] = /^bytes=(\d+)-(\d*)$/.exec(range);
+      const start = Number(startStr);
+      const end = endStr ? Math.min(payloadBuffer.length - 1, Number(endStr)) : payloadBuffer.length - 1;
+      const slice = payloadBuffer.subarray(start, end + 1);
+      res.statusCode = 206;
+      res.setHeader("Content-Range", `bytes ${start}-${end}/${payloadBuffer.length}`);
+      res.setHeader("Content-Length", slice.length);
+      res.end(slice);
+      return;
+    }
+    res.statusCode = 200;
+    res.setHeader("Content-Length", payloadBuffer.length);
+    res.end(payloadBuffer);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address();
+  cleanups.push(() => new Promise((resolve) => server.close(() => resolve())));
+  return { url: `http://127.0.0.1:${port}/model.bin`, requests };
+}
+
+afterEach(async () => {
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    await fn();
+  }
+});
+
+describe("VOO Local Engine unified daemon", () => {
+  it("prioritizes case-accurate /Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d while keeping lowercase fallback", () => {
+    expect(HY3D_DEFAULT_BINARY_CANDIDATES[0]).toBe("/Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d");
+    expect(HY3D_DEFAULT_BINARY_CANDIDATES).toContain("/Volumes/TD/env/hunyuan3d-swift/bin/hy3d");
+  });
+
+  it("enforces Origin CORS whitelist, Chrome PNA preflight, and Bearer token auth", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      requirePairCode: true,
+      pairCode: "654321",
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    // 1. Public /health succeeds with whitelisted Origin
+    const healthRes = await fetch(`${started.endpoint}/health`, {
+      headers: { Origin: "https://voo.run" },
+    });
+    expect(healthRes.status).toBe(200);
+    expect(healthRes.headers.get("access-control-allow-origin")).toBe("https://voo.run");
+    const health = await healthRes.json();
+    expect(health.ok).toBe(true);
+    expect(health.service).toBe(VOO_LOCAL_ENGINE_SERVICE);
+    expect(health.modelsRoot).toBe(modelsRoot);
+
+    // 2. Chrome Private Network Access preflight returns 204 + PNA header for whitelisted Origin
+    const pnaRes = await fetch(`${started.endpoint}/capabilities`, {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://voo.run",
+        "Access-Control-Request-Method": "GET",
+        "Access-Control-Request-Private-Network": "true",
+      },
+    });
+    expect(pnaRes.status).toBe(204);
+    expect(pnaRes.headers.get("access-control-allow-origin")).toBe("https://voo.run");
+    expect(pnaRes.headers.get("access-control-allow-private-network")).toBe("true");
+
+    // 3. Disallowed Origin is blocked with 403 and no ACAO header
+    const evilRes = await fetch(`${started.endpoint}/health`, {
+      headers: { Origin: "https://evil.example" },
+    });
+    expect(evilRes.status).toBe(403);
+    expect(evilRes.headers.get("access-control-allow-origin")).toBeNull();
+
+    // 4. Protected route rejects missing or wrong Bearer token with 401
+    const unauthRes = await fetch(`${started.endpoint}/jobs`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ capability: "image" }),
+    });
+    expect(unauthRes.status).toBe(401);
+
+    const badTokenRes = await fetch(`${started.endpoint}/jobs`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer wrong-token",
+      },
+      body: JSON.stringify({ capability: "image" }),
+    });
+    expect(badTokenRes.status).toBe(401);
+
+    // 5. Handshake rejects wrong pairCode, succeeds with valid pairCode and returns usable Bearer token
+    const badHand = await fetch(`${started.endpoint}/auth/handshake`, {
+      method: "POST",
+      headers: {
+        Origin: "https://voo.run",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ client: "web", pairCode: "000000" }),
+    });
+    expect(badHand.status).toBe(401);
+
+    const goodHand = await fetch(`${started.endpoint}/auth/handshake`, {
+      method: "POST",
+      headers: {
+        Origin: "https://voo.run",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ client: "web", pairCode: "654321" }),
+    });
+    expect(goodHand.status).toBe(200);
+    const { token } = await goodHand.json();
+    expect(typeof token).toBe("string");
+    expect(token.length).toBeGreaterThan(20);
+
+    // Authorized call succeeds
+    const jobsRes = await fetch(`${started.endpoint}/jobs`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(jobsRes.status).toBe(200);
+    expect((await jobsRes.json()).ok).toBe(true);
+  });
+
+  it("serves bundled realesr assets, rejects path traversal, and switches storage directory", async () => {
+    const stateDir = makeTempDir();
+    const initialModels = path.join(stateDir, "models-a");
+    const nextModels = path.join(stateDir, "models-b");
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: initialModels,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    // Serves bundled realesr-general-x4v3.onnx from repo vendor/client-models
+    const headRes = await fetch(`${started.endpoint}/assets/realesr-general-x4v3.onnx`, {
+      method: "HEAD",
+    });
+    expect(headRes.status).toBe(200);
+    expect(Number(headRes.headers.get("content-length"))).toBe(4_866_428);
+
+    const rangeRes = await fetch(`${started.endpoint}/assets/realesr-general-x4v3.onnx`, {
+      headers: { Range: "bytes=0-15" },
+    });
+    expect(rangeRes.status).toBe(206);
+    expect((await rangeRes.arrayBuffer()).byteLength).toBe(16);
+
+    // Path traversal rejected
+    const badAsset = await fetch(`${started.endpoint}/assets/..%2Fpackage.json`);
+    expect(badAsset.status).toBe(400);
+
+    // Capabilities reports upscale ready because realesr models are bundled
+    const capRes = await fetch(`${started.endpoint}/capabilities`);
+    const caps = await capRes.json();
+    expect(caps.capabilities.upscale.status).toBe("ready");
+    expect(caps.capabilities.upscale.readyModels).toContain("realesr-general-x4v3");
+
+    // Switch storage directory
+    const storageRes = await fetch(`${started.endpoint}/models/storage`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({ modelsRoot: nextModels }),
+    });
+    expect(storageRes.status).toBe(200);
+    const updated = await storageRes.json();
+    expect(updated.modelsRoot).toBe(nextModels);
+    expect(fs.existsSync(nextModels)).toBe(true);
+  });
+
+  it("supports HTTP Range resumable download, SHA-256 verification, checksum rejection, and model removal", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const payload = Buffer.from("VOO-LOCAL-ENGINE-TEST-MODEL-PAYLOAD-0123456789".repeat(32));
+    const expectedSha = crypto.createHash("sha256").update(payload).digest("hex");
+    const mockSource = await startRangeFileServer(payload);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    // Pre-seed a partial .part file to verify HTTP Range resume (206)
+    const assetsDir = path.join(modelsRoot, "assets");
+    fs.mkdirSync(assetsDir, { recursive: true });
+    const partialLen = 100;
+    const partPath = path.join(assetsDir, "rustorizer.wasm.part");
+    fs.writeFileSync(partPath, payload.subarray(0, partialLen));
+
+    const installRes = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({
+        sourceUrl: mockSource.url,
+        expectedSha256: expectedSha,
+      }),
+    });
+    expect(installRes.status).toBe(202);
+
+    // Wait for completion via progress endpoint
+    let progress;
+    for (let i = 0; i < 40; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      progress = (await pRes.json()).progress;
+      if (progress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(progress.status).toBe("completed");
+    expect(progress.resumedFromBytes).toBe(partialLen);
+    expect(mockSource.requests[0].range).toBe(`bytes=${partialLen}-`);
+
+    const finalPath = path.join(assetsDir, "rustorizer.wasm");
+    expect(fs.existsSync(finalPath)).toBe(true);
+    expect(fs.readFileSync(finalPath).equals(payload)).toBe(true);
+
+    // Delete installed model
+    const delRes = await fetch(`${started.endpoint}/models/rustorizer`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${started.token}` },
+    });
+    expect(delRes.status).toBe(200);
+    expect(fs.existsSync(finalPath)).toBe(false);
+
+    // SHA-256 mismatch must fail and clean up .part
+    const badInstall = await fetch(`${started.endpoint}/models/rustorizer/install`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({
+        sourceUrl: mockSource.url,
+        expectedSha256: "0".repeat(64),
+      }),
+    });
+    expect(badInstall.status).toBe(202);
+    let badProgress;
+    for (let i = 0; i < 40; i += 1) {
+      const pRes = await fetch(`${started.endpoint}/models/rustorizer/progress`);
+      badProgress = (await pRes.json()).progress;
+      if (badProgress.status !== "downloading") break;
+      await new Promise((r) => setTimeout(r, 25));
+    }
+    expect(badProgress.status).toBe("failed");
+    expect(badProgress.error).toBe("checksum_mismatch");
+    expect(fs.existsSync(finalPath)).toBe(false);
+    expect(fs.existsSync(partPath)).toBe(false);
+  });
+
+  it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
+    const stateDir = makeTempDir();
+    const executionOrder = [];
+    let releaseFirst;
+    const firstGate = new Promise((resolve) => {
+      releaseFirst = resolve;
+    });
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: path.join(stateDir, "models"),
+      idleUnloadMs: 10,
+      idleCheckIntervalMs: 0,
+      jobHandlers: {
+        image: async (input, { jobId }) => {
+          executionOrder.push(`start:${input.tag}`);
+          if (input.tag === "first") await firstGate;
+          executionOrder.push(`end:${input.tag}`);
+          return { ok: true, jobId, tag: input.tag };
+        },
+      },
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const postJob = async (tag) => {
+      const res = await fetch(`${started.endpoint}/jobs`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${started.token}`,
+        },
+        body: JSON.stringify({ capability: "image", model: "qwen", input: { tag } }),
+      });
+      return (await res.json()).job;
+    };
+
+    const j1 = await postJob("first");
+    const j2 = await postJob("second");
+    const j3 = await postJob("third");
+
+    // Cancel queued j2 before j1 finishes
+    const cancelRes = await fetch(`${started.endpoint}/jobs/${j2.id}`, {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${started.token}` },
+    });
+    expect(cancelRes.status).toBe(200);
+    expect((await cancelRes.json()).job.status).toBe("cancelled");
+
+    // Only j1 should have started so far
+    expect(executionOrder).toEqual(["start:first"]);
+    releaseFirst();
+
+    // Wait for j3 to finish
+    let j3State;
+    for (let i = 0; i < 40; i += 1) {
+      const r = await fetch(`${started.endpoint}/jobs/${j3.id}`, {
+        headers: { Authorization: `Bearer ${started.token}` },
+      });
+      j3State = (await r.json()).job;
+      if (j3State.status === "completed") break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(j3State.status).toBe("completed");
+    expect(executionOrder).toEqual(["start:first", "end:first", "start:third", "end:third"]);
+    expect(server.getLoadedModelsCount()).toBe(1);
+
+    // Idle LRU unload frees the loaded model
+    const unloaded = server.sweepIdleModels(Date.now() + 1000);
+    expect(unloaded).toBe(1);
+    expect(server.getLoadedModelsCount()).toBe(0);
+  });
+
+  it("reuses an already running daemon in Electron manager and enforces IPC authorization", async () => {
+    const stateDir = makeTempDir();
+    const externalServer = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: path.join(stateDir, "models"),
+    });
+    const started = await externalServer.start();
+    cleanups.push(() => externalServer.stop());
+
+    const createServerSpy = vi.fn();
+    const manager = createLocalEngineManager({
+      endpoint: started.endpoint,
+      stateDir,
+      createServer: createServerSpy,
+    });
+
+    const status = await manager.ensureRunning();
+    expect(status.ok).toBe(true);
+    expect(status.serving).toBe(true);
+    expect(status.mode).toBe("reused");
+    // Must reuse the running instance instead of spawning a second server
+    expect(createServerSpy).not.toHaveBeenCalled();
+
+    // IPC authorization check
+    const handlers = new Map();
+    const fakeIpc = { handle: (ch, fn) => handlers.set(ch, fn) };
+    registerLocalEngineIpc(fakeIpc, { manager, isAuthorized: () => false });
+    const denied = await handlers.get(VOO_LOCAL_ENGINE_IPC_CHANNEL.START)({});
+    expect(denied).toEqual({ ok: false, code: "localEngine.unauthorized" });
+  });
+
+  it("builds a reproducible macOS Apple Silicon package staging directory and manifest", () => {
+    const outDir = path.join(makeTempDir("voo-mac-pkg-"), "stage");
+    const result = buildLocalEngineMacosPackage({ outDir });
+    expect(fs.existsSync(path.join(outDir, "bin", "voo-local-engine"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "LaunchAgents", "run.voo.local-engine.plist"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "assets", "realesr-general-x4v3.onnx"))).toBe(true);
+    expect(fs.existsSync(result.manifestPath)).toBe(true);
+    expect(result.manifest.target).toBe("darwin-arm64");
+    expect(result.manifest.bundledAssets.map((a) => a.filename)).toContain("realesr-general-x4v3.onnx");
+    expect(result.manifest.managedHeavyModels.map((m) => m.id)).toContain("shape-small");
+  });
+});
