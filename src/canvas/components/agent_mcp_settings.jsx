@@ -55,14 +55,17 @@ export default function AgentMcpSettings() {
     </button>
     {formOpen && <form id={formId} onSubmit={add} className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
       {availablePresets.length > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          {availablePresets.map(preset => (
-            <button key={preset.id} type="button" data-testid={`agent-mcp-preset-${preset.id}`}
-              className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-neutral-300 outline-none transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-              onClick={() => applyPreset(preset)}>
-              {t(preset.labelKey)}
-            </button>
-          ))}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-[11px] text-neutral-400">{t('agent.mcp.presets')}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {availablePresets.map(preset => (
+              <button key={preset.id} type="button" data-testid={`agent-mcp-preset-${preset.id}`}
+                className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-neutral-300 outline-none transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                onClick={() => applyPreset(preset)}>
+                {t(preset.labelKey)}
+              </button>
+            ))}
+          </div>
         </div>
       )}
       <SettingsField label={t('agent.mcp.type')}><CustomSelect className={SETTINGS_INPUT_CLASS} value={type} onChange={e => { setType(e.target.value); setTarget(''); setValues('{}'); }}>

@@ -56,7 +56,12 @@ export default {
   "agent.mcp.hideForm": "取消",
   "agent.mcp.remove": "移除",
   "agent.mcp.invalid": "请检查唯一的服务器 ID、传输字段和 JSON 值。",
-  "agent.mcp.presetForma": "填入 Forma 3D 预设",
+  "agent.mcp.presets": "常用预设",
+  "agent.mcp.preset.forma": "Forma 3D",
+  "agent.mcp.preset.claudeCode": "Claude Code",
+  "agent.mcp.preset.figma": "Figma",
+  "agent.mcp.preset.blender": "Blender",
+  "agent.mcp.preset.playwright": "Playwright",
 
   "canvas.start.loading": "正在加载模板…",
   "editor.wf.conn.templateLoad": "模板加载失败，请刷新后重试。",

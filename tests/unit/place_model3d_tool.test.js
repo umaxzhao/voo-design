@@ -141,10 +141,9 @@ describe("place_model3d canvas tool & Forma MCP preset", () => {
     });
   });
 
-  it("provides a valid Forma 3D MCP preset", () => {
-    const forma = MCP_SERVER_PRESETS.find((preset) => preset.id === "forma");
-    expect(forma).toBeDefined();
-    expect(forma.type).toBe("stdio");
-    expect(() => validateMcpServers([forma])).not.toThrow();
+  it("provides valid built-in MCP server presets", () => {
+    const ids = MCP_SERVER_PRESETS.map((preset) => preset.id);
+    expect(ids).toEqual(expect.arrayContaining(["forma", "claude-code", "figma", "blender", "playwright"]));
+    expect(() => validateMcpServers(MCP_SERVER_PRESETS)).not.toThrow();
   });
 });

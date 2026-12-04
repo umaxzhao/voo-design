@@ -3,10 +3,41 @@ export const MCP_SERVERS_KEY = 'agent.mcpServers';
 export const MCP_SERVER_PRESETS = Object.freeze([
   Object.freeze({
     id: 'forma',
-    labelKey: 'agent.mcp.presetForma',
+    labelKey: 'agent.mcp.preset.forma',
     type: 'stdio',
     command: 'npx',
     args: ['-y', 'forma-3d-mcp'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'claude-code',
+    labelKey: 'agent.mcp.preset.claudeCode',
+    type: 'stdio',
+    command: 'claude',
+    args: ['mcp', 'serve'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'figma',
+    labelKey: 'agent.mcp.preset.figma',
+    type: 'http',
+    url: 'https://mcp.figma.com/mcp',
+    headers: {},
+  }),
+  Object.freeze({
+    id: 'blender',
+    labelKey: 'agent.mcp.preset.blender',
+    type: 'stdio',
+    command: 'uvx',
+    args: ['blender-mcp'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'playwright',
+    labelKey: 'agent.mcp.preset.playwright',
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', '@playwright/mcp@latest'],
     env: {},
   }),
 ]);
