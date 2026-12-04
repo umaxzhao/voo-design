@@ -11,11 +11,52 @@ const REMOVE_FILL_INSTRUCTION =
     "surrounding pixels so the result looks untouched — match the skin, " +
     "texture, lighting and grain around it. Do not add any new object.";
 
+function createLocalRemoveCanvases(bitmap, localPoints, diameter) {
+  const srcCanvas = document.createElement("canvas");
+  srcCanvas.width = bitmap.width;
+  srcCanvas.height = bitmap.height;
+  const srcCtx = srcCanvas.getContext("2d");
+  if (!srcCtx) throw new Error("noContext");
+  srcCtx.drawImage(bitmap, 0, 0);
+
+  const maskCanvas = document.createElement("canvas");
+  maskCanvas.width = bitmap.width;
+  maskCanvas.height = bitmap.height;
+  const maskCtx = maskCanvas.getContext("2d");
+  if (!maskCtx) throw new Error("noContext");
+  maskCtx.lineWidth = Math.max(2, diameter);
+  maskCtx.lineCap = "round";
+  maskCtx.lineJoin = "round";
+  maskCtx.strokeStyle = "#ffffff";
+  maskCtx.fillStyle = "#ffffff";
+  if (localPoints.length === 1) {
+    maskCtx.beginPath();
+    maskCtx.arc(
+      localPoints[0].x,
+      localPoints[0].y,
+      Math.max(1, diameter / 2),
+      0,
+      Math.PI * 2,
+    );
+    maskCtx.fill();
+  } else {
+    maskCtx.beginPath();
+    localPoints.forEach((pt, idx) => {
+      if (idx === 0) maskCtx.moveTo(pt.x, pt.y);
+      else maskCtx.lineTo(pt.x, pt.y);
+    });
+    maskCtx.stroke();
+  }
+
+  return { srcCanvas, maskCanvas };
+}
+
 /** Optional raster action implementation, loaded only from an explicit action. */
 export function createSelectionActions(context) {
   const { engine, pendingObjectStroke, ensureMattingModel, setMaskError, setMaskProgress, setLassoBusy, isCurrent } = context;
 const runRemoveBrush = async (nodeId, bitmap, localPoints, diameter) => {
     if (!isCurrent()) return false;
+    if (!Array.isArray(localPoints) || localPoints.length === 0) return false;
     const scratch = document.createElement("canvas");
     scratch.width = bitmap.width;
     scratch.height = bitmap.height;
@@ -47,10 +88,12 @@ const runRemoveBrush = async (nodeId, bitmap, localPoints, diameter) => {
     }
 
     const scratchDataUrl = scratch.toDataURL("image/png");
-    let painted;
-    const settings = useDesignStore.getState().settings;
+    let painted = null;
+    const settings = useDesignStore.getState()?.settings ?? {};
 
-    // This legacy removal operation sends its prepared pixels to the host chat.
+    // 1. Try host chat generation when a host bridge is available.
+    // Note: in standalone/desktop mode `callHost` resolves to `null` rather
+    // than rejecting, so treat empty responses the same as unavailable.
     try {
       if (!isCurrent()) return false;
       const result = await callHost(
@@ -64,63 +107,70 @@ const runRemoveBrush = async (nodeId, bitmap, localPoints, diameter) => {
           autoScroll: settings.autoScroll,
         },
         {
-          timeout: settings.timeoutMs + 30000,
+          timeout: (settings.timeoutMs ?? 60000) + 30000,
           platform: PLATFORM_TARGET.CHATGPT,
         },
       );
-      painted = result?.images?.[0];
+      painted = result?.images?.[0] ?? null;
     } catch (hostErr) {
       if (!isCurrent()) return false;
       console.warn("host generation failed, trying api repaint", hostErr);
+    }
+
+    // 2. If host returned nothing (or threw), try configured API/local repaint.
+    if (!painted) {
       try {
         const { repaintLayer } = await import("../../editor/layer_repaint.js");
         if (!isCurrent()) return false;
-      painted = await repaintLayer({
-          dataUrl: scratchDataUrl,
-          prompt: REMOVE_FILL_INSTRUCTION,
-        });
+        painted =
+          (await repaintLayer({
+            dataUrl: scratchDataUrl,
+            prompt: REMOVE_FILL_INSTRUCTION,
+          })) ?? null;
       } catch (repaintErr) {
         if (!isCurrent()) return false;
         console.warn(
           "api repaint failed, falling back to local inpainting",
           repaintErr,
         );
-        // Pure local inpaint fallback
-        const srcCanvas = document.createElement("canvas");
-        srcCanvas.width = bitmap.width;
-        srcCanvas.height = bitmap.height;
-        srcCanvas.getContext("2d").drawImage(bitmap, 0, 0);
+      }
+    }
 
-        const maskCanvas = document.createElement("canvas");
-        maskCanvas.width = bitmap.width;
-        maskCanvas.height = bitmap.height;
-        const maskCtx = maskCanvas.getContext("2d");
-        maskCtx.lineWidth = Math.max(2, diameter);
-        maskCtx.lineCap = "round";
-        maskCtx.lineJoin = "round";
-        maskCtx.strokeStyle = "#ffffff";
-        maskCtx.fillStyle = "#ffffff";
-        if (localPoints.length === 1) {
-          maskCtx.beginPath();
-          maskCtx.arc(
-            localPoints[0].x,
-            localPoints[0].y,
-            Math.max(1, diameter / 2),
-            0,
-            Math.PI * 2,
-          );
-          maskCtx.fill();
-        } else {
-          maskCtx.beginPath();
-          localPoints.forEach((pt, idx) => {
-            if (idx === 0) maskCtx.moveTo(pt.x, pt.y);
-            else maskCtx.lineTo(pt.x, pt.y);
-          });
-          maskCtx.stroke();
+    // 3. Local on-device fallback: prefer cached LaMa AI Repair if ready, then
+    // always fall back to pure local Telea inpainting so offline removal works.
+    if (!painted) {
+      if (!isCurrent()) return false;
+      const { srcCanvas, maskCanvas } = createLocalRemoveCanvases(
+        bitmap,
+        localPoints,
+        diameter,
+      );
+
+      try {
+        const localAiRepair = await import("../../editor/local_ai_repair.js");
+        if (!isCurrent()) return false;
+        if (
+          localAiRepair.isLocalAiRepairSupported?.() &&
+          (await localAiRepair.isAiRepairModelCached?.())
+        ) {
+          if (!isCurrent()) return false;
+          painted =
+            (await localAiRepair.inpaintWithLocalAi(srcCanvas, maskCanvas)) ??
+            null;
         }
+      } catch (localAiErr) {
+        if (!isCurrent()) return false;
+        console.warn(
+          "local AI repair failed, falling back to Telea inpainting",
+          localAiErr,
+        );
+      }
 
+      if (!painted) {
+        if (!isCurrent()) return false;
         const { inpaintLocalImage } =
           await import("../../editor/local_inpaint.js");
+        if (!isCurrent()) return false;
         painted = inpaintLocalImage(
           srcCanvas,
           maskCanvas,
@@ -131,10 +181,11 @@ const runRemoveBrush = async (nodeId, bitmap, localPoints, diameter) => {
 
     if (!painted) throw new Error("removeFailed");
     if (!isCurrent()) return false;
-      const replaced = await engine.replaceNodeBitmap(nodeId, painted, {
+    const replaced = await engine.replaceNodeBitmap(nodeId, painted, {
       resetCrop: true,
     });
     if (!replaced) throw new Error("removeDiscarded");
+    return true;
   };
 
 const runObjectStroke = async ({
