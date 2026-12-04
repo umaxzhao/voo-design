@@ -284,4 +284,228 @@ describe("model_route_resolver", () => {
     expect(resolveProviderForRoute(route)).toBe(PROVIDER_ID.LOCAL);
     expect(resolveModelRoute("unknown-intent")).toBeNull();
   });
+
+  it("routes stopped-state model3d-generation through unified VOO_ENGINE to installed shape-small", async () => {
+    const localEngineStatus = vi.fn(async () => ({
+      ok: true,
+      value: {
+        serving: false,
+        runtime: { installed: true },
+        models: [
+          {
+            id: "realesr-general-x4v3",
+            capability: "upscale",
+            installed: true,
+          },
+          {
+            id: "bria-rmbg",
+            capability: "matting",
+            installed: true,
+          },
+          {
+            id: "shape-small",
+            capability: "3d",
+            capabilities: ["3d", "model3d-generation"],
+            installed: true,
+          },
+        ],
+      },
+    }));
+    vi.stubGlobal("window", {
+      vooDesktop: {
+        localEngine: {
+          status: localEngineStatus,
+          start: vi.fn(),
+        },
+      },
+    });
+    mocks.getProviderConfig.mockResolvedValue({ configured: false });
+
+    const chain3d = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.MODEL_3D_GENERATION,
+    );
+    expect(localEngineStatus).toHaveBeenCalledTimes(1);
+    expect(chain3d).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "shape-small" },
+    ]);
+  });
+
+  it("never matches upscale/matting/repair/vectorize/3d models for stopped-state image-generation, repaint, or outpaint", async () => {
+    vi.stubGlobal("window", {
+      vooDesktop: {
+        localEngine: {
+          status: vi.fn(async () => ({
+            ok: true,
+            value: {
+              serving: false,
+              runtime: { installed: true },
+              models: [
+                {
+                  id: "realesr-general-x4v3",
+                  capability: "upscale",
+                  installed: true,
+                },
+                {
+                  id: "realesrgan-anime-4x",
+                  capabilities: ["upscale"],
+                  installed: true,
+                },
+                {
+                  id: "bria-rmbg",
+                  capability: "matting",
+                  installed: true,
+                },
+                {
+                  id: "lama-512-int8",
+                  capability: "repair",
+                  installed: true,
+                },
+                {
+                  id: "rustorizer-v1",
+                  capability: "vectorize",
+                  installed: true,
+                },
+                {
+                  id: "shape-small",
+                  capability: "3d",
+                  installed: true,
+                },
+              ],
+            },
+          })),
+          start: vi.fn(),
+        },
+      },
+    });
+    mocks.getProviderConfig.mockResolvedValue({ configured: false });
+
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.IMAGE_GENERATION),
+    ).resolves.toEqual([]);
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.REPAINT),
+    ).resolves.toEqual([]);
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.OUTPAINT),
+    ).resolves.toEqual([]);
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.SELECTION_REPAINT),
+    ).resolves.toEqual([]);
+  });
+
+  it("selects only capability-matching stopped-state models for image-generation, repaint, outpaint, and 3d", async () => {
+    vi.stubGlobal("window", {
+      vooDesktop: {
+        localEngine: {
+          status: vi.fn(async () => ({
+            ok: true,
+            value: {
+              serving: false,
+              runtime: { installed: true },
+              models: [
+                {
+                  id: "realesr-general-x4v3",
+                  capability: "upscale",
+                  capabilities: ["upscale"],
+                  installed: true,
+                },
+                {
+                  id: "flux-schnell-q4",
+                  capabilities: ["image-generation"],
+                  installed: true,
+                },
+                {
+                  id: "sd-server-qwen-image",
+                  capability: "image",
+                  capabilities: ["image-generation", "image-edit"],
+                  installed: true,
+                },
+                {
+                  id: "shape-small",
+                  capability: "3d",
+                  installed: true,
+                },
+              ],
+            },
+          })),
+          start: vi.fn(),
+        },
+      },
+    });
+    mocks.getProviderConfig.mockResolvedValue({ configured: false });
+
+    const imgGenChain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.IMAGE_GENERATION,
+    );
+    expect(imgGenChain).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "flux-schnell-q4" },
+    ]);
+
+    const repaintChain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.REPAINT,
+    );
+    expect(repaintChain).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "sd-server-qwen-image" },
+    ]);
+
+    const outpaintChain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.OUTPAINT,
+    );
+    expect(outpaintChain).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "sd-server-qwen-image" },
+    ]);
+
+    const model3dChain = await resolveCanvasModelRouteFallbackChain(
+      MODEL_ROUTE_ID.MODEL_3D_GENERATION,
+    );
+    expect(model3dChain).toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "shape-small" },
+    ]);
+  });
+
+  it("supports singular capability:'image' for editable local models while excluding generation-only models from repaint", async () => {
+    vi.stubGlobal("window", {
+      vooDesktop: {
+        localEngine: {
+          status: vi.fn(async () => ({
+            ok: true,
+            value: {
+              serving: false,
+              runtime: { installed: true },
+              models: [
+                {
+                  id: "realesr-general-x4v3",
+                  capability: "upscale",
+                  installed: true,
+                },
+                {
+                  id: "sd-server-qwen-image",
+                  capability: "image",
+                  installed: true,
+                },
+              ],
+            },
+          })),
+          start: vi.fn(),
+        },
+      },
+    });
+    mocks.getProviderConfig.mockResolvedValue({ configured: false });
+
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.IMAGE_GENERATION),
+    ).resolves.toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "sd-server-qwen-image" },
+    ]);
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.REPAINT),
+    ).resolves.toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "sd-server-qwen-image" },
+    ]);
+    await expect(
+      resolveCanvasModelRouteFallbackChain(MODEL_ROUTE_ID.OUTPAINT),
+    ).resolves.toEqual([
+      { providerId: PROVIDER_ID.LOCAL, modelId: "sd-server-qwen-image" },
+    ]);
+  });
 });

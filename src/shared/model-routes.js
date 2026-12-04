@@ -448,35 +448,127 @@ export function localRequestBudget(tier = getPerformanceTier().tier) {
   return tier === PERFORMANCE_TIER.HIGH ? null : LOCAL_MID_REQUEST_BUDGET;
 }
 
-/** Restricts edit pickers to models whose adapters accept a source image. */
+function modelCapabilityTags(model) {
+  const tags = [];
+  if (Array.isArray(model?.capabilities)) {
+    for (const cap of model.capabilities) {
+      if (typeof cap === "string" && cap.trim()) {
+        tags.push(cap.trim().toLowerCase());
+      }
+    }
+  }
+  if (typeof model?.capability === "string" && model.capability.trim()) {
+    const single = model.capability.trim().toLowerCase();
+    if (!tags.includes(single)) tags.push(single);
+  }
+  return tags;
+}
+
+function isLocalEditableImageModelId(id) {
+  const normalised = id.replace(/_/g, "-");
+  return (
+    normalised.includes("qwen-image-edit") ||
+    normalised.includes("qwen-image-2.1") ||
+    normalised.includes("sd-server-qwen-image")
+  );
+}
+
+function isLocalNonGenerativeModelId(id) {
+  const normalised = id.replace(/_/g, "-");
+  return [
+    "realesr",
+    "esrgan",
+    "upscale",
+    "rmbg",
+    "ben2",
+    "ben3",
+    "matting",
+    "lama",
+    "rustorizer",
+    "vectorize",
+    "shape-",
+    "paint-",
+    "hunyuan3d",
+    "hy3d",
+  ].some((token) => normalised.includes(token));
+}
+
+function isLocal3dModelId(id) {
+  const normalised = id.replace(/_/g, "-");
+  return ["shape-small", "paint-large", "hunyuan3d", "hy3d"].some((token) =>
+    normalised.includes(token),
+  );
+}
+
+/** Restricts pickers and route resolvers to models that match the route's capability. */
 export function modelSupportsRoute(routeId, providerId, model) {
   const definition = modelRouteDefinition(routeId);
-  if (definition?.capability === "image-generation") {
-    return !Array.isArray(model?.capabilities)
-      ? true
-      : model.capabilities.includes("image-generation");
-  }
-  if (definition?.capability !== "image-edit") return true;
-  if (model?.capabilities?.includes("image-edit")) return true;
+  const caps = modelCapabilityTags(model);
   const id = String(model?.id ?? model ?? "").toLowerCase();
-  if (providerId === PROVIDER_ID.LOCAL) {
-    // Qwen Image 2.1 generates and edits in one model, so its catalogue id
-    // ("qwen-image-2.1-q4") belongs in the edit pickers as much as a Qwen
-    // Image Edit file the user adds does. The engine reports its weights as a file stem
-    // ("qwen_image_2.1-Q4_K"), so compare with separators normalised.
-    const normalised = id.replace(/_/g, "-");
-    return (
-      normalised.includes("qwen-image-edit") ||
-      normalised.includes("qwen-image-2.1")
-    );
+
+  if (definition?.capability === "image-generation") {
+    if (caps.length > 0) {
+      return caps.includes("image-generation") || caps.includes("image");
+    }
+    if (providerId === PROVIDER_ID.LOCAL) {
+      return Boolean(id) && !isLocalNonGenerativeModelId(id);
+    }
+    return true;
   }
-  if (providerId === PROVIDER_ID.DASHSCOPE) return id.includes("qwen-image");
-  if (providerId === PROVIDER_ID.AI_302) {
-    return ["edit", "qwen-image", "gpt-image", "gemini", "seedream"].some(
-      (token) => id.includes(token),
-    );
+
+  if (definition?.capability === "image-edit") {
+    if (caps.includes("image-edit")) return true;
+    if (caps.length > 0) {
+      // A generic `capability: "image"` tag from local engine status still
+      // requires an editable local image model; non-edit tags like `upscale`,
+      // `matting`, `repair`, `vectorize`, `3d`, or generation-only models must
+      // never match repaint/outpaint.
+      if (providerId === PROVIDER_ID.LOCAL && caps.includes("image")) {
+        return isLocalEditableImageModelId(id);
+      }
+      return false;
+    }
+    if (providerId === PROVIDER_ID.LOCAL) {
+      // Qwen Image 2.1 generates and edits in one model, so its catalogue id
+      // ("qwen-image-2.1-q4") belongs in the edit pickers as much as a Qwen
+      // Image Edit file the user adds does. The engine reports its weights as a file stem
+      // ("qwen_image_2.1-Q4_K"), so compare with separators normalised.
+      return isLocalEditableImageModelId(id);
+    }
+    if (providerId === PROVIDER_ID.DASHSCOPE) return id.includes("qwen-image");
+    if (providerId === PROVIDER_ID.AI_302) {
+      return ["edit", "qwen-image", "gpt-image", "gemini", "seedream"].some(
+        (token) => id.includes(token),
+      );
+    }
+    return false;
   }
-  return false;
+
+  if (definition?.mediaType === API_MEDIA_TYPE.MODEL_3D) {
+    if (caps.length > 0) {
+      return (
+        caps.includes("model3d-generation") ||
+        caps.includes("3d") ||
+        caps.includes("model3d")
+      );
+    }
+    if (providerId === PROVIDER_ID.LOCAL) {
+      return isLocal3dModelId(id);
+    }
+    return true;
+  }
+
+  if (definition?.mediaType === API_MEDIA_TYPE.VIDEO) {
+    if (caps.length > 0) {
+      return caps.includes("video-generation") || caps.includes("video");
+    }
+    if (providerId === PROVIDER_ID.LOCAL) {
+      return Boolean(id) && !isLocalNonGenerativeModelId(id);
+    }
+    return true;
+  }
+
+  return true;
 }
 
 export const DEFAULT_MAX_FALLBACK_ATTEMPTS = 3;

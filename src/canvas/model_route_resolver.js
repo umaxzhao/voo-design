@@ -33,6 +33,7 @@ import {
 } from "../shared/custom_providers.js";
 import {
   LOCAL_BACKEND_KIND,
+  LOCAL_BACKEND_KIND_KEY,
   resolveLocalBackend,
 } from "../shared/local_backends.js";
 import {
@@ -159,28 +160,46 @@ function normalizeListedModels(result) {
   return [];
 }
 
+function resolveManagedLocalLauncher(mediaType) {
+  const storedKind = getSetting(LOCAL_BACKEND_KIND_KEY);
+  const candidateKinds =
+    mediaType === API_MEDIA_TYPE.MODEL_3D
+      ? storedKind === LOCAL_BACKEND_KIND.HUNYUAN3D
+        ? [LOCAL_BACKEND_KIND.HUNYUAN3D, LOCAL_BACKEND_KIND.VOO_ENGINE]
+        : [LOCAL_BACKEND_KIND.VOO_ENGINE, LOCAL_BACKEND_KIND.HUNYUAN3D]
+      : [LOCAL_BACKEND_KIND.VOO_ENGINE];
+
+  for (const kind of candidateKinds) {
+    const backend = resolveLocalBackend(kind);
+    if (!backend?.lifecycle) continue;
+    const launcher = backendLauncher(backend);
+    if (launcher) return launcher;
+  }
+  return null;
+}
+
 async function resolveStartableManagedLocalModel(
   routeId,
   mediaType,
   preferredModelId,
 ) {
-  const backendKind =
-    mediaType === API_MEDIA_TYPE.MODEL_3D
-      ? LOCAL_BACKEND_KIND.HUNYUAN3D
-      : LOCAL_BACKEND_KIND.VOO_ENGINE;
-  const backend = resolveLocalBackend(backendKind);
-  const launcher = backendLauncher(backend);
+  const launcher = resolveManagedLocalLauncher(mediaType);
   if (!launcher) return null;
 
   const status = statusValue(await launcher.status().catch(() => null));
   if (!status) return null;
 
-  if (
-    preferredModelId &&
-    modelMatchesRoute(routeId, PROVIDER_ID.LOCAL, { id: preferredModelId }) &&
-    statusAllowsStart(status, preferredModelId)
-  ) {
-    return preferredModelId;
+  if (preferredModelId) {
+    const preferredEntry = Array.isArray(status.models)
+      ? (status.models.find((model) => model?.id === preferredModelId) ?? null)
+      : { id: preferredModelId };
+    if (
+      preferredEntry &&
+      modelMatchesRoute(routeId, PROVIDER_ID.LOCAL, preferredEntry) &&
+      statusAllowsStart(status, preferredModelId)
+    ) {
+      return preferredModelId;
+    }
   }
 
   if (Array.isArray(status.models)) {
@@ -200,7 +219,11 @@ async function resolveStartableManagedLocalModel(
     PROVIDER_ID.LOCAL,
     mediaType,
   );
-  if (statusAllowsStart(status, fallbackId)) {
+  if (
+    fallbackId &&
+    modelMatchesRoute(routeId, PROVIDER_ID.LOCAL, { id: fallbackId }) &&
+    statusAllowsStart(status, fallbackId)
+  ) {
     return fallbackId;
   }
   return null;
