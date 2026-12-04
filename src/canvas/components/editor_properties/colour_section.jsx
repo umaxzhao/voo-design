@@ -16,6 +16,7 @@ export { Swatch, HexField, FillSection, StrokeSection, HEX_COLOUR, parseHex };
  */
 export default function ColourSection({
   object,
+  engine = null,
   showFill = true,
   showStroke = true,
   edit,
@@ -31,6 +32,7 @@ export default function ColourSection({
     <>
       {showFill && <FillSection
         object={object}
+        engine={engine}
         fallbackFill={frameFallbackFill}
         edit={edit}
         editAndCommit={editAndCommit}
@@ -54,6 +56,7 @@ export default function ColourSection({
 
 ColourSection.propTypes = {
   object: PropTypes.object.isRequired,
+  engine: PropTypes.object,
   showFill: PropTypes.bool,
   showStroke: PropTypes.bool,
   edit: PropTypes.func.isRequired,

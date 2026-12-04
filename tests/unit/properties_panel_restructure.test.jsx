@@ -56,22 +56,16 @@ describe("top tool-options bar is gone", () => {
   });
 });
 
-describe("image controls live in the panel", () => {
-  it("shows crop, replace and fit / fill in the image actions of an image selection", () => {
+describe("image controls live inside the Fill popover", () => {
+  it("keeps image tools out of the outer panel for an image selection", () => {
     const html = renderToStaticMarkup(<EditorProperties tool={TOOL.SELECT} object={image} engine={engine} />);
-    expect(html).toContain('data-testid="image-context-actions"');
-    expect(html).toContain("editor.frequencySeparation.action");
-    expect(html).toContain("editor.image.fitFill");
+    expect(html).not.toContain('data-testid="image-context-actions"');
+    expect(html).not.toContain("editor.image.tools");
     expect(html).not.toContain("editor.taskbar.crop");
     expect(html).not.toContain("editor.taskbar.replace");
     expect(html).not.toContain('type="file"');
-  });
-
-  it("renders the image tools as an always-open section", () => {
-    const html = renderToStaticMarkup(<EditorProperties tool={TOOL.SELECT} object={image} engine={engine} />);
-    expect(html).toContain('data-testid="image-context-actions"');
-    expect(html).toContain("editor.image.tools");
-    expect(html).not.toMatch(/<details[^>]*data-testid="image-context-actions"/);
+    expect(html).toContain("editor.props.fillLabel");
+    expect(html).toContain("editor.props.altText");
   });
 
   it("does not show the image actions for non-image layers", () => {

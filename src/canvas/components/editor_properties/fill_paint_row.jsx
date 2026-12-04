@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useRef } from "react";
 import { useI18n } from "../../use_i18n.js";
 import { NODE_KIND } from "../../editor/scene_model.js";
 import { IconEye, IconEyeOff, IconMinus } from "../../icons.jsx";
@@ -15,11 +16,13 @@ export default function FillPaintRow({
   commitNow,
   selectedPaints,
   getBitmap,
+  imageTools = null,
   onRemove
 }) {
   const {
     t
   } = useI18n();
+  const swatchTriggerRef = useRef(null);
   const preview = useFillPreview(object, getBitmap);
   const nativeImage = object.kind === NODE_KIND.IMAGE && (!object.fill || object.fill === "transparent");
   const type = nativeImage ? "image" : fillTypeOf(object.fill);
@@ -32,14 +35,14 @@ export default function FillPaintRow({
     imageScaleMode: object.imageScaleMode ?? "fill"
   } : null;
   return <div className={sectionRowClass} data-fill-paint-row>
-    <Swatch value={object.fill} onPick={fill => editAndCommit({
+    <Swatch triggerRef={swatchTriggerRef} value={object.fill} onPick={fill => editAndCommit({
       fill
-    })} onPaintChange={editAndCommit} ariaLabel={t("editor.props.fill")} allowMedia previewImage={preview} isImage={type === "image" || type === "texture"} imageScaleMode={object.imageScaleMode ?? "fill"} imagePaint={imagePaint} opacity={mixed ? null : fillOpacity} onOpacityChange={mixed ? null : value => edit(opacityPatch("fillOpacity", value))} onOpacityCommit={commitNow} blendMode={object.fillBlendMode ?? "source-over"} onBlendModeChange={fillBlendMode => editAndCommit({
+    })} onPaintChange={editAndCommit} ariaLabel={t("editor.props.fill")} allowMedia previewImage={preview} isImage={type === "image" || type === "texture"} imageScaleMode={object.imageScaleMode ?? "fill"} imagePaint={imagePaint} imageTools={imageTools} opacity={mixed ? null : fillOpacity} onOpacityChange={mixed ? null : value => edit(opacityPatch("fillOpacity", value))} onOpacityCommit={commitNow} blendMode={object.fillBlendMode ?? "source-over"} onBlendModeChange={fillBlendMode => editAndCommit({
       fillBlendMode
     })} />
     {type === "solid" && HEX_COLOUR.test(object.fill) ? <HexField value={object.fill} onCommit={fill => editAndCommit({
       fill
-    })} ariaLabel={t("editor.props.customColour")} /> : <span className="min-w-0 flex-1 truncate text-[11px] text-neutral-300">{type === "image" ? t("editor.props.imageLabel") : type === "texture" ? t("editor.fillPicker.texture") : t("editor.props.gradientLabel")}</span>}
+    })} ariaLabel={t("editor.props.customColour")} /> : <button type="button" onClick={() => swatchTriggerRef.current?.click()} className="min-w-0 flex-1 cursor-pointer truncate bg-transparent text-left text-[11px] text-neutral-300 transition-colors hover:text-white focus-visible:outline-none">{type === "image" ? t("editor.props.imageLabel") : type === "texture" ? t("editor.fillPicker.texture") : t("editor.props.gradientLabel")}</button>}
     <div className="flex shrink-0 items-center gap-0.5 pl-2">
       {mixed ? <span className="text-[11px] text-neutral-400" title={t("editor.props.mixedValues")}>—%</span> : <>
         <ScrubValueInput min={0} max={100} step={1} value={fillOpacity} format={value => `${value}`} onChange={value => edit(opacityPatch("fillOpacity", value))} onCommit={commitNow} ariaLabel={t("editor.props.opacity")} scrubHint={t("editor.props.dragToAdjust")} className="!w-7 !p-0 bg-transparent text-right text-[11px] tabular-nums text-neutral-300 outline-none" />
@@ -61,5 +64,6 @@ FillPaintRow.propTypes = {
   commitNow: PropTypes.func,
   selectedPaints: PropTypes.array.isRequired,
   getBitmap: PropTypes.func,
+  imageTools: PropTypes.node,
   onRemove: PropTypes.func.isRequired
 };

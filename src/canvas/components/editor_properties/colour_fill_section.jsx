@@ -7,9 +7,11 @@ import { useI18n } from "../../use_i18n.js";
 import { NODE_KIND } from "../../editor/scene_model.js";
 import { SectionAddButton, StaticSection } from "./property_section.jsx";
 import FillPaintRow from "./fill_paint_row.jsx";
+import ImageContextActions from "./image_context_actions.jsx";
 import { fillPaintsOf, fillStackPatch, paintPatch, hasFillContent } from "./fill-paints.js";
 export function FillSection({
   object,
+  engine = null,
   edit,
   editAndCommit,
   commitNow,
@@ -83,7 +85,7 @@ export function FillSection({
         fillBlendMode: paint.blendMode,
         imageId: paint.imageId ?? object.imageId,
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
-      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
+      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} imageTools={object.kind === NODE_KIND.IMAGE && index === 0 ? <ImageContextActions embedded object={object} engine={engine} editAndCommit={editAndCommit} bitmap={getBitmap?.(object) ?? null} /> : null} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}
     {object.kind === NODE_KIND.IMAGE ? <label className="flex min-h-7 items-center gap-2 rounded-xl bg-neutral-800 px-2.5">
       <span className="shrink-0 text-[9px] text-neutral-400">{t("editor.props.altText")}</span>
@@ -101,6 +103,7 @@ export function FillSection({
 }
 FillSection.propTypes = {
   object: PropTypes.object.isRequired,
+  engine: PropTypes.object,
   edit: PropTypes.func.isRequired,
   editAndCommit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,

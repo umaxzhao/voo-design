@@ -84,9 +84,9 @@ const renderPanel = (object) =>
 describe("right properties panel carries no AI entries", () => {
   it("renders no AI test ids or labels for an image selection", () => {
     const html = renderPanel(image);
-    // Positive control: the panel itself and its non-AI image actions are rendered.
-    expect(html).toContain('data-testid="image-context-actions"');
-    expect(html).toContain("editor.frequencySeparation.action");
+    // Positive control: the panel renders the image's Fill row, while image tools live inside the Fill popover.
+    expect(html).toContain("editor.props.fillLabel");
+    expect(html).not.toContain('data-testid="image-context-actions"');
     expect(html).not.toContain('data-testid="editor-taskbar-crop"');
     expect(html).not.toContain('data-testid="editor-taskbar-layer-actions"');
     for (const id of REMOVED_TEST_IDS) {

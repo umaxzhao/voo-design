@@ -17,6 +17,8 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 
 import { PROPERTY_SECTIONS } from "../../src/canvas/components/editor_properties/resolve_panel_context.js";
 import EditorProperties from "../../src/canvas/components/editor_properties/index.jsx";
+import ImageContextActions from "../../src/canvas/components/editor_properties/image_context_actions.jsx";
+import FigmaColorPicker from "../../src/canvas/color_picker/FigmaColorPicker.jsx";
 import { TOOL } from "../../src/canvas/editor/editor_constants.js";
 
 const engine = {
@@ -36,18 +38,39 @@ describe("image as rectangle", () => {
     expect(PROPERTY_SECTIONS.image).toEqual(PROPERTY_SECTIONS.rectangle);
   });
 
-  it("renders the image tools as an always-open inspector section", () => {
+  it("hides image tools from the outer inspector panel and renders them inside the Fill image popover", () => {
     const html = renderImagePanel();
-    expect(html).toContain('data-testid="image-context-actions"');
+    expect(html).not.toContain('data-testid="image-context-actions"');
     expect(html).not.toContain('data-testid="image-context-toolbar"');
-    expect(html).toContain("editor.image.tools");
-    expect(html).toContain("editor.frequencySeparation.action");
+    expect(html).not.toContain("editor.image.tools");
+    const popoverHtml = renderToStaticMarkup(
+      React.createElement(FigmaColorPicker, {
+        color: "transparent",
+        initialType: "image",
+        allowMedia: true,
+        onChange: () => {},
+        imageTools: React.createElement(ImageContextActions, {
+          embedded: true,
+          object: image,
+          engine,
+          editAndCommit: () => {},
+        }),
+      }),
+    );
+    expect(popoverHtml).toContain('data-testid="image-context-actions"');
+    expect(popoverHtml).toContain("editor.image.tools");
+    expect(popoverHtml).toContain("editor.frequencySeparation.action");
   });
 
-  it("keeps crop and replace out of the image section", () => {
-    const html = renderImagePanel();
-    const start = html.indexOf('data-testid="image-context-actions"');
-    const body = html.slice(start, start + 3000);
+  it("keeps crop and replace out of the embedded image tools", () => {
+    const body = renderToStaticMarkup(
+      React.createElement(ImageContextActions, {
+        embedded: true,
+        object: image,
+        engine,
+        editAndCommit: () => {},
+      }),
+    );
     expect(body).toContain("editor.image.tools");
     expect(body).toContain("editor.frequencySeparation.action");
     expect(body).not.toContain('data-testid="editor-taskbar-crop"');
