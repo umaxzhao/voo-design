@@ -12,6 +12,7 @@
  */
 
 import { findNode, NODE_KIND } from "./scene_model.js";
+import { createCroppedLayerCanvas } from "./image_layer_crop.js";
 import {
   blurMask,
   contoursToMask,
@@ -95,14 +96,9 @@ export function createSelectionInpaintEffects({
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 
-    const width = bitmap.naturalWidth ?? bitmap.width;
-    const height = bitmap.naturalHeight ?? bitmap.height;
-    const sourceCanvas = document.createElement("canvas");
-    sourceCanvas.width = width;
-    sourceCanvas.height = height;
-    const sourceCtx = sourceCanvas.getContext("2d");
-    if (!sourceCtx) return false;
-    sourceCtx.drawImage(bitmap, 0, 0);
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return false;
+    const { canvas: sourceCanvas, width, height, isCropped } = prepared;
 
     const maskCanvas = document.createElement("canvas");
     maskCanvas.width = width;
@@ -151,7 +147,9 @@ export function createSelectionInpaintEffects({
     const { inpaintLocalImage } = await import("./local_inpaint.js");
     const dataUrl = inpaintLocalImage(sourceCanvas, maskCanvas, 8);
     if (!dataUrl) return false;
-    const replaced = await replaceNodeBitmap(node.id, dataUrl);
+    const replaced = await replaceNodeBitmap(node.id, dataUrl, {
+      resetCrop: isCropped,
+    });
     if (replaced) {
       setPixelSelection(null);
       syncAnts();

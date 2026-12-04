@@ -12,6 +12,7 @@ import { clipMaskToSelection } from "./pixel_selection.js";
 import { createAiRepairTool } from "./ai-repair-tool.js";
 import { createRepairHealingTools } from "./repair_tools_healing.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { createCroppedLayerCanvas } from "./image_layer_crop.js";
 
 export { createRepairHealingTools };
 
@@ -43,19 +44,12 @@ export function createRepairTools({
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 
-    const bWidth = bitmap.naturalWidth ?? bitmap.width;
-    const bHeight = bitmap.naturalHeight ?? bitmap.height;
-    if (!bWidth || !bHeight) return false;
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return false;
+    const { canvas: srcCanvas, width: bWidth, height: bHeight, isCropped } = prepared;
 
     const scaleX = bWidth / (node.width || bWidth);
     const scaleY = bHeight / (node.height || bHeight);
-
-    // Create source image canvas
-    const srcCanvas = document.createElement("canvas");
-    srcCanvas.width = bWidth;
-    srcCanvas.height = bHeight;
-    const srcCtx = srcCanvas.getContext("2d");
-    srcCtx.drawImage(bitmap, 0, 0);
 
     // Create mask canvas
     const maskCanvas = document.createElement("canvas");
@@ -129,7 +123,9 @@ export function createRepairTools({
     );
     if (!healedDataUrl) return false;
 
-    return await replaceNodeBitmap(nodeId, healedDataUrl);
+    return await replaceNodeBitmap(nodeId, healedDataUrl, {
+      resetCrop: isCropped,
+    });
   }
 
   const healing = createRepairHealingTools({

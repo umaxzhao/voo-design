@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { shouldEmbedCroppedMask } from "../../src/canvas/editor/editor_mask_lifecycle.js";
+import { createCroppedLayerCanvas } from "../../src/canvas/editor/image_layer_crop.js";
 
 describe("Cropped image mask alignment", () => {
   it("embeds a rounded-integer matte back into source space when node.crop has fractional dimensions", () => {
@@ -45,5 +46,39 @@ describe("Cropped image mask alignment", () => {
     expect(
       shouldEmbedCroppedMask(matte, 1024, 1024, crop, node, { cropped: true }),
     ).toBe(false);
+  });
+
+  it("extracts only the cropped sub-region in createCroppedLayerCanvas for pixel tools", () => {
+    const drawImage = vi.fn();
+    const fakeCanvas = { width: 0, height: 0, getContext: () => ({ drawImage }) };
+    const origDocument = globalThis.document;
+    globalThis.document = { createElement: () => fakeCanvas };
+    try {
+      const bitmap = { naturalWidth: 1000, naturalHeight: 800 };
+      const node = {
+        id: "img-crop",
+        kind: "image",
+        width: 200,
+        height: 160,
+        crop: { x: 100.5, y: 50.25, width: 399.6, height: 299.4 },
+      };
+      const result = createCroppedLayerCanvas(bitmap, node);
+      expect(result.isCropped).toBe(true);
+      expect(result.width).toBe(400);
+      expect(result.height).toBe(299);
+      expect(drawImage).toHaveBeenCalledWith(
+        bitmap,
+        100.5,
+        50.25,
+        399.6,
+        299.4,
+        0,
+        0,
+        400,
+        299,
+      );
+    } finally {
+      globalThis.document = origDocument;
+    }
   });
 });

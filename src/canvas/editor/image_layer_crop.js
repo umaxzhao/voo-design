@@ -109,6 +109,48 @@ export function croppedImageSource(image, node, bitmap) {
   return canvas;
 }
 
+/**
+ * Draws the visible pixel region of `bitmap` (cropped when `node.crop` is a
+ * sub-region) onto a new canvas for pixel-level tools (inpaint, heal, selection
+ * copy/cut/delete) so tool coordinates match what is displayed on screen.
+ */
+export function createCroppedLayerCanvas(bitmap, node) {
+  const naturalW = bitmap?.naturalWidth ?? bitmap?.width ?? 0;
+  const naturalH = bitmap?.naturalHeight ?? bitmap?.height ?? 0;
+  if (!(naturalW > 0) || !(naturalH > 0)) return null;
+  const crop = normalizeImageCrop(node, naturalW, naturalH);
+  const isCropped = Boolean(
+    node?.crop &&
+      (crop.x > 0 ||
+        crop.y > 0 ||
+        crop.width < naturalW ||
+        crop.height < naturalH),
+  );
+  const width = Math.max(1, Math.round(isCropped ? crop.width : naturalW));
+  const height = Math.max(1, Math.round(isCropped ? crop.height : naturalH));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return null;
+  if (isCropped) {
+    ctx.drawImage(
+      bitmap,
+      crop.x,
+      crop.y,
+      crop.width,
+      crop.height,
+      0,
+      0,
+      width,
+      height,
+    );
+  } else {
+    ctx.drawImage(bitmap, 0, 0);
+  }
+  return { canvas, ctx, width, height, crop, isCropped };
+}
+
 export function drawImageCrop(ctx, image, node, bitmap) {
   if (!node.crop) {
     if (node.imageTransform || ["fill", "fit", "tile"].includes(node.imageScaleMode)) drawImagePaint(ctx, image, node, bitmap);
