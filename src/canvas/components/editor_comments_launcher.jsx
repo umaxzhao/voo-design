@@ -16,7 +16,7 @@ export default function EditorCommentsLauncher({ open, onOpen, unreadCount, open
           aria-busy={busy}
           aria-label={label(t, "editor.comments.toggle", "Show/hide comments")}
           title={label(t, "editor.comments.toggle", "Show/hide comments")}
-          className="pointer-events-auto relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-lg bg-[#222222] px-2 text-[10px] leading-none text-neutral-300 shadow-pop outline-none transition-opacity hover:opacity-80 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          className="pointer-events-auto relative flex h-9 min-w-9 items-center justify-center gap-1.5 rounded-full bg-neutral-900/95 px-2.5 text-[10px] leading-none text-neutral-300 shadow-menu backdrop-blur-2xl outline-none transition-colors hover:text-white focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         >
           {busy ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <MessageSquare size={12} />}
           {unreadCount > 0 ? (

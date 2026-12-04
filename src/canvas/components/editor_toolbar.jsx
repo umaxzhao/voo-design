@@ -24,7 +24,7 @@ import EditorTooltip from "./editor_tooltip.jsx";
 
 /** Shared by every mode's top toolbar so the active tool reads the same. */
 export const toolButtonClass = (active) =>
-  `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+  `flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
     active
       ? "bg-white text-black font-medium"
       : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
@@ -223,7 +223,7 @@ export default function EditorToolbar({
               data-testid="editor-toolbar-image-to-3d"
               aria-label={t("hy3d.action")}
               onClick={onImageTo3d}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 text-accent-purple transition-all hover:bg-neutral-800 hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 text-accent-purple transition-all hover:bg-neutral-800 hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
             >
               <IconBox3 size={16} />
             </button>
