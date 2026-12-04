@@ -82,11 +82,14 @@ function suppressPerCallCommits(editor) {
  */
 export async function runAgentTurn({
   config, history, userText, tools, executeTool, signal, onText, onToolEvent,
-  maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", styleId = null, sceneKind = null,
+  maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
 }) {
-  const base = styleNote.trim() ? `${SYSTEM_PROMPT}\n\nStyle notes from the user: ${styleNote.trim()}` : SYSTEM_PROMPT;
+  const promptParts = [SYSTEM_PROMPT];
+  if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
+  if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
+  const base = promptParts.join("\n\n");
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
   const editor = activeEditor();
@@ -96,7 +99,10 @@ export async function runAgentTurn({
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
     const doc = editor.getDocument?.() ?? editor.getDoc?.();
     const baseFrame = frame ?? { width: doc.width || 1440, height: doc.height || 1000, x: 0, y: 0 };
-    const brief = styleNote ? `${userText}\nStyle notes: ${styleNote}` : userText;
+    const briefParts = [userText];
+    if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
+    if (styleNote) briefParts.push(`Style notes: ${styleNote}`);
+    const brief = briefParts.join("\n");
     // Variants: the same brief, the same pipeline, N different art directions,
     // laid out side by side so the user can compare them in place.
     const count = Math.max(1, Math.min(4, Math.round(Number(variantCount) || 1)));

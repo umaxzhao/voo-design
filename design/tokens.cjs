@@ -156,6 +156,12 @@ const BRAND_COLORS = new Set([
   "#10A37F", // OpenAI / Codex
   "#38BDF8", // Antigravity
   "#F8CF00", // Tripo
+  "#9B5CFF", // VOO Design Bot — Voo
+  "#0F8BFF", // VOO Design Bot — Blue
+  "#9E7248", // VOO Design Bot — Milo
+  "#FF2E88", // VOO Design Bot — Pip
+  "#FF6B00", // VOO Design Bot — Hex
+  "#0FA990", // VOO Design Bot — Mint
 ]);
 
 /**

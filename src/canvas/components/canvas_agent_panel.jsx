@@ -34,6 +34,8 @@ import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
 import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../shared/codex-reasoning.js";
 import { useReasoningEffort } from "./agent-panel/use_reasoning_effort.js";
 import { useSessionRename } from "./agent-panel/use_session_rename.js";
+import { useActiveDesignBot } from "./agent-panel/use_active_design_bot.js";
+import { formatDesignBotPrompt } from "../../shared/agent_persona.js";
 import { workspaceStorage, guessCategory } from "../../services/workspace_storage.js";
 import { addRecentFile, getRecentFiles } from "../store/recent_files.js";
 import { buildProjectVooFile } from "../store/project_io.js";
@@ -74,7 +76,9 @@ async function persistGenerationIfHasLayers(generationIntent) {
 
 /** Chat panel beside the editor frame: text in, canvas changes out, saved history. */
 export default function CanvasAgentPanel({ onClose }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [activeBot, selectBot] = useActiveDesignBot();
+  const [botMenuOpen, setBotMenuOpen] = useState(false);
   const references = usePromptAttachments(t);
   const { attachments, clearAttachments } = references;
   const [sessions, setSessions] = useState(() => loadStoredSessions());
@@ -142,6 +146,7 @@ export default function CanvasAgentPanel({ onClose }) {
     setError(null);
     setHistoryOpen(false);
     setModelMenuOpen(false);
+    setBotMenuOpen(false);
   };
   const startNewSession = () => {
     if (turnRef.current) return;
@@ -155,11 +160,16 @@ export default function CanvasAgentPanel({ onClose }) {
     setError(null);
     setHistoryOpen(false);
     setModelMenuOpen(false);
+    setBotMenuOpen(false);
   };
   const handleSelectModel = (modelId) => {
     setSetting(AGENT_SETTING.MODEL, modelId);
     setSelectedModel(modelId);
     setModelMenuOpen(false);
+  };
+  const handleSelectBot = (botId) => {
+    selectBot(botId);
+    setBotMenuOpen(false);
   };
   const removeSession = (sessionId) => {
     if (turnRef.current) return;
@@ -249,6 +259,7 @@ export default function CanvasAgentPanel({ onClose }) {
           signal: controller.signal, ...provider,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
+          personaPrompt: formatDesignBotPrompt(activeBot, locale, t),
           styleId: generationIntent?.styleId ?? null,
           sceneKind: generationIntent?.kind ?? null,
           designSystem: generationIntent?.designSystemContract ?? null,
@@ -278,7 +289,7 @@ export default function CanvasAgentPanel({ onClose }) {
         });
         controller.signal.throwIfAborted();
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
-        const replyItem = { kind: "text", role: "assistant", content: reply };
+        const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
         historyRef.current = [
           ...historyRef.current,
           { role: "user", content: promptWithContext },
@@ -322,7 +333,7 @@ export default function CanvasAgentPanel({ onClose }) {
         setDirections([]);
       }
     },
-    [busy, input, activeId, activeContext, selectedModel, t, attachments, clearAttachments, references.isReading],
+    [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
@@ -387,7 +398,8 @@ export default function CanvasAgentPanel({ onClose }) {
   const modelGroups = useModelGroups();
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
-    t, activeTitle, historyOpen, setHistoryOpen, setModelMenuOpen,
+    t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
+    historyOpen, setHistoryOpen, setModelMenuOpen,
     startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
     handleSelectModel, sessions, activeId, openSession, removeSession,
     renamingSessionId: sessionRename.sessionId, renameDraft: sessionRename.draft,

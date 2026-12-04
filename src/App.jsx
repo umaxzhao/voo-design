@@ -1,7 +1,9 @@
 import React, { useEffect, useState, Suspense, lazy } from "react";
 import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
-import AppTitleBar, { VooBrandLogo } from "./app_title_bar.jsx";
+import AppTitleBar from "./app_title_bar.jsx";
+import DesignBotAvatar from "./canvas/components/agent-panel/design_bot_avatar.jsx";
+import { useActiveDesignBot } from "./canvas/components/agent-panel/use_active_design_bot.js";
 const WelcomeDashboard = lazy(() => import("./canvas/components/welcome_dashboard.jsx"));
 import PageSwitcher from "./canvas/components/page_switcher.jsx";
 import ImageSizeNotice from "./canvas/components/image_size_notice.jsx";
@@ -33,6 +35,7 @@ export default function App() {
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
   const agentOpen = useDesignStore((s) => s.agentPanelOpen);
+  const [activeBot] = useActiveDesignBot();
   const setAgentOpen = useDesignStore((s) => s.setAgentPanelOpen);
   const browserDrawerOpen = useDesignStore((s) => s.browserDrawerOpen);
   const setBrowserDrawerOpen = useDesignStore((s) => s.setBrowserDrawerOpen);
@@ -223,11 +226,11 @@ export default function App() {
             type="button"
             onClick={() => setAgentOpen(true)}
             aria-label={t("agent.panel.open")}
-            title={t("agent.panel.open")}
-            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-11 items-center justify-center rounded-full bg-[#E5B2FF] text-black shadow-panel"
+            title={`${activeBot.bot.codename} · ${t("agent.panel.open")}`}
+            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-12 items-center justify-center rounded-2xl border border-white/[0.12] bg-[#141414] shadow-panel"
           >
             <span className="voo-ai-fab-icon flex items-center justify-center">
-              <VooBrandLogo className="size-6 text-black" />
+              <DesignBotAvatar bot={activeBot} size={32} animated />
             </span>
           </button>
         )}

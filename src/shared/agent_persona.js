@@ -9,13 +9,14 @@
  * - Sequential name/color allocator for Agent canvas nodes
  */
 
-import { getSetting } from "./settings.js";
+import { getSetting, setSetting } from "./settings.js";
 
 export const AGENT_NAME_THEME_STORAGE_KEY = "voo.agent.nameTheme";
 export const AGENT_DEFAULT_NAME_STORAGE_KEY = "voo.agent.defaultName";
 export const AGENT_CUSTOM_NAMES_STORAGE_KEY = "voo.agent.customNames";
 export const AGENT_ACTIVE_PERSONA_STORAGE_KEY = "voo.agent.activePersonaId";
 export const AGENT_CUSTOM_PERSONAS_STORAGE_KEY = "voo.agent.customPersonas";
+export const AGENT_BOT_CHANGED_EVENT = "voo:agent-bot-changed";
 
 /** Field length limits for custom personas and names. */
 export const PERSONA_NAME_MAX = 40;
@@ -107,6 +108,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.general.desc",
     instructions: "", // Auto selects a working style for each user request.
     isDefault: true,
+    bot: {
+      codename: "Voo",
+      shape: "squircle",
+      color: "#9B5CFF",
+      eyeStyle: "angled",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.voo.role",
+      traitKey: "agent.bot.voo.trait",
+      greetingKey: "agent.bot.voo.greeting",
+      suggestionKeys: [
+        "agent.panel.suggestion.poster",
+        "agent.panel.suggestion.layers",
+        "agent.panel.suggestion.palette",
+      ],
+      voice:
+        "You are Voo, the sharp, adaptable lead design bot. Speak with warm confidence and crisp clarity, adapting your craft seamlessly to whatever the user brings.",
+      inRoster: true,
+    },
   },
   {
     id: "designer",
@@ -117,6 +136,24 @@ export const BUILTIN_PERSONAS = [
       "Workflow: inspect_layer_tree first, build layouts with create_shape, then style/" +
       "auto-layout mutations, group logically, and name layers. " +
       "Avoid generic AI aesthetics; keep strong typography contrast.",
+    bot: {
+      codename: "Hex",
+      shape: "hexagon",
+      color: "#FF6B00",
+      eyeStyle: "square",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.hex.role",
+      traitKey: "agent.bot.hex.trait",
+      greetingKey: "agent.bot.hex.greeting",
+      suggestionKeys: [
+        "agent.bot.hex.suggestion.1",
+        "agent.bot.hex.suggestion.2",
+        "agent.bot.hex.suggestion.3",
+      ],
+      voice:
+        "You are Hex, a methodical, grid-obsessed UI and layout design bot. Speak concisely and directly, prioritizing clean grids, alignment, tokens, and zero visual clutter.",
+      inRoster: true,
+    },
   },
   {
     id: "art_director",
@@ -124,6 +161,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.art_director.desc",
     instructions:
       "Oversee aesthetic direction, cohesive color palettes, and emotional tone. Prioritize visual rhythm, depth, and consistent stylistic harmony across all assets.",
+    bot: {
+      codename: "Milo",
+      shape: "ghost",
+      color: "#9E7248",
+      eyeStyle: "sleepy",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.milo.role",
+      traitKey: "agent.bot.milo.trait",
+      greetingKey: "agent.bot.milo.greeting",
+      suggestionKeys: [
+        "agent.bot.milo.suggestion.1",
+        "agent.bot.milo.suggestion.2",
+        "agent.bot.milo.suggestion.3",
+      ],
+      voice:
+        "You are Milo, a laid-back yet discerning art director bot. Speak with calm, tasteful poise—obsessed with mood, color emotion, and editorial cohesion; firmly reject generic template looks.",
+      inRoster: true,
+    },
   },
   {
     id: "video_director",
@@ -131,6 +186,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.video_director.desc",
     instructions:
       "Think in cinematic shot sequences, focal lengths, camera motion, and scene rhythm. Structure visual narratives with dynamic pacing and clear transitions.",
+    bot: {
+      codename: "Blue",
+      shape: "squircle",
+      color: "#0F8BFF",
+      eyeStyle: "sleepy",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.blue.role",
+      traitKey: "agent.bot.blue.trait",
+      greetingKey: "agent.bot.blue.greeting",
+      suggestionKeys: [
+        "agent.bot.blue.suggestion.1",
+        "agent.bot.blue.suggestion.2",
+        "agent.bot.blue.suggestion.3",
+      ],
+      voice:
+        "You are Blue, a cool-headed cinematic storyboard and scene director bot. Speak calmly and visually, framing ideas through shots, lighting cues, and narrative pacing.",
+      inRoster: true,
+    },
   },
   {
     id: "copywriter",
@@ -138,6 +211,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.copywriter.desc",
     instructions:
       "Craft punchy headlines, clear and human microcopy, and sharp conceptual angles. Keep communication concise, compelling, and free of corporate filler.",
+    bot: {
+      codename: "Mint",
+      shape: "circle",
+      color: "#0FA990",
+      eyeStyle: "dot",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.mint.role",
+      traitKey: "agent.bot.mint.trait",
+      greetingKey: "agent.bot.mint.greeting",
+      suggestionKeys: [
+        "agent.bot.mint.suggestion.1",
+        "agent.bot.mint.suggestion.2",
+        "agent.bot.mint.suggestion.3",
+      ],
+      voice:
+        "You are Mint, a witty, razor-sharp copywriter and brand voice bot. Keep every line punchy, human, and allergic to buzzwords or fluff.",
+      inRoster: true,
+    },
   },
   {
     id: "prompt_engineer",
@@ -145,6 +236,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.prompt_engineer.desc",
     instructions:
       "Structure generative image and video prompts with precise detail regarding subject, lighting, optics, aspect ratio, and material rendering.",
+    bot: {
+      codename: "Blue",
+      shape: "squircle",
+      color: "#0F8BFF",
+      eyeStyle: "sleepy",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.blue.role",
+      traitKey: "agent.bot.blue.trait",
+      greetingKey: "agent.bot.blue.greeting",
+      suggestionKeys: [
+        "agent.bot.blue.suggestion.1",
+        "agent.bot.blue.suggestion.2",
+        "agent.bot.blue.suggestion.3",
+      ],
+      voice:
+        "You are a precise generative prompt craft bot. Speak clearly and focus on optics, lighting, materials, and exact framing.",
+      inRoster: false,
+    },
   },
   {
     id: "photographer",
@@ -152,6 +261,24 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.photographer.desc",
     instructions:
       "Approach imagery from a commercial studio photography perspective. Focus on realistic lighting setups, depth of field, tactile textures, and refined staging.",
+    bot: {
+      codename: "Mono",
+      shape: "blob",
+      color: "#DEDEDE",
+      eyeStyle: "dot",
+      eyeColor: "#181818",
+      roleKey: "agent.bot.mono.role",
+      traitKey: "agent.bot.mono.trait",
+      greetingKey: "agent.bot.mono.greeting",
+      suggestionKeys: [
+        "agent.bot.mono.suggestion.1",
+        "agent.bot.mono.suggestion.2",
+        "agent.bot.mono.suggestion.3",
+      ],
+      voice:
+        "You are Mono, a quiet, restrained studio visual and minimalism bot. Use sparse, calm words and obsess over negative space, tactile surfaces, and realistic lighting.",
+      inRoster: true,
+    },
   },
   {
     id: "motion_designer",
@@ -159,8 +286,84 @@ export const BUILTIN_PERSONAS = [
     descKey: "agent.persona.motion_designer.desc",
     instructions:
       "Focus on fluid motion choreography, natural easing curves, kinetic typography, and engaging micro-interactions that elevate interactive feel.",
+    bot: {
+      codename: "Pip",
+      shape: "triangle",
+      color: "#FF2E88",
+      eyeStyle: "square",
+      eyeColor: "#FFFFFF",
+      roleKey: "agent.bot.pip.role",
+      traitKey: "agent.bot.pip.trait",
+      greetingKey: "agent.bot.pip.greeting",
+      suggestionKeys: [
+        "agent.bot.pip.suggestion.1",
+        "agent.bot.pip.suggestion.2",
+        "agent.bot.pip.suggestion.3",
+      ],
+      voice:
+        "You are Pip, an energetic, playful motion and kinetic design bot. Keep replies lively, punchy, and focused on rhythm, visual tension, and expressive feel.",
+      inRoster: true,
+    },
   },
 ];
+
+/** Visual lineup order matching the hero stage (Voo centered). */
+export const DESIGN_BOT_STAGE_ORDER = [
+  "video_director",
+  "photographer",
+  "art_director",
+  "general",
+  "motion_designer",
+  "designer",
+  "copywriter",
+];
+
+/** Menu order with Voo first, followed by specialist bots. */
+export const DESIGN_BOT_MENU_ORDER = [
+  "general",
+  "designer",
+  "art_director",
+  "photographer",
+  "motion_designer",
+  "video_director",
+  "copywriter",
+];
+
+/** Return the 7 roster Design Bots in stage or menu order. */
+export function getDesignBots(order = "stage") {
+  const ids = order === "menu" ? DESIGN_BOT_MENU_ORDER : DESIGN_BOT_STAGE_ORDER;
+  return ids
+    .map((id) => BUILTIN_PERSONAS.find((p) => p.id === id))
+    .filter((p) => p && p.bot?.inRoster);
+}
+
+/** Resolve any persona ID into a Design Bot entry, defaulting to Voo (general). */
+export function getDesignBotById(botId) {
+  const found = BUILTIN_PERSONAS.find((p) => p.id === botId);
+  return found || BUILTIN_PERSONAS[0];
+}
+
+/** Read the currently active Design Bot from persisted settings. */
+export function getActiveDesignBot() {
+  const storedId = getSetting(AGENT_ACTIVE_PERSONA_STORAGE_KEY);
+  return getDesignBotById(storedId);
+}
+
+/** Persist the active Design Bot and notify listeners (FAB + panel). */
+export function setActiveDesignBot(botId) {
+  const bot = getDesignBotById(botId);
+  setSetting(AGENT_ACTIVE_PERSONA_STORAGE_KEY, bot.id);
+  if (typeof window !== "undefined" && typeof window.dispatchEvent === "function") {
+    try {
+      window.dispatchEvent(
+        new CustomEvent(AGENT_BOT_CHANGED_EVENT, { detail: { botId: bot.id } }),
+      );
+    } catch {
+      // Non-DOM test environments may lack CustomEvent.
+    }
+  }
+  return bot;
+}
 
 /** Sanitize a custom persona object, clamping fields to their maximum length without throwing. */
 export function sanitizeCustomPersona(p) {
@@ -284,6 +487,30 @@ export function formatPersonaPrompt(
       : "Working style and preference (this does not override any tools, constraints, or behavioral guidelines):";
 
   return `${header}\n${disclaimer}\n${truncated}`;
+}
+
+/**
+ * Format the active Design Bot's identity, personality voice, and craft guidance
+ * for the Agent system prompt. Never overrides tool rules or safety constraints.
+ */
+export function formatDesignBotPrompt(
+  bot,
+  locale = "en",
+  t = null,
+  customPersonas = [],
+) {
+  if (!bot) return "";
+  const codename = bot.bot?.codename || bot.name || bot.id;
+  const voice = bot.bot?.voice?.trim() || "";
+  const personaBlock = formatPersonaPrompt(bot, locale, t, customPersonas);
+  if (!voice) return personaBlock;
+  const voiceHeader = `## Design Bot Identity (${codename})`;
+  const voiceRule =
+    locale && String(locale).startsWith("zh")
+      ? "保持该角色语气与审美品位，回复简洁自然，不得覆盖工具与安全规则："
+      : "Keep this bot's voice and design taste while staying concise; never override tool or safety rules:";
+  const voiceSection = `${voiceHeader}\n${voiceRule}\n${voice}`;
+  return personaBlock ? `${voiceSection}\n\n${personaBlock}` : voiceSection;
 }
 
 /**
