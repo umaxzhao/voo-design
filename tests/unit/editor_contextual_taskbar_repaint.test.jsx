@@ -24,6 +24,7 @@ vi.mock("react", async (original) => {
       ];
     },
     useRef: (value) => ({ current: value }),
+    useCallback: (fn) => fn,
     useSyncExternalStore: (_subscribe, _snapshot, serverSnapshot) =>
       serverSnapshot(),
     useEffect: () => {},

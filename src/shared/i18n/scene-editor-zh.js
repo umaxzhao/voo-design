@@ -346,6 +346,8 @@ export default {
   "editor.media.importing": "正在导入媒体",
   "editor.media.importFailed": "媒体导入失败",
   "editor.unlimitedSvg.action": "使用 Unlimited-SVG 将图片矢量化",
+  "editor.vectorize.fast": "快速矢量化",
+  "editor.vectorize.ai": "精细矢量化",
   "editor.unlimitedSvg.cancel": "取消 Unlimited-SVG 转换",
   "editor.unlimitedSvg.working": "Unlimited-SVG 正在转换图片…",
   "editor.unlimitedSvg.done": "已添加可编辑矢量图层",

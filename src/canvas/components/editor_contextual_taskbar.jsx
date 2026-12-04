@@ -16,6 +16,7 @@ import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
+import { useUnlimitedSvgCommand } from "./editor_hooks/use_unlimited_svg_command.js";
 export { extractNodeContext, dispatchToAgent };
 const BUTTON = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
 function Divider() {
@@ -137,6 +138,7 @@ function EditorContextualTaskBar({
   const [moreOpen, setMoreOpen] = useState(false);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [position, setPosition] = useState(null);
+  const [vectorizeOpen, setVectorizeOpen] = useState(false);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const barRef = useRef(null);
@@ -153,6 +155,7 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
     setAdjustOpen(false);
     setMoreOpen(false);
+    setVectorizeOpen(false);
   }, [selectionKey, hasSelection]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
@@ -160,6 +163,10 @@ function EditorContextualTaskBar({
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
   const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
+  const { run: runUnlimitedSvg, running: unlimitedSvgBusy } = useUnlimitedSvgCommand(
+    engine,
+    type === "image" ? node?.id : null,
+  );
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -182,6 +189,7 @@ function EditorContextualTaskBar({
       if (event.type === "pointerdown" && (barRef.current?.contains(event.target) || event.target.closest?.("[data-editor-adjustment-picker]"))) return;
       setAdjustOpen(false);
       setMoreOpen(false);
+      setVectorizeOpen(false);
       if (event.type === "keydown") {
         setAiInputOpen(false);
         setAiInputMode("agent");
@@ -301,10 +309,15 @@ function EditorContextualTaskBar({
       label: t("hy3d.action"),
       disabled: imageTo3dBusy,
     }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
-      void onVectorize();
+      setVectorizeOpen((open) => !open);
+      setMoreOpen(false);
+      setAdjustOpen(false);
+      closeAiInput();
     }, {
       label: label("vectorize"),
-      disabled: vectorizeBusy,
+      active: vectorizeOpen,
+      "aria-haspopup": "menu",
+      "aria-expanded": vectorizeOpen,
     }) : null}</> : null}{action("ai-sparkle", <QuickbarAiIcon />, () => {
       if (hasSelection) {
         setAiInputMode(typeof onRepaint === "function" ? "repaint" : "agent");
@@ -317,6 +330,7 @@ function EditorContextualTaskBar({
       }
       setMoreOpen(false);
       setAdjustOpen(false);
+      setVectorizeOpen(false);
     }, {
       label: hasSelection && typeof onRepaint === "function" ? label("repaint") : label("askAgent"),
       active: aiInputOpen && !isRepaintInput,
@@ -324,6 +338,7 @@ function EditorContextualTaskBar({
     })}{!hasSelection && type === "image" ? <><Divider />{action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
       setMoreOpen(!moreOpen);
       setAdjustOpen(false);
+      setVectorizeOpen(false);
       closeAiInput();
     }, {
       label: label("more"),
@@ -475,6 +490,31 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
+    {vectorizeOpen && <div role="menu" data-testid="editor-taskbar-vectorize-menu" className="absolute bottom-full right-8 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-1.5 shadow-pop">
+      <div className="flex flex-col gap-0.5">
+        <MoreMenuItem
+          id="vectorize-fast"
+          label={t("editor.vectorize.fast")}
+          shortcut="Rustorizer"
+          disabled={vectorizeBusy}
+          icon={<IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />}
+          onClick={() => {
+            setVectorizeOpen(false);
+            void onVectorize?.();
+          }}
+        />
+        <MoreMenuItem
+          id="vectorize-ai"
+          label={unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : t("editor.vectorize.ai")}
+          shortcut="Unlimited-SVG"
+          icon={<IconSparkles size={14} strokeWidth={1.5} className="text-accent-purple" />}
+          onClick={() => {
+            setVectorizeOpen(false);
+            void runUnlimitedSvg();
+          }}
+        />
+      </div>
+    </div>}
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
