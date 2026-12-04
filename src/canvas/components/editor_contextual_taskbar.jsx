@@ -1,6 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Download, Rotate3d } from "lucide-react";
 import { IconAiTools, IconCheck, IconClose, IconCopy, IconFlipH, IconFlipV, IconFolder, IconLayers, IconLock, IconMask, IconAdjust, IconSwap, IconTrash, IconUnlock, IconUnlink, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { exportModel3dNodeGlb } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { AlignIcon, DistributeIcon, TidyIcon } from "./alignment_icon.jsx";
 import { alignNodes, distributeNodes, tidyNodes } from "../editor/align_ops.js";
@@ -105,6 +107,7 @@ function EditorContextualTaskBar({
   const [aiInputMode, setAiInputMode] = useState("agent");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [position, setPosition] = useState(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
@@ -128,7 +131,18 @@ function EditorContextualTaskBar({
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
-  const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "text" ? "text" : "shape";
+  const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
+  useEffect(() => {
+    setModel3dOrbitActive(false);
+    if (node?.kind !== "model3d") return undefined;
+    const onOrbitState = (event) => {
+      if (event.detail?.nodeId === node.id) {
+        setModel3dOrbitActive(Boolean(event.detail.active));
+      }
+    };
+    window.addEventListener("voo:model3d-orbit-state", onOrbitState);
+    return () => window.removeEventListener("voo:model3d-orbit-state", onOrbitState);
+  }, [node?.id, node?.kind]);
   const label = key => t(`editor.taskbar.${key}`);
   const edit = patch => {
     if (node?.id) engine?.updateNode?.(node.id, patch);
@@ -311,6 +325,21 @@ function EditorContextualTaskBar({
               setMoreOpen(false);
             }, {
               active: adjustOpen
+            })}
+      </>}
+      {type === "model3d" && <>
+        {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
+              window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
+                detail: { nodeId: node?.id }
+              }));
+            }, {
+              label: t("hy3d.orbitOnCanvas"),
+              active: model3dOrbitActive
+            })}
+        {action("export-glb", <Download size={14} strokeWidth={1.5} />, () => {
+              void exportModel3dNodeGlb(node);
+            }, {
+              label: t("hy3d.exportGlb")
             })}
       </>}
       {type === "shape" && <>

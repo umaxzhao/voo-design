@@ -77,7 +77,7 @@ export async function importEditorMediaFile(engine, file, point, isCurrent = med
 export async function importEditorModel3dFile(
   engine,
   fileOrBlob,
-  { name = "Model.glb", point = null, modelMeta = {}, isCurrent = mediaImportTarget(engine) } = {},
+  { name = "Model.glb", point = null, box = null, replaceNodeId = null, modelMeta = {}, isCurrent = mediaImportTarget(engine) } = {},
 ) {
   if (!engine || !fileOrBlob) throw new Error("editor.media.importFailed");
   const blob =
@@ -99,24 +99,45 @@ export async function importEditorModel3dFile(
       return null;
     }
     const doc = engine.getDocument();
+    const existingIndex = replaceNodeId
+      ? (doc.nodes ?? []).findIndex((candidate) => candidate.id === replaceNodeId)
+      : -1;
+    const existing = existingIndex >= 0 ? doc.nodes[existingIndex] : null;
     const size = Math.max(200, Math.min(480, Math.round(Math.min(doc.width, doc.height) * 0.45)));
     const center = point ?? { x: doc.width / 2, y: doc.height / 2 };
+    const resolvedBox = box ?? (existing
+      ? {
+          x: existing.x ?? 0,
+          y: existing.y ?? 0,
+          width: Math.max(40, existing.width ?? size),
+          height: Math.max(40, existing.height ?? size),
+        }
+      : {
+          x: Math.round(center.x - size / 2),
+          y: Math.round(center.y - size / 2),
+          width: size,
+          height: size,
+        });
     const cleanName = (fileOrBlob?.name || name || "Model.glb").replace(/\.glb$/i, "");
     const node = createModel3dNode({
       assetId,
       name: cleanName,
-      box: {
-        x: Math.round(center.x - size / 2),
-        y: Math.round(center.y - size / 2),
-        width: size,
-        height: size,
-      },
+      box: resolvedBox,
       model: {
         format: "glb",
         ...modelMeta,
       },
     });
-    engine.setDoc(addNode(doc, node), { name: t("editor.media.import") });
+    if (existing) {
+      if (existing.parentId != null) node.parentId = existing.parentId;
+      if (Number.isFinite(existing.opacity)) node.opacity = existing.opacity;
+      if (Number.isFinite(existing.rotation)) node.rotation = existing.rotation;
+      const nextNodes = doc.nodes.slice();
+      nextNodes[existingIndex] = node;
+      engine.setDoc({ ...doc, nodes: nextNodes }, { name: t("hy3d.action") });
+    } else {
+      engine.setDoc(addNode(doc, node), { name: t("editor.media.import") });
+    }
     engine.selectExactly([node.id]);
     return { nodeId: node.id, assetId };
   } catch (error) {

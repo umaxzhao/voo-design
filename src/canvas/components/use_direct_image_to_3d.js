@@ -13,6 +13,13 @@ import {
   isHy3dReadyForPreferences,
   loadHy3dPreferences,
 } from "./hy3d_preferences.js";
+import {
+  clearAgentCursor,
+  clearAgentFocusNode,
+  setAgentFocusNode,
+  updateAgentCursorStatus,
+} from "../editor/chrome-agent-feedback.js";
+import { t } from "../../shared/i18n.js";
 
 /**
  * Direct 1-click Image-to-3D conversion for a selected canvas image.
@@ -67,9 +74,24 @@ export function useDirectImageTo3d({
     }
 
     const jobId = `hy3d_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+    const presenceOwner = Symbol("image-to-3d");
     activeJobIdRef.current = jobId;
     setBusy(true);
     setProgress({ jobId, phase: "starting", percent: 0, stage: "starting" });
+    setAgentFocusNode(target, t("hy3d.generating"), {
+      editor: engine,
+      owner: presenceOwner,
+      mood: "working",
+      durationMs: 60000,
+    });
+    const unsubCursorProgress = onHy3dProgress((event) => {
+      if (event?.jobId && event.jobId !== jobId) return;
+      const pct = Number.isFinite(event?.percent) ? Math.round(event.percent) : null;
+      updateAgentCursorStatus(
+        pct !== null && pct > 0 ? `${t("hy3d.generating")} ${pct}%` : t("hy3d.generating"),
+        { mood: "working", editor: engine, owner: presenceOwner, durationMs: 60000 },
+      );
+    });
 
     try {
       const res = await runHy3dImageTo3D({
@@ -96,6 +118,7 @@ export function useDirectImageTo3d({
         const baseName = (target.name || "Model").replace(/\.[a-z0-9]+$/i, "");
         await importEditorModel3dFile(engine, blob, {
           name: `${baseName}-3d.glb`,
+          replaceNodeId: target.id,
           modelMeta: {
             vertices: res.vertices,
             faces: res.faces,
@@ -109,6 +132,9 @@ export function useDirectImageTo3d({
       onOpenSettingsModal?.();
       return false;
     } finally {
+      unsubCursorProgress?.();
+      clearAgentCursor(presenceOwner);
+      clearAgentFocusNode(presenceOwner);
       activeJobIdRef.current = null;
       setBusy(false);
       setProgress(null);

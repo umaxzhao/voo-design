@@ -1,7 +1,6 @@
 import PanelNumberInput from "../panel_number_input.jsx";
 import { MIN_VIDEO_SPEED, MAX_VIDEO_SPEED } from "../../editor/scene-video.js";
-import { getImageBlob } from "../../store/db.js";
-import { blobToBase64, saveHy3dGlb } from "../../../shared/hy3d_swift_client.js";
+import { exportModel3dNodeGlb } from "../../editor/model3d_export.js";
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
 import { CollapsibleSection, fieldClass } from "./property_section.jsx";
@@ -285,16 +284,7 @@ export default function MediaSection({
             <button
               type="button"
               data-testid="model3d-export-glb"
-              onClick={async () => {
-                if (!object.assetId) return;
-                const blob = await getImageBlob(object.assetId);
-                if (!blob) return;
-                const glbBase64 = await blobToBase64(blob);
-                await saveHy3dGlb({
-                  glbBase64,
-                  defaultName: `${(object.name || "model").replace(/\.glb$/i, "")}.glb`,
-                });
-              }}
+              onClick={() => void exportModel3dNodeGlb(object)}
               className="flex-1 rounded-lg bg-white/[0.06] px-2 py-1.5 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
             >
               {t("hy3d.exportGlb")}
