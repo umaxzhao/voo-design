@@ -1,7 +1,6 @@
 import { EDITOR_BETA_ENABLED } from "../editor-beta-features.js";
 import PropTypes from "prop-types";
 import {
-  IconBox3,
   IconCrop,
   IconEraser,
   IconFrame,
@@ -215,19 +214,6 @@ export default function EditorToolbar({
               />
             </div>
           </>
-        ) : null}
-        {onImageTo3d ? (
-          <EditorTooltip title={t("hy3d.action")} side="top">
-            <button
-              type="button"
-              data-testid="editor-toolbar-image-to-3d"
-              aria-label={t("hy3d.action")}
-              onClick={onImageTo3d}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 text-accent-purple transition-all hover:bg-neutral-800 hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
-            >
-              <IconBox3 size={16} />
-            </button>
-          </EditorTooltip>
         ) : null}
         {EDITOR_BETA_ENABLED && onAddObject3d ? (
           <EditorObject3dMenu onAdd={onAddObject3d} />
