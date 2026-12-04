@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  StrokeSideIcon,
   StrokeJoinIcon,
   StrokeCapIcon,
   StrokeDashIcon,
@@ -9,6 +10,14 @@ import {
 } from "../../src/canvas/components/editor_properties/stroke_style_icons.jsx";
 
 describe("StrokeStyleIcons", () => {
+  it("renders side icons with data-stroke-side attribute instead of T/R/B/L letters", () => {
+    for (const side of ["top", "right", "bottom", "left"]) {
+      const html = renderToStaticMarkup(<StrokeSideIcon side={side} />);
+      expect(html).toContain(`data-stroke-side="${side}"`);
+      expect(html).toContain("<svg");
+      expect(html).not.toMatch(/>[TRBL]</);
+    }
+  });
   it("renders join icons with data-stroke-join attribute", () => {
     for (const join of ["miter", "round", "bevel"]) {
       const html = renderToStaticMarkup(<StrokeJoinIcon join={join} />);

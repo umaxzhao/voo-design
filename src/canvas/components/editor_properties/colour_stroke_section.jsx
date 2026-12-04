@@ -10,6 +10,7 @@ import { useI18n } from "../../use_i18n.js";
 import { IconSliders, IconMinus, IconEye, IconEyeOff } from "../../icons.jsx";
 import StrokeAlignmentControl, { strokeAlignmentState } from "./stroke_alignment_control.jsx";
 import StrokeStyleSection from "./stroke_style_section.jsx";
+import { StrokeSideIcon } from "./stroke_style_icons.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
 import ScrubField from "../scrub_field.jsx";
 import { isCssGradient } from "../../color_picker/gradient_fill.js";
@@ -310,24 +311,25 @@ export function StrokeSection({
               {object.kind !== NODE_KIND.PATH ? (
                 <div className="flex items-center gap-1">
                   {[
-                    ["top", "T", "editor.props.strokeSideTop"],
-                    ["right", "R", "editor.props.strokeSideRight"],
-                    ["bottom", "B", "editor.props.strokeSideBottom"],
-                    ["left", "L", "editor.props.strokeSideLeft"],
-                  ].map(([side, letter, labelKey]) => (
+                    ["top", "editor.props.strokeSideTop"],
+                    ["right", "editor.props.strokeSideRight"],
+                    ["bottom", "editor.props.strokeSideBottom"],
+                    ["left", "editor.props.strokeSideLeft"],
+                  ].map(([side, labelKey]) => (
                     <button
                       key={side}
                       type="button"
+                      title={t(labelKey)}
                       aria-label={t(labelKey)}
                       aria-pressed={sideEnabled(side)}
                       onClick={() => toggleSide(side)}
-                      className={`flex h-7 flex-1 items-center justify-center rounded-lg text-[10px] font-mono transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                      className={`flex h-7 flex-1 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                         sideEnabled(side)
                           ? "bg-white/[0.12] text-white"
                           : "bg-neutral-800 text-neutral-500 hover:text-neutral-300"
                       }`}
                     >
-                      {letter}
+                      <StrokeSideIcon side={side} size={15} />
                     </button>
                   ))}
                 </div>
