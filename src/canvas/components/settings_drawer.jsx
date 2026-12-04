@@ -1,9 +1,9 @@
 import PropTypes from "prop-types";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
-import ProviderSettings from "./provider_settings.jsx";
+import SettingsAiModels from "./settings_ai_models.jsx";
 import AgentSettings from "./agent_settings.jsx";
 import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
@@ -12,7 +12,10 @@ import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
 
-const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
+function normalizeInitialTab(tabId) {
+  if (tabId === "local-models") return "providers";
+  return TABS.some((tab) => tab.id === tabId) ? tabId : "general";
+}
 
 export default function SettingsDrawer({
   open = false,
@@ -20,8 +23,9 @@ export default function SettingsDrawer({
   initialTab = "general",
 }) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState(
-    TABS.some((tab) => tab.id === initialTab) ? initialTab : "general"
+  const [activeTab, setActiveTab] = useState(() => normalizeInitialTab(initialTab));
+  const [aiModelsSection, setAiModelsSection] = useState(
+    initialTab === "local-models" ? "local" : null,
   );
   const dialogRef = useRef(null);
   const mainRef = useRef(null);
@@ -31,8 +35,9 @@ export default function SettingsDrawer({
 
   // Sync initialTab when modal opens
   useEffect(() => {
-    if (open && initialTab && TABS.some((tab) => tab.id === initialTab)) {
-      setActiveTab(initialTab);
+    if (open && initialTab) {
+      setActiveTab(normalizeInitialTab(initialTab));
+      setAiModelsSection(initialTab === "local-models" ? "local" : null);
     }
   }, [open, initialTab]);
 
@@ -148,11 +153,8 @@ export default function SettingsDrawer({
                   </button>
                 )}
               </div>
-              {activeTab === "providers" && <ProviderSettings />}
-              {activeTab === "local-models" && (
-                <Suspense fallback={<p role="status" className="text-xs text-neutral-400">{t("common.loading")}</p>}>
-                  <SettingsLocalModels />
-                </Suspense>
+              {activeTab === "providers" && (
+                <SettingsAiModels initialSection={aiModelsSection} />
               )}
               {activeTab === "assistant" && (
                 <AgentSettings
