@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { useI18n } from '../use_i18n.js';
 import { getSetting, setSetting } from '../../shared/settings.js';
-import { MCP_SERVERS_KEY, validateMcpServers } from '../../shared/agent_mcp_servers.js';
+import { MCP_SERVERS_KEY, MCP_SERVER_PRESETS, validateMcpServers } from '../../shared/agent_mcp_servers.js';
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from './settings_section.jsx';
 import CustomSelect from "./custom_select.jsx";
 
@@ -21,6 +21,15 @@ export default function AgentMcpSettings() {
   const [values, setValues] = useState('{}');
   const [error, setError] = useState(false);
   const save = next => { setSetting(MCP_SERVERS_KEY, next); setServers(next); };
+  const availablePresets = MCP_SERVER_PRESETS.filter(preset => !servers.some(server => server.id === preset.id));
+  const applyPreset = preset => {
+    setType(preset.type);
+    setId(preset.id);
+    setTarget(preset.command ?? preset.url ?? '');
+    setArgs(JSON.stringify(preset.args ?? []));
+    setValues(JSON.stringify(preset.env ?? preset.headers ?? {}));
+    setError(false);
+  };
   const add = event => {
     event.preventDefault();
     try {
@@ -45,6 +54,17 @@ export default function AgentMcpSettings() {
       {t(formOpen ? 'agent.mcp.hideForm' : 'agent.mcp.showForm')}
     </button>
     {formOpen && <form id={formId} onSubmit={add} className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
+      {availablePresets.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {availablePresets.map(preset => (
+            <button key={preset.id} type="button" data-testid={`agent-mcp-preset-${preset.id}`}
+              className="rounded-lg bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-neutral-300 outline-none transition-colors hover:bg-white/[0.1] hover:text-white focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              onClick={() => applyPreset(preset)}>
+              {t(preset.labelKey)}
+            </button>
+          ))}
+        </div>
+      )}
       <SettingsField label={t('agent.mcp.type')}><CustomSelect className={SETTINGS_INPUT_CLASS} value={type} onChange={e => { setType(e.target.value); setTarget(''); setValues('{}'); }}>
         <option value="stdio">{t('agent.mcp.stdio')}</option><option value="http">{t('agent.mcp.http')}</option>
       </CustomSelect></SettingsField>

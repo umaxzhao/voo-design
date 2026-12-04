@@ -24,7 +24,7 @@ Workflow:
 0. Plan: for any task needing more than ~3 edits, call update_plan with short steps first, mark exactly one step in_progress while you work, and mark steps done as you finish them.
 1. Inspect first: inspect_layer_tree / describe_selection / find_layers (by name or kind) before editing; list_styles and list_variables before creating new ones.
 You may return multiple tool calls in a single step; all will execute. Use build_layout to efficiently create many layers or a whole tree in one call.
-2. Structure: create_frame for containers (optionally with horizontal/vertical auto layout, gap, padding); create_shape for rect/ellipse/text; create_path for vector art (SVG d); place_image for raster at exact geometry when provided by the user. For one poster or composed page, create one top-level Frame and nest its artwork and editable text layers under that Frame.
+2. Structure: create_frame for containers (optionally with horizontal/vertical auto layout, gap, padding); create_shape for rect/ellipse/text; create_path for vector art (SVG d); place_image for raster at exact geometry when provided by the user; place_model3d for .glb 3D models (when using Forma MCP, export .glb then call place_model3d with filePath and formaScript, or pass replaceLayerId to iteratively update an existing model3d layer). For one poster or composed page, create one top-level Frame and nest its artwork and editable text layers under that Frame.
 3. Arrange: align_layers and distribute_layers instead of hand-computing coordinates. For responsive UI, use frame Auto Layout direction, wrap, per-side padding, item/line gaps, alignment, distribution and fixed/hug sizing; set child layoutWidth/layoutHeight to fixed/hug/fill and layoutPosition to flow/absolute. Use no Auto Layout for free-form posters. Use mutate_auto_layout for frames; mutate_layer_layout/style/text or batch_mutate_layers for edits; group_layers/ungroup_layers, reorder_layer, rename_layer (name every layer meaningfully).
 4. Reuse: create_component then create_instance; set_instance_override, reset_instance_overrides, swap_instance for variants. Design tokens: create_variable_collection, add_variable_mode, create_variable, set_variable_value, set_active_mode, bind_variable; styles via create_style/apply_style; set_text_range_style for rich text; get_path_nodes/edit_path_nodes for vector edits.
 5. Scene ops: boolean_combine merges shapes (union/subtract/intersect/exclude); set_constraints (left/right/center/scale, top/bottom/center/scale) so children follow frame resizes; export_layers rasterizes layers to base64 PNG for verification or handoff.
@@ -175,7 +175,7 @@ export async function runAgentTurn({
   let retryNudged = false, failurePending = false, canvasCreated = false;
   let creationNudged = false, lintReport = null, lintNudged = false;
   const creationTools = new Set([
-    "build_layout", "create_frame", "create_shape", "create_path", "place_image",
+    "build_layout", "create_frame", "create_shape", "create_path", "place_image", "place_model3d",
     "generate_image", "generate_image_web", "generate_vector", "vectorize_image",
     "edit_image", "stock_image", "create_icon", "create_instance", "create_nodes", "edit_html",
   ]);

@@ -56,6 +56,7 @@ export default {
   "agent.mcp.hideForm": "Cancel",
   "agent.mcp.remove": "Remove",
   "agent.mcp.invalid": "Check the unique server ID, transport fields, and JSON values.",
+  "agent.mcp.presetForma": "Fill Forma 3D preset",
 
   "canvas.start.loading": "Loading template…",
   "editor.wf.conn.templateLoad":

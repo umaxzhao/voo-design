@@ -1,5 +1,16 @@
 export const MCP_SERVERS_KEY = 'agent.mcpServers';
 
+export const MCP_SERVER_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'forma',
+    labelKey: 'agent.mcp.presetForma',
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', 'forma-3d-mcp'],
+    env: {},
+  }),
+]);
+
 export function validateMcpServers(servers) {
   if (!Array.isArray(servers)) throw new Error('agent.mcp.invalid');
   const ids = new Set(['voo']);

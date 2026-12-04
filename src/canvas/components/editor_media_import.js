@@ -77,7 +77,7 @@ export async function importEditorMediaFile(engine, file, point, isCurrent = med
 export async function importEditorModel3dFile(
   engine,
   fileOrBlob,
-  { name = "Model.glb", point = null, box = null, replaceNodeId = null, modelMeta = {}, isCurrent = mediaImportTarget(engine) } = {},
+  { name = "Model.glb", point = null, box = null, parentId = undefined, replaceNodeId = null, modelMeta = {}, isCurrent = mediaImportTarget(engine) } = {},
 ) {
   if (!engine || !fileOrBlob) throw new Error("editor.media.importFailed");
   const blob =
@@ -118,18 +118,22 @@ export async function importEditorModel3dFile(
           width: size,
           height: size,
         });
-    const cleanName = (fileOrBlob?.name || name || "Model.glb").replace(/\.glb$/i, "");
+    const cleanName = (fileOrBlob?.name || name || existing?.name || "Model.glb").replace(/\.glb$/i, "");
+    const preserveModelId = existing?.kind === "model3d";
     const node = createModel3dNode({
+      ...(preserveModelId ? { id: existing.id } : {}),
       assetId,
       name: cleanName,
       box: resolvedBox,
       model: {
+        ...(preserveModelId ? existing.model : {}),
         format: "glb",
         ...modelMeta,
       },
     });
+    if (parentId !== undefined) node.parentId = parentId;
     if (existing) {
-      if (existing.parentId != null) node.parentId = existing.parentId;
+      if (parentId === undefined && existing.parentId != null) node.parentId = existing.parentId;
       if (Number.isFinite(existing.opacity)) node.opacity = existing.opacity;
       if (Number.isFinite(existing.rotation)) node.rotation = existing.rotation;
       const nextNodes = doc.nodes.slice();

@@ -53,6 +53,8 @@ export function normalizeModel3dNode(node) {
       ...(Number.isFinite(model.faces) ? { faces: Math.round(model.faces) } : {}),
       ...(typeof model.mode === "string" ? { mode: model.mode } : {}),
       ...(typeof model.modelSlot === "string" ? { modelSlot: model.modelSlot } : {}),
+      ...(typeof model.generator === "string" && model.generator.trim() ? { generator: model.generator.trim() } : {}),
+      ...(typeof model.formaScript === "string" && model.formaScript.trim() ? { formaScript: model.formaScript } : {}),
     },
   };
 }
