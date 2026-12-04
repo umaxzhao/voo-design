@@ -2,6 +2,7 @@ import React from "react";
 import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  StrokeSettingsIcon,
   StrokeSideIcon,
   StrokeJoinIcon,
   StrokeCapIcon,
@@ -10,6 +11,11 @@ import {
 } from "../../src/canvas/components/editor_properties/stroke_style_icons.jsx";
 
 describe("StrokeStyleIcons", () => {
+  it("renders Figma-style stroke settings icon", () => {
+    const html = renderToStaticMarkup(<StrokeSettingsIcon />);
+    expect(html).toContain('data-stroke-settings="true"');
+    expect(html).toContain("<circle");
+  });
   it("renders side icons with data-stroke-side attribute instead of T/R/B/L letters", () => {
     for (const side of ["top", "right", "bottom", "left"]) {
       const html = renderToStaticMarkup(<StrokeSideIcon side={side} />);

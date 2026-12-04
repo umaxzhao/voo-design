@@ -7,10 +7,10 @@ import { commonValue, MIXED } from "../../editor/selection_values.js";
 import { NODE_KIND } from "../../editor/scene_model.js";
 import { STROKE_ALIGN } from "../../editor/stroke_style.js";
 import { useI18n } from "../../use_i18n.js";
-import { IconSliders, IconMinus, IconEye, IconEyeOff } from "../../icons.jsx";
+import { IconMinus, IconEye, IconEyeOff } from "../../icons.jsx";
 import StrokeAlignmentControl, { strokeAlignmentState } from "./stroke_alignment_control.jsx";
 import StrokeStyleSection from "./stroke_style_section.jsx";
-import { StrokeSideIcon } from "./stroke_style_icons.jsx";
+import { StrokeSettingsIcon, StrokeSideIcon } from "./stroke_style_icons.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
 import ScrubField from "../scrub_field.jsx";
 import { isCssGradient } from "../../color_picker/gradient_fill.js";
@@ -257,7 +257,7 @@ export function StrokeSection({
                 }`}
                 aria-label={t("editor.strokeStyle.title")}
               >
-                <IconSliders size={13} />
+                <StrokeSettingsIcon size={15} />
               </button>
             </EditorTooltip>
           </div>

@@ -58,6 +58,31 @@ StrokeSideIcon.propTypes = {
   size: PropTypes.number,
 };
 
+/** Figma-style two-track circular-knob icon for advanced stroke settings. */
+export function StrokeSettingsIcon({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      data-stroke-settings="true"
+    >
+      <line x1="2.5" y1="5.5" x2="4.5" y2="5.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      <circle cx="6.5" cy="5.5" r="2" stroke="currentColor" strokeWidth="1.35" />
+      <line x1="8.5" y1="5.5" x2="13.5" y2="5.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      <line x1="2.5" y1="10.5" x2="7.5" y2="10.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+      <circle cx="9.5" cy="10.5" r="2" stroke="currentColor" strokeWidth="1.35" />
+      <line x1="11.5" y1="10.5" x2="13.5" y2="10.5" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+StrokeSettingsIcon.propTypes = {
+  size: PropTypes.number,
+};
+
 const JOIN_PATHS = {
   miter: {
     fill: "M 2.5 13.5 V 2.5 H 13.5 V 8 H 8 V 13.5 Z",
