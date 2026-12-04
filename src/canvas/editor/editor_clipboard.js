@@ -31,6 +31,7 @@ export function createClipboard({
   cache = null,
   removeIds,
   getPixelSelection,
+  clearPixelSelection,
   layerFromSelection,
   extractSelectionImageNode,
   deleteSelectionPixels,
@@ -55,6 +56,7 @@ export function createClipboard({
           setIds: [extracted.newNode.id],
           sourceCanvasId: getDoc().canvasId,
           svgText: null,
+          isPixelSelection: true,
           systemWriteSucceeded: false,
         };
         const copiedLayers = layerClipboard;
@@ -168,15 +170,25 @@ export function createClipboard({
       return false;
     }
     if (clipboardData && layerClipboard.systemWriteSucceeded) {
-      const text = clipboardData.getData?.("text/plain")?.trim() ?? "";
-      const html = clipboardData.getData?.("text/html") ?? "";
-      const ownSvg = layerClipboard.svgText;
-      if (!ownSvg || (text !== ownSvg && !html.includes(ownSvg))) {
-        return false;
+      if (layerClipboard.isPixelSelection) {
+        const items = Array.from(clipboardData.items ?? []);
+        const files = Array.from(clipboardData.files ?? []);
+        const hasImage =
+          items.some((item) => item?.type?.startsWith("image/")) ||
+          files.some((file) => file?.type?.startsWith("image/"));
+        if (!hasImage) return false;
+      } else {
+        const text = clipboardData.getData?.("text/plain")?.trim() ?? "";
+        const html = clipboardData.getData?.("text/html") ?? "";
+        const ownSvg = layerClipboard.svgText;
+        if (!ownSvg || (text !== ownSvg && !html.includes(ownSvg))) {
+          return false;
+        }
       }
     }
     const pasted = pasteLayerNodes(getDoc(), layerClipboard, selection.getIds(), getViewportCenter?.());
     commitEditorDocument("editor.clipboard.change", setDoc, pasted.doc);
+    if (layerClipboard.isPixelSelection) clearPixelSelection?.();
     selectMany(pasted.selectedIds);
     return true;
   }
