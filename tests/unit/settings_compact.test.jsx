@@ -86,14 +86,14 @@ describe("compact settings", () => {
     expect(html).toContain('data-testid="settings-show-rulers"');
   });
 
-  it("uses a short cover and a three column grid on the design system cards", () => {
+  it("uses a 16:9 cover and a three column grid on the design system cards", () => {
     const systems = listDesignSystems([]);
     const html = renderToStaticMarkup(
       <DesignSystemCards systems={systems} selectedId={systems[0].id} appliedId={null} onSelect={() => {}} />,
     );
     const cover = html.match(/<div aria-hidden="true"[^>]*design-system-cover[^>]*>/)[0];
-    expect(cover).toContain("h-16");
-    expect(html).not.toContain("aspect-video");
+    expect(cover).toContain("aspect-video");
+    expect(cover).not.toContain("h-16");
     expect(html).toContain("lg:grid-cols-3");
   });
 

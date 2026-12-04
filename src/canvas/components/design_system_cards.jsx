@@ -35,7 +35,7 @@ function Cover({ system }) {
     <div
       aria-hidden="true"
       data-testid="design-system-cover"
-      className="relative flex h-16 w-full flex-wrap content-center items-center justify-center gap-1 overflow-hidden rounded-lg bg-white/[0.08]"
+      className="relative flex aspect-video w-full flex-wrap content-center items-center justify-center gap-1 overflow-hidden rounded-lg bg-white/[0.08]"
     >
       {colors.map((color) => (
         <span
