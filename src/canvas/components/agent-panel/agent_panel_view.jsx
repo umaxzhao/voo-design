@@ -108,7 +108,7 @@ export default function AgentPanelView({
           />
         </button>
         <h2 className="min-w-0 flex-1 truncate text-[11px] text-neutral-400">
-          {activeTitle || t(resolvedBot.bot.roleKey)}
+          {activeTitle || ""}
         </h2>
         <HeaderButton
           label={t("agent.history.title")}
@@ -156,22 +156,9 @@ export default function AgentPanelView({
               >
                 <DesignBotAvatar bot={resolvedBot} size={62} animated />
               </span>
-              <div className="flex flex-col items-center gap-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-[12px] font-semibold text-neutral-100">
-                    {resolvedBot.bot.codename}
-                  </span>
-                  <span className="rounded-full bg-white/[0.06] px-2 py-0.5 text-[10px] text-neutral-400">
-                    {t(resolvedBot.bot.roleKey)}
-                  </span>
-                </div>
-                <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
-                  {t(resolvedBot.bot.greetingKey)}
-                </h3>
-                <p className="max-w-[280px] text-[11px] leading-relaxed text-neutral-400">
-                  {t(resolvedBot.bot.traitKey)}
-                </p>
-              </div>
+              <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
+                {t(resolvedBot.bot.greetingKey)}
+              </h3>
               <div
                 role="radiogroup"
                 aria-label={t("agent.bot.rosterTitle")}
@@ -215,7 +202,6 @@ export default function AgentPanelView({
                 </li>
               ))}
             </ul>}
-            <p className="text-center text-[11px] leading-relaxed text-neutral-400">{t("agent.panel.emptyHint")}</p>
           </div>
         ) : (
           <ol className="flex flex-col gap-4">
