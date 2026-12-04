@@ -6,6 +6,7 @@ import { useI18n } from "../../use_i18n.js";
 import { StaticSection, SectionAddButton, fieldClass } from "./property_section.jsx";
 import FlatSelect from "../flat_select.jsx";
 import { IconDownload } from "../../icons.jsx";
+import { exportModel3dNodeGlb } from "../../editor/model3d_export.js";
 
 import {
   FORMATS, SCALES, QUALITIES, MAX_PRESETS,
@@ -30,7 +31,8 @@ export default function ExportSection({ object, selectedNodes = [], engine }) {
     [object?.exportPresets],
   );
 
-  if (!engine?.exportSelectionPng) return null;
+  const isModel3d = object?.kind === "model3d";
+  if (!isModel3d && !engine?.exportSelectionPng) return null;
 
   const persist = (next, coalesced = false) =>
     updateExportPresets(engine, object?.id, next, coalesced);
@@ -72,9 +74,9 @@ export default function ExportSection({ object, selectedNodes = [], engine }) {
     <StaticSection
       title={t("editor.props.exportTitle")}
       storageKey="export"
-      emptyState={presets.length === 0}
+      emptyState={!isModel3d && presets.length === 0}
       extra={
-        presets.length < MAX_PRESETS ? (
+        engine?.exportSelectionPng && presets.length < MAX_PRESETS ? (
           <SectionAddButton
             label={t("editor.props.addExportSettings")}
             onClick={() => persist([...presets, createExportPreset()])}
@@ -83,6 +85,17 @@ export default function ExportSection({ object, selectedNodes = [], engine }) {
       }
     >
       <div className="flex flex-col gap-1.5">
+        {isModel3d ? (
+          <button
+            type="button"
+            data-testid="model3d-export-glb"
+            onClick={() => void exportModel3dNodeGlb(object)}
+            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-xl bg-neutral-800 px-2.5 text-[11px] text-neutral-200 transition-colors hover:bg-neutral-700 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            <IconDownload size={12} strokeWidth={1.5} className="shrink-0" />
+            <span>{t("hy3d.exportGlb")}</span>
+          </button>
+        ) : null}
         {presets.map((preset) => (
           <div key={preset.id} className="flex flex-col gap-1">
           <div className="flex min-h-7 items-center gap-1.5">

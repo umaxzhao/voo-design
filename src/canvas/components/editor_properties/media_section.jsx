@@ -282,32 +282,21 @@ export default function MediaSection({
             </div>
           ) : null}
 
-          <div className="grid grid-cols-2 gap-1.5">
-            <button
-              type="button"
-              data-testid="model3d-open-preview"
-              onClick={() => {
-                window.dispatchEvent(
-                  new CustomEvent("voo:open-model3d-preview", {
-                    detail: { nodeId: object.id, assetId: object.assetId, name: object.name, model },
-                  }),
-                );
-              }}
-              className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
-            >
-              <Box size={13} strokeWidth={1.5} className="shrink-0 text-neutral-400" aria-hidden="true" />
-              <span className="truncate">{t("hy3d.inspect3d")}</span>
-            </button>
-            <button
-              type="button"
-              data-testid="model3d-export-glb"
-              onClick={() => void exportModel3dNodeGlb(object)}
-              className="flex h-7 items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
-            >
-              <Download size={13} strokeWidth={1.5} className="shrink-0 text-neutral-400" aria-hidden="true" />
-              <span className="truncate">{t("hy3d.exportGlb")}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            data-testid="model3d-open-preview"
+            onClick={() => {
+              window.dispatchEvent(
+                new CustomEvent("voo:open-model3d-preview", {
+                  detail: { nodeId: object.id, assetId: object.assetId, name: object.name, model },
+                }),
+              );
+            }}
+            className="flex h-7 w-full items-center justify-center gap-1.5 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
+          >
+            <Box size={13} strokeWidth={1.5} className="shrink-0 text-neutral-400" aria-hidden="true" />
+            <span className="truncate">{t("hy3d.inspect3d")}</span>
+          </button>
 
           {/* 3D Rotation X / Y / Z */}
           <div className="grid grid-cols-3 gap-1.5">
