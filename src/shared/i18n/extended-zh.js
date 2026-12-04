@@ -601,7 +601,7 @@ export default {
   "editor.taskbar.vectorize": "转矢量（SVG）",
   "editor.taskbar.vectorizeHint": "使用本地 Rustorizer 将图片转为可编辑矢量图层",
   "editor.taskbar.splitLayersUnavailableWeb":
-    "AI图层拆分需要Chrome扩展或桌面客户端支持",
+    "AI图层拆分需要连接浏览器扩展宿主会话，当前独立桌面端与网页端暂不支持",
   "editor.taskbar.splitError": "拆分图层失败，请重试",
   "editor.taskbar.splitNoLayers": "未在图片中识别到可拆分的图层",
   "editor.history.entry.splitLayers": "拆分图层",

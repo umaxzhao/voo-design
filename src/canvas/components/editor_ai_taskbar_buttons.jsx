@@ -15,6 +15,7 @@ import ScrubField from "./scrub_field.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { useI18n } from "../use_i18n.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
+import { isHostAvailable } from "../rpc.js";
 import {
   RETOUCH_SLIDERS,
   defaultRetouchStrengths,
@@ -188,7 +189,8 @@ export function EditorAiMenuSection({
 }) {
   const { t } = useI18n();
   const [retouchOpen, setRetouchOpen] = useState(false);
-  const canSplitLayers = isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT);
+  const canSplitLayers =
+    isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT) && isHostAvailable();
   const run = (action) => () => {
     onDone();
     void action?.();

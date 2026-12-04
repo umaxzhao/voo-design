@@ -46,7 +46,6 @@ export const PLATFORM_CAPABILITY_REGISTRY = {
       "Decompose flattened images into editable layers via web chat session / host platform",
     platforms: [
       CANVAS_MODE.EXTENSION,
-      CANVAS_MODE.DESKTOP,
       CANVAS_MODE.FRAME,
       CANVAS_MODE.BRIDGE,
     ],

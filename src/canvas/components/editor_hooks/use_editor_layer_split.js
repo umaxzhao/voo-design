@@ -6,7 +6,7 @@
  * reconstruct them as editable layers with an inpainted background.
  */
 import { useCallback, useState } from "react";
-import { callHost } from "../../rpc.js";
+import { callHost, isHostAvailable } from "../../rpc.js";
 import { RPC } from "../../../shared/messages.js";
 import { PLATFORM_TARGET } from "../../generation_routes.js";
 import { getImageDataUrl } from "../../store/db.js";
@@ -21,6 +21,14 @@ import {
 } from "../../editor/layer_split.js";
 import { captureError } from "../../../shared/error_collector.js";
 
+/**
+ * AI Layer Split requires both a supported platform mode and a live host RPC
+ * bridge (desktop/web standalone builds currently have no host chat session).
+ */
+export function isLayerSplitAvailable() {
+  return isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT) && isHostAvailable();
+}
+
 export function useEditorLayerSplit({ engine, selected }) {
   const [splitLayersBusy, setSplitLayersBusy] = useState(false);
   const [splitLayersError, setSplitLayersError] = useState(null);
@@ -30,13 +38,13 @@ export function useEditorLayerSplit({ engine, selected }) {
     () => setSplitLayersError(null),
     [],
   );
-  const canSplitLayers = isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT);
+  const canSplitLayers = isLayerSplitAvailable();
 
   const splitLayers = useCallback(
     async (targetNode = null) => {
-      if (!isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT)) {
-        setSplitLayersError("extensionRequired");
-        return { ok: false, error: "extensionRequired" };
+      if (!isLayerSplitAvailable()) {
+        setSplitLayersError("hostUnavailable");
+        return { ok: false, error: "hostUnavailable" };
       }
 
       const node = targetNode || selected || engine?.getSelected?.();
@@ -90,6 +98,11 @@ export function useEditorLayerSplit({ engine, selected }) {
             platform: PLATFORM_TARGET.CHATGPT,
           },
         );
+
+        if (result === null || result === undefined) {
+          setSplitLayersError("hostUnavailable");
+          return { ok: false, error: "hostUnavailable" };
+        }
 
         if (typeof result?.text !== "string" || !result.text.trim()) {
           throw new Error("emptyResponse");
