@@ -36,6 +36,13 @@ import { useReasoningEffort } from "./agent-panel/use_reasoning_effort.js";
 import { useSessionRename } from "./agent-panel/use_session_rename.js";
 import { useActiveDesignBot } from "./agent-panel/use_active_design_bot.js";
 import { formatDesignBotPrompt } from "../../shared/agent_persona.js";
+import {
+  clearAgentCursor,
+  clearAgentFocusNode,
+  computeInitialAgentCursorPoint,
+  setAgentCursor,
+  updateAgentCursorStatus,
+} from "../editor/chrome-agent-feedback.js";
 import { workspaceStorage, guessCategory } from "../../services/workspace_storage.js";
 import { addRecentFile, getRecentFiles } from "../store/recent_files.js";
 import { buildProjectVooFile } from "../store/project_io.js";
@@ -228,8 +235,24 @@ export default function CanvasAgentPanel({ onClose }) {
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
+      const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
       useDesignStore.setState({ agentGenerating: true });
+      const liveEditor = typeof window !== "undefined" ? window.__vooEditor : null;
+      if (liveEditor) {
+        const startPoint = computeInitialAgentCursorPoint(liveEditor);
+        setAgentCursor({
+          x: startPoint.x,
+          y: startPoint.y,
+          bot: activeBot,
+          status: t("agent.canvas.thinking"),
+          mood: "thinking",
+          editor: liveEditor,
+          owner: presenceOwner,
+          durationMs: 30000,
+          travelMs: 0,
+        });
+      }
       setInput("");
       if (overrideText === undefined) clearAttachments();
       setError(null); setConfigError(false); setCancelled(false);
@@ -273,7 +296,19 @@ export default function CanvasAgentPanel({ onClose }) {
           tools: [...CANVAS_TOOL_SCHEMAS, ...external.tools],
           executeTool: (name, args, context) => name.startsWith("mcp__") ? external.execute(name, args, context) : executeCanvasTool(name, args, context),
           onText: (text) => { if (!controller.signal.aborted) setStreamingText(text); },
-          onProgress: setPipelineProgress,
+          onProgress: (progress) => {
+            setPipelineProgress(progress);
+            if (!controller.signal.aborted && progress?.stage && progress?.status === "in_progress") {
+              const stageKey = `agent.authoring.${progress.stage}`;
+              const label = t(stageKey);
+              updateAgentCursorStatus(label === stageKey ? t("agent.canvas.working") : label, {
+                mood: progress.stage === "generation" || progress.stage === "repair" || progress.stage === "images" ? "working" : "thinking",
+                bot: activeBot,
+                owner: presenceOwner,
+                durationMs: 30000,
+              });
+            }
+          },
           chooseDirection: variantCount > 1
             ? (choices, { variantIndex = 0 } = {}) => Promise.resolve(choices[variantIndex % choices.length]?.id ?? "auto")
             : (choices, { signal } = {}) => new Promise((resolve, reject) => {
@@ -320,6 +355,13 @@ export default function CanvasAgentPanel({ onClose }) {
         }
       } finally {
         turnRef.current = null;
+        if (controller.signal.aborted) {
+          clearAgentCursor();
+          clearAgentFocusNode();
+        } else {
+          clearAgentCursor(presenceOwner);
+          clearAgentFocusNode(presenceOwner);
+        }
         useDesignStore.setState({ agentGenerating: false });
         if (controller.signal.aborted) {
           setCancelled(true);

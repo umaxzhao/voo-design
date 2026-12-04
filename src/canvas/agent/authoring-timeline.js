@@ -1,4 +1,14 @@
 import { setAgentCursor, clearAgentCursor, setAgentFocusNode, clearAgentFocusNode } from "../editor/chrome-agent-feedback.js";
+import { t } from "../../shared/i18n.js";
+
+function statusForNode(node) {
+  const kind = node?.type || node?.kind;
+  if (kind === "text") return t("agent.canvas.writingText");
+  if (kind === "frame") return t("agent.canvas.creatingFrame");
+  if (kind === "image") return t("agent.canvas.placingImage");
+  if (kind === "path") return t("agent.canvas.drawingPath");
+  return t("agent.canvas.drawingShape");
+}
 
 const activeEditors = new WeakSet();
 
@@ -39,9 +49,10 @@ export function createAuthoringTimeline(editor, { signal, wait = waitForPaint, n
       const width = Math.max(0, Number(node.width) || 0);
       const height = Math.max(0, Number(node.height) || 0);
       const offsetX = Math.min(width / 2, 24), offsetY = Math.min(height / 2, 20);
+      const status = statusForNode(node);
       setAgentCursor({
         x: (Number(node.x) || 0) + offsetX, y: (Number(node.y) || 0) + offsetY,
-        editor, owner, label: "VOO", travelMs: animated ? duration : 0,
+        editor, owner, status, mood: "working", travelMs: animated ? duration : 0,
         drag: animated ? { width, height, offsetX, offsetY } : null,
       });
       if (animated) await wait(duration, signal);
@@ -51,7 +62,11 @@ export function createAuthoringTimeline(editor, { signal, wait = waitForPaint, n
       assertCurrent();
       // Creation helpers have their own feedback. Reclaim this session's cursor
       // after the mutation so finishing cannot leave a helper badge behind.
-      setAgentCursor({ x: (Number(node.x) || 0) + Math.min((Number(node.width) || 0) / 2, 24), y: (Number(node.y) || 0) + Math.min((Number(node.height) || 0) / 2, 20), editor, owner, label: "VOO", travelMs: 0 });
+      setAgentCursor({
+        x: (Number(node.x) || 0) + Math.min((Number(node.width) || 0) / 2, 24),
+        y: (Number(node.y) || 0) + Math.min((Number(node.height) || 0) / 2, 20),
+        editor, owner, status: statusForNode(node), mood: "working", travelMs: 0,
+      });
       if (animated) setAgentFocusNode(node, "", { editor, owner, cursor: false });
       editor.requestRender?.();
       // Yield only a bounded number of frames; a 200-layer batch must not take

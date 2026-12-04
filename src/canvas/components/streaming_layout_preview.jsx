@@ -7,6 +7,8 @@ import {
   streamingCursorTarget,
 } from "../editor/streaming_cursor_target.js";
 import { IconCursor } from "../icons.jsx";
+import DesignBotAvatar from "./agent-panel/design_bot_avatar.jsx";
+import { getActiveDesignBot } from "../../shared/agent_persona.js";
 
 const PREVIEW_MAX_EDGE = 2048;
 const PREVIEW_INTERVAL_MS = 100;
@@ -18,6 +20,9 @@ export default function StreamingLayoutPreview({
   height,
   t,
 }) {
+  const activeBot = getActiveDesignBot();
+  const botColor = activeBot?.bot?.color || "var(--voo-accent-purple, #9B5CFF)";
+  const botName = activeBot?.bot?.codename || t("agent.title");
   const [ready, setReady] = useState(false);
   const canvasRef = useRef(null);
   const canvasWrapRef = useRef(null);
@@ -192,10 +197,22 @@ export default function StreamingLayoutPreview({
         aria-hidden="true"
         className="pointer-events-none absolute z-30 opacity-0 transition-[left,top,opacity] duration-300 ease-out motion-reduce:transition-none"
       >
-        <IconCursor size={18} strokeWidth={1.5} className="text-[#E5B2FF]" />
-        <span className="ml-4 mt-1 flex items-center gap-1.5 w-max rounded-lg bg-neutral-950/95 px-2.5 py-1 text-[11px] font-medium text-[#E5B2FF] shadow-panel">
-          <span className="inline-block size-1.5 rounded-full bg-[#E5B2FF] motion-safe:animate-pulse" />
-          <span>{t("agent.title")}</span>
+        <IconCursor
+          size={18}
+          strokeWidth={1.5}
+          style={{ color: botColor }}
+        />
+        <span
+          className="ml-3.5 mt-1 flex w-max items-center gap-1.5 rounded-full border bg-neutral-950/95 py-1 pl-1.5 pr-2.5 text-[11px] font-medium text-neutral-100 shadow-panel"
+          style={{ borderColor: botColor }}
+        >
+          <DesignBotAvatar bot={activeBot} size={18} mood="thinking" />
+          <span className="font-semibold text-white">{botName}</span>
+          <span className="text-neutral-400">· {t("agent.authoring.generation")}</span>
+          <span
+            className="inline-block size-1.5 rounded-full motion-safe:animate-pulse"
+            style={{ backgroundColor: botColor }}
+          />
         </span>
       </div>
     </div>

@@ -7,6 +7,8 @@ import { critiqueHtml, repairHtml } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
 import { STYLE_KITS } from '../design_quality/style_kits.js';
+import { setAgentFocusNode } from '../../editor/chrome-agent-feedback.js';
+import { t } from '../../../shared/i18n.js';
 export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
   const progress = (stage, status) => onProgress?.({ stage, status });
   const trace = [];
@@ -92,6 +94,7 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
             const fill = await imageGenerator({ prompt: slot.node.imagePrompt, frame: { width: slot.node.width, height: slot.node.height }, signal: controller.signal });
             if (!controller.signal.aborted && fill) {
               editor.updateNode(slot.id, fill);
+              setAgentFocusNode({ id: slot.id, ...slot.node }, t("agent.canvas.placingImage"), { editor });
               imageAssetsGenerated += 1;
             }
           } catch (error) {

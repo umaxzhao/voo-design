@@ -21,8 +21,11 @@ import {
   findEmptySpace,
 } from "./canvas_tools_geometry.js";
 import {
+  setAgentCursor,
   setAgentFocusNode,
+  updateAgentCursorStatus,
 } from "../editor/chrome_stage_overlays.js";
+import { t } from "../../shared/i18n.js";
 import {
   DESIGN_TOOL_EXECUTORS,
   DESIGN_TOOL_SCHEMAS,
@@ -1111,13 +1114,101 @@ export async function ensureEditorReady(maxWaitMs = 2500) {
   return null;
 }
 
+const TOOL_CANVAS_STATUS_KEY = Object.freeze({
+  create_frame: "agent.canvas.creatingFrame",
+  create_shape: "agent.canvas.drawingShape",
+  create_path: "agent.canvas.drawingPath",
+  place_image: "agent.canvas.placingImage",
+  generate_image: "agent.canvas.generatingImage",
+  generate_image_web: "agent.canvas.generatingImage",
+  generate_vector: "agent.canvas.drawingPath",
+  mutate_layer_layout: "agent.canvas.updatingLayout",
+  mutate_layer_style: "agent.canvas.updatingStyle",
+  mutate_layer_text: "agent.canvas.updatingText",
+  mutate_auto_layout: "agent.canvas.autoLayout",
+  batch_mutate_layers: "agent.canvas.updatingStyle",
+  align_layers: "agent.canvas.arranging",
+  distribute_layers: "agent.canvas.arranging",
+  duplicate_layer: "agent.canvas.drawingShape",
+  group_layers: "agent.canvas.arranging",
+  boolean_combine: "agent.canvas.drawingPath",
+});
+
+function toolStatusLabel(name, args) {
+  if (name === "create_shape" && (args?.type === "text" || args?.kind === "text")) {
+    return t("agent.canvas.writingText");
+  }
+  const key = TOOL_CANVAS_STATUS_KEY[name];
+  return key ? t(key) : null;
+}
+
+function presentToolStart(name, args, editor) {
+  const status = toolStatusLabel(name, args);
+  if (!status || !editor) return;
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  const nodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+  const targetId = args?.layerId ?? args?.nodeId ?? args?.parentId ?? args?.layerIds?.[0];
+  const targetNode = targetId ? nodes.find((n) => n.id === targetId) : null;
+  if (targetNode && Number.isFinite(targetNode.x) && Number.isFinite(targetNode.y)) {
+    const w = Math.max(0, Number(targetNode.width) || 0);
+    const h = Math.max(0, Number(targetNode.height) || 0);
+    setAgentCursor({
+      x: targetNode.x + Math.min(w / 2, 40),
+      y: targetNode.y + Math.min(h / 2, 24),
+      status,
+      mood: "working",
+      editor,
+      durationMs: 6000,
+    });
+    return;
+  }
+  if (Number.isFinite(args?.x) && Number.isFinite(args?.y)) {
+    const w = Math.max(0, Number(args.width) || 0);
+    const h = Math.max(0, Number(args.height) || 0);
+    setAgentCursor({
+      x: args.x + Math.min(w / 2, 40),
+      y: args.y + Math.min(h / 2, 24),
+      status,
+      mood: "working",
+      editor,
+      durationMs: 6000,
+      drag: w > 0 && h > 0 ? { width: w, height: h, offsetX: Math.min(w / 2, 40), offsetY: Math.min(h / 2, 24) } : null,
+    });
+    return;
+  }
+  updateAgentCursorStatus(status, { mood: "working", editor, durationMs: 6000 });
+}
+
+const SELF_FOCUSING_TOOLS = new Set([
+  "mutate_layer_layout",
+  "mutate_layer_style",
+  "mutate_layer_text",
+  "mutate_auto_layout",
+  "batch_mutate_layers",
+]);
+
+function presentToolResult(name, args, result, editor) {
+  if (SELF_FOCUSING_TOOLS.has(name)) return;
+  const status = toolStatusLabel(name, args);
+  if (!status || !editor || !result || typeof result !== "object") return;
+  const resultId = result.layerId ?? result.id ?? result.nodeId ?? result.frameId ?? result.groupId ?? result.created?.[0]?.id;
+  if (!resultId) return;
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  const node = doc?.nodes?.find((n) => n.id === resultId);
+  if (node) setAgentFocusNode(node, status, { editor, mood: "working", durationMs: 3500 });
+}
+
 /** Runs a canvas tool by name; an unknown name is an error, not a silent no-op. */
 export async function executeCanvasTool(name, args, context = {}) {
   context.signal?.throwIfAborted();
   const executor = EXECUTORS[name];
   if (!executor) throw new Error(`unknown tool: ${name}`);
+  let editor = context.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (name !== "new_document" && name !== "voo_status") {
-    await ensureEditorReady();
+    editor = (await ensureEditorReady()) ?? editor;
   }
-  return executor(args, context);
+  presentToolStart(name, args, editor);
+  const result = await executor(args, context);
+  presentToolResult(name, args, result, editor);
+  return result;
 }
