@@ -12,6 +12,10 @@
  */
 
 import { isHtmlModelResponse, isValidCachedModelResponse, isValidModelPayload } from "./model-asset-payload.js";
+import {
+  getConnectedVooEngineEndpoint,
+  vooEngineAssetUrl,
+} from "../../shared/voo_engine_client.js";
 
 export const DEFAULT_MODEL_CACHE_NAME = "voo-models-cache-v1";
 const IDB_NAME = "voo_browser_model_cache";
@@ -136,7 +140,19 @@ export async function modelAssetAvailability({
   filename,
   fallbackUrl,
   cacheName = DEFAULT_MODEL_CACHE_NAME,
+  localEngineEndpoint,
 }) {
+  const engineEndpoint = localEngineEndpoint ?? getConnectedVooEngineEndpoint();
+  const engineUrl = engineEndpoint ? vooEngineAssetUrl(filename, engineEndpoint) : null;
+  if (engineUrl && typeof fetch === "function") {
+    try {
+      const resp = await fetch(engineUrl, { method: "HEAD" });
+      if (resp.ok) return "bundled";
+    } catch {
+      // fall through to local disk / browser cache checks
+    }
+  }
+
   const bridge = globalThis.window?.electronAPI;
   if (bridge?.isModelBundled && await bridge.isModelBundled(filename)) return "bundled";
 
@@ -216,8 +232,29 @@ export async function loadModelAssetBytes({
   cacheName = DEFAULT_MODEL_CACHE_NAME,
   onProgress,
   signal,
+  localEngineEndpoint,
 }) {
   signal?.throwIfAborted();
+  // 0. Connected VOO Local Engine `/assets/:filename` (shared by Web & Desktop)
+  const engineEndpoint = localEngineEndpoint ?? getConnectedVooEngineEndpoint();
+  const engineUrl = engineEndpoint ? vooEngineAssetUrl(filename, engineEndpoint) : null;
+  if (engineUrl) {
+    try {
+      const response = await (signal ? fetch(engineUrl, { signal }) : fetch(engineUrl));
+      if (response.ok && !isHtmlModelResponse(response)) {
+        const buffer = await response.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        if (isValidModelPayload(bytes)) {
+          onProgress?.({ phase: "loaded", loaded: bytes.byteLength, total: bytes.byteLength, percent: 100 });
+          return bytes;
+        }
+      }
+    } catch (error) {
+      if (signal?.aborted) throw signal.reason;
+      // Local Engine unreachable or missing this file; fall back seamlessly.
+    }
+  }
+
   // 1. Native Electron direct disk loader (zero network, instant I/O)
   if (typeof window !== "undefined" && window.electronAPI?.loadModelBytes) {
     try {

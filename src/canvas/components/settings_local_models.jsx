@@ -10,6 +10,7 @@ import { useI18n } from "../use_i18n.js";
 import { SELECT_TRIGGER_CLASS } from "./agent_settings_shared.js";
 import EditorLocalWeights from "./editor_local_weights.jsx";
 import SettingsHy3dSwift from "./settings_hy3d_swift.jsx";
+import SettingsLocalEngine from "./settings_local_engine.jsx";
 import FlatSelect from "./flat_select.jsx";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { Button } from "./ui/button.jsx";
@@ -151,6 +152,7 @@ function UnlimitedSvgSettings() {
 export default function SettingsLocalModels() {
   return (
     <>
+      <SettingsLocalEngine />
       <SettingsHy3dSwift />
       <UnlimitedSvgSettings />
       <EditorLocalWeights />

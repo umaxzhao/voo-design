@@ -1,0 +1,224 @@
+if (typeof globalThis.window === "undefined") globalThis.window = new EventTarget();
+if (typeof globalThis.document === "undefined") globalThis.document = { body: {} };
+if (typeof globalThis.Element === "undefined") globalThis.Element = class Element {};
+
+import React from "react";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createLocalEngineServer } from "../../electron/local_engine_server.js";
+import { createLocalEngineManager } from "../../electron/local_engine_manager.js";
+import {
+  clearVooEngineAuthToken,
+  discoverVooLocalEngine,
+  pingVooEngine,
+  setConnectedVooEngineEndpoint,
+  submitVooEngine3dJob,
+  pollVooEngine3dJob,
+} from "../../src/shared/voo_engine_client.js";
+import {
+  getProviderConfig,
+  listProviderModels,
+} from "../../src/shared/providers/provider_local.js";
+import {
+  statusAllowsStart,
+  statusValue,
+} from "../../src/shared/providers/local_backend_lifecycle.js";
+import { modelSupportsRoute } from "../../src/shared/model-routes.js";
+import { getCatalogModelById } from "../../src/shared/local_engine_contract.js";
+import {
+  LOCAL_BACKENDS,
+  LOCAL_BACKEND_KIND,
+} from "../../src/shared/local_backends.js";
+import { loadModelAssetBytes } from "../../src/canvas/editor/model_asset_loader.js";
+import { loadLocale } from "../../src/shared/i18n.js";
+import localEngineEn from "../../src/shared/i18n/local-engine-en.js";
+import localEngineZh from "../../src/shared/i18n/local-engine-zh.js";
+import SettingsLocalEngine from "../../src/canvas/components/settings_local_engine.jsx";
+
+const cleanups = [];
+
+afterEach(async () => {
+  setConnectedVooEngineEndpoint(null);
+  while (cleanups.length > 0) {
+    const fn = cleanups.pop();
+    await fn();
+  }
+  await loadLocale("en");
+  vi.restoreAllMocks();
+});
+
+describe("VOO Local Engine client, asset loader, and Settings UI", () => {
+  it("routes 3D through unified VOO Local Engine and marks legacy :8081 backend deprecated", () => {
+    const vooBackend = LOCAL_BACKENDS.find((b) => b.kind === LOCAL_BACKEND_KIND.VOO_ENGINE);
+    const legacyBackend = LOCAL_BACKENDS.find((b) => b.kind === LOCAL_BACKEND_KIND.HUNYUAN3D);
+    expect(vooBackend.capabilities["model3d-generation"]).toBeTruthy();
+    expect(legacyBackend.deprecated).toBe(true);
+    expect(legacyBackend.lifecycle).toBeNull();
+  });
+
+  it("discovers VOO Local Engine, completes handshake, runs a 3D job, and loads /assets/:filename first", async () => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-client-test-"));
+    cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: path.join(stateDir, "models"),
+      jobHandlers: {
+        "3d": async () => ({
+          glbBase64: Buffer.from("glTFmock").toString("base64"),
+          dataUrl: `data:model/gltf-binary;base64,${Buffer.from("glTFmock").toString("base64")}`,
+          vertices: 3,
+          faces: 1,
+        }),
+      },
+    });
+    const started = await server.start();
+    cleanups.push(async () => {
+      clearVooEngineAuthToken(started.endpoint);
+      await server.stop();
+    });
+
+    const discovered = await discoverVooLocalEngine({ endpoint: started.endpoint });
+    expect(discovered.connected).toBe(true);
+    expect(discovered.health.service).toBe("voo-local-engine");
+
+    const ping = await pingVooEngine(started.endpoint);
+    expect(ping.ok).toBe(true);
+    expect(ping.engine).toBe("voo-local-engine");
+
+    const submitted = await submitVooEngine3dJob({
+      endpoint: started.endpoint,
+      image: "data:image/png;base64,AAAA",
+      request: { model: "shape-small" },
+    });
+    expect(submitted.uid).toMatch(/^job_/);
+
+    let polled;
+    for (let i = 0; i < 30; i += 1) {
+      polled = await pollVooEngine3dJob({ endpoint: started.endpoint, uid: submitted.uid });
+      if (polled.status === "completed") break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+    expect(polled.status).toBe("completed");
+    expect(polled.urls[0]).toContain("data:model/gltf-binary;base64,");
+
+    // model_asset_loader prioritizes connected VOO Local Engine `/assets/:filename`
+    const bytes = await loadModelAssetBytes({
+      filename: "realesr-general-x4v3.onnx",
+      fallbackUrl: "https://voo.run/editor/models/realesr-general-x4v3.onnx",
+    });
+    expect(bytes.byteLength).toBe(4_866_428);
+  });
+
+  it("maintains EN/ZH key parity and renders SettingsLocalEngine without hardcoded CJK", async () => {
+    expect(Object.keys(localEngineEn).sort()).toEqual(Object.keys(localEngineZh).sort());
+    const source = fs.readFileSync(
+      new URL("../../src/canvas/components/settings_local_engine.jsx", import.meta.url),
+      "utf8",
+    );
+    expect(source).not.toMatch(/[\u4e00-\u9fff]/);
+
+    await loadLocale("en");
+    const enHtml = renderToStaticMarkup(<SettingsLocalEngine />);
+    expect(enHtml).toContain('data-testid="voo-local-engine-settings"');
+    expect(enHtml).toContain('data-testid="local-engine-storage-input"');
+    expect(enHtml).toContain('data-testid="local-engine-model-shape-small"');
+    expect(enHtml).toContain('data-testid="local-engine-model-realesr-general-x4v3"');
+    expect(enHtml).toContain("VOO Local Engine");
+
+    await loadLocale("zh");
+    const zhHtml = renderToStaticMarkup(<SettingsLocalEngine />);
+    expect(zhHtml).toContain("统一本地服务");
+    expect(zhHtml).toContain("模型存储目录");
+  });
+
+  it("satisfies Line 1 model_route_resolver contract for getProviderConfig, listProviderModels, and statusAllowsStart", async () => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-l1-contract-"));
+    const modelsRoot = path.join(stateDir, "models");
+    const sdModelDir = path.join(modelsRoot, "sd-server", "qwen-image-2.1-q4");
+    fs.mkdirSync(sdModelDir, { recursive: true });
+    fs.writeFileSync(path.join(sdModelDir, "qwen-image-2.1-q4.gguf"), "GGUF_MOCK");
+    cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      env: { ...process.env, VOO_SD_SERVER_ENDPOINT: "http://127.0.0.1:9999" },
+    });
+    server.setStorageConfig({
+      modelsRoot,
+      sdServerEndpoint: "http://127.0.0.1:9999",
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    setConnectedVooEngineEndpoint(started.endpoint);
+
+    // 1) getProviderConfig({ providerId: "local", mediaType })
+    const cfg = await getProviderConfig({
+      providerId: "local",
+      mediaType: "image",
+      fetch: globalThis.fetch,
+    });
+    expect(cfg.providerId).toBe("local");
+    expect(cfg.configured).toBe(true);
+
+    // 2) listProviderModels({ providerId: "local", mediaType }) carries capabilities: ["image-edit", ...]
+    const listed = await listProviderModels({
+      providerId: "local",
+      mediaType: "image",
+      fetch: globalThis.fetch,
+    });
+    expect(listed.models).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "qwen-image-2.1-q4",
+          capabilities: expect.arrayContaining(["image-edit", "image-generation"]),
+        }),
+      ]),
+    );
+    expect(listed.models.some((m) => m.id === "realesr-general-x4v3")).toBe(false);
+    expect(getCatalogModelById("sd-server-qwen-image")?.id).toBe("qwen-image-2.1-q4");
+
+    // 3) localEngine.status() exposes { runtime: { installed }, models: [{ id, installed, capabilities }] }
+    const manager = createLocalEngineManager({
+      endpoint: started.endpoint,
+      stateDir,
+    });
+    const rawStatus = await manager.getStatus();
+    const val = statusValue(rawStatus);
+    expect(val.installed).toBeUndefined();
+    expect(val.runtime).toMatchObject({ installed: true });
+    expect(Array.isArray(val.models)).toBe(true);
+    expect(statusAllowsStart(val, "qwen-image-2.1-q4")).toBe(true);
+    expect(statusAllowsStart(val, "paint-large")).toBe(false);
+
+    // 4) Stopped-state status().models also carries canonical capabilities arrays for route matching
+    const stoppedManager = createLocalEngineManager({
+      endpoint: "http://127.0.0.1:19998",
+      stateDir,
+      env: { ...process.env, VOO_LOCAL_ENGINE_MODELS_DIR: modelsRoot },
+      fetchImpl: vi.fn().mockRejectedValue(new Error("ECONNREFUSED")),
+    });
+    const stoppedStatus = await stoppedManager.getStatus();
+    expect(stoppedStatus.serving).toBe(false);
+    const qwenModel = stoppedStatus.models.find((m) => m.id === "qwen-image-2.1-q4");
+    const realesrModel = stoppedStatus.models.find((m) => m.id === "realesr-general-x4v3");
+    const hy3dModel = stoppedStatus.models.find((m) => m.id === "shape-small");
+    expect(qwenModel?.installed).toBe(true);
+    expect(qwenModel?.capabilities).toEqual(["image-generation", "image-edit"]);
+    expect(realesrModel?.capabilities).toEqual(["upscale"]);
+    expect(hy3dModel?.capabilities).toEqual(["3d", "model3d-generation"]);
+    expect(modelSupportsRoute("image-generation", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("repaint", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("outpaint", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("image-generation", "local", realesrModel)).toBe(false);
+    expect(modelSupportsRoute("repaint", "local", realesrModel)).toBe(false);
+    expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
+  });
+});

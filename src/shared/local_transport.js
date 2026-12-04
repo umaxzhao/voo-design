@@ -45,16 +45,14 @@ export function isLoopbackUrl(url) {
 /**
  * Whether local backends can be reached from this shell at all, and why not.
  *
+ * Plan A: modern Chromium/Chrome treats `http://127.0.0.1` / `http://localhost`
+ * as potentially trustworthy origins and permits `https://voo.run` to connect
+ * when the local VOO Local Engine daemon answers CORS + Chrome Private Network
+ * Access (`Access-Control-Allow-Private-Network: true`).
+ *
  * @returns {{ok: boolean, reason: string|null}} `reason` is an i18n key.
  */
 export function localBackendReachability() {
-  if (typeof window === "undefined") return { ok: true, reason: null };
-  if (window.vooDesktop?.localBackend?.request)
-    return { ok: true, reason: null };
-  // An https page cannot reach http://127.0.0.1 — mixed content, no override.
-  if (window.location?.protocol === "https:") {
-    return { ok: false, reason: "localBackend.blockedByHttps" };
-  }
   return { ok: true, reason: null };
 }
 
@@ -93,6 +91,7 @@ export async function localRequest(url, options = {}) {
   const {
     method = "GET",
     json = null,
+    headers = null,
     expect = "json",
     timeoutMs = 30000,
     fetch: fetchImpl,
@@ -110,14 +109,16 @@ export async function localRequest(url, options = {}) {
 
   const bridge =
     typeof window !== "undefined"
-      ? window.vooDesktop?.localBackend?.request
+      ? window.vooDesktop?.localEngine?.request ||
+        window.vooDesktop?.localBackend?.request
       : null;
   if (bridge && !fetchImpl)
-    return viaDesktop(bridge, { url, method, json, expect, timeoutMs });
+    return viaDesktop(bridge, { url, method, json, headers, expect, timeoutMs });
   return viaFetch({
     url,
     method,
     json,
+    headers,
     expect,
     timeoutMs,
     fetch: fetchImpl,
@@ -144,6 +145,7 @@ async function viaFetch({
   url,
   method,
   json,
+  headers,
   expect,
   timeoutMs,
   fetch: fetchImpl = globalThis.fetch,
@@ -153,10 +155,14 @@ async function viaFetch({
   let response;
   try {
     const doFetch = fetchImpl || globalThis.fetch;
+    const reqHeaders = {
+      ...(json ? { "Content-Type": "application/json" } : {}),
+      ...(headers || {}),
+    };
     response = await doFetch(url, {
       method,
       signal: controller.signal,
-      headers: json ? { "Content-Type": "application/json" } : undefined,
+      headers: Object.keys(reqHeaders).length > 0 ? reqHeaders : undefined,
       body: json ? JSON.stringify(json) : undefined,
     });
   } catch (error) {

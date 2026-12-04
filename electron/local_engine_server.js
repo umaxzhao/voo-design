@@ -1,0 +1,1828 @@
+/**
+ * Unified VOO Local Engine HTTP daemon (Plan A).
+ *
+ * Single loopback (`127.0.0.1`) local service shared by both Web (`voo.run` /
+ * localhost) and the lightweight Electron desktop app. Provides:
+ *  - Whitelisted Origin CORS + Chrome Private Network Access (PNA) preflight
+ *  - Local handshake + Bearer token auth
+ *  - Unified `/health`, `/capabilities`, `/models`, `/models/storage`,
+ *    `/models/:id/install` (HTTP Range resume + SHA-256 + SSE progress),
+ *    `/assets/:filename` (lightweight ONNX/WASM assets), and `/jobs` (single
+ *    FIFO queue + idle LRU memory unload)
+ *  - Native Swift `Hunyuan3D-Swift` (`hy3d`) integration for 3D generation
+ *  - Backwards-compatible `/sdcpp/v1/*` adapter routes
+ */
+
+import crypto from "node:crypto";
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import {
+  HY3D_DEFAULT_SHAPE_SLOT,
+  HY3D_MODE,
+} from "../src/shared/hy3d_swift_contract.js";
+import {
+  VOO_ALL_CATALOG_MODELS,
+  VOO_LIGHTWEIGHT_ASSETS,
+  VOO_LOCAL_CAPABILITY_ID,
+  VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
+  VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR,
+  VOO_LOCAL_ENGINE_DEFAULT_HOST,
+  VOO_LOCAL_ENGINE_DEFAULT_PORT,
+  VOO_LOCAL_ENGINE_SERVICE,
+  VOO_LOCAL_ENGINE_VERSION,
+  getCatalogModelById,
+  isAllowedEngineOrigin,
+  isValidAssetFilename,
+} from "../src/shared/local_engine_contract.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
+const MAX_JSON_BODY_BYTES = 32 * 1024 * 1024; // allows base64 input images
+const SESSION_TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_IDLE_UNLOAD_MS = 5 * 60 * 1000;
+const DEFAULT_IDLE_CHECK_MS = 30 * 1000;
+
+function isFileSafe(target) {
+  try {
+    return Boolean(target) && fs.existsSync(target) && fs.statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function isDirSafe(target) {
+  try {
+    return Boolean(target) && fs.existsSync(target) && fs.statSync(target).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function sanitizePath(value) {
+  if (typeof value !== "string") return "";
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.includes("\0") || trimmed.includes("\n") || trimmed.includes("\r")) {
+    return "";
+  }
+  return trimmed;
+}
+
+function isWithinDir(parentDir, targetPath) {
+  const rel = path.relative(path.resolve(parentDir), path.resolve(targetPath));
+  return Boolean(rel) && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function timingSafeStringEqual(a, b) {
+  if (typeof a !== "string" || typeof b !== "string") return false;
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+async function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash("sha256");
+    const stream = fs.createReadStream(filePath);
+    stream.on("data", (chunk) => hash.update(chunk));
+    stream.on("error", reject);
+    stream.on("end", () => resolve(hash.digest("hex")));
+  });
+}
+
+function contentTypeForAsset(filename) {
+  if (filename.endsWith(".wasm")) return "application/wasm";
+  if (filename.endsWith(".json")) return "application/json; charset=utf-8";
+  if (filename.endsWith(".glb")) return "model/gltf-binary";
+  return "application/octet-stream";
+}
+
+function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let total = 0;
+    req.on("data", (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        reject(Object.assign(new Error("payload_too_large"), { statusCode: 413 }));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("error", reject);
+    req.on("end", () => {
+      if (chunks.length === 0) {
+        resolve({});
+        return;
+      }
+      const raw = Buffer.concat(chunks).toString("utf8").trim();
+      if (!raw) {
+        resolve({});
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        reject(Object.assign(new Error("invalid_json"), { statusCode: 400 }));
+      }
+    });
+  });
+}
+
+function findSdServerBinary(env = process.env, explicitPath = "") {
+  const candidates = [];
+  const custom = sanitizePath(explicitPath);
+  if (custom) candidates.push(custom);
+  const envBin = sanitizePath(env.VOO_SD_SERVER_BIN);
+  if (envBin) candidates.push(envBin);
+  candidates.push(
+    "/Volumes/TD/env/bin/sd-server",
+    "/Volumes/TD/env/sd-server/sd-server",
+    "/opt/homebrew/bin/sd-server",
+    "/usr/local/bin/sd-server",
+  );
+  for (const dir of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    candidates.push(path.join(dir, "sd-server"));
+  }
+  for (const candidate of candidates) {
+    if (isFileSafe(candidate)) return candidate;
+  }
+  return null;
+}
+
+function directorySizeBytes(dirPath, maxDepth = 2) {
+  if (!isDirSafe(dirPath)) return 0;
+  let total = 0;
+  const walk = (dir, depth) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const entry of entries) {
+      const full = path.join(dir, entry.name);
+      try {
+        if (entry.isFile()) total += fs.statSync(full).size;
+        else if (entry.isDirectory() && depth < maxDepth) walk(full, depth + 1);
+      } catch {
+        // ignore unreadable entries
+      }
+    }
+  };
+  walk(dirPath, 0);
+  return total;
+}
+
+function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx", ".bin"]) {
+  if (!isDirSafe(dirPath)) return false;
+  try {
+    return fs.readdirSync(dirPath).some((name) =>
+      extensions.some((ext) => name.toLowerCase().endsWith(ext)),
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Creates a unified VOO Local Engine server instance.
+ */
+export function createLocalEngineServer({
+  env = process.env,
+  host,
+  port,
+  stateDir,
+  modelsRoot,
+  repoRoot = DEFAULT_REPO_ROOT,
+  resourcesPath = process.resourcesPath || null,
+  bundledAssetsDirs = null,
+  extraAllowedOrigins = null,
+  authToken,
+  requirePairCode = false,
+  pairCode,
+  platform = process.platform,
+  arch = process.arch,
+  fetchImpl = globalThis.fetch,
+  hy3dManager: injectedHy3dManager = null,
+  jobHandlers = {},
+  idleUnloadMs,
+  idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
+  allowCustomSourceUrls = false,
+} = {}) {
+  const effectiveHost =
+    host ?? env.VOO_LOCAL_ENGINE_HOST ?? VOO_LOCAL_ENGINE_DEFAULT_HOST;
+  const effectivePort =
+    port !== undefined
+      ? port
+      : Number(env.VOO_LOCAL_ENGINE_PORT ?? VOO_LOCAL_ENGINE_DEFAULT_PORT);
+  const effectiveStateDir =
+    stateDir ??
+    env.VOO_LOCAL_ENGINE_STATE_DIR ??
+    path.join(os.homedir(), ".voo-local-engine");
+  const effectiveModelsRootOption =
+    modelsRoot !== undefined
+      ? modelsRoot
+      : (env.VOO_LOCAL_ENGINE_MODELS_DIR || "");
+  const effectiveAuthToken =
+    authToken !== undefined ? authToken : (env.VOO_LOCAL_ENGINE_TOKEN || "");
+  const effectivePairCode =
+    pairCode !== undefined ? pairCode : (env.VOO_LOCAL_ENGINE_PAIR_CODE || "");
+  const effectiveIdleUnloadMs =
+    idleUnloadMs !== undefined
+      ? idleUnloadMs
+      : Number(env.VOO_LOCAL_ENGINE_IDLE_UNLOAD_MS ?? DEFAULT_IDLE_UNLOAD_MS);
+
+  const safeHost =
+    effectiveHost === "127.0.0.1" ||
+    effectiveHost === "localhost" ||
+    effectiveHost === "::1"
+      ? effectiveHost
+      : VOO_LOCAL_ENGINE_DEFAULT_HOST;
+
+  fs.mkdirSync(effectiveStateDir, { recursive: true });
+  const configPath = path.join(effectiveStateDir, "config.json");
+  const tokenPath = path.join(effectiveStateDir, "auth-token");
+
+  const parsedExtraOrigins = Array.isArray(extraAllowedOrigins)
+    ? extraAllowedOrigins
+    : String(env.VOO_LOCAL_ENGINE_ALLOWED_ORIGINS || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+
+  function loadOrCreateMasterToken() {
+    if (effectiveAuthToken && typeof effectiveAuthToken === "string" && effectiveAuthToken.trim()) {
+      return effectiveAuthToken.trim();
+    }
+    try {
+      if (isFileSafe(tokenPath)) {
+        const existing = fs.readFileSync(tokenPath, "utf8").trim();
+        if (existing.length >= 16) return existing;
+      }
+    } catch {
+      // fall through
+    }
+    const generated = crypto.randomBytes(32).toString("hex");
+    try {
+      fs.writeFileSync(tokenPath, `${generated}\n`, { mode: 0o600, encoding: "utf8" });
+    } catch {
+      // non-fatal
+    }
+    return generated;
+  }
+
+  const masterToken = loadOrCreateMasterToken();
+  const activePairCode = effectivePairCode || crypto.randomInt(100000, 999999).toString();
+  const sessionTokens = new Map(); // token -> { origin, client, createdAt, expiresAt }
+
+  function defaultModelsRoot() {
+    if (sanitizePath(effectiveModelsRootOption)) {
+      return path.resolve(sanitizePath(effectiveModelsRootOption));
+    }
+    if (isDirSafe(VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR)) {
+      return VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR;
+    }
+    return path.join(effectiveStateDir, "models");
+  }
+
+  function loadStorageConfig() {
+    const fallbackRoot = defaultModelsRoot();
+    try {
+      if (isFileSafe(configPath)) {
+        const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
+        const savedRoot = sanitizePath(parsed?.modelsRoot);
+        return {
+          modelsRoot: sanitizePath(effectiveModelsRootOption)
+            ? path.resolve(sanitizePath(effectiveModelsRootOption))
+            : savedRoot || fallbackRoot,
+          hy3dBinaryPath: sanitizePath(parsed?.hy3dBinaryPath),
+          hy3dWeightsDir: sanitizePath(parsed?.hy3dWeightsDir),
+          sdServerBinaryPath: sanitizePath(parsed?.sdServerBinaryPath),
+          sdServerEndpoint: sanitizePath(parsed?.sdServerEndpoint),
+          unlimitedSvgEndpoint: sanitizePath(parsed?.unlimitedSvgEndpoint),
+        };
+      }
+    } catch {
+      // ignore corrupted config
+    }
+    return {
+      modelsRoot: fallbackRoot,
+      hy3dBinaryPath: "",
+      hy3dWeightsDir: "",
+      sdServerBinaryPath: "",
+      sdServerEndpoint: "",
+      unlimitedSvgEndpoint: "",
+    };
+  }
+
+  let storageConfig = loadStorageConfig();
+
+  function persistStorageConfig() {
+    try {
+      fs.mkdirSync(effectiveStateDir, { recursive: true });
+      fs.writeFileSync(configPath, JSON.stringify(storageConfig, null, 2), "utf8");
+    } catch {
+      // non-fatal
+    }
+  }
+
+  function effectiveHy3dWeightsDir() {
+    return (
+      storageConfig.hy3dWeightsDir ||
+      path.join(storageConfig.modelsRoot, "hunyuan3d-mlx")
+    );
+  }
+
+  const hy3dManager =
+    injectedHy3dManager ||
+    createHy3dSwiftManager({
+      userDataDir: effectiveStateDir,
+      resourcesPath,
+      env: {
+        ...env,
+        VOO_HY3D_WEIGHTS_DIR: effectiveHy3dWeightsDir(),
+      },
+      platform,
+      arch,
+    });
+
+  if (!injectedHy3dManager) {
+    hy3dManager.setConfig({
+      binaryPath: storageConfig.hy3dBinaryPath,
+      weightsDir: effectiveHy3dWeightsDir(),
+    });
+  }
+
+  function getBundledAssetSearchDirs() {
+    if (Array.isArray(bundledAssetsDirs)) return bundledAssetsDirs;
+    const dirs = [];
+    const envBundled = sanitizePath(env.VOO_LOCAL_ENGINE_BUNDLED_ASSETS);
+    if (envBundled) dirs.push(envBundled);
+    dirs.push(
+      path.join(repoRoot, "vendor", "client-models"),
+      path.join(repoRoot, "vendor", "desktop-models"),
+      path.join(repoRoot, "public", "models"),
+      path.join(repoRoot, "dist", "models"),
+    );
+    if (resourcesPath) {
+      dirs.push(path.join(resourcesPath, "models"));
+      dirs.push(path.join(resourcesPath, "assets"));
+    }
+    return dirs;
+  }
+
+  /**
+   * Resolves a lightweight asset filename from managed modelsRoot first,
+   * then from bundled installer/repo directories.
+   */
+  function resolveAssetFile(filename) {
+    if (!isValidAssetFilename(filename)) return null;
+    const candidates = [
+      { dir: path.join(storageConfig.modelsRoot, "assets"), source: "managed" },
+      { dir: storageConfig.modelsRoot, source: "managed" },
+      ...getBundledAssetSearchDirs().map((dir) => ({ dir, source: "bundled" })),
+    ];
+    for (const candidate of candidates) {
+      if (!candidate.dir) continue;
+      const fullPath = path.resolve(candidate.dir, filename);
+      if (path.dirname(fullPath) !== path.resolve(candidate.dir)) continue;
+      if (isFileSafe(fullPath)) {
+        const stat = fs.statSync(fullPath);
+        if (stat.size > 0) {
+          return {
+            path: fullPath,
+            sizeBytes: stat.size,
+            mtimeMs: stat.mtimeMs,
+            source: candidate.source,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
+  // ---- Download Manager (HTTP Range resume + SHA-256 + SSE progress) ----
+  const downloads = new Map(); // modelId -> state
+  const downloadListeners = new Map(); // modelId -> Set<(state) => void>
+
+  function notifyDownloadListeners(modelId, state) {
+    const listeners = downloadListeners.get(modelId);
+    if (!listeners) return;
+    const snapshot = publicDownloadState(state);
+    for (const fn of listeners) {
+      try {
+        fn(snapshot);
+      } catch {
+        // ignore listener errors
+      }
+    }
+  }
+
+  function publicDownloadState(state) {
+    if (!state) return null;
+    return {
+      modelId: state.modelId,
+      status: state.status,
+      percent: state.percent,
+      downloadedBytes: state.downloadedBytes,
+      totalBytes: state.totalBytes,
+      resumedFromBytes: state.resumedFromBytes,
+      currentFile: state.currentFile ?? null,
+      error: state.error ?? null,
+      startedAt: state.startedAt,
+      updatedAt: state.updatedAt,
+      completedAt: state.completedAt ?? null,
+    };
+  }
+
+  async function downloadSingleFileWithResume({
+    url,
+    destPath,
+    expectedSha256,
+    signal,
+    onProgress,
+    baseDownloaded = 0,
+    overallTotal = 0,
+  }) {
+    fs.mkdirSync(path.dirname(destPath), { recursive: true });
+    const partPath = `${destPath}.part`;
+
+    let existingBytes = 0;
+    if (isFileSafe(partPath)) {
+      existingBytes = fs.statSync(partPath).size;
+    }
+
+    const headers = {};
+    if (existingBytes > 0) {
+      headers.Range = `bytes=${existingBytes}-`;
+    }
+
+    const response = await fetchImpl(url, {
+      method: "GET",
+      headers,
+      signal,
+    });
+
+    if (response.status === 416 && existingBytes > 0) {
+      // File may already be completely downloaded in .part
+      if (expectedSha256) {
+        const digest = await computeFileSha256(partPath);
+        if (digest !== expectedSha256.toLowerCase()) {
+          fs.rmSync(partPath, { force: true });
+          throw Object.assign(new Error("checksum_mismatch"), {
+            code: "checksum_mismatch",
+            expected: expectedSha256,
+            actual: digest,
+          });
+        }
+      }
+      fs.renameSync(partPath, destPath);
+      return { bytes: existingBytes, resumedFromBytes: existingBytes };
+    }
+
+    if (!response.ok && response.status !== 206) {
+      throw Object.assign(new Error(`http_${response.status}`), {
+        code: "download_http_error",
+        status: response.status,
+      });
+    }
+
+    const isPartial = response.status === 206 && existingBytes > 0;
+    const resumedFrom = isPartial ? existingBytes : 0;
+    const contentLength = Number(response.headers.get("content-length")) || 0;
+    const fileTotal = isPartial ? existingBytes + contentLength : contentLength;
+    const totalBytes = Math.max(overallTotal, baseDownloaded + fileTotal);
+
+    const writeStream = fs.createWriteStream(partPath, {
+      flags: isPartial ? "a" : "w",
+    });
+
+    let fileDownloaded = resumedFrom;
+    try {
+      if (response.body && typeof response.body.getReader === "function") {
+        const reader = response.body.getReader();
+        for (;;) {
+          if (signal?.aborted) throw signal.reason || new Error("cancelled");
+          const { done, value } = await reader.read();
+          if (done) break;
+          const buf = Buffer.from(value);
+          if (!writeStream.write(buf)) {
+            await new Promise((resolve) => writeStream.once("drain", resolve));
+          }
+          fileDownloaded += buf.length;
+          onProgress({
+            downloadedBytes: baseDownloaded + fileDownloaded,
+            totalBytes,
+            resumedFromBytes: resumedFrom,
+          });
+        }
+      } else {
+        const arrayBuf = await response.arrayBuffer();
+        const buf = Buffer.from(arrayBuf);
+        writeStream.write(buf);
+        fileDownloaded += buf.length;
+        onProgress({
+          downloadedBytes: baseDownloaded + fileDownloaded,
+          totalBytes,
+          resumedFromBytes: resumedFrom,
+        });
+      }
+      await new Promise((resolve, reject) => {
+        writeStream.once("error", reject);
+        writeStream.end(resolve);
+      });
+    } catch (error) {
+      writeStream.destroy();
+      throw error;
+    }
+
+    if (expectedSha256) {
+      const actualSha256 = await computeFileSha256(partPath);
+      if (actualSha256 !== expectedSha256.toLowerCase()) {
+        fs.rmSync(partPath, { force: true });
+        throw Object.assign(new Error("checksum_mismatch"), {
+          code: "checksum_mismatch",
+          expected: expectedSha256,
+          actual: actualSha256,
+        });
+      }
+    }
+
+    fs.renameSync(partPath, destPath);
+    return { bytes: fileDownloaded, resumedFromBytes: resumedFrom };
+  }
+
+  function resolveModelDownloadPlan(model, options = {}) {
+    const hfBase = (env.HF_ENDPOINT || "https://huggingface.co").replace(/\/+$/, "");
+    const customUrl =
+      allowCustomSourceUrls && typeof options.sourceUrl === "string" && options.sourceUrl.trim()
+        ? options.sourceUrl.trim()
+        : null;
+    const customSha =
+      allowCustomSourceUrls && typeof options.expectedSha256 === "string" && options.expectedSha256.trim()
+        ? options.expectedSha256.trim()
+        : null;
+
+    if (model.filename && (customUrl || model.sourceUrl)) {
+      const destDir =
+        model.tier === "bundled" || model.runtime === "onnx-asset"
+          ? path.join(storageConfig.modelsRoot, "assets")
+          : path.join(storageConfig.modelsRoot, model.subdir || model.id);
+      return [
+        {
+          name: model.filename,
+          url: customUrl || model.sourceUrl,
+          destPath: path.join(destDir, model.filename),
+          sha256: customSha ?? model.sha256 ?? null,
+        },
+      ];
+    }
+
+    if (model.repo && Array.isArray(model.files) && model.files.length > 0) {
+      const destDir = path.join(storageConfig.modelsRoot, model.subdir || model.id);
+      return model.files.map((file) => ({
+        name: file,
+        url: customUrl && model.files.length === 1
+          ? customUrl
+          : `${hfBase}/${model.repo}/resolve/main/${file}`,
+        destPath: path.join(destDir, file),
+        sha256: customSha && model.files.length === 1 ? customSha : null,
+      }));
+    }
+
+    if (customUrl) {
+      const destDir = path.join(storageConfig.modelsRoot, model.subdir || model.id);
+      const filename = model.filename || `${model.id}.bin`;
+      return [
+        {
+          name: filename,
+          url: customUrl,
+          destPath: path.join(destDir, filename),
+          sha256: customSha ?? model.sha256 ?? null,
+        },
+      ];
+    }
+
+    return null;
+  }
+
+  function startModelInstall(modelId, options = {}) {
+    const model = getCatalogModelById(modelId);
+    if (!model) {
+      return { ok: false, statusCode: 404, error: "unknown_model" };
+    }
+
+    const existing = downloads.get(modelId);
+    if (existing && existing.status === "downloading") {
+      return { ok: true, alreadyRunning: true, download: publicDownloadState(existing) };
+    }
+
+    const plan = resolveModelDownloadPlan(model, options);
+    if (!plan || plan.length === 0) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "source_url_not_configured",
+        detail: `Model ${modelId} requires a configured download source or manual placement under ${path.join(storageConfig.modelsRoot, model.subdir || model.id)}.`,
+      };
+    }
+
+    const controller = new AbortController();
+    const state = {
+      modelId,
+      status: "downloading",
+      percent: 0,
+      downloadedBytes: 0,
+      totalBytes: model.expectedBytes || 0,
+      resumedFromBytes: 0,
+      currentFile: plan[0].name,
+      error: null,
+      startedAt: Date.now(),
+      updatedAt: Date.now(),
+      completedAt: null,
+      controller,
+    };
+    downloads.set(modelId, state);
+    notifyDownloadListeners(modelId, state);
+
+    (async () => {
+      let baseDownloaded = 0;
+      try {
+        for (const step of plan) {
+          if (controller.signal.aborted) throw new Error("cancelled");
+          state.currentFile = step.name;
+          state.updatedAt = Date.now();
+          notifyDownloadListeners(modelId, state);
+
+          const res = await downloadSingleFileWithResume({
+            url: step.url,
+            destPath: step.destPath,
+            expectedSha256: step.sha256,
+            signal: controller.signal,
+            baseDownloaded,
+            overallTotal: state.totalBytes,
+            onProgress: ({ downloadedBytes, totalBytes, resumedFromBytes }) => {
+              state.downloadedBytes = downloadedBytes;
+              state.totalBytes = totalBytes || state.totalBytes;
+              state.resumedFromBytes = Math.max(state.resumedFromBytes, resumedFromBytes);
+              state.percent =
+                state.totalBytes > 0
+                  ? Math.min(99, Math.round((downloadedBytes / state.totalBytes) * 100))
+                  : 0;
+              state.updatedAt = Date.now();
+              notifyDownloadListeners(modelId, state);
+            },
+          });
+          baseDownloaded += res.bytes;
+        }
+        state.status = "completed";
+        state.percent = 100;
+        state.downloadedBytes = baseDownloaded;
+        state.totalBytes = Math.max(state.totalBytes, baseDownloaded);
+        state.completedAt = Date.now();
+        state.updatedAt = Date.now();
+        notifyDownloadListeners(modelId, state);
+      } catch (error) {
+        if (controller.signal.aborted || error?.message === "cancelled") {
+          state.status = "cancelled";
+          state.error = "cancelled";
+        } else {
+          state.status = "failed";
+          state.error = error?.code || error?.message || "download_failed";
+        }
+        state.updatedAt = Date.now();
+        notifyDownloadListeners(modelId, state);
+      }
+    })();
+
+    return { ok: true, download: publicDownloadState(state) };
+  }
+
+  function cancelModelInstall(modelId) {
+    const state = downloads.get(modelId);
+    if (!state || state.status !== "downloading") {
+      return { ok: false, error: "no_active_download" };
+    }
+    state.controller.abort();
+    state.status = "cancelled";
+    state.error = "cancelled";
+    state.updatedAt = Date.now();
+    notifyDownloadListeners(modelId, state);
+    return { ok: true, download: publicDownloadState(state) };
+  }
+
+  function removeInstalledModel(modelId) {
+    const model = getCatalogModelById(modelId);
+    if (!model) return { ok: false, statusCode: 404, error: "unknown_model" };
+
+    const active = downloads.get(modelId);
+    if (active && active.status === "downloading") {
+      active.controller.abort();
+      active.status = "cancelled";
+    }
+    downloads.delete(modelId);
+
+    const targets = [];
+    if (model.filename) {
+      targets.push(path.join(storageConfig.modelsRoot, "assets", model.filename));
+      targets.push(path.join(storageConfig.modelsRoot, "assets", `${model.filename}.part`));
+      targets.push(path.join(storageConfig.modelsRoot, model.filename));
+      targets.push(path.join(storageConfig.modelsRoot, `${model.filename}.part`));
+    }
+    if (model.subdir && model.subdir !== "assets") {
+      targets.push(path.join(storageConfig.modelsRoot, model.subdir));
+    }
+
+    let removed = false;
+    for (const target of targets) {
+      if (!isWithinDir(storageConfig.modelsRoot, target)) continue;
+      if (fs.existsSync(target)) {
+        fs.rmSync(target, { recursive: true, force: true });
+        removed = true;
+      }
+    }
+
+    return { ok: true, removed, modelId };
+  }
+
+  // ---- Unified Single-Queue Job Scheduler + Idle LRU Model Unload ----
+  const jobs = new Map(); // jobId -> job record
+  const jobQueue = [];
+  let activeJob = null;
+  let completedJobsCount = 0;
+
+  // Tracks active/warm models in memory for LRU eviction & idle unload
+  const loadedModels = new Map(); // key -> { modelId, capability, estimatedBytes, loadedAt, lastUsedAt, unload }
+
+  function touchLoadedModel({ modelId, capability, estimatedBytes = 0, unload = null }) {
+    const key = `${capability}:${modelId}`;
+    const now = Date.now();
+    // Evict other heavy models before loading a new heavy model to prevent OOM
+    for (const [existingKey, entry] of loadedModels.entries()) {
+      if (existingKey !== key) {
+        try {
+          entry.unload?.();
+        } catch {
+          // ignore
+        }
+        loadedModels.delete(existingKey);
+      }
+    }
+    loadedModels.set(key, {
+      modelId,
+      capability,
+      estimatedBytes,
+      loadedAt: loadedModels.get(key)?.loadedAt ?? now,
+      lastUsedAt: now,
+      unload,
+    });
+  }
+
+  function sweepIdleModels(now = Date.now()) {
+    if (activeJob || !(effectiveIdleUnloadMs > 0)) return 0;
+    let unloaded = 0;
+    for (const [key, entry] of loadedModels.entries()) {
+      if (now - entry.lastUsedAt >= effectiveIdleUnloadMs) {
+        try {
+          entry.unload?.();
+        } catch {
+          // ignore
+        }
+        loadedModels.delete(key);
+        unloaded += 1;
+      }
+    }
+    return unloaded;
+  }
+
+  const idleTimer =
+    effectiveIdleUnloadMs > 0 && idleCheckIntervalMs > 0
+      ? setInterval(() => sweepIdleModels(), idleCheckIntervalMs)
+      : null;
+  idleTimer?.unref?.();
+
+  function publicJobRecord(job) {
+    return {
+      id: job.id,
+      capability: job.capability,
+      model: job.model,
+      status: job.status,
+      phase: job.phase,
+      percent: job.percent,
+      stage: job.stage,
+      createdAt: job.createdAt,
+      startedAt: job.startedAt,
+      completedAt: job.completedAt,
+      result: job.result,
+      error: job.error,
+    };
+  }
+
+  async function runJob(job) {
+    job.status = "processing";
+    job.phase = "starting";
+    job.startedAt = Date.now();
+
+    const customHandler = jobHandlers?.[job.capability];
+    if (typeof customHandler === "function") {
+      touchLoadedModel({
+        modelId: job.model || job.capability,
+        capability: job.capability,
+        estimatedBytes: job.estimatedBytes || 0,
+      });
+      const result = await customHandler(job.input, {
+        jobId: job.id,
+        signal: job.abortController.signal,
+        onProgress: (patch = {}) => {
+          if (patch.percent != null) job.percent = patch.percent;
+          if (patch.phase) job.phase = patch.phase;
+          if (patch.stage) job.stage = patch.stage;
+        },
+      });
+      if (job.abortController.signal.aborted) {
+        job.status = "cancelled";
+        job.phase = "cancelled";
+        job.completedAt = Date.now();
+        return;
+      }
+      job.status = "completed";
+      job.phase = "done";
+      job.percent = 100;
+      job.result = result;
+      job.completedAt = Date.now();
+      completedJobsCount += 1;
+      return;
+    }
+
+    if (job.capability === VOO_LOCAL_CAPABILITY_ID.THREE_D) {
+      const slotId = job.model || job.input?.shapeSlot || HY3D_DEFAULT_SHAPE_SLOT;
+      touchLoadedModel({
+        modelId: slotId,
+        capability: VOO_LOCAL_CAPABILITY_ID.THREE_D,
+        estimatedBytes: 5.6 * 1024 ** 3,
+      });
+      const res = await hy3dManager.run({
+        jobId: job.id,
+        mode: job.input?.mode || HY3D_MODE.SHAPE,
+        shapeSlot: slotId,
+        paintSlot: job.input?.paintSlot,
+        imageBase64: job.input?.imageBase64,
+        imageDataUrl: job.input?.imageDataUrl || job.input?.image,
+        imagePath: job.input?.imagePath,
+        steps: job.input?.steps,
+        guidance: job.input?.guidance,
+        octree: job.input?.octree,
+        quantize: job.input?.quantize,
+        seed: job.input?.seed,
+        paintModel: job.input?.paintModel,
+        paintSteps: job.input?.paintSteps,
+        res: job.input?.res,
+        tex: job.input?.tex,
+        noSuperres: job.input?.noSuperres,
+      });
+      if (!res?.ok) {
+        job.status = res?.code === "hy3d.cancelled" ? "cancelled" : "failed";
+        job.phase = job.status;
+        job.error = { code: res?.code || "hy3d.processFailed", message: res?.detail || null };
+        job.completedAt = Date.now();
+        return;
+      }
+      job.status = "completed";
+      job.phase = "done";
+      job.percent = 100;
+      job.result = {
+        glbBase64: res.glbBase64,
+        dataUrl: res.glbBase64 ? `data:model/gltf-binary;base64,${res.glbBase64}` : null,
+        vertices: res.vertices ?? null,
+        faces: res.faces ?? null,
+        durationSec: res.durationSec ?? null,
+        sizeBytes: res.sizeBytes ?? null,
+      };
+      job.completedAt = Date.now();
+      completedJobsCount += 1;
+      return;
+    }
+
+    if (job.capability === VOO_LOCAL_CAPABILITY_ID.IMAGE) {
+      const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+      if (!sdEndpoint) {
+        job.status = "failed";
+        job.phase = "failed";
+        job.error = {
+          code: "localEngine.runtimeNotInstalled",
+          message:
+            "sd-server runtime or image weights are not configured. Install a local image model or configure sdServerEndpoint.",
+        };
+        job.completedAt = Date.now();
+        return;
+      }
+      touchLoadedModel({
+        modelId: job.model || "sd-server",
+        capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+        estimatedBytes: 11 * 1024 ** 3,
+      });
+      const resp = await fetchImpl(`${sdEndpoint.replace(/\/+$/, "")}/sdcpp/v1/img_gen`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(job.input || {}),
+        signal: job.abortController.signal,
+      });
+      if (!resp.ok) {
+        job.status = "failed";
+        job.error = { code: "localEngine.upstreamError", message: `sd-server HTTP ${resp.status}` };
+        job.completedAt = Date.now();
+        return;
+      }
+      const data = await resp.json();
+      job.status = "completed";
+      job.phase = "done";
+      job.percent = 100;
+      job.result = data;
+      job.completedAt = Date.now();
+      completedJobsCount += 1;
+      return;
+    }
+
+    // Lightweight ONNX/WASM capabilities execute directly in client/WebGPU using `/assets/:filename`
+    if (
+      job.capability === VOO_LOCAL_CAPABILITY_ID.MATTING ||
+      job.capability === VOO_LOCAL_CAPABILITY_ID.REPAIR ||
+      job.capability === VOO_LOCAL_CAPABILITY_ID.VECTORIZE ||
+      job.capability === VOO_LOCAL_CAPABILITY_ID.UPSCALE
+    ) {
+      job.status = "failed";
+      job.phase = "failed";
+      job.error = {
+        code: "localEngine.clientSideAssetCapability",
+        message: `Capability "${job.capability}" uses lightweight local assets served from /assets/:filename.`,
+      };
+      job.completedAt = Date.now();
+      return;
+    }
+
+    job.status = "failed";
+    job.phase = "failed";
+    job.error = {
+      code: "localEngine.unsupportedCapability",
+      message: `Unsupported capability: ${String(job.capability)}`,
+    };
+    job.completedAt = Date.now();
+  }
+
+  function drainJobQueue() {
+    if (activeJob || jobQueue.length === 0) return;
+    const next = jobQueue.shift();
+    if (!next || next.status === "cancelled") {
+      drainJobQueue();
+      return;
+    }
+    activeJob = next;
+    Promise.resolve()
+      .then(() => runJob(next))
+      .catch((error) => {
+        if (next.abortController.signal.aborted) {
+          next.status = "cancelled";
+          next.phase = "cancelled";
+        } else {
+          next.status = "failed";
+          next.phase = "failed";
+          next.error = {
+            code: error?.code || "localEngine.jobFailed",
+            message: String(error?.message || error),
+          };
+        }
+        next.completedAt = Date.now();
+      })
+      .finally(() => {
+        const key = `${next.capability}:${next.model || next.capability}`;
+        const loaded = loadedModels.get(key);
+        if (loaded) loaded.lastUsedAt = Date.now();
+        activeJob = null;
+        drainJobQueue();
+      });
+  }
+
+  function enqueueJob({ capability, model = null, input = {} }) {
+    const id = `job_${Date.now()}_${crypto.randomBytes(4).toString("hex")}`;
+    const job = {
+      id,
+      capability: String(capability || "").trim(),
+      model,
+      input,
+      status: "queued",
+      phase: "queued",
+      percent: 0,
+      stage: "queued",
+      createdAt: Date.now(),
+      startedAt: null,
+      completedAt: null,
+      result: null,
+      error: null,
+      abortController: new AbortController(),
+    };
+    jobs.set(id, job);
+    jobQueue.push(job);
+    drainJobQueue();
+    return job;
+  }
+
+  function cancelJob(jobId) {
+    const job = jobs.get(jobId);
+    if (!job) return { ok: false, statusCode: 404, error: "job_not_found" };
+    if (job.status === "completed" || job.status === "failed" || job.status === "cancelled") {
+      return { ok: true, job: publicJobRecord(job) };
+    }
+    job.abortController.abort(new Error("cancelled"));
+    if (job.status === "queued") {
+      const idx = jobQueue.indexOf(job);
+      if (idx >= 0) jobQueue.splice(idx, 1);
+      job.status = "cancelled";
+      job.phase = "cancelled";
+      job.completedAt = Date.now();
+    } else if (job.capability === VOO_LOCAL_CAPABILITY_ID.THREE_D) {
+      hy3dManager.cancel(job.id);
+      job.status = "cancelled";
+      job.phase = "cancelled";
+      job.completedAt = Date.now();
+    } else {
+      job.status = "cancelled";
+      job.phase = "cancelled";
+      job.completedAt = Date.now();
+    }
+    return { ok: true, job: publicJobRecord(job) };
+  }
+
+  // ---- Snapshots: /models, /capabilities, /health ----
+  function getModelsSnapshot() {
+    const hy3dStatus = hy3dManager.getStatus({
+      binaryPath: storageConfig.hy3dBinaryPath || undefined,
+      weightsDir: effectiveHy3dWeightsDir(),
+    });
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+
+    const models = VOO_ALL_CATALOG_MODELS.map((entry) => {
+      const dl = downloads.get(entry.id) ?? null;
+      let installed = false;
+      let sizeBytes = 0;
+      let resolvedPath = null;
+      let source = null;
+
+      if (entry.runtime === "hy3d") {
+        const slot = hy3dStatus.slots.find((s) => s.id === entry.hy3dSlotId);
+        installed = Boolean(slot?.ready);
+        sizeBytes = slot?.sizeBytes ?? 0;
+        resolvedPath = slot?.path ?? path.join(effectiveHy3dWeightsDir(), entry.hy3dSlotId);
+        source = installed ? "managed" : null;
+      } else if (entry.tier === "bundled" || entry.runtime === "onnx-asset") {
+        const found = resolveAssetFile(entry.filename);
+        if (found) {
+          installed = true;
+          sizeBytes = found.sizeBytes;
+          resolvedPath = found.path;
+          source = found.source;
+        } else {
+          resolvedPath = path.join(storageConfig.modelsRoot, "assets", entry.filename);
+        }
+      } else if (entry.runtime === "sd-server") {
+        const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
+        installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
+        sizeBytes = installed ? directorySizeBytes(dir) : 0;
+        resolvedPath = dir;
+        source = installed ? "managed" : null;
+      } else if (entry.runtime === "unlimited-svg") {
+        const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
+        installed = Boolean(storageConfig.unlimitedSvgEndpoint) || hasAnyModelFile(dir, [".safetensors", ".gguf", ".bin"]);
+        sizeBytes = isDirSafe(dir) ? directorySizeBytes(dir) : 0;
+        resolvedPath = storageConfig.unlimitedSvgEndpoint || dir;
+        source = storageConfig.unlimitedSvgEndpoint ? "external" : installed ? "managed" : null;
+      }
+
+      const status =
+        dl?.status === "downloading"
+          ? "downloading"
+          : installed
+            ? "ready"
+            : "downloadable";
+
+      const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+
+      return {
+        id: entry.id,
+        name: entry.name,
+        capability: entry.capability,
+        capabilities: Array.isArray(entry.capabilities)
+          ? [...entry.capabilities]
+          : [entry.capability],
+        tier: entry.tier,
+        runtime: entry.runtime || "onnx-asset",
+        filename: entry.filename ?? null,
+        subdir: entry.subdir ?? null,
+        assetUrl: entry.filename ? `/assets/${entry.filename}` : null,
+        status,
+        installed,
+        source,
+        sizeBytes,
+        expectedBytes: entry.expectedBytes ?? null,
+        sha256: entry.sha256 ?? null,
+        path: resolvedPath,
+        repo: entry.repo ?? null,
+        sourceUrl: entry.sourceUrl ?? null,
+        peakMemoryGb: entry.peakMemoryGb ?? null,
+        highMemory: Boolean(entry.highMemory),
+        recommended: Boolean(entry.recommended),
+        configurableSource: Boolean(entry.configurableSource),
+        license: entry.license ?? null,
+        runtimeReady:
+          entry.runtime === "hy3d"
+            ? Boolean(hy3dStatus.binaryFound && hy3dStatus.metallibFound)
+            : entry.runtime === "sd-server"
+              ? Boolean(sdBinary || sdEndpoint)
+              : true,
+        download: publicDownloadState(dl),
+      };
+    });
+
+    return {
+      ok: true,
+      modelsRoot: storageConfig.modelsRoot,
+      storageConfig: { ...storageConfig },
+      models,
+    };
+  }
+
+  function getCapabilitiesSnapshot() {
+    const { models } = getModelsSnapshot();
+    const hy3dStatus = hy3dManager.getStatus({
+      binaryPath: storageConfig.hy3dBinaryPath || undefined,
+      weightsDir: effectiveHy3dWeightsDir(),
+    });
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+
+    const capabilities = {};
+    for (const capId of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
+      const capModels = models.filter((m) => m.capability === capId);
+      const readyModels = capModels.filter((m) => m.installed && m.runtimeReady);
+      let status = readyModels.length > 0 ? "ready" : "downloadable";
+      let backend = "onnx-asset";
+
+      if (capId === VOO_LOCAL_CAPABILITY_ID.THREE_D) {
+        backend = "hy3d-swift";
+        status = hy3dStatus.ready ? "ready" : "downloadable";
+      } else if (capId === VOO_LOCAL_CAPABILITY_ID.IMAGE) {
+        backend = "sd-server";
+        const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+        status =
+          (sdBinary || sdEndpoint) && readyModels.length > 0
+            ? "ready"
+            : "downloadable";
+      } else if (capId === VOO_LOCAL_CAPABILITY_ID.VECTORIZE) {
+        backend = "rustorizer-wasm";
+      }
+
+      capabilities[capId] = {
+        id: capId,
+        status,
+        ready: status === "ready",
+        backend,
+        readyModels: readyModels.map((m) => m.id),
+        downloadableModels: capModels.filter((m) => !m.installed).map((m) => m.id),
+        models: capModels.map((m) => ({
+          id: m.id,
+          name: m.name,
+          capabilities: m.capabilities,
+          tier: m.tier,
+          status: m.status,
+          installed: m.installed,
+          assetUrl: m.assetUrl,
+        })),
+      };
+    }
+
+    return {
+      ok: true,
+      service: VOO_LOCAL_ENGINE_SERVICE,
+      version: VOO_LOCAL_ENGINE_VERSION,
+      platform: `${platform}-${arch}`,
+      modelsRoot: storageConfig.modelsRoot,
+      capabilities,
+      runtimes: {
+        hy3d: {
+          supported: hy3dStatus.supported,
+          ready: hy3dStatus.ready,
+          binaryFound: hy3dStatus.binaryFound,
+          binaryPath: hy3dStatus.effectiveBinaryPath,
+          binarySource: hy3dStatus.binarySource,
+          metallibFound: hy3dStatus.metallibFound,
+          metallibPath: hy3dStatus.metallibPath,
+          weightsDir: hy3dStatus.effectiveWeightsDir,
+          highMemoryWarningForPaint: hy3dStatus.highMemoryWarningForPaint,
+        },
+        sdServer: {
+          found: Boolean(sdBinary || storageConfig.sdServerEndpoint),
+          binaryPath: sdBinary,
+          endpoint: storageConfig.sdServerEndpoint || null,
+        },
+      },
+    };
+  }
+
+  function getHealthSnapshot() {
+    const hy3dStatus = hy3dManager.getStatus({
+      binaryPath: storageConfig.hy3dBinaryPath || undefined,
+      weightsDir: effectiveHy3dWeightsDir(),
+    });
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const mem = process.memoryUsage();
+    return {
+      ok: true,
+      service: VOO_LOCAL_ENGINE_SERVICE,
+      version: VOO_LOCAL_ENGINE_VERSION,
+      status: "healthy",
+      platform: `${platform}-${arch}`,
+      osPlatform: platform,
+      arch,
+      nodeVersion: process.version,
+      pid: process.pid,
+      uptimeSec: Math.round(process.uptime() * 10) / 10,
+      modelsRoot: storageConfig.modelsRoot,
+      authRequired: true,
+      requirePairCode: Boolean(requirePairCode),
+      memory: {
+        totalBytes: os.totalmem(),
+        freeBytes: os.freemem(),
+        rssBytes: mem.rss,
+        heapUsedBytes: mem.heapUsed,
+        idleUnloadMs: effectiveIdleUnloadMs,
+        loadedModels: [...loadedModels.values()].map((m) => ({
+          modelId: m.modelId,
+          capability: m.capability,
+          estimatedBytes: m.estimatedBytes,
+          lastUsedAt: m.lastUsedAt,
+        })),
+      },
+      queue: {
+        activeJobId: activeJob?.id ?? null,
+        queuedCount: jobQueue.length,
+        completedCount: completedJobsCount,
+        maxConcurrency: 1,
+      },
+      runtimes: {
+        hy3d: {
+          ready: hy3dStatus.ready,
+          binaryFound: hy3dStatus.binaryFound,
+          binaryPath: hy3dStatus.effectiveBinaryPath,
+          metallibFound: hy3dStatus.metallibFound,
+          weightsDir: hy3dStatus.effectiveWeightsDir,
+        },
+        sdServer: {
+          found: Boolean(sdBinary || storageConfig.sdServerEndpoint),
+          binaryPath: sdBinary,
+        },
+      },
+    };
+  }
+
+  function setStorageConfig(patch = {}) {
+    const nextRoot = patch.modelsRoot !== undefined ? sanitizePath(patch.modelsRoot) : storageConfig.modelsRoot;
+    if (!nextRoot) {
+      return { ok: false, statusCode: 400, error: "invalid_models_root" };
+    }
+    const resolvedRoot = path.resolve(nextRoot);
+    try {
+      fs.mkdirSync(resolvedRoot, { recursive: true });
+      fs.accessSync(resolvedRoot, fs.constants.R_OK | fs.constants.W_OK);
+    } catch (error) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "models_root_unwritable",
+        detail: String(error?.message || error),
+      };
+    }
+
+    storageConfig = {
+      ...storageConfig,
+      modelsRoot: resolvedRoot,
+      ...(patch.hy3dBinaryPath !== undefined
+        ? { hy3dBinaryPath: sanitizePath(patch.hy3dBinaryPath) }
+        : {}),
+      ...(patch.hy3dWeightsDir !== undefined
+        ? { hy3dWeightsDir: sanitizePath(patch.hy3dWeightsDir) }
+        : {}),
+      ...(patch.sdServerBinaryPath !== undefined
+        ? { sdServerBinaryPath: sanitizePath(patch.sdServerBinaryPath) }
+        : {}),
+      ...(patch.sdServerEndpoint !== undefined
+        ? { sdServerEndpoint: sanitizePath(patch.sdServerEndpoint) }
+        : {}),
+      ...(patch.unlimitedSvgEndpoint !== undefined
+        ? { unlimitedSvgEndpoint: sanitizePath(patch.unlimitedSvgEndpoint) }
+        : {}),
+    };
+    persistStorageConfig();
+    if (!injectedHy3dManager) {
+      hy3dManager.setConfig({
+        binaryPath: storageConfig.hy3dBinaryPath,
+        weightsDir: effectiveHy3dWeightsDir(),
+      });
+    }
+    return getModelsSnapshot();
+  }
+
+  // ---- Auth & CORS Helpers ----
+  function isAuthorizedToken(req) {
+    const authHeader = String(req.headers.authorization || "");
+    const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
+    if (!match) return false;
+    const candidate = match[1].trim();
+    if (!candidate) return false;
+    if (timingSafeStringEqual(candidate, masterToken)) return true;
+    const session = sessionTokens.get(candidate);
+    if (!session) return false;
+    if (session.expiresAt <= Date.now()) {
+      sessionTokens.delete(candidate);
+      return false;
+    }
+    return true;
+  }
+
+  function applyCorsHeaders(req, res) {
+    const origin = req.headers.origin;
+    const pnaRequested =
+      String(req.headers["access-control-request-private-network"] || "").toLowerCase() === "true";
+
+    res.setHeader("Vary", "Origin, Access-Control-Request-Private-Network");
+    if (!origin) {
+      if (pnaRequested) {
+        res.setHeader("Access-Control-Allow-Private-Network", "true");
+      }
+      return { allowed: true, origin: null };
+    }
+
+    if (!isAllowedEngineOrigin(origin, parsedExtraOrigins)) {
+      return { allowed: false, origin };
+    }
+
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, POST, DELETE, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, X-Voo-Client, X-Voo-Pair-Code",
+    );
+    res.setHeader("Access-Control-Max-Age", "600");
+    if (pnaRequested || req.method === "OPTIONS") {
+      res.setHeader("Access-Control-Allow-Private-Network", "true");
+    }
+    return { allowed: true, origin };
+  }
+
+  function sendJson(res, statusCode, payload) {
+    const body = JSON.stringify(payload);
+    res.statusCode = statusCode;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Length", Buffer.byteLength(body));
+    res.end(body);
+  }
+
+  // ---- HTTP Request Router ----
+  const server = http.createServer(async (req, res) => {
+    const cors = applyCorsHeaders(req, res);
+
+    if (req.method === "OPTIONS") {
+      if (!cors.allowed) {
+        sendJson(res, 403, { ok: false, error: "origin_not_allowed" });
+        return;
+      }
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+
+    if (!cors.allowed) {
+      sendJson(res, 403, { ok: false, error: "origin_not_allowed" });
+      return;
+    }
+
+    let urlObj;
+    try {
+      urlObj = new URL(req.url || "/", `http://${safeHost}`);
+    } catch {
+      sendJson(res, 400, { ok: false, error: "bad_request" });
+      return;
+    }
+    const pathname = urlObj.pathname;
+    const method = req.method || "GET";
+
+    try {
+      // 1. Public discovery
+      if (method === "GET" && pathname === "/health") {
+        sendJson(res, 200, getHealthSnapshot());
+        return;
+      }
+
+      // 2. Local handshake (Web + Desktop pairing)
+      if (method === "POST" && pathname === "/auth/handshake") {
+        const body = await readJsonBody(req);
+        const suppliedCode = String(body?.pairCode || req.headers["x-voo-pair-code"] || "").trim();
+        if (requirePairCode && !timingSafeStringEqual(suppliedCode, activePairCode)) {
+          sendJson(res, 401, { ok: false, error: "invalid_pair_code" });
+          return;
+        }
+        const token = crypto.randomBytes(32).toString("hex");
+        const now = Date.now();
+        const expiresAt = now + SESSION_TOKEN_TTL_MS;
+        sessionTokens.set(token, {
+          origin: cors.origin || "local",
+          client: String(body?.client || req.headers["x-voo-client"] || "web"),
+          createdAt: now,
+          expiresAt,
+        });
+        sendJson(res, 200, {
+          ok: true,
+          token,
+          tokenType: "Bearer",
+          expiresAt,
+          service: VOO_LOCAL_ENGINE_SERVICE,
+          version: VOO_LOCAL_ENGINE_VERSION,
+        });
+        return;
+      }
+
+      // 3. Capabilities & model catalog
+      if (method === "GET" && pathname === "/capabilities") {
+        sendJson(res, 200, getCapabilitiesSnapshot());
+        return;
+      }
+
+      if (method === "GET" && pathname === "/models") {
+        sendJson(res, 200, getModelsSnapshot());
+        return;
+      }
+
+      // 4. Storage configuration (protected)
+      if (method === "POST" && pathname === "/models/storage") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const updated = setStorageConfig(body);
+        sendJson(res, updated.ok ? 200 : updated.statusCode || 400, updated);
+        return;
+      }
+
+      // 5. Model progress (JSON or SSE)
+      const progressMatch = /^\/models\/([^/]+)\/progress$/.exec(pathname);
+      if (method === "GET" && progressMatch) {
+        const modelId = decodeURIComponent(progressMatch[1]);
+        const model = getCatalogModelById(modelId);
+        if (!model) {
+          sendJson(res, 404, { ok: false, error: "unknown_model" });
+          return;
+        }
+        const current = publicDownloadState(downloads.get(modelId)) || {
+          modelId,
+          status: "idle",
+          percent: 0,
+          downloadedBytes: 0,
+          totalBytes: model.expectedBytes || 0,
+          resumedFromBytes: 0,
+        };
+        const wantsSse =
+          urlObj.searchParams.get("stream") === "1" ||
+          String(req.headers.accept || "").includes("text/event-stream");
+        if (!wantsSse) {
+          sendJson(res, 200, { ok: true, progress: current });
+          return;
+        }
+        res.statusCode = 200;
+        res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+        res.setHeader("Cache-Control", "no-cache");
+        res.setHeader("Connection", "keep-alive");
+        res.write(`event: progress\ndata: ${JSON.stringify(current)}\n\n`);
+        if (current.status !== "downloading") {
+          res.end();
+          return;
+        }
+        if (!downloadListeners.has(modelId)) downloadListeners.set(modelId, new Set());
+        const listeners = downloadListeners.get(modelId);
+        const onUpdate = (snap) => {
+          res.write(`event: progress\ndata: ${JSON.stringify(snap)}\n\n`);
+          if (snap.status !== "downloading") {
+            listeners.delete(onUpdate);
+            res.end();
+          }
+        };
+        listeners.add(onUpdate);
+        req.on("close", () => listeners.delete(onUpdate));
+        return;
+      }
+
+      // 6. Managed model install / cancel / delete (protected)
+      const installMatch = /^\/models\/([^/]+)\/install$/.exec(pathname);
+      if (method === "POST" && installMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const modelId = decodeURIComponent(installMatch[1]);
+        const body = await readJsonBody(req);
+        const result = startModelInstall(modelId, body);
+        sendJson(res, result.ok ? 202 : result.statusCode || 400, result);
+        return;
+      }
+
+      const cancelInstallMatch = /^\/models\/([^/]+)\/cancel$/.exec(pathname);
+      if ((method === "POST" && cancelInstallMatch) || (method === "DELETE" && installMatch)) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const modelId = decodeURIComponent((cancelInstallMatch || installMatch)[1]);
+        const result = cancelModelInstall(modelId);
+        sendJson(res, result.ok ? 200 : 404, result);
+        return;
+      }
+
+      const deleteModelMatch = /^\/models\/([^/]+)$/.exec(pathname);
+      if (method === "DELETE" && deleteModelMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const modelId = decodeURIComponent(deleteModelMatch[1]);
+        const result = removeInstalledModel(modelId);
+        sendJson(res, result.ok ? 200 : result.statusCode || 400, result);
+        return;
+      }
+
+      // 7. Lightweight model & WASM assets (/assets/:filename)
+      if ((method === "GET" || method === "HEAD") && pathname.startsWith("/assets/")) {
+        const rawName = pathname.slice("/assets/".length);
+        let filename;
+        try {
+          filename = decodeURIComponent(rawName);
+        } catch {
+          sendJson(res, 400, { ok: false, error: "invalid_asset_name" });
+          return;
+        }
+        if (!isValidAssetFilename(filename)) {
+          sendJson(res, 400, { ok: false, error: "invalid_asset_name" });
+          return;
+        }
+        const resolved = resolveAssetFile(filename);
+        if (!resolved) {
+          sendJson(res, 404, { ok: false, error: "asset_not_found", filename });
+          return;
+        }
+
+        const total = resolved.sizeBytes;
+        const etag = `"${total}-${Math.round(resolved.mtimeMs)}"`;
+        res.setHeader("Content-Type", contentTypeForAsset(filename));
+        res.setHeader("Accept-Ranges", "bytes");
+        res.setHeader("ETag", etag);
+        res.setHeader("Cache-Control", "public, max-age=3600");
+        res.setHeader("X-Voo-Asset-Source", resolved.source);
+
+        if (method === "HEAD") {
+          res.statusCode = 200;
+          res.setHeader("Content-Length", total);
+          res.end();
+          return;
+        }
+
+        const rangeHeader = req.headers.range;
+        if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
+          const [startStr, endStr] = rangeHeader.trim().slice(6).split("-");
+          const start = startStr ? Number(startStr) : 0;
+          const end = endStr ? Math.min(total - 1, Number(endStr)) : total - 1;
+          if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= total) {
+            res.statusCode = 416;
+            res.setHeader("Content-Range", `bytes */${total}`);
+            res.end();
+            return;
+          }
+          res.statusCode = 206;
+          res.setHeader("Content-Range", `bytes ${start}-${end}/${total}`);
+          res.setHeader("Content-Length", end - start + 1);
+          fs.createReadStream(resolved.path, { start, end }).pipe(res);
+          return;
+        }
+
+        res.statusCode = 200;
+        res.setHeader("Content-Length", total);
+        fs.createReadStream(resolved.path).pipe(res);
+        return;
+      }
+
+      // 8. Unified Job Queue (/jobs, /jobs/:id) (protected)
+      if (pathname === "/jobs" && method === "GET") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        sendJson(res, 200, {
+          ok: true,
+          activeJobId: activeJob?.id ?? null,
+          queuedCount: jobQueue.length,
+          jobs: [...jobs.values()].map(publicJobRecord),
+        });
+        return;
+      }
+
+      if (pathname === "/jobs" && method === "POST") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        if (!body?.capability || typeof body.capability !== "string") {
+          sendJson(res, 400, { ok: false, error: "capability_required" });
+          return;
+        }
+        const job = enqueueJob({
+          capability: body.capability,
+          model: body.model ?? null,
+          input: body.input ?? body,
+        });
+        sendJson(res, 202, { ok: true, job: publicJobRecord(job) });
+        return;
+      }
+
+      const jobMatch = /^\/jobs\/([^/]+)$/.exec(pathname);
+      if (jobMatch && method === "GET") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const jobId = decodeURIComponent(jobMatch[1]);
+        const job = jobs.get(jobId);
+        if (!job) {
+          sendJson(res, 404, { ok: false, error: "job_not_found" });
+          return;
+        }
+        sendJson(res, 200, { ok: true, job: publicJobRecord(job) });
+        return;
+      }
+
+      if (jobMatch && method === "DELETE") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const jobId = decodeURIComponent(jobMatch[1]);
+        const result = cancelJob(jobId);
+        sendJson(res, result.ok ? 200 : result.statusCode || 404, result);
+        return;
+      }
+
+      // 9. Backwards-compatible `/sdcpp/v1/*` adapter
+      if (method === "GET" && pathname === "/sdcpp/v1/capabilities") {
+        const capSnap = getCapabilitiesSnapshot();
+        const readyImage = capSnap.capabilities[VOO_LOCAL_CAPABILITY_ID.IMAGE]?.readyModels ?? [];
+        sendJson(res, 200, {
+          service: VOO_LOCAL_ENGINE_SERVICE,
+          version: VOO_LOCAL_ENGINE_VERSION,
+          model: { name: readyImage[0] || "voo-local-engine", stem: readyImage[0] || "voo-local-engine" },
+          supported_modes: readyImage.length > 0 ? ["img_gen"] : [],
+          features_by_mode: { img_gen: { init_image: readyImage.length > 0 } },
+        });
+        return;
+      }
+
+      if (method === "POST" && pathname === "/sdcpp/v1/img_gen") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const job = enqueueJob({
+          capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+          model: body?.model ?? null,
+          input: body,
+        });
+        sendJson(res, 202, { id: job.id, status: job.status });
+        return;
+      }
+
+      const sdJobMatch = /^\/sdcpp\/v1\/jobs\/([^/]+)$/.exec(pathname);
+      if (method === "GET" && sdJobMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const job = jobs.get(decodeURIComponent(sdJobMatch[1]));
+        if (!job) {
+          sendJson(res, 404, { ok: false, error: "job_not_found" });
+          return;
+        }
+        sendJson(res, 200, {
+          id: job.id,
+          status: job.status,
+          result: job.result,
+          error: job.error,
+        });
+        return;
+      }
+
+      const sdCancelMatch = /^\/sdcpp\/v1\/jobs\/([^/]+)\/cancel$/.exec(pathname);
+      if (method === "POST" && sdCancelMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const result = cancelJob(decodeURIComponent(sdCancelMatch[1]));
+        sendJson(res, result.ok ? 200 : 404, result);
+        return;
+      }
+
+      sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
+    } catch (error) {
+      sendJson(res, error?.statusCode || 500, {
+        ok: false,
+        error: error?.code || error?.message || "internal_error",
+      });
+    }
+  });
+
+  let actualPort = effectivePort;
+  let running = false;
+
+  return {
+    async start() {
+      if (running) {
+        return {
+          host: safeHost,
+          port: actualPort,
+          endpoint: `http://${safeHost}:${actualPort}`,
+          token: masterToken,
+          pairCode: activePairCode,
+          modelsRoot: storageConfig.modelsRoot,
+        };
+      }
+      await new Promise((resolve, reject) => {
+        const onError = (err) => {
+          server.off("listening", onListening);
+          reject(err);
+        };
+        const onListening = () => {
+          server.off("error", onError);
+          const addr = server.address();
+          actualPort = typeof addr === "object" && addr ? addr.port : effectivePort;
+          running = true;
+          resolve();
+        };
+        server.once("error", onError);
+        server.once("listening", onListening);
+        server.listen(effectivePort, safeHost);
+      });
+      return {
+        host: safeHost,
+        port: actualPort,
+        endpoint: `http://${safeHost}:${actualPort}`,
+        token: masterToken,
+        pairCode: activePairCode,
+        modelsRoot: storageConfig.modelsRoot,
+      };
+    },
+
+    async stop() {
+      if (idleTimer) clearInterval(idleTimer);
+      for (const state of downloads.values()) {
+        if (state.status === "downloading") state.controller.abort();
+      }
+      for (const job of jobs.values()) {
+        if (job.status === "queued" || job.status === "processing") {
+          job.abortController.abort();
+        }
+      }
+      if (!injectedHy3dManager) {
+        await hy3dManager.dispose?.();
+      }
+      if (!running) return;
+      running = false;
+      await new Promise((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections?.();
+      });
+    },
+
+    getPort: () => actualPort,
+    getEndpoint: () => `http://${safeHost}:${actualPort}`,
+    getToken: () => masterToken,
+    getPairCode: () => activePairCode,
+    getModelsRoot: () => storageConfig.modelsRoot,
+    getHealthSnapshot,
+    getCapabilitiesSnapshot,
+    getModelsSnapshot,
+    setStorageConfig,
+    sweepIdleModels,
+    getLoadedModelsCount: () => loadedModels.size,
+  };
+}

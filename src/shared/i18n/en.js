@@ -13,6 +13,7 @@ import designAssetsEn from "./design-assets-en.js";
 import adminEn from "./admin-en.js";
 import accountAvatarEn from "./account-avatar-en.js";
 import hunyuan3dEn from "./hunyuan3d-en.js";
+import localEngineEn from "./local-engine-en.js";
 import feedbackEn from "./feedback-en.js";
 import welcomeEn from "./welcome-en.js";
 import onboardingGuideEn from "./onboarding-guide-en.js";
@@ -91,6 +92,7 @@ export default {
   ...adminEn,
   ...accountAvatarEn,
   ...hunyuan3dEn,
+  ...localEngineEn,
   "nodeStore.videoScript.name": "Video script and storyboard",
   "nodeStore.videoScript.description":
     "Story Prompt → script Prompt → Storyboard → video clips.",

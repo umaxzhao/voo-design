@@ -13,6 +13,7 @@ import designAssetsZh from "./design-assets-zh.js";
 import adminZh from "./admin-zh.js";
 import accountAvatarZh from "./account-avatar-zh.js";
 import hunyuan3dZh from "./hunyuan3d-zh.js";
+import localEngineZh from "./local-engine-zh.js";
 import feedbackZh from "./feedback-zh.js";
 import welcomeZh from "./welcome-zh.js";
 import onboardingGuideZh from "./onboarding-guide-zh.js";
@@ -87,6 +88,7 @@ export default {
   ...adminZh,
   ...accountAvatarZh,
   ...hunyuan3dZh,
+  ...localEngineZh,
   "nodeStore.videoScript.name": "视频脚本与分镜",
   "nodeStore.videoScript.description":
     "故事Prompt → 脚本Prompt → 故事板 → 视频镜头。",

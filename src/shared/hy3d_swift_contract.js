@@ -24,6 +24,7 @@ export const HY3D_IPC_CHANNEL = Object.freeze({
 export const HY3D_DEFAULT_WEIGHTS_DIR = "/Volumes/TD/models/hunyuan3d-mlx";
 
 export const HY3D_DEFAULT_BINARY_CANDIDATES = Object.freeze([
+  "/Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d",
   "/Volumes/TD/env/hunyuan3d-swift/bin/hy3d",
   "/Volumes/TD/env/bin/hy3d",
   "/Volumes/TD/env/Hunyuan3D-Swift/.derivedData/Build/Products/Release/hy3d",

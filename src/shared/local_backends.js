@@ -15,11 +15,14 @@
 import {
   VOO_ENGINE_DEFAULT_ENDPOINT,
   listVooEngineModels,
+  listVooEngine3dModels,
   pingVooEngine,
   pollVooEngineJob,
   submitVooEngineJob,
   pollVooEngineVideoJob,
   submitVooEngineVideoJob,
+  pollVooEngine3dJob,
+  submitVooEngine3dJob,
 } from "./voo_engine_client.js";
 import { LOCAL_CAPABILITY } from "./local_capabilities.js";
 import {
@@ -37,6 +40,7 @@ export const LOCAL_ENDPOINT_KEY = "voo.localInferenceUrl";
 
 export const LOCAL_BACKEND_KIND = {
   VOO_ENGINE: "voo-engine",
+  /** @deprecated Legacy standalone Python Hunyuan3D 2.1 (:8081). Replaced by unified VOO Local Engine (`hy3d` native Swift). */
   HUNYUAN3D: "hunyuan3d",
 };
 
@@ -51,14 +55,9 @@ export const LOCAL_BACKEND_KIND = {
 export const LOCAL_BACKENDS = [
   {
     /**
-     * VOO's own engine: stable-diffusion.cpp's `sd-server`, installed and
-     * launched by the desktop app. One model per process, so the model list is
-     * "whatever the engine currently has loaded" — the settings model library
-     * is what switches it.
-     *
-     * `img_gen` does text-to-image and image-to-image with the same endpoint,
-     * which is why this row declares both image capabilities with the same
-     * async job pair.
+     * Unified VOO Local Engine (Plan A): single loopback daemon shared by
+     * Web and lightweight Electron desktop app. Serves lightweight ONNX/WASM
+     * assets, native Swift Hunyuan3D-Swift (`3d`), and `sd-server` image/video.
      */
     kind: LOCAL_BACKEND_KIND.VOO_ENGINE,
     lifecycle: { kind: "native", bridge: "localEngine" },
@@ -68,29 +67,38 @@ export const LOCAL_BACKENDS = [
     ping: pingVooEngine,
     capabilities: {
       [LOCAL_CAPABILITY.IMAGE_GENERATION]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_GENERATION),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_GENERATION, options),
         async: { submit: submitVooEngineJob, poll: pollVooEngineJob },
       },
       [LOCAL_CAPABILITY.IMAGE_EDIT]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_EDIT),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_EDIT, options),
         async: { submit: submitVooEngineJob, poll: pollVooEngineJob },
       },
       [LOCAL_CAPABILITY.VIDEO_GENERATION]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.VIDEO_GENERATION),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.VIDEO_GENERATION, options),
         async: {
           submit: submitVooEngineVideoJob,
           poll: pollVooEngineVideoJob,
         },
       },
+      [LOCAL_CAPABILITY.MODEL_3D_GENERATION]: {
+        models: (endpoint, options) => listVooEngine3dModels(endpoint, options),
+        async: {
+          submit: submitVooEngine3dJob,
+          poll: pollVooEngine3dJob,
+        },
+      },
     },
   },
   {
+    /** @deprecated Legacy standalone Python FastAPI server (:8081). Kept only for explicit manual opt-in; default 3D routes through VOO Local Engine. */
     kind: LOCAL_BACKEND_KIND.HUNYUAN3D,
-    lifecycle: { kind: "uv-python", bridge: "hunyuan3d" },
-    label: "Hunyuan3D 2.1",
+    deprecated: true,
+    lifecycle: null,
+    label: "Hunyuan3D 2.1 (Legacy :8081)",
     defaultEndpoint: HUNYUAN3D_LOCAL_DEFAULT_ENDPOINT,
     modelId: HUNYUAN3D_LOCAL_MODEL_ID,
     ping: pingHunyuan3DLocal,

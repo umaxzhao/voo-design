@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+  <dict>
+    <key>Label</key>
+    <string>run.voo.local-engine</string>
+    <key>ProgramArguments</key>
+    <array>
+      <string>{{INSTALL_ROOT}}/bin/voo-local-engine</string>
+    </array>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>WorkingDirectory</key>
+    <string>{{INSTALL_ROOT}}</string>
+    <key>EnvironmentVariables</key>
+    <dict>
+      <key>VOO_LOCAL_ENGINE_HOST</key>
+      <string>127.0.0.1</string>
+      <key>VOO_LOCAL_ENGINE_PORT</key>
+      <string>{{PORT}}</string>
+      <key>VOO_LOCAL_ENGINE_MODELS_DIR</key>
+      <string>{{MODELS_DIR}}</string>
+      <key>VOO_LOCAL_ENGINE_STATE_DIR</key>
+      <string>{{STATE_DIR}}</string>
+    </dict>
+    <key>StandardOutPath</key>
+    <string>{{LOG_DIR}}/voo-local-engine.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>{{LOG_DIR}}/voo-local-engine.stderr.log</string>
+  </dict>
+</plist>
