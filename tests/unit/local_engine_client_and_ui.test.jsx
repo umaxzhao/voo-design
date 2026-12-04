@@ -9,6 +9,7 @@ import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createLocalEngineServer } from "../../electron/local_engine_server.js";
+import { createLocalEngineManager } from "../../electron/local_engine_manager.js";
 import {
   clearVooEngineAuthToken,
   discoverVooLocalEngine,
@@ -17,6 +18,14 @@ import {
   submitVooEngine3dJob,
   pollVooEngine3dJob,
 } from "../../src/shared/voo_engine_client.js";
+import {
+  getProviderConfig,
+  listProviderModels,
+} from "../../src/shared/providers/provider_local.js";
+import {
+  statusAllowsStart,
+  statusValue,
+} from "../../src/shared/providers/local_backend_lifecycle.js";
 import {
   LOCAL_BACKENDS,
   LOCAL_BACKEND_KIND,
@@ -123,5 +132,66 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     const zhHtml = renderToStaticMarkup(<SettingsLocalEngine />);
     expect(zhHtml).toContain("统一本地服务");
     expect(zhHtml).toContain("模型存储目录");
+  });
+
+  it("satisfies Line 1 model_route_resolver contract for getProviderConfig, listProviderModels, and statusAllowsStart", async () => {
+    const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-l1-contract-"));
+    const modelsRoot = path.join(stateDir, "models");
+    const sdModelDir = path.join(modelsRoot, "sd-server", "qwen-image-2.1-q4");
+    fs.mkdirSync(sdModelDir, { recursive: true });
+    fs.writeFileSync(path.join(sdModelDir, "qwen-image-2.1-q4.gguf"), "GGUF_MOCK");
+    cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      env: { ...process.env, VOO_SD_SERVER_ENDPOINT: "http://127.0.0.1:9999" },
+    });
+    server.setStorageConfig({
+      modelsRoot,
+      sdServerEndpoint: "http://127.0.0.1:9999",
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    setConnectedVooEngineEndpoint(started.endpoint);
+
+    // 1) getProviderConfig({ providerId: "local", mediaType })
+    const cfg = await getProviderConfig({
+      providerId: "local",
+      mediaType: "image",
+      fetch: globalThis.fetch,
+    });
+    expect(cfg.providerId).toBe("local");
+    expect(cfg.configured).toBe(true);
+
+    // 2) listProviderModels({ providerId: "local", mediaType }) carries capabilities: ["image-edit", ...]
+    const listed = await listProviderModels({
+      providerId: "local",
+      mediaType: "image",
+      fetch: globalThis.fetch,
+    });
+    expect(listed.models).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: "sd-server-qwen-image",
+          capabilities: expect.arrayContaining(["image-edit", "image-generation"]),
+        }),
+      ]),
+    );
+
+    // 3) localEngine.status() exposes { runtime: { installed }, models: [{ id, installed }] } compatible with statusAllowsStart
+    const manager = createLocalEngineManager({
+      endpoint: started.endpoint,
+      stateDir,
+    });
+    const rawStatus = await manager.getStatus();
+    const val = statusValue(rawStatus);
+    expect(val.installed).toBeUndefined();
+    expect(val.runtime).toMatchObject({ installed: true });
+    expect(Array.isArray(val.models)).toBe(true);
+    expect(statusAllowsStart(val, "sd-server-qwen-image")).toBe(true);
+    expect(statusAllowsStart(val, "paint-large")).toBe(false);
   });
 });

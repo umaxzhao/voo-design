@@ -161,20 +161,47 @@ export function createLocalEngineManager({
       } catch {
         // partial info is fine
       }
+    } else {
+      // Inspect on-disk models even when stopped so `statusAllowsStart` can
+      // check `{ runtime: { installed }, models: [{ id, installed }] }` accurately
+      // without triggering an unexpected multi-GB download.
+      try {
+        const inspector = createServer({
+          host,
+          port,
+          stateDir: resolveStateDir(),
+          resourcesPath: process.resourcesPath || null,
+          env,
+          idleCheckIntervalMs: 0,
+        });
+        models = inspector.getModelsSnapshot?.() ?? null;
+        capabilities = inspector.getCapabilitiesSnapshot?.() ?? null;
+        await inspector.stop?.();
+      } catch {
+        // non-fatal if inspector is a stub in tests
+      }
     }
 
+    const modelList = Array.isArray(models?.models) ? models.models : [];
+    const activeModelId =
+      modelList.find((m) => m?.installed && m?.capability === "image")?.id ??
+      modelList.find((m) => m?.installed && m?.capability === "3d")?.id ??
+      null;
+
+    // Deliberately omit a top-level `installed` boolean so `statusAllowsStart`
+    // evaluates `runtime.installed` + `models[].installed` accurately.
     return {
       ok: true,
-      installed: true,
       serving,
       mode,
+      activeModelId,
       endpoint: activeEndpoint,
       token: serving ? await ensureToken(activeEndpoint) : null,
       health,
       capabilities: capabilities?.capabilities ?? null,
       runtimes: capabilities?.runtimes ?? health?.runtimes ?? null,
       modelsRoot: models?.modelsRoot ?? health?.modelsRoot ?? null,
-      models: models?.models ?? [],
+      models: modelList,
       runtime: {
         installed: true,
         serving,

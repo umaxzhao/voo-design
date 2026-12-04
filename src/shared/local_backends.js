@@ -67,25 +67,25 @@ export const LOCAL_BACKENDS = [
     ping: pingVooEngine,
     capabilities: {
       [LOCAL_CAPABILITY.IMAGE_GENERATION]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_GENERATION),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_GENERATION, options),
         async: { submit: submitVooEngineJob, poll: pollVooEngineJob },
       },
       [LOCAL_CAPABILITY.IMAGE_EDIT]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_EDIT),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.IMAGE_EDIT, options),
         async: { submit: submitVooEngineJob, poll: pollVooEngineJob },
       },
       [LOCAL_CAPABILITY.VIDEO_GENERATION]: {
-        models: (endpoint) =>
-          listVooEngineModels(endpoint, LOCAL_CAPABILITY.VIDEO_GENERATION),
+        models: (endpoint, options) =>
+          listVooEngineModels(endpoint, LOCAL_CAPABILITY.VIDEO_GENERATION, options),
         async: {
           submit: submitVooEngineVideoJob,
           poll: pollVooEngineVideoJob,
         },
       },
       [LOCAL_CAPABILITY.MODEL_3D_GENERATION]: {
-        models: (endpoint) => listVooEngine3dModels(endpoint),
+        models: (endpoint, options) => listVooEngine3dModels(endpoint, options),
         async: {
           submit: submitVooEngine3dJob,
           poll: pollVooEngine3dJob,

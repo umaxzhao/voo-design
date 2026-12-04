@@ -79,8 +79,8 @@ export function backendSupports(backend, capability) {
  * `modelId`. Bundled here so the provider and the settings panel do not each
  * invent their own fallback rule.
  */
-export function capabilityModelNames(entry, backend, endpoint) {
-  if (typeof entry?.models === "function") return entry.models(endpoint);
+export function capabilityModelNames(entry, backend, endpoint, options) {
+  if (typeof entry?.models === "function") return entry.models(endpoint, options);
   return backend?.modelId ? [backend.modelId] : [];
 }
 

@@ -199,7 +199,14 @@ export async function listProviderModels({
   for (const capability of capabilitiesForMedia(mediaType)) {
     const entry = backendCapabilities(backend)[capability];
     if (!entry) continue;
-    const names = await capabilityModelNames(entry, backend, endpoint);
+    let names = [];
+    try {
+      names = await capabilityModelNames(entry, backend, endpoint, {
+        fetch: fetchImpl,
+      });
+    } catch {
+      continue;
+    }
     for (const name of names) {
       const existing = byId.get(name);
       if (existing) {
