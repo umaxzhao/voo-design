@@ -15,6 +15,40 @@ import {
 } from "./editor_persist_events.js";
 import { normalizeImageCrop } from "./image_layer_crop.js";
 
+export function shouldEmbedCroppedMask(
+  bitmap,
+  sourceWidth,
+  sourceHeight,
+  crop,
+  node,
+  options = {},
+) {
+  if (!bitmap || !crop || sourceWidth <= 0 || sourceHeight <= 0) return false;
+  const isCroppedSubregion =
+    crop.x > 0 ||
+    crop.y > 0 ||
+    crop.width < sourceWidth ||
+    crop.height < sourceHeight;
+  if (!isCroppedSubregion) return false;
+  if (options?.cropped === true) return true;
+  if (bitmap.width === sourceWidth && bitmap.height === sourceHeight) {
+    return false;
+  }
+  const expectedCropW = Math.max(1, Math.round(crop.width));
+  const expectedCropH = Math.max(1, Math.round(crop.height));
+  const matchesCrop =
+    Math.abs(bitmap.width - expectedCropW) <= 1 &&
+    Math.abs(bitmap.height - expectedCropH) <= 1;
+  const expectedNodeW = Math.max(1, Math.round(node?.width || 0));
+  const expectedNodeH = Math.max(1, Math.round(node?.height || 0));
+  const matchesNode =
+    expectedNodeW > 0 &&
+    expectedNodeH > 0 &&
+    Math.abs(bitmap.width - expectedNodeW) <= 1 &&
+    Math.abs(bitmap.height - expectedNodeH) <= 1;
+  return matchesCrop || matchesNode;
+}
+
 export function createMaskLifecycle({
   getDoc,
   setDoc,
@@ -133,7 +167,7 @@ export function createMaskLifecycle({
    * (the background-removal trip takes minutes) cannot be overwritten by a
    * stale stroke finishing afterwards.
    */
-  async function applyMask(id, blob) {
+  async function applyMask(id, blob, options = {}) {
     const node = findNode(getDoc(), id);
     if (!node || node.kind !== NODE_KIND.IMAGE) return false;
     if (isDisposed()) return false;
@@ -150,9 +184,14 @@ export function createMaskLifecycle({
         const sourceHeight = sourceBitmap.naturalHeight ?? sourceBitmap.height;
         const crop = normalizeImageCrop(node, sourceWidth, sourceHeight);
         if (
-          (bitmap.width !== sourceWidth || bitmap.height !== sourceHeight) &&
-          bitmap.width === crop.width &&
-          bitmap.height === crop.height
+          shouldEmbedCroppedMask(
+            bitmap,
+            sourceWidth,
+            sourceHeight,
+            crop,
+            node,
+            options,
+          )
         ) {
           const canvas =
             typeof OffscreenCanvas === "function"
@@ -162,7 +201,7 @@ export function createMaskLifecycle({
           canvas.height = sourceHeight;
           const ctx = canvas.getContext("2d");
           if (ctx) {
-            ctx.drawImage(bitmap, crop.x, crop.y);
+            ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height);
             const fullBlob = canvas.convertToBlob
               ? await canvas.convertToBlob({ type: "image/png" })
               : await new Promise((resolve) =>
