@@ -5,6 +5,7 @@
 
 import { findNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 import {
   DEFAULT_MASK_BRUSH_SIZE,
   MASK_BRUSH_MAX,
@@ -92,16 +93,11 @@ export function createMaskBrush({
     const canvas = maskCanvasOf(node);
     if (!canvas) return;
 
-    const scaleX = canvas.width / node.width;
-    const scaleY = canvas.height / node.height;
-    // Doc points go through the node's local frame first, so a stroke on a
-    // rotated or sheared node hits the matte texels it visually covers. For
-    // an untransformed node `toNodeLocal` is just the x/y offset.
-    const local = toNodeLocal(node, point);
-    const at = {
-      x: local.x * scaleX,
-      y: local.y * scaleY,
-    };
+    const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+    // Doc points go through the node's local frame first, then into the
+    // cropped source window so a stroke on a cropped, rotated or sheared node
+    // hits the matte texels it visually covers.
+    const at = mapping.toCanvas(toNodeLocal(node, point));
     const from = maskEdit.last ?? at;
 
     const maskCtx = canvas.getContext("2d");
@@ -111,7 +107,7 @@ export function createMaskBrush({
     maskCtx.strokeStyle = "#ffffff";
     maskCtx.lineCap = "round";
     maskCtx.lineJoin = "round";
-    maskCtx.lineWidth = maskEdit.size * ((scaleX + scaleY) / 2);
+    maskCtx.lineWidth = maskEdit.size * mapping.scale;
     maskCtx.beginPath();
     maskCtx.moveTo(from.x, from.y);
     maskCtx.lineTo(at.x, at.y);

@@ -4,6 +4,7 @@ import * as ops from "./doc_ops.js";
 import { createImageNode, findNode, NODE_KIND } from "./scene_model.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 
 /** The topmost paint layer, or null when the document has none yet. */
 export function findPaintLayer(doc) {
@@ -245,11 +246,10 @@ export function isPaintOpaqueAt(paintCanvasOf, node, point) {
   if (node?.paint !== true) return true;
   const canvas = paintCanvasOf(node);
   if (!canvas) return true;
-  const scaleX = canvas.width / node.width;
-  const scaleY = canvas.height / node.height;
-  const local = toNodeLocal(node, point);
-  const x = Math.floor(local.x * scaleX);
-  const y = Math.floor(local.y * scaleY);
+  const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+  const at = mapping.toCanvas(toNodeLocal(node, point));
+  const x = Math.floor(at.x);
+  const y = Math.floor(at.y);
   if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return false;
   const { data } = canvas.getContext("2d").getImageData(x, y, 1, 1);
   return data[3] > 0;

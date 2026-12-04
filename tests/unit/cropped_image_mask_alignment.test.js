@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { shouldEmbedCroppedMask } from "../../src/canvas/editor/editor_mask_lifecycle.js";
-import { createCroppedLayerCanvas } from "../../src/canvas/editor/image_layer_crop.js";
+import {
+  createCroppedLayerCanvas,
+  imageCropCanvasTransform,
+} from "../../src/canvas/editor/image_layer_crop.js";
 
 describe("Cropped image mask alignment", () => {
   it("embeds a rounded-integer matte back into source space when node.crop has fractional dimensions", () => {
@@ -80,5 +83,22 @@ describe("Cropped image mask alignment", () => {
     } finally {
       globalThis.document = origDocument;
     }
+  });
+
+  it("maps brush and mask strokes into the cropped source window via imageCropCanvasTransform", () => {
+    const node = {
+      id: "img-brush",
+      kind: "image",
+      width: 200,
+      height: 150,
+      crop: { x: 200, y: 100, width: 400, height: 300 },
+    };
+    const mapping = imageCropCanvasTransform(node, 1000, 800);
+    // Center of displayed node (100, 75) must land on center of crop window (400, 250)
+    expect(mapping.scaleX).toBe(2);
+    expect(mapping.scaleY).toBe(2);
+    expect(mapping.toCanvas({ x: 0, y: 0 })).toEqual({ x: 200, y: 100 });
+    expect(mapping.toCanvas({ x: 100, y: 75 })).toEqual({ x: 400, y: 250 });
+    expect(mapping.toCanvas({ x: 200, y: 150 })).toEqual({ x: 600, y: 400 });
   });
 });

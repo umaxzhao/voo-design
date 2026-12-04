@@ -7,6 +7,7 @@ import { findNode, NODE_KIND } from "./scene_model.js";
 import { clipMaskToSelection, selectionCoverage } from "./pixel_selection.js";
 import { decodeImageSource } from "./bitmap_cache.js";
 import { toNodeLocal, toNodeLocalDelta } from "./scene_geometry.js";
+import { createCroppedLayerCanvas } from "./image_layer_crop.js";
 
 export function createRepairHealingTools({
   getDoc,
@@ -30,18 +31,12 @@ export function createRepairHealingTools({
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 
-    const bWidth = bitmap.naturalWidth ?? bitmap.width;
-    const bHeight = bitmap.naturalHeight ?? bitmap.height;
-    if (!bWidth || !bHeight) return false;
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return false;
+    const { canvas: srcCanvas, width: bWidth, height: bHeight, isCropped } = prepared;
 
     const scaleX = bWidth / (node.width || bWidth);
     const scaleY = bHeight / (node.height || bHeight);
-
-    const srcCanvas = document.createElement("canvas");
-    srcCanvas.width = bWidth;
-    srcCanvas.height = bHeight;
-    const srcCtx = srcCanvas.getContext("2d");
-    srcCtx.drawImage(bitmap, 0, 0);
 
     const maskCanvas = document.createElement("canvas");
     maskCanvas.width = bWidth;
@@ -101,7 +96,9 @@ export function createRepairHealingTools({
     );
     if (!patchedDataUrl) return false;
 
-    return await replaceNodeBitmap(nodeId, patchedDataUrl);
+    return await replaceNodeBitmap(nodeId, patchedDataUrl, {
+      resetCrop: isCropped,
+    });
   }
 
   /**
@@ -125,18 +122,12 @@ export function createRepairHealingTools({
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 
-    const bWidth = bitmap.naturalWidth ?? bitmap.width;
-    const bHeight = bitmap.naturalHeight ?? bitmap.height;
-    if (!bWidth || !bHeight) return false;
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return false;
+    const { canvas: srcCanvas, width: bWidth, height: bHeight, isCropped } = prepared;
 
     const scaleX = bWidth / (node.width || bWidth);
     const scaleY = bHeight / (node.height || bHeight);
-
-    const srcCanvas = document.createElement("canvas");
-    srcCanvas.width = bWidth;
-    srcCanvas.height = bHeight;
-    const srcCtx = srcCanvas.getContext("2d");
-    srcCtx.drawImage(bitmap, 0, 0);
 
     const localPoints = docPoints.map((pt) => {
       const local = toNodeLocal(node, pt);
@@ -195,7 +186,9 @@ export function createRepairHealingTools({
       return { preview: true, dataUrl: stampedDataUrl };
     }
 
-    return await replaceNodeBitmap(nodeId, stampedDataUrl);
+    return await replaceNodeBitmap(nodeId, stampedDataUrl, {
+      resetCrop: isCropped,
+    });
   }
 
   return {

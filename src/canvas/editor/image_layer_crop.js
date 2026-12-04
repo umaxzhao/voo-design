@@ -151,6 +151,26 @@ export function createCroppedLayerCanvas(bitmap, node) {
   return { canvas, ctx, width, height, crop, isCropped };
 }
 
+/**
+ * Maps node-local coordinates (0..node.width, 0..node.height) into full-source
+ * bitmap or mask canvas coordinates, respecting `node.crop` when present.
+ */
+export function imageCropCanvasTransform(node, canvasWidth, canvasHeight) {
+  const crop = normalizeImageCrop(node, canvasWidth, canvasHeight);
+  const scaleX = node?.width > 0 ? crop.width / node.width : 1;
+  const scaleY = node?.height > 0 ? crop.height / node.height : 1;
+  return {
+    crop,
+    scaleX,
+    scaleY,
+    scale: (scaleX + scaleY) / 2,
+    toCanvas: (local) => ({
+      x: crop.x + local.x * scaleX,
+      y: crop.y + local.y * scaleY,
+    }),
+  };
+}
+
 export function drawImageCrop(ctx, image, node, bitmap) {
   if (!node.crop) {
     if (node.imageTransform || ["fill", "fit", "tile"].includes(node.imageScaleMode)) drawImagePaint(ctx, image, node, bitmap);
