@@ -3,6 +3,30 @@
 
 
 @font-face {
+  font-family: "OpenMono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/open-mono-regular.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "OpenMono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/open-mono-medium.woff2") format("woff2");
+}
+
+@font-face {
+  font-family: "OpenMono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("/fonts/open-mono-bold.woff2") format("woff2");
+}
+
+@font-face {
   font-family: "Intel One Mono";
   font-style: normal;
   font-weight: 400;
@@ -86,13 +110,13 @@
 
 :root {
   --font-ui:
-    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑",
-    sans-serif;
+    "OpenMono", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "微软雅黑", sans-serif;
   --font-mono:
-    "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo, monospace,
-    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑",
-    sans-serif;
+    "OpenMono", "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo,
+    monospace, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    "微软雅黑", sans-serif;
 }
 
 @layer base {
