@@ -45,7 +45,7 @@ describe("secondary editor bars", () => {
     expect(multiBar).not.toContain('data-testid="editor-taskbar-align-left"');
     expect(multiBar).not.toContain('data-testid="editor-taskbar-boolean-union"');
     const bottomBar = renderToStaticMarkup(
-      <Quickbar selected={{ id: "image-1", kind: "image" }} engine={{}} />,
+      <Quickbar selected={{ id: "rect-1", kind: "rect" }} engine={{}} />,
     );
     for (const id of ["duplicate", "lock", "hide", "bringForward", "sendBackward", "delete"]) {
       expect(bottomBar).toContain(`data-testid="editor-taskbar-${id}"`);
@@ -65,8 +65,8 @@ describe("secondary editor bars", () => {
     expect(markup).toContain("editor.frequencySeparation.action");
     expect(markup).toContain("editor.image.fitFill");
     const bottomBar = renderToStaticMarkup(<Quickbar selected={{ id: "image-1", kind: "image" }} engine={{}} />);
-    expect(bottomBar).toContain('data-testid="editor-taskbar-crop"');
-    expect(bottomBar).toContain('data-testid="editor-taskbar-replace"');
+    expect(bottomBar).toContain('data-testid="editor-taskbar-ai-remove-bg"');
+    expect(bottomBar).toContain('data-testid="editor-taskbar-more"');
     // Remove BG and the AI tools menu are on the bottom quick-tools bar only.
     expect(markup).not.toContain('data-testid="editor-taskbar-ai-remove-bg"');
     expect(markup).not.toContain("editor.taskbar.matting");

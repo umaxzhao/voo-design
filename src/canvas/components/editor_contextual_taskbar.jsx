@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Download, Rotate3d } from "lucide-react";
-import { IconAiTools, IconCheck, IconClose, IconCopy, IconFlipH, IconFlipV, IconFolder, IconLayers, IconLock, IconMask, IconAdjust, IconSwap, IconTrash, IconUnlock, IconUnlink, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { exportModel3dNodeGlb } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { AlignIcon, DistributeIcon, TidyIcon } from "./alignment_icon.jsx";
@@ -38,6 +38,35 @@ function Action({
   ...props
 }) {
   return <EditorTooltip title={label} shortcut={shortcut}><button type="button" aria-label={label} data-testid={`editor-taskbar-${id}`} aria-pressed={active} className={`${BUTTON} ${active ? "bg-white/15 text-neutral-200" : ""}`} {...props}>{icon}</button></EditorTooltip>;
+}
+function MoreMenuItem({
+  label,
+  id,
+  icon,
+  shortcut,
+  disabled = false,
+  onClick,
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      data-testid={`editor-taskbar-${id}`}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+    >
+      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-neutral-400">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {shortcut ? (
+        <span className="shrink-0 font-mono text-[10px] text-neutral-400">
+          {shortcut}
+        </span>
+      ) : null}
+    </button>
+  );
 }
 
 // Coordinates are in the editor overlay's viewport coordinate system.
@@ -244,16 +273,40 @@ function EditorContextualTaskBar({
     }, {
       label: label("matting"),
       disabled: maskBusy || !removeBackground
-    })}{action("more", <IconAiTools size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
-      setMoreOpen(!moreOpen);
+    })}{onRepaint ? action("ai-repaint-btn", <IconSparkles size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      setAiInputMode("repaint");
+      setAiInputOpen(true);
+      setMoreOpen(false);
       setAdjustOpen(false);
-      closeAiInput();
     }, {
-      label: label("aiTools"),
-      active: moreOpen,
-      "aria-haspopup": "menu",
-      "aria-expanded": moreOpen
-    })}</> : null}{action("ai-sparkle", <QuickbarAiIcon />, () => {
+      label: label("repaint"),
+      disabled: repaintBusy,
+      active: aiInputOpen && isRepaintInput,
+    }) : null}{onOutpaint ? action("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onOutpaint();
+    }, {
+      label: label("outpaint"),
+      disabled: repaintBusy,
+    }) : null}{onUpscale ? action("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onUpscale(2);
+    }, {
+      label: t("editor.upscale.2x"),
+      disabled: upscaleBusy,
+    }) : null}{onAutoEnhance ? action("ai-enhance", <IconWand size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onAutoEnhance();
+    }, {
+      label: label("autoEnhance"),
+    }) : null}{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onImageTo3d();
+    }, {
+      label: t("hy3d.action"),
+      disabled: imageTo3dBusy,
+    }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onVectorize();
+    }, {
+      label: label("vectorize"),
+      disabled: vectorizeBusy,
+    }) : null}</> : null}{action("ai-sparkle", <QuickbarAiIcon />, () => {
       if (hasSelection) {
         setAiInputMode(typeof onRepaint === "function" ? "repaint" : "agent");
         setAiInputOpen(open => !open);
@@ -267,9 +320,18 @@ function EditorContextualTaskBar({
       setAdjustOpen(false);
     }, {
       label: hasSelection && typeof onRepaint === "function" ? label("repaint") : label("askAgent"),
-      active: aiInputOpen,
+      active: aiInputOpen && !isRepaintInput,
       "aria-expanded": aiInputOpen
-    })}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus busy={isRepaintInput && repaintBusy} placeholder={isRepaintInput ? label("repaintPromptPlaceholder") : label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt, context) => {
+    })}{!hasSelection && type === "image" ? <><Divider />{action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
+      setMoreOpen(!moreOpen);
+      setAdjustOpen(false);
+      closeAiInput();
+    }, {
+      label: label("more"),
+      active: moreOpen,
+      "aria-haspopup": "menu",
+      "aria-expanded": moreOpen
+    })}</> : null}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus busy={isRepaintInput && repaintBusy} placeholder={isRepaintInput ? label("repaintPromptPlaceholder") : label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt, context) => {
       if (isRepaintInput) {
         if (repaintBusy) return;
         void onRepaint(prompt);
@@ -303,9 +365,7 @@ function EditorContextualTaskBar({
     <div ref={actionsRef} onScroll={updateScrollState} className="flex min-w-0 items-center gap-0.5 overflow-x-auto" data-testid={`editor-taskbar-${type}-actions`}>
     {transforming ? <>{action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}{action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}</> : pen ? <>{action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })}</> : hasSelection ? <>{action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}{action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}{action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}<Divider />{ai}</> : <>
       {!node && !count && selectionTool ? <>{action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}{action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}</> : <>
-      {type === "image" && <>
-        {action("crop", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.CROP))}
-        {action("replace", <IconSwap size={14} strokeWidth={1.5} />, () => fileRef.current?.click())}
+      {type === "image" ? <>
         <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
               const file = event.target.files?.[0];
               const id = node?.id;
@@ -320,13 +380,8 @@ function EditorContextualTaskBar({
               }
               event.target.value = "";
             }} />
-        {action("adjust", <IconAdjust size={14} strokeWidth={1.5} />, () => {
-              setAdjustOpen(!adjustOpen);
-              setMoreOpen(false);
-            }, {
-              active: adjustOpen
-            })}
-      </>}
+        {ai}
+      </> : <>
       {type === "model3d" && <>
         {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
@@ -400,6 +455,7 @@ function EditorContextualTaskBar({
           }) : null}
       <Divider />{ai}
       </>}
+      </>}
     </>}
     </div>
     {canScrollRight ? (
@@ -420,7 +476,21 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
-    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} onImageTo3dSettings={onImageTo3dSettings} imageTo3dBusy={imageTo3dBusy} repaintBusy={repaintBusy} onRepaint={() => {
+    {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
+      <div className="flex flex-col gap-0.5 pb-1.5">
+        <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
+        <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
+        <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
+        <MoreMenuItem id="bringForward" label={label("bringForward")} icon={<IconArrowUp size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, 1); setMoreOpen(false); }} />
+        <MoreMenuItem id="sendBackward" label={label("sendBackward")} icon={<IconArrowUp size={14} strokeWidth={1.5} className="rotate-180" />} onClick={() => { reorderSelection(engine, ids, -1); setMoreOpen(false); }} />
+        <MoreMenuItem id="duplicate" label={label("duplicate")} shortcut={typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘D" : "Ctrl+D"} icon={<IconCopy size={14} strokeWidth={1.5} />} onClick={() => { engine?.duplicateSelected?.(); setMoreOpen(false); }} />
+        <MoreMenuItem id={node?.locked ? "unlock" : "lock"} label={label(node?.locked ? "unlock" : "lock")} icon={node?.locked ? <IconUnlock size={14} strokeWidth={1.5} /> : <IconLock size={14} strokeWidth={1.5} />} onClick={() => { ids.forEach(id => engine?.toggleLockNode?.(id)); setMoreOpen(false); }} />
+        <MoreMenuItem id={node?.visible === false ? "show" : "hide"} label={label(node?.visible === false ? "show" : "hide")} icon={node?.visible === false ? <IconEyeOff size={14} strokeWidth={1.5} /> : <IconEye size={14} strokeWidth={1.5} />} onClick={() => { editAll({ visible: node?.visible === false }); setMoreOpen(false); }} />
+        <MoreMenuItem id="delete" label={label("delete")} shortcut="⌫" icon={<IconTrash size={14} strokeWidth={1.5} />} onClick={() => { engine?.deleteSelected?.(); setMoreOpen(false); }} />
+        {node?.kind === "canvasInstance" && onDetachInstance ? <MoreMenuItem id="detach-instance" label={t("editor.component.detach")} icon={<IconUnlink size={14} strokeWidth={1.5} />} onClick={() => { onDetachInstance(node.id); setMoreOpen(false); }} /> : onCreateComponent ? <MoreMenuItem id="create-component" label={t("editor.component.create")} icon={<IconDiamond size={14} strokeWidth={1.5} />} onClick={() => { onCreateComponent(); setMoreOpen(false); }} /> : null}
+      </div>
+      <div className="my-1 h-px bg-white/10" />
+      <EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} onImageTo3dSettings={onImageTo3dSettings} imageTo3dBusy={imageTo3dBusy} repaintBusy={repaintBusy} onRepaint={() => {
         setAiInputMode("repaint");
         setAiInputOpen(true);
         setAdjustOpen(false);
