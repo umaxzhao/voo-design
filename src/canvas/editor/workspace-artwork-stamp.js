@@ -13,7 +13,7 @@ export function createArtworkReadApi({ getDocument, getBitmap, getPaintBitmap, g
       if (doc.timeline) return null;
       if (nodes !== doc.nodes) {
         nodes = doc.nodes;
-        resourceNodes = nodes.filter(node => node.kind === "image" || node.kind === "video" ||
+        resourceNodes = nodes.filter(node => node.kind === "image" || node.kind === "video" || node.kind === "model3d" ||
           node.imageId || node.src || node.maskId || isImagePaint(node.fill) ||
           node.fills?.some(paint => paint.imageId || isImagePaint(paint.fill)));
       }

@@ -35,6 +35,7 @@ export function createExport({
   cache,
   bitmapSourceOf,
   videoFrameOf = null,
+  model3dFrameOf = null,
   maskSourceOf,
   glRenderer,
   fullResBitmapOf = null,
@@ -79,6 +80,7 @@ export function createExport({
         bitmapSourceOf ? bitmapSourceOf(node) : cache.get(node),
       maskOf: maskSourceOf,
       videoFrameOf,
+      model3dFrameOf,
       glRenderer,
       // Never the preview resolution: an export renders every bitmap at its
       // natural size, through the same shader the preview used.
@@ -268,6 +270,7 @@ export function createExport({
     return renderSelectionPng(doc, nodes, bounds, options, {
       bitmapSourceOf,
       videoFrameOf,
+      model3dFrameOf,
       cache,
       maskSourceOf,
       glRenderer,
@@ -289,6 +292,7 @@ export function createExport({
     return renderSelectionPng(doc, nodes, bounds, options, {
       bitmapSourceOf,
       videoFrameOf,
+      model3dFrameOf,
       cache,
       maskSourceOf,
       glRenderer,
@@ -342,6 +346,7 @@ export function createExport({
         fullRes.get(node.id) ?? (bitmapSourceOf ?? ((n) => cache.get(n)))(node),
       maskOf: maskSourceOf,
       videoFrameOf,
+      model3dFrameOf,
       glRenderer,
       fullResolution: true,
     });

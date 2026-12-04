@@ -70,6 +70,7 @@ import {
 } from "./editor_engine_render.js";
 import { assembleEngineControllers } from "./editor_engine_assembly.js";
 import { createVideoLayerRuntime } from "./video-layer-runtime.js";
+import { createModel3dLayerRuntime } from "./model3d-layer-runtime.js";
 import {
   createEngineHistoryState,
   HISTORY_TOOL_NAMES,
@@ -156,6 +157,14 @@ export function createEditor({
   const videoLayers = createVideoLayerRuntime(
     () => requestRender(),
     (nodeId, error) => console.error(`Video layer ${nodeId} failed`, error),
+  );
+  const model3dLayers = createModel3dLayerRuntime(
+    () => {
+      renderVersion += 1;
+      requestRender();
+      notify();
+    },
+    (nodeId, error) => console.error(`3D model layer ${nodeId} failed`, error),
   );
   const getDoc = () => doc;
   const isDisposed = () => disposed;
@@ -317,6 +326,7 @@ export function createEditor({
     cache,
     glAdjustments,
     videoFrameOf: videoLayers.frame,
+    model3dFrameOf: model3dLayers.frame,
     viewportTools,
     getViewportCenter: () => {
       if (!stage.clientWidth || !stage.clientHeight) return null;
@@ -380,12 +390,18 @@ export function createEditor({
   function render({ readback = false } = {}) {
     const evaluatedDoc = getDoc();
     const videoIds = new Set();
+    const model3dIds = new Set();
     for (const node of evaluatedDoc.nodes) {
-      if (node.kind !== NODE_KIND.VIDEO) continue;
-      videoIds.add(node.id);
-      videoLayers.ensure(node);
+      if (node.kind === NODE_KIND.VIDEO) {
+        videoIds.add(node.id);
+        videoLayers.ensure(node);
+      } else if (node.kind === NODE_KIND.MODEL_3D) {
+        model3dIds.add(node.id);
+        model3dLayers.ensure(node);
+      }
     }
     videoLayers.prune(videoIds);
+    model3dLayers.prune(model3dIds);
     renderedDpr = renderEngineStage({
       paintStage: stagePaintingEnabled,
       ctx,
@@ -413,6 +429,7 @@ export function createEditor({
       penTools: ctrl.penTools,
       glAdjustments,
       videoFrameOf: videoLayers.frame,
+      model3dFrameOf: model3dLayers.frame,
       pixelSelection: ctrl.selectionController.getPixelSelection(),
       polygonDraft: ctrl.selectionController.getPolygonDraft(),
       magneticLassoDraft: ctrl.selectionController.getMagneticLassoDraft(),
@@ -856,16 +873,21 @@ export function createEditor({
       } finally { stagePaintingEnabled = wasPaintingEnabled; }
     },
     renderLayerPass(targetCanvas, nodeIds, surface = {}) {
+      const currentDoc = getDoc();
+      for (const node of currentDoc.nodes) {
+        if (node.kind === NODE_KIND.MODEL_3D) model3dLayers.ensure(node);
+      }
       renderEngineLayerPass({
         targetCanvas,
         stage,
         nodeIds,
-        doc: getDoc(),
+        doc: currentDoc,
         viewport: surface.viewport ?? viewportTools.getViewport(),
         stageWidth: surface.stageWidth,
         stageHeight: surface.stageHeight,
         dpr: renderedDpr,
         videoFrameOf: videoLayers.frame,
+        model3dFrameOf: model3dLayers.frame,
         paintTools: ctrl.paintTools,
         maskTools: ctrl.maskTools,
         glAdjustments,
@@ -1001,6 +1023,7 @@ export function createEditor({
     cache.dispose();
     layerCache.dispose();
     videoLayers.dispose();
+    model3dLayers.dispose();
     releaseAdjustmentRenderer();
   };
 

@@ -45,7 +45,7 @@ export function renderSelectionPng(
   nodes,
   bounds,
   options,
-  { bitmapSourceOf, cache, maskSourceOf, videoFrameOf, glRenderer },
+  { bitmapSourceOf, cache, maskSourceOf, videoFrameOf, model3dFrameOf = null, glRenderer },
 ) {
   if (!bounds) return null;
   const { x: originX, y: originY, width, height } = bounds;
@@ -65,6 +65,7 @@ export function renderSelectionPng(
     bitmapOf: (node) => bitmapSourceOf ? bitmapSourceOf(node) : cache?.get(node),
     maskOf: maskSourceOf,
     videoFrameOf,
+    model3dFrameOf,
     glRenderer,
     fullResolution: true,
   });

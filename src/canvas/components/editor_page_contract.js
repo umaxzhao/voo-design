@@ -47,6 +47,7 @@ export const editorPagePropTypes = {
   splitLayersBusy: PropTypes.bool,
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
+  onImageTo3d: PropTypes.func,
   onUpscale: PropTypes.func,
   upscaleBusy: PropTypes.bool,
   autoMaskBusy: PropTypes.bool,

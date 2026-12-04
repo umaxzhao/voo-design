@@ -44,6 +44,7 @@ export function drawArtworkNodes(ctx, options) {
     bypassAdjustments,
     selectionTransformBox,
     videoFrameOf,
+    model3dFrameOf = null,
     stageCache,
     paintNodes = doc.nodes,
     isolatedContainers = new Set(),
@@ -74,7 +75,7 @@ export function drawArtworkNodes(ctx, options) {
           drawArtworkNodes(target, {
             doc, paintNodeIds, hiddenNodeId, visibleSet: blur ? null : visibleSet, culledIds: blur ? null : culledIds, visibleRect, docVersion,
             fullResolution, bitmapOf, maskOf, gpu, bypassAdjustments, selectionTransformBox,
-            videoFrameOf, stageCache: null, paintNodes: entry.nodes,
+            videoFrameOf, model3dFrameOf, stageCache: null, paintNodes: entry.nodes,
             isolatedContainers: isolated, opacityPlan, frameClips: innerClips,
             deferPageClip: options.deferPageClip || blur,
           });
@@ -168,6 +169,7 @@ export function drawArtworkNodes(ctx, options) {
         outputKey: `${canvas.width}x${canvas.height}|${fullResolution ? 1 : 0}`,
         selectionTransform: selectionTransformBox,
         videoFrameOf,
+        model3dFrameOf,
       };
       const frames = clips.framesOf(node);
       clipRun.use(frames);

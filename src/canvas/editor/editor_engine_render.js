@@ -60,6 +60,7 @@ export function renderEngineStage({
   draftRender,
   getEffectiveNode,
   videoFrameOf = null,
+  model3dFrameOf = null,
   mixedLayerMode = false,
   spatialIndex = null,
   layerCache = null,
@@ -214,6 +215,7 @@ export function renderEngineStage({
       paintTools.bitmapSourceOf(node),
     maskOf: maskTools.maskSourceOf,
     videoFrameOf,
+    model3dFrameOf,
     penDraft: penTools.api.getDraft(),
     penEdit: penTools.api.getEdit(),
     penEditNode: penTools.api.getEdit()
@@ -270,6 +272,7 @@ export function renderEngineLayerPass({
   doc,
   nodeIds,
   videoFrameOf,
+  model3dFrameOf = null,
   viewport,
   dpr,
   paintTools,
@@ -295,6 +298,7 @@ export function renderEngineLayerPass({
     pageBackground: false,
     includeRegions: false,
     videoFrameOf,
+    model3dFrameOf,
     paintNodeIds,
     bypassAdjustments,
     bitmapOf: (node) =>

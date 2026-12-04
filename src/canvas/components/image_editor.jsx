@@ -62,6 +62,8 @@ const EditorFindReplace = lazy(() => import("./editor_find_replace.jsx"));
 const ShortcutReferenceModal = lazy(() => import("./shortcut_reference_modal.jsx"));
 const SvgEditModal = lazy(() => import("./SvgEditModal.jsx"));
 const EditorIconPickerModal = lazy(() => import("./editor_icon_picker_modal.jsx"));
+const ImageTo3dModal = lazy(() => import("./image_to_3d_modal.jsx"));
+const Model3dPreviewModal = lazy(() => import("./model3d_preview_modal.jsx"));
 import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js";
 import useIsNarrow from "../use_is_narrow.js";
 import { useEditorWidth } from "./editor_hooks/use_editor_width.js";
@@ -289,6 +291,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [exportRange, setExportRange] = useState("frame");
   /** Cheatsheet sheet state. */
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
+  const [model3dPreviewTarget, setModel3dPreviewTarget] = useState(null);
+  useEffect(() => {
+    const onOpenImageTo3d = () => setImageTo3dOpen(true);
+    const onOpenModel3dPreview = (event) => {
+      if (event?.detail?.assetId) setModel3dPreviewTarget(event.detail);
+    };
+    window.addEventListener("voo:open-image-to-3d", onOpenImageTo3d);
+    window.addEventListener("voo:open-model3d-preview", onOpenModel3dPreview);
+    return () => {
+      window.removeEventListener("voo:open-image-to-3d", onOpenImageTo3d);
+      window.removeEventListener("voo:open-model3d-preview", onOpenModel3dPreview);
+    };
+  }, []);
   /** SVG Code Edit modal state. */
   const [svgEditModal, setSvgEditModal] = useState({
     isOpen: false,
@@ -1166,6 +1182,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       Boolean(contextMenu) ||
       shortcutsOpen ||
       svgEditModal.isOpen ||
+      imageTo3dOpen ||
+      Boolean(model3dPreviewTarget) ||
       commandPaletteOpen ||
       Boolean(pieMenu),
     targetNodeId: focusedId,
@@ -1486,6 +1504,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                     splitLayersBusy={splitLayersBusy}
                     onVectorize={vectorizeLocal}
                     vectorizeBusy={vectorizingLocal}
+                    onImageTo3d={() => setImageTo3dOpen(true)}
                     onBodyPointerDown={(event) =>
                       onArtboardBodyPointerDown(nodeId, event)
                     }
@@ -1663,6 +1682,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 splitLayersBusy={splitLayersBusy}
                 onVectorize={vectorizeLocal}
                 vectorizeBusy={vectorizingLocal}
+                onImageTo3d={() => setImageTo3dOpen(true)}
                 onAddPoint={(region) => {
                   if (engine && region) {
                     const host = regionHost(engine.getDocument(), region);
@@ -2166,6 +2186,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               splitLayersBusy,
               onVectorize: vectorizeLocal,
               vectorizeBusy: vectorizingLocal,
+              onImageTo3d: () => setImageTo3dOpen(true),
             }}
             parentLayout={parentLayout}
             parentIsFrame={parentIsFrame}
@@ -2921,6 +2942,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onTool={runTool}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
+            onImageTo3d={() => setImageTo3dOpen(true)}
             selectedNode={engine?.getSelected()}
             selectedNodes={engine?.getSelectedNodes?.() ?? []}
             snapping={snappingEnabled}
@@ -3202,6 +3224,28 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           onClose={closeFindReplace}
           onFocusMatch={focusFindMatch}
           onApplyDoc={applyFindReplaceDoc}
+        />
+        </DeferredEditorSurface>
+
+        <DeferredEditorSurface open={imageTo3dOpen} onClose={() => setImageTo3dOpen(false)}>
+        <ImageTo3dModal
+          open={imageTo3dOpen}
+          onClose={() => setImageTo3dOpen(false)}
+          engine={engine}
+          selectedImage={selected?.kind === "image" ? selected : null}
+          getBitmap={getNodeBitmap}
+          onOpenSettings={() =>
+            window.dispatchEvent(new CustomEvent("voo:open-settings", { detail: { tab: "local-models" } }))
+          }
+        />
+        </DeferredEditorSurface>
+
+        <DeferredEditorSurface open={Boolean(model3dPreviewTarget)} onClose={() => setModel3dPreviewTarget(null)}>
+        <Model3dPreviewModal
+          open={Boolean(model3dPreviewTarget)}
+          target={model3dPreviewTarget}
+          engine={engine}
+          onClose={() => setModel3dPreviewTarget(null)}
         />
         </DeferredEditorSurface>
       </div>

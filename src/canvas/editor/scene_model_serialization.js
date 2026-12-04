@@ -21,6 +21,7 @@ import {
 } from "./scene_styles.js";
 import { normalizeBooleanNode } from "./scene-boolean-serialization.js";
 import { normalizeVideoSpeed } from "./scene-video.js";
+import { normalizeModel3dNode } from "./scene_model3d.js";
 import { normalizeStoredImageCrop } from "./image_layer_crop.js";
 import { documentStrokeFields } from "./stroke-paint-passes.js";
 import { restoreSerializedNodeLinks } from "./scene-serialized-links.js";
@@ -198,6 +199,9 @@ export function deserialiseDocument(value) {
     delete readableNode.animations;
     if (node.kind === NODE_KIND.VIDEO) {
       readableNode.media = { ...node.media, speed: normalizeVideoSpeed(node.media?.speed) };
+    }
+    if (node.kind === NODE_KIND.MODEL_3D) {
+      Object.assign(readableNode, normalizeModel3dNode(readableNode));
     }
     return canvasComposition.normalizeCanvasNode(readableNode);
   });

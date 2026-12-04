@@ -8,7 +8,7 @@ export function clippingResources(nodes, bitmapOf, maskOf) {
   const resources = [];
   const add = bitmap => resources.push(bitmap ?? null, bitmap?.__warpTextureVersion ?? 0);
   for (const node of nodes) {
-    if (node.kind === "video") return null;
+    if (node.kind === "video" || node.kind === "model3d") return null;
     if (node.kind === "image" || node.imageId || node.src) add(bitmapOf?.(node));
     if (isImagePaint(node.fill)) add(bitmapOf?.({ ...node, imageId: undefined, src: node.fill }));
     for (const paint of node.fills ?? []) {

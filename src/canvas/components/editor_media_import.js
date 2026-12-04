@@ -3,7 +3,9 @@ import { videoFileType } from "./editor_import_files.js";
 import { t } from "../../shared/i18n.js";
 import { addNode } from "../editor/doc_ops_nodes.js";
 import { createVideoNode } from "../editor/scene-video.js";
+import { createModel3dNode } from "../editor/scene_model3d.js";
 import { deleteImage, putImage } from "../store/db.js";
+import { inspectGlbBuffer } from "../../shared/hy3d_swift_contract.js";
 
 /** Validate a decodable frame before publishing the asset or recording history. */
 async function videoSize(file) {
@@ -64,6 +66,63 @@ export async function importEditorMediaFile(engine, file, point, isCurrent = med
   } catch (error) {
     // Selection and notification callbacks can throw after the layer was committed.
     if (!engine.getDocument().nodes.some(node => node.assetId === assetId)) await deleteImage(assetId);
+    throw error;
+  }
+}
+
+/**
+ * Persists a binary `.glb` 3D model into IndexedDB and inserts a `model3d`
+ * layer onto the active editor document.
+ */
+export async function importEditorModel3dFile(
+  engine,
+  fileOrBlob,
+  { name = "Model.glb", point = null, modelMeta = {}, isCurrent = mediaImportTarget(engine) } = {},
+) {
+  if (!engine || !fileOrBlob) throw new Error("editor.media.importFailed");
+  const blob =
+    fileOrBlob instanceof Blob
+      ? fileOrBlob.type === "model/gltf-binary"
+        ? fileOrBlob
+        : fileOrBlob.slice(0, fileOrBlob.size, "model/gltf-binary")
+      : new Blob([fileOrBlob], { type: "model/gltf-binary" });
+  const buffer = await blob.arrayBuffer();
+  const check = inspectGlbBuffer(buffer);
+  if (!check.valid) throw new Error("editor.media.unsupportedFile");
+  if (!isCurrent()) return null;
+
+  const assetId = `model3d-${crypto.randomUUID()}`;
+  await putImage(assetId, blob);
+  try {
+    if (!isCurrent()) {
+      await deleteImage(assetId);
+      return null;
+    }
+    const doc = engine.getDocument();
+    const size = Math.max(200, Math.min(480, Math.round(Math.min(doc.width, doc.height) * 0.45)));
+    const center = point ?? { x: doc.width / 2, y: doc.height / 2 };
+    const cleanName = (fileOrBlob?.name || name || "Model.glb").replace(/\.glb$/i, "");
+    const node = createModel3dNode({
+      assetId,
+      name: cleanName,
+      box: {
+        x: Math.round(center.x - size / 2),
+        y: Math.round(center.y - size / 2),
+        width: size,
+        height: size,
+      },
+      model: {
+        format: "glb",
+        ...modelMeta,
+      },
+    });
+    engine.setDoc(addNode(doc, node), { name: t("editor.media.import") });
+    engine.selectExactly([node.id]);
+    return { nodeId: node.id, assetId };
+  } catch (error) {
+    if (!engine.getDocument().nodes.some((node) => node.assetId === assetId)) {
+      await deleteImage(assetId);
+    }
     throw error;
   }
 }

@@ -9,6 +9,7 @@ import { nodeAABB } from "./scene_geometry.js";
 export const RENDERABLE_KINDS = new Set([
   NODE_KIND.IMAGE,
   NODE_KIND.VIDEO,
+  NODE_KIND.MODEL_3D,
   NODE_KIND.RECT,
   NODE_KIND.ELLIPSE,
   NODE_KIND.PATH,

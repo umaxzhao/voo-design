@@ -49,6 +49,12 @@ export function useEditorPaletteActions({
         run: vectorize,
       }] : []),
       {
+        id: "hy3d-image-to-3d",
+        labelKey: "hy3d.action",
+        keywords: ["3D", "Hunyuan3D", "hy3d", "GLB", "mesh", "图片转3D", "Image to 3D"],
+        run: () => window.dispatchEvent(new CustomEvent("voo:open-image-to-3d")),
+      },
+      {
         id: "undo",
         labelKey: "editor.undo",
         label: "Undo",

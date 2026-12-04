@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useState } from "react";
 import {
   IconBend,
+  IconBox3,
   IconExpand,
   IconImageUpscale,
   IconLayers,
@@ -180,6 +181,7 @@ export function EditorAiMenuSection({
   splitLayersBusy = false,
   onVectorize = null,
   vectorizeBusy = false,
+  onImageTo3d = null,
   onRepaint = null,
   repaintBusy = false,
   onDone,
@@ -296,6 +298,15 @@ export function EditorAiMenuSection({
           onClick={run(onVectorize)}
         />
       ) : null}
+      {onImageTo3d ? (
+        <AiMenuItem
+          icon={IconBox3}
+          label={t("hy3d.action")}
+          title={t("hy3d.actionHint")}
+          testId="more-image-to-3d"
+          onClick={run(onImageTo3d)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -311,6 +322,7 @@ EditorAiMenuSection.propTypes = {
   splitLayersBusy: PropTypes.bool,
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
+  onImageTo3d: PropTypes.func,
   onRepaint: PropTypes.func,
   repaintBusy: PropTypes.bool,
   onDone: PropTypes.func.isRequired,

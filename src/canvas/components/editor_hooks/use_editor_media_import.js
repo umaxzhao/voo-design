@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
-import { importEditorMediaFile, mediaImportTarget } from "../editor_media_import.js";
-import { importPickedEditorFile, isEditorImageFile, isEditorVideoFile } from "../editor_import_files.js";
+import { importEditorMediaFile, importEditorModel3dFile, mediaImportTarget } from "../editor_media_import.js";
+import { importPickedEditorFile, isEditorImageFile, isEditorModel3dFile, isEditorVideoFile } from "../editor_import_files.js";
 import { importEditorImageBatch } from "../editor_image_batch.js";
 import { TOOL } from "../../editor/editor_constants.js";
 
@@ -43,6 +43,9 @@ export function useEditorMediaImport({
             importMedia: (file) => importEditorMediaFile(
               activeEngine, file, point, isCurrent,
             ),
+            importModel3d: (file) => importEditorModel3dFile(
+              activeEngine, file, { name: file.name, point, isCurrent },
+            ),
           });
         }
       })()
@@ -80,16 +83,16 @@ export function useEditorMediaImport({
       const all = Array.from(event.dataTransfer?.files ?? []);
       // Images and project files have their own drop handlers on the page.
       if (all.some(file => /\.(?:voo|json)$/i.test(file.name))) return;
-      if (!all.some(isEditorVideoFile)) {
+      if (!all.some((file) => isEditorVideoFile(file) || isEditorModel3dFile(file))) {
         if (all.length && all.every(file => file.type?.startsWith("audio/") ||
-          /\.(?:mp3|wav|m4a|ogg|oga|glb|obj)$/i.test(file.name) || file.type?.startsWith("model/"))) {
+          /\.(?:mp3|wav|m4a|ogg|oga|obj)$/i.test(file.name) || (file.type?.startsWith("model/") && !isEditorModel3dFile(file)))) {
           event.preventDefault();
           setMediaImportError(t("editor.media.unsupportedFile"));
         }
         return;
       }
       // Own the mixed batch; the bubbling page handler still clears its drag highlight.
-      const files = all.filter(file => isEditorVideoFile(file) || isEditorImageFile(file) || /\.psd$/i.test(file.name));
+      const files = all.filter(file => isEditorVideoFile(file) || isEditorModel3dFile(file) || isEditorImageFile(file) || /\.psd$/i.test(file.name));
       event.preventDefault();
 
       const pageElement =

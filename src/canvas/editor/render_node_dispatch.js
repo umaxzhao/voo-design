@@ -17,6 +17,7 @@ import {
 } from "./node_effects.js";
 import { drawImageNode } from "./render_image_node.js";
 import { drawVideoNode } from "./render_video_node.js";
+import { drawModel3dNode } from "./render_model3d_node.js";
 import { isImagePaint, drawRectNode, drawEllipseNode } from "./render_basic_shapes.js";
 import { drawPathNode } from "./render_path_node.js";
 import { drawPenNode } from "./render_pen_node.js";
@@ -109,6 +110,9 @@ export function drawNode(
         break;
       case NODE_KIND.VIDEO:
         drawVideoNode(targetCtx, node, renderState?.videoFrameOf?.(node));
+        break;
+      case NODE_KIND.MODEL_3D:
+        drawModel3dNode(targetCtx, node, renderState?.model3dFrameOf?.(node));
         break;
       case NODE_KIND.RECT:
         drawRectNode(targetCtx, node);

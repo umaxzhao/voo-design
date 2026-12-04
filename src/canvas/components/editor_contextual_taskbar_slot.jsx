@@ -34,6 +34,7 @@ export default function EditorContextualTaskBarSlot({
   splitLayersBusy,
   onVectorize,
   vectorizeBusy,
+  onImageTo3d,
 }) {
   const floatingRect = useContextualTaskbarRect(engine, floating && focused);
   if (!doc || !focused) return null;
@@ -81,6 +82,7 @@ export default function EditorContextualTaskBarSlot({
       splitLayersBusy={splitLayersBusy}
       onVectorize={onVectorize}
       vectorizeBusy={vectorizeBusy}
+      onImageTo3d={onImageTo3d}
       onAddAdjustmentLayer={onAddAdjustmentLayer}
       onApplyPreset={onApplyPreset}
       getBitmap={getBitmap}
@@ -121,4 +123,5 @@ EditorContextualTaskBarSlot.propTypes = {
   splitLayersBusy: PropTypes.bool,
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
+  onImageTo3d: PropTypes.func,
 };

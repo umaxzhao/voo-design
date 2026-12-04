@@ -6,6 +6,7 @@ export function editorLayerLabels(t) {
     rect: t("editor.layer.rect"),
     ellipse: t("editor.layer.ellipse"),
     image: t("editor.layer.image"),
+    model3d: t("editor.media.model"),
     audio: t("editor.layer.audio"),
     region: t("editor.layer.region"),
     layer: t("editor.layer.generic"),

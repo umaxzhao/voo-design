@@ -24,7 +24,7 @@ describe("QA visual defaults and imports", () => {
   });
   it("routes raster, SVG, PSD and existing media to their supported importers", async () => {
     const engine = { insertImage: vi.fn(), insertSvg: vi.fn() };
-    const options = { point: { x: 12, y: 34 }, openDocument: vi.fn(), importMedia: vi.fn() };
+    const options = { point: { x: 12, y: 34 }, openDocument: vi.fn(), importMedia: vi.fn(), importModel3d: vi.fn() };
     const png = { name: "test.png" };
     await importPickedEditorFile(engine, png, options);
     expect(engine.insertImage).toHaveBeenCalledWith(png, options.point);
@@ -38,9 +38,13 @@ describe("QA visual defaults and imports", () => {
       await importPickedEditorFile(engine, file, options);
       expect(options.importMedia).toHaveBeenLastCalledWith(file);
     }
-    for (const name of ["audio.mp3", "audio.wav", "mesh.glb", "mesh.obj"]) {
+    const glb = { name: "mesh.glb" };
+    await importPickedEditorFile(engine, glb, options);
+    expect(options.importModel3d).toHaveBeenCalledWith(glb);
+    for (const name of ["audio.mp3", "audio.wav", "mesh.obj"]) {
       await expect(importPickedEditorFile(engine, { name }, options)).rejects.toThrow("editor.media.unsupportedFile");
     }
-    expect(EDITOR_MEDIA_ACCEPT).not.toMatch(/audio|\.glb|\.obj/);
+    expect(EDITOR_MEDIA_ACCEPT).not.toMatch(/audio|\.obj/);
+    expect(EDITOR_MEDIA_ACCEPT).toContain(".glb");
   });
 });

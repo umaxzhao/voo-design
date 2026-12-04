@@ -46,6 +46,7 @@ export function assembleEngineControllers({
   cache,
   glAdjustments,
   videoFrameOf,
+  model3dFrameOf = null,
   viewportTools,
   getViewportCenter,
   hostAdapter,
@@ -138,6 +139,7 @@ export function assembleEngineControllers({
   const exporter = createExport({
     getDoc,
     videoFrameOf,
+    model3dFrameOf,
     cache,
     bitmapSourceOf: (n) => paintTools.bitmapSourceOf(n),
     maskSourceOf: (n) => maskTools.maskSourceOf(n),

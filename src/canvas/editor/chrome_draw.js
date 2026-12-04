@@ -120,6 +120,7 @@ function drawUncached(
     bitmapOf,
     maskOf,
     videoFrameOf = null,
+    model3dFrameOf = null,
     penDraft = null,
     penEdit = null,
     penEditNode = null,
@@ -228,7 +229,7 @@ function drawUncached(
         } : null });
     if (!plainRectsPainted) drawArtworkNodes(ctx, { doc, paintNodeIds, hiddenNodeId,
       visibleSet, culledIds, visibleRect, docVersion, fullResolution, bitmapOf,
-      maskOf, gpu, bypassAdjustments, selectionTransformBox, videoFrameOf, stageCache });
+      maskOf, gpu, bypassAdjustments, selectionTransformBox, videoFrameOf, model3dFrameOf, stageCache });
 
     ctx.restore();
   }

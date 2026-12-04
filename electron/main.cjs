@@ -236,6 +236,17 @@ import("./web_image_ipc.js").then(({ registerWebImageIpc }) => {
 }).catch((err) => {
   console.warn("[electron] Could not register web image IPC:", err);
 });
+// Native Swift Hunyuan3D-Swift (`hy3d` + `mlx.metallib`) local Image-to-3D sidecar.
+let hy3dSwiftRuntime = null;
+import("./hy3d_swift_manager.js").then(({ registerHy3dSwiftIpc }) => {
+  hy3dSwiftRuntime = registerHy3dSwiftIpc(ipcMain, {
+    app,
+    dialog,
+    getWindow: () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : null),
+  });
+}).catch((err) => {
+  console.warn("[electron] Could not register Hunyuan3D-Swift IPC:", err);
+});
 // Register Workspace Manager IPC Handlers
 try {
   const { registerWorkspaceIpc } = require("./workspace_manager.cjs");
@@ -296,6 +307,7 @@ app.on("before-quit", (event) => {
       cliBridgeRetry = null;
       await cliBridgeStartup;
       if (cliBridge) await cliBridge.close();
+      if (hy3dSwiftRuntime) await hy3dSwiftRuntime.dispose();
       await loopbackCollab.stop();
       cliBridge = null;
       cliBridgeQuitComplete = true;

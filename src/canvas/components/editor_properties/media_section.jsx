@@ -1,6 +1,7 @@
 import PanelNumberInput from "../panel_number_input.jsx";
 import { MIN_VIDEO_SPEED, MAX_VIDEO_SPEED } from "../../editor/scene-video.js";
-import { EDITOR_BETA_ENABLED } from "../../editor-beta-features.js";
+import { getImageBlob } from "../../store/db.js";
+import { blobToBase64, saveHy3dGlb } from "../../../shared/hy3d_swift_client.js";
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
 import { CollapsibleSection, fieldClass } from "./property_section.jsx";
@@ -160,7 +161,7 @@ export default function MediaSection({
   const isVideo = object.kind === "video";
   const isAudio = object.kind === "audio";
   const isModel = object.kind === "model3d";
-  if ((!isVideo && !isAudio && !isModel) || (isModel && !EDITOR_BETA_ENABLED))
+  if (!isVideo && !isAudio && !isModel)
     return null;
 
   const media = object.media ?? {};
@@ -261,6 +262,44 @@ export default function MediaSection({
         </div>
       ) : (
         <div className="flex flex-col gap-2">
+          {(Number.isFinite(model.vertices) || Number.isFinite(model.faces)) ? (
+            <div className="flex items-center justify-between rounded-lg bg-white/[0.04] px-2 py-1.5 text-[10px] font-mono text-neutral-400">
+              <span>{t("hy3d.meshStats", { vertices: model.vertices ?? 0, faces: model.faces ?? 0 })}</span>
+            </div>
+          ) : null}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              data-testid="model3d-open-preview"
+              onClick={() => {
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-model3d-preview", {
+                    detail: { nodeId: object.id, assetId: object.assetId, name: object.name, model },
+                  }),
+                );
+              }}
+              className="flex-1 rounded-lg bg-white/[0.06] px-2 py-1.5 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
+            >
+              {t("hy3d.inspect3d")}
+            </button>
+            <button
+              type="button"
+              data-testid="model3d-export-glb"
+              onClick={async () => {
+                if (!object.assetId) return;
+                const blob = await getImageBlob(object.assetId);
+                if (!blob) return;
+                const glbBase64 = await blobToBase64(blob);
+                await saveHy3dGlb({
+                  glbBase64,
+                  defaultName: `${(object.name || "model").replace(/\.glb$/i, "")}.glb`,
+                });
+              }}
+              className="flex-1 rounded-lg bg-white/[0.06] px-2 py-1.5 text-[11px] text-neutral-200 transition-colors hover:bg-white/10"
+            >
+              {t("hy3d.exportGlb")}
+            </button>
+          </div>
           <MediaFields
             fields={NUMBER_FIELDS.rotation}
             values={model.rotation}

@@ -25,6 +25,8 @@ export const NODE_KIND = Object.freeze({
   ADJUSTMENT: "adjustment",
   /** Footage on the canvas: a playable video layer with its own frame. */
   VIDEO: "video",
+  /** 3D mesh asset (.glb) rendered with camera/material controls. */
+  MODEL_3D: "model3d",
   CANVAS_INSTANCE: "canvasInstance",
 });
 
