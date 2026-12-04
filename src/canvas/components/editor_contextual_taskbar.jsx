@@ -75,6 +75,7 @@ function EditorContextualTaskBar({
   removeBackground,
   maskBusy = false,
   onRepaint,
+  repaintBusy = false,
   onOutpaint,
   onUpscale,
   upscaleBusy,
@@ -99,6 +100,7 @@ function EditorContextualTaskBar({
     t
   } = useI18n();
   const [aiInputOpen, setAiInputOpen] = useState(initialAiOpen);
+  const [aiInputMode, setAiInputMode] = useState("agent");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [position, setPosition] = useState(null);
@@ -115,9 +117,10 @@ function EditorContextualTaskBar({
   const selectionKey = ids.join(",");
   useEffect(() => {
     setAiInputOpen(false);
+    setAiInputMode("agent");
     setAdjustOpen(false);
     setMoreOpen(false);
-  }, [selectionKey]);
+  }, [selectionKey, hasSelection]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
@@ -135,7 +138,10 @@ function EditorContextualTaskBar({
       if (event.type === "pointerdown" && (barRef.current?.contains(event.target) || event.target.closest?.("[data-editor-adjustment-picker]"))) return;
       setAdjustOpen(false);
       setMoreOpen(false);
-      if (event.type === "keydown") setAiInputOpen(false);
+      if (event.type === "keydown") {
+        setAiInputOpen(false);
+        setAiInputMode("agent");
+      }
     };
     document.addEventListener("keydown", close);
     document.addEventListener("pointerdown", close);
@@ -209,6 +215,13 @@ function EditorContextualTaskBar({
     dispatchToAgent(payload);
     onDispatch?.(payload);
     setAiInputOpen(false);
+    setAiInputMode("agent");
+  };
+  const effectiveAiMode = hasSelection && typeof onRepaint === "function" ? "repaint" : aiInputMode;
+  const isRepaintInput = effectiveAiMode === "repaint" && typeof onRepaint === "function";
+  const closeAiInput = () => {
+    setAiInputOpen(false);
+    setAiInputMode("agent");
   };
   const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
       void removeBackground?.();
@@ -218,22 +231,35 @@ function EditorContextualTaskBar({
     })}{action("more", <IconAiTools size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
       setMoreOpen(!moreOpen);
       setAdjustOpen(false);
-      setAiInputOpen(false);
+      closeAiInput();
     }, {
       label: label("aiTools"),
       active: moreOpen,
       "aria-haspopup": "menu",
       "aria-expanded": moreOpen
     })}</> : null}{action("ai-sparkle", <QuickbarAiIcon />, () => {
-      setAiInputOpen(open => !open);
+      if (hasSelection) {
+        setAiInputMode(typeof onRepaint === "function" ? "repaint" : "agent");
+        setAiInputOpen(open => !open);
+      } else if (aiInputOpen && effectiveAiMode === "agent") {
+        closeAiInput();
+      } else {
+        setAiInputMode("agent");
+        setAiInputOpen(true);
+      }
       setMoreOpen(false);
       setAdjustOpen(false);
     }, {
-      label: label("askAgent"),
+      label: hasSelection && typeof onRepaint === "function" ? label("repaint") : label("askAgent"),
       active: aiInputOpen,
       "aria-expanded": aiInputOpen
-    })}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus placeholder={label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={() => setAiInputOpen(false)} onDispatch={(prompt, context) => {
-      if (hasSelection) onRepaint?.(prompt);
+    })}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus busy={isRepaintInput && repaintBusy} placeholder={isRepaintInput ? label("repaintPromptPlaceholder") : label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt, context) => {
+      if (isRepaintInput) {
+        if (repaintBusy) return;
+        void onRepaint(prompt);
+        closeAiInput();
+        return;
+      }
       dispatch(prompt, context);
     }} />}</div>;
   const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} style={docked ? {
@@ -363,7 +389,11 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
-    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} onRepaint={() => setAiInputOpen(true)} onDone={() => setMoreOpen(false)} /></div>}
+    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} repaintBusy={repaintBusy} onRepaint={() => {
+        setAiInputMode("repaint");
+        setAiInputOpen(true);
+        setAdjustOpen(false);
+      }} onDone={() => setMoreOpen(false)} /></div>}
   </nav>;
   return mobilePortal ? createPortal(toolbar, mobilePortal) : toolbar;
 }

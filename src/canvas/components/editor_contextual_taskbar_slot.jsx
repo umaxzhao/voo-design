@@ -19,6 +19,7 @@ export default function EditorContextualTaskBarSlot({
   selected,
   onRepaintNode,
   onRepaintSelection,
+  repaintBusy = false,
   onOutpaintSubmit,
   onAutoMask,
   autoMaskBusy,
@@ -72,6 +73,7 @@ export default function EditorContextualTaskBarSlot({
       removeBackground={onAutoMask}
       maskBusy={autoMaskBusy}
       onRepaint={onRepaint}
+      repaintBusy={repaintBusy}
       onOutpaint={onOutpaint}
       onUpscale={onUpscale}
       upscaleBusy={upscaleBusy}
@@ -108,6 +110,7 @@ EditorContextualTaskBarSlot.propTypes = {
   selected: PropTypes.object,
   onRepaintNode: PropTypes.func,
   onRepaintSelection: PropTypes.func,
+  repaintBusy: PropTypes.bool,
   onOutpaintSubmit: PropTypes.func,
   onAutoMask: PropTypes.func,
   autoMaskBusy: PropTypes.bool,

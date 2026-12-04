@@ -87,6 +87,7 @@ function EditorContextualAiInput({
   onDispatch = null,
   onClose = null,
   autoFocus = true,
+  busy = false,
   className = "",
   inputTestId = "editor-contextual-ai-input",
   submitTestId = "editor-contextual-ai-submit",
@@ -124,6 +125,7 @@ function EditorContextualAiInput({
       if (e?.preventDefault) {
         e.preventDefault();
       }
+      if (busy) return;
       const trimmed = prompt.trim();
       if (!trimmed) return;
 
@@ -140,7 +142,7 @@ function EditorContextualAiInput({
       setPrompt("");
       onClose?.();
     },
-    [prompt, context, onDispatch, onClose]
+    [busy, prompt, context, onDispatch, onClose]
   );
 
   const handleKeyDown = useCallback(
@@ -158,7 +160,7 @@ function EditorContextualAiInput({
     [handleSubmit, onClose]
   );
 
-  const canSubmit = prompt.trim().length > 0;
+  const canSubmit = !busy && prompt.trim().length > 0;
 
   return (
     <form
@@ -170,6 +172,7 @@ function EditorContextualAiInput({
         <input
           type="text"
           autoFocus={autoFocus}
+          disabled={busy}
           data-testid={inputTestId}
           value={prompt}
           onChange={(e) => setPrompt(e.target.value)}
@@ -209,6 +212,7 @@ EditorContextualAiInput.propTypes = {
   onDispatch: PropTypes.func,
   onClose: PropTypes.func,
   autoFocus: PropTypes.bool,
+  busy: PropTypes.bool,
   className: PropTypes.string,
   inputTestId: PropTypes.string,
   submitTestId: PropTypes.string,

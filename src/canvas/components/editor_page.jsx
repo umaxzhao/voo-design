@@ -152,6 +152,7 @@ export default function EditorPage({
       doc,
       onRepaintNode,
       onRepaintSelection,
+      repaintBusy,
       onOutpaintSubmit,
       onAutoMask,
       autoMaskBusy,
