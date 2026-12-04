@@ -23,6 +23,7 @@ import {
   docToScreenRect,
 } from "./scene_renderer.js";
 import { TOOL } from "./editor_constants.js";
+import { imageEdgeHandleAtLocal } from "./image_edge_crop.js";
 
 export function visibleSelectedNode(api) {
   const selected =
@@ -121,24 +122,36 @@ export function createPointerHitTester({
    */
   const nodeHandleUnder = (node, event) => {
     let points;
+    let targetNode = node;
+    const viewport = api.getViewport();
     if (node?.kind === NODE_KIND.REGION) {
       const outline = ops.regionOutlineInDoc(api.getDocument(), node);
       if (!outline) return null;
       points = handlePoints(outline.box).map((point) => ({
         handle: point.handle,
-        ...docToScreenPoint(point, api.getViewport()),
+        ...docToScreenPoint(point, viewport),
       }));
     } else {
-      const viewport = api.getViewport();
-      const targetNode = api.getEffectiveNode
-        ? api.getEffectiveNode(node)
-        : node;
+      targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
       points = selectionHandlePoints(targetNode).map((point) => ({
         handle: point.handle,
         ...docToScreenPoint(point, viewport),
       }));
     }
-    return handleFromPoints(points, screenPoint(event), HANDLE_GRAB_RADIUS);
+    const corner = handleFromPoints(points, screenPoint(event), HANDLE_GRAB_RADIUS);
+    if (corner) return corner;
+    if (
+      targetNode?.kind === NODE_KIND.IMAGE &&
+      !targetNode.locked &&
+      !targetNode.lockPosition &&
+      (event?.metaKey || event?.ctrlKey)
+    ) {
+      const docPt = api.toDocPoint(event.clientX, event.clientY);
+      const localPt = toNodeLocal(targetNode, docPt);
+      const edgeTolerance = (HANDLE_GRAB_RADIUS + 4) / (viewport?.zoom || 1);
+      return imageEdgeHandleAtLocal(targetNode, localPt, edgeTolerance);
+    }
+    return null;
   };
 
   /**

@@ -25,6 +25,7 @@ import { editorSnapOptions, snapNodeBounds } from "./scene_snapping.js";
 import { rotationCursorForHandle, visualHandle } from "./editor-cursors.js";
 import { multiTransformTarget } from "./transform-cursor-hit.js";
 import { resizeTextBox } from "./text-box-resize.js";
+import { captureImageCropOrigin, computeImageEdgeCropPatch } from "./image_edge_crop.js";
 
 export function scaleNodePoints(points, scaleX, scaleY) {
   if (!Array.isArray(points)) return points;
@@ -288,6 +289,10 @@ export function createTransformPointerGestures(ctx) {
 
       if (handle && !selected.lockPosition && !endpointEditable) {
         stage.style.cursor = cursorForHandle(visualHandle(handle, selected), selected.rotation);
+        const imageCropOrigin =
+          selected.kind === NODE_KIND.IMAGE
+            ? captureImageCropOrigin(selected, api.getNodeBitmap?.(selected))
+            : null;
         setGesture({
           kind: "resize",
           id: selected.id,
@@ -301,6 +306,7 @@ export function createTransformPointerGestures(ctx) {
           fontSize: selected.fontSize,
           baseWidth: selected.baseWidth,
           baseHeight: selected.baseHeight,
+          imageCropOrigin,
           points: selected.points
             ? JSON.parse(JSON.stringify(selected.points))
             : undefined,
@@ -496,6 +502,23 @@ export function createTransformPointerGestures(ctx) {
     }
 
     const node = api.getSelected();
+    if (
+      node?.kind === NODE_KIND.IMAGE &&
+      gesture.imageCropOrigin &&
+      (event.metaKey || event.ctrlKey)
+    ) {
+      api.setGuides?.([]);
+      const cropPatch = computeImageEdgeCropPatch({
+        origin: gesture.imageCropOrigin,
+        handle: gesture.handle,
+        delta,
+        fromCentre,
+      });
+      if (cropPatch) {
+        api.updateNode(gesture.id, cropPatch, { commit: false, preview: true });
+      }
+      return;
+    }
     const keepRatio = Boolean(
       event.shiftKey || (node ? Boolean(node.lockRatio) : false),
     );
@@ -564,6 +587,9 @@ export function createTransformPointerGestures(ctx) {
       patch = regionPatchFromDoc(node, rect);
     } else {
       patch = { ...rect };
+      if (gesture.imageCropOrigin) {
+        patch.crop = gesture.imageCropOrigin.originalCrop;
+      }
       if (
         gesture.points &&
         Array.isArray(gesture.points) &&
