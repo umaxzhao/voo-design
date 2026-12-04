@@ -81,14 +81,9 @@ describe("EditorContextualTaskBar repaint vs agent dispatch", () => {
       onDispatch,
     };
 
-    // Open the AI tools menu, then trigger Generative Fill (repaint).
+    // Trigger Generative Fill (repaint) directly from the AI-first taskbar.
     let tree = renderBar(props);
-    findById(tree, "more").props.onClick();
-    tree = renderBar(props);
-    const aiMenu = findByType(tree, EditorAiMenuSection);
-    expect(aiMenu).toBeTruthy();
-    aiMenu.props.onRepaint();
-    aiMenu.props.onDone();
+    findById(tree, "ai-repaint-btn").props.onClick();
 
     tree = renderBar(props);
     const aiInput = findByType(tree, EditorContextualAiInput);

@@ -10,7 +10,6 @@ import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
 import AddKindPicker from "./editor_properties/add_kind_picker.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
 import EditorTaskbarActionMenu from "./editor_taskbar_action_menu.jsx";
-import { EditorAiMenuSection } from "./editor_ai_taskbar_buttons.jsx";
 import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskbar_actions.js";
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -477,7 +476,7 @@ function EditorContextualTaskBar({
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
-      <div className="flex flex-col gap-0.5 pb-1.5">
+      <div className="flex flex-col gap-0.5">
         <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
         <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
         <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
@@ -489,12 +488,7 @@ function EditorContextualTaskBar({
         <MoreMenuItem id="delete" label={label("delete")} shortcut="⌫" icon={<IconTrash size={14} strokeWidth={1.5} />} onClick={() => { engine?.deleteSelected?.(); setMoreOpen(false); }} />
         {node?.kind === "canvasInstance" && onDetachInstance ? <MoreMenuItem id="detach-instance" label={t("editor.component.detach")} icon={<IconUnlink size={14} strokeWidth={1.5} />} onClick={() => { onDetachInstance(node.id); setMoreOpen(false); }} /> : onCreateComponent ? <MoreMenuItem id="create-component" label={t("editor.component.create")} icon={<IconDiamond size={14} strokeWidth={1.5} />} onClick={() => { onCreateComponent(); setMoreOpen(false); }} /> : null}
       </div>
-      <div className="my-1 h-px bg-white/10" />
-      <EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} onImageTo3dSettings={onImageTo3dSettings} imageTo3dBusy={imageTo3dBusy} repaintBusy={repaintBusy} onRepaint={() => {
-        setAiInputMode("repaint");
-        setAiInputOpen(true);
-        setAdjustOpen(false);
-      }} onDone={() => setMoreOpen(false)} /></div>}
+    </div>}
   </nav>;
   return mobilePortal ? createPortal(toolbar, mobilePortal) : toolbar;
 }
