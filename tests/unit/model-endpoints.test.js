@@ -13,11 +13,14 @@ describe("local model distribution endpoints", () => {
     expect(UPSCALE_MODELS.every(model => model.url.startsWith(`${MODEL_BASE_URL}/`))).toBe(true);
   });
 
-  it("prefers the physical desktop cutout and preserves the web model for other installations", async () => {
+  it("prefers bundled BEN3 on full desktop builds, falls back to bundled U2-NetP, and preserves RMBG-1.4 elsewhere", async () => {
     const { currentMattingModel } = await import("../../src/canvas/editor/matting_models.js");
     expect((await currentMattingModel()).id).toBe("rmbg-1.4");
-    const isModelBundled = vi.fn().mockResolvedValue(true);
+    const isModelBundled = vi.fn().mockImplementation(async (name) => name === "ben3-fp16.onnx" || name === "u2netp.onnx");
     vi.stubGlobal("window", { electronAPI: { isModelBundled } });
+    expect((await currentMattingModel()).id).toBe("ben3");
+    expect(isModelBundled).toHaveBeenCalledWith("ben3-fp16.onnx");
+    isModelBundled.mockImplementation(async (name) => name === "u2netp.onnx");
     expect((await currentMattingModel()).id).toBe("u2netp");
     expect(isModelBundled).toHaveBeenCalledWith("u2netp.onnx");
     isModelBundled.mockResolvedValue(false);
