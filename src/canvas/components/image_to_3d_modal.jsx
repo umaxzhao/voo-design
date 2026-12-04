@@ -33,6 +33,11 @@ import { useI18n } from "../use_i18n.js";
 import { importEditorModel3dFile } from "./editor_media_import.js";
 import { useModalFocus } from "./use_modal_focus.js";
 import { Button } from "./ui/button.jsx";
+import {
+  bitmapToPngDataUrl,
+  loadHy3dPreferences,
+  saveHy3dPreferences,
+} from "./hy3d_preferences.js";
 
 function bitmapToDataUrl(bitmap) {
   if (!bitmap || typeof document === "undefined") return null;
@@ -79,17 +84,32 @@ export default function ImageTo3dModal({
   const fileInputRef = useRef(null);
   const activeJobIdRef = useRef(null);
 
+  const initialPrefs = useRef(null);
+  if (!initialPrefs.current) initialPrefs.current = loadHy3dPreferences();
+
   const [status, setStatus] = useState(null);
   const [sourceDataUrl, setSourceDataUrl] = useState(null);
   const [sourceName, setSourceName] = useState("");
-  const [mode, setMode] = useState(HY3D_MODE.SHAPE);
-  const [shapeSlot, setShapeSlot] = useState(HY3D_DEFAULT_SHAPE_SLOT);
-  const [paintSlot, setPaintSlot] = useState(HY3D_DEFAULT_PAINT_SLOT);
+  const [mode, setMode] = useState(initialPrefs.current.mode);
+  const [shapeSlot, setShapeSlot] = useState(initialPrefs.current.shapeSlot);
+  const [paintSlot, setPaintSlot] = useState(initialPrefs.current.paintSlot);
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const [steps, setSteps] = useState(30);
-  const [octree, setOctree] = useState(256);
-  const [quantize, setQuantize] = useState(0);
-  const [noSuperres, setNoSuperres] = useState(true);
+  const [steps, setSteps] = useState(initialPrefs.current.steps);
+  const [octree, setOctree] = useState(initialPrefs.current.octree);
+  const [quantize, setQuantize] = useState(initialPrefs.current.quantize);
+  const [noSuperres, setNoSuperres] = useState(initialPrefs.current.noSuperres);
+
+  useEffect(() => {
+    saveHy3dPreferences({
+      mode,
+      shapeSlot,
+      paintSlot,
+      steps,
+      octree,
+      quantize,
+      noSuperres,
+    });
+  }, [mode, shapeSlot, paintSlot, steps, octree, quantize, noSuperres]);
 
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState(null);
@@ -103,7 +123,7 @@ export default function ImageTo3dModal({
   const loadSelectedFromCanvas = useCallback(() => {
     if (!selectedImage || selectedImage.kind !== "image") return false;
     const bmp = getBitmap?.(selectedImage);
-    const dataUrl = bitmapToDataUrl(bmp);
+    const dataUrl = bitmapToPngDataUrl(bmp);
     if (!dataUrl) return false;
     setSourceDataUrl(dataUrl);
     setSourceName(selectedImage.name || "canvas-image.png");

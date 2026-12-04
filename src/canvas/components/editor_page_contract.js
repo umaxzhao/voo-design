@@ -48,6 +48,8 @@ export const editorPagePropTypes = {
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
   onImageTo3d: PropTypes.func,
+  onImageTo3dSettings: PropTypes.func,
+  imageTo3dBusy: PropTypes.bool,
   onUpscale: PropTypes.func,
   upscaleBusy: PropTypes.bool,
   autoMaskBusy: PropTypes.bool,

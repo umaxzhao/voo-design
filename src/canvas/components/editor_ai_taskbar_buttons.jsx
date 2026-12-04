@@ -6,6 +6,7 @@ import {
   IconExpand,
   IconImageUpscale,
   IconLayers,
+  IconSettings,
   IconSparkles,
   IconSticker,
   IconWand,
@@ -183,6 +184,8 @@ export function EditorAiMenuSection({
   onVectorize = null,
   vectorizeBusy = false,
   onImageTo3d = null,
+  onImageTo3dSettings = null,
+  imageTo3dBusy = false,
   onRepaint = null,
   repaintBusy = false,
   onDone,
@@ -301,13 +304,29 @@ export function EditorAiMenuSection({
         />
       ) : null}
       {onImageTo3d ? (
-        <AiMenuItem
-          icon={IconBox3}
-          label={t("hy3d.action")}
-          title={t("hy3d.actionHint")}
-          testId="more-image-to-3d"
-          onClick={run(onImageTo3d)}
-        />
+        <div className="flex items-center gap-0.5">
+          <AiMenuItem
+            icon={IconBox3}
+            label={t("hy3d.action")}
+            title={t("hy3d.actionHint")}
+            testId="more-image-to-3d"
+            disabled={imageTo3dBusy}
+            onClick={run(onImageTo3d)}
+          />
+          {onImageTo3dSettings ? (
+            <button
+              type="button"
+              data-testid="more-image-to-3d-settings"
+              aria-label={t("hy3d.openSettings")}
+              title={t("hy3d.openSettings")}
+              disabled={imageTo3dBusy}
+              onClick={run(onImageTo3dSettings)}
+              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white disabled:opacity-40"
+            >
+              <IconSettings size={12} strokeWidth={1.5} />
+            </button>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
@@ -325,6 +344,8 @@ EditorAiMenuSection.propTypes = {
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
   onImageTo3d: PropTypes.func,
+  onImageTo3dSettings: PropTypes.func,
+  imageTo3dBusy: PropTypes.bool,
   onRepaint: PropTypes.func,
   repaintBusy: PropTypes.bool,
   onDone: PropTypes.func.isRequired,

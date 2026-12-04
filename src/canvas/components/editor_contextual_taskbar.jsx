@@ -87,6 +87,8 @@ function EditorContextualTaskBar({
   onVectorize,
   vectorizeBusy,
   onImageTo3d,
+  onImageTo3dSettings,
+  imageTo3dBusy,
   onAddAdjustmentLayer,
   onApplyPreset,
   getBitmap,
@@ -389,7 +391,7 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
-    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} repaintBusy={repaintBusy} onRepaint={() => {
+    {moreOpen && <div className="absolute bottom-full right-0 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-2 shadow-pop"><EditorAiMenuSection onOutpaint={onOutpaint} onUpscale={onUpscale} upscaleBusy={upscaleBusy} onAutoEnhance={onAutoEnhance} onPortraitRetouch={onPortraitRetouch} portraitRetouchBusy={portraitRetouchBusy} onSplitLayers={onSplitLayers} splitLayersBusy={splitLayersBusy} onVectorize={onVectorize} vectorizeBusy={vectorizeBusy} onImageTo3d={onImageTo3d} onImageTo3dSettings={onImageTo3dSettings} imageTo3dBusy={imageTo3dBusy} repaintBusy={repaintBusy} onRepaint={() => {
         setAiInputMode("repaint");
         setAiInputOpen(true);
         setAdjustOpen(false);

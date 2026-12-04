@@ -64,6 +64,7 @@ const SvgEditModal = lazy(() => import("./SvgEditModal.jsx"));
 const EditorIconPickerModal = lazy(() => import("./editor_icon_picker_modal.jsx"));
 const ImageTo3dModal = lazy(() => import("./image_to_3d_modal.jsx"));
 const Model3dPreviewModal = lazy(() => import("./model3d_preview_modal.jsx"));
+import { useDirectImageTo3d } from "./use_direct_image_to_3d.js";
 import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js";
 import useIsNarrow from "../use_is_narrow.js";
 import { useEditorWidth } from "./editor_hooks/use_editor_width.js";
@@ -652,6 +653,18 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     (node) => engine?.getNodeMask(node) ?? null,
     [engine],
   );
+  const openImageTo3dSettings = useCallback(() => setImageTo3dOpen(true), []);
+  const {
+    runDirectImageTo3d,
+    imageTo3dBusy,
+    imageTo3dProgress,
+    cancelDirectImageTo3d,
+  } = useDirectImageTo3d({
+    engine,
+    selected,
+    getBitmap: getNodeBitmap,
+    onOpenSettingsModal: openImageTo3dSettings,
+  });
 
   const handleOpenSvgEdit = useCallback(
     (targetNode = null) => {
@@ -1504,7 +1517,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                     splitLayersBusy={splitLayersBusy}
                     onVectorize={vectorizeLocal}
                     vectorizeBusy={vectorizingLocal}
-                    onImageTo3d={() => setImageTo3dOpen(true)}
+                    onImageTo3d={() => void runDirectImageTo3d()}
+                    onImageTo3dSettings={openImageTo3dSettings}
+                    imageTo3dBusy={imageTo3dBusy}
                     onBodyPointerDown={(event) =>
                       onArtboardBodyPointerDown(nodeId, event)
                     }
@@ -1682,7 +1697,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 splitLayersBusy={splitLayersBusy}
                 onVectorize={vectorizeLocal}
                 vectorizeBusy={vectorizingLocal}
-                onImageTo3d={() => setImageTo3dOpen(true)}
+                onImageTo3d={() => void runDirectImageTo3d()}
+                onImageTo3dSettings={openImageTo3dSettings}
+                imageTo3dBusy={imageTo3dBusy}
                 onAddPoint={(region) => {
                   if (engine && region) {
                     const host = regionHost(engine.getDocument(), region);
@@ -2186,7 +2203,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               splitLayersBusy,
               onVectorize: vectorizeLocal,
               vectorizeBusy: vectorizingLocal,
-              onImageTo3d: () => setImageTo3dOpen(true),
+              onImageTo3d: () => void runDirectImageTo3d(),
+              onImageTo3dSettings: openImageTo3dSettings,
+              imageTo3dBusy,
             }}
             parentLayout={parentLayout}
             parentIsFrame={parentIsFrame}
@@ -2942,7 +2961,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onTool={runTool}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
-            onImageTo3d={() => setImageTo3dOpen(true)}
+            onImageTo3d={() => void runDirectImageTo3d()}
             selectedNode={engine?.getSelected()}
             selectedNodes={engine?.getSelectedNodes?.() ?? []}
             snapping={snappingEnabled}
@@ -3226,6 +3245,29 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           onApplyDoc={applyFindReplaceDoc}
         />
         </DeferredEditorSurface>
+
+        {imageTo3dBusy ? (
+          <div
+            role="status"
+            data-testid="hy3d-direct-progress"
+            className="pointer-events-auto fixed bottom-16 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 bg-neutral-900/95 px-3 py-1.5 text-[11px] text-neutral-200 shadow-pop backdrop-blur-md"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-[#E5B2FF]" aria-hidden="true" />
+            <span>
+              {t("hy3d.action")}
+              {Number.isFinite(imageTo3dProgress?.percent)
+                ? ` ${Math.round(imageTo3dProgress.percent)}%`
+                : "…"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void cancelDirectImageTo3d()}
+              className="rounded-md px-1.5 py-0.5 text-[10px] text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        ) : null}
 
         <DeferredEditorSurface open={imageTo3dOpen} onClose={() => setImageTo3dOpen(false)}>
         <ImageTo3dModal
