@@ -28,7 +28,7 @@ import {
   isHy3dHighMemoryRisk,
   parseHy3dOutputLine,
 } from "../src/shared/hy3d_swift_contract.js";
-import { isAuthorizedSender } from "./local_backend_bridge.js";
+import { isAuthorizedSender } from "./ipc_auth.js";
 
 const CONFIG_FILENAME = "hy3d-swift-config.json";
 const DEFAULT_SHAPE_TIMEOUT_MS = 15 * 60 * 1000;

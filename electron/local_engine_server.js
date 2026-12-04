@@ -194,35 +194,60 @@ function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx"
  * Creates a unified VOO Local Engine server instance.
  */
 export function createLocalEngineServer({
-  host = process.env.VOO_LOCAL_ENGINE_HOST || VOO_LOCAL_ENGINE_DEFAULT_HOST,
-  port = Number(process.env.VOO_LOCAL_ENGINE_PORT ?? VOO_LOCAL_ENGINE_DEFAULT_PORT),
-  stateDir = process.env.VOO_LOCAL_ENGINE_STATE_DIR ||
-    path.join(os.homedir(), ".voo-local-engine"),
-  modelsRoot = process.env.VOO_LOCAL_ENGINE_MODELS_DIR || "",
+  env = process.env,
+  host,
+  port,
+  stateDir,
+  modelsRoot,
   repoRoot = DEFAULT_REPO_ROOT,
   resourcesPath = process.resourcesPath || null,
   bundledAssetsDirs = null,
   extraAllowedOrigins = null,
-  authToken = process.env.VOO_LOCAL_ENGINE_TOKEN || "",
+  authToken,
   requirePairCode = false,
-  pairCode = process.env.VOO_LOCAL_ENGINE_PAIR_CODE || "",
-  env = process.env,
+  pairCode,
   platform = process.platform,
   arch = process.arch,
   fetchImpl = globalThis.fetch,
   hy3dManager: injectedHy3dManager = null,
   jobHandlers = {},
-  idleUnloadMs = Number(process.env.VOO_LOCAL_ENGINE_IDLE_UNLOAD_MS ?? DEFAULT_IDLE_UNLOAD_MS),
+  idleUnloadMs,
   idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
   allowCustomSourceUrls = false,
 } = {}) {
-  const safeHost = host === "127.0.0.1" || host === "localhost" || host === "::1"
-    ? host
-    : VOO_LOCAL_ENGINE_DEFAULT_HOST;
+  const effectiveHost =
+    host ?? env.VOO_LOCAL_ENGINE_HOST ?? VOO_LOCAL_ENGINE_DEFAULT_HOST;
+  const effectivePort =
+    port !== undefined
+      ? port
+      : Number(env.VOO_LOCAL_ENGINE_PORT ?? VOO_LOCAL_ENGINE_DEFAULT_PORT);
+  const effectiveStateDir =
+    stateDir ??
+    env.VOO_LOCAL_ENGINE_STATE_DIR ??
+    path.join(os.homedir(), ".voo-local-engine");
+  const effectiveModelsRootOption =
+    modelsRoot !== undefined
+      ? modelsRoot
+      : (env.VOO_LOCAL_ENGINE_MODELS_DIR || "");
+  const effectiveAuthToken =
+    authToken !== undefined ? authToken : (env.VOO_LOCAL_ENGINE_TOKEN || "");
+  const effectivePairCode =
+    pairCode !== undefined ? pairCode : (env.VOO_LOCAL_ENGINE_PAIR_CODE || "");
+  const effectiveIdleUnloadMs =
+    idleUnloadMs !== undefined
+      ? idleUnloadMs
+      : Number(env.VOO_LOCAL_ENGINE_IDLE_UNLOAD_MS ?? DEFAULT_IDLE_UNLOAD_MS);
 
-  fs.mkdirSync(stateDir, { recursive: true });
-  const configPath = path.join(stateDir, "config.json");
-  const tokenPath = path.join(stateDir, "auth-token");
+  const safeHost =
+    effectiveHost === "127.0.0.1" ||
+    effectiveHost === "localhost" ||
+    effectiveHost === "::1"
+      ? effectiveHost
+      : VOO_LOCAL_ENGINE_DEFAULT_HOST;
+
+  fs.mkdirSync(effectiveStateDir, { recursive: true });
+  const configPath = path.join(effectiveStateDir, "config.json");
+  const tokenPath = path.join(effectiveStateDir, "auth-token");
 
   const parsedExtraOrigins = Array.isArray(extraAllowedOrigins)
     ? extraAllowedOrigins
@@ -232,8 +257,8 @@ export function createLocalEngineServer({
         .filter(Boolean);
 
   function loadOrCreateMasterToken() {
-    if (authToken && typeof authToken === "string" && authToken.trim()) {
-      return authToken.trim();
+    if (effectiveAuthToken && typeof effectiveAuthToken === "string" && effectiveAuthToken.trim()) {
+      return effectiveAuthToken.trim();
     }
     try {
       if (isFileSafe(tokenPath)) {
@@ -253,15 +278,17 @@ export function createLocalEngineServer({
   }
 
   const masterToken = loadOrCreateMasterToken();
-  const activePairCode = pairCode || crypto.randomInt(100000, 999999).toString();
+  const activePairCode = effectivePairCode || crypto.randomInt(100000, 999999).toString();
   const sessionTokens = new Map(); // token -> { origin, client, createdAt, expiresAt }
 
   function defaultModelsRoot() {
-    if (sanitizePath(modelsRoot)) return path.resolve(sanitizePath(modelsRoot));
+    if (sanitizePath(effectiveModelsRootOption)) {
+      return path.resolve(sanitizePath(effectiveModelsRootOption));
+    }
     if (isDirSafe(VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR)) {
       return VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR;
     }
-    return path.join(stateDir, "models");
+    return path.join(effectiveStateDir, "models");
   }
 
   function loadStorageConfig() {
@@ -271,8 +298,8 @@ export function createLocalEngineServer({
         const parsed = JSON.parse(fs.readFileSync(configPath, "utf8"));
         const savedRoot = sanitizePath(parsed?.modelsRoot);
         return {
-          modelsRoot: sanitizePath(modelsRoot)
-            ? path.resolve(sanitizePath(modelsRoot))
+          modelsRoot: sanitizePath(effectiveModelsRootOption)
+            ? path.resolve(sanitizePath(effectiveModelsRootOption))
             : savedRoot || fallbackRoot,
           hy3dBinaryPath: sanitizePath(parsed?.hy3dBinaryPath),
           hy3dWeightsDir: sanitizePath(parsed?.hy3dWeightsDir),
@@ -298,7 +325,7 @@ export function createLocalEngineServer({
 
   function persistStorageConfig() {
     try {
-      fs.mkdirSync(stateDir, { recursive: true });
+      fs.mkdirSync(effectiveStateDir, { recursive: true });
       fs.writeFileSync(configPath, JSON.stringify(storageConfig, null, 2), "utf8");
     } catch {
       // non-fatal
@@ -315,7 +342,7 @@ export function createLocalEngineServer({
   const hy3dManager =
     injectedHy3dManager ||
     createHy3dSwiftManager({
-      userDataDir: stateDir,
+      userDataDir: effectiveStateDir,
       resourcesPath,
       env: {
         ...env,
@@ -758,10 +785,10 @@ export function createLocalEngineServer({
   }
 
   function sweepIdleModels(now = Date.now()) {
-    if (activeJob || !(idleUnloadMs > 0)) return 0;
+    if (activeJob || !(effectiveIdleUnloadMs > 0)) return 0;
     let unloaded = 0;
     for (const [key, entry] of loadedModels.entries()) {
-      if (now - entry.lastUsedAt >= idleUnloadMs) {
+      if (now - entry.lastUsedAt >= effectiveIdleUnloadMs) {
         try {
           entry.unload?.();
         } catch {
@@ -775,7 +802,7 @@ export function createLocalEngineServer({
   }
 
   const idleTimer =
-    idleUnloadMs > 0 && idleCheckIntervalMs > 0
+    effectiveIdleUnloadMs > 0 && idleCheckIntervalMs > 0
       ? setInterval(() => sweepIdleModels(), idleCheckIntervalMs)
       : null;
   idleTimer?.unref?.();
@@ -1083,10 +1110,15 @@ export function createLocalEngineServer({
             ? "ready"
             : "downloadable";
 
+      const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+
       return {
         id: entry.id,
         name: entry.name,
         capability: entry.capability,
+        capabilities: Array.isArray(entry.capabilities)
+          ? [...entry.capabilities]
+          : [entry.capability],
         tier: entry.tier,
         runtime: entry.runtime || "onnx-asset",
         filename: entry.filename ?? null,
@@ -1110,7 +1142,7 @@ export function createLocalEngineServer({
           entry.runtime === "hy3d"
             ? Boolean(hy3dStatus.binaryFound && hy3dStatus.metallibFound)
             : entry.runtime === "sd-server"
-              ? Boolean(sdBinary || storageConfig.sdServerEndpoint)
+              ? Boolean(sdBinary || sdEndpoint)
               : true,
         download: publicDownloadState(dl),
       };
@@ -1144,8 +1176,9 @@ export function createLocalEngineServer({
         status = hy3dStatus.ready ? "ready" : "downloadable";
       } else if (capId === VOO_LOCAL_CAPABILITY_ID.IMAGE) {
         backend = "sd-server";
+        const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
         status =
-          (sdBinary || storageConfig.sdServerEndpoint) && readyModels.length > 0
+          (sdBinary || sdEndpoint) && readyModels.length > 0
             ? "ready"
             : "downloadable";
       } else if (capId === VOO_LOCAL_CAPABILITY_ID.VECTORIZE) {
@@ -1162,6 +1195,7 @@ export function createLocalEngineServer({
         models: capModels.map((m) => ({
           id: m.id,
           name: m.name,
+          capabilities: m.capabilities,
           tier: m.tier,
           status: m.status,
           installed: m.installed,
@@ -1224,7 +1258,7 @@ export function createLocalEngineServer({
         freeBytes: os.freemem(),
         rssBytes: mem.rss,
         heapUsedBytes: mem.heapUsed,
-        idleUnloadMs,
+        idleUnloadMs: effectiveIdleUnloadMs,
         loadedModels: [...loadedModels.values()].map((m) => ({
           modelId: m.modelId,
           capability: m.capability,
@@ -1717,7 +1751,7 @@ export function createLocalEngineServer({
     }
   });
 
-  let actualPort = port;
+  let actualPort = effectivePort;
   let running = false;
 
   return {
@@ -1740,13 +1774,13 @@ export function createLocalEngineServer({
         const onListening = () => {
           server.off("error", onError);
           const addr = server.address();
-          actualPort = typeof addr === "object" && addr ? addr.port : port;
+          actualPort = typeof addr === "object" && addr ? addr.port : effectivePort;
           running = true;
           resolve();
         };
         server.once("error", onError);
         server.once("listening", onListening);
-        server.listen(port, safeHost);
+        server.listen(effectivePort, safeHost);
       });
       return {
         host: safeHost,

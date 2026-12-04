@@ -35,9 +35,9 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 const TARGET_INSTALLER_BUDGET_MB = { min: 250, max: 350 };
 
 const RUNTIME_FILES_TO_COPY = [
+  "electron/ipc_auth.js",
   "electron/local_engine_server.js",
   "electron/local_engine_manager.js",
-  "electron/local_backend_bridge.js",
   "electron/hy3d_swift_manager.js",
   "src/shared/local_engine_contract.js",
   "src/shared/hy3d_swift_contract.js",
@@ -183,7 +183,8 @@ exec "$NODE_BIN" "$ROOT/app/scripts/voo-local-engine.mjs" "$@"
     );
   }
 
-  // 4. Generate LaunchAgent plist from template
+  // 4. Stage LaunchAgent template (for install.sh custom directory substitution)
+  //    plus a default rendered plist for direct inspection.
   const templatePath = path.join(
     REPO_ROOT,
     "build",
@@ -191,10 +192,15 @@ exec "$NODE_BIN" "$ROOT/app/scripts/voo-local-engine.mjs" "$@"
     "run.voo.local-engine.plist.template",
   );
   const template = fs.readFileSync(templatePath, "utf8");
+  const plistTemplateWithPort = template.replaceAll("{{PORT}}", String(opts.port));
+  fs.writeFileSync(
+    path.join(stageDir, "LaunchAgents", "run.voo.local-engine.plist.template"),
+    plistTemplateWithPort,
+    "utf8",
+  );
   const defaultInstallRoot = "$HOME/Library/Application Support/VOO Local Engine";
-  const plistRendered = template
+  const plistRendered = plistTemplateWithPort
     .replaceAll("{{INSTALL_ROOT}}", defaultInstallRoot)
-    .replaceAll("{{PORT}}", String(opts.port))
     .replaceAll("{{MODELS_DIR}}", opts.modelsDir)
     .replaceAll("{{STATE_DIR}}", "$HOME/.voo-local-engine")
     .replaceAll("{{LOG_DIR}}", "$HOME/Library/Logs/VOO Local Engine");
@@ -221,13 +227,15 @@ rm -rf "$INSTALL_ROOT/app" "$INSTALL_ROOT/bin" "$INSTALL_ROOT/assets"
 cp -R "$SRC_DIR/app" "$SRC_DIR/bin" "$SRC_DIR/assets" "$SRC_DIR/manifest.json" "$INSTALL_ROOT/"
 chmod +x "$INSTALL_ROOT/bin/voo-local-engine"
 
-sed -e "s|\\$HOME|$HOME|g" \\
+sed -e "s|{{INSTALL_ROOT}}|$INSTALL_ROOT|g" \\
     -e "s|{{MODELS_DIR}}|$MODELS_DIR|g" \\
-    "$SRC_DIR/LaunchAgents/run.voo.local-engine.plist" > "$PLIST_DST"
+    -e "s|{{STATE_DIR}}|$STATE_DIR|g" \\
+    -e "s|{{LOG_DIR}}|$LOG_DIR|g" \\
+    "$SRC_DIR/LaunchAgents/run.voo.local-engine.plist.template" > "$PLIST_DST"
 
 launchctl unload "$PLIST_DST" >/dev/null 2>&1 || true
 launchctl load -w "$PLIST_DST"
-echo "VOO Local Engine installed and loaded on http://127.0.0.1:${opts.port}"
+echo "VOO Local Engine installed and loaded on http://127.0.0.1:${opts.port} (models: $MODELS_DIR)"
 `,
     { mode: 0o755 },
   );

@@ -401,15 +401,46 @@ describe("VOO Local Engine unified daemon", () => {
     expect(denied).toEqual({ ok: false, code: "localEngine.unauthorized" });
   });
 
-  it("builds a reproducible macOS Apple Silicon package staging directory and manifest", () => {
+  it("honors injected env.VOO_LOCAL_ENGINE_MODELS_DIR in both server and manager", async () => {
+    const stateDir = makeTempDir("voo-env-state-");
+    const injectedModelsDir = path.join(makeTempDir("voo-env-models-"), "custom-models");
+    fs.mkdirSync(injectedModelsDir, { recursive: true });
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      env: { ...process.env, VOO_LOCAL_ENGINE_MODELS_DIR: injectedModelsDir },
+    });
+    expect(server.getModelsRoot()).toBe(injectedModelsDir);
+    await server.stop();
+
+    const stoppedManager = createLocalEngineManager({
+      endpoint: "http://127.0.0.1:19999",
+      stateDir,
+      env: { ...process.env, VOO_LOCAL_ENGINE_MODELS_DIR: injectedModelsDir },
+      fetchImpl: vi.fn().mockRejectedValue(new Error("ECONNREFUSED")),
+    });
+    const status = await stoppedManager.getStatus();
+    expect(status.serving).toBe(false);
+    expect(status.modelsRoot).toBe(injectedModelsDir);
+  });
+
+  it("builds a self-contained macOS Apple Silicon package staging directory, template, and manifest", () => {
     const outDir = path.join(makeTempDir("voo-mac-pkg-"), "stage");
     const result = buildLocalEngineMacosPackage({ outDir });
     expect(fs.existsSync(path.join(outDir, "bin", "voo-local-engine"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "app", "electron", "ipc_auth.js"))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, "app", "electron", "local_backend_bridge.js"))).toBe(false);
     expect(fs.existsSync(path.join(outDir, "LaunchAgents", "run.voo.local-engine.plist"))).toBe(true);
+    const plistTemplatePath = path.join(outDir, "LaunchAgents", "run.voo.local-engine.plist.template");
+    expect(fs.existsSync(plistTemplatePath)).toBe(true);
+    expect(fs.readFileSync(plistTemplatePath, "utf8")).toContain("{{MODELS_DIR}}");
+    expect(fs.readFileSync(path.join(outDir, "install.sh"), "utf8")).toContain("run.voo.local-engine.plist.template");
     expect(fs.existsSync(path.join(outDir, "assets", "realesr-general-x4v3.onnx"))).toBe(true);
     expect(fs.existsSync(result.manifestPath)).toBe(true);
     expect(result.manifest.target).toBe("darwin-arm64");
     expect(result.manifest.bundledAssets.map((a) => a.filename)).toContain("realesr-general-x4v3.onnx");
     expect(result.manifest.managedHeavyModels.map((m) => m.id)).toContain("shape-small");
+    expect(result.manifest.managedHeavyModels.map((m) => m.id)).toContain("qwen-image-2.1-q4");
   });
 });

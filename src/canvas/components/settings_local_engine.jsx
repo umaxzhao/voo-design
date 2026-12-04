@@ -306,7 +306,7 @@ export default function SettingsLocalEngine() {
         {!state.connected && !hasDesktopBridge ? (
           <p className="rounded-xl bg-white/[0.02] px-3 py-2 text-xs text-neutral-400">
             {t("localEngine.panel.webGuide")}{" "}
-            <code className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-neutral-200">
+            <code className="rounded-md bg-black/40 px-1.5 py-0.5 font-mono text-[11px] text-neutral-200">
               npm run local-engine:start
             </code>
           </p>
@@ -370,7 +370,7 @@ export default function SettingsLocalEngine() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5 text-xs text-neutral-200">
                     <span className="truncate">{model.name}</span>
-                    <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+                    <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
                       {model.capability}
                     </span>
                   </div>
@@ -422,16 +422,16 @@ export default function SettingsLocalEngine() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-200">
                         <span className="truncate">{model.name}</span>
-                        <span className="rounded bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+                        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
                           {model.capability}
                         </span>
                         {model.recommended ? (
-                          <span className="rounded bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
+                          <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
                             {t("localEngine.panel.recommended")}
                           </span>
                         ) : null}
                         {model.highMemory ? (
-                          <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
                             {t("localEngine.panel.highMemory")}
                           </span>
                         ) : null}

@@ -15,7 +15,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createLocalEngineServer } from "./local_engine_server.js";
-import { isAuthorizedSender } from "./local_backend_bridge.js";
+import { isAuthorizedSender } from "./ipc_auth.js";
 import {
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_DEFAULT_HOST,
@@ -54,13 +54,18 @@ function parseEndpointHostPort(endpoint) {
 export function createLocalEngineManager({
   app = {},
   env = process.env,
-  endpoint = env.VOO_LOCAL_ENGINE_ENDPOINT || VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
+  endpoint,
   stateDir = null,
+  modelsRoot,
   fetchImpl = globalThis.fetch,
   createServer = createLocalEngineServer,
 } = {}) {
-  const baseEndpoint = normaliseBase(endpoint);
+  const baseEndpoint = normaliseBase(
+    endpoint ?? env.VOO_LOCAL_ENGINE_ENDPOINT ?? VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
+  );
   const { host, port } = parseEndpointHostPort(baseEndpoint);
+  const configuredModelsRoot =
+    modelsRoot !== undefined ? modelsRoot : (env.VOO_LOCAL_ENGINE_MODELS_DIR || undefined);
 
   function resolveStateDir() {
     if (stateDir) return stateDir;
@@ -170,6 +175,7 @@ export function createLocalEngineManager({
           host,
           port,
           stateDir: resolveStateDir(),
+          modelsRoot: configuredModelsRoot,
           resourcesPath: process.resourcesPath || null,
           env,
           idleCheckIntervalMs: 0,
@@ -184,8 +190,19 @@ export function createLocalEngineManager({
 
     const modelList = Array.isArray(models?.models) ? models.models : [];
     const activeModelId =
-      modelList.find((m) => m?.installed && m?.capability === "image")?.id ??
-      modelList.find((m) => m?.installed && m?.capability === "3d")?.id ??
+      modelList.find(
+        (m) =>
+          m?.installed &&
+          Array.isArray(m?.capabilities) &&
+          (m.capabilities.includes("image-edit") ||
+            m.capabilities.includes("image-generation")),
+      )?.id ??
+      modelList.find(
+        (m) =>
+          m?.installed &&
+          Array.isArray(m?.capabilities) &&
+          m.capabilities.includes("model3d-generation"),
+      )?.id ??
       null;
 
     // Deliberately omit a top-level `installed` boolean so `statusAllowsStart`
@@ -223,6 +240,7 @@ export function createLocalEngineManager({
         host,
         port,
         stateDir: resolveStateDir(),
+        modelsRoot: configuredModelsRoot,
         resourcesPath: process.resourcesPath || null,
         env,
       });

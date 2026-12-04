@@ -26,6 +26,8 @@ import {
   statusAllowsStart,
   statusValue,
 } from "../../src/shared/providers/local_backend_lifecycle.js";
+import { modelSupportsRoute } from "../../src/shared/model-routes.js";
+import { getCatalogModelById } from "../../src/shared/local_engine_contract.js";
 import {
   LOCAL_BACKENDS,
   LOCAL_BACKEND_KIND,
@@ -175,13 +177,15 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(listed.models).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          id: "sd-server-qwen-image",
+          id: "qwen-image-2.1-q4",
           capabilities: expect.arrayContaining(["image-edit", "image-generation"]),
         }),
       ]),
     );
+    expect(listed.models.some((m) => m.id === "realesr-general-x4v3")).toBe(false);
+    expect(getCatalogModelById("sd-server-qwen-image")?.id).toBe("qwen-image-2.1-q4");
 
-    // 3) localEngine.status() exposes { runtime: { installed }, models: [{ id, installed }] } compatible with statusAllowsStart
+    // 3) localEngine.status() exposes { runtime: { installed }, models: [{ id, installed, capabilities }] }
     const manager = createLocalEngineManager({
       endpoint: started.endpoint,
       stateDir,
@@ -191,7 +195,30 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(val.installed).toBeUndefined();
     expect(val.runtime).toMatchObject({ installed: true });
     expect(Array.isArray(val.models)).toBe(true);
-    expect(statusAllowsStart(val, "sd-server-qwen-image")).toBe(true);
+    expect(statusAllowsStart(val, "qwen-image-2.1-q4")).toBe(true);
     expect(statusAllowsStart(val, "paint-large")).toBe(false);
+
+    // 4) Stopped-state status().models also carries canonical capabilities arrays for route matching
+    const stoppedManager = createLocalEngineManager({
+      endpoint: "http://127.0.0.1:19998",
+      stateDir,
+      env: { ...process.env, VOO_LOCAL_ENGINE_MODELS_DIR: modelsRoot },
+      fetchImpl: vi.fn().mockRejectedValue(new Error("ECONNREFUSED")),
+    });
+    const stoppedStatus = await stoppedManager.getStatus();
+    expect(stoppedStatus.serving).toBe(false);
+    const qwenModel = stoppedStatus.models.find((m) => m.id === "qwen-image-2.1-q4");
+    const realesrModel = stoppedStatus.models.find((m) => m.id === "realesr-general-x4v3");
+    const hy3dModel = stoppedStatus.models.find((m) => m.id === "shape-small");
+    expect(qwenModel?.installed).toBe(true);
+    expect(qwenModel?.capabilities).toEqual(["image-generation", "image-edit"]);
+    expect(realesrModel?.capabilities).toEqual(["upscale"]);
+    expect(hy3dModel?.capabilities).toEqual(["3d", "model3d-generation"]);
+    expect(modelSupportsRoute("image-generation", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("repaint", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("outpaint", "local", qwenModel)).toBe(true);
+    expect(modelSupportsRoute("image-generation", "local", realesrModel)).toBe(false);
+    expect(modelSupportsRoute("repaint", "local", realesrModel)).toBe(false);
+    expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
   });
 });

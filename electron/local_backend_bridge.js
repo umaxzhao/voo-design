@@ -357,20 +357,8 @@ export async function checkAllCliStatus(options = {}) {
   return result;
 }
 
-/**
- * Only our own app frames may drive the CLI agents. The packaged app loads from
- * file://, the dev build from the Vite server; any other page is refused.
- */
-export function isAuthorizedSender(event) {
-  const frameUrl = event?.senderFrame?.url || event?.sender?.getURL?.() || "";
-  if (typeof frameUrl !== "string" || !frameUrl) return false;
-  const devUrl = process.env.VITE_DEV_SERVER_URL || "http://localhost:5173";
-  return (
-    frameUrl.startsWith("file://") ||
-    frameUrl.startsWith(devUrl) ||
-    frameUrl.startsWith("http://127.0.0.1:5173")
-  );
-}
+import { isAuthorizedSender } from "./ipc_auth.js";
+export { isAuthorizedSender };
 
 const SAFE_MODEL_RE = /^[a-zA-Z0-9._-]+$/;
 

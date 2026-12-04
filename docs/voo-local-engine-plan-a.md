@@ -89,7 +89,7 @@ flowchart LR
 
 - 已随仓库内置并校验通过：`realesr-general-x4v3.onnx`（4.87 MB）、`realesr-animevideov3.onnx`（2.49 MB）。
 - 清单已定义 SHA-256 与上游源、发版构建时按需拉取/注入：`u2netp.onnx`（4.57 MB）、`rustorizer.wasm`（1.46 MB）、`lama_512_int8.onnx`（62.07 MB）、`lama_512_fp16.onnx`（106.56 MB）、`rmbg-1.4-fp16.onnx`（88.22 MB）。
-- 托管下载重型/增强模型：`ben3-fp16.onnx`（216.90 MB）、`shape-small`、`shape-large`、`paint-small`、`paint-large`、`sd-server-qwen-image`、`unlimited-svg`。
+- 托管下载重型/增强模型：`ben3-fp16.onnx`（216.90 MB）、`shape-small`、`shape-large`、`paint-small`、`paint-large`、`qwen-image-2.1-q4`、`unlimited-svg`。
 
 ---
 

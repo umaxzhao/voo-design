@@ -60,6 +60,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "realesr-general-x4v3",
     name: "Real-ESRGAN General x4v3",
     capability: VOO_LOCAL_CAPABILITY_ID.UPSCALE,
+    capabilities: Object.freeze(["upscale"]),
     tier: "bundled",
     filename: "realesr-general-x4v3.onnx",
     expectedBytes: 4_866_428,
@@ -74,6 +75,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "realesr-animevideov3",
     name: "Real-ESRGAN AnimeVideo v3",
     capability: VOO_LOCAL_CAPABILITY_ID.UPSCALE,
+    capabilities: Object.freeze(["upscale"]),
     tier: "bundled",
     filename: "realesr-animevideov3.onnx",
     expectedBytes: 2_492_908,
@@ -88,6 +90,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "u2netp",
     name: "U2-NetP Fast Cutout",
     capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    capabilities: Object.freeze(["matting"]),
     tier: "bundled",
     filename: "u2netp.onnx",
     expectedBytes: 4_574_861,
@@ -101,6 +104,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "rmbg-1.4-fp16",
     name: "RMBG-1.4 FP16 Cutout",
     capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    capabilities: Object.freeze(["matting"]),
     tier: "bundled",
     filename: "rmbg-1.4-fp16.onnx",
     expectedBytes: 88_217_533,
@@ -114,6 +118,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "lama-512-int8",
     name: "LaMa 512 INT8 Repair",
     capability: VOO_LOCAL_CAPABILITY_ID.REPAIR,
+    capabilities: Object.freeze(["repair"]),
     tier: "bundled",
     filename: "lama_512_int8.onnx",
     expectedBytes: 62_074_990,
@@ -128,6 +133,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "lama-512-fp16",
     name: "LaMa 512 FP16 Repair (WebGPU)",
     capability: VOO_LOCAL_CAPABILITY_ID.REPAIR,
+    capabilities: Object.freeze(["repair"]),
     tier: "bundled",
     filename: "lama_512_fp16.onnx",
     expectedBytes: 106_559_381,
@@ -142,6 +148,7 @@ export const VOO_LIGHTWEIGHT_ASSETS = Object.freeze([
     id: "rustorizer",
     name: "Rustorizer Vectorizer (WASM)",
     capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    capabilities: Object.freeze(["vectorize"]),
     tier: "bundled",
     filename: "rustorizer.wasm",
     expectedBytes: 1_463_712,
@@ -171,6 +178,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
               ? "Hunyuan3D Paint Small RGB"
               : "Hunyuan3D Paint Large PBR",
       capability: VOO_LOCAL_CAPABILITY_ID.THREE_D,
+      capabilities: Object.freeze(["3d", "model3d-generation"]),
       tier: "managed",
       runtime: "hy3d",
       subdir: `hunyuan3d-mlx/${slot.subdir}`,
@@ -197,6 +205,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     id: "ben3-fp16",
     name: "BEN3 FP16 High-Precision Cutout",
     capability: VOO_LOCAL_CAPABILITY_ID.MATTING,
+    capabilities: Object.freeze(["matting"]),
     tier: "managed",
     runtime: "onnx-asset",
     filename: "ben3-fp16.onnx",
@@ -212,9 +221,11 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     vendorGroup: "desktop-models",
   }),
   Object.freeze({
-    id: "sd-server-qwen-image",
+    id: "qwen-image-2.1-q4",
+    aliases: Object.freeze(["sd-server-qwen-image"]),
     name: "Qwen Image 2.1 (Q4 · sd-server)",
     capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+    capabilities: Object.freeze(["image-generation", "image-edit"]),
     tier: "managed",
     runtime: "sd-server",
     subdir: "sd-server/qwen-image-2.1-q4",
@@ -233,6 +244,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     id: "unlimited-svg",
     name: "Unlimited-SVG (Local Vector LLM)",
     capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    capabilities: Object.freeze(["vectorize"]),
     tier: "managed",
     runtime: "unlimited-svg",
     subdir: "unlimited-svg",
@@ -264,7 +276,13 @@ export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
 );
 
 export function getCatalogModelById(modelId) {
-  return VOO_ALL_CATALOG_MODELS.find((m) => m.id === modelId) ?? null;
+  return (
+    VOO_ALL_CATALOG_MODELS.find(
+      (m) =>
+        m.id === modelId ||
+        (Array.isArray(m.aliases) && m.aliases.includes(modelId)),
+    ) ?? null
+  );
 }
 
 export function isValidAssetFilename(filename) {
