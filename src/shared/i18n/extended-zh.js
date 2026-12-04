@@ -1966,7 +1966,7 @@ export default {
   "editor.aiRepair.downloadHint":
     "AI修补需一次性下载约62 MB本地模型；您的图片数据始终保留在本地设备。",
   "editor.aiRepair.downloading": "正在下载本地模型… {percent}%",
-  "editor.aiRepair.running": "正在准备AI修补…",
+  "editor.aiRepair.running": "处理中…",
   "editor.aiRepair.downloadFailed": "本地模型下载失败，请检查网络后重试。",
   "editor.aiRepair.runFailed": "本地模型启动失败，请重新下载以修复模型文件。",
   "editor.aiRepair.download": "下载",

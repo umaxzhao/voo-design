@@ -2023,7 +2023,7 @@ export default {
   "editor.aiRepair.downloadHint":
     "AI Repair needs a one-time 62 MB local model download. Your image stays on this device.",
   "editor.aiRepair.downloading": "Downloading local model… {percent}%",
-  "editor.aiRepair.running": "Preparing AI Repair…",
+  "editor.aiRepair.running": "Processing…",
   "editor.aiRepair.downloadFailed":
     "The local model could not be downloaded. Check your connection and try again.",
   "editor.aiRepair.runFailed":
