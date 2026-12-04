@@ -6,6 +6,18 @@ const PROBE_TIMEOUT_MS = 1200;
 const REFRESH_INTERVAL_MS = 30000;
 const EMPTY = Object.freeze({ available: false, native: false, phase: "unavailable", statuses: null });
 
+/**
+ * True when running on a remote web origin (e.g. https://voo.run/editor) where
+ * background polling of 127.0.0.1:4179 would spam ERR_CONNECTION_REFUSED.
+ */
+export function isRemoteWebOrigin(target = globalThis.window) {
+  const protocol = target?.location?.protocol;
+  const host = target?.location?.hostname;
+  if (!protocol || !host) return false;
+  if (protocol !== "http:" && protocol !== "https:") return false;
+  return host !== "localhost" && host !== "127.0.0.1" && host !== "[::1]";
+}
+
 /** Probe identity only. Never send credentials or register a writable canvas. */
 export async function probeLocalService({ url = CLI_BRIDGE_URL, fetchImpl = globalThis.fetch, timeoutMs = PROBE_TIMEOUT_MS } = {}) {
   const controller = new AbortController();
@@ -81,24 +93,28 @@ export function createLocalServiceDiscovery({
     return inFlight;
   };
   const wake = () => { if (!target?.document?.hidden) void refresh(); };
+  const autoPoll = () => native() || !isRemoteWebOrigin(target);
   return {
     refresh,
     getSnapshot: () => snapshot,
     subscribe(listener) {
       listeners.add(listener);
       if (listeners.size === 1) {
-        void refresh();
-        timer = setInterval(wake, intervalMs);
-        target?.addEventListener("focus", wake);
-        target?.addEventListener("online", wake);
+        if (autoPoll()) {
+          void refresh();
+          timer = setInterval(wake, intervalMs);
+          target?.addEventListener("focus", wake);
+          target?.addEventListener("online", wake);
+          target?.document?.addEventListener("visibilitychange", wake);
+        }
         target?.addEventListener(LOCAL_CLI_STATE_EVENT, wake);
-        target?.document?.addEventListener("visibilitychange", wake);
       }
       return () => {
         listeners.delete(listener);
         if (listeners.size) return;
         generation += 1;
-        clearInterval(timer);
+        if (timer) clearInterval(timer);
+        timer = null;
         target?.removeEventListener("focus", wake);
         target?.removeEventListener("online", wake);
         target?.removeEventListener(LOCAL_CLI_STATE_EVENT, wake);

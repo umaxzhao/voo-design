@@ -51,4 +51,21 @@ describe("Local service discovery", () => {
     await Promise.resolve();
     expect(discovery.getSnapshot().available).toBe(false);
   });
+
+  it("skips automatic background 127.0.0.1 polling on remote web origins while still honoring explicit refresh", async () => {
+    const probe = vi.fn(async () => false);
+    const remoteTarget = {
+      location: { protocol: "https:", hostname: "voo.run" },
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      document: { hidden: false, addEventListener: vi.fn(), removeEventListener: vi.fn() },
+    };
+    const discovery = createLocalServiceDiscovery({ probe, native: () => false, target: remoteTarget });
+    const stop = discovery.subscribe(() => {});
+    await Promise.resolve();
+    expect(probe).not.toHaveBeenCalled();
+    await discovery.refresh();
+    expect(probe).toHaveBeenCalledTimes(1);
+    stop();
+  });
 });
