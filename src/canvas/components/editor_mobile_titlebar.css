@@ -1,4 +1,4 @@
-@media (max-width: 560px) and (hover: none) and (pointer: coarse) {
+@media (max-width: 768px) {
   .top-bar {
     padding-inline: 12px;
   }
@@ -7,10 +7,11 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
+    align-items: center;
     height: 56px;
     min-height: 56px;
     flex-wrap: nowrap;
-    padding: 4px 8px;
+    padding: 4px 6px;
   }
 
   .app-title-bar .app-title-brand-row {
@@ -37,7 +38,7 @@
   .app-title-bar .app-title-tabs {
     grid-column: 2;
     grid-row: 1;
-    width: min(7.5rem, 32vw);
+    width: min(8.5rem, 32vw);
     min-width: 0;
     padding: 0;
     overflow: visible;
@@ -52,17 +53,18 @@
   }
 
   .canvas-tab-bar-mobile > button {
-    height: 2rem;
+    height: 3rem;
+    min-height: 3rem;
     width: 100%;
-    gap: 0.125rem;
+    gap: 0.25rem;
     justify-content: center;
-    padding-inline: 0.25rem;
-    font-size: 0.625rem;
+    padding-inline: 0.5rem;
+    font-size: 0.6875rem;
   }
 
   .canvas-tab-bar-mobile > button > span:first-child {
     flex: 0 1 auto;
-    max-width: calc(100% - 2rem);
+    max-width: calc(100% - 1.75rem);
   }
 
   .app-title-bar .app-title-actions {
@@ -145,6 +147,16 @@
     left: 60px;
     top: 8px;
     width: min(280px, calc(100% - 68px));
+  }
+}
+
+@media (max-width: 380px) {
+  .app-title-bar .app-title-brand-row > button > span {
+    display: none;
+  }
+
+  .app-title-bar .app-title-tabs {
+    width: min(7rem, 30vw);
   }
 }
 

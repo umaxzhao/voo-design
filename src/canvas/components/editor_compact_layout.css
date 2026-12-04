@@ -64,6 +64,47 @@
   width: calc((100% - 3 * var(--editor-mobile-panel-gap)) * 9 / 17);
 }
 
+/* When a single mobile drawer is expanded, give it the full viewport width
+   instead of squeezing the inspector or layer tree into a half-width column. */
+[data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"][data-mobile-properties-expanded="false"]
+  [data-testid="editor-layers-panel"] {
+  left: var(--editor-mobile-panel-gap);
+  right: var(--editor-mobile-panel-gap);
+  width: calc(100% - 2 * var(--editor-mobile-panel-gap));
+  z-index: 45;
+}
+
+[data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"][data-mobile-properties-expanded="false"]
+  [data-testid="editor-properties-panel"],
+[data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="true"][data-mobile-properties-expanded="false"]
+  [data-testid="editor-history-panel"] {
+  display: none;
+}
+
+[data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"][data-mobile-layers-expanded="false"]
+  [data-testid="editor-properties-panel"],
+[data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"][data-mobile-layers-expanded="false"]
+  [data-testid="editor-history-panel"] {
+  left: var(--editor-mobile-panel-gap);
+  right: var(--editor-mobile-panel-gap);
+  width: calc(100% - 2 * var(--editor-mobile-panel-gap));
+  z-index: 45;
+}
+
+[data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="true"][data-mobile-layers-expanded="false"]
+  [data-testid="editor-layers-panel"] {
+  display: none;
+}
+
+/* Hide inactive tabs inside the compact collapsed Properties strip so labels
+   like "Prototype" / "Code" never truncate; all tabs appear once expanded. */
+[data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="false"]
+  [data-testid="editor-properties-panel"]
+  [data-testid="editor-panel-tabs"]
+  [role="tab"][aria-selected="false"] {
+  display: none;
+}
+
 [data-testid="design-editor"].editor-narrow[data-mobile-layers-expanded="false"]
   [data-testid="editor-layers-panel"],
 [data-testid="design-editor"].editor-narrow[data-mobile-properties-expanded="false"]

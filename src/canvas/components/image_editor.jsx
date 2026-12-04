@@ -500,6 +500,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     isNarrow, engine, multi, setEditorCamera, freeStageRef, editorRootRef,
     panGestureRef, spaceRef, undo: presentationHistory.undo, redo: presentationHistory.redo,
   });
+  const toggleMobileLayersExpanded = useCallback(() => {
+    setMobileLayersExpanded((value) => {
+      const next = !value;
+      if (next) setMobilePropertiesExpanded(false);
+      return next;
+    });
+  }, [setMobileLayersExpanded, setMobilePropertiesExpanded]);
+  const toggleMobilePropertiesExpanded = useCallback(() => {
+    setMobilePropertiesExpanded((value) => {
+      const next = !value;
+      if (next) setMobileLayersExpanded(false);
+      return next;
+    });
+  }, [setMobileLayersExpanded, setMobilePropertiesExpanded]);
   /** The selected (blue) Puppet Warp pin, read straight from the engine. */
   const puppetPinId = engine?.getSelectedPuppetPin?.() ?? null;
   const puppetRotation = puppetPinId
@@ -2039,7 +2053,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               swapSide={inspectorSwap}
               onToggleSide={toggleSwapPanels}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             >
               <Suspense fallback={null}>
                 <EditorCanvasInstanceProperties
@@ -2091,7 +2105,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               docSize={nestedDoc}
               tool={TOOL.SELECT}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onMutate={(patch) =>
                 nestedEngine.updateNode(nestedNode.id, patch, { commit: false })
               }
@@ -2104,7 +2118,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={inspectorSwap}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobilePropertiesExpanded}
-            onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobilePropertiesExpanded}
           >
             <Suspense fallback={null}>
               <EditorCanvasInstanceProperties
@@ -2593,7 +2607,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={sidePanelSwap}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobilePropertiesExpanded}
-            onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onLayout={
               engine?.layoutSelection && (selected || selectedIds.length >= 1)
                 ? (layout, argument) =>
@@ -2780,7 +2794,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={swapPanels}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobileLayersExpanded}
-            onMobileToggleExpanded={() => setMobileLayersExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobileLayersExpanded}
             onSelect={(index) => {
               setCanvasBackgroundSelected(false);
               setSelectedInstanceChild(null);
@@ -2926,7 +2940,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               swapSide={sidePanelSwap}
               onToggleSide={toggleSwapPanels}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onUndo={presentationHistory.undo}
               onRedo={presentationHistory.redo}
               documentId={useDesignStore.getState().filePath || useDesignStore.getState().fileName || "untitled-doc"}
