@@ -2255,6 +2255,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 );
                 if (node?.id) {
                   engine.selectExactly?.([node.id]);
+                  engine.commit?.("editor.pointer.draw");
                   engine.setTool?.(TOOL.SELECT);
                 }
               },

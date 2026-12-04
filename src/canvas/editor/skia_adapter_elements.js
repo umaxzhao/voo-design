@@ -5,6 +5,7 @@ import { ellipseArcPath, hasEllipseArc } from "./ellipse_arc.js";
 
 import { resolveCornerRadii } from "./scene_model_core.js";
 import { NODE_KIND } from "./scene_model.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 
 function skiaCornerRadiiProps(cornerRadius, width, height) {
   if (cornerRadius == null || cornerRadius === 0) return { cornerRadius: 0 };
@@ -80,7 +81,7 @@ export function elementFor(node, index, offsetX, offsetY, resolveImageUrl, doc) 
     };
   }
 
-  if (node.kind === NODE_KIND.RECT || (node.kind === NODE_KIND.GROUP && node.isFrame)) {
+  if (node.kind === NODE_KIND.RECT || isFrameSelectionBoundary(node)) {
     return {
       ...base,
       kind: "node",

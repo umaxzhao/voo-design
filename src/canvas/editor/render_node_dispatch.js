@@ -4,6 +4,7 @@ import {
   DEFAULT_BLEND_MODE,
   NODE_KIND,
 } from "./scene_model.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { isCustomBlendMode } from "./blend_math.js";
 import {
   paintShadowBehind,
@@ -133,7 +134,10 @@ export function drawNode(
       case NODE_KIND.GROUP:
         // A frame nested inside another frame is a group node, but unlike a
         // plain folder it paints its own fill, stroke and radius.
-        if (node.isFrame) drawRectNode(targetCtx, node);
+        if (isFrameSelectionBoundary(node)) drawRectNode(targetCtx, node);
+        break;
+      case "frame":
+        drawRectNode(targetCtx, node);
         break;
       default:
         break;
