@@ -186,7 +186,7 @@ export default function SettingsLocalEngine() {
   );
 
   useEffect(() => {
-    void refresh();
+    void refresh({ ensureDesktopRunning: hasDesktopBridge });
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     };
@@ -276,8 +276,28 @@ export default function SettingsLocalEngine() {
     setBusy(`install:${modelId}`);
     setNotice("");
     try {
+      let targetEndpoint = endpoint;
+      if (!state.connected && hasDesktopBridge) {
+        const discovered = await discoverVooLocalEngine({
+          endpoint,
+          ensureDesktopRunning: true,
+        });
+        if (!discovered.connected) {
+          setNotice(t("localEngine.panel.installFailed"));
+          return;
+        }
+        targetEndpoint = discovered.endpoint || endpoint;
+        setEndpoint(targetEndpoint);
+        setState({
+          connected: true,
+          source: discovered.source || null,
+          health: discovered.health || null,
+          runtimes: discovered.runtimes || null,
+          models: discovered.models?.length ? discovered.models : defaultModelList(),
+        });
+      }
       const res = await installVooEngineModel(modelId, {
-        endpoint,
+        endpoint: targetEndpoint,
         hfEndpoint,
       });
       if (res?.ok) {
@@ -659,19 +679,29 @@ export default function SettingsLocalEngine() {
                                 {t("localEngine.panel.ready")}
                               </span>
                             ) : (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                disabled={Boolean(busy) || !state.connected}
-                                onClick={() => void handleRemove(model.id)}
-                              >
-                                {t("localEngine.panel.remove")}
-                              </Button>
+                              <>
+                                <span
+                                  data-testid={`local-engine-downloaded-${model.id}`}
+                                  className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400"
+                                >
+                                  {t("localEngine.panel.downloaded")}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  data-testid={`local-engine-delete-${model.id}`}
+                                  disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
+                                  onClick={() => void handleRemove(model.id)}
+                                >
+                                  {t("localEngine.panel.delete")}
+                                </Button>
+                              </>
                             )
                           ) : !model.configurableSource ? (
                             <Button
                               type="button"
-                              disabled={Boolean(busy) || !state.connected}
+                              disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
+                              title={!state.connected && !hasDesktopBridge ? t("localEngine.panel.statusDisconnected") : undefined}
                               onClick={() => void handleInstall(model.id)}
                             >
                               <IconDownload size={12} className="mr-1 inline" />
