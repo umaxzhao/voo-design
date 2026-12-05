@@ -1,13 +1,33 @@
 import { useId, useRef, useState } from "react";
+import {
+  Check,
+  Eye,
+  Grid,
+  Layers,
+  Palette,
+  Plus,
+  Smartphone,
+  Sparkles,
+} from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import {
   AGENT_SKILLS_KEY,
+  DESIGN_SKILL_PRESETS,
   parseSkillMarkdown,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { Switch } from "./ui/switch.jsx";
+
+const PRESET_SKILL_ICONS = {
+  sparkles: Sparkles,
+  smartphone: Smartphone,
+  layers: Layers,
+  grid: Grid,
+  eye: Eye,
+  palette: Palette,
+};
 
 const LINK_BUTTON_CLASS =
   "self-start rounded-md px-1 py-1 text-xs text-neutral-200 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
@@ -99,11 +119,98 @@ export default function AgentSkillsSettings() {
     save(skills.filter((item) => item.id !== id));
   };
 
+  const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
+  const enabledPresetIds = new Set(
+    skills
+      .filter((item) => presetIds.has(item.id) && item.enabled !== false)
+      .map((item) => item.id),
+  );
+  const customSkills = skills.filter((item) => !presetIds.has(item.id));
+
+  const togglePreset = (preset) => {
+    const existing = skills.find((item) => item.id === preset.id);
+    if (existing) {
+      save(skills.filter((item) => item.id !== preset.id));
+      return;
+    }
+    try {
+      save([
+        ...skills,
+        {
+          id: preset.id,
+          name: preset.name,
+          description: t(preset.descriptionKey),
+          content: preset.content,
+          enabled: true,
+        },
+      ]);
+      setError(false);
+    } catch {
+      setError(true);
+    }
+  };
+
   return (
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")}>
-      {skills.length > 0 && (
+      <div
+        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        data-testid="agent-skills-presets"
+      >
+        {DESIGN_SKILL_PRESETS.map((preset) => {
+          const active = enabledPresetIds.has(preset.id);
+          const Icon = PRESET_SKILL_ICONS[preset.icon] ?? Sparkles;
+          return (
+            <div
+              key={preset.id}
+              data-testid={`agent-skill-preset-${preset.id}`}
+              className={`flex items-start justify-between gap-2.5 rounded-xl px-3 py-2.5 transition-colors ${
+                active ? "bg-white/[0.08]" : "bg-white/[0.04]"
+              }`}
+            >
+              <div className="flex min-w-0 items-start gap-2.5">
+                <span
+                  aria-hidden="true"
+                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-neutral-200"
+                >
+                  <Icon size={14} strokeWidth={1.6} />
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-xs font-medium text-neutral-100">
+                    {preset.name}
+                  </div>
+                  <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-neutral-400">
+                    {t(preset.descriptionKey)}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                data-testid={`agent-skill-preset-toggle-${preset.id}`}
+                aria-pressed={active}
+                onClick={() => togglePreset(preset)}
+                className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                  active
+                    ? "bg-[#a7ffd4]/15 text-[#a7ffd4] hover:bg-[#a7ffd4]/25"
+                    : "bg-white/[0.08] text-neutral-200 hover:bg-white/[0.14]"
+                }`}
+              >
+                {active ? (
+                  <Check size={12} strokeWidth={2} aria-hidden="true" />
+                ) : (
+                  <Plus size={12} strokeWidth={2} aria-hidden="true" />
+                )}
+                <span>
+                  {t(active ? "agent.skills.enabled" : "agent.skills.enable")}
+                </span>
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {customSkills.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="agent-skills-list">
-          {skills.map((skill) => (
+          {customSkills.map((skill) => (
             <div
               key={skill.id}
               data-testid={`agent-skill-item-${skill.id}`}
@@ -119,7 +226,7 @@ export default function AgentSkillsSettings() {
                 <Switch
                   checked={skill.enabled}
                   onCheckedChange={(checked) => handleToggle(skill.id, checked)}
-                  aria-label={skill.name}
+                  label={skill.name}
                 />
                 <button
                   type="button"
