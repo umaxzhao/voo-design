@@ -213,8 +213,15 @@ export function createPenEdit({
       edit.down = point;
       edit.dragging = hit.handle ?? "anchor";
       edit.moved = false;
+      const downScaleX = node.baseWidth ? node.width / node.baseWidth : 1;
+      const downScaleY = node.baseHeight ? node.height / node.baseHeight : 1;
       edit.handlePointerOrigin = hit.handle ? { x: point.x, y: point.y } : null;
-      edit.handleValueOrigin = hit.handle ? [...hit.anchor[hit.handle]] : null;
+      edit.handleValueOrigin = hit.handle && hit.anchor[hit.handle]
+        ? [
+            hit.anchor[hit.handle][0] * downScaleX,
+            hit.anchor[hit.handle][1] * downScaleY,
+          ]
+        : null;
       requestRender();
       return true;
     }
@@ -258,8 +265,10 @@ export function createPenEdit({
         };
       });
       // Uncommitted while dragging: one undo step covers the whole gesture.
+      // Rebase bounds live so the selection box tracks both expansion and shrinking.
       edit.moved = true;
-      setDoc(ops.updateNode(getDoc(), node.id, { ...node, points: next }), {
+      const rebased = rebasePenNodeBounds(node, next);
+      setDoc(ops.updateNode(getDoc(), node.id, rebased), {
         commit: false,
       });
       edit.down = point;
@@ -275,11 +284,13 @@ export function createPenEdit({
       x: point.x - handlePointerOrigin.x,
       y: point.y - handlePointerOrigin.y,
     });
-    const handleValueOrigin = edit.handleValueOrigin ?? handle;
+    const handleValueOrigin =
+      edit.handleValueOrigin ??
+      (handle ? [handle[0] * scaleX, handle[1] * scaleY] : null);
     const rawNextHandle = handleValueOrigin
       ? [
-          handleValueOrigin[0] + handleDelta.x / scaleX,
-          handleValueOrigin[1] + handleDelta.y / scaleY,
+          (handleValueOrigin[0] + handleDelta.x) / scaleX,
+          (handleValueOrigin[1] + handleDelta.y) / scaleY,
         ]
       : null;
     const nextHandle =
@@ -297,7 +308,8 @@ export function createPenEdit({
     }
     const next = node.points.map((pt) => (pt === anchor ? patch : pt));
     edit.moved = true;
-    setDoc(ops.updateNode(getDoc(), node.id, { ...node, points: next }), {
+    const rebased = rebasePenNodeBounds(node, next);
+    setDoc(ops.updateNode(getDoc(), node.id, rebased), {
       commit: false,
     });
     edit.down = point;
@@ -321,7 +333,7 @@ export function createPenEdit({
     if (dragging && moved) {
       const node = findNode(getDoc(), nodeId);
       if (node) {
-        const rebased = expandPenNodeBounds(node);
+        const rebased = rebasePenNodeBounds(node, node.points);
         setDoc(ops.updateNode(getDoc(), node.id, rebased), { commit: false });
       }
       commitEditorDocument("editor.pen.change", setDoc, getDoc(), {
@@ -421,7 +433,16 @@ export function createPenEdit({
         ? { out: [anchor.out[0] * scaleX, anchor.out[1] * scaleY] }
         : {}),
     }));
-    const bounds = penAnchorsBounds(worldAnchors, node.strokeWidth ?? 1);
+    const hasVisibleStroke = Boolean(
+      node.stroke &&
+        node.stroke !== "transparent" &&
+        node.stroke !== "none" &&
+        !node.strokeHidden,
+    );
+    const bounds = penAnchorsBounds(
+      worldAnchors,
+      hasVisibleStroke ? (node.strokeWidth ?? 1) : 0,
+    );
     const rebasedPoints = worldAnchors.map((anchor) => ({
       ...anchor,
       x: anchor.x - bounds.x,
@@ -513,7 +534,7 @@ export function createPenEdit({
         y: pt.y + localDelta.y / scaleY,
       };
     });
-    const rebased = expandPenNodeBounds({ ...node, points: next });
+    const rebased = rebasePenNodeBounds(node, next);
     setDoc(ops.updateNode(getDoc(), node.id, rebased), {
       commit: false,
     });
