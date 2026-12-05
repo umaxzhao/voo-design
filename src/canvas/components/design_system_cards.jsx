@@ -24,9 +24,8 @@ export function coverColors(system) {
   return distinct.slice(0, MAX_COVER_COLORS);
 }
 
-/** Decorative token stripe; the card name carries the accessible label. */
+/** Cover thumbnail; falls back to a quiet neutral surface when no image is available. */
 function Cover({ system }) {
-  const colors = coverColors(system);
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [system.id, system.coverImage]);
@@ -35,16 +34,8 @@ function Cover({ system }) {
     <div
       aria-hidden="true"
       data-testid="design-system-cover"
-      className="relative flex aspect-[9/16] w-full flex-wrap content-center items-center justify-center gap-1 overflow-hidden rounded-lg bg-white/[0.08]"
+      className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-white/[0.08]"
     >
-      {colors.map((color) => (
-        <span
-          key={color}
-          data-testid="design-system-cover-swatch"
-          className="size-5 shrink-0 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-      ))}
       {system.coverImage && !imageFailed && (
         <img
           src={system.coverImage}
@@ -69,14 +60,27 @@ Cover.propTypes = {
   }).isRequired,
 };
 
-/** Cover and name shown inside one design-system tab tile; badges appear only for in-use or custom systems. */
+/** Cover, name, palette swatches and optional badges shown inside one design-system tab tile. */
 function DesignSystemTile({ system, applied }) {
   const { t } = useI18n();
+  const colors = coverColors(system);
   const showCustom = !system.builtIn;
   return (
     <>
       <Cover system={system} />
       <span className="min-w-0 truncate px-0.5 text-xs text-neutral-100">{designSystemName(system, t)}</span>
+      {colors.length > 0 && (
+        <span aria-hidden="true" className="flex items-center gap-1 px-0.5" data-testid="design-system-swatches">
+          {colors.map((color) => (
+            <span
+              key={color}
+              data-testid="design-system-cover-swatch"
+              className="size-3 shrink-0 rounded-full border border-white/15"
+              style={{ backgroundColor: color }}
+            />
+          ))}
+        </span>
+      )}
       {(applied || showCustom) && (
         <span className="flex min-w-0 flex-wrap items-center gap-1 px-0.5">
           {applied && <span className={BADGE_CLASS}>{t("designSystems.inUse")}</span>}
