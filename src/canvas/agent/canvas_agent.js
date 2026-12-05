@@ -100,7 +100,21 @@ export async function runAgentTurn({
   const turnSignal = signal ?? new AbortController().signal;
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
     const doc = editor.getDocument?.() ?? editor.getDoc?.();
-    const baseFrame = frame ?? { width: doc.width || 1440, height: doc.height || 1000, x: 0, y: 0 };
+    const dimMatch = String(userText ?? "").match(/\b(\d{3,4})\s*[x×X]\s*(\d{3,4})\b/);
+    const reqWidth = dimMatch ? Math.max(320, Math.min(2560, Number(dimMatch[1]))) : null;
+    const reqHeight = dimMatch ? Math.max(320, Math.min(2560, Number(dimMatch[2]))) : null;
+    const posMatch = String(userText ?? "").match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
+    const existingNodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+    const maxRight = existingNodes.reduce((acc, n) => {
+      if (!n || n.parentId) return acc;
+      const right = (Number(n.x) || 0) + (Number(n.width) || 0);
+      return Number.isFinite(right) ? Math.max(acc, right) : acc;
+    }, 0);
+    const defaultWidth = reqWidth ?? (doc?.width && doc.width >= 1200 ? doc.width : 1440);
+    const defaultHeight = reqHeight ?? (doc?.height && doc.height >= 900 ? doc.height : 960);
+    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : 0);
+    const defaultY = posMatch ? Number(posMatch[2]) : 0;
+    const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
     if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
     if (styleNote) briefParts.push(`Style notes: ${styleNote}`);

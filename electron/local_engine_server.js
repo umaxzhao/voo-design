@@ -2758,6 +2758,10 @@ export function createLocalEngineServer({
           return;
         }
         const body = await readJsonBody(req);
+        const upstreamBody =
+          body && typeof body === "object" && body.chat_template_kwargs === undefined
+            ? { ...body, chat_template_kwargs: { enable_thinking: false } }
+            : body;
         const upstream = await ensureLlamaLlmUpstream(body?.model || "");
         const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
         const abortController = new AbortController();
@@ -2767,7 +2771,7 @@ export function createLocalEngineServer({
         const upstreamResp = await fetchImpl(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
+          body: JSON.stringify(upstreamBody),
           signal: abortController.signal,
         });
         const contentType =
