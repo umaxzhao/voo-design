@@ -21,7 +21,7 @@ import DesktopWindowControls from "./canvas/components/desktop_window_controls.j
 export const APP_DISPLAY_NAME = "VOO Design";
 
 /** Space kept clear of the native macOS traffic lights (close/minimise/zoom). */
-const MAC_TRAFFIC_LIGHT_INSET_PX = 96;
+const MAC_TRAFFIC_LIGHT_INSET_PX = 74;
 
 export { VooBrandLogo };
 
@@ -140,7 +140,7 @@ export default function AppTitleBar() {
           </button>
 
           {
-            <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-3">
+            <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
           }
