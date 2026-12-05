@@ -26,6 +26,9 @@ import { SELECT_TRIGGER_CLASS, readSetting } from "./agent_settings_shared.js";
 
 const VALUE_SEP = "::";
 const LOCAL_HY3D_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}hy3d-swift`;
+const LOCAL_HY3D_CUDA_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}hunyuan3d-2.1-cuda`;
+const LOCAL_TRELLIS_3D_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}trellis-3d`;
+const TRIPO_3D_VALUE = `tripo${VALUE_SEP}tripo-v2.5`;
 const LOCAL_QWEN_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}${LOCAL_ENGINE_DEFAULT_MODEL_ID}`;
 const LOCAL_FLUX2_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux2-klein-4b-q4`;
 const LOCAL_FLUX_SCHNELL_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux1-schnell-q4`;
@@ -311,20 +314,38 @@ export default function AgentModelsSettings({ onOpenProviders }) {
     ];
   }, [t]);
 
-  const local3dOptions = useMemo(
-    () => [
+  const isWindows =
+    typeof navigator !== "undefined" && /win/i.test(navigator.platform || navigator.userAgent || "");
+
+  const local3dOptions = useMemo(() => {
+    const group = {
+      id: "local-3d",
+      label: t("settings.assistant.local3dGroup"),
+      icon: <Cpu size={13} strokeWidth={1.5} className="shrink-0" />,
+    };
+    return [
       {
         value: LOCAL_HY3D_VALUE,
         label: t("settings.assistant.local3dHy3d"),
-        group: {
-          id: "local-3d",
-          label: t("settings.assistant.local3dGroup"),
-          icon: <Cpu size={13} strokeWidth={1.5} className="shrink-0" />,
-        },
+        group,
       },
-    ],
-    [t],
-  );
+      {
+        value: LOCAL_HY3D_CUDA_VALUE,
+        label: t("settings.assistant.local3dHy3dCuda"),
+        group,
+      },
+      {
+        value: LOCAL_TRELLIS_3D_VALUE,
+        label: t("settings.assistant.local3dTrellis"),
+        group,
+      },
+      {
+        value: TRIPO_3D_VALUE,
+        label: t("settings.assistant.local3dTripo"),
+        group,
+      },
+    ];
+  }, [t]);
 
   useEffect(() => {
     let active = true;
@@ -402,7 +423,7 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         configuredProviders={configuredProviders}
         catalog={catalog}
         extraOptions={local3dOptions}
-        defaultValue={LOCAL_HY3D_VALUE}
+        defaultValue={isWindows ? LOCAL_HY3D_CUDA_VALUE : LOCAL_HY3D_VALUE}
         testId="settings-3d-model-picker"
       />
     </SettingsSection>

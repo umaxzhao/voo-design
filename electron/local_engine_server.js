@@ -139,20 +139,25 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   });
 }
 
-function findSdServerBinary(env = process.env, explicitPath = "") {
+function findRuntimeBinary(baseName, env = process.env, explicitPath = "", modelsRoot = "", extraPaths = []) {
   const candidates = [];
   const custom = sanitizePath(explicitPath);
   if (custom) candidates.push(custom);
-  const envBin = sanitizePath(env.VOO_SD_SERVER_BIN);
-  if (envBin) candidates.push(envBin);
-  candidates.push(
-    "/Volumes/TD/env/bin/sd-server",
-    "/Volumes/TD/env/sd-server/sd-server",
-    "/opt/homebrew/bin/sd-server",
-    "/usr/local/bin/sd-server",
-  );
-  for (const dir of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
-    candidates.push(path.join(dir, "sd-server"));
+  const exeNames =
+    process.platform === "win32"
+      ? [`${baseName}.exe`, baseName]
+      : [baseName, `${baseName}.exe`];
+  if (modelsRoot) {
+    for (const name of exeNames) {
+      candidates.push(path.join(modelsRoot, "bin", name));
+    }
+  }
+  for (const p of extraPaths) candidates.push(p);
+  const pathEnv = env.PATH || env.Path || "";
+  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
+    for (const name of exeNames) {
+      candidates.push(path.join(dir, name));
+    }
   }
   for (const candidate of candidates) {
     if (isFileSafe(candidate)) return candidate;
@@ -160,24 +165,35 @@ function findSdServerBinary(env = process.env, explicitPath = "") {
   return null;
 }
 
-function findLlamaServerBinary(env = process.env, explicitPath = "") {
-  const candidates = [];
-  const custom = sanitizePath(explicitPath);
-  if (custom) candidates.push(custom);
-  const envBin = sanitizePath(env.VOO_LLAMA_SERVER_BIN);
-  if (envBin) candidates.push(envBin);
-  candidates.push(
-    "/Volumes/TD/env/bin/llama-server",
-    "/opt/homebrew/bin/llama-server",
-    "/usr/local/bin/llama-server",
+function findSdServerBinary(env = process.env, explicitPath = "", modelsRoot = "") {
+  return findRuntimeBinary(
+    "sd-server",
+    env,
+    explicitPath || sanitizePath(env.VOO_SD_SERVER_BIN),
+    modelsRoot,
+    [
+      "/Volumes/TD/env/bin/sd-server",
+      "/Volumes/TD/env/sd-server/sd-server",
+      "/opt/homebrew/bin/sd-server",
+      "/usr/local/bin/sd-server",
+      "C:\\Data\\voo_models\\bin\\sd-server.exe",
+    ],
   );
-  for (const dir of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
-    candidates.push(path.join(dir, "llama-server"));
-  }
-  for (const candidate of candidates) {
-    if (isFileSafe(candidate)) return candidate;
-  }
-  return null;
+}
+
+function findLlamaServerBinary(env = process.env, explicitPath = "", modelsRoot = "") {
+  return findRuntimeBinary(
+    "llama-server",
+    env,
+    explicitPath || sanitizePath(env.VOO_LLAMA_SERVER_BIN),
+    modelsRoot,
+    [
+      "/Volumes/TD/env/bin/llama-server",
+      "/opt/homebrew/bin/llama-server",
+      "/usr/local/bin/llama-server",
+      "C:\\Data\\voo_models\\bin\\llama-server.exe",
+    ],
+  );
 }
 
 function findUnlimitedSvgFiles(modelsRoot) {
