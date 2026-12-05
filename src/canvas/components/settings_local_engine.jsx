@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Cpu,
+  ExternalLink,
   Image as ImageIcon,
   Maximize2,
   PenTool,
@@ -525,6 +526,23 @@ export default function SettingsLocalEngine() {
                         </div>
 
                         <div className="flex items-center gap-1.5">
+                          {(model.repoUrl || model.repo || model.sourceUrl) ? (
+                            <a
+                              href={
+                                model.repoUrl ||
+                                (model.repo
+                                  ? `https://huggingface.co/${model.repo}`
+                                  : model.sourceUrl)
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              title={model.repo || model.name}
+                              aria-label={model.repo || model.name}
+                              className="flex size-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+                            >
+                              <ExternalLink size={12} strokeWidth={1.6} aria-hidden="true" />
+                            </a>
+                          ) : null}
                           {isDownloading ? (
                             <Button
                               type="button"
