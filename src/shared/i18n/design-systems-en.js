@@ -2,7 +2,7 @@
 export default {
   "settings.tabDesignSystems": "Design Systems",
   "settings.tabPreferences": "General",
-  "settings.tabAssistant": "AI Assistant",
+  "settings.tabAssistant": "AI Bot",
   "settings.tabProviders": "AI Providers",
   "settings.tabLocalModels": "Local models",
   "settings.aiModels.modeLabel": "Model execution mode",

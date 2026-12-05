@@ -2344,7 +2344,7 @@ export default {
   "agent.system.arguments": "Arguments",
   "agent.system.result": "Result",
   "agent.system.error": "Error",
-  "settings.assistant.title": "AI Assistant",
+  "settings.assistant.title": "AI Bot",
   "settings.assistant.hint": "Used by the canvas assistant. Saved on this device only.",
   "settings.assistant.apiKey": "API key",
   "settings.assistant.baseUrl": "Base URL",

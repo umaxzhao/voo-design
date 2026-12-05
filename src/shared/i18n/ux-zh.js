@@ -28,6 +28,10 @@ export default {
   "agent.bot.dock.send": "发送给 {name}",
   "agent.bot.dock.openPanel": "打开完整对话",
   "agent.bot.dock.pinHint": "点选要在画布右下角排队的 Bot",
+  "settings.bot.sectionTitle": "Design Bot",
+  "settings.bot.defaultBot": "当前默认 Bot",
+  "settings.bot.dockBots": "画布右下角常驻 Bot",
+  "settings.bot.dockBotsHint": "勾选的 Bot 会排列在画布右下角，鼠标移上去即可快速输入指令。",
 
   "designSystem.stripe": "Stripe 金融科技",
   "designSystem.stripeDescription": "清晰轻盈的金融产品界面",

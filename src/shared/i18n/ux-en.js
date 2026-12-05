@@ -28,6 +28,10 @@ export default {
   "agent.bot.dock.send": "Send to {name}",
   "agent.bot.dock.openPanel": "Open full chat",
   "agent.bot.dock.pinHint": "Pick bots to stand in the bottom-right corner",
+  "settings.bot.sectionTitle": "Design Bot",
+  "settings.bot.defaultBot": "Default Bot",
+  "settings.bot.dockBots": "Canvas corner Bots",
+  "settings.bot.dockBotsHint": "Selected bots line up in the bottom-right corner; hover any bot to dispatch quickly.",
 
   "designSystem.stripe": "Stripe",
   "designSystem.stripeDescription": "Clear financial product interfaces",

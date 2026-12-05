@@ -2269,7 +2269,7 @@ export default {
   "agent.system.arguments": "参数",
   "agent.system.result": "结果",
   "agent.system.error": "错误",
-  "settings.assistant.title": "AI 助手",
+  "settings.assistant.title": "AI Bot",
   "settings.assistant.hint": "画布 AI 助手使用的配置，仅保存在本机。",
   "settings.assistant.apiKey": "API Key",
   "settings.assistant.baseUrl": "Base URL",
