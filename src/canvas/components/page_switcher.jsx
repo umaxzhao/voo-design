@@ -73,20 +73,20 @@ export default function PageSwitcher() {
       {(open || nodes.length === 0) && (
         <section
           aria-label={t("pageSwitcher.label")}
-          className="flex max-h-[50vh] w-80 flex-col gap-1 overflow-y-auto rounded-2xl bg-neutral-900/95 p-2 shadow-menu backdrop-blur-2xl"
+          className="flex max-h-[50vh] w-56 flex-col gap-0.5 overflow-y-auto rounded-2xl bg-neutral-900/95 p-1.5 shadow-menu backdrop-blur-2xl"
         >
-          <h2 className="px-3 py-2 text-xs font-medium text-neutral-400">
+          <h2 className="px-2 py-1 text-[10px] font-medium text-neutral-400">
             {t("pageSwitcher.label")}
           </h2>
           {nodes.length === 0 && (
             <p
               data-testid="pages-empty"
-              className="px-3 py-4 text-xs text-neutral-400"
+              className="px-2 py-2.5 text-[11px] text-neutral-400"
             >
               {t("pageSwitcher.empty")}
             </p>
           )}
-          <ul ref={listRef} className="flex flex-col gap-1">
+          <ul ref={listRef} className="flex flex-col gap-0.5">
             {nodes.map((node) => {
               const active = node.id === current?.id;
               const label = node.data?.label ?? t("pageSwitcher.untitled");
@@ -98,7 +98,7 @@ export default function PageSwitcher() {
                     if (renaming !== null) return;
                     beginRowDrag(event, node.id);
                   }}
-                  className={`relative group flex items-center gap-1 rounded-xl px-1 text-xs ${active ? "bg-white/10 text-white" : "text-neutral-300 hover:bg-white/5"}${drag?.id === node.id ? " opacity-60" : ""}`}
+                  className={`relative group flex h-7 items-center gap-0.5 rounded-lg px-1 text-[11px] ${active ? "bg-white/10 text-white" : "text-neutral-300 hover:bg-white/5"}${drag?.id === node.id ? " opacity-60" : ""}`}
                 >
                   {drag?.targetId === node.id && drag.id !== node.id && (
                     <span
@@ -114,7 +114,7 @@ export default function PageSwitcher() {
                       defaultValue={label}
                       maxLength={80}
                       onFocus={(e) => e.target.select()}
-                      className="min-w-0 flex-1 rounded-lg bg-white/10 px-2 py-2 outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
+                      className="h-6 min-w-0 flex-1 rounded-md bg-white/10 px-1.5 text-[11px] outline-none focus-visible:ring-1 focus-visible:ring-neutral-400"
                       onKeyDown={(e) => {
                         if (e.key === "Escape") {
                           e.stopPropagation();
@@ -140,7 +140,7 @@ export default function PageSwitcher() {
                           exclusive: true,
                         })
                       }
-                      className="min-w-0 flex-1 truncate px-2 py-2.5 text-left focus-visible:outline focus-visible:outline-[#a7ffd4]"
+                      className="min-w-0 flex-1 truncate px-1.5 py-1 text-left focus-visible:outline focus-visible:outline-[#a7ffd4]"
                       title={label}
                     >
                       {label}
@@ -165,9 +165,9 @@ export default function PageSwitcher() {
                       title={t(`pageSwitcher.${key}`)}
                       data-page-action="true"
                       onClick={onClick}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"
+                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"
                     >
-                      <Icon size={13} />
+                      <Icon size={12} />
                     </button>
                   ))}
                 </li>
@@ -177,7 +177,7 @@ export default function PageSwitcher() {
           <button
             type="button"
             onClick={add}
-            className="mt-1 rounded-xl px-3 py-2 text-left text-xs text-[#a7ffd4] hover:bg-white/5"
+            className="mt-0.5 flex h-7 items-center rounded-lg px-2 text-left text-[11px] text-[#a7ffd4] hover:bg-white/5"
           >
             + {t("pageSwitcher.add")}
           </button>
