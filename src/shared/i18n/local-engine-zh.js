@@ -54,6 +54,8 @@ export default {
   "localEngine.panel.cat.vectorizeDesc": "位图转可编辑矢量路径",
   "localEngine.panel.cat.image": "图像生成",
   "localEngine.panel.cat.imageDesc": "本地文生图与图像编辑",
+  "localEngine.panel.cat.video": "视频生成",
+  "localEngine.panel.cat.videoDesc": "本地文/图生视频与音视频生成（手动下载）",
   "localEngine.panel.cat.3d": "3D 生成",
   "localEngine.panel.cat.3dDesc": "单图转 3D 网格与白模",
   "localEngine.panel.cat.other": "其他模型",

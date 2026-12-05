@@ -57,7 +57,7 @@ describe("SettingsAiModels unified page", () => {
     expect(html).toContain('data-testid="cli-agent-row-claude"');
     expect(html).toContain('data-testid="cli-agent-row-codex"');
     expect(html).toContain("settings.assistant.localImageQwen");
-    expect(html).toContain("settings.assistant.localVideoWan");
+    expect(html).toContain("settings.assistant.localVideoLtx");
     expect(html).toContain("settings.assistant.local3dHy3d");
     for (const tab of PROVIDER_CATEGORY_TABS) {
       expect(html).toContain(`data-testid="provider-category-${tab.id}"`);

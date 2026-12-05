@@ -229,11 +229,21 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
 
   it("exposes Gemma 4 local LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
     const gemma12b = getCatalogModelById("gemma-4-12b-q4");
+    const ltxVideo = getCatalogModelById("ltx-video-2b");
+    const minimaxH3 = getCatalogModelById("minimax-h3-pruned-q4");
     const qwenImg = getCatalogModelById("qwen-image-2.1-q4");
     const flux2 = getCatalogModelById("flux2-klein-4b-q4");
     const svg = getCatalogModelById("unlimited-svg");
 
     expect(gemma12b?.capability).toBe("llm");
+    expect(ltxVideo?.capability).toBe("video");
+    expect(minimaxH3?.capability).toBe("video");
+    expect(resolveModelPublicDownloadUrl(ltxVideo, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9.5-Q4_K_M.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(minimaxH3, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/Comfy-Org/MiniMax-H3",
+    );
     expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_HUB_ORIGIN)).toBe(
       "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
     );

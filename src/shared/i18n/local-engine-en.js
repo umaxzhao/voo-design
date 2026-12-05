@@ -54,6 +54,8 @@ export default {
   "localEngine.panel.cat.vectorizeDesc": "Convert bitmaps into editable vector paths",
   "localEngine.panel.cat.image": "Image Generation",
   "localEngine.panel.cat.imageDesc": "Local text-to-image and editing",
+  "localEngine.panel.cat.video": "Video Generation",
+  "localEngine.panel.cat.videoDesc": "Local text/image-to-video and audio-video (manual download)",
   "localEngine.panel.cat.3d": "3D Generation",
   "localEngine.panel.cat.3dDesc": "Image-to-3D mesh generation",
   "localEngine.panel.cat.other": "Other",

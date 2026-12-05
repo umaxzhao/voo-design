@@ -71,6 +71,7 @@ export default {
   "settings.assistant.localVideoGroup": "本地视频引擎",
   "settings.assistant.localVideoWan": "Wan 2.1 TI2V 5B（本地）",
   "settings.assistant.localVideoLtx": "LTX-Video 2.1（本地）",
+  "settings.assistant.localVideoMinimax": "MiniMax H3（本地）",
   "agent.mcp.install": "安装",
   "agent.mcp.installed": "已安装",
   "agent.mcp.uninstall": "卸载",

@@ -3,6 +3,7 @@ import {
   Box,
   Cpu,
   ExternalLink,
+  Film,
   Image as ImageIcon,
   Maximize2,
   MessageSquare,
@@ -59,6 +60,7 @@ const CAPABILITY_ICONS = {
   vectorize: PenTool,
   upscale: Maximize2,
   image: ImageIcon,
+  video: Film,
   "3d": Box,
 };
 

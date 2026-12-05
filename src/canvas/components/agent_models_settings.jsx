@@ -31,6 +31,7 @@ const LOCAL_FLUX2_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux2-klein-4b-
 const LOCAL_FLUX_SCHNELL_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux1-schnell-q4`;
 const LOCAL_WAN_VIDEO_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}wan22-ti2v-5b-q2`;
 const LOCAL_LTX_VIDEO_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}ltx-video-2b`;
+const LOCAL_MINIMAX_VIDEO_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}minimax-h3-pruned-q4`;
 
 function encodeModelChoice(providerId, modelId) {
   if (!providerId || !modelId) return "";
@@ -293,13 +294,18 @@ export default function AgentModelsSettings({ onOpenProviders }) {
     };
     return [
       {
-        value: LOCAL_WAN_VIDEO_VALUE,
-        label: t("settings.assistant.localVideoWan"),
+        value: LOCAL_LTX_VIDEO_VALUE,
+        label: t("settings.assistant.localVideoLtx"),
         group,
       },
       {
-        value: LOCAL_LTX_VIDEO_VALUE,
-        label: t("settings.assistant.localVideoLtx"),
+        value: LOCAL_MINIMAX_VIDEO_VALUE,
+        label: t("settings.assistant.localVideoMinimax"),
+        group,
+      },
+      {
+        value: LOCAL_WAN_VIDEO_VALUE,
+        label: t("settings.assistant.localVideoWan"),
         group,
       },
     ];
@@ -383,7 +389,7 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         configuredProviders={configuredProviders}
         catalog={catalog}
         extraOptions={localVideoOptions}
-        defaultValue={LOCAL_WAN_VIDEO_VALUE}
+        defaultValue={LOCAL_LTX_VIDEO_VALUE}
         testId="settings-video-model-picker"
       />
 

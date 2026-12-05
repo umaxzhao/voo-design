@@ -71,6 +71,7 @@ export default {
   "settings.assistant.localVideoGroup": "Local Video Engine",
   "settings.assistant.localVideoWan": "Wan 2.1 TI2V 5B (Local)",
   "settings.assistant.localVideoLtx": "LTX-Video 2.1 (Local)",
+  "settings.assistant.localVideoMinimax": "MiniMax H3 (Local)",
   "agent.mcp.install": "Install",
   "agent.mcp.installed": "Installed",
   "agent.mcp.uninstall": "Remove",
