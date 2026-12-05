@@ -9,6 +9,16 @@ surfaces:
   raised: "#262626"       # neutral-800 — 面板内控件、输入底、卡片
   hover: "#404040"        # neutral-700 — 优先用 alpha wash: bg-white/[0.08]
   stage: "#525252"        # neutral-600 — .canvas-stage 画布底
+lines:
+  default: "rgba(255, 255, 255, 0.06)"  # border-line
+  strong: "rgba(255, 255, 255, 0.14)"   # border-line-strong
+shell:
+  outerBorder: "2px solid #b2ffd6"      # .editor-shell (radius 16px)
+  innerRadius: "12px"                   # .editor-shell-inner (bg #000; embed 模式去边框与圆角)
+breakpoints:
+  compact: "920px"
+  mobile: "768px"                       # 单行 56px 顶栏、底部互斥抽屉、pointer: coarse 触控优化
+  narrow: "560px"
 accents:
   frame: "#b2ffd6"        # 绿色外框（产品特色，严禁移除）及图像端口
   mint: "#a7ffd4"         # 系统强调、连接状态、选中与 Focus Ring
@@ -114,15 +124,17 @@ icons:
 
 ### 2. 色彩与对比度
 
-- **结构灰阶**：严格使用 Tailwind `neutral-*`（R=G=B 无偏色），禁用 `zinc` / `gray` / `stone` / `slate` 及偏色灰 hex。
+- **结构灰阶**：严格使用 Tailwind `neutral-*`（R=G=B 无偏色）或语义 surface 类（`bg-surface-panel` / `bg-surface-raised` / `bg-surface-card`），禁用 `zinc` / `gray` / `stone` / `slate` 及偏色灰 hex。
 - **双核心强调色**：
-  - `#a7ffd4`（Mint，连同 `#b2ffd6` 外框/端口）：系统状态、聚焦环（`focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`）、选中与连线。
-  - `#E5B2FF`（Purple，紫底文字 `#eed0ff`）：AI 能力、蒙版与编辑器高亮。
+  - `#a7ffd4`（`accent-mint`，连同 `#b2ffd6` 外框/端口）：系统状态、聚焦环（`focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`）、选中与连线。
+  - `#E5B2FF`（`accent-purple`，紫底文字 `#eed0ff` / `accent-purpleText`）：AI 能力、蒙版与编辑器高亮。
 - **语义色**：仅限 `emerald` / `amber` / `rose`；**禁止实心彩色徽章/标签**，一律采用低饱和底色 + 语义文字（如 `bg-rose-500/10 text-rose-400`），仅 `rounded-full` 小状态圆点允许实心。
+- **多 Agent 身份色 & 第三方品牌色**：
+  - `AGENT_IDENTITY_COLORS`（8 色）**仅限 `rounded-full` 小状态圆点**，禁止作为面板底色、文字或边框色；
+  - 第三方品牌色及 Design Bot 头像色仅限各自图标内部，新增前必须先登记在 `design/tokens.cjs` 的 `BRAND_COLORS`。
 - **对比度底线**：
   - 正文与标签禁止 `text-neutral-600` 及更暗色值（确保 ≥ 3:1）；
   - 输入占位符禁止 `placeholder:text-neutral-500` 及更暗色值（确保 ≥ 4.5:1）。
-- **第三方品牌色**：仅允许出现在该品牌自身图标内，且须先登记在 `design/tokens.cjs` 的 `BRAND_COLORS`。
 
 ### 3. 排版与字阶
 
@@ -132,7 +144,8 @@ icons:
 
 ### 4. 边界、圆角与投影
 
-- **边框为最后手段**：优先用背景明度区分层次；确需分隔时只用极轻半透明白线（`border-white/10` 等），禁止 `border-neutral-*` 等实色灰边。
+- **边框为最后手段**：优先用背景明度区分层次；确需分隔时只用 `border-line`（`white/6`）、`border-line-strong`（`white/14`）或 `border-white/*` 半透明白线，禁止 `border-neutral-*` 等实色灰边。
+- **应用外框（`.editor-shell`）**：独立窗口外层为 `2px solid #b2ffd6`、`16px` 圆角，内层 `.editor-shell-inner` 为 `12px` 圆角纯黑底；嵌入模式（`data-embed="true"`）自动去外框、去圆角铺满。
 - **圆角阶梯**：只允许 `rounded-md` (6px)、`rounded-lg` (8px)、`rounded-xl` (12px)、`rounded-2xl` (16px)、`rounded-3xl` (24px) 与 `rounded-full`；禁止裸 `rounded` 或任意 `rounded-[Npx]`。
 - **投影仅用于浮层**：只允许 `shadow-pop`、`shadow-menu`、`shadow-panel`（节点卡片用 `shadow-card`）；禁止 `shadow` / `shadow-sm` / `shadow-xl` / `shadow-2xl` 或手写黑色阴影。
 
@@ -144,6 +157,12 @@ icons:
   - 悬停只做颜色/明度变化（`transition-colors`），禁止 `hover:-translate-y-*` 卡片上浮；
   - 动效仅表达真实状态（加载用 `animate-spin`，运行中用 `animate-pulse`），禁止 `animate-bounce` / `animate-ping`。
 
+### 6. 交互状态、无障碍与响应式
+
+- **键盘焦点**：指针点击保持无框扁平（`:focus:not(:focus-visible) { outline: none }`），**严禁移除 `:focus-visible`**，所有可交互元素必须保留清晰键盘焦点环（`focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`）。
+- **动效降级**：所有持续动画与过渡必须尊重 `@media (prefers-reduced-motion: reduce)`。
+- **响应式断点**：`<= 768px` 进入移动端编辑器布局（单行 `56px` 顶栏、底部全宽互斥抽屉）；`pointer: coarse` 触控环境下保证可点击热区不拥挤。
+
 ---
 
 ## 三、高频组件速查
@@ -152,6 +171,7 @@ icons:
 | --- | --- |
 | **浮动面板 / 侧栏 / 抽屉** | `bg-neutral-900/95` + `rounded-2xl`（大抽屉 `rounded-3xl`）+ `shadow-panel`，内部控件用 `bg-neutral-800` 或 `bg-white/[0.04]` 提亮。 |
 | **检查器属性行 / 数值输入** | 高度 `h-7`、`rounded-xl`、`text-[11px] font-mono`，数值调节优先复用 `ScrubField`，不重复造滑块+输入框组合。 |
+| **表单原语（滑块 / 复选框）** | 统一使用 `.flat-range`（`3px` 半透明轨道 + `12px` `#f5f5f5` 圆形拇指）与 `.flat-check`（`12px` 方形、`3px` 圆角，已在 `tokens.cjs` 豁免），禁用原生 `accent-color`。 |
 | **按钮（图标 / 次要 / 激活）** | 图标按钮 `h-7 w-7` 或 `h-8 w-8`，`rounded-lg`（顶栏胶囊内用 `rounded-full`），悬停 `hover:bg-white/[0.08]`；激活态 `bg-white text-black` 或系统强调色；统一带 `focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40`。 |
 | **二级浮层（Popover / Menu）** | `rounded-2xl` + `shadow-menu` / `shadow-pop`，菜单项 `rounded-lg` + `text-[11px]`，关闭后不残留占位。 |
 
