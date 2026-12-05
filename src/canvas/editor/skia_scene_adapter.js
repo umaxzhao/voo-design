@@ -44,8 +44,8 @@ function requiresNodeFallback(node) {
   if (cached !== undefined) return cached;
   const fallback = Boolean(containerOpacity(node) !== 1 ||
   // The scene adapter cannot express painted alpha/luminance mask chains,
-  // per-node pixel layer masks, or per-paint blends. Use the compositor that preserves their pixels.
-  node.maskBase || node.clipTo || node.maskId || Array.isArray(node.fills) ||
+  // per-node pixel layer masks, live mesh/perspective/puppet deformations, or per-paint blends.
+  node.maskBase || node.clipTo || node.maskId || node.warpMesh || node.perspectiveCorners || node.perspectiveQuad || (node.puppetPins?.length ?? 0) > 0 || Array.isArray(node.fills) ||
   // The adapter cannot express native glyph outlines as editable Skia text.
   importedTextCache(node) || activePsdTextCoverage(node) ||
   // Mesh fills use Skia image paints. Glyph and stroke image paints have

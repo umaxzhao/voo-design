@@ -16,7 +16,8 @@ import {
   drawSatinOverlay,
   drawStrokeOverlay,
 } from "./node_effects.js";
-import { drawImageNode } from "./render_image_node.js";
+import { drawDeformedSurface, drawImageNode } from "./render_image_node.js";
+import { readNodeTransform } from "./scene_state_contract.js";
 import { drawVideoNode } from "./render_video_node.js";
 import { drawModel3dNode } from "./render_model3d_node.js";
 import { isImagePaint, drawRectNode, drawEllipseNode } from "./render_basic_shapes.js";
@@ -176,13 +177,18 @@ export function drawNode(
 
   const layerMask =
     node.maskId && node.kind !== NODE_KIND.IMAGE ? maskOf?.(node) : null;
+  const deformTransform =
+    node.kind !== NODE_KIND.IMAGE
+      ? readNodeTransform(node, { ignoreIdentity: true })
+      : null;
+  const hasDeform = Boolean(deformTransform && deformTransform.kind !== "none");
 
   const paintBody = (targetCtx = ctx) => {
-    if (!layerMask || !(node.width > 0) || !(node.height > 0)) {
+    if ((!layerMask && !hasDeform) || !(node.width > 0) || !(node.height > 0)) {
       paintRawBody(targetCtx);
       return;
     }
-    const pad = Math.ceil((node.strokeWidth || 0) / 2);
+    const pad = hasDeform ? 0 : Math.ceil((node.strokeWidth || 0) / 2);
     const scale = Math.max(1, Math.min(4, deviceScaleOf(targetCtx) || 1));
     const boxW = node.width + pad * 2;
     const boxH = node.height + pad * 2;
@@ -198,10 +204,15 @@ export function drawNode(
     offCtx.scale(scale, scale);
     offCtx.translate(-(node.x - pad), -(node.y - pad));
     paintRawBody(offCtx);
-    offCtx.globalCompositeOperation = "destination-in";
-    offCtx.globalAlpha = 1;
-    offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+    if (layerMask) {
+      offCtx.globalCompositeOperation = "destination-in";
+      offCtx.globalAlpha = 1;
+      offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+    }
     offCtx.restore();
+    if (hasDeform && drawDeformedSurface(targetCtx, offCanvas, node)) {
+      return;
+    }
     targetCtx.drawImage(offCanvas, node.x - pad, node.y - pad, boxW, boxH);
   };
 
