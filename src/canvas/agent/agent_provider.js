@@ -1,5 +1,19 @@
 import { getStoredCustomProviders } from '../../shared/custom_providers.js';
+import {
+  AI_302_DEFAULT_BASE_URL,
+  APIMART_DEFAULT_BASE_URL,
+  DASHSCOPE_DEFAULT_BASE_URL,
+  DEEPSEEK_DEFAULT_BASE_URL,
+  MINIMAX_DEFAULT_BASE_URL,
+  MODELSCOPE_DEFAULT_BASE_URL,
+  MOONSHOT_DEFAULT_BASE_URL,
+  OPENROUTER_DEFAULT_BASE_URL,
+  PROVIDER_ID,
+  VOLCENGINE_DEFAULT_BASE_URL,
+  ZHIPU_DEFAULT_BASE_URL,
+} from '../../shared/providers.js';
 import { credentialArea } from '../../shared/providers/credential_store.js';
+import { getRegisteredProviderConfig } from '../../shared/providers/provider_registry.js';
 import { getSetting } from '../../shared/settings.js';
 import { AGENT_SETTING } from './agent-settings.js';
 import { isCliAgentModel, streamCliStep } from './cli_agent_step.js';
@@ -7,17 +21,111 @@ import { streamChatTurn } from './chat_stream.js';
 
 export { customModelGroups } from './custom-model-groups.js';
 
+const BUILTIN_DEFAULT_BASE_URLS = {
+  [PROVIDER_ID.DEEPSEEK]: DEEPSEEK_DEFAULT_BASE_URL,
+  [PROVIDER_ID.DASHSCOPE]: DASHSCOPE_DEFAULT_BASE_URL,
+  [PROVIDER_ID.AI_302]: AI_302_DEFAULT_BASE_URL,
+  [PROVIDER_ID.OPENROUTER]: OPENROUTER_DEFAULT_BASE_URL,
+  [PROVIDER_ID.VOLCENGINE]: VOLCENGINE_DEFAULT_BASE_URL,
+  [PROVIDER_ID.ZHIPU]: ZHIPU_DEFAULT_BASE_URL,
+  [PROVIDER_ID.MINIMAX]: MINIMAX_DEFAULT_BASE_URL,
+  [PROVIDER_ID.MOONSHOT]: MOONSHOT_DEFAULT_BASE_URL,
+  [PROVIDER_ID.MODELSCOPE]: MODELSCOPE_DEFAULT_BASE_URL,
+  [PROVIDER_ID.APIMART]: APIMART_DEFAULT_BASE_URL,
+  [PROVIDER_ID.OPENAI]: 'https://api.openai.com/v1',
+  [PROVIDER_ID.ANTHROPIC]: 'https://api.anthropic.com/v1',
+  [PROVIDER_ID.GEMINI]: 'https://generativelanguage.googleapis.com/v1beta/openai',
+  [PROVIDER_ID.XAI]: 'https://api.x.ai/v1',
+  [PROVIDER_ID.NOVITA]: 'https://api.novita.ai/v3/openai',
+  [PROVIDER_ID.BAIDU]: 'https://qianfan.baidubce.com/v2',
+  [PROVIDER_ID.QINIU]: 'https://openai.qiniu.com/v1',
+  [PROVIDER_ID.STEPFUN]: 'https://api.stepfun.com/v1',
+  [PROVIDER_ID.YI]: 'https://api.lingyiwanwu.com/v1',
+};
+
+function isCustomProviderId(providerId) {
+  return (
+    typeof providerId === 'string' &&
+    (providerId.startsWith('custom:') || providerId.startsWith('custom_'))
+  );
+}
+
+/**
+ * Parse API-backed model selections from either:
+ * - `api:<encodedProviderId>:<encodedModelId>` (customModelGroups / Agent panel)
+ * - `<providerId>::<modelId>` (Settings AgentPrimaryModelPicker, e.g. `deepseek::deepseek-flash`)
+ */
+export function parseProviderModelSelection(selected) {
+  if (!selected || typeof selected !== 'string') return null;
+  if (selected.startsWith('api:')) {
+    const [, encodedProvider, ...rest] = selected.split(':');
+    const encodedModel = rest.join(':');
+    if (!encodedProvider || !encodedModel) return null;
+    return {
+      providerId: decodeURIComponent(encodedProvider),
+      modelId: decodeURIComponent(encodedModel),
+    };
+  }
+  const sep = selected.indexOf('::');
+  if (sep > 0) {
+    const providerId = selected.slice(0, sep);
+    const modelId = selected.slice(sep + 2);
+    if (providerId && modelId) return { providerId, modelId };
+  }
+  return null;
+}
+
+function normalizeChatBaseUrl(providerId, baseUrl) {
+  const trimmed = String(baseUrl || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  if (
+    providerId === PROVIDER_ID.DASHSCOPE &&
+    !/\/compatible-mode\/v1$/i.test(trimmed) &&
+    !/\/v1$/i.test(trimmed)
+  ) {
+    return `${trimmed}/compatible-mode/v1`;
+  }
+  if (providerId === PROVIDER_ID.AI_302 && !/\/v1$/i.test(trimmed)) {
+    return `${trimmed}/v1`;
+  }
+  return trimmed;
+}
+
 export async function resolveAgentProvider(selected, providers = getStoredCustomProviders()) {
   if (isCliAgentModel(selected)) return { streamStep: streamCliStep, config: { model: selected } };
-  if (!selected?.startsWith('api:')) return { streamStep: streamChatTurn, config: { model: selected, apiKey: getSetting(AGENT_SETTING.API_KEY), baseUrl: getSetting(AGENT_SETTING.BASE_URL) } };
-  const [, encodedProvider, encodedModel] = selected.split(':');
-  const providerId = decodeURIComponent(encodedProvider);
-  const provider = providers.find(p => p.id === providerId);
-  if (!provider) throw new Error('agentNotConfigured');
+  const parsed = parseProviderModelSelection(selected);
+  if (!parsed) {
+    return {
+      streamStep: streamChatTurn,
+      config: {
+        model: selected,
+        apiKey: getSetting(AGENT_SETTING.API_KEY),
+        baseUrl: getSetting(AGENT_SETTING.BASE_URL),
+      },
+    };
+  }
+  const { providerId, modelId } = parsed;
+  const customProvider = providers.find((p) => p.id === providerId) ?? null;
+  if (isCustomProviderId(providerId) && !customProvider) {
+    throw Object.assign(new Error('agentNotConfigured'), { code: 'agentNotConfigured' });
+  }
   for (const area of ['session', 'local']) {
     const key = `ciw.provider.${providerId}.${area}`;
     const saved = await credentialArea(area)?.get(key);
-    if (saved?.[key]?.apiKey) return { streamStep: streamChatTurn, config: { ...saved[key], baseUrl: saved[key].baseUrl || provider.defaultBaseUrl, model: decodeURIComponent(encodedModel) } };
+    if (saved?.[key]?.apiKey) {
+      let baseUrl = saved[key].baseUrl || customProvider?.defaultBaseUrl || '';
+      if (!baseUrl) {
+        const registered = await getRegisteredProviderConfig({ providerId });
+        baseUrl = registered?.baseUrl || BUILTIN_DEFAULT_BASE_URLS[providerId] || '';
+      }
+      baseUrl = normalizeChatBaseUrl(providerId, baseUrl);
+      if (baseUrl) {
+        return {
+          streamStep: streamChatTurn,
+          config: { ...saved[key], baseUrl, model: modelId },
+        };
+      }
+    }
   }
-  throw new Error('agentNotConfigured');
+  throw Object.assign(new Error('agentNotConfigured'), { code: 'agentNotConfigured' });
 }

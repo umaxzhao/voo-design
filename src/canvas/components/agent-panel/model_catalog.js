@@ -84,6 +84,28 @@ export function getModelDisplayParts(modelId, groups = availableModelGroups()) {
         ...splitModelLabel(model.label),
       };
   }
+  if (String(modelId).startsWith("api:")) {
+    const [, encodedProvider, ...rest] = String(modelId).split(":");
+    const providerId = encodedProvider ? decodeURIComponent(encodedProvider) : null;
+    const rawModel = rest.length ? decodeURIComponent(rest.join(":")) : "";
+    return {
+      providerId: providerId ? platformProviderId(providerId) : null,
+      platformName: providerId,
+      ...splitModelLabel(rawModel || modelId),
+    };
+  }
+  const doubleColon = String(modelId).indexOf("::");
+  if (doubleColon > 0) {
+    const platformId = String(modelId).slice(0, doubleColon);
+    const rawModel = String(modelId).slice(doubleColon + 2);
+    const platformName =
+      platformId.charAt(0).toUpperCase() + platformId.slice(1);
+    return {
+      providerId: platformProviderId(platformId),
+      platformName,
+      ...splitModelLabel(rawModel),
+    };
+  }
   const parts = String(modelId).split(":");
   if (parts.length >= 2) {
     const platformId = parts[0];

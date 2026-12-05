@@ -66,11 +66,14 @@ function AgentPrimaryModelPicker({ configuredProviders, catalog }) {
     const items = [];
     const seen = new Set();
 
+    const configuredIds = new Set(configuredProviders.map((entry) => entry.id));
+
     // 1. Local CLI agent models & built-in catalog groups
     for (const group of cliGroups) {
+      if (group.cliId && configuredIds.has(group.cliId)) continue;
       const groupMeta = {
-        id: `cli-${group.cliId || group.label}`,
-        label: group.label,
+        id: `cli-${group.cliId || group.label || group.name}`,
+        label: group.label || group.name,
       };
       for (const model of group.models ?? []) {
         if (!model?.id || seen.has(model.id)) continue;
