@@ -14,7 +14,8 @@ import {
   rotationHandleGeometry,
   selectionHandlePoints,
 } from "./scene_geometry.js";
-import { isCssGradient, parseGradient } from "../color_picker/gradient_fill.js";
+import { parseGradient } from "../color_picker/gradient_fill.js";
+import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./editor_pointer_gradient.js";
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
@@ -93,7 +94,7 @@ export function drawSelection(
   // would sit on top of the handles the user is dragging. Any other time the
   // box stays, so the select tool reads exactly like it does on every other
   // node.
-  if (node && isCssGradient(node.fill) && gradientAdjusting) {
+  if (node && nodeGradientFill(node) && gradientAdjusting) {
     drawGradientOverlay(ctx, node, viewport);
     return;
   }
@@ -232,7 +233,7 @@ export function drawSelection(
   // Draw gradient control vector line and stop points if node fill is a gradient
   // (reached via the early return above — this guard keeps the overlay off
   // nodes whose fill is not a gradient, e.g. when drawSelection is reused).
-  if (node && isCssGradient(node.fill)) {
+  if (node && nodeGradientFill(node)) {
     drawGradientOverlay(ctx, node, viewport);
   }
   ctx.restore();
@@ -240,17 +241,19 @@ export function drawSelection(
 
 /** Draws the gradient direction line and color stop control handles overlay on a node */
 export function drawGradientOverlay(ctx, node, viewport) {
-  const parsed = parseGradient(node.fill);
-  if (!parsed || parsed.type === "solid") return;
+  const active = nodeGradientFill(node);
+  if (!active) return;
+  const parsed = parseGradient(active.fill);
+  if (!parsed || parsed.type === "solid" || parsed.type === "mesh") return;
 
-  const geom = parsed.geometry || {};
-  const startX = node.x + ((geom.startX ?? 0) / 100) * node.width;
-  const startY = node.y + ((geom.startY ?? 0) / 100) * node.height;
-  const endX = node.x + ((geom.endX ?? 100) / 100) * node.width;
-  const endY = node.y + ((geom.endY ?? 100) / 100) * node.height;
+  const { line } = gradientLineGeometry(node, parsed);
+  const center = { x: node.x + node.width / 2, y: node.y + node.height / 2 };
+  const rotation = node.rotation ?? 0;
+  const startDoc = rotatePointAround({ x: line.startX, y: line.startY }, center, rotation);
+  const endDoc = rotatePointAround({ x: line.endX, y: line.endY }, center, rotation);
 
-  const pStart = docToScreenPoint({ x: startX, y: startY }, viewport);
-  const pEnd = docToScreenPoint({ x: endX, y: endY }, viewport);
+  const pStart = docToScreenPoint(startDoc, viewport);
+  const pEnd = docToScreenPoint(endDoc, viewport);
 
   ctx.save();
   // Draw connecting gradient line

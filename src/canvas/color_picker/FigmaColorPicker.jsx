@@ -7,7 +7,6 @@ import { BlendModeSelect } from "./BlendModeSelect.jsx";
 import { DocumentColourRow } from "./DocumentColourRow.jsx";
 import { PickerHeader } from "./PickerHeader.jsx";
 import { GradientStopsBar } from "./GradientStopsBar.jsx";
-import { GradientAngleControl } from "./GradientAngleControl.jsx";
 import { SwatchGrid } from "./SwatchGrid.jsx";
 import ImageFillControls from "./ImageFillControls.jsx";
 import TextureFillControls from "./TextureFillControls.jsx";
@@ -82,7 +81,6 @@ export default function FigmaColorPicker({
     handleApplyOpacity,
     handleSelectPrimaryType,
     handleSelectGradientType,
-    handleAngleChange,
     handleEyeDropper,
     handleHsvChange,
     handleImage,
@@ -115,9 +113,6 @@ export default function FigmaColorPicker({
               </button>;
         })}
         </div> : null}
-
-      {/* Gradient angle field — only relevant for linear & angular (conic) */}
-      {primaryType === "gradient" && (gradientType === "linear" || gradientType === "angular") ? <GradientAngleControl angle={angle} onChange={handleAngleChange} /> : null}
 
       {/* Gradient Stops Bar */}
       {primaryType === "gradient" && gradientType !== "mesh" ? <GradientStopsBar stops={gradientStops} activeStopIndex={activeStopIndex} onSelectStop={setActiveStopIndex} onChangeStops={setGradientStops} gradientType={gradientType} angle={angle} geometry={geometry} onApplyGradient={applyGradient} /> : null}

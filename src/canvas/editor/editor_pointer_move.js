@@ -22,6 +22,7 @@ import {
   dragGradientEndpoint,
   dragGradientLine,
   dragGradientStop,
+  gradientFillPatch,
 } from "./editor_pointer_gradient.js";
 
 export function createPointerMoveDispatcher({
@@ -89,7 +90,7 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "gradientEndpoint": {
@@ -100,7 +101,7 @@ export function createPointerMoveDispatcher({
           api.toDocPoint(event.clientX, event.clientY),
           event.shiftKey,
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "gradientLine": {
@@ -110,7 +111,7 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "text":
