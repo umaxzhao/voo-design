@@ -14,6 +14,13 @@ import { MSG } from "./protocol.js";
 import { loadCollabConfig } from "./collab_config.js";
 import { getLoopbackSession, getLoopbackState, joinLoopbackCollab, setLoopbackAccess, stopLoopbackCollab, subscribeLoopback } from "./use_loopback_collab.js";
 import {
+  getRemoteCollabSession,
+  getRemoteCollabState,
+  setRemoteCollabAccess,
+  stopRemoteServerCollab,
+  subscribeRemoteCollab,
+} from "./use_remote_collab.js";
+import {
   beginCollabOperation,
   registerCollabStop,
   stopCollabSession,
@@ -88,11 +95,13 @@ export function getCollabSession() {
 export function setCollabIdentity(identity) {
   saveIdentity(identity);
   getLoopbackSession()?.setIdentity(identity);
+  getRemoteCollabSession()?.setIdentity(identity);
   getCollabSession().setIdentity(identity);
 }
 
 export function setCollabAccess(access) {
   setLoopbackAccess(access);
+  setRemoteCollabAccess(access);
   getCollabSession().setAccess(access);
 }
 
@@ -149,6 +158,8 @@ async function attachBridge(isCurrent) {
 export function sendCollabCursor(cursor) {
   const local = getLoopbackSession();
   if (local?.getSnapshot().status !== STATUS.OFF) local?.broadcast(MSG.CURSOR, { peerId: local.getSnapshot().selfId, cursor });
+  const remote = getRemoteCollabSession();
+  if (remote?.getSnapshot().status !== STATUS.OFF) remote?.broadcast(MSG.CURSOR, { peerId: remote.getSnapshot().selfId, cursor });
   const live = getCollabSession();
   const state = live.getSnapshot();
   if (state.status === STATUS.OFF) return false;
@@ -213,11 +224,13 @@ registerCollabStop(() => {
 
 export function stopCollab() {
   if (getLoopbackState().guest) void stopLoopbackCollab();
+  if (getRemoteCollabState().status !== "off") void stopRemoteServerCollab();
   stopCollabSession();
 }
 
 export function requestCollabOriginal(ids) {
   if (ids?.length) getLoopbackSession()?.broadcast(MSG.BLOB_WANT_ORIGINAL, { ids });
+  if (ids?.length) getRemoteCollabSession()?.broadcast(MSG.BLOB_WANT_ORIGINAL, { ids });
   if (ids?.length && session)
     session.broadcast(MSG.BLOB_WANT_ORIGINAL, { ids });
 }
@@ -230,10 +243,19 @@ export function useCollabState() {
   return useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
-      const unsubscribe = subscribeLoopback(listener);
-      return () => { listeners.delete(listener); unsubscribe(); };
+      const unsubscribeLoopback = subscribeLoopback(listener);
+      const unsubscribeRemote = subscribeRemoteCollab(listener);
+      return () => {
+        listeners.delete(listener);
+        unsubscribeLoopback();
+        unsubscribeRemote();
+      };
     },
-    () => getLoopbackState().guest ? getLoopbackState().session ?? snapshot : snapshot,
+    () => {
+      const remote = getRemoteCollabState();
+      if (remote.status !== "off" && remote.session) return remote.session;
+      return getLoopbackState().guest ? getLoopbackState().session ?? snapshot : snapshot;
+    },
     () => snapshot,
   );
 }

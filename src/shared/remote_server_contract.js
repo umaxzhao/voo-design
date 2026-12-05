@@ -23,6 +23,8 @@ export const VOO_REMOTE_SERVER_MODES = Object.freeze([
 
 export const VOO_REMOTE_SERVER_API_PREFIX = "/api/voo-remote";
 export const VOO_REMOTE_ENGINE_PROXY_PREFIX = "/api/voo-remote/engine";
+export const VOO_REMOTE_COLLAB_WS_PATH = "/api/voo-remote/collab";
+export const VOO_REMOTE_COLLAB_INFO_PATH = "/api/voo-remote/collab/info";
 
 export const VOO_REMOTE_SERVER_IPC_CHANNEL = Object.freeze({
   STATUS: "voo:remote-server-status",
@@ -30,6 +32,7 @@ export const VOO_REMOTE_SERVER_IPC_CHANNEL = Object.freeze({
   START: "voo:remote-server-start",
   STOP: "voo:remote-server-stop",
   REGENERATE_PAIR: "voo:remote-server-regenerate-pair",
+  SET_COLLAB_META: "voo:remote-server-set-collab-meta",
   PAIR: "voo:remote-server-pair",
   REQUEST: "voo:remote-server-request",
 });
@@ -140,6 +143,17 @@ export function formatPairCode(raw) {
   const clean = normalisePairCode(raw);
   if (clean.length <= 4) return clean;
   return `${clean.slice(0, 4)}-${clean.slice(4, 8)}`;
+}
+
+/**
+ * Builds the WebSocket collaboration URL for a remote VOO server.
+ * Automatically maps `https://` -> `wss://` and `http://` -> `ws://`.
+ */
+export function buildRemoteCollabWsUrl(serverUrl) {
+  const base = normaliseRemoteServerUrl(serverUrl);
+  if (!base) return "";
+  const wsBase = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
+  return `${wsBase}${VOO_REMOTE_COLLAB_WS_PATH}`;
 }
 
 /**

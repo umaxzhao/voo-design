@@ -79,6 +79,7 @@ contextBridge.exposeInMainWorld("vooDesktop", {
     start: (options) => ipcRenderer.invoke("voo:remote-server-start", options),
     stop: () => ipcRenderer.invoke("voo:remote-server-stop"),
     regeneratePair: () => ipcRenderer.invoke("voo:remote-server-regenerate-pair"),
+    setCollabMeta: (meta) => ipcRenderer.invoke("voo:remote-server-set-collab-meta", meta),
     pair: (options) => ipcRenderer.invoke("voo:remote-server-pair", options),
     request: (request) => ipcRenderer.invoke("voo:remote-server-request", request),
   },

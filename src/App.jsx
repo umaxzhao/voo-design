@@ -31,7 +31,10 @@ import {
   VOO_FILE_VERSION,
 } from "../electron/voo_format.js";
 import { exportFormatForMenuAction } from "./shared/editor_menu_actions.js";
-import { bootstrapRemoteServerFromLocation } from "./shared/remote_server_client.js";
+import {
+  bootstrapRemoteServerFromLocation,
+  getActiveRemoteServer,
+} from "./shared/remote_server_client.js";
 
 const isEmbed = isEmbedPage();
 // The harness panel keeps the product chrome (title bar + mint frame) and only
@@ -148,7 +151,22 @@ export default function App() {
       await autoJoinFromLocation();
     };
     void checkAndJoinRoom();
-    void bootstrapRemoteServerFromLocation();
+    void (async () => {
+      const paired = await bootstrapRemoteServerFromLocation();
+      const target = paired?.ok ? paired.server : null;
+      const active = target || getActiveRemoteServer();
+      if (!active) return;
+      // Auto-join host's live collab canvas when opened via a shared remote link
+      // (or when the browser is served directly from the host's origin).
+      const sameOrigin =
+        typeof window !== "undefined" &&
+        window.location?.origin &&
+        active.url === window.location.origin;
+      if (target || sameOrigin) {
+        const { joinRemoteServerCollab } = await import("./canvas/collab/use_remote_collab.js");
+        await joinRemoteServerCollab({ serverUrl: active.url, token: active.token });
+      }
+    })();
   }, []);
 
   // Listen for Electron native menu actions and Agent panel trigger events

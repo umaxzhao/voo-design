@@ -21,6 +21,13 @@ import {
   pairWithRemoteServer,
   removeRemoteServer,
 } from "../../shared/remote_server_client.js";
+import {
+  joinRemoteServerCollab,
+  setRemoteCollabAccess,
+  startRemoteServerCollab,
+  stopRemoteServerCollab,
+  useRemoteCollabState,
+} from "../collab/use_remote_collab.js";
 import { useI18n } from "../use_i18n.js";
 import { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 
@@ -60,6 +67,7 @@ export default function SettingsRemoteServer() {
   const [pairCodeInput, setPairCodeInput] = useState("");
   const [pairBusy, setPairBusy] = useState(false);
   const [pairError, setPairError] = useState("");
+  const remoteCollab = useRemoteCollabState();
 
   const syncServers = useCallback(() => {
     setServers(listRemoteServers());
@@ -104,12 +112,29 @@ export default function SettingsRemoteServer() {
     if (!desktopBridge) return;
     setHostBusy(true);
     try {
-      const next = hostStatus?.running
-        ? await desktopBridge.stop()
-        : await desktopBridge.start({ mode: selectedMode });
-      if (next?.ok) {
-        setHostStatus(next);
-        if (next.mode) setSelectedMode(next.mode);
+      if (hostStatus?.running) {
+        await stopRemoteServerCollab();
+        const next = await desktopBridge.stop();
+        if (next?.ok) {
+          setHostStatus(next);
+          if (next.mode) setSelectedMode(next.mode);
+        }
+      } else {
+        const next = await desktopBridge.start({ mode: selectedMode });
+        if (next?.ok) {
+          setHostStatus(next);
+          if (next.mode) setSelectedMode(next.mode);
+          if (next.collab?.wsLocalUrl) {
+            await startRemoteServerCollab({
+              wsUrl: next.collab.wsLocalUrl,
+              roomId: next.collab.roomId,
+              hostToken: next.collab.hostToken,
+              guestToken: next.collab.guestToken,
+              access: next.collab.access || "edit",
+            });
+            await refreshHostStatus();
+          }
+        }
       }
     } finally {
       setHostBusy(false);
@@ -159,6 +184,12 @@ export default function SettingsRemoteServer() {
       setPairCodeInput("");
       setAddingServer(false);
       syncServers();
+      if (res.server?.url && res.server?.token) {
+        void joinRemoteServerCollab({
+          serverUrl: res.server.url,
+          token: res.server.token,
+        });
+      }
     } finally {
       setPairBusy(false);
     }
@@ -358,6 +389,49 @@ export default function SettingsRemoteServer() {
                     </div>
                   </div>
                 )}
+
+                {/* Live canvas collaboration status & access */}
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-neutral-950 px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      aria-hidden="true"
+                      className={`inline-block size-1.5 rounded-full ${
+                        remoteCollab.status === "ready" ? "bg-[#a7ffd4]" : "bg-neutral-500"
+                      }`}
+                    />
+                    <span className="text-[11px] text-neutral-300">
+                      {t("settings.remoteServer.collabLabel")}
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      {t("settings.remoteServer.collabOnline", {
+                        count:
+                          (remoteCollab.session?.peers?.length ?? 0) +
+                          (remoteCollab.status === "ready" ? 1 : 0),
+                      })}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5">
+                    {["edit", "view"].map((level) => {
+                      const active = (remoteCollab.access || "edit") === level;
+                      return (
+                        <button
+                          key={level}
+                          type="button"
+                          onClick={() => setRemoteCollabAccess(level)}
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                            active
+                              ? "bg-white/[0.12] text-neutral-100"
+                              : "text-neutral-400 hover:text-neutral-200"
+                          }`}
+                        >
+                          {level === "edit"
+                            ? t("settings.remoteServer.collabEdit")
+                            : t("settings.remoteServer.collabView")}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
           </div>
@@ -486,11 +560,20 @@ export default function SettingsRemoteServer() {
                   <div className="flex shrink-0 items-center gap-1.5">
                     <button
                       type="button"
-                      onClick={() =>
-                        isActive
-                          ? disconnectRemoteServer()
-                          : activateRemoteServer(server.id)
-                      }
+                      onClick={() => {
+                        if (isActive) {
+                          disconnectRemoteServer();
+                          void stopRemoteServerCollab();
+                        } else {
+                          const activated = activateRemoteServer(server.id);
+                          if (activated) {
+                            void joinRemoteServerCollab({
+                              serverUrl: activated.url,
+                              token: activated.token,
+                            });
+                          }
+                        }
+                      }}
                       className="rounded-lg bg-white/[0.06] px-2.5 py-1.5 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/[0.12] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                     >
                       {isActive

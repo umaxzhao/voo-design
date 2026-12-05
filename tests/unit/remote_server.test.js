@@ -4,14 +4,18 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import WebSocket from "ws";
 import {
+  VOO_REMOTE_COLLAB_INFO_PATH,
   VOO_REMOTE_SERVER_MODE,
   VOO_REMOTE_SERVER_SERVICE,
+  buildRemoteCollabWsUrl,
   buildRemoteShareUrl,
   normaliseRemoteServerUrl,
   parseCloudflareTunnelUrl,
   parseRemoteShareInput,
 } from "../../src/shared/remote_server_contract.js";
+import { createRemoteWsTransport } from "../../src/canvas/collab/remote_ws_transport.js";
 import {
   createRemoteServerManager,
   listLanIpv4Addresses,
@@ -293,5 +297,99 @@ describe("remote_server_manager + client end-to-end", () => {
 
     await manager.stop();
     expect(killSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("relays real-time collab messages and binary image frames between host and paired guest", async () => {
+    manager = createRemoteServerManager({
+      distDir: tmpDistDir,
+      hostName: "Collab Host",
+      detectCloudflared: async () => ({ installed: false, available: false }),
+      detectTailscale: async () => ({ installed: false, available: false }),
+    });
+
+    const status = await manager.start({ mode: VOO_REMOTE_SERVER_MODE.LAN, port: 0 });
+    await manager.setCollabMeta({ ownerKey: "mock-owner-key-123", access: "edit" });
+    const baseUrl = `http://127.0.0.1:${status.port}`;
+    const wsUrl = buildRemoteCollabWsUrl(baseUrl);
+    expect(wsUrl).toBe(`ws://127.0.0.1:${status.port}/api/voo-remote/collab`);
+
+    const hostReceived = [];
+    const guestReceived = [];
+    let resolveHostSawGuest;
+    let resolveGuestGotBinary;
+    let resolveHostGotText;
+    const hostSawGuest = new Promise((r) => (resolveHostSawGuest = r));
+    const guestGotBinary = new Promise((r) => (resolveGuestGotBinary = r));
+    const hostGotText = new Promise((r) => (resolveHostGotText = r));
+
+    const hostTransport = createRemoteWsTransport(
+      status.collab.roomId,
+      {
+        connectionId: "host-peer",
+        onPeer: (id) => {
+          if (id === "guest-peer") resolveHostSawGuest();
+        },
+        onMessage: (_from, frame) => {
+          hostReceived.push(frame);
+          if (typeof frame === "string") resolveHostGotText();
+        },
+      },
+      {
+        url: wsUrl,
+        token: status.collab.hostToken,
+        initialAccess: "edit",
+        WebSocketImpl: WebSocket,
+      },
+    );
+
+    // Wait briefly for host socket to join before querying collab info
+    await new Promise((r) => setTimeout(r, 40));
+
+    // Pair guest and fetch collab/info
+    const paired = await pairWithRemoteServer({
+      serverUrl: baseUrl,
+      pairCode: status.pairCode,
+      fetch: globalThis.fetch,
+    });
+    expect(paired.ok).toBe(true);
+
+    const infoRes = await fetch(`${baseUrl}${VOO_REMOTE_COLLAB_INFO_PATH}`, {
+      headers: { Authorization: `Bearer ${paired.server.token}` },
+    });
+    const info = await infoRes.json();
+    expect(info.ok).toBe(true);
+    expect(info.active).toBe(true);
+    expect(info.roomId).toBe(status.collab.roomId);
+    expect(info.ownerKey).toBe("mock-owner-key-123");
+
+    const guestTransport = createRemoteWsTransport(
+      info.roomId,
+      {
+        connectionId: "guest-peer",
+        onMessage: (_from, frame) => {
+          guestReceived.push(frame);
+          if (frame instanceof Uint8Array) resolveGuestGotBinary();
+        },
+      },
+      {
+        url: wsUrl,
+        token: paired.server.token,
+        WebSocketImpl: WebSocket,
+      },
+    );
+
+    await hostSawGuest;
+
+    // Guest sends edit op text to host; host sends binary image chunk to guest
+    guestTransport.send("host-peer", JSON.stringify({ t: "op", op: "move" }));
+    hostTransport.send("guest-peer", new Uint8Array([1, 2, 3, 4, 255]));
+
+    await Promise.all([hostGotText, guestGotBinary]);
+
+    expect(hostReceived).toEqual([JSON.stringify({ t: "op", op: "move" })]);
+    expect(Array.from(guestReceived[0])).toEqual([1, 2, 3, 4, 255]);
+
+    guestTransport.close();
+    hostTransport.close();
   });
 });

@@ -20,8 +20,12 @@ import os from "node:os";
 import path from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { WebSocketServer } from "ws";
+import { createRoomId } from "../src/canvas/collab/room.js";
 import { isAuthorizedSender } from "./ipc_auth.js";
 import {
+  VOO_REMOTE_COLLAB_INFO_PATH,
+  VOO_REMOTE_COLLAB_WS_PATH,
   VOO_REMOTE_ENGINE_PROXY_PREFIX,
   VOO_REMOTE_SERVER_API_PREFIX,
   VOO_REMOTE_SERVER_DEFAULT_PORT,
@@ -43,6 +47,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_DIST_DIR = path.resolve(__dirname, "../dist");
 
 const PAIR_CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const COLLAB_PEER_ID_RE = /^[A-Za-z0-9_-]{1,128}$/;
+const COLLAB_MAX_PAYLOAD = 1024 * 1024;
+
+function generateCollabToken() {
+  return crypto.randomBytes(16).toString("base64url");
+}
 
 const MIME_BY_EXT = {
   ".html": "text/html; charset=utf-8",
@@ -314,6 +324,7 @@ export function createRemoteServerManager({
   spawnImpl = spawn,
 } = {}) {
   let httpServer = null;
+  let wsServer = null;
   let listeningPort = null;
   let activeMode = VOO_REMOTE_SERVER_MODE.LAN;
   let shareToken = generateToken();
@@ -324,6 +335,182 @@ export function createRemoteServerManager({
   let cloudflareError = null;
   let cachedTransports = null;
   let startedAt = null;
+
+  // Host-centered real-time collaboration state
+  let collabRoomId = createRoomId();
+  let collabHostToken = generateCollabToken();
+  let collabGuestToken = generateCollabToken();
+  let collabOwnerKey = null;
+  let collabAccess = "edit";
+  const collabPeers = new Map();
+
+  function wsSend(socket, payload) {
+    if (socket?.readyState === 1) {
+      socket.send(JSON.stringify({ ...payload, v: 1 }));
+    }
+  }
+
+  function hasCollabHost() {
+    for (const peer of collabPeers.values()) {
+      if (peer.member?.host) return true;
+    }
+    return false;
+  }
+
+  function leaveCollabPeer(socket) {
+    const member = socket.member;
+    if (!member) return;
+    socket.member = null;
+    if (collabPeers.get(member.peerId) === socket) {
+      collabPeers.delete(member.peerId);
+    }
+    if (member.host) {
+      for (const peer of collabPeers.values()) {
+        try {
+          peer.close(1008);
+        } catch {
+          // ignore
+        }
+      }
+      collabPeers.clear();
+      return;
+    }
+    const roster = [...collabPeers.keys()];
+    for (const peer of collabPeers.values()) {
+      wsSend(peer, { t: "roster", peers: roster });
+    }
+  }
+
+  function attachCollabWebSocket(srv) {
+    const wss = new WebSocketServer({
+      noServer: true,
+      maxPayload: COLLAB_MAX_PAYLOAD,
+    });
+    wss.on("error", () => {});
+
+    wss.on("connection", (socket) => {
+      socket.on("message", (raw) => {
+        let message;
+        try {
+          message = JSON.parse(String(raw));
+        } catch {
+          socket.close(1007);
+          return;
+        }
+        if (!message || message.v !== 1) {
+          socket.close(1008);
+          return;
+        }
+
+        if (message.t === "join") {
+          const isHost = safeCompareStrings(message.token, collabHostToken);
+          const isGuest =
+            !isHost &&
+            (safeCompareStrings(message.token, collabGuestToken) ||
+              isValidBearerToken(message.token));
+          if (
+            socket.member ||
+            message.room !== collabRoomId ||
+            !COLLAB_PEER_ID_RE.test(String(message.peerId ?? "")) ||
+            (!isHost && !isGuest) ||
+            collabPeers.has(message.peerId) ||
+            (isHost && hasCollabHost()) ||
+            (!isHost && !hasCollabHost())
+          ) {
+            socket.close(1008);
+            return;
+          }
+          wsSend(socket, { t: "roster", peers: [...collabPeers.keys()] });
+          collabPeers.set(message.peerId, socket);
+          socket.member = { room: collabRoomId, peerId: message.peerId, host: isHost };
+          const roster = [...collabPeers.keys()];
+          for (const [peerId, peer] of collabPeers) {
+            if (peerId !== message.peerId) {
+              wsSend(peer, { t: "roster", peers: roster });
+            }
+          }
+          return;
+        }
+
+        if (message.t === "access") {
+          if (!socket.member?.host || !["view", "edit"].includes(message.access)) {
+            socket.close(1008);
+            return;
+          }
+          collabAccess = message.access;
+          return;
+        }
+
+        if (
+          message.t !== "signal" ||
+          !socket.member ||
+          !COLLAB_PEER_ID_RE.test(String(message.to ?? "")) ||
+          !message.data ||
+          typeof message.data !== "object"
+        ) {
+          socket.close(1008);
+          return;
+        }
+
+        let data = message.data;
+        if (typeof data.text === "string") {
+          let wire;
+          try {
+            wire = JSON.parse(data.text);
+          } catch {
+            socket.close(1007);
+            return;
+          }
+          if (
+            !socket.member.host &&
+            collabAccess === "view" &&
+            !["hello", "cursor", "docRequest", "blobWant", "blobWantOriginal", "bye"].includes(
+              wire?.t,
+            )
+          ) {
+            return;
+          }
+          if (wire?.t === "hello") {
+            wire.access = collabAccess;
+            if (!socket.member.host) wire.readOnly = collabAccess === "view";
+            data = { text: JSON.stringify(wire) };
+          }
+        } else if (typeof data.binary !== "string" || (!socket.member.host && collabAccess === "view")) {
+          return;
+        }
+
+        const target = collabPeers.get(message.to);
+        if (target) {
+          wsSend(target, {
+            t: "signal",
+            to: message.to,
+            from: socket.member.peerId,
+            data,
+          });
+        }
+      });
+
+      socket.on("close", () => leaveCollabPeer(socket));
+      socket.on("error", () => leaveCollabPeer(socket));
+    });
+
+    srv.on("upgrade", (req, socket, head) => {
+      try {
+        const parsed = new URL(req.url || "/", "http://127.0.0.1");
+        if (parsed.pathname !== VOO_REMOTE_COLLAB_WS_PATH) {
+          socket.destroy();
+          return;
+        }
+        wss.handleUpgrade(req, socket, head, (ws) => {
+          wss.emit("connection", ws, req);
+        });
+      } catch {
+        socket.destroy();
+      }
+    });
+
+    return wss;
+  }
 
   function isValidBearerToken(candidate) {
     if (!candidate || typeof candidate !== "string") return false;
@@ -693,6 +880,25 @@ export function createRemoteServerManager({
       return;
     }
 
+    if (pathname === VOO_REMOTE_COLLAB_INFO_PATH && req.method === "GET") {
+      const token = extractAuthToken(req, parsedUrl);
+      if (!isValidBearerToken(token)) {
+        writeJson(res, 401, { ok: false, error: "unauthorized" });
+        return;
+      }
+      writeJson(res, 200, {
+        ok: true,
+        active: Boolean(collabOwnerKey && hasCollabHost()),
+        roomId: collabRoomId,
+        guestToken: collabGuestToken,
+        ownerKey: collabOwnerKey,
+        access: collabAccess,
+        peersCount: collabPeers.size,
+        wsPath: VOO_REMOTE_COLLAB_WS_PATH,
+      });
+      return;
+    }
+
     if (
       pathname === VOO_REMOTE_ENGINE_PROXY_PREFIX ||
       pathname.startsWith(`${VOO_REMOTE_ENGINE_PROXY_PREFIX}/`)
@@ -725,6 +931,19 @@ export function createRemoteServerManager({
       cloudflareError,
       startedAt,
       pairedClientsCount: pairedTokens.size,
+      collab: running
+        ? {
+            active: Boolean(collabOwnerKey && hasCollabHost()),
+            roomId: collabRoomId,
+            hostToken: collabHostToken,
+            guestToken: collabGuestToken,
+            ownerKey: collabOwnerKey,
+            access: collabAccess,
+            hostConnected: hasCollabHost(),
+            peersCount: collabPeers.size,
+            wsLocalUrl: `ws://127.0.0.1:${listeningPort}${VOO_REMOTE_COLLAB_WS_PATH}`,
+          }
+        : null,
       transports,
     };
   }
@@ -754,6 +973,7 @@ export function createRemoteServerManager({
         srv.listen(port, "0.0.0.0", () => {
           srv.removeListener("error", reject);
           httpServer = srv;
+          wsServer = attachCollabWebSocket(srv);
           const addr = srv.address();
           listeningPort = typeof addr === "object" && addr ? addr.port : port;
           startedAt = new Date().toISOString();
@@ -778,6 +998,20 @@ export function createRemoteServerManager({
 
   async function stop() {
     await stopCloudflareTunnel();
+    if (wsServer) {
+      const wss = wsServer;
+      wsServer = null;
+      collabPeers.clear();
+      collabOwnerKey = null;
+      for (const client of wss.clients) {
+        try {
+          client.terminate();
+        } catch {
+          // ignore
+        }
+      }
+      await new Promise((resolve) => wss.close(() => resolve()));
+    }
     if (httpServer) {
       const srv = httpServer;
       httpServer = null;
@@ -790,10 +1024,32 @@ export function createRemoteServerManager({
     return await getStatus();
   }
 
+  async function setCollabMeta({ ownerKey, access } = {}) {
+    if (typeof ownerKey === "string" && ownerKey.trim()) {
+      collabOwnerKey = ownerKey.trim();
+    } else if (ownerKey === null) {
+      collabOwnerKey = null;
+    }
+    if (access === "edit" || access === "view") {
+      collabAccess = access;
+    }
+    return await getStatus();
+  }
+
   async function regeneratePairCode() {
     pairCode = generatePairCode();
     shareToken = generateToken();
     pairedTokens.clear();
+    collabGuestToken = generateCollabToken();
+    for (const peer of [...collabPeers.values()]) {
+      if (!peer.member?.host) {
+        try {
+          peer.close(1008);
+        } catch {
+          // ignore
+        }
+      }
+    }
     return await getStatus();
   }
 
@@ -909,6 +1165,7 @@ export function createRemoteServerManager({
     start,
     stop,
     regeneratePairCode,
+    setCollabMeta,
     pairRemoteServer,
     proxyRemoteRequest,
     dispose: stop,
@@ -960,6 +1217,11 @@ export function registerRemoteServerIpc(
   ipcMain.handle(VOO_REMOTE_SERVER_IPC_CHANNEL.REGENERATE_PAIR, async (event) => {
     if (!isAuthorized(event)) return { ok: false, code: "remoteServer.unauthorized" };
     return await manager.regeneratePairCode();
+  });
+
+  ipcMain.handle(VOO_REMOTE_SERVER_IPC_CHANNEL.SET_COLLAB_META, async (event, meta = {}) => {
+    if (!isAuthorized(event)) return { ok: false, code: "remoteServer.unauthorized" };
+    return await manager.setCollabMeta(meta);
   });
 
   ipcMain.handle(VOO_REMOTE_SERVER_IPC_CHANNEL.PAIR, async (event, options = {}) => {
