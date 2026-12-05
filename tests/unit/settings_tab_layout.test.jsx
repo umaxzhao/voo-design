@@ -83,12 +83,7 @@ describe("settings tab layout", () => {
   beforeAll(() => loadLocale("en"));
 
   describe("Agent settings", () => {
-    it("hides Local CLI in a browser without a service", () => {
-      harness.native = false;
-      try { expect(renderAgent()).not.toContain('data-testid="agent-settings-tab-cli"'); }
-      finally { harness.native = true; }
-    });
-    it("renders a tablist with three tabs in order and Assistant selected by default", () => {
+    it("renders a tablist with two tabs (Assistant and MCP) and Assistant selected by default", () => {
       harness.tab = undefined;
       const html = renderAgent();
       expect(count(html, 'role="tablist"')).toBe(1);
@@ -96,13 +91,12 @@ describe("settings tab layout", () => {
       expect(tabs.map((tab) => tab.match(/data-testid="([^"]+)"/)[1])).toEqual([
         "agent-settings-tab-assistant",
         "agent-settings-tab-mcp",
-        "agent-settings-tab-cli",
       ]);
       expect(selectedTabs(html)).toHaveLength(1);
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-assistant");
       // Roving tabindex: only the selected tab is in the tab order.
       expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
-      expect(tabs.filter((tab) => tab.includes('tabindex="-1"'))).toHaveLength(2);
+      expect(tabs.filter((tab) => tab.includes('tabindex="-1"'))).toHaveLength(1);
     });
 
     it("shows the confirm-before-image row on Assistant and no MCP form or other panels", () => {
@@ -114,7 +108,7 @@ describe("settings tab layout", () => {
       expect(html).not.toContain("agent-mcp-form-toggle");
       expect(html).not.toContain(en["agent.mcp.title"]);
       expect(html).not.toContain(en["settings.assistant.imageModel"]);
-      expect(html).not.toContain(en["titlebar.cliWizard"] ?? "Local CLI setup wizard");
+      expect(html).not.toContain('data-testid="agent-settings-tab-cli"');
     });
 
     it("moves the selection with ArrowRight and ArrowLeft and renders only that panel", () => {
@@ -128,14 +122,9 @@ describe("settings tab layout", () => {
       expect(html).not.toContain(en["settings.assistant.confirmBeforeImage"]);
 
       html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-cli");
-      expect(html).toContain("Local CLI setup wizard");
-      expect(html).not.toContain("agent-mcp-form-toggle");
-
-      html = pressOnAgentTabs("ArrowRight");
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-assistant");
       html = pressOnAgentTabs("ArrowLeft");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-cli");
+      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-mcp");
     });
 
     it("has non-empty en and zh labels for every new tab key", () => {

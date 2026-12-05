@@ -156,12 +156,7 @@ export default function SettingsDrawer({
               {activeTab === "providers" && (
                 <SettingsAiModels initialSection={aiModelsSection} />
               )}
-              {activeTab === "assistant" && (
-                <AgentSettings
-                  onOpenProviders={() => setActiveTab("providers")}
-                  onOpenWizard={openWizard}
-                />
-              )}
+              {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
               {activeTab === "design-systems" && <SettingsDesignSystems />}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
