@@ -133,5 +133,11 @@ export default {
   "hy3d.error.cancelled": "已取消 3D 生成任务。",
   "hy3d.error.timeout": "3D 生成超时，子进程已终止。",
   "hy3d.error.processFailed": "hy3d 执行失败，请检查输入图片与权重配置。",
+  "hy3d.snapshotToImage": "定格出图",
+  "editor.taskbar.imageToVideo": "图生视频",
+  "editor.taskbar.imageToVideoPrompt": "基于选中的图片生成一段自然流畅的短视频并放到画布旁边",
+  "editor.taskbar.videoToVideo": "视频生视频",
+  "editor.taskbar.videoToVideoPrompt": "基于选中的视频生成一个新的风格化或新运镜变体放到画布旁边",
+  "editor.taskbar.muteVideo": "静音 / 取消静音",
   "hy3d.error.downloadFailed": "模型权重下载失败，请检查网络或代理设置后重试。",
 };

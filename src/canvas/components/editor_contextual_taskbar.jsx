@@ -1,8 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Download, Rotate3d } from "lucide-react";
+import { Camera, Download, Film, Rotate3d, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
-import { exportModel3dNodeGlb } from "../editor/model3d_export.js";
+import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { AlignIcon, DistributeIcon, TidyIcon } from "./alignment_icon.jsx";
 import { alignNodes, distributeNodes, tidyNodes } from "../editor/align_ops.js";
@@ -162,7 +162,7 @@ function EditorContextualTaskBar({
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
-  const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
+  const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
   const { run: runUnlimitedSvg, running: unlimitedSvgBusy } = useUnlimitedSvgCommand(
     engine,
     type === "image" ? node?.id : null,
@@ -388,7 +388,42 @@ function EditorContextualTaskBar({
               event.target.value = "";
             }} />
         {ai}
+        {action("image-to-video", <Film size={14} strokeWidth={1.5} />, () => {
+              dispatchToAgent({
+                prompt: t("editor.taskbar.imageToVideoPrompt"),
+                intent: "image-to-video",
+                context: extractNodeContext(node),
+                autoSend: true,
+                headless: true,
+              });
+            }, {
+              label: t("editor.taskbar.imageToVideo")
+            })}
       </> : <>
+      {type === "video" && <>
+        {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
+              edit({
+                media: {
+                  ...(node?.media ?? {}),
+                  muted: !node?.media?.muted,
+                },
+              });
+            }, {
+              label: t("editor.taskbar.muteVideo"),
+              active: Boolean(node?.media?.muted),
+            })}
+        {action("video-to-video", <Sparkles size={14} strokeWidth={1.5} />, () => {
+              dispatchToAgent({
+                prompt: t("editor.taskbar.videoToVideoPrompt"),
+                intent: "video-to-video",
+                context: extractNodeContext(node),
+                autoSend: true,
+                headless: true,
+              });
+            }, {
+              label: t("editor.taskbar.videoToVideo")
+            })}
+      </>}
       {type === "model3d" && <>
         {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
@@ -397,6 +432,11 @@ function EditorContextualTaskBar({
             }, {
               label: t("hy3d.orbitOnCanvas"),
               active: model3dOrbitActive
+            })}
+        {action("snapshot-3d", <Camera size={14} strokeWidth={1.5} />, () => {
+              void snapshotModel3dNodeToImage(engine, node);
+            }, {
+              label: t("hy3d.snapshotToImage")
             })}
         {action("export-glb", <Download size={14} strokeWidth={1.5} />, () => {
               void exportModel3dNodeGlb(node);

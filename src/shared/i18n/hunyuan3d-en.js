@@ -146,5 +146,11 @@ export default {
   "hy3d.error.cancelled": "3D generation cancelled.",
   "hy3d.error.timeout": "3D generation timed out and was terminated.",
   "hy3d.error.processFailed": "hy3d failed. Check the input image and weights directory.",
+  "hy3d.snapshotToImage": "Snapshot to image",
+  "editor.taskbar.imageToVideo": "Image to video",
+  "editor.taskbar.imageToVideoPrompt": "Generate a smooth short video clip from the selected image and place it beside it on the canvas",
+  "editor.taskbar.videoToVideo": "Video to video",
+  "editor.taskbar.videoToVideoPrompt": "Create a restyled or new camera-motion variation from the selected video and place it beside it on the canvas",
+  "editor.taskbar.muteVideo": "Mute / unmute",
   "hy3d.error.downloadFailed": "Weight download failed. Check network or proxy settings and retry.",
 };
