@@ -126,7 +126,8 @@ export default function AgentPanelView({
           <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
         </HeaderButton>
         <HeaderButton label={t("agent.panel.collapse")} onClick={onClose}>
-          <PanelLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+          <PanelLeft size={16} strokeWidth={1.5} className="agent-collapse-icon-desktop" aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={1.75} className="agent-collapse-icon-mobile hidden" aria-hidden="true" />
         </HeaderButton>
       </header>
 

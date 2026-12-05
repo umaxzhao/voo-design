@@ -11,15 +11,15 @@
 }
 
 @media (max-width: 768px) {
-  /* Single crisp outer mint frame on mobile — avoids nested double borders and corner offsets. */
+  /* Keep top bar outside the mint frame (matching desktop); mint frame wraps canvas + bottom Agent panel. */
   body:has(.app-root-frame:not([data-embed="true"])) {
     background: #000;
   }
 
   .app-root-frame:not([data-embed="true"]) {
     overflow: hidden;
-    border: 2px solid #b2ffd6;
-    border-radius: 16px;
+    border: none;
+    border-radius: 0;
     background: #000 !important;
   }
 
@@ -33,10 +33,11 @@
     ) !important;
   }
 
-  .app-root-frame > .relative.flex.min-h-0.flex-1 {
-    margin: 0;
+  .app-root-frame:not([data-embed="true"]) > [data-testid="editor-workspace-layout"] {
+    margin: 0 6px 6px;
     overflow: hidden;
-    border-radius: 0;
+    border: 2px solid #b2ffd6;
+    border-radius: 16px;
   }
 
   .app-root-frame .editor-shell {
@@ -62,8 +63,12 @@
     display: block;
   }
 
-  .app-title-actions > .app-title-mobile-tools {
-    display: inline-flex;
+  .agent-collapse-icon-desktop {
+    display: none;
+  }
+
+  .agent-collapse-icon-mobile {
+    display: block;
   }
 
   /* Bot-First Mobile Split-Screen: top pure canvas (~64%), perched floating Bot, compact bottom panel (~36%). */
@@ -107,18 +112,18 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="mobile-bot-perch"] {
     position: absolute;
-    top: -22px;
-    left: 16px;
+    top: -34px;
+    left: 14px;
     z-index: 40;
     display: flex;
-    width: 44px;
-    height: 44px;
+    width: 56px;
+    height: 56px;
     align-items: center;
     justify-content: center;
-    border-radius: 16px;
-    border: 1px solid rgb(255 255 255 / 14%);
-    background: #171717;
-    box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -136,7 +141,7 @@
     > section
     > header {
     height: 36px;
-    padding-left: 60px;
+    padding-left: 72px;
     padding-right: 8px;
   }
 

@@ -189,7 +189,7 @@ export default function AppTitleBar() {
               {welcomeOpen ? t("welcome.header.new") : t("editor.export")}
             </span>
           </button>
-          {/* Embedded Web Browser Action */}
+          {/* Embedded Web Browser Action (desktop only; hidden on mobile) */}
           <button
             type="button"
             data-testid="titlebar-browser-button"
@@ -197,7 +197,7 @@ export default function AppTitleBar() {
             aria-label={t("titlebar.browser")}
             title={t("titlebar.browser")}
             onClick={() => setBrowserDrawerOpen(!browserDrawerOpen)}
-            className={`flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
+            className={`app-title-desktop-action flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               browserDrawerOpen
                 ? "bg-[#b2ffd6] text-black"
                 : "text-white/60 hover:bg-white/10 hover:text-white"
@@ -206,30 +206,6 @@ export default function AppTitleBar() {
           >
             <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
-          {/* Mobile-only Tools / Bot mode toggle (default: Bot-first split-screen with tools hidden). */}
-          {!welcomeOpen && (
-            <button
-              type="button"
-              data-testid="mobile-tools-toggle"
-              aria-pressed={mobileToolsOpen}
-              aria-label={t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}
-              title={t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}
-              onClick={() => setMobileToolsOpen(!mobileToolsOpen)}
-              className={`app-title-mobile-tools hidden h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
-                mobileToolsOpen
-                  ? "bg-[#b2ffd6] text-black"
-                  : "bg-white/10 text-neutral-100 hover:bg-white/[0.16]"
-              }`}
-              style={{ WebkitAppRegion: "no-drag" }}
-            >
-              {mobileToolsOpen ? (
-                <Bot size={14} strokeWidth={1.5} aria-hidden="true" />
-              ) : (
-                <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
-              )}
-              <span>{t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}</span>
-            </button>
-          )}
           <div ref={moreRef} className="app-title-mobile-more relative hidden">
             <button
               type="button"

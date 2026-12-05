@@ -80,9 +80,8 @@ describe("mobile editor layout", () => {
     const app = await import("../../src/App.jsx?raw");
     expect(app.default).toContain('data-mobile-bot-split={mobileBotSplit ? "true" : "false"}');
     expect(app.default).toContain('data-testid="mobile-split-handle"');
+    expect(app.default).toContain('data-testid="mobile-tools-toggle"');
     expect(app.default).toContain("<DesignBotDock");
-    const titleBar = await import("../../src/app_title_bar.jsx?raw");
-    expect(titleBar.default).toContain('data-testid="mobile-tools-toggle"');
     const properties = await import("../../src/canvas/components/editor_properties/index.jsx?raw");
     const layers = await import("../../src/canvas/components/editor_layers.jsx?raw");
     expect(properties.default).toContain("absolute ${sideClass} top-1/2");
