@@ -146,7 +146,6 @@ export default function InspectPanel({
   object,
   parentNode = null,
   engine = null,
-  onClose = null,
 }) {
   const { t } = useI18n();
   const [copied, setCopied] = useState(null);
@@ -202,22 +201,6 @@ export default function InspectPanel({
 
   return (
     <div className="flex flex-col gap-2.5 pt-1">
-      {onClose ? (
-        <div className="flex items-center justify-between px-0.5">
-          <span className="text-[10px] font-medium text-neutral-400">
-            {t("editor.inspect.title")}
-          </span>
-          <button
-            type="button"
-            aria-label={t("editor.inspect.close")}
-            onClick={onClose}
-            className="flex h-6 w-6 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-
       <Group title={t("editor.inspect.geometry")}>
         <div className="grid grid-cols-2 gap-1.5">
           <Cell label="X" value={inspectNumber(object.x, "px")} />
