@@ -56,6 +56,7 @@ export default function DesignBotDock({
   activeBot,
   agentGenerating = false,
   onOpenPanel,
+  onBotClick = undefined,
   initialHoveredBotId = null,
 }) {
   const { t } = useI18n();
@@ -233,6 +234,13 @@ export default function DesignBotDock({
     cancelLeaveTimer();
     setActiveDesignBot(bot.id);
     setPickerOpen(false);
+    if (onBotClick) {
+      setPinnedPromptBotId(null);
+      setHoveredBotId(null);
+      setInputFocused(false);
+      onBotClick(bot);
+      return;
+    }
     if (pinnedPromptBotId === bot.id) {
       setPinnedPromptBotId(null);
       setHoveredBotId(null);
@@ -574,5 +582,6 @@ DesignBotDock.propTypes = {
   activeBot: PropTypes.object,
   agentGenerating: PropTypes.bool,
   onOpenPanel: PropTypes.func,
+  onBotClick: PropTypes.func,
   initialHoveredBotId: PropTypes.string,
 };

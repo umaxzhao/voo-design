@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
-import { Bot, Pencil } from "lucide-react";
+import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
 import AppTitleBar from "./app_title_bar.jsx";
@@ -262,33 +262,26 @@ export default function App() {
                 </div>
               )}
               {isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
-                <button
-                  type="button"
-                  data-testid="mobile-tools-toggle"
-                  aria-pressed={mobileToolsOpen}
-                  aria-label={t(
-                    mobileToolsOpen
-                      ? "titlebar.mobileBackToBot"
-                      : "titlebar.mobileTools",
-                  )}
-                  title={t(
-                    mobileToolsOpen
-                      ? "titlebar.mobileBackToBot"
-                      : "titlebar.mobileTools",
-                  )}
-                  onClick={() => setMobileToolsOpen(!mobileToolsOpen)}
-                  className={`absolute bottom-3 right-3 z-[60] flex h-10 w-10 items-center justify-center rounded-full shadow-menu backdrop-blur-md outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                    mobileToolsOpen
-                      ? "bg-[#b2ffd6] text-black"
-                      : "bg-neutral-900/95 text-neutral-100 hover:bg-neutral-800"
-                  }`}
-                >
-                  {mobileToolsOpen ? (
-                    <Bot size={17} strokeWidth={1.75} aria-hidden="true" />
-                  ) : (
+                mobileToolsOpen ? (
+                  <DesignBotDock
+                    activeBot={activeBot}
+                    agentGenerating={agentGenerating}
+                    onOpenPanel={() => setMobileToolsOpen(false)}
+                    onBotClick={() => setMobileToolsOpen(false)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="mobile-tools-toggle"
+                    aria-pressed={false}
+                    aria-label={t("titlebar.mobileTools")}
+                    title={t("titlebar.mobileTools")}
+                    onClick={() => setMobileToolsOpen(true)}
+                    className="absolute bottom-3 right-3 z-[60] flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900/95 text-neutral-100 shadow-menu backdrop-blur-md outline-none transition-colors hover:bg-neutral-800 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                  >
                     <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
-                  )}
-                </button>
+                  </button>
+                )
               )}
             </div>
           </div>

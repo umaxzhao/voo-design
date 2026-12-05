@@ -248,9 +248,7 @@
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     [data-testid="editor-contextual-taskbar"],
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="page-switcher"],
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    .voo-ai-fab {
+    [data-testid="page-switcher"] {
     display: none !important;
   }
 
