@@ -87,17 +87,6 @@ export function FillSection({
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
       }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} imageTools={object.kind === NODE_KIND.IMAGE && index === 0 ? <ImageContextActions embedded object={object} engine={engine} editAndCommit={editAndCommit} bitmap={getBitmap?.(object) ?? null} /> : null} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}
-    {object.kind === NODE_KIND.IMAGE ? <label className="flex min-h-7 items-center gap-2 rounded-xl bg-neutral-800 px-2.5">
-      <span className="shrink-0 text-[9px] text-neutral-400">{t("editor.props.altText")}</span>
-      <input key={object.id} defaultValue={object.alt ?? ""} onBlur={event => {
-        const alt = event.target.value.trim();
-        if (alt !== (object.alt ?? "")) editAndCommit({
-          alt
-        });
-      }} onKeyDown={event => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }} placeholder={t("editor.props.altTextPlaceholder")} aria-label={t("editor.props.altText")} className="min-w-0 flex-1 bg-transparent text-[10px] text-neutral-100 outline-none placeholder:text-neutral-400" />
-    </label> : null}
     {object.maskBase ? <span className="text-[11px] text-neutral-400">{t("editor.props.mask")} · {object.maskType ?? "alpha"}</span> : null}
   </StaticSection>;
 }

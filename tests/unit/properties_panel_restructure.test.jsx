@@ -65,7 +65,7 @@ describe("image controls live inside the Fill popover", () => {
     expect(html).not.toContain("editor.taskbar.replace");
     expect(html).not.toContain('type="file"');
     expect(html).toContain("editor.props.fillLabel");
-    expect(html).toContain("editor.props.altText");
+    expect(html).not.toContain("editor.props.altText");
   });
 
   it("does not show the image actions for non-image layers", () => {
