@@ -1521,7 +1521,14 @@ export function createLocalEngineServer({
         "--fit",
         "on",
         "--ctx-size",
-        "8192",
+        "32768",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--jinja",
       ];
       if (found.mmprojPath) {
         args.push("--mmproj", found.mmprojPath);
