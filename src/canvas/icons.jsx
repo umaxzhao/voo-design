@@ -971,7 +971,7 @@ IconAiRemove.propTypes = {
   strokeWidth: PropTypes.number,
 };
 
-/** Perspective transform tool icon (4-corner trapezoid grid). */
+/** Perspective transform tool icon (clean 2×2 perspective trapezoid). */
 export function IconPerspective({
   size = 16,
   className = "",
@@ -989,11 +989,9 @@ export function IconPerspective({
       strokeLinejoin="round"
       className={className}
     >
-      <path d="M5 19L8 5h8l3 14H5z" />
-      <path d="M7 12h10" />
-      <path d="M12 5v14" />
-      <path d="M6 15.5h12" />
-      <path d="M7.5 8.5h9" />
+      <path d="M6.5 4.5h11L21 19.5H3l3.5-15z" />
+      <path d="M4.8 12h14.4" />
+      <path d="M12 4.5v15" />
     </svg>
   );
 }
@@ -1026,7 +1024,7 @@ export function IconMeshWarp({
   );
 }
 
-/** Freeform warp / Liquify / Puppet tool icon. */
+/** Distort / mesh warp tool icon (warped wave grid). */
 export function IconDistort({
   size = 16,
   className = "",
@@ -1044,8 +1042,9 @@ export function IconDistort({
       strokeLinejoin="round"
       className={className}
     >
-      <path d="M12 3c-4.97 0-9 4.03-9 9 0 2.12.74 4.07 1.97 5.61L4 21l3.39-.97C8.93 20.66 10.42 21 12 21c4.97 0 9-4.03 9-9s-4.03-9-9-9z" />
-      <path d="M8 12c1.5-2 4.5-2 6 0s4.5 2 2 4-5 1-8-4z" />
+      <path d="M4 6.5c4.5-2.5 11.5 2.5 16 0v11c-4.5 2.5-11.5-2.5-16 0z" />
+      <path d="M4 12c4.5-2.5 11.5 2.5 16 0" />
+      <path d="M12 6.5v11" />
     </svg>
   );
 }
