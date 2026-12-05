@@ -31,6 +31,14 @@ export function dabRect(point, diameter) {
  * and document pixels the same size. Null when nothing overlaps the page.
  */
 export function clampRectToDoc(rect, doc) {
+  if (doc?.isCanvasRoot) {
+    const left = Math.floor(rect.x);
+    const top = Math.floor(rect.y);
+    const right = Math.ceil(rect.x + rect.width);
+    const bottom = Math.ceil(rect.y + rect.height);
+    if (right <= left || bottom <= top) return null;
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
   const left = Math.max(0, Math.floor(rect.x));
   const top = Math.max(0, Math.floor(rect.y));
   const right = Math.min(doc.width, Math.ceil(rect.x + rect.width));

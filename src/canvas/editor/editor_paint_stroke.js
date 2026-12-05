@@ -191,6 +191,7 @@ export function createPaintStroke({
     // brand-new paint layer, which selects itself on creation.
     // A brush dab that reaches past the layer's box grows the layer to fit.
     if ((paintEdit.mode === "paint" || paintEdit.mode === "smudge") && node.paint === true) {
+      paintCanvasOf(node);
       const oldNode = node;
       const oldSnapshot = paintEdit.retouchSnapshot;
       node = expandPaintLayer(layerContext, node, dabRect(point, diameterDoc), paintEdit.mode === "smudge");
