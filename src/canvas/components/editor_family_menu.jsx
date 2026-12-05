@@ -22,6 +22,7 @@ export function familyMenuItems(family, context) {
     key: item.id,
     labelKey: item.labelKey,
     Icon: toolFamilyIcon(item.icon),
+    isAi: Boolean(item.isAi),
     active: Boolean(family.isActiveItem(item, context)),
     onChoose: () => family.applyItem(item, context),
   }));
@@ -225,7 +226,11 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
                   >
                     <Icon
                       size={14}
-                      className="shrink-0 text-neutral-400 group-hover:text-white"
+                      className={
+                        item.isAi
+                          ? "shrink-0 text-[#E5B2FF]"
+                          : "shrink-0 text-neutral-400 group-hover:text-white"
+                      }
                     />
                     <span className="truncate leading-none">{t(item.labelKey)}</span>
                   </button>
@@ -246,6 +251,7 @@ EditorFamilyMenu.propTypes = {
       key: PropTypes.string.isRequired,
       labelKey: PropTypes.string.isRequired,
       Icon: PropTypes.elementType.isRequired,
+      isAi: PropTypes.bool,
       active: PropTypes.bool,
       disabled: PropTypes.bool,
       onChoose: PropTypes.func.isRequired,

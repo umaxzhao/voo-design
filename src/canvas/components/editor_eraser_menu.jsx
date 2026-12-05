@@ -32,6 +32,7 @@ export default function EditorEraserMenu({
       key: "removeBackground",
       labelKey: "editor.taskbar.removeBackground",
       Icon: IconMask,
+      isAi: true,
       active: false,
       disabled: removeBackgroundBusy,
       onChoose: onRemoveBackground,
