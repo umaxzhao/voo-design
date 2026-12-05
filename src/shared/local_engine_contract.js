@@ -783,10 +783,13 @@ export function isAllowedEngineOrigin(origin, extraOrigins = []) {
   try {
     const parsed = new URL(trimmed);
     const { protocol, hostname } = parsed;
-    if (protocol === "file:") return true;
+    if (protocol === "file:" || protocol === "tauri:") return true;
     if (
       (protocol === "http:" || protocol === "https:") &&
-      (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]")
+      (hostname === "localhost" ||
+        hostname === "tauri.localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "[::1]")
     ) {
       return true;
     }
