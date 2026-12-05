@@ -250,7 +250,7 @@ export default function CanvasAgentPanel({ onClose }) {
           editor: liveEditor,
           owner: presenceOwner,
           durationMs: 30000,
-          travelMs: 0,
+          travelMs: 360,
         });
       }
       setInput("");
@@ -352,6 +352,9 @@ export default function CanvasAgentPanel({ onClose }) {
               ? t("agent.panel.notConfigured")
               : errorText({ code, message: caught?.message }),
           );
+          if (!useDesignStore.getState().agentPanelOpen) {
+            useDesignStore.getState().setAgentPanelOpen(true);
+          }
         }
       } finally {
         turnRef.current = null;

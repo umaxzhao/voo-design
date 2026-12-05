@@ -36,6 +36,7 @@ export default function App() {
   // The AI panel state is managed in design_store for hybrid agent coordination
   const agentOpen = useDesignStore((s) => s.agentPanelOpen);
   const agentGenerating = useDesignStore((s) => s.agentGenerating);
+  const pendingAgentIntent = useDesignStore((s) => s.pendingAgentIntent);
   const [activeBot] = useActiveDesignBot();
   const setAgentOpen = useDesignStore((s) => s.setAgentPanelOpen);
   const browserDrawerOpen = useDesignStore((s) => s.browserDrawerOpen);
@@ -212,15 +213,25 @@ export default function App() {
         <Suspense fallback={browserDrawerOpen ? <aside className="voo-browser-drawer" aria-hidden="true" /> : null}>
           <BrowserDrawer open={browserDrawerOpen} onClose={() => setBrowserDrawerOpen(false)} />
         </Suspense>
-        {/* The assistant sits outside the green frame, beside it. It is for the
-            editor only: the workbench (welcome) page does not show it. */}
-        {agentOpen && !welcomeOpen && !browserDrawerOpen && (
-          <aside className="flex w-[376px] shrink-0 flex-col py-3 pr-3">
-            <Suspense fallback={null}>
-              <CanvasAgentPanel onClose={() => setAgentOpen(false)} />
-            </Suspense>
-          </aside>
-        )}
+        {/* The assistant sits outside the green frame, beside it. When a Design Bot
+            is dispatched directly from the bottom-right dock, the panel stays mounted
+            headlessly so the Bot can draw on the canvas without popping open the sidebar. */}
+        {(agentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
+          !welcomeOpen &&
+          !browserDrawerOpen && (
+            <aside
+              aria-hidden={!agentOpen || undefined}
+              className={
+                agentOpen
+                  ? "flex w-[376px] shrink-0 flex-col py-3 pr-3"
+                  : "hidden"
+              }
+            >
+              <Suspense fallback={null}>
+                <CanvasAgentPanel onClose={() => setAgentOpen(false)} />
+              </Suspense>
+            </aside>
+          )}
         {!welcomeOpen && !browserDrawerOpen && <PageSwitcher />}
         {!agentOpen && !welcomeOpen && !browserDrawerOpen && (
           <DesignBotDock

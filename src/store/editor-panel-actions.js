@@ -20,14 +20,18 @@ export function createEditorPanelActions(set) {
       });
     },
     dispatchToAgent: payload => {
-      updatePanel("agent", true, {
-        pendingAgentIntent: {
-          prompt: (payload?.prompt || payload?.intent || "").trim(),
-          action: payload?.tool || payload?.intent || "custom",
-          node: payload?.context || null,
-          timestamp: Date.now(),
-        },
-      });
+      const intent = {
+        prompt: (payload?.prompt || payload?.intent || "").trim(),
+        action: payload?.tool || payload?.intent || "custom",
+        node: payload?.context || null,
+        headless: Boolean(payload?.headless),
+        timestamp: Date.now(),
+      };
+      if (payload?.headless) {
+        set({ pendingAgentIntent: intent });
+        return;
+      }
+      updatePanel("agent", true, { pendingAgentIntent: intent });
     },
     clearPendingAgentIntent: () => set({ pendingAgentIntent: null }),
     setPendingGeneration: pendingGeneration => updatePanel("agent", pendingGeneration, { pendingGeneration }),

@@ -24,6 +24,8 @@ import { runAgentTurn } from "../../src/canvas/agent/canvas_agent.js";
 import CanvasAgentPanel from "../../src/canvas/components/canvas_agent_panel.jsx";
 import DesignBotAvatar from "../../src/canvas/components/agent-panel/design_bot_avatar.jsx";
 import DesignBotDock from "../../src/canvas/components/agent-panel/design_bot_dock.jsx";
+import { dispatchToAgent } from "../../src/canvas/components/dispatch_to_agent.js";
+import { useDesignStore } from "../../src/store/design_store.js";
 import extendedZh from "../../src/shared/i18n/extended-zh.js";
 import extendedEn from "../../src/shared/i18n/extended-en.js";
 
@@ -171,5 +173,38 @@ describe("VOO Design Bots", () => {
     expect(bubbleHtml).toContain('data-testid="design-bot-quick-input"');
     expect(bubbleHtml).toContain('data-testid="design-bot-quick-submit"');
     expect(bubbleHtml).toContain("Mint");
+  });
+
+  it("deploys the active Bot from the corner dock onto the canvas headlessly and returns it when done", () => {
+    setDockDesignBotIds(["general"]);
+    useDesignStore.setState({ agentPanelOpen: false, pendingAgentIntent: null });
+
+    // Headless dispatch queues the prompt without popping open the side panel
+    dispatchToAgent({ prompt: "帮我设计一个海报", autoSend: true, headless: true });
+    expect(useDesignStore.getState().agentPanelOpen).toBe(false);
+    expect(useDesignStore.getState().pendingAgentIntent?.prompt).toBe("帮我设计一个海报");
+    expect(useDesignStore.getState().pendingAgentIntent?.headless).toBe(true);
+
+    // While drawing on canvas, the active Bot leaves its corner spot
+    const deployedHtml = renderToStaticMarkup(
+      <DesignBotDock
+        activeBot={getDesignBotById("general")}
+        agentGenerating
+        onOpenPanel={() => {}}
+      />,
+    );
+    expect(deployedHtml).toContain('data-deployed="true"');
+    expect(deployedHtml).toContain('data-testid="design-bot-deployed-slot"');
+
+    // Once finished, the Bot returns to the bottom-right corner
+    const returnedHtml = renderToStaticMarkup(
+      <DesignBotDock
+        activeBot={getDesignBotById("general")}
+        agentGenerating={false}
+        onOpenPanel={() => {}}
+      />,
+    );
+    expect(returnedHtml).toContain('data-deployed="false"');
+    expect(returnedHtml).not.toContain('data-testid="design-bot-deployed-slot"');
   });
 });

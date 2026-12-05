@@ -9,6 +9,7 @@ export function dispatchToAgent({
   tool = null,
   context = null,
   autoSend = true,
+  headless = false,
 }) {
   const normalizedPrompt = (prompt || intent || "").trim();
   const normalizedIntent = (intent || prompt || "").trim();
@@ -19,6 +20,7 @@ export function dispatchToAgent({
     tool: tool || null,
     context: context || null,
     autoSend,
+    headless: Boolean(headless),
   };
 
   let queued = false;
@@ -37,11 +39,13 @@ export function dispatchToAgent({
       });
       queued = true;
     }
-    if (store?.setAgentPanelOpen) {
-      store.setAgentPanelOpen(true);
-    }
-    if (store?.setAgentOpen) {
-      store.setAgentOpen(true);
+    if (!payload.headless) {
+      if (store?.setAgentPanelOpen) {
+        store.setAgentPanelOpen(true);
+      }
+      if (store?.setAgentOpen) {
+        store.setAgentOpen(true);
+      }
     }
   } catch (_e) {
     // Graceful fallback for isolated test environments
@@ -52,9 +56,11 @@ export function dispatchToAgent({
     window.dispatchEvent(
       new CustomEvent("voo:agent-dispatch", { detail: payload })
     );
-    window.dispatchEvent(
-      new CustomEvent("voo:open-agent-panel", { detail: { context: payload.context } })
-    );
+    if (!payload.headless) {
+      window.dispatchEvent(
+        new CustomEvent("voo:open-agent-panel", { detail: { context: payload.context } })
+      );
+    }
     if (payload.prompt && !queued) {
       window.dispatchEvent(
         new CustomEvent("voo:agent-prompt", {
