@@ -324,7 +324,7 @@ export function AppearanceSettingsSection() {
 
 function AutoSaveRow() {
   const { t } = useI18n();
-  const enabled = useEditorSetting(EDITOR_AUTOSAVE_SETTING, false) === true;
+  const enabled = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
   const label = t("settings.appearance.autoSaveDrafts");
   return (
     <SettingsRow

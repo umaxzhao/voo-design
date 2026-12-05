@@ -90,7 +90,7 @@ export function useEditorApply({
   const applying = useRef(false);
   // Desktop keeps manual file saving, but users can opt into background draft
   // copies for crash recovery (off by default).
-  const autoSaveDrafts = useEditorSetting(EDITOR_AUTOSAVE_SETTING, false) === true;
+  const autoSaveDrafts = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
   const autosave = useEditorAutosave({
     enginesRef,
     snapshotsRef,
