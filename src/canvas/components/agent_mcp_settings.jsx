@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { Box, Check, Figma, Globe, Layers, Plus, Terminal } from "lucide-react";
+import { Box, Check, Frame, Globe, Layers, Plus, Terminal } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import {
@@ -14,7 +14,8 @@ import SettingsSection, {
 import CustomSelect from "./custom_select.jsx";
 
 const PRESET_ICONS = {
-  figma: Figma,
+  // lucide-react ships no Figma glyph; a Frame reads as "design file" here.
+  figma: Frame,
   blender: Box,
   forma: Layers,
   playwright: Globe,
