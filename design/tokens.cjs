@@ -45,9 +45,9 @@ const SURFACE = {
  * belongs to the node card, which is canvas content rather than an overlay.
  */
 const SHADOW = {
-  pop: "0 8px 24px rgba(0, 0, 0, 0.5)", // tooltips, hints, capsule buttons
-  menu: "0 14px 36px rgba(0, 0, 0, 0.55)", // dropdowns, selects, option menus
-  panel: "0 24px 64px rgba(0, 0, 0, 0.6)", // drawers, modals, large panels
+  pop: "none", // flat UI — no drop shadows on tooltips, hints, capsule buttons
+  menu: "none", // flat UI — no drop shadows on dropdowns, selects, option menus
+  panel: "none", // flat UI — no drop shadows on drawers, modals, panels
 };
 
 /**

@@ -46,9 +46,9 @@ radius:
   3xl: "24px — 抽屉、大型弹窗"
   full: "胶囊、状态圆点、头像、滑块拇指"
 shadows:
-  pop: "0 8px 24px rgba(0, 0, 0, 0.5)   — Tooltip、胶囊浮条"
-  menu: "0 14px 36px rgba(0, 0, 0, 0.55) — 下拉菜单、Select"
-  panel: "0 24px 64px rgba(0, 0, 0, 0.6) — 抽屉、弹窗、大型面板"
+  pop: "none — 扁平无阴影"
+  menu: "none — 扁平无阴影"
+  panel: "none — 扁平无阴影"
 icons:
   strokeWidth: 1.5
   emojiInUi: forbidden
@@ -147,7 +147,7 @@ icons:
 - **边框为最后手段**：优先用背景明度区分层次；确需分隔时只用 `border-line`（`white/6`）、`border-line-strong`（`white/14`）或 `border-white/*` 半透明白线，禁止 `border-neutral-*` 等实色灰边。
 - **应用外框（`.editor-shell`）**：独立窗口外层为 `2px solid #b2ffd6`、`16px` 圆角，内层 `.editor-shell-inner` 为 `12px` 圆角纯黑底；嵌入模式（`data-embed="true"`）自动去外框、去圆角铺满。
 - **圆角阶梯**：只允许 `rounded-md` (6px)、`rounded-lg` (8px)、`rounded-xl` (12px)、`rounded-2xl` (16px)、`rounded-3xl` (24px) 与 `rounded-full`；禁止裸 `rounded` 或任意 `rounded-[Npx]`。
-- **投影仅用于浮层**：只允许 `shadow-pop`、`shadow-menu`、`shadow-panel`（节点卡片用 `shadow-card`）；禁止 `shadow` / `shadow-sm` / `shadow-xl` / `shadow-2xl` 或手写黑色阴影。
+- **无投影扁平层次**：所有画布内 UI 面板、工具条、菜单与浮层均不加外阴影（`shadow-pop` / `shadow-menu` / `shadow-panel` 均解析为 `none`），层次仅靠明度阶梯与极轻半透明白线区分。
 
 ### 5. 图标与反“AI 模板味”禁令
 
