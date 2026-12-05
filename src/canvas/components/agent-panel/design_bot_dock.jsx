@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, ArrowUpRight, Check, Plus, X } from "lucide-react";
+import { ArrowUp, Check, Plus } from "lucide-react";
 import {
   getDesignBots,
   setActiveDesignBot,
@@ -13,10 +13,9 @@ import { useDockDesignBots } from "./use_active_design_bot.js";
 
 /**
  * Playful bottom-right Design Bot squad dock.
- * - Renders whichever Design Bots the user has pinned side-by-side in the corner.
- * - Hovering any bot pops up a quick-prompt bubble right above it so the user
- *   can type a request (or click a starter chip) and immediately send that bot
- *   to work on the canvas.
+ * - Selected Design Bots stand side-by-side in the bottom-right corner.
+ * - Hovering any bot reveals a minimal single-row pill input right above it
+ *   (borderless dark surface matching VOO's floating quickbar style).
  */
 export default function DesignBotDock({
   activeBot,
@@ -55,7 +54,6 @@ export default function DesignBotDock({
 
   useEffect(() => () => cancelLeaveTimer(), []);
 
-  // Dismiss popover / quick bubble on outside click or Escape
   useEffect(() => {
     if (!hoveredBotId && !pickerOpen) return undefined;
     const onPointerDown = (event) => {
@@ -106,33 +104,17 @@ export default function DesignBotDock({
       data-testid="design-bot-dock"
       onMouseEnter={cancelLeaveTimer}
       onMouseLeave={scheduleCloseHover}
-      className="absolute bottom-4 right-4 z-[60] flex flex-col items-end gap-2"
+      className="absolute bottom-4 right-4 z-[60] flex flex-col items-end gap-2 select-none"
     >
-      {/* Squad Picker Popover: toggle which of the 7 Design Bots stand in the corner */}
+      {/* Compact borderless squad picker matching VOO's floating popovers */}
       {pickerOpen && (
         <div
           data-testid="design-bot-dock-picker"
           role="dialog"
           aria-label={t("agent.bot.dock.manage")}
-          className="w-[272px] rounded-2xl border border-white/10 bg-neutral-950/95 p-2.5 shadow-panel backdrop-blur-md"
+          className="w-[228px] rounded-2xl bg-neutral-900/95 p-1.5 shadow-pop backdrop-blur-md"
         >
-          <div className="mb-2 flex items-center justify-between px-1">
-            <span className="text-[11px] font-medium text-neutral-200">
-              {t("agent.bot.dock.manage")}
-            </span>
-            <button
-              type="button"
-              onClick={() => setPickerOpen(false)}
-              aria-label={t("common.close")}
-              className="flex size-5 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white"
-            >
-              <X size={12} strokeWidth={1.75} />
-            </button>
-          </div>
-          <p className="mb-2 px-1 text-[10px] text-neutral-400">
-            {t("agent.bot.dock.pinHint")}
-          </p>
-          <div className="grid grid-cols-2 gap-1.5">
+          <div className="flex flex-col gap-0.5">
             {allBots.map((bot) => {
               const pinned = pinnedIds.has(bot.id);
               const onlyOne = pinned && dockBots.length <= 1;
@@ -144,28 +126,23 @@ export default function DesignBotDock({
                   aria-pressed={pinned}
                   disabled={onlyOne}
                   onClick={() => toggleDockBot(bot.id)}
-                  className={`flex items-center gap-2 rounded-xl border px-2 py-1.5 text-left transition-all ${
+                  className={`flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left transition-colors ${
                     pinned
                       ? "bg-white/[0.08] text-white"
-                      : "border-white/[0.06] bg-white/[0.02] text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+                      : "text-neutral-300 hover:bg-white/[0.06]"
                   } ${onlyOne ? "cursor-default" : "cursor-pointer"}`}
-                  style={pinned ? { borderColor: bot.bot.color } : undefined}
                 >
                   <DesignBotAvatar bot={bot} size={22} />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[11px] font-semibold">
-                      {bot.bot.codename}
-                    </div>
-                    <div className="truncate text-[9px] text-neutral-400">
-                      {t(bot.bot.roleKey)}
-                    </div>
-                  </div>
+                  <span className="text-[11px] font-medium">{bot.bot.codename}</span>
+                  <span className="min-w-0 flex-1 truncate text-[10px] text-neutral-400">
+                    {t(bot.bot.roleKey)}
+                  </span>
                   {pinned && (
                     <Check
-                      size={12}
-                      strokeWidth={2}
-                      className="shrink-0"
-                      style={{ color: bot.bot.color }}
+                      size={13}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-neutral-200"
+                      aria-hidden="true"
                     />
                   )}
                 </button>
@@ -175,88 +152,50 @@ export default function DesignBotDock({
         </div>
       )}
 
-      {/* Hover Quick-Prompt Bubble: type directly or tap a starter chip to dispatch */}
+      {/* Minimal borderless quick-prompt pill matching VOO's floating quickbar */}
       {hoveredBot && !pickerOpen && (
-        <div
+        <form
           data-testid="design-bot-quick-prompt"
           data-bot-id={hoveredBot.id}
           onMouseEnter={cancelLeaveTimer}
-          className="w-[296px] rounded-2xl border bg-neutral-950/95 p-2.5 shadow-panel backdrop-blur-md transition-all"
-          style={{ borderColor: hoveredBot.bot.color }}
+          onSubmit={(event) => {
+            event.preventDefault();
+            sendWithBot(hoveredBot, draft);
+          }}
+          className="flex h-9 w-[248px] items-center gap-1.5 rounded-full bg-neutral-900/95 pl-3 pr-1.5 shadow-pop backdrop-blur-md"
         >
-          <div className="mb-2 flex items-center gap-2">
-            <DesignBotAvatar bot={hoveredBot} size={20} mood="idle" />
-            <span className="text-[12px] font-semibold text-white">
-              {hoveredBot.bot.codename}
-            </span>
-            <span className="min-w-0 flex-1 truncate text-[10px] text-neutral-400">
-              {t(hoveredBot.bot.roleKey)}
-            </span>
-            <button
-              type="button"
-              onClick={() => handleOpenBot(hoveredBot)}
-              title={t("agent.bot.dock.openPanel")}
-              aria-label={t("agent.bot.dock.openPanel")}
-              className="flex size-6 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-            >
-              <ArrowUpRight size={13} strokeWidth={1.75} />
-            </button>
-          </div>
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              sendWithBot(hoveredBot, draft);
-            }}
-            className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-neutral-900/90 px-2.5 py-1.5 focus-within:border-white/25"
+          <input
+            ref={inputRef}
+            type="text"
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+            onFocus={() => setInputFocused(true)}
+            onBlur={() => setInputFocused(false)}
+            onKeyDown={(event) => event.stopPropagation()}
+            data-testid="design-bot-quick-input"
+            placeholder={t("agent.bot.dock.quickPlaceholder", {
+              name: hoveredBot.bot.codename,
+            })}
+            aria-label={t("agent.bot.dock.quickPlaceholder", {
+              name: hoveredBot.bot.codename,
+            })}
+            className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
+          />
+          <button
+            type="submit"
+            disabled={!draft.trim()}
+            data-testid="design-bot-quick-submit"
+            aria-label={t("agent.bot.dock.send", {
+              name: hoveredBot.bot.codename,
+            })}
+            className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black transition-opacity hover:bg-[#eed0ff] disabled:opacity-30"
           >
-            <input
-              ref={inputRef}
-              type="text"
-              value={draft}
-              onChange={(event) => setDraft(event.target.value)}
-              onFocus={() => setInputFocused(true)}
-              onBlur={() => setInputFocused(false)}
-              onKeyDown={(event) => event.stopPropagation()}
-              data-testid="design-bot-quick-input"
-              placeholder={t("agent.bot.dock.quickPlaceholder", {
-                name: hoveredBot.bot.codename,
-              })}
-              className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
-            />
-            <button
-              type="submit"
-              disabled={!draft.trim()}
-              data-testid="design-bot-quick-submit"
-              aria-label={t("agent.bot.dock.send", {
-                name: hoveredBot.bot.codename,
-              })}
-              className="flex size-6 shrink-0 items-center justify-center rounded-full text-white transition-opacity disabled:opacity-35"
-              style={{ backgroundColor: hoveredBot.bot.color }}
-            >
-              <ArrowUp size={13} strokeWidth={2.25} />
-            </button>
-          </form>
-          {hoveredBot.bot.suggestionKeys?.length > 0 && (
-            <div className="mt-2 flex flex-wrap gap-1">
-              {hoveredBot.bot.suggestionKeys.slice(0, 2).map((key) => {
-                const label = t(key);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => sendWithBot(hoveredBot, label)}
-                    className="max-w-full truncate rounded-full border border-white/[0.08] bg-white/[0.04] px-2.5 py-0.5 text-[10px] text-neutral-300 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+            <ArrowUp size={12} strokeWidth={2} />
+          </button>
+        </form>
       )}
 
-      {/* Bottom-right Squad Lineup */}
+      {/* Bottom-right squad lineup */}
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -268,7 +207,7 @@ export default function DesignBotDock({
             setPickerOpen((prev) => !prev);
             setHoveredBotId(null);
           }}
-          className={`flex size-7 items-center justify-center rounded-full border border-white/10 bg-neutral-900/75 text-neutral-400 transition-all hover:bg-neutral-800 hover:text-white ${
+          className={`flex size-7 items-center justify-center rounded-full bg-neutral-900/80 text-neutral-400 shadow-pop backdrop-blur-md transition-all hover:bg-neutral-800 hover:text-white ${
             pickerOpen ? "opacity-100 text-white" : "opacity-45 hover:opacity-100"
           }`}
         >
@@ -318,4 +257,5 @@ DesignBotDock.propTypes = {
   activeBot: PropTypes.object,
   agentGenerating: PropTypes.bool,
   onOpenPanel: PropTypes.func,
+  initialHoveredBotId: PropTypes.string,
 };
