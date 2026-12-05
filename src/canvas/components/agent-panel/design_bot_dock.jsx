@@ -418,9 +418,11 @@ export default function DesignBotDock({
                 data-testid="design-bot-quick-input"
                 placeholder={t("agent.bot.dock.quickPlaceholder", {
                   name: promptBot.bot.codename,
+                  role: t(promptBot.bot.roleKey),
                 })}
                 aria-label={t("agent.bot.dock.quickPlaceholder", {
                   name: promptBot.bot.codename,
+                  role: t(promptBot.bot.roleKey),
                 })}
                 className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
               />

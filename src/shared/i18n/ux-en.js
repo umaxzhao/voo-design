@@ -24,7 +24,7 @@ export default {
   "agent.canvas.autoLayout": "Auto Layout",
   "agent.canvas.arranging": "Arranging layers",
   "agent.bot.dock.manage": "Customize canvas bots",
-  "agent.bot.dock.quickPlaceholder": "Ask {name} to work on canvas…",
+  "agent.bot.dock.quickPlaceholder": "{name} · {role}…",
   "agent.bot.dock.send": "Send to {name}",
   "agent.bot.dock.openPanel": "Open full chat",
   "agent.bot.dock.pinHint": "Pick bots to stand in the bottom-right corner",

@@ -24,7 +24,7 @@ export default {
   "agent.canvas.autoLayout": "自动布局",
   "agent.canvas.arranging": "排列图层",
   "agent.bot.dock.manage": "选择画布 Bot 成员",
-  "agent.bot.dock.quickPlaceholder": "让 {name} 在画布上帮你做什么…",
+  "agent.bot.dock.quickPlaceholder": "{name} · {role}…",
   "agent.bot.dock.send": "发送给 {name}",
   "agent.bot.dock.openPanel": "打开完整对话",
   "agent.bot.dock.pinHint": "点选要在画布右下角排队的 Bot",
