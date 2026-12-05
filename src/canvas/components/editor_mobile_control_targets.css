@@ -2,12 +2,9 @@
    makes adjacent actions ambiguous and is unsuitable for compact toolbars. */
 @media (max-width: 768px), (hover: none) and (pointer: coarse) {
   .app-title-bar {
-    min-height: 56px;
+    min-height: 42px;
   }
 
-  .app-title-brand-row > button,
-  .app-title-actions > button,
-  .app-title-mobile-more > button,
   [data-page-switcher-trigger],
   .voo-ai-fab,
   [data-testid="editor-comments-toggle"],

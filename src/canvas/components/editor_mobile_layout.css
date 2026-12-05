@@ -33,7 +33,7 @@
   .app-root-frame:not([data-embed="true"])::before {
     content: "";
     position: absolute;
-    top: calc(56px + env(safe-area-inset-top, 0px));
+    top: calc(42px + env(safe-area-inset-top, 0px));
     left: env(safe-area-inset-left, 0px);
     z-index: 0;
     width: 22px;
