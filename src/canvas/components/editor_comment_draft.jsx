@@ -2,6 +2,8 @@ import PropTypes from "prop-types";
 import { X } from "lucide-react";
 import { label, authorName, PostButton } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
+import CommentBotMentionBar from "./comment_bot_mention_bar.jsx";
+import { insertBotMention } from "./comment_bot_dispatch.js";
 
 export default function EditorCommentDraft({ model, t }) {
   const { draft, setDraft, popoverStyle, author, submitDraft } = model;
@@ -50,6 +52,16 @@ export default function EditorCommentDraft({ model, t }) {
               }
             }}
             className="w-full resize-none rounded-xl bg-[#222222] px-2 py-1.5 text-[11px] leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          />
+          <CommentBotMentionBar
+            t={t}
+            onPick={(mentionLabel) =>
+              setDraft((current) =>
+                current
+                  ? { ...current, body: insertBotMention(current.body, mentionLabel) }
+                  : current,
+              )
+            }
           />
           <div className="mt-2 flex items-center justify-between gap-2">
             <span className="truncate text-[9px] text-neutral-500">
