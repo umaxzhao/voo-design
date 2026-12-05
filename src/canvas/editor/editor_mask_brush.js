@@ -102,11 +102,26 @@ export function createMaskBrush({
     const canvas = maskCanvasOf(node);
     if (!canvas) return;
 
-    const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+    const maskNode = node.maskBox
+      ? {
+          ...node,
+          width: node.maskBox.width,
+          height: node.maskBox.height,
+        }
+      : node;
+    const mapping = imageCropCanvasTransform(
+      maskNode,
+      canvas.width,
+      canvas.height,
+    );
     // Doc points go through the node's local frame first, then into the
-    // cropped source window so a stroke on a cropped, rotated or sheared node
-    // hits the matte texels it visually covers.
-    const at = mapping.toCanvas(toNodeLocal(node, point));
+    // cropped source window (or stationary maskBox) so a stroke on a cropped,
+    // rotated, sheared, or anchor-edited node hits the matte texels it visually covers.
+    const localPt = toNodeLocal(node, point);
+    const shiftedLocal = node.maskBox
+      ? { x: localPt.x - node.maskBox.dx, y: localPt.y - node.maskBox.dy }
+      : localPt;
+    const at = mapping.toCanvas(shiftedLocal);
     const from = maskEdit.last ?? at;
 
     const maskCtx = canvas.getContext("2d");

@@ -238,7 +238,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId }),
+      ops.updateNode(getDoc(), id, { maskId, maskBox: null }),
     );
     return true;
   }
@@ -251,7 +251,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId: null }),
+      ops.updateNode(getDoc(), id, { maskId: null, maskBox: null }),
     );
   }
 
@@ -340,7 +340,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId }),
+      ops.updateNode(getDoc(), id, { maskId, maskBox: null }),
     );
     beginMaskEdit(id);
     return true;

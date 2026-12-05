@@ -205,9 +205,39 @@ export function drawNode(
     offCtx.translate(-(node.x - pad), -(node.y - pad));
     paintRawBody(offCtx);
     if (layerMask) {
+      const mDx = node.maskBox?.dx ?? 0;
+      const mDy = node.maskBox?.dy ?? 0;
+      const mX = node.x + mDx;
+      const mY = node.y + mDy;
+      const mW = node.maskBox?.width ?? node.width;
+      const mH = node.maskBox?.height ?? node.height;
+      const boxMatchesNode =
+        mDx === 0 && mDy === 0 && mW === node.width && mH === node.height;
       offCtx.globalCompositeOperation = "destination-in";
       offCtx.globalAlpha = 1;
-      offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+      if (boxMatchesNode) {
+        offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+      } else {
+        const maskPass = document.createElement("canvas");
+        maskPass.width = offCanvas.width;
+        maskPass.height = offCanvas.height;
+        const maskPassCtx = maskPass.getContext("2d");
+        if (maskPassCtx) {
+          maskPassCtx.save();
+          maskPassCtx.scale(scale, scale);
+          maskPassCtx.translate(-(node.x - pad), -(node.y - pad));
+          // Keep areas outside the stationary mask box opaque so dragging
+          // vector anchors outward does not hit an invisible clip wall.
+          maskPassCtx.fillStyle = "#ffffff";
+          maskPassCtx.fillRect(node.x - pad, node.y - pad, boxW, boxH);
+          maskPassCtx.clearRect(mX, mY, mW, mH);
+          maskPassCtx.drawImage(layerMask, mX, mY, mW, mH);
+          maskPassCtx.restore();
+          offCtx.drawImage(maskPass, node.x - pad, node.y - pad, boxW, boxH);
+        } else {
+          offCtx.drawImage(layerMask, mX, mY, mW, mH);
+        }
+      }
     }
     offCtx.restore();
     if (hasDeform && drawDeformedSurface(targetCtx, offCanvas, node)) {

@@ -469,8 +469,28 @@ export function createPenEdit({
       newX = bounds.x + deltaX - (m11 * deltaX + m12 * deltaY);
       newY = bounds.y + deltaY - (m21 * deltaX + m22 * deltaY);
     }
+    // Keep any attached pixel layer mask pinned in world space rather than
+    // shifting/stretching with the rebased vector bounding box.
+    let maskBoxPatch = {};
+    if (node.maskId) {
+      const prevBox = node.maskBox ?? {
+        dx: 0,
+        dy: 0,
+        width: node.width,
+        height: node.height,
+      };
+      maskBoxPatch = {
+        maskBox: {
+          dx: prevBox.dx + (node.x - bounds.x),
+          dy: prevBox.dy + (node.y - bounds.y),
+          width: prevBox.width,
+          height: prevBox.height,
+        },
+      };
+    }
     return {
       ...node,
+      ...maskBoxPatch,
       x: newX,
       y: newY,
       width: bounds.width,

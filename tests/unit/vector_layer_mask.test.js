@@ -9,6 +9,7 @@ import { isTileDocument } from "../../src/canvas/editor/raster_tiles.js";
 import { isLayerCacheable } from "../../src/canvas/editor/layer_cache.js";
 import { createEngineToolsController } from "../../src/canvas/editor/editor_engine_tools.js";
 import { TOOL } from "../../src/canvas/editor/editor_constants.js";
+import { createPenEdit } from "../../src/canvas/editor/editor_pen_edit.js";
 
 function makeMockCtx() {
   const ops = [];
@@ -265,5 +266,111 @@ describe("vector layer masks", () => {
     maskEdit = { nodeId: "diamond-1", mode: "erase", size: 48, implicit: false };
     tools.setTool(TOOL.PEN);
     expect(endMaskEdit).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps a vector layer mask stationary in world space when anchors are dragged/rebased", () => {
+    const node = {
+      id: "vec-masked",
+      kind: NODE_KIND.PATH,
+      pen: true,
+      visible: true,
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 200,
+      baseWidth: 200,
+      baseHeight: 200,
+      fill: "#d4d4d4",
+      stroke: "transparent",
+      strokeWidth: 0,
+      maskId: "mask-pinned",
+      points: [
+        { x: 100, y: 0 },
+        { x: 200, y: 100 },
+        { x: 100, y: 200 },
+        { x: 0, y: 100, close: true },
+      ],
+    };
+
+    const penEdit = createPenEdit({
+      getDoc: () => ({ nodes: [node] }),
+      setDoc: () => {},
+      select: () => {},
+      requestRender: () => {},
+      notify: () => {},
+      getZoom: () => 1,
+      onResetSubTool: () => {},
+    });
+
+    // Drag the top anchor upward by 60px and left anchor left by 40px.
+    const movedPoints = [
+      { x: 100, y: -60 },
+      { x: 200, y: 100 },
+      { x: 100, y: 200 },
+      { x: -40, y: 100, close: true },
+    ];
+    const rebased = penEdit.rebasePenNodeBounds(node, movedPoints);
+
+    // Vector bounds expanded to wrap the new vertices...
+    expect(rebased.x).toBe(60);
+    expect(rebased.y).toBe(40);
+    expect(rebased.width).toBe(240);
+    expect(rebased.height).toBe(260);
+
+    // ...while the mask's world-space box stays pinned at (100, 100, 200, 200).
+    expect(rebased.maskBox).toEqual({
+      dx: 40,
+      dy: 60,
+      width: 200,
+      height: 200,
+    });
+    expect(rebased.x + rebased.maskBox.dx).toBe(100);
+    expect(rebased.y + rebased.maskBox.dy).toBe(100);
+    expect(rebased.maskBox.width).toBe(200);
+    expect(rebased.maskBox.height).toBe(200);
+
+    // Drawing the rebased node paints the mask at its stationary world box (100, 100, 200, 200).
+    const created = [];
+    const origDocument = globalThis.document;
+    const origPath2D = globalThis.Path2D;
+    globalThis.document = {
+      createElement: () => {
+        const ctx = makeMockCtx();
+        ctx.clearRect = vi.fn();
+        const c = { width: 0, height: 0, getContext: () => ctx, _ctx: ctx };
+        created.push(c);
+        return c;
+      },
+    };
+    globalThis.Path2D = class MockPath2D {
+      moveTo() {}
+      lineTo() {}
+      bezierCurveTo() {}
+      closePath() {}
+    };
+
+    try {
+      const mainCtx = makeMockCtx();
+      const maskBitmap = { width: 200, height: 200, kind: "stationary-mask" };
+      drawNode(mainCtx, rebased, () => null, () => maskBitmap);
+
+      // created[0] = offCanvas, created[1] = maskPass
+      expect(created.length).toBe(2);
+      const maskPassCtx = created[1]._ctx;
+      expect(
+        maskPassCtx._ops.some(
+          (entry) =>
+            entry?.op === "drawImage" &&
+            entry.img === maskBitmap &&
+            entry.x === 100 &&
+            entry.y === 100 &&
+            entry.w === 200 &&
+            entry.h === 200,
+        ),
+      ).toBe(true);
+    } finally {
+      globalThis.document = origDocument;
+      globalThis.Path2D = origPath2D;
+    }
   });
 });
