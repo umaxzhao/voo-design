@@ -74,13 +74,14 @@ describe("mobile editor layout", () => {
 
   it("keeps desktop panels floating and uses Bot-first split-screen with hidden tools on mobile", async () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    expect(css).toContain('[data-testid="editor-workspace-layout"][data-mobile-bot-split="true"] { flex-direction: column;');
+    expect(css).toContain('[data-testid="editor-workspace-layout"][data-mobile-bot-split="true"], [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"] { flex-direction: column;');
     expect(css).toContain('[data-testid="mobile-split-handle"]');
     expect(css).toContain('[data-testid="editor-bottom-toolbar"]');
     const app = await import("../../src/App.jsx?raw");
     expect(app.default).toContain('data-mobile-bot-split={mobileBotSplit ? "true" : "false"}');
     expect(app.default).toContain('data-testid="mobile-split-handle"');
     expect(app.default).toContain('data-testid="mobile-tools-toggle"');
+    expect(app.default).toContain("<MobileEditSheet />");
     expect(app.default).toContain("<DesignBotDock");
     const properties = await import("../../src/canvas/components/editor_properties/index.jsx?raw");
     const layers = await import("../../src/canvas/components/editor_layers.jsx?raw");

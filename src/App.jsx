@@ -5,6 +5,7 @@ const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
 import AppTitleBar from "./app_title_bar.jsx";
 import DesignBotDock from "./canvas/components/agent-panel/design_bot_dock.jsx";
 import DesignBotAvatar from "./canvas/components/agent-panel/design_bot_avatar.jsx";
+import MobileEditSheet from "./canvas/components/mobile_edit_sheet.jsx";
 import { useActiveDesignBot } from "./canvas/components/agent-panel/use_active_design_bot.js";
 const WelcomeDashboard = lazy(() => import("./canvas/components/welcome_dashboard.jsx"));
 import PageSwitcher from "./canvas/components/page_switcher.jsx";
@@ -61,8 +62,10 @@ export default function App() {
     mq.addEventListener?.("change", sync);
     return () => mq.removeEventListener?.("change", sync);
   }, []);
-  const mobileBotSplit = isMobileViewport && !mobileToolsOpen && !welcomeOpen && !browserDrawerOpen;
-  const effectiveAgentOpen = mobileBotSplit ? true : agentOpen;
+  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen;
+  const mobileBotSplit = mobileSplit && !mobileToolsOpen;
+  const mobileEditSplit = mobileSplit && mobileToolsOpen;
+  const effectiveAgentOpen = mobileBotSplit ? true : mobileEditSplit ? false : agentOpen;
   const handleSplitPointerDown = (event) => {
     const rect = workspaceRef.current?.getBoundingClientRect();
     if (!rect || rect.height <= 0) return;
@@ -231,8 +234,8 @@ export default function App() {
         data-agent-open={effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen ? "true" : "false"}
         data-browser-open={browserDrawerOpen ? "true" : "false"}
         data-mobile-bot-split={mobileBotSplit ? "true" : "false"}
-        data-mobile-tools-open={isMobileViewport && mobileToolsOpen && !welcomeOpen ? "true" : "false"}
-        style={mobileBotSplit ? { "--mobile-canvas-pct": `${mobileCanvasPct}%` } : undefined}
+        data-mobile-tools-open={mobileEditSplit ? "true" : "false"}
+        style={mobileSplit ? { "--mobile-canvas-pct": `${mobileCanvasPct}%` } : undefined}
       >
         {/* The borderless rounded shell wraps the workspace below the title bar. */}
         <div className="editor-shell relative min-h-0 min-w-0 flex-1" data-testid="editor-shell">
@@ -290,7 +293,7 @@ export default function App() {
             </div>
           </div>
         </div>
-        {mobileBotSplit && (
+        {mobileSplit && (
           <button
             type="button"
             data-testid="mobile-split-handle"
@@ -347,7 +350,12 @@ export default function App() {
               </Suspense>
             </aside>
           )}
-        {!welcomeOpen && !browserDrawerOpen && !mobileBotSplit && <PageSwitcher />}
+        {mobileEditSplit && (
+          <aside className="relative flex w-full shrink-0 flex-col">
+            <MobileEditSheet />
+          </aside>
+        )}
+        {!welcomeOpen && !browserDrawerOpen && !mobileSplit && <PageSwitcher />}
         {!isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
           <DesignBotDock
             activeBot={activeBot}

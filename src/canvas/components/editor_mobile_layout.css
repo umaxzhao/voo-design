@@ -95,19 +95,24 @@
     display: block;
   }
 
-  /* Bot-First Mobile Split-Screen: top pure canvas (~64%), perched floating Bot, compact bottom panel (~36%). */
-  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"] {
+  /* Mobile Split-Screen (both Bot mode and Edit mode): top pure canvas (~56-64%), bottom dark sheet. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"] {
     flex-direction: column;
     background: #000;
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > .editor-shell,
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     > .editor-shell {
     flex: 0 0 var(--mobile-canvas-pct, 64%);
     min-height: 24%;
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > [data-testid="mobile-split-handle"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     > [data-testid="mobile-split-handle"] {
     display: flex;
     height: 18px;
@@ -121,6 +126,8 @@
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside,
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     > aside {
     position: relative;
     inset: auto;
@@ -211,7 +218,7 @@
     font-size: 11px;
   }
 
-  /* Default tools stay hidden in mobile Bot-first mode until the user taps the Edit FAB. */
+  /* Keep desktop floating overlays off the mobile canvas in both Bot mode and native Mobile Edit Sheet mode. */
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="editor-toolbar"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -227,66 +234,23 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="page-switcher"],
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
-    .voo-ai-fab {
-    display: none !important;
-  }
-
-  /* Mobile Edit mode: dock all edit tools cleanly into the bottom tray so the upper canvas stays uncluttered. */
+    .voo-ai-fab,
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="editor-toolbar"] {
-    top: auto !important;
-    right: 0.375rem;
-    bottom: calc(45% + 0.375rem);
-    left: 0.375rem;
-    max-width: none;
-    transform: none !important;
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="editor-toolbar"]
-    > div {
-    width: 100%;
-    justify-content: flex-start;
-    border-radius: 1rem;
-    background: rgb(23 23 23 / 96%);
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]:has(
-      [data-testid="design-editor"][data-mobile-layers-expanded="false"][data-mobile-properties-expanded="false"]
-    )
-    [data-testid="editor-toolbar"] {
-    bottom: calc(4.5rem + 0.5rem);
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="editor-contextual-taskbar"] {
-    top: auto !important;
-    bottom: calc(45% + 3.75rem) !important;
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]:has(
-      [data-testid="design-editor"][data-mobile-layers-expanded="false"][data-mobile-properties-expanded="false"]
-    )
-    [data-testid="editor-contextual-taskbar"] {
-    bottom: calc(4.5rem + 3.85rem) !important;
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="mobile-tools-toggle"] {
-    bottom: calc(45% + 4rem);
-  }
-
-  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]:has(
-      [data-testid="design-editor"][data-mobile-layers-expanded="false"][data-mobile-properties-expanded="false"]
-    )
-    [data-testid="mobile-tools-toggle"] {
-    bottom: calc(4.5rem + 4.1rem);
-  }
-
+    [data-testid="editor-toolbar"],
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     [data-testid="editor-bottom-toolbar"],
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
-    [data-testid="page-switcher"] {
+    [data-testid="editor-layers-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-properties-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-history-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-contextual-taskbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="page-switcher"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    .voo-ai-fab {
     display: none !important;
   }
 
