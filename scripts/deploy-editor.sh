@@ -34,7 +34,8 @@ SSH_OPTIONS="ssh -o ControlMaster=no -o BatchMode=yes -o ConnectTimeout=12"
 
 # Hard-link the old release before rsync's atomic per-file replacements.
 # Keep old hashed chunks so open tabs can still load their lazy modules.
-$SSH_OPTIONS "$TARGET" "mkdir -p /srv/voo-run/editor-backups; if [ -d '$REMOTE_PATH' ]; then cp -al '$REMOTE_PATH' '$BACKUP_PATH'; else mkdir -p '$REMOTE_PATH'; fi"
+# Prune older backups automatically (keep the 5 newest) so the VPS disk never fills up.
+$SSH_OPTIONS "$TARGET" "mkdir -p /srv/voo-run/editor-backups; if [ -d '$REMOTE_PATH' ]; then cp -al '$REMOTE_PATH' '$BACKUP_PATH'; else mkdir -p '$REMOTE_PATH'; fi; cd /srv/voo-run/editor-backups && ls -1dt * 2>/dev/null | tail -n +6 | xargs -r rm -rf --"
 rsync -az --exclude '.DS_Store' --exclude 'models/' --exclude 'index.html' -e "$SSH_OPTIONS" dist/ "${TARGET}:${REMOTE_PATH}/"
 # Strict module MIME failures happen only on the real server, not Vite preview.
 node scripts/verify-editor-runtime.mjs "$PREVIEW_URL"
