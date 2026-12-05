@@ -92,14 +92,18 @@ describe("fixed midpoint path insertion", () => {
     },
   );
 
-  it("only offers the middle of a straight segment", () => {
+  it("only offers the middle of a straight segment and inserts a sharp corner without curve handles", () => {
     const f = fixture([
       { x: 0, y: 0 },
       { x: 200, y: 0 },
     ]);
     expect(f.edit.addAnchorAt(f.world(40, 0))).toBeNull();
     expect(f.edit.addAnchorAt(f.world(100, 0))).toBe(1);
-    expect(f.node().points[1]).toMatchObject({ x: 100, y: 0 });
+    expect(f.node().points[0].out).toBeUndefined();
+    expect(f.node().points[1]).toEqual({ x: 100, y: 0 });
+    expect(f.node().points[1].in).toBeUndefined();
+    expect(f.node().points[1].out).toBeUndefined();
+    expect(f.node().points[2].in).toBeUndefined();
   });
   it("splits the closing segment and keeps the path closed", () => {
     const f = fixture([
