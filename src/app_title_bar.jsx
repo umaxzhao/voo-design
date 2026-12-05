@@ -26,7 +26,11 @@ const MAC_TRAFFIC_LIGHT_INSET_PX = 96;
 export { VooBrandLogo };
 
 export default function AppTitleBar() {
-  const isMac = window.electronAPI?.platform === "darwin";
+  const isTauriMac =
+    typeof window !== "undefined" &&
+    Boolean(window.__TAURI_INTERNALS__) &&
+    /Mac/i.test(navigator?.platform || navigator?.userAgent || "");
+  const isMac = window.electronAPI?.platform === "darwin" || isTauriMac;
   const windowControls = useWindowControls();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const welcomeActionsReady = useDesignStore((state) => state.welcomeActionsReady);
@@ -107,6 +111,7 @@ export default function AppTitleBar() {
     <>
       <header
         data-testid="editor-top-bar"
+        data-tauri-drag-region={isTauriMac ? "" : undefined}
         className="app-title-bar relative z-[60] flex h-[40px] shrink-0 items-center justify-between px-4 text-xs font-medium tracking-wide select-none"
         style={{
           ...(isMac ? { paddingLeft: MAC_TRAFFIC_LIGHT_INSET_PX } : {}),
