@@ -42,12 +42,14 @@ describe("SettingsAiModels unified page", () => {
     expect(html).toContain('data-testid="settings-ai-models"');
     const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
     const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
+    const videoIdx = html.indexOf('data-testid="settings-video-model-picker"');
     const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
     const localTabIdx = html.indexOf('data-testid="ai-mode-local"');
     const cloudTabIdx = html.indexOf('data-testid="ai-mode-cloud"');
     expect(agentIdx).toBeGreaterThan(-1);
     expect(imageIdx).toBeGreaterThan(agentIdx);
-    expect(model3dIdx).toBeGreaterThan(imageIdx);
+    expect(videoIdx).toBeGreaterThan(imageIdx);
+    expect(model3dIdx).toBeGreaterThan(videoIdx);
     expect(localTabIdx).toBeGreaterThan(model3dIdx);
     expect(cloudTabIdx).toBeGreaterThan(localTabIdx);
     expect(html).toContain('data-testid="settings-local-cli-agents"');
@@ -55,6 +57,7 @@ describe("SettingsAiModels unified page", () => {
     expect(html).toContain('data-testid="cli-agent-row-claude"');
     expect(html).toContain('data-testid="cli-agent-row-codex"');
     expect(html).toContain("settings.assistant.localImageQwen");
+    expect(html).toContain("settings.assistant.localVideoWan");
     expect(html).toContain("settings.assistant.local3dHy3d");
     for (const tab of PROVIDER_CATEGORY_TABS) {
       expect(html).toContain(`data-testid="provider-category-${tab.id}"`);

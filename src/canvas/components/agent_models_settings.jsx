@@ -29,6 +29,8 @@ const LOCAL_HY3D_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}hy3d-swift`;
 const LOCAL_QWEN_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}${LOCAL_ENGINE_DEFAULT_MODEL_ID}`;
 const LOCAL_FLUX2_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux2-klein-4b-q4`;
 const LOCAL_FLUX_SCHNELL_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux1-schnell-q4`;
+const LOCAL_WAN_VIDEO_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}wan22-ti2v-5b-q2`;
+const LOCAL_LTX_VIDEO_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}ltx-video-2b`;
 
 function encodeModelChoice(providerId, modelId) {
   if (!providerId || !modelId) return "";
@@ -283,6 +285,26 @@ export default function AgentModelsSettings({ onOpenProviders }) {
     ];
   }, [t]);
 
+  const localVideoOptions = useMemo(() => {
+    const group = {
+      id: "local-video",
+      label: t("settings.assistant.localVideoGroup"),
+      icon: <Cpu size={13} strokeWidth={1.5} className="shrink-0" />,
+    };
+    return [
+      {
+        value: LOCAL_WAN_VIDEO_VALUE,
+        label: t("settings.assistant.localVideoWan"),
+        group,
+      },
+      {
+        value: LOCAL_LTX_VIDEO_VALUE,
+        label: t("settings.assistant.localVideoLtx"),
+        group,
+      },
+    ];
+  }, [t]);
+
   const local3dOptions = useMemo(
     () => [
       {
@@ -350,6 +372,19 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         extraOptions={localImageOptions}
         defaultValue={LOCAL_QWEN_IMAGE_VALUE}
         testId="settings-image-model-picker"
+      />
+
+      <UnifiedMediaModelPicker
+        label={t("settings.assistant.videoModel")}
+        hint={t("settings.assistant.videoModelHint")}
+        mediaType={API_MEDIA_TYPE.VIDEO}
+        providerKey={AGENT_SETTING.VIDEO_PROVIDER_ID}
+        modelKey={AGENT_SETTING.VIDEO_MODEL_ID}
+        configuredProviders={configuredProviders}
+        catalog={catalog}
+        extraOptions={localVideoOptions}
+        defaultValue={LOCAL_WAN_VIDEO_VALUE}
+        testId="settings-video-model-picker"
       />
 
       <UnifiedMediaModelPicker

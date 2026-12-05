@@ -344,11 +344,19 @@ function buildAutoProviderSpecs(routeId, definition) {
     specs.push({ providerId, preferredModelId });
   };
 
-  // Respect the user's Models-tab image provider/model choice as top preference
+  // Respect the user's Models-tab image/video provider/model choice as top preference
   // when no explicit per-route lock is stored in voo.modelRoutes.
-  if (mediaType === API_MEDIA_TYPE.IMAGE) {
-    const agentProviderId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
-    const agentModelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
+  if (mediaType === API_MEDIA_TYPE.IMAGE || mediaType === API_MEDIA_TYPE.VIDEO) {
+    const agentProviderId = getSetting(
+      mediaType === API_MEDIA_TYPE.VIDEO
+        ? AGENT_SETTING.VIDEO_PROVIDER_ID
+        : AGENT_SETTING.IMAGE_PROVIDER_ID,
+    );
+    const agentModelId = getSetting(
+      mediaType === API_MEDIA_TYPE.VIDEO
+        ? AGENT_SETTING.VIDEO_MODEL_ID
+        : AGENT_SETTING.IMAGE_MODEL_ID,
+    );
     if (
       agentProviderId &&
       agentProviderId !== AUTOMATIC_MODEL_ROUTE &&
