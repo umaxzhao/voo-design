@@ -5,16 +5,16 @@ import { tokenLabel, tokenPathLabel } from "./design_token_labels.js";
 
 const GROUPS = ["colors", "typeScale", "spacing", "radius", "components"];
 const NUMERIC_GROUPS = ["typeScale", "spacing", "radius"];
-const LABEL_CLASS = "flex min-w-0 flex-col gap-1 text-[11px] text-neutral-400";
+const LABEL_CLASS = "flex min-w-0 flex-col gap-1.5 text-[11px] text-neutral-400";
 const COMPACT_INPUT_CLASS =
-  "h-7 w-full min-w-0 rounded-lg bg-neutral-800 px-2 text-[11px] font-mono text-neutral-100 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+  "h-8 w-full min-w-0 rounded-lg bg-neutral-800 px-2.5 text-[11px] font-mono text-neutral-100 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 const TEXTAREA_CLASS =
-  "w-full min-w-0 resize-y rounded-lg bg-neutral-800 px-2.5 py-2 text-[11px] font-mono leading-relaxed text-neutral-100 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+  "w-full min-w-0 resize-y rounded-lg bg-neutral-800 px-3 py-2.5 text-[11px] font-mono leading-relaxed text-neutral-100 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 
 function gridClassForGroup(group) {
-  if (group === "colors") return "grid min-w-0 grid-cols-2 sm:grid-cols-3 gap-2";
-  if (NUMERIC_GROUPS.includes(group)) return "grid min-w-0 grid-cols-3 sm:grid-cols-6 gap-1.5";
-  return "grid min-w-0 grid-cols-1 gap-2.5";
+  if (group === "colors") return "grid min-w-0 grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2.5";
+  if (NUMERIC_GROUPS.includes(group)) return "grid min-w-0 grid-cols-3 sm:grid-cols-6 gap-2";
+  return "flex min-w-0 flex-col gap-3";
 }
 
 /** One recursive token control: colour, number, text or a nested group. */
@@ -27,14 +27,14 @@ function TokenControl({ value, path, label, kind, onChange }) {
     return (
       <label className={LABEL_CLASS}>
         <span className="truncate">{label}</span>
-        <span className="flex items-center gap-1.5">
+        <span className="flex items-center gap-2">
           <input
             type="color"
             aria-label={`${name} ${t("designSystems.pickerSuffix")}`}
             aria-description={rawPath}
             value={colorPickerValue(value)}
             onChange={(e) => onChange(path, e.target.value)}
-            className="h-7 w-7 shrink-0 cursor-pointer rounded-md bg-transparent"
+            className="h-8 w-8 shrink-0 cursor-pointer rounded-md bg-transparent"
           />
           <input
             aria-label={name}
@@ -49,12 +49,18 @@ function TokenControl({ value, path, label, kind, onChange }) {
   }
   if (value && typeof value === "object") {
     return (
-      <fieldset className="col-span-full grid min-w-0 grid-cols-2 sm:grid-cols-3 gap-2 rounded-xl bg-white/[0.03] p-2.5">
-        <legend className="mb-1 text-[11px] font-medium text-neutral-300">{label}</legend>
-        {Object.entries(value).map(([key, entry]) => (
-          <TokenControl key={key} value={entry} path={[...path, key]} label={tokenLabel(key, t)} onChange={onChange} />
-        ))}
-      </fieldset>
+      <div
+        role="group"
+        aria-label={label}
+        className="flex min-w-0 flex-col gap-2.5 rounded-xl bg-white/[0.03] p-3"
+      >
+        <div className="text-[11px] font-medium text-neutral-300">{label}</div>
+        <div className="grid min-w-0 grid-cols-2 sm:grid-cols-3 gap-x-3 gap-y-2.5">
+          {Object.entries(value).map(([key, entry]) => (
+            <TokenControl key={key} value={entry} path={[...path, key]} label={tokenLabel(key, t)} onChange={onChange} />
+          ))}
+        </div>
+      </div>
     );
   }
   const numeric = kind === "number" || typeof value === "number";
@@ -88,19 +94,21 @@ TokenControl.propTypes = {
 export default function DesignTokenFields({ tokens, designMd, onTokenChange, onMarkdownChange }) {
   const { t } = useI18n();
   return (
-    <div className="flex flex-col gap-3.5" data-testid="design-token-panel">
+    <div className="flex flex-col gap-5 pt-1" data-testid="design-token-panel">
       {GROUPS.map((group) => (
-        <fieldset key={group} className={gridClassForGroup(group)}>
-          <legend className="mb-1.5 text-[11px] font-medium text-neutral-200">{t(`designSystems.group.${group}`)}</legend>
-          {Object.entries(tokens[group] || {}).map(([key, value]) => {
-            const label = tokenPathLabel([group, key], t);
-            const kind = group === "colors" ? "color" : NUMERIC_GROUPS.includes(group) ? "number" : undefined;
-            return <TokenControl key={key} value={value} path={[group, key]} label={label} kind={kind} onChange={onTokenChange} />;
-          })}
+        <fieldset key={group} className="min-w-0">
+          <legend className="mb-2 text-[11px] font-medium text-neutral-200">{t(`designSystems.group.${group}`)}</legend>
+          <div className={gridClassForGroup(group)}>
+            {Object.entries(tokens[group] || {}).map(([key, value]) => {
+              const label = tokenPathLabel([group, key], t);
+              const kind = group === "colors" ? "color" : NUMERIC_GROUPS.includes(group) ? "number" : undefined;
+              return <TokenControl key={key} value={value} path={[group, key]} label={label} kind={kind} onChange={onTokenChange} />;
+            })}
+          </div>
         </fieldset>
       ))}
-      <label className={LABEL_CLASS}>
-        <span className="font-medium text-neutral-200">{t("designSystems.markdownLabel")}</span>
+      <label className="flex min-w-0 flex-col gap-2 text-[11px] text-neutral-200">
+        <span className="font-medium">{t("designSystems.markdownLabel")}</span>
         <textarea
           aria-label="designMd"
           spellCheck={false}
