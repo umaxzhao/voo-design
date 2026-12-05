@@ -5,7 +5,8 @@ if (typeof globalThis.Element === "undefined") globalThis.Element = class Elemen
 import React from "react";
 import { beforeAll, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
-import SettingsDesignSystems from "../../src/canvas/components/settings_design_systems.jsx";
+import SettingsDesignSystems, { filterDesignSystems } from "../../src/canvas/components/settings_design_systems.jsx";
+import { listDesignSystems } from "../../src/canvas/editor/design_system_registry.js";
 import { SETTINGS_TABS } from "../../src/canvas/components/settings_tabs.js";
 import { loadLocale } from "../../src/shared/i18n.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
@@ -25,17 +26,21 @@ describe("Design systems settings tab", () => {
   describe("rendering", () => {
     beforeAll(() => loadLocale("en"));
 
-    it("lists the presets and exposes only Duplicate and Use for a built-in system", () => {
+    it("lists the Stringers presets with category/mode/search filters and exposes Duplicate and Use", () => {
       const html = renderToStaticMarkup(<SettingsDesignSystems />);
-      // The first six cards are visual DesignMD references with source covers.
-      for (const id of ["stripe", "linear", "vercel", "anthropic", "notion", "figma"]) {
-        expect(html).toContain(`data-testid="design-system-item-${id}"`);
+      expect(html).toContain('data-testid="design-system-search"');
+      expect(html).toContain('data-testid="design-system-mode-light"');
+      expect(html).toContain('data-testid="design-system-mode-dark"');
+      for (const slug of ["minimal-modern", "editorial-print", "dark-instrument", "playful-illustrated", "retro-tactile", "bold-graphic"]) {
+        expect(html).toContain(`data-testid="design-system-cat-${slug}"`);
       }
+      expect(html).toContain('data-testid="design-system-count"');
+      expect(html).toContain("301 / 301");
+      expect(html).toContain('data-testid="design-system-item-native"');
       expect(html).toContain('data-testid="design-system-more"');
-      expect(html).toContain("Stripe");
-      expect(html).toContain('src="https://designmd-production-assets.s3.ca-central-1.amazonaws.com/screenshots/a59178aa-71f3-4771-b756-ecbb557550c3/0-0.jpg"');
-      expect(html).toContain('href="https://designmd.me/discover/stripe"');
-      expect(html).toContain("DesignMD reference · Stripe");
+      expect(html).toContain("Native");
+      expect(html).toContain('href="https://stringers.io/styles/?s=native"');
+      expect(html).toContain("DesignMD reference · Stringers");
       expect(html).toContain("Built-in");
       expect(html).toContain("Use for this document");
       expect(html).toContain("Duplicate");
@@ -49,6 +54,21 @@ describe("Design systems settings tab", () => {
       expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
       expect(html.match(/role="tabpanel"/g)).toHaveLength(1);
       expect(html.match(/data-testid="design-token-panel"/g)).toHaveLength(1);
+    });
+
+    it("filters the 301 styles by category, color mode, and search query", () => {
+      const all = listDesignSystems();
+      const darkOnly = filterDesignSystems(all, { mode: "dark" });
+      expect(darkOnly.length).toBeGreaterThan(100);
+      expect(darkOnly.every((s) => s.mode === "dark")).toBe(true);
+
+      const editorial = filterDesignSystems(all, { category: "editorial-print" });
+      expect(editorial.length).toBeGreaterThan(0);
+      expect(editorial.every((s) => s.appTypes?.includes("editorial-print"))).toBe(true);
+
+      const matched = filterDesignSystems(all, { query: "native" });
+      expect(matched.some((s) => s.id === "native")).toBe(true);
+      expect(matched.length).toBeLessThan(all.length);
     });
   });
 });

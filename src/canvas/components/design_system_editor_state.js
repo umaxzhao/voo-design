@@ -27,6 +27,9 @@ export function editorReducer(state, action) {
       return { ...state, tokens: action.tokens, dirty: true };
     case "markdown":
       return { ...state, designMd: action.designMd, dirty: true };
+    case "hydrateMarkdown":
+      if (state.selectedId !== action.id || state.dirty) return state;
+      return { ...state, designMd: action.designMd };
     case "saved":
       return { ...initialEditorState(action.system) };
     case "rename":

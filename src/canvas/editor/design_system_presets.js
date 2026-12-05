@@ -1,6 +1,6 @@
 import { getLocale } from "../../shared/i18n.js";
 import {
-  DESIGN_SYSTEMS,
+  STRINGERS_DESIGN_SYSTEMS,
   buildDesignSystemBrief,
   designSystemColors,
 } from "../design_systems.js";
@@ -48,9 +48,16 @@ export function presetToDocumentSystem(system) {
   return Object.freeze({
     id: system.id,
     builtIn: true,
+    ...(system.name ? { name: system.name } : {}),
+    ...(system.tagline ? { tagline: system.tagline } : {}),
+    ...(system.taglineZh ? { taglineZh: system.taglineZh } : {}),
+    ...(system.fits ? { fits: system.fits } : {}),
+    ...(system.mode ? { mode: system.mode } : {}),
+    ...(system.appTypes ? { appTypes: system.appTypes } : {}),
     nameKey: system.labelKey,
     descriptionKey: system.descriptionKey,
     coverImage: system.coverImage,
+    cardUrl: system.cardUrl ?? null,
     sourceName: system.sourceName,
     sourceUrl: system.sourceUrl,
     designTokens,
@@ -62,7 +69,7 @@ export function presetToDocumentSystem(system) {
   });
 }
 
-/** The read-only presets, in the declaration order of `DESIGN_SYSTEMS`. */
+/** The read-only presets, backed by the full Stringers style catalog. */
 export const BUILT_IN_DESIGN_SYSTEMS = Object.freeze(
-  Object.values(DESIGN_SYSTEMS).map(presetToDocumentSystem),
+  Object.values(STRINGERS_DESIGN_SYSTEMS).map(presetToDocumentSystem),
 );

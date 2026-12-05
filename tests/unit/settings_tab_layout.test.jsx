@@ -158,9 +158,9 @@ describe("settings tab layout", () => {
       expect(count(html, 'role="tablist"')).toBe(1);
       const tabs = tabButtons(html);
       expect(tabs.length).toBeGreaterThanOrEqual(5);
-      for (const id of ["stripe", "linear", "vercel", "anthropic", "notion", "figma"]) {
-        expect(html).toContain(`data-testid="design-system-item-${id}"`);
-      }
+      expect(html).toContain('data-testid="design-system-item-native"');
+      expect(html).toContain('data-testid="design-system-search"');
+      expect(html).toContain('data-testid="design-system-cat-minimal-modern"');
       expect(selectedTabs(html)).toHaveLength(1);
       expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
       expect(count(html, 'role="tabpanel"')).toBe(1);

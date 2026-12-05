@@ -135,18 +135,20 @@ export function saveDesignSystemEdits(custom, source, edits, copyName) {
 }
 
 /** One undoable document edit: copies tokens, markdown and the selected id. */
-export function applyDesignSystemToDocument(editor, system) {
+export function applyDesignSystemToDocument(editor, system, { designMd } = {}) {
   if (!editor?.getDocument?.() || !editor.setDesignSystem) {
     throw registryError("no-document");
   }
   editor.setDesignSystem({
     designTokens: system.designTokens,
-    designMd: system.designMd,
+    designMd: typeof designMd === "string" ? designMd : system.designMd,
     designSystemId: system.id,
   });
 }
 
-/** Display name: presets are translated, custom systems carry the user's text. */
+/** Display name: presets with an i18n key are translated; catalog and custom systems use their name. */
 export function designSystemName(system, t) {
-  return system.builtIn ? t(system.nameKey) : system.name;
+  if (!system) return "";
+  if (system.builtIn && system.nameKey) return t(system.nameKey);
+  return system.name || system.id;
 }
