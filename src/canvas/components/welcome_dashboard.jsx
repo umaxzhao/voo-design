@@ -365,7 +365,14 @@ export default function WelcomeDashboard() {
         {/* =================== TAB 5: COMMUNITY TEMPLATES & DESIGN SYSTEMS =================== */}
         {activeTab === "design-systems" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
-            <CommunityTemplatesView onUseTemplate={handleSelectOnlineTemplate} />
+            <CommunityTemplatesView
+              onUseTemplate={handleSelectOnlineTemplate}
+              onSelectDesignStyle={(style) => {
+                handleSelectDesignSystem(style.id);
+                setActiveFolder(null);
+                setActiveTab("recents");
+              }}
+            />
           </div>
         )}
 

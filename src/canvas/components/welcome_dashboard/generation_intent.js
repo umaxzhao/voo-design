@@ -11,15 +11,18 @@ import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID, MAX_REFERENCE_IMAGES, MAX_REFERENCE_BYTES, designSystemById, styleById } from "./generation-options.js";
 export * from "./generation-options.js";
 
-/** Resolved contract + brief for an explicitly selected signature system. */
-export function resolveDesignSystemIntent(id, t = (key) => key, locale = "en") {
+/** Resolved contract + brief for an explicitly selected design system. */
+export function resolveDesignSystemIntent(id, t = (key) => key, locale = "en", { designMdOverride } = {}) {
   const system = designSystemById(id);
   if (!system) return null;
-  const name = t(system.labelKey);
+  const name = system.name || (system.labelKey ? t(system.labelKey) : system.id);
+  const contract = fromDesignSystemPreset(system, { locale, name });
   return {
     id: system.id,
     name,
-    contract: fromDesignSystemPreset(system, { locale, name }),
+    contract: typeof designMdOverride === "string" && designMdOverride.trim()
+      ? { ...contract, designMd: designMdOverride }
+      : contract,
   };
 }
 
@@ -63,6 +66,7 @@ export function buildGenerationIntent({
   size = null,
   attachments = [],
   candidates = 1,
+  designMdOverride = null,
   locale = "en",
   t = (key) => key,
   now = () => Date.now(),
@@ -71,7 +75,7 @@ export function buildGenerationIntent({
   const width = Math.round(Number(size?.width ?? activePreset.width));
   const height = Math.round(Number(size?.height ?? activePreset.height));
   const style = styleById(styleId);
-  const designSystem = resolveDesignSystemIntent(designSystemId, t, locale);
+  const designSystem = resolveDesignSystemIntent(designSystemId, t, locale, { designMdOverride });
   const references = (attachments ?? []).filter((item) => item?.kind === "image");
   const variantCount = Math.max(1, Math.min(3, Math.round(Number(candidates) || 1)));
   return {

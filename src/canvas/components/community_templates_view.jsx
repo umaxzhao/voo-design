@@ -7,6 +7,8 @@ import {
   COMMUNITY_TEMPLATES,
   COMMUNITY_CATEGORIES,
 } from "./community_templates_data.js";
+import CommunityStylesGallery from "./community_styles_gallery.jsx";
+import { BUILT_IN_DESIGN_SYSTEMS } from "../editor/design_system_presets.js";
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
 
@@ -60,8 +62,9 @@ function TemplateDialog({ template, title, locale, t, onClose, onUse }) {
   );
 }
 
-export default function CommunityTemplatesView({ onUseTemplate }) {
+export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignStyle }) {
   const { t, locale } = useI18n();
+  const [viewMode, setViewMode] = useState("templates");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeModalTemplate, setActiveModalTemplate] = useState(null);
@@ -143,14 +146,41 @@ export default function CommunityTemplatesView({ onUseTemplate }) {
     <section data-testid="community-templates" className="w-full space-y-5" aria-labelledby="templates-title">
       {applyError ? <p role="alert" className="text-xs text-rose-400">{t("welcome.community.applyFailed")}</p> : null}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <h1 id="templates-title" className="text-[15px] font-medium text-white">{t("welcome.community.title")}</h1>
+        <div className="flex items-center gap-3">
+          <h1 id="templates-title" className="text-[15px] font-medium text-white">{t("welcome.community.title")}</h1>
+          <div className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5" role="group">
+            <button
+              type="button"
+              aria-pressed={viewMode === "templates"}
+              data-testid="community-tab-templates"
+              onClick={() => setViewMode("templates")}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "templates" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
+            >
+              {t("welcome.community.tabTemplates")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "styles"}
+              data-testid="community-tab-styles"
+              onClick={() => setViewMode("styles")}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "styles" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
+            >
+              {t("welcome.community.tabStyles", { count: BUILT_IN_DESIGN_SYSTEMS.length })}
+            </button>
+          </div>
+        </div>
         <div className="relative w-full sm:w-64">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-500" />
+          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
-            aria-label={t("welcome.community.searchPlaceholder")} placeholder={t("welcome.community.searchPlaceholder")}
-            className="w-full rounded-lg bg-neutral-900 py-2 pl-9 pr-3 text-xs text-white placeholder:text-neutral-400 focus:outline-none" />
+            aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+            placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+            className="w-full rounded-lg bg-neutral-900 py-2 pl-9 pr-3 text-xs text-white placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" />
         </div>
       </div>
+      {viewMode === "styles" ? (
+        <CommunityStylesGallery searchQuery={searchQuery} onSelectDesignStyle={onSelectDesignStyle} />
+      ) : (
+        <>
       <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
         {(categories.some((c) => c.id === "all") ? categories : [{ id: "all" }, ...categories]).map((category) => (
           <button key={category.id} type="button" aria-pressed={selectedCategory === category.id}
@@ -196,6 +226,8 @@ export default function CommunityTemplatesView({ onUseTemplate }) {
       )}
       {activeModalTemplate && <TemplateDialog template={activeModalTemplate} title={title(activeModalTemplate)} locale={locale} t={t}
         onClose={() => setActiveModalTemplate(null)} onUse={handleUse} />}
+        </>
+      )}
     </section>
   );
 }
