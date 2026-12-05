@@ -447,26 +447,6 @@ export default function DesignBotDock({
 
         {/* Bottom-right squad lineup */}
         <div className="flex items-center gap-1">
-          <button
-            type="button"
-            data-testid="design-bot-dock-add"
-            aria-label={t("agent.bot.dock.manage")}
-            title={t("agent.bot.dock.manage")}
-            aria-expanded={pickerOpen}
-            onClick={() => {
-              setPickerOpen((prev) => !prev);
-              setHoveredBotId(null);
-              setPinnedPromptBotId(null);
-            }}
-            className={`flex size-7 items-center justify-center rounded-full bg-neutral-900/80 text-neutral-400 shadow-pop backdrop-blur-md transition-all hover:bg-neutral-800 hover:text-white ${
-              pickerOpen
-                ? "opacity-100 text-white"
-                : "opacity-45 hover:opacity-100"
-            }`}
-          >
-            <Plus size={13} strokeWidth={2} />
-          </button>
-
           {dockBots.map((bot, index) => {
             const isOutOnCanvas =
               (agentGenerating && bot.id === activeBot?.id) ||
@@ -537,6 +517,26 @@ export default function DesignBotDock({
               </div>
             );
           })}
+
+          <button
+            type="button"
+            data-testid="design-bot-dock-add"
+            aria-label={t("agent.bot.dock.manage")}
+            title={t("agent.bot.dock.manage")}
+            aria-expanded={pickerOpen}
+            onClick={() => {
+              setPickerOpen((prev) => !prev);
+              setHoveredBotId(null);
+              setPinnedPromptBotId(null);
+            }}
+            className={`flex size-7 items-center justify-center rounded-full bg-neutral-900/80 text-neutral-400 shadow-pop backdrop-blur-md transition-all hover:bg-neutral-800 hover:text-white ${
+              pickerOpen
+                ? "opacity-100 text-white"
+                : "opacity-45 hover:opacity-100"
+            }`}
+          >
+            <Plus size={13} strokeWidth={2} />
+          </button>
         </div>
       </div>
 
