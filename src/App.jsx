@@ -17,7 +17,12 @@ const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/brow
 import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
 import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
-import { isEmbedPage, isHarnessPage } from "./shared/embed_mode.js";
+import {
+  isEmbedPage,
+  isHarnessPage,
+  isMcpCompanionPage,
+  shouldHideInAppAiPage,
+} from "./shared/embed_mode.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
@@ -31,6 +36,8 @@ const isEmbed = isEmbedPage();
 // The harness panel keeps the product chrome (title bar + mint frame) and only
 // wants the side effects of an embedded session.
 const isHarnessPanel = isHarnessPage();
+const isMcpCompanion = isMcpCompanionPage();
+const hideInAppAi = shouldHideInAppAiPage();
 
 export default function App() {
   const activeDocumentId = useDesignStore(s => s.activeDocumentId);
@@ -62,10 +69,16 @@ export default function App() {
     mq.addEventListener?.("change", sync);
     return () => mq.removeEventListener?.("change", sync);
   }, []);
-  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen;
+  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen && !hideInAppAi;
   const mobileBotSplit = mobileSplit && !mobileToolsOpen;
   const mobileEditSplit = mobileSplit && mobileToolsOpen;
-  const effectiveAgentOpen = mobileBotSplit ? true : mobileEditSplit ? false : agentOpen;
+  const effectiveAgentOpen = hideInAppAi
+    ? false
+    : mobileBotSplit
+      ? true
+      : mobileEditSplit
+        ? false
+        : agentOpen;
   const handleSplitPointerDown = (event) => {
     const rect = workspaceRef.current?.getBoundingClientRect();
     if (!rect || rect.height <= 0) return;
@@ -94,7 +107,9 @@ export default function App() {
   // Workspace/agent configuration remains available through voo:open-onboarding.
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [firstRunReopened, setFirstRunReopened] = useState(false);
-  const [firstRunOpen, setFirstRunOpen] = useState(() => !isEmbed && shouldShowFirstRun());
+  const [firstRunOpen, setFirstRunOpen] = useState(
+    () => !isEmbed && !isMcpCompanion && shouldShowFirstRun(),
+  );
   const { t } = useI18n();
   // Defer the heavy editor on the first welcome screen. Once opened, keep it
   // mounted behind the welcome overlay so history and pending edits survive.
@@ -107,7 +122,7 @@ export default function App() {
   // When embedded in an IDE webview/iframe or the harness side panel, auto-open
   // an untitled project if none exists.
   useEffect(() => {
-    if (isEmbed || isHarnessPanel) {
+    if (isEmbed || isHarnessPanel || isMcpCompanion) {
       const store = useDesignStore.getState();
       if (store.welcomeOpen && !store.activeDocumentId) {
         store.newVooProject({ label: "Untitled" });
@@ -261,7 +276,7 @@ export default function App() {
                   </Suspense>
                 </div>
               )}
-              {isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
+              {!hideInAppAi && isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
                 mobileToolsOpen ? (
                   <DesignBotDock
                     activeBot={activeBot}
@@ -304,7 +319,8 @@ export default function App() {
           <BrowserDrawer open={browserDrawerOpen} onClose={() => setBrowserDrawerOpen(false)} />
         </Suspense>
         {/* The assistant sits outside the green frame, beside it (or below it on mobile Bot-first split). */}
-        {(effectiveAgentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
+        {!hideInAppAi &&
+          (effectiveAgentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
           !welcomeOpen &&
           !browserDrawerOpen && (
             <aside
@@ -349,7 +365,7 @@ export default function App() {
           </aside>
         )}
         {!welcomeOpen && !browserDrawerOpen && !mobileSplit && <PageSwitcher />}
-        {!isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
+        {!hideInAppAi && !isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
           <DesignBotDock
             activeBot={activeBot}
             agentGenerating={agentGenerating}

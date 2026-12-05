@@ -45,3 +45,44 @@ export function isHarnessPage() {
   if (typeof window === "undefined" || !window.location) return false;
   return isHarnessQuery(window.location.search);
 }
+
+/**
+ * Companion canvas mode (`?mcp=1`, `?companion=1`, or `?no-ai=1`) links the
+ * canvas to an external MCP host (Claude Code, Codex, Antigravity) where the
+ * conversation already lives in the host app, so VOO runs as a pure canvas.
+ */
+export function isMcpCompanionQuery(search) {
+  try {
+    const params = new URLSearchParams(typeof search === "string" ? search : "");
+    return params.has("mcp") || params.has("companion") || params.has("no-ai");
+  } catch {
+    return false;
+  }
+}
+
+/** Companion-canvas state for the current page; `false` outside a browser. */
+export function isMcpCompanionPage() {
+  if (typeof window === "undefined" || !window.location) return false;
+  return isMcpCompanionQuery(window.location.search);
+}
+
+/**
+ * Hide the in-app AI chat panel and Bot dock whenever VOO is driven by an
+ * external host (`embed`, `harness`, `mcp`, `companion`, `no-ai`), unless
+ * `?ai=1` explicitly opts back in.
+ */
+export function shouldHideInAppAiQuery(search) {
+  try {
+    const params = new URLSearchParams(typeof search === "string" ? search : "");
+    if (params.get("ai") === "1" || params.get("ai") === "true") return false;
+    return isMcpCompanionQuery(search) || isEmbedQuery(search) || isHarnessQuery(search);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the current page should hide the in-app AI chat panel and dock. */
+export function shouldHideInAppAiPage() {
+  if (typeof window === "undefined" || !window.location) return false;
+  return shouldHideInAppAiQuery(window.location.search);
+}
