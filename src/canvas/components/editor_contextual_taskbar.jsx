@@ -318,24 +318,17 @@ function EditorContextualTaskBar({
       active: vectorizeOpen,
       "aria-haspopup": "menu",
       "aria-expanded": vectorizeOpen,
-    }) : null}</> : null}{action("ai-sparkle", <QuickbarAiIcon />, () => {
-      if (hasSelection) {
-        setAiInputMode(typeof onRepaint === "function" ? "repaint" : "agent");
-        setAiInputOpen(open => !open);
-      } else if (aiInputOpen && effectiveAiMode === "agent") {
-        closeAiInput();
-      } else {
-        setAiInputMode("agent");
-        setAiInputOpen(true);
-      }
+    }) : null}</> : null}{hasSelection && typeof onRepaint === "function" ? action("ai-sparkle", <QuickbarAiIcon />, () => {
+      setAiInputMode("repaint");
+      setAiInputOpen(open => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
       setVectorizeOpen(false);
     }, {
-      label: hasSelection && typeof onRepaint === "function" ? label("repaint") : label("askAgent"),
-      active: aiInputOpen && !isRepaintInput,
+      label: label("repaint"),
+      active: aiInputOpen && isRepaintInput,
       "aria-expanded": aiInputOpen
-    })}{!hasSelection && type === "image" ? <><Divider />{action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
+    }) : null}{!hasSelection && type === "image" ? <><Divider />{action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
       setMoreOpen(!moreOpen);
       setAdjustOpen(false);
       setVectorizeOpen(false);
@@ -377,7 +370,7 @@ function EditorContextualTaskBar({
       </button>
     ) : null}
     <div ref={actionsRef} onScroll={updateScrollState} className="flex min-w-0 items-center gap-0.5 overflow-x-auto" data-testid={`editor-taskbar-${type}-actions`}>
-    {transforming ? <>{action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}{action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}</> : pen ? <>{action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })}</> : hasSelection ? <>{action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}{action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}{action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}<Divider />{ai}</> : <>
+    {transforming ? <>{action("applyTransform", <IconCheck size={14} strokeWidth={1.5} />, () => engine?.applySelectionTransform?.())}{action("cancelTransform", <IconClose size={14} strokeWidth={1.5} />, () => engine?.cancelSelectionTransform?.())}</> : pen ? <>{action("finishPath", <IconCheck size={14} strokeWidth={1.5} />, () => finishPenPathEditing(engine), { label: t("editor.pen.closeEdit") })}</> : hasSelection ? <>{action("transform", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.beginSelectionTransform?.())}{action("invert", <IconSwap size={14} strokeWidth={1.5} />, () => engine?.invertPixelSelection?.())}{action("deselect", <IconClose size={14} strokeWidth={1.5} />, () => clearActivePixelSelection(engine))}{typeof onRepaint === "function" ? <><Divider />{ai}</> : null}</> : <>
       {!node && !count && selectionTool ? <>{action("marquee", <IconCrop size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.MARQUEE))}{action("lasso", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.setTool?.(TOOL.LASSO))}</> : <>
       {type === "image" ? <>
         <input ref={fileRef} hidden type="file" accept="image/*" aria-label={label("replace")} onChange={event => {
@@ -467,7 +460,6 @@ function EditorContextualTaskBar({
           }) : onCreateComponent ? action("create-component", <IconDiamond size={14} strokeWidth={1.5} />, onCreateComponent, {
             label: t("editor.component.create")
           }) : null}
-      <Divider />{ai}
       </>}
       </>}
     </>}
