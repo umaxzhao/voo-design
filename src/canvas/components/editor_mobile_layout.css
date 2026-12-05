@@ -11,55 +11,46 @@
 }
 
 @media (max-width: 768px) {
-  /* The rounded window corners are clipped from the frame background, so the
-     page behind them must be mint too — otherwise each corner looks chipped. */
+  /* Single crisp outer mint frame on mobile — avoids nested double borders and corner offsets. */
   body:has(.app-root-frame:not([data-embed="true"])) {
-    background: #b2ffd6;
+    background: #000;
   }
 
-  .app-root-frame {
+  .app-root-frame:not([data-embed="true"]) {
     overflow: hidden;
-    border-radius: 24px;
-    --mobile-frame-inset-radius: calc(24px - 4px);
-    --mobile-content-radius: calc(24px - 4px - 2px);
-    /* Both edges mint (the desktop rule): the old asymmetric gradient left the
-       right side black and made the frame look lopsided. */
-    background: linear-gradient(
-      90deg,
-      #b2ffd6 0 6px,
-      #000 6px calc(100% - 6px),
-      #b2ffd6 calc(100% - 6px) 100%
-    ) !important;
+    border: 2px solid #b2ffd6;
+    border-radius: 16px;
+    background: #000 !important;
   }
 
   .app-root-frame > .app-title-bar {
-    border-radius: var(--mobile-frame-inset-radius)
-      var(--mobile-frame-inset-radius) 0 0;
+    border-radius: 0;
     background: linear-gradient(
       90deg,
-      rgb(178 255 214) 0%,
-      rgb(178 255 214) 32%,
-      rgb(0 0 0) 72%
+      #b2ffd6 0%,
+      #b2ffd6 28%,
+      #000 66%
     ) !important;
   }
 
   .app-root-frame > .relative.flex.min-h-0.flex-1 {
     margin: 0;
     overflow: hidden;
-    border-radius: 0 0 var(--mobile-frame-inset-radius)
-      var(--mobile-frame-inset-radius);
+    border-radius: 0;
   }
 
   .app-root-frame .editor-shell {
-    border-radius: var(--mobile-frame-inset-radius);
+    border: none !important;
+    border-radius: 0 !important;
+    background: #000 !important;
   }
 
   .app-root-frame .editor-shell-inner {
-    border-radius: var(--mobile-content-radius);
+    border-radius: 0 !important;
   }
 
   .app-root-frame .editor-welcome-overlay {
-    border-radius: var(--mobile-content-radius);
+    border-radius: 0;
   }
 
   .app-title-actions > .app-title-desktop-action,
@@ -75,7 +66,7 @@
     display: inline-flex;
   }
 
-  /* Bot-First Mobile Split-Screen: top pure canvas, middle grab handle, bottom persistent Bot. */
+  /* Bot-First Mobile Split-Screen: top pure canvas (~64%), perched floating Bot, compact bottom panel (~36%). */
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"] {
     flex-direction: column;
     background: #000;
@@ -83,14 +74,14 @@
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > .editor-shell {
-    flex: 0 0 var(--mobile-canvas-pct, 50%);
-    min-height: 22%;
+    flex: 0 0 var(--mobile-canvas-pct, 64%);
+    min-height: 24%;
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > [data-testid="mobile-split-handle"] {
     display: flex;
-    height: 22px;
+    height: 18px;
     width: 100%;
     flex-shrink: 0;
     align-items: center;
@@ -104,12 +95,30 @@
     > aside {
     position: relative;
     inset: auto;
-    z-index: 20;
+    z-index: 25;
+    overflow: visible;
     flex: 1 1 0%;
     width: 100%;
     height: auto;
     min-height: 0;
-    padding: 0 4px env(safe-area-inset-bottom);
+    padding: 0 6px calc(4px + env(safe-area-inset-bottom));
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="mobile-bot-perch"] {
+    position: absolute;
+    top: -22px;
+    left: 16px;
+    z-index: 40;
+    display: flex;
+    width: 44px;
+    height: 44px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 16px;
+    border: 1px solid rgb(255 255 255 / 14%);
+    background: #171717;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 50%);
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
@@ -119,6 +128,58 @@
     min-height: 0;
     border: 1px solid rgb(255 255 255 / 10%);
     border-radius: 16px;
+  }
+
+  /* Leave breathing room for the perched Bot on the top-left edge and compact the panel body. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    > header {
+    height: 36px;
+    padding-left: 60px;
+    padding-right: 8px;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-trigger"]
+    > svg:first-child {
+    display: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-hero"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-lineup"] {
+    display: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul
+    > li {
+    flex-shrink: 0;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul
+    button {
+    width: auto;
+    padding: 6px 10px;
+    font-size: 11px;
   }
 
   /* Default tools stay hidden in mobile Bot-first mode until the user taps Tools. */
@@ -151,11 +212,11 @@
     padding: 0 0.75rem;
   }
 
-  .relative.flex[data-agent-open="true"] {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) {
     --editor-mobile-panel-gap: 0.375rem;
   }
 
-  .relative.flex[data-agent-open="true"] > aside {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) > aside {
     position: absolute;
     z-index: 70;
     right: var(--editor-mobile-panel-gap);
@@ -168,7 +229,7 @@
     padding: 0 0 env(safe-area-inset-bottom);
   }
 
-  .relative.flex[data-agent-open="true"] > aside > section {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) > aside > section {
     height: 100%;
     min-height: 0;
     border: 1px solid rgb(255 255 255 / 10%);

@@ -3,6 +3,7 @@ import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
 import AppTitleBar from "./app_title_bar.jsx";
 import DesignBotDock from "./canvas/components/agent-panel/design_bot_dock.jsx";
+import DesignBotAvatar from "./canvas/components/agent-panel/design_bot_avatar.jsx";
 import { useActiveDesignBot } from "./canvas/components/agent-panel/use_active_design_bot.js";
 const WelcomeDashboard = lazy(() => import("./canvas/components/welcome_dashboard.jsx"));
 import PageSwitcher from "./canvas/components/page_switcher.jsx";
@@ -48,7 +49,7 @@ export default function App() {
       ? window.matchMedia("(max-width: 768px)").matches
       : false,
   );
-  const [mobileCanvasPct, setMobileCanvasPct] = useState(50);
+  const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
   const workspaceRef = useRef(null);
   const splitDragRef = useRef(null);
   useEffect(() => {
@@ -82,8 +83,8 @@ export default function App() {
     splitDragRef.current = null;
     event.currentTarget.releasePointerCapture?.(event.pointerId);
     if (drag && !drag.moved) {
-      // Tap cycles balanced (50%) -> canvas-focus (72%) -> bot-focus (30%).
-      setMobileCanvasPct((prev) => (prev < 60 && prev > 40 ? 72 : prev >= 60 ? 30 : 50));
+      // Tap cycles compact-bot (64%) -> expanded-bot (42%) -> canvas-focus (76%).
+      setMobileCanvasPct((prev) => (prev >= 56 && prev < 70 ? 42 : prev < 56 ? 76 : 64));
     }
   };
   // Workspace/agent configuration remains available through voo:open-onboarding.
@@ -284,10 +285,25 @@ export default function App() {
               aria-hidden={!effectiveAgentOpen || undefined}
               className={
                 effectiveAgentOpen
-                  ? "flex w-[376px] shrink-0 flex-col py-3 pr-3"
+                  ? "relative flex w-[376px] shrink-0 flex-col py-3 pr-3"
                   : "hidden"
               }
             >
+              {mobileBotSplit && (
+                <button
+                  type="button"
+                  data-testid="mobile-bot-perch"
+                  aria-label={t("agent.bot.switch")}
+                  title={activeBot?.bot?.codename || "Voo"}
+                  onClick={() => {
+                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                    trigger?.click();
+                  }}
+                  className="mobile-bot-perch hidden"
+                >
+                  <DesignBotAvatar bot={activeBot} size={36} animated />
+                </button>
+              )}
               <Suspense fallback={null}>
                 <CanvasAgentPanel
                   onClose={() => {
