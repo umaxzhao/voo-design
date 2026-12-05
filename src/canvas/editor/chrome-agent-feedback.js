@@ -10,6 +10,75 @@ let cursor = null;
 let focusTimer;
 let cursorTimer;
 let animationFrame;
+const botSelectionAccents = new Map();
+const botAccentListeners = new Set();
+let botAccentVersion = 0;
+
+function notifyBotAccentListeners() {
+  botAccentVersion += 1;
+  for (const listener of botAccentListeners) {
+    try {
+      listener();
+    } catch {
+      // ignore subscriber errors
+    }
+  }
+}
+
+/** Assign a Bot's signature color to a selected node/Frame's selection border. */
+export function setBotSelectionAccent({
+  nodeId,
+  color,
+  bot,
+  editor = hostEditor(),
+} = {}) {
+  if (!nodeId) return;
+  const identity = resolveBotIdentity(bot);
+  const accent = color || identity.color || FALLBACK_ACCENT;
+  botSelectionAccents.set(nodeId, {
+    nodeId,
+    color: accent,
+    bot: identity,
+    editor,
+  });
+  notifyBotAccentListeners();
+  repaint(editor);
+}
+
+/** Read the Bot accent assigned to a node/Frame, or null if none. */
+export function getBotSelectionAccent(nodeId) {
+  if (!nodeId) return null;
+  return botSelectionAccents.get(nodeId) ?? null;
+}
+
+/** Clear one node's Bot accent (or all if nodeId is omitted). */
+export function clearBotSelectionAccent(nodeId = null) {
+  if (nodeId) {
+    const prev = botSelectionAccents.get(nodeId);
+    if (!prev) return;
+    botSelectionAccents.delete(nodeId);
+    notifyBotAccentListeners();
+    repaint(prev.editor);
+    return;
+  }
+  if (botSelectionAccents.size === 0) return;
+  const editors = new Set();
+  for (const entry of botSelectionAccents.values()) {
+    if (entry.editor) editors.add(entry.editor);
+  }
+  botSelectionAccents.clear();
+  notifyBotAccentListeners();
+  for (const ed of editors) repaint(ed);
+}
+
+export function subscribeBotSelectionAccent(listener) {
+  botAccentListeners.add(listener);
+  return () => botAccentListeners.delete(listener);
+}
+
+export function getBotSelectionAccentVersion() {
+  return botAccentVersion;
+}
 
 function hostEditor() {
   return typeof window === "undefined" ? null : window.__vooEditor;

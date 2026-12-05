@@ -29,6 +29,79 @@ export function clientToDocPoint(clientX, clientY, editor) {
   return { x: Math.round(clientX), y: Math.round(clientY) };
 }
 
+/** Convert a document-space rectangle to viewport screen coordinates. */
+export function docRectToScreenRect(docRect, editor) {
+  if (!docRect) return null;
+  try {
+    const canvasEl =
+      editor?.canvas ||
+      editor?.getCanvas?.() ||
+      (typeof document !== "undefined"
+        ? document.querySelector(".canvas-stage canvas") ||
+          document.querySelector("canvas")
+        : null);
+    const rect = canvasEl?.getBoundingClientRect?.();
+    const vp = editor?.getViewport?.();
+    if (rect && vp && Number.isFinite(vp.zoom) && vp.zoom > 0) {
+      return {
+        x: rect.left + (vp.panX || 0) + (docRect.x || 0) * vp.zoom,
+        y: rect.top + (vp.panY || 0) + (docRect.y || 0) * vp.zoom,
+        width: Math.max(1, (docRect.width || 0) * vp.zoom),
+        height: Math.max(1, (docRect.height || 0) * vp.zoom),
+      };
+    }
+  } catch {
+    // fallback null
+  }
+  return null;
+}
+
+/** Hit-test the Frame, object, or page canvas directly under the dragged Bot cursor. */
+export function hitTestBotDropTarget(clientX, clientY, editor) {
+  if (!editor) return null;
+  const docPt = clientToDocPoint(clientX, clientY, editor);
+  const hit = editor?.nodeAtPoint?.(docPt) ?? null;
+  if (hit && Number.isFinite(hit.width) && Number.isFinite(hit.height)) {
+    const docRect = {
+      x: hit.x || 0,
+      y: hit.y || 0,
+      width: Math.max(1, hit.width || 1),
+      height: Math.max(1, hit.height || 1),
+    };
+    const isFrame = Boolean(hit.isFrame || hit.frame || hit.kind === "frame");
+    return {
+      kind: "node",
+      id: hit.id,
+      node: hit,
+      name: hit.name || (isFrame ? "Frame" : hit.kind || "Layer"),
+      docRect,
+      screenRect: docRectToScreenRect(docRect, editor),
+    };
+  }
+  const doc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
+  if (
+    doc &&
+    !doc.isCanvasRoot &&
+    Number.isFinite(doc.width) &&
+    Number.isFinite(doc.height) &&
+    docPt.x >= 0 &&
+    docPt.y >= 0 &&
+    docPt.x <= doc.width &&
+    docPt.y <= doc.height
+  ) {
+    const docRect = { x: 0, y: 0, width: doc.width, height: doc.height };
+    return {
+      kind: "canvas",
+      id: doc.canvasId || "canvas",
+      node: null,
+      name: doc.name || "Canvas",
+      docRect,
+      screenRect: docRectToScreenRect(docRect, editor),
+    };
+  }
+  return null;
+}
+
 /** Convert a viewport screen rectangle to a document-space workArea rectangle. */
 export function screenRectToDocWorkArea(screenRect, editor) {
   const topLeft = clientToDocPoint(screenRect.x, screenRect.y, editor);
@@ -144,16 +217,42 @@ export default function DesignBotCanvasDrop({
 
   // Phase 1: Actively dragging Bot from bottom-right dock
   if (phase === "dragging") {
+    const hoverTarget = session.hoverTarget ?? null;
+    const hoverRect = hoverTarget?.screenRect ?? null;
+    const dragHint = hoverTarget?.name
+      ? t("agent.bot.canvas.dropSelectHint", { name: hoverTarget.name })
+      : t("agent.bot.canvas.dropHint");
     return createPortal(
       <div
         data-testid="design-bot-drag-overlay"
         className="fixed inset-0 z-[105] cursor-none select-none"
       >
+        {hoverRect ? (
+          <div
+            data-testid="design-bot-hover-target"
+            className="pointer-events-none fixed border-2"
+            style={{
+              left: hoverRect.x,
+              top: hoverRect.y,
+              width: hoverRect.width,
+              height: hoverRect.height,
+              borderColor: accent,
+              backgroundColor: `${accent}12`,
+            }}
+          >
+            <span
+              className="absolute -top-5 left-0 whitespace-nowrap rounded-md px-1.5 py-0.5 font-mono text-[10px] font-medium text-black"
+              style={{ backgroundColor: accent }}
+            >
+              {hoverTarget.name}
+            </span>
+          </div>
+        ) : null}
         <BotPointerCursor
           bot={bot}
           x={pointer.x}
           y={pointer.y}
-          hint={t("agent.bot.canvas.dropHint")}
+          hint={dragHint}
         />
       </div>,
       document.body,
@@ -367,7 +466,8 @@ export default function DesignBotCanvasDrop({
           aria-label={t("agent.bot.dock.send", {
             name: bot?.bot?.codename || "Voo",
           })}
-          className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black transition-opacity hover:bg-[#eed0ff] disabled:opacity-30"
+          style={{ backgroundColor: accent }}
+          className="flex size-7 shrink-0 items-center justify-center rounded-full text-black transition-opacity hover:opacity-90 disabled:opacity-30"
         >
           <ArrowUp size={13} strokeWidth={2} />
         </button>

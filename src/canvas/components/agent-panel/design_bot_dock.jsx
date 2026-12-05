@@ -10,12 +10,14 @@ import {
   computeInitialAgentCursorPoint,
   setAgentCursor,
   setAgentFocusNode,
+  setBotSelectionAccent,
 } from "../../editor/chrome-agent-feedback.js";
 import { dispatchToAgent } from "../dispatch_to_agent.js";
 import { extractNodeContext } from "../editor_contextual_ai_input.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import DesignBotCanvasDrop, {
   clientToDocPoint,
+  hitTestBotDropTarget,
 } from "./design_bot_canvas_drop.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
 import { CommentLauncherHost } from "../comment_launcher_host.jsx";
@@ -145,7 +147,8 @@ export default function DesignBotDock({
     if (!text || !bot) return;
     setActiveDesignBot(bot.id);
     const editor = typeof window !== "undefined" ? window.__vooEditor : null;
-    const selectedNode = editor?.getSelected?.() ?? null;
+    const selectedNode =
+      canvasSession?.targetNode ?? editor?.getSelected?.() ?? null;
     const baseContext = selectedNode ? extractNodeContext(selectedNode) : null;
     const context = workArea
       ? { ...(baseContext || {}), workArea }
@@ -272,10 +275,17 @@ export default function DesignBotDock({
         setPickerOpen(false);
       }
       if (dragging) {
+        const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+        const hoverTarget = hitTestBotDropTarget(
+          moveEvent.clientX,
+          moveEvent.clientY,
+          editor,
+        );
         setCanvasSession({
           bot,
           phase: "dragging",
           pointer: { x: moveEvent.clientX, y: moveEvent.clientY },
+          hoverTarget,
         });
       }
     };
@@ -302,6 +312,52 @@ export default function DesignBotDock({
         return;
       }
       const editor = typeof window !== "undefined" ? window.__vooEditor : null;
+      const target = hitTestBotDropTarget(
+        upEvent.clientX,
+        upEvent.clientY,
+        editor,
+      );
+      if (target?.kind === "node" && target.node) {
+        if (typeof editor?.selectExactly === "function") {
+          editor.selectExactly([target.node.id]);
+        } else {
+          editor?.select?.(target.node.id);
+        }
+        setBotSelectionAccent({
+          nodeId: target.node.id,
+          color: bot?.bot?.color,
+          bot,
+          editor,
+        });
+        setCanvasSession({
+          bot,
+          phase: "placed",
+          pointer: { x: upEvent.clientX, y: upEvent.clientY },
+          anchor: { x: upEvent.clientX, y: upEvent.clientY },
+          workArea: {
+            ...target.docRect,
+            nodeId: target.node.id,
+            nodeName: target.name,
+          },
+          targetNode: target.node,
+          targetKind: "node",
+          screenRect: null,
+        });
+        return;
+      }
+      if (target?.kind === "canvas") {
+        setCanvasSession({
+          bot,
+          phase: "placed",
+          pointer: { x: upEvent.clientX, y: upEvent.clientY },
+          anchor: { x: upEvent.clientX, y: upEvent.clientY },
+          workArea: { ...target.docRect, canvasId: target.id },
+          targetNode: null,
+          targetKind: "canvas",
+          screenRect: target.screenRect,
+        });
+        return;
+      }
       const docPt = clientToDocPoint(upEvent.clientX, upEvent.clientY, editor);
       setCanvasSession({
         bot,
@@ -309,6 +365,8 @@ export default function DesignBotDock({
         pointer: { x: upEvent.clientX, y: upEvent.clientY },
         anchor: { x: upEvent.clientX, y: upEvent.clientY },
         workArea: { x: docPt.x, y: docPt.y },
+        targetNode: null,
+        targetKind: null,
         screenRect: null,
       });
     };

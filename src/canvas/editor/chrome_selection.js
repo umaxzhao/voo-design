@@ -18,6 +18,7 @@ import { parseGradient } from "../color_picker/gradient_fill.js";
 import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./editor_pointer_gradient.js";
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
+import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
   drawDistortMeshChrome,
@@ -84,7 +85,10 @@ export function drawSelection(
 ) {
   // A boxless layer (audio) has nothing to outline and no handles to grab.
   const isRegion = node?.kind === NODE_KIND.REGION;
-  const strokeColor = isRegion ? node.color || REGION_COLOR : SELECTION_COLOR;
+  const botAccent = node?.id ? getBotSelectionAccent(node.id) : null;
+  const strokeColor = isRegion
+    ? node.color || REGION_COLOR
+    : botAccent?.color || SELECTION_COLOR;
   // A rotated or sheared node needs its true outline rather than the axis-
   // aligned box; the flag decides which path below draws.
   const rotated = Boolean(node && ((node.rotation ?? 0) || (node.shear ?? 0)));
@@ -194,7 +198,7 @@ export function drawSelection(
         }
         ctx.fillStyle = "#ffffff";
         ctx.fill();
-        ctx.strokeStyle = SELECTION_COLOR;
+        ctx.strokeStyle = strokeColor;
         ctx.lineWidth = FRAME_WIDTH;
         ctx.stroke();
       }

@@ -1,6 +1,11 @@
-import React from "react";
+import React, { useSyncExternalStore } from "react";
 import PropTypes from "prop-types";
 import { visibleCanvasFrameLabels } from "../editor/frame-canvas-labels.js";
+import {
+  getBotSelectionAccent,
+  getBotSelectionAccentVersion,
+  subscribeBotSelectionAccent,
+} from "../editor/chrome-agent-feedback.js";
 import { canvasFrameTitleStyle } from "./editor_panel_layout.js";
 import { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
 import { TOOL } from "../editor/editor_constants.js";
@@ -8,6 +13,11 @@ import { IconFrame } from "../icons.jsx";
 
 export default function EditorPageFrameLabels({ page }) {
   const { doc, viewport, canvasFrameLabelRefs, selectedIds = [], t } = page;
+  useSyncExternalStore(
+    subscribeBotSelectionAccent,
+    getBotSelectionAccentVersion,
+    () => 0,
+  );
   const canvasFrameLabels = visibleCanvasFrameLabels(doc);
   // The name label is Select-tool chrome. While a drawing tool is armed it
   // must not swallow the first press over the Frame's top edge: the engine
@@ -15,6 +25,11 @@ export default function EditorPageFrameLabels({ page }) {
   const chromeTool = page.sharedTool ?? page.tool ?? page.engine?.getTool?.() ?? TOOL.SELECT;
   const interactive = chromeTool === TOOL.SELECT;
   return canvasFrameLabels.map((frame) => {
+    const isSelected = selectedIds.includes(frame.id);
+    const botAccent = isSelected ? getBotSelectionAccent(frame.id) : null;
+    const labelStyle = botAccent?.color
+      ? { ...canvasFrameTitleStyle(frame, viewport), color: botAccent.color }
+      : canvasFrameTitleStyle(frame, viewport);
     return (
       <button
         type="button"
@@ -25,9 +40,9 @@ export default function EditorPageFrameLabels({ page }) {
         }}
         data-testid="editor-canvas-frame-label"
         data-frame-id={frame.id}
-        aria-pressed={selectedIds.includes(frame.id)}
+        aria-pressed={isSelected}
         tabIndex={interactive ? 0 : -1}
-        className={`${interactive ? "pointer-events-auto cursor-move" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${selectedIds.includes(frame.id) ? "text-[#a7ffd4]" : "text-neutral-400"}`}
+        className={`${interactive ? "pointer-events-auto cursor-move" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${isSelected && !botAccent?.color ? "text-[#a7ffd4]" : "text-neutral-400"}`}
         onPointerDown={(event) => {
           if (!interactive) return;
           const liveTool = page.engine?.getTool?.() ?? chromeTool;
@@ -42,7 +57,7 @@ export default function EditorPageFrameLabels({ page }) {
           event.stopPropagation();
           if (!page.engine?.isSelected?.(frame.id)) page.engine?.selectExactly?.([frame.id]);
         }}
-        style={canvasFrameTitleStyle(frame, viewport)}
+        style={labelStyle}
       >
         <IconFrame
           data-testid="editor-canvas-frame-icon"
