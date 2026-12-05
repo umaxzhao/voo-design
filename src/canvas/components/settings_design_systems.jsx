@@ -50,9 +50,11 @@ export function filterDesignSystems(systems, { category = "all", mode = "all", q
     const haystack = [
       system.id,
       designSystemName(system, t),
+      system.nameZh,
       system.tagline,
       system.taglineZh,
       system.fits,
+      system.sourceName,
     ]
       .filter(Boolean)
       .join(" ")

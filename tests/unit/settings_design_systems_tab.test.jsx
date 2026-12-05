@@ -35,7 +35,7 @@ describe("Design systems settings tab", () => {
         expect(html).toContain(`data-testid="design-system-cat-${slug}"`);
       }
       expect(html).toContain('data-testid="design-system-count"');
-      expect(html).toContain("301 / 301");
+      expect(html).toContain("329 / 329");
       expect(html).toContain('data-testid="design-system-item-native"');
       expect(html).toContain('data-testid="design-system-more"');
       expect(html).toContain("Native");

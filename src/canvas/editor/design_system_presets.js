@@ -1,6 +1,6 @@
 import { getLocale } from "../../shared/i18n.js";
 import {
-  STRINGERS_DESIGN_SYSTEMS,
+  CATALOG_DESIGN_SYSTEMS,
   buildDesignSystemBrief,
   designSystemColors,
 } from "../design_systems.js";
@@ -49,6 +49,7 @@ export function presetToDocumentSystem(system) {
     id: system.id,
     builtIn: true,
     ...(system.name ? { name: system.name } : {}),
+    ...(system.nameZh ? { nameZh: system.nameZh } : {}),
     ...(system.tagline ? { tagline: system.tagline } : {}),
     ...(system.taglineZh ? { taglineZh: system.taglineZh } : {}),
     ...(system.fits ? { fits: system.fits } : {}),
@@ -69,7 +70,7 @@ export function presetToDocumentSystem(system) {
   });
 }
 
-/** The read-only presets, backed by the full Stringers style catalog. */
+/** The read-only presets, backed by the Stringers + ScreenBench MIT catalogs. */
 export const BUILT_IN_DESIGN_SYSTEMS = Object.freeze(
-  Object.values(STRINGERS_DESIGN_SYSTEMS).map(presetToDocumentSystem),
+  Object.values(CATALOG_DESIGN_SYSTEMS).map(presetToDocumentSystem),
 );

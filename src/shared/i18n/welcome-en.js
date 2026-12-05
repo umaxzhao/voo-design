@@ -75,7 +75,7 @@ export default {
   "welcome.community.tabStyles": "Design Styles ({count})",
   "welcome.community.useStyle": "Use this style",
   "welcome.community.loadMoreStyles": "Load more styles",
-  "welcome.community.styleSearchPlaceholder": "Search 301 design styles…",
+  "welcome.community.styleSearchPlaceholder": "Search design styles…",
   "welcome.folders.moveTo": "Move to",
   "welcome.folders.moveToRoot": "Move to root",
   "welcome.folders.title": "Projects",

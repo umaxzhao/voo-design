@@ -13,10 +13,11 @@ import {
 } from "../../src/canvas/components/welcome_dashboard/generation_intent.js";
 
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
-  it("renders the 6-category full-width gallery with mode filter and 301 styles count", () => {
+  it("renders the 6-category vertical phone-stage gallery with mode filter and 329 styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
-    expect(html).toContain("301 / 301");
+    expect(html).toContain('data-testid="community-style-stage"');
+    expect(html).toContain("329 / 329");
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');
@@ -31,6 +32,9 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
       expect(html).toContain(`data-testid="community-style-cat-${slug}"`);
     }
     expect(html).toContain('data-testid="community-styles-load-more"');
+
+    const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
+    expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
   });
 
   it("injects the selected Stringers style DESIGN.md automatically when the user sends a short prompt", () => {

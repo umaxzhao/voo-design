@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
-import { STRINGERS_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import { CATALOG_DESIGN_SYSTEMS, STRINGERS_DESIGN_SYSTEMS, SCREENBENCH_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
 import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 import { clearStringersCardCache, loadStringersCardMd } from "../../src/canvas/editor/stringers_card_loader.js";
 import {
@@ -39,10 +39,12 @@ function fakeEditor(doc = {}) {
 beforeEach(() => setSetting(CUSTOM_DESIGN_SYSTEMS_SETTING, null));
 
 describe("design system registry", () => {
-  it("lists the 301 Stringers built-in presets as read-only, valid document systems", () => {
+  it("lists the 329 built-in presets (301 Stringers + 28 ScreenBench MIT) as read-only, valid document systems", () => {
     const presets = listDesignSystems().filter((system) => system.builtIn);
-    expect(presets.map((system) => system.id)).toEqual(Object.keys(STRINGERS_DESIGN_SYSTEMS));
-    expect(presets).toHaveLength(301);
+    expect(presets.map((system) => system.id)).toEqual(Object.keys(CATALOG_DESIGN_SYSTEMS));
+    expect(Object.keys(STRINGERS_DESIGN_SYSTEMS)).toHaveLength(301);
+    expect(Object.keys(SCREENBENCH_DESIGN_SYSTEMS)).toHaveLength(28);
+    expect(presets).toHaveLength(329);
     expect(STRINGERS_APP_TYPES).toHaveLength(6);
     for (const preset of presets) {
       expect(() => validateDesignTokens(preset.designTokens)).not.toThrow();
@@ -56,6 +58,14 @@ describe("design system registry", () => {
       sourceUrl: "https://stringers.io/styles/?s=native",
       coverImage: expect.stringContaining("https://stringers.io/styles/assets/"),
       cardUrl: "https://stringers.io/styles/cards/native.md",
+    });
+    const aurora = presets.find((p) => p.id === "sb-aurora");
+    expect(aurora).toMatchObject({
+      id: "sb-aurora",
+      name: "Aurora Glass",
+      nameZh: "弥散冰玻",
+      sourceName: "ScreenBench",
+      cardUrl: "https://raw.githubusercontent.com/xintu1314/screenbench/main/styles/aurora/guide.md",
     });
     expect(presets[0].designTokens.colors.action).toBe(STRINGERS_DESIGN_SYSTEMS.native.tokens.primitive.colors.brand);
     expect(presets[0].designTokens.components.button.paddingX).toBe(24);

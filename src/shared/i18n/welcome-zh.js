@@ -75,7 +75,7 @@ export default {
   "welcome.community.tabStyles": "设计风格 ({count})",
   "welcome.community.useStyle": "使用此风格",
   "welcome.community.loadMoreStyles": "加载更多风格",
-  "welcome.community.styleSearchPlaceholder": "搜索 301 套设计风格…",
+  "welcome.community.styleSearchPlaceholder": "搜索设计风格…",
   "welcome.folders.moveTo": "移到",
   "welcome.folders.moveToRoot": "移回根目录",
   "welcome.folders.title": "项目",

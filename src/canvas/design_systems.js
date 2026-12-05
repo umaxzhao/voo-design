@@ -1,6 +1,7 @@
 import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { STRINGERS_STYLES } from "./stringers_styles_index.js";
+import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
 /** Artifact design systems. These tokens style generated canvases, not VOO chrome. */
 const SPACING = Object.freeze({
@@ -29,6 +30,7 @@ function defineSystem(
   return Object.freeze({
     id,
     ...(options.name ? { name: options.name } : {}),
+    ...(options.nameZh ? { nameZh: options.nameZh } : {}),
     ...(options.tagline ? { tagline: options.tagline } : {}),
     ...(options.taglineZh ? { taglineZh: options.taglineZh } : {}),
     ...(options.fits ? { fits: options.fits } : {}),
@@ -88,9 +90,9 @@ const DEFAULT_TYPE = Object.freeze({
   mobile: { display: 36, title: 28, body: 16, caption: 14 },
 });
 
-function createStringersDesignSystems() {
+function buildCatalogDesignSystems(styles, defaultSourceName) {
   return Object.fromEntries(
-    STRINGERS_STYLES.map((style) => [
+    styles.map((style) => [
       style.id,
       defineSystem(
         style.id,
@@ -99,9 +101,10 @@ function createStringersDesignSystems() {
         style.colors,
         { heading: style.font || "Inter", body: style.font || "Inter" },
         DEFAULT_TYPE,
-        [style.id, style.name, ...(style.appTypes ?? [])],
+        [style.id, style.name, ...(style.nameZh ? [style.nameZh] : []), ...(style.appTypes ?? [])],
         {
           name: style.name,
+          nameZh: style.nameZh,
           tagline: style.tagline,
           taglineZh: style.taglineZh,
           fits: style.fits,
@@ -109,7 +112,7 @@ function createStringersDesignSystems() {
           appTypes: style.appTypes,
           coverImage: style.coverImage,
           cardUrl: style.cardUrl,
-          sourceName: "Stringers",
+          sourceName: style.sourceName || defaultSourceName,
           sourceUrl: style.sourceUrl,
           brief: {
             zh: [
@@ -129,10 +132,15 @@ function createStringersDesignSystems() {
   );
 }
 
-export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(createStringersDesignSystems());
+export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
+export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
+export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
+  ...STRINGERS_DESIGN_SYSTEMS,
+  ...SCREENBENCH_DESIGN_SYSTEMS,
+});
 
 export const DESIGN_SYSTEMS = Object.freeze({
-  ...STRINGERS_DESIGN_SYSTEMS,
+  ...CATALOG_DESIGN_SYSTEMS,
   ...createDiscoverDesignSystems(defineSystem),
   studio: defineSystem(
     "studio",

@@ -11,31 +11,67 @@ const CHIP_BASE =
 const CHIP_ACTIVE = `${CHIP_BASE} bg-white/10 text-white`;
 const CHIP_IDLE = `${CHIP_BASE} text-neutral-400 hover:bg-white/5 hover:text-white`;
 
-function StyleCover({ style }) {
+function displayName(style, locale) {
+  return locale === "zh" && style.nameZh ? style.nameZh : style.name;
+}
+
+/** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
+function PhoneStage({ style, tall = false }) {
   const [failed, setFailed] = useState(false);
-  const colors = Object.values(style.designTokens?.colors ?? {}).slice(0, 5);
+  const colors = style.designTokens?.colors ?? {};
+  const canvasColor = colors.canvas || "#171717";
+  const surfaceColor = colors.surface || "#262626";
+  const actionColor = colors.action || "#ffffff";
+  const textColor = colors.text || "#f5f5f5";
+  const mutedColor = colors.textMuted || "#a3a3a3";
+
   useEffect(() => setFailed(false), [style.id, style.coverImage]);
 
   return (
-    <div className="relative flex aspect-[9/16] w-full items-center justify-center gap-1.5 overflow-hidden bg-neutral-950">
-      {colors.map((color, idx) => (
-        <span
-          key={`${color}-${idx}`}
-          className="size-5 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-      ))}
-      {style.coverImage && !failed && (
-        <img
-          src={style.coverImage}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setFailed(true)}
-          className="absolute inset-0 size-full object-cover object-top"
-        />
-      )}
+    <div
+      data-testid="community-style-stage"
+      className={`relative flex w-full items-center justify-center overflow-hidden rounded-2xl bg-neutral-900 px-5 py-4 transition-colors group-hover:bg-neutral-800 ${
+        tall ? "h-80 sm:h-96" : "aspect-[4/5]"
+      }`}
+    >
+      <div className="relative aspect-[9/19] h-full max-w-full overflow-hidden rounded-3xl border border-white/15 bg-black p-1 shadow-pop">
+        <div
+          className="relative size-full overflow-hidden rounded-2xl"
+          style={{ backgroundColor: canvasColor }}
+        >
+          {/* Miniature app screen fallback when a style has no preview image yet. */}
+          <div className="flex size-full flex-col gap-2 p-3 pt-6">
+            <div className="h-2.5 w-14 rounded-full" style={{ backgroundColor: textColor, opacity: 0.85 }} />
+            <div className="h-1.5 w-20 rounded-full" style={{ backgroundColor: mutedColor, opacity: 0.55 }} />
+            <div className="mt-1 flex-1 rounded-xl p-2.5" style={{ backgroundColor: surfaceColor }}>
+              <div className="h-2 w-12 rounded-full" style={{ backgroundColor: textColor, opacity: 0.7 }} />
+              <div className="mt-2 h-6 w-full rounded-lg" style={{ backgroundColor: actionColor }} />
+            </div>
+            <div className="grid grid-cols-2 gap-1.5">
+              <div className="h-10 rounded-lg" style={{ backgroundColor: surfaceColor }} />
+              <div className="h-10 rounded-lg" style={{ backgroundColor: surfaceColor }} />
+            </div>
+          </div>
+
+          {style.coverImage && !failed && (
+            <img
+              src={style.coverImage}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              onError={() => setFailed(true)}
+              className="absolute inset-0 size-full object-cover object-top"
+            />
+          )}
+
+          {/* Subtle Dynamic Island notch */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 top-1.5 h-1.5 w-9 -translate-x-1/2 rounded-full bg-black"
+          />
+        </div>
+      </div>
     </div>
   );
 }
@@ -48,6 +84,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
     return () => dialog.close();
   }, []);
 
+  const title = displayName(style, locale);
   const colors = Object.values(style.designTokens?.colors ?? {}).slice(0, 6);
   const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
 
@@ -60,7 +97,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
       className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/70"
     >
       <div className="flex items-center justify-between px-5 py-4">
-        <h2 id="style-dialog-title" className="text-xs font-medium">{style.name}</h2>
+        <h2 id="style-dialog-title" className="text-xs font-medium">{title}</h2>
         <button
           type="button"
           autoFocus
@@ -71,44 +108,51 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <X size={16} strokeWidth={1.5} />
         </button>
       </div>
-      <div className="mx-auto w-56 sm:w-64 overflow-hidden rounded-xl">
-        <StyleCover style={style} />
-      </div>
-      <div className="flex flex-col gap-3 p-5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {colors.map((hex, i) => (
-            <span
-              key={`${hex}-${i}`}
-              title={hex}
-              className="size-4 rounded-full border border-white/15"
-              style={{ backgroundColor: hex }}
-            />
-          ))}
-          <span className="ml-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-neutral-300">
-            {style.mode === "dark" ? t("designSystems.modeDark") : t("designSystems.modeLight")}
-          </span>
-        </div>
-        {subtitle && <p className="text-xs text-neutral-200">{subtitle}</p>}
-        {style.fits && <p className="text-[11px] text-neutral-400">{style.fits}</p>}
-        <div className="flex items-center justify-between pt-2">
-          {style.sourceUrl ? (
-            <a
-              href={style.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-[11px] text-neutral-400 underline decoration-white/20 underline-offset-2 hover:text-neutral-200"
+      <div className="grid grid-cols-1 gap-5 px-5 pb-5 sm:grid-cols-2">
+        <PhoneStage style={style} tall />
+        <div className="flex flex-col justify-between gap-4">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {colors.map((hex, i) => (
+                <span
+                  key={`${hex}-${i}`}
+                  title={hex}
+                  className="size-4 rounded-full border border-white/15"
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+              <span className="ml-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-neutral-300">
+                {style.mode === "dark" ? t("designSystems.modeDark") : t("designSystems.modeLight")}
+              </span>
+              {style.sourceName && (
+                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-neutral-400">
+                  {style.sourceName}
+                </span>
+              )}
+            </div>
+            {subtitle && <p className="text-xs leading-relaxed text-neutral-200">{subtitle}</p>}
+            {style.fits && <p className="text-[11px] leading-relaxed text-neutral-400">{style.fits}</p>}
+          </div>
+          <div className="flex items-center justify-between gap-3 pt-2">
+            {style.sourceUrl ? (
+              <a
+                href={style.sourceUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="text-[11px] text-neutral-400 underline decoration-white/20 underline-offset-2 hover:text-neutral-200"
+              >
+                {t("designSystems.reference", { source: style.sourceName || "Stringers" })}
+              </a>
+            ) : <span />}
+            <button
+              type="button"
+              data-testid="use-design-style"
+              onClick={() => onUse(style)}
+              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
             >
-              {t("designSystems.reference", { source: style.sourceName || "Stringers" })}
-            </a>
-          ) : <span />}
-          <button
-            type="button"
-            data-testid="use-design-style"
-            onClick={() => onUse(style)}
-            className="rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            {t("welcome.community.useStyle")}
-          </button>
+              {t("welcome.community.useStyle")}
+            </button>
+          </div>
         </div>
       </div>
     </dialog>
@@ -144,7 +188,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   };
 
   return (
-    <div className="space-y-4" data-testid="community-styles-gallery">
+    <div className="space-y-5" data-testid="community-styles-gallery">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
           <button
@@ -196,8 +240,9 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
             {visible.map((style) => {
+              const title = displayName(style, locale);
               const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
               return (
                 <button
@@ -205,11 +250,16 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                   type="button"
                   data-testid={`community-style-card-${style.id}`}
                   onClick={() => setActiveStyle(style)}
-                  className="group flex flex-col overflow-hidden rounded-xl bg-neutral-900 text-left outline-none transition-colors hover:bg-neutral-800 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                  className="group flex flex-col gap-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-2xl"
                 >
-                  <StyleCover style={style} />
-                  <div className="flex flex-col gap-0.5 px-3 py-2.5">
-                    <span className="truncate text-xs font-medium text-neutral-100">{style.name}</span>
+                  <PhoneStage style={style} />
+                  <div className="flex flex-col gap-0.5 px-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-medium text-neutral-100">{title}</span>
+                      {style.sourceName && (
+                        <span className="shrink-0 text-[10px] text-neutral-400">{style.sourceName}</span>
+                      )}
+                    </div>
                     {subtitle && <span className="truncate text-[11px] text-neutral-400">{subtitle}</span>}
                   </div>
                 </button>
