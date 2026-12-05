@@ -11,19 +11,40 @@
 }
 
 @media (max-width: 768px) {
-  /* Keep top bar outside the mint frame (matching desktop); mint frame wraps canvas + bottom Agent panel. */
+  /* Keep top bar outside the mint frame (matching desktop); mint frame fills edge-to-edge below top bar. */
   body:has(.app-root-frame:not([data-embed="true"])) {
     background: #000;
   }
 
   .app-root-frame:not([data-embed="true"]) {
+    position: relative;
     overflow: hidden;
+    padding:
+      env(safe-area-inset-top, 0px)
+      env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
     border: none;
     border-radius: 0;
     background: #000 !important;
   }
 
+  /* Fill the top-left exterior corner behind the rounded mint frame so it continues the top bar's mint edge cleanly. */
+  .app-root-frame:not([data-embed="true"])::before {
+    content: "";
+    position: absolute;
+    top: calc(56px + env(safe-area-inset-top, 0px));
+    left: env(safe-area-inset-left, 0px);
+    z-index: 0;
+    width: 22px;
+    height: 22px;
+    background: #b2ffd6;
+    pointer-events: none;
+  }
+
   .app-root-frame > .app-title-bar {
+    position: relative;
+    z-index: 2;
     border-radius: 0;
     background: linear-gradient(
       90deg,
@@ -34,10 +55,13 @@
   }
 
   .app-root-frame:not([data-embed="true"]) > [data-testid="editor-workspace-layout"] {
-    margin: 0 6px 6px;
+    position: relative;
+    z-index: 1;
+    margin: 0;
     overflow: hidden;
     border: 2px solid #b2ffd6;
     border-radius: 16px;
+    background: #000 !important;
   }
 
   .app-root-frame .editor-shell {
@@ -100,7 +124,7 @@
     > aside {
     position: relative;
     inset: auto;
-    z-index: 25;
+    z-index: 65;
     overflow: visible;
     flex: 1 1 0%;
     width: 100%;
@@ -112,9 +136,9 @@
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     [data-testid="mobile-bot-perch"] {
     position: absolute;
-    top: -34px;
+    top: -36px;
     left: 14px;
-    z-index: 40;
+    z-index: 70;
     display: flex;
     width: 56px;
     height: 56px;
