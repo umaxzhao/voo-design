@@ -26,6 +26,8 @@ import {
 } from "../src/shared/hy3d_swift_contract.js";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_HF_ALLOWED_ENDPOINTS,
+  VOO_HF_HUB_ORIGIN,
   VOO_LIGHTWEIGHT_ASSETS,
   VOO_LOCAL_CAPABILITY_ID,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
@@ -37,6 +39,7 @@ import {
   getCatalogModelById,
   isAllowedEngineOrigin,
   isValidAssetFilename,
+  resolveHuggingFaceUrl,
 } from "../src/shared/local_engine_contract.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -559,7 +562,13 @@ export function createLocalEngineServer({
   }
 
   function resolveModelDownloadPlan(model, options = {}) {
-    const hfBase = (env.HF_ENDPOINT || "https://huggingface.co").replace(/\/+$/, "");
+    const requestedHfEndpoint =
+      typeof options.hfEndpoint === "string"
+        ? options.hfEndpoint.trim().replace(/\/+$/, "")
+        : "";
+    const hfBase = VOO_HF_ALLOWED_ENDPOINTS.includes(requestedHfEndpoint)
+      ? requestedHfEndpoint
+      : (env.HF_ENDPOINT || VOO_HF_HUB_ORIGIN).replace(/\/+$/, "");
     const customUrl =
       allowCustomSourceUrls && typeof options.sourceUrl === "string" && options.sourceUrl.trim()
         ? options.sourceUrl.trim()
@@ -577,7 +586,7 @@ export function createLocalEngineServer({
       return [
         {
           name: model.filename,
-          url: customUrl || model.sourceUrl,
+          url: customUrl || resolveHuggingFaceUrl(model.sourceUrl, hfBase),
           destPath: path.join(destDir, model.filename),
           sha256: customSha ?? model.sha256 ?? null,
         },
@@ -1132,6 +1141,8 @@ export function createLocalEngineServer({
         sha256: entry.sha256 ?? null,
         path: resolvedPath,
         repo: entry.repo ?? null,
+        repoUrl: entry.repoUrl ?? null,
+        files: Array.isArray(entry.files) ? [...entry.files] : null,
         sourceUrl: entry.sourceUrl ?? null,
         peakMemoryGb: entry.peakMemoryGb ?? null,
         highMemory: Boolean(entry.highMemory),

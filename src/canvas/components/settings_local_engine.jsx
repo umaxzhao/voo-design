@@ -5,15 +5,21 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Maximize2,
+  MessageSquare,
   PenTool,
   Scissors,
   Wand2,
 } from "lucide-react";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR,
+  VOO_LOCAL_ENGINE_SETTING_KEY,
+  normalizeHfEndpoint,
+  resolveModelPublicDownloadUrl,
 } from "../../shared/local_engine_contract.js";
 import {
   cancelVooEngineModelInstall,
@@ -47,6 +53,7 @@ function formatSize(bytes) {
 }
 
 const CAPABILITY_ICONS = {
+  llm: MessageSquare,
   matting: Scissors,
   repair: Wand2,
   vectorize: PenTool,
@@ -55,8 +62,28 @@ const CAPABILITY_ICONS = {
   "3d": Box,
 };
 
+function readStoredHfEndpoint() {
+  try {
+    return normalizeHfEndpoint(
+      globalThis.localStorage?.getItem(VOO_LOCAL_ENGINE_SETTING_KEY.HF_ENDPOINT),
+    );
+  } catch {
+    return VOO_HF_HUB_ORIGIN;
+  }
+}
+
 function LocalModelIcon({ model }) {
   const id = String(model?.id || "").toLowerCase();
+  if (id.startsWith("gemma")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium text-neutral-100"
+      >
+        G4
+      </span>
+    );
+  }
   if (id.startsWith("flux")) {
     return (
       <span
@@ -112,8 +139,22 @@ export default function SettingsLocalEngine() {
   const [busy, setBusy] = useState("load");
   const [notice, setNotice] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
+  const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
   const pollTimerRef = useRef(null);
+
+  const pickHfEndpoint = (next) => {
+    const normalized = normalizeHfEndpoint(next);
+    setHfEndpoint(normalized);
+    try {
+      globalThis.localStorage?.setItem(
+        VOO_LOCAL_ENGINE_SETTING_KEY.HF_ENDPOINT,
+        normalized,
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const hasDesktopBridge =
     typeof window !== "undefined" && Boolean(window.vooDesktop?.localEngine);
@@ -233,7 +274,10 @@ export default function SettingsLocalEngine() {
     setBusy(`install:${modelId}`);
     setNotice("");
     try {
-      const res = await installVooEngineModel(modelId, { endpoint });
+      const res = await installVooEngineModel(modelId, {
+        endpoint,
+        hfEndpoint,
+      });
       if (res?.ok) {
         setProgressByModel((prev) => ({
           ...prev,
@@ -425,6 +469,50 @@ export default function SettingsLocalEngine() {
           </SettingsField>
         </form>
 
+        {/* Download source selector (Hugging Face Hub / HF-Mirror) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-[11px] text-neutral-400">
+            {t("localEngine.panel.downloadSource")}
+          </span>
+          <div
+            role="radiogroup"
+            aria-label={t("localEngine.panel.downloadSource")}
+            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
+          >
+            {[
+              {
+                id: "hub",
+                value: VOO_HF_HUB_ORIGIN,
+                label: t("localEngine.panel.downloadSourceHub"),
+              },
+              {
+                id: "mirror",
+                value: VOO_HF_MIRROR_ORIGIN,
+                label: t("localEngine.panel.downloadSourceMirror"),
+              },
+            ].map((opt) => {
+              const active = hfEndpoint === opt.value;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`local-engine-hf-${opt.id}`}
+                  onClick={() => pickHfEndpoint(opt.value)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                    active
+                      ? "bg-white/[0.12] font-medium text-neutral-100"
+                      : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
         {/* Capability category filter strip */}
         <div
           role="tablist"
@@ -526,23 +614,36 @@ export default function SettingsLocalEngine() {
                         </div>
 
                         <div className="flex items-center gap-1.5">
-                          {(model.repoUrl || model.repo || model.sourceUrl) ? (
-                            <a
-                              href={
-                                model.repoUrl ||
-                                (model.repo
-                                  ? `https://huggingface.co/${model.repo}`
-                                  : model.sourceUrl)
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              title={model.repo || model.name}
-                              aria-label={model.repo || model.name}
-                              className="flex size-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
-                            >
-                              <ExternalLink size={12} strokeWidth={1.6} aria-hidden="true" />
-                            </a>
-                          ) : null}
+                          {(() => {
+                            const publicDownloadUrl =
+                              resolveModelPublicDownloadUrl(model, hfEndpoint);
+                            if (!publicDownloadUrl) return null;
+                            const sourceName =
+                              hfEndpoint === VOO_HF_MIRROR_ORIGIN
+                                ? t("localEngine.panel.downloadSourceMirror")
+                                : t("localEngine.panel.downloadSourceHub");
+                            const linkTitle = t(
+                              "localEngine.panel.openPublicDownload",
+                              { source: sourceName },
+                            );
+                            return (
+                              <a
+                                href={publicDownloadUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={linkTitle}
+                                aria-label={linkTitle}
+                                data-testid={`local-engine-link-${model.id}`}
+                                className="flex size-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+                              >
+                                <ExternalLink
+                                  size={12}
+                                  strokeWidth={1.6}
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            );
+                          })()}
                           {isDownloading ? (
                             <Button
                               type="button"

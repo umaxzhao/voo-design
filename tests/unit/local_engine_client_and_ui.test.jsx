@@ -27,7 +27,12 @@ import {
   statusValue,
 } from "../../src/shared/providers/local_backend_lifecycle.js";
 import { modelSupportsRoute } from "../../src/shared/model-routes.js";
-import { getCatalogModelById } from "../../src/shared/local_engine_contract.js";
+import {
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
+  getCatalogModelById,
+  resolveModelPublicDownloadUrl,
+} from "../../src/shared/local_engine_contract.js";
 import {
   LOCAL_BACKENDS,
   LOCAL_BACKEND_KIND,
@@ -220,5 +225,38 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(modelSupportsRoute("image-generation", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("repaint", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
+  });
+
+  it("exposes Gemma 4 local LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
+    const gemma12b = getCatalogModelById("gemma-4-12b-q4");
+    const qwenImg = getCatalogModelById("qwen-image-2.1-q4");
+    const flux2 = getCatalogModelById("flux2-klein-4b-q4");
+    const svg = getCatalogModelById("unlimited-svg");
+
+    expect(gemma12b?.capability).toBe("llm");
+    expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_HUB_ORIGIN)).toBe(
+      "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(qwenImg, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen-image-2.1-q4.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(flux2, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_K_M.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(svg, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/markldn/Unlimited-SVG-GGUF",
+    );
+
+    const html = renderToStaticMarkup(<SettingsLocalEngine />);
+    expect(html).toContain('data-testid="local-engine-hf-hub"');
+    expect(html).toContain('data-testid="local-engine-hf-mirror"');
+    expect(html).toContain('data-testid="local-engine-model-gemma-4-12b-q4"');
+    expect(html).toContain('data-testid="local-engine-link-gemma-4-12b-q4"');
+    expect(html).toContain(
+      'href="https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf"',
+    );
   });
 });

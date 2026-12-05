@@ -15,10 +15,60 @@ export const VOO_LOCAL_ENGINE_DEFAULT_PORT = 1234;
 export const VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT = `http://${VOO_LOCAL_ENGINE_DEFAULT_HOST}:${VOO_LOCAL_ENGINE_DEFAULT_PORT}`;
 export const VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR = "/Volumes/TD/models";
 
+export const VOO_HF_HUB_ORIGIN = "https://huggingface.co";
+export const VOO_HF_MIRROR_ORIGIN = "https://hf-mirror.com";
+export const VOO_HF_ALLOWED_ENDPOINTS = Object.freeze([
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
+]);
+
+export function normalizeHfEndpoint(endpoint) {
+  if (typeof endpoint !== "string") return VOO_HF_HUB_ORIGIN;
+  const trimmed = endpoint.trim().replace(/\/+$/, "");
+  return VOO_HF_ALLOWED_ENDPOINTS.includes(trimmed)
+    ? trimmed
+    : VOO_HF_HUB_ORIGIN;
+}
+
+export function resolveHuggingFaceUrl(urlOrRepo, hfEndpoint = VOO_HF_HUB_ORIGIN) {
+  if (typeof urlOrRepo !== "string" || !urlOrRepo.trim()) return "";
+  const base = normalizeHfEndpoint(hfEndpoint);
+  const raw = urlOrRepo.trim();
+  if (/^https?:\/\/huggingface\.co(\/|$)/i.test(raw)) {
+    return raw.replace(/^https?:\/\/huggingface\.co/i, base);
+  }
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${base}/${raw.replace(/^\/+/, "")}`;
+}
+
+export function resolveModelPublicDownloadUrl(
+  model,
+  hfEndpoint = VOO_HF_HUB_ORIGIN,
+) {
+  if (!model || typeof model !== "object") return "";
+  if (model.sourceUrl) {
+    return resolveHuggingFaceUrl(model.sourceUrl, hfEndpoint);
+  }
+  if (model.repo && Array.isArray(model.files) && model.files.length === 1) {
+    return resolveHuggingFaceUrl(
+      `${model.repo}/resolve/main/${model.files[0]}`,
+      hfEndpoint,
+    );
+  }
+  if (model.repo) {
+    return resolveHuggingFaceUrl(model.repo, hfEndpoint);
+  }
+  if (model.repoUrl) {
+    return resolveHuggingFaceUrl(model.repoUrl, hfEndpoint);
+  }
+  return "";
+}
+
 export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   ENDPOINT: "voo.localEngineEndpoint",
   TOKEN: "voo.localEngineToken",
   MODELS_ROOT: "voo.localEngineModelsRoot",
+  HF_ENDPOINT: "voo.localEngineHfEndpoint",
 });
 
 export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
@@ -32,6 +82,7 @@ export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
 });
 
 export const VOO_LOCAL_CAPABILITY_ID = Object.freeze({
+  LLM: "llm",
   MATTING: "matting",
   REPAIR: "repair",
   VECTORIZE: "vectorize",
@@ -41,12 +92,13 @@ export const VOO_LOCAL_CAPABILITY_ID = Object.freeze({
 });
 
 export const VOO_LOCAL_ENGINE_CAPABILITY_ORDER = Object.freeze([
+  VOO_LOCAL_CAPABILITY_ID.LLM,
+  VOO_LOCAL_CAPABILITY_ID.IMAGE,
+  VOO_LOCAL_CAPABILITY_ID.THREE_D,
   VOO_LOCAL_CAPABILITY_ID.MATTING,
   VOO_LOCAL_CAPABILITY_ID.REPAIR,
   VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
   VOO_LOCAL_CAPABILITY_ID.UPSCALE,
-  VOO_LOCAL_CAPABILITY_ID.IMAGE,
-  VOO_LOCAL_CAPABILITY_ID.THREE_D,
 ]);
 
 /**
@@ -281,6 +333,48 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     license: "FLUX.1-dev Non-Commercial",
   }),
   Object.freeze({
+    id: "gemma-4-12b-q4",
+    aliases: Object.freeze(["gemma-4-12b", "gemma4-12b"]),
+    name: "Gemma 4 12B (Q4 · Local LLM)",
+    capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+    capabilities: Object.freeze(["llm", "chat", "agent"]),
+    tier: "managed",
+    runtime: "llama-server",
+    subdir: "llama-server/gemma-4-12b-q4",
+    filename: "gemma-4-12b-it-Q4_K_M.gguf",
+    repo: "unsloth/gemma-4-12b-it-GGUF",
+    repoUrl: "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF",
+    sourceUrl:
+      "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    expectedBytes: 7_300_000_000,
+    sha256: null,
+    peakMemoryGb: 12.0,
+    highMemory: true,
+    recommended: true,
+    license: "Gemma Terms of Use",
+  }),
+  Object.freeze({
+    id: "gemma-4-e4b-q4",
+    aliases: Object.freeze(["gemma-4-e4b", "gemma4-e4b"]),
+    name: "Gemma 4 E4B (Q4 · Compact LLM)",
+    capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+    capabilities: Object.freeze(["llm", "chat", "agent"]),
+    tier: "managed",
+    runtime: "llama-server",
+    subdir: "llama-server/gemma-4-e4b-q4",
+    filename: "gemma-4-E4B-it-Q4_K_M.gguf",
+    repo: "unsloth/gemma-4-E4B-it-GGUF",
+    repoUrl: "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF",
+    sourceUrl:
+      "https://huggingface.co/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_K_M.gguf",
+    expectedBytes: 3_200_000_000,
+    sha256: null,
+    peakMemoryGb: 6.0,
+    highMemory: false,
+    recommended: false,
+    license: "Gemma Terms of Use",
+  }),
+  Object.freeze({
     id: "qwen-image-2.1-q4",
     aliases: Object.freeze(["sd-server-qwen-image"]),
     name: "Qwen Image 2.1 (Q4 · sd-server)",
@@ -292,6 +386,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     filename: "qwen-image-2.1-q4.gguf",
     repo: "leejet/Qwen-Image-2.1-GGUF",
     repoUrl: "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF",
+    files: Object.freeze(["qwen-image-2.1-q4.gguf"]),
     sourceUrl: null,
     expectedBytes: 11_100_000_000,
     sha256: null,
@@ -299,7 +394,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     highMemory: true,
     recommended: false,
     license: "Qwen Research License",
-    configurableSource: true,
+    configurableSource: false,
   }),
   Object.freeze({
     id: "unlimited-svg",

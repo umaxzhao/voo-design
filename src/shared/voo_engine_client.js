@@ -250,7 +250,14 @@ export async function setVooEngineStorageDir(
 
 export async function installVooEngineModel(
   modelId,
-  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, sourceUrl, expectedSha256, fetch: fetchImpl } = {},
+  {
+    endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+    token,
+    sourceUrl,
+    expectedSha256,
+    hfEndpoint,
+    fetch: fetchImpl,
+  } = {},
 ) {
   const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   return localRequest(
@@ -260,6 +267,7 @@ export async function installVooEngineModel(
       json: {
         ...(sourceUrl ? { sourceUrl } : {}),
         ...(expectedSha256 ? { expectedSha256 } : {}),
+        ...(hfEndpoint ? { hfEndpoint } : {}),
       },
       headers,
       timeoutMs: 15000,
