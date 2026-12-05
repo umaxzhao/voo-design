@@ -9,7 +9,12 @@ import {
   PROVIDER_MODELS_KEY,
   providerModelList,
 } from "../../shared/provider_models.js";
-import { API_MEDIA_TYPE, PROVIDERS, PROVIDER_ID } from "../../shared/providers.js";
+import {
+  API_MEDIA_TYPE,
+  LOCAL_ENGINE_DEFAULT_MODEL_ID,
+  PROVIDERS,
+  PROVIDER_ID,
+} from "../../shared/providers.js";
 import { getStoredCustomProviders } from "../../shared/custom_providers.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
@@ -21,6 +26,9 @@ import { SELECT_TRIGGER_CLASS, readSetting } from "./agent_settings_shared.js";
 
 const VALUE_SEP = "::";
 const LOCAL_HY3D_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}hy3d-swift`;
+const LOCAL_QWEN_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}${LOCAL_ENGINE_DEFAULT_MODEL_ID}`;
+const LOCAL_FLUX2_IMAGE_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux2-klein-4b-q4`;
+const LOCAL_FLUX_SCHNELL_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}flux1-schnell-q4`;
 
 function encodeModelChoice(providerId, modelId) {
   if (!providerId || !modelId) return "";
@@ -250,6 +258,31 @@ export default function AgentModelsSettings({ onOpenProviders }) {
     return [...builtIns, ...customs];
   }, [configs, customProviders]);
 
+  const localImageOptions = useMemo(() => {
+    const group = {
+      id: "local-image",
+      label: t("settings.assistant.localImageGroup"),
+      icon: <Cpu size={13} strokeWidth={1.5} className="shrink-0" />,
+    };
+    return [
+      {
+        value: LOCAL_QWEN_IMAGE_VALUE,
+        label: t("settings.assistant.localImageQwen"),
+        group,
+      },
+      {
+        value: LOCAL_FLUX2_IMAGE_VALUE,
+        label: t("settings.assistant.localImageFlux2"),
+        group,
+      },
+      {
+        value: LOCAL_FLUX_SCHNELL_VALUE,
+        label: t("settings.assistant.localImageFluxSchnell"),
+        group,
+      },
+    ];
+  }, [t]);
+
   const local3dOptions = useMemo(
     () => [
       {
@@ -314,6 +347,8 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         modelKey={AGENT_SETTING.IMAGE_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
+        extraOptions={localImageOptions}
+        defaultValue={LOCAL_QWEN_IMAGE_VALUE}
         testId="settings-image-model-picker"
       />
 
