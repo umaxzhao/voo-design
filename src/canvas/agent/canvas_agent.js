@@ -179,7 +179,7 @@ export async function runAgentTurn({
   let creationNudged = false, lintReport = null, lintNudged = false;
   const creationTools = new Set([
     "build_layout", "create_frame", "create_shape", "create_path", "place_image", "place_model3d",
-    "generate_image", "generate_image_web", "generate_vector", "vectorize_image",
+    "generate_image", "generate_image_web", "generate_vector", "vectorize_image", "upscale_image",
     "edit_image", "stock_image", "create_icon", "create_instance", "create_nodes", "edit_html",
   ]);
   // Only creation briefs require new content; inspection and token-only tasks remain valid.

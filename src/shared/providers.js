@@ -801,6 +801,8 @@ export function supportsVision(modelId) {
     id.includes("vision") ||
     id.includes("-vl-") ||
     id.endsWith("-vl") ||
+    id.includes("qwen4") ||
+    id.includes("qwen-4") ||
     id.includes("gpt-4o") ||
     id.includes("gpt-5") ||
     id.includes("gpt-6") ||

@@ -353,3 +353,87 @@ export async function editImage(args = {}, context = {}) {
     sourceLayerId: source.id
   };
 }
+
+/* ------------------------------------------------------------------ upscale_image */
+
+export const UPSCALE_IMAGE_SCHEMA = Object.freeze({
+  type: "function",
+  function: {
+    name: "upscale_image",
+    description:
+      "Super-resolve (upscale) an existing image layer 2x or 4x on-device using the local RealESRGAN ONNX model, placing the sharper high-resolution layer next to the source on the canvas.",
+    parameters: {
+      type: "object",
+      properties: {
+        layerId: {
+          type: "string",
+          description: "Source image layer ID to upscale."
+        },
+        scale: {
+          type: "number",
+          enum: [2, 4],
+          description: "Upscale factor: 2 or 4 (default 2)."
+        },
+        name: {
+          type: "string",
+          description: "Optional name for the upscaled layer."
+        }
+      },
+      required: ["layerId"]
+    }
+  }
+});
+
+export async function upscaleImage(args = {}, context = {}) {
+  const editor = context.editor ?? requireEditor();
+  const assertTarget = assetTargetGuard(editor, context.signal);
+  const source = nodeOf(editor, args.layerId);
+  if (!source) throw toolError(TOOL_ERROR.NODE_NOT_FOUND, `Unknown layerId: ${args.layerId}`);
+  const scale = Number(args.scale) === 4 ? 4 : 2;
+  const imageUrl = editor.exportNodePng?.(source.id) ?? imageSourceOf(source, editor);
+  if (!imageUrl) {
+    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "The layer has no raster source; select an image layer.");
+  }
+  const { decodeImageSource } = await import("../editor/bitmap_cache.js");
+  const bitmap = await decodeImageSource(imageUrl);
+  if (!bitmap) {
+    throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "Could not decode source image for local upscale.");
+  }
+  const { runLocalUpscale } = await import("../editor/local_upscale.js");
+  const blob = await runLocalUpscale(bitmap, {
+    scale,
+    shouldStop: () => Boolean(context.signal?.aborted),
+  });
+  if (!blob) throw toolError(TOOL_ERROR.INVALID_ARGS, "Local upscale failed to produce an image.");
+  const dataUrl = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("Could not encode upscaled image."));
+    reader.readAsDataURL(blob);
+  });
+  assertTarget();
+  const patch = {
+    x: (finiteOrNull(source.x) ?? 0) + (finiteOrNull(source.width) ?? 0) + 40,
+    y: finiteOrNull(source.y) ?? 0,
+    ...(finiteOrNull(source.width) ? { width: source.width } : {}),
+    ...(finiteOrNull(source.height) ? { height: source.height } : {}),
+    name: args.name ? String(args.name) : `${source.name ?? "Image"} (${scale}x Upscaled)`,
+  };
+  let node;
+  if (editor.prepareImageInsertion && editor.insertPreparedImages) {
+    const prepared = await editor.prepareImageInsertion(dataUrl);
+    assertTarget();
+    [node] = editor.insertPreparedImages([{ prepared, patch }], `AI: Upscale ${scale}x`);
+  } else {
+    node = await editor.insertImage?.(dataUrl);
+    if (node?.id) editor.updateNode?.(node.id, patch);
+    editor.commitEditorDocument?.({ message: `AI: Upscale ${scale}x` });
+  }
+  if (!node?.id) throw toolError(TOOL_ERROR.INVALID_ARGS, "Could not place the upscaled image.");
+  return {
+    ok: true,
+    layerId: node.id,
+    sourceLayerId: source.id,
+    scale,
+  };
+}
