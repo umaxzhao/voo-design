@@ -92,7 +92,7 @@ export default function EditorToolbar({
       aria-label={t("editor.toolbar.label")}
       className="absolute top-[14px] left-1/2 z-30 -translate-x-1/2 max-w-[calc(100%-16px)]"
     >
-      <div className="flex items-center gap-0.5 rounded-2xl bg-black/90 p-1 shadow-pop backdrop-blur-md font-mono max-w-full overflow-x-auto no-scrollbar">
+      <div className="flex items-center gap-0.5 rounded-2xl bg-black/90 px-1 pt-1 pb-1.5 shadow-pop backdrop-blur-md font-mono max-w-full overflow-x-auto no-scrollbar">
         {/* 1. 选择工具（select）：统一入口 —— 光标选择 + 透视 / 扭曲 / 操控变形（下拉菜单） */}
         <div className="relative flex items-center">
           <EditorSelectMenu tool={tool} onTool={onTool} />

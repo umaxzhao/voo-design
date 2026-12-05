@@ -251,7 +251,7 @@ export default function EditorSelectMenu({ tool, onTool }) {
         ref={chevronRef}
         type="button"
         data-testid="editor-select-menu-trigger"
-        className="editor-toolbar-menu-trigger absolute bottom-0 left-1/2 z-10 flex h-3.5 w-3.5 -translate-x-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+        className="editor-toolbar-menu-trigger absolute -bottom-1 left-1/2 z-10 flex h-3 w-3 -translate-x-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
         aria-label={menuLabel}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -260,7 +260,7 @@ export default function EditorSelectMenu({ tool, onTool }) {
         onClick={toggleMenu}
       >
         <IconChevronDown
-          size={10}
+          size={9}
           className={`pointer-events-none ${open ? "text-white" : ""}`}
         />
       </button>
