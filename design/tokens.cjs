@@ -156,12 +156,12 @@ const BRAND_COLORS = new Set([
   "#10A37F", // OpenAI / Codex
   "#38BDF8", // Antigravity
   "#F8CF00", // Tripo
-  "#E5B2FF", // VOO Design Bot — Voo (lavender)
-  "#B2CCFF", // VOO Design Bot — Blue (ice blue)
-  "#E6D2BC", // VOO Design Bot — Milo (warm oat)
-  "#FFB8D9", // VOO Design Bot — Pip (soft sakura)
-  "#FFC9A3", // VOO Design Bot — Hex (soft peach)
-  "#B2FFD6", // VOO Design Bot — Mint (VOO mint)
+  "#9B5CFF", // VOO Design Bot — Voo
+  "#0F8BFF", // VOO Design Bot — Blue
+  "#F5B82E", // VOO Design Bot — Milo (warm sunlit gold)
+  "#FF2E88", // VOO Design Bot — Pip
+  "#FF6B00", // VOO Design Bot — Hex
+  "#0FA990", // VOO Design Bot — Mint
 ]);
 
 /**

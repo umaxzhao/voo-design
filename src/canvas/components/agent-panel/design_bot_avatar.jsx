@@ -99,9 +99,9 @@ export default function DesignBotAvatar({
 }) {
   const profile = bot?.bot ?? bot ?? {};
   const shape = profile.shape || "squircle";
-  const color = profile.color || "#E5B2FF";
+  const color = profile.color || "#9B5CFF";
   const eyeStyle = profile.eyeStyle || "angled";
-  const eyeColor = profile.eyeColor || "#181818";
+  const eyeColor = profile.eyeColor || "#FFFFFF";
   const eyeAnimClass =
     mood === "thinking"
       ? "voo-bot-eyes-thinking"
