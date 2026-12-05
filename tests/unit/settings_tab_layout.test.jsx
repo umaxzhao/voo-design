@@ -121,12 +121,25 @@ describe("settings tab layout", () => {
       html = pressOnMcpSkillsTabs("ArrowRight");
       expect(selectedTabs(html)[0]).toContain("mcp-skills-tab-skills");
       expect(html).toContain('data-testid="agent-skills-presets"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-frontend-design"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-apple-hig"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-material-3"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-swiss-grid"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-wcag-a11y"');
-      expect(html).toContain('data-testid="agent-skill-preset-preset-design-tokens"');
+      for (const presetId of [
+        "preset-frontend-design",
+        "preset-emil-design-eng",
+        "preset-vercel-guidelines",
+        "preset-shadcn",
+        "preset-apple-design",
+        "preset-improve-animations",
+        "preset-anti-ui-slop",
+        "preset-taste-skill",
+        "preset-stageshow",
+        "preset-better-ui",
+        "preset-design-review",
+        "preset-adapt",
+        "preset-libraries-dev",
+        "preset-beautiful-shadows",
+      ]) {
+        expect(html).toContain(`data-testid="agent-skill-preset-${presetId}"`);
+        expect(html).toContain(`data-testid="agent-skill-preset-link-${presetId}"`);
+      }
       expect(html).toContain('data-testid="agent-skills-form-toggle"');
       expect(html).toContain('data-testid="agent-skills-import-btn"');
       expect(html).not.toContain('data-testid="agent-mcp-form-toggle"');
