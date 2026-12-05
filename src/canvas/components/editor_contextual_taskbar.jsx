@@ -19,8 +19,8 @@ import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_port
 import { useUnlimitedSvgCommand } from "./editor_hooks/use_unlimited_svg_command.js";
 import { ProviderLogo } from "./provider_icons.jsx";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
-import { detectBridge } from "../bridge.js";
-import { BG, EVENTS } from "../../shared/messages.js";
+import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
+import { detectHostedWebImageBridge, generateImageWeb } from "../agent/web_image_gen.js";
 export { extractNodeContext, dispatchToAgent };
 const BUTTON = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
 function Divider() {
@@ -143,9 +143,12 @@ function EditorContextualTaskBar({
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [position, setPosition] = useState(null);
   const [vectorizeOpen, setVectorizeOpen] = useState(false);
+  const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
   const [extensionGuide, setExtensionGuide] = useState({ open: false, platform: "chatgpt" });
-  const [webBridge, setWebBridge] = useState(null);
   const [webGenBusy, setWebGenBusy] = useState(false);
+  const [webGenStatus, setWebGenStatus] = useState(null);
+  const webGenRequest = useRef(null);
+  useEffect(() => () => webGenRequest.current?.abort(), [engine]);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
   const barRef = useRef(null);
@@ -163,6 +166,7 @@ function EditorContextualTaskBar({
     setAdjustOpen(false);
     setMoreOpen(false);
     setVectorizeOpen(false);
+    setImageTo3dOpen(false);
   }, [selectionKey, hasSelection]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
@@ -197,6 +201,7 @@ function EditorContextualTaskBar({
       setAdjustOpen(false);
       setMoreOpen(false);
       setVectorizeOpen(false);
+      setImageTo3dOpen(false);
       if (event.type === "keydown") {
         setAiInputOpen(false);
         setAiInputMode("agent");
@@ -284,44 +289,62 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
   };
   const openWebAiPlatform = async (platform) => {
+    if (webGenRequest.current) return;
     setMoreOpen(false);
     setAdjustOpen(false);
     setVectorizeOpen(false);
-    const bridge = webBridge || (await detectBridge({ timeoutMs: 700 }));
+    const bridge = await detectHostedWebImageBridge();
     if (!bridge) {
       closeAiInput();
       setExtensionGuide({ open: true, platform });
       return;
     }
-    setWebBridge(bridge);
+    setWebGenStatus(null);
     setAiInputMode(platform === "gemini" ? "gemini-web" : "chatgpt-web");
     setAiInputOpen(true);
   };
   const runWebAiPrompt = async (prompt) => {
+    if (webGenRequest.current) return;
     const platform = effectiveAiMode === "gemini-web" ? "gemini" : "chatgpt";
-    const bridge = webBridge || (await detectBridge({ timeoutMs: 700 }));
-    if (!bridge) {
-      closeAiInput();
-      setExtensionGuide({ open: true, platform });
-      return;
-    }
-    setWebBridge(bridge);
+    const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
+    const controller = new AbortController();
+    webGenRequest.current = controller;
     setWebGenBusy(true);
+    setWebGenStatus({ text: t("editor.taskbar.webImage.opening", { provider }) });
     try {
-      const result = await bridge.callJob(
-        BG.START_JOB,
-        { platform, prompt, nodeId: node?.id },
-        EVENTS.JOB_DONE,
-      );
-      const url = result?.imageDataUrl || result?.imageUrl || result?.url;
-      if (url && engine?.addImageFromUrl) {
-        await engine.addImageFromUrl(url, { name: `${platform === "gemini" ? "Gemini" : "ChatGPT"} Image` });
+      const bridge = await detectHostedWebImageBridge();
+      if (!bridge) throw Object.assign(new Error("extensionNotLinked"), { code: "extensionNotLinked" });
+      const result = await generateImageWeb({ provider: platform, prompt, count: 1 }, {
+        bridge,
+        signal: controller.signal,
+        onProgress: ({ stage }) => {
+          if (["submitting", "generating", "downloading"].includes(stage)) {
+            setWebGenStatus({ text: t(`editor.taskbar.webImage.${stage}`, { provider }) });
+          }
+        },
+      });
+      controller.signal.throwIfAborted();
+      const url = result.images?.[0]?.dataUrl;
+      if (!url) throw Object.assign(new Error(result.error || "noImages"), { code: result.code || "noImages" });
+      if (!(await engine?.insertImage?.(url))) throw new Error("Image insertion failed");
+      closeAiInput();
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        const code = {
+          bridgeUnreachable: "extensionNotLinked",
+          extensionReloaded: "extensionNotLinked",
+          callTimeout: "timeout",
+          jobTimeout: "timeout",
+        }[error?.code] ?? error?.code;
+        const key = ["loginRequired", "composerMissing", "timeout", "noImages"].includes(code)
+          ? `agent.error.${code}`
+          : ["platformBusy", "platformTabNotReady", "extensionNotLinked"].includes(code)
+            ? `editor.taskbar.webImage.${code}`
+            : "editor.ai.failed";
+        setWebGenStatus({ text: t(key, { provider }), error: true });
       }
-      closeAiInput();
-    } catch {
-      closeAiInput();
-      setExtensionGuide({ open: true, platform });
     } finally {
+      webGenRequest.current = null;
       setWebGenBusy(false);
     }
   };
@@ -381,9 +404,16 @@ function EditorContextualTaskBar({
       "aria-haspopup": "menu",
       "aria-expanded": vectorizeOpen,
     }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
-      void onImageTo3d();
+      setImageTo3dOpen((open) => !open);
+      setMoreOpen(false);
+      setAdjustOpen(false);
+      setVectorizeOpen(false);
+      closeAiInput();
     }, {
       label: t("hy3d.action"),
+      active: imageTo3dOpen,
+      "aria-haspopup": "dialog",
+      "aria-expanded": imageTo3dOpen,
       disabled: imageTo3dBusy,
     }) : null}{action("image-to-video", <Film size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
       dispatchToAgent({
@@ -409,13 +439,14 @@ function EditorContextualTaskBar({
       setMoreOpen(!moreOpen);
       setAdjustOpen(false);
       setVectorizeOpen(false);
+      setImageTo3dOpen(false);
       closeAiInput();
     }, {
       label: label("more"),
       active: moreOpen,
       "aria-haspopup": "menu",
       "aria-expanded": moreOpen
-    })}</> : null}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)} placeholder={isRepaintInput ? label("repaintPromptPlaceholder") : effectiveAiMode === "chatgpt-web" ? t("editor.taskbar.chatgptWebPlaceholder") : effectiveAiMode === "gemini-web" ? t("editor.taskbar.geminiWebPlaceholder") : label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt, context) => {
+    })}</> : null}{aiInputOpen && <EditorContextualAiInput selectedNode={node} autoFocus busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)} keepOpenOnSubmit={isWebAiInput} status={isWebAiInput ? webGenStatus : null} placeholder={isRepaintInput ? label("repaintPromptPlaceholder") : effectiveAiMode === "chatgpt-web" ? t("editor.taskbar.chatgptWebPlaceholder") : effectiveAiMode === "gemini-web" ? t("editor.taskbar.geminiWebPlaceholder") : label("askPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt, context) => {
       if (isRepaintInput) {
         if (repaintBusy) return;
         void onRepaint(prompt);
@@ -564,7 +595,7 @@ function EditorContextualTaskBar({
           }) : onCreateComponent ? action("create-component", <IconDiamond size={14} strokeWidth={1.5} />, onCreateComponent, {
             label: t("editor.component.create")
           }) : null}
-      {aiInputOpen && isWebAiInput ? <EditorContextualAiInput selectedNode={node} autoFocus busy={webGenBusy} placeholder={effectiveAiMode === "gemini-web" ? t("editor.taskbar.geminiWebPlaceholder") : t("editor.taskbar.chatgptWebPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt) => {
+      {aiInputOpen && isWebAiInput ? <EditorContextualAiInput selectedNode={node} autoFocus busy={webGenBusy} keepOpenOnSubmit status={webGenStatus} placeholder={effectiveAiMode === "gemini-web" ? t("editor.taskbar.geminiWebPlaceholder") : t("editor.taskbar.chatgptWebPlaceholder")} inputTestId="editor-taskbar-ai-input" submitTestId="editor-taskbar-ai-submit" onClose={closeAiInput} onDispatch={(prompt) => {
             if (webGenBusy) return;
             void runWebAiPrompt(prompt);
           }} /> : null}
@@ -615,6 +646,17 @@ function EditorContextualTaskBar({
         />
       </div>
     </div>}
+    {imageTo3dOpen && onImageTo3d ? (
+      <ImageTo3dQuickPopover
+        node={node}
+        engine={engine}
+        getBitmap={getBitmap}
+        busy={imageTo3dBusy}
+        onGenerate={onImageTo3d}
+        onOpenSettings={onImageTo3dSettings}
+        onClose={() => setImageTo3dOpen(false)}
+      />
+    ) : null}
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
@@ -636,9 +678,9 @@ function EditorContextualTaskBar({
       platform={extensionGuide.platform}
       onClose={() => setExtensionGuide((prev) => ({ ...prev, open: false }))}
       onRecheck={async () => {
-        const bridge = await detectBridge({ timeoutMs: 800 });
+        const bridge = await detectHostedWebImageBridge();
         if (!bridge) return false;
-        setWebBridge(bridge);
+        setWebGenStatus(null);
         setExtensionGuide((prev) => ({ ...prev, open: false }));
         setAiInputMode(extensionGuide.platform === "gemini" ? "gemini-web" : "chatgpt-web");
         setAiInputOpen(true);

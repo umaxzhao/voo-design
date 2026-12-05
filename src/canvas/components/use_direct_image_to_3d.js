@@ -55,12 +55,17 @@ export function useDirectImageTo3d({
 
   const runDirectImageTo3d = useCallback(async () => {
     if (busy) return false;
-    const target = selected?.kind === "image" ? selected : engine?.getSelected?.();
-    if (!target || target.kind !== "image") {
+    const target = selected ?? engine?.getSelected?.();
+    if (!target) {
       onOpenSettingsModal?.();
       return false;
     }
-    const dataUrl = bitmapToPngDataUrl(getBitmap?.(target));
+    const dataUrl =
+      bitmapToPngDataUrl(getBitmap?.(target)) ||
+      (target.id ? engine?.exportNodePng?.(target.id) : null) ||
+      target.dataUrl ||
+      target.src ||
+      null;
     if (!dataUrl) {
       onOpenSettingsModal?.();
       return false;
