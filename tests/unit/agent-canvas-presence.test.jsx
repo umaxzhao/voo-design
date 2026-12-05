@@ -73,9 +73,9 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
       y: 240,
       label: "Hex",
       status: "Creating frame",
-      accent: "#FF6B00",
+      accent: hexBot.bot.color,
       mood: "working",
-      bot: expect.objectContaining({ codename: "Hex", shape: "hexagon", color: "#FF6B00" }),
+      bot: expect.objectContaining({ codename: "Hex", shape: "hexagon", color: hexBot.bot.color }),
     });
     expect(editor.requestRender).toHaveBeenCalled();
   });
@@ -137,13 +137,14 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
   });
 
   it("renders the active Design Bot avatar and codename inside StreamingLayoutPreview", () => {
-    setActiveDesignBot("copywriter"); // Mint (#0FA990, circle)
+    const mintBot = BUILTIN_PERSONAS.find((p) => p.id === "copywriter");
+    setActiveDesignBot(mintBot.id);
     const html = renderToStaticMarkup(
       <StreamingLayoutPreview previewHtml="" width={640} height={720} t={(key) => key} />,
     );
     expect(html).toContain('data-testid="streaming-agent-cursor"');
     expect(html).toContain("Mint");
-    expect(html).toContain("#0FA990");
+    expect(html).toContain(mintBot.bot.color);
     expect(html).toContain("agent.authoring.generation");
     expect(html).toContain('motion-safe:animate-pulse');
   });
