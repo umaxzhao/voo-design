@@ -129,21 +129,21 @@ describe("DesignSystemCards", () => {
     expect(coverColors(systems[1])).not.toEqual(colors);
   });
 
-  it("uses lazy-loaded Stringers covers for the built-in catalog presets", () => {
+  it("renders getdesign.md specimen previews for built-in presets", () => {
     const presets = listDesignSystems().slice(0, COLLAPSED_COUNT);
     const html = render(props(presets));
 
-    expect(presets[0].id).toBe("native");
+    expect(presets[0].id).toBe("gd-anthropic");
     expect(presets).toHaveLength(COLLAPSED_COUNT);
-    expect(html.match(/loading="lazy"/g)).toHaveLength(COLLAPSED_COUNT);
-    expect(presets.every((system) => system.sourceUrl && system.sourceName === "Stringers" && system.coverImage)).toBe(true);
+    expect(presets.every((system) => system.sourceUrl && system.sourceName === "getdesign.md")).toBe(true);
+    expect(html).toContain("Aa");
   });
 
-  it("falls back to the neutral swatch when a system has no colours", () => {
+  it("falls back to the neutral specimen when a system has no colours", () => {
     const bare = { ...customSystem(9), designTokens: { colors: {} } };
     expect(coverColors(bare)).toEqual([]);
     const html = render(props([bare]));
-    expect(html).toContain("bg-white/[0.08]");
+    expect(html).toContain('data-testid="design-system-cover"');
     expect(html).not.toContain("design-system-cover-swatch");
   });
 });

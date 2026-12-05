@@ -8,7 +8,7 @@ import {
   COMMUNITY_CATEGORIES,
 } from "./community_templates_data.js";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
-import { BUILT_IN_DESIGN_SYSTEMS } from "../editor/design_system_presets.js";
+import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
 
@@ -165,7 +165,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               onClick={() => setViewMode("styles")}
               className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "styles" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
-              {t("welcome.community.tabStyles", { count: BUILT_IN_DESIGN_SYSTEMS.length })}
+              {t("welcome.community.tabStyles", { count: COMMUNITY_STYLE_PRESETS.length })}
             </button>
           </div>
         </div>

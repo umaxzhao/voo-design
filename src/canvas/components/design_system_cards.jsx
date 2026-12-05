@@ -24,19 +24,19 @@ export function coverColors(system) {
   return distinct.slice(0, MAX_COVER_COLORS);
 }
 
-/** Cover thumbnail; falls back to a quiet neutral surface when no image is available. */
+/** Live DESIGN.md specimen preview (or image cover when provided). */
 function Cover({ system }) {
   const [imageFailed, setImageFailed] = useState(false);
 
   useEffect(() => setImageFailed(false), [system.id, system.coverImage]);
 
-  return (
-    <div
-      aria-hidden="true"
-      data-testid="design-system-cover"
-      className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-white/[0.08]"
-    >
-      {system.coverImage && !imageFailed && (
+  if (system.coverImage && !imageFailed) {
+    return (
+      <div
+        aria-hidden="true"
+        data-testid="design-system-cover"
+        className="relative aspect-[9/16] w-full overflow-hidden rounded-lg bg-white/[0.08]"
+      >
         <img
           src={system.coverImage}
           alt=""
@@ -46,7 +46,53 @@ function Cover({ system }) {
           onError={() => setImageFailed(true)}
           className="absolute inset-0 size-full object-cover object-top"
         />
-      )}
+      </div>
+    );
+  }
+
+  const c = system.designTokens?.colors ?? {};
+  const canvasBg = c.canvas || "#141414";
+  const surfaceBg = c.surface || c.surfaceMuted || "#1f1f1f";
+  const textInk = c.text || "#f5f5f5";
+  const mutedInk = c.textMuted || "#888888";
+  const actionBg = c.action || "#ffffff";
+  const actionInk = c.actionText || "#000000";
+  const divider = c.divider || "rgba(255,255,255,0.12)";
+
+  return (
+    <div
+      aria-hidden="true"
+      data-testid="design-system-cover"
+      className="relative flex aspect-[16/10] w-full flex-col justify-between overflow-hidden rounded-lg p-2"
+      style={{ backgroundColor: canvasBg, border: `1px solid ${divider}` }}
+    >
+      <div className="flex items-center justify-between gap-1">
+        <span
+          className="text-[15px] font-semibold leading-none tracking-tight"
+          style={{ color: textInk }}
+        >
+          Aa
+        </span>
+        <span
+          className="h-3 rounded-full px-1.5 text-[9px] font-medium leading-3"
+          style={{ backgroundColor: actionBg, color: actionInk }}
+        >
+          CTA
+        </span>
+      </div>
+      <div
+        className="flex flex-col gap-1 rounded-md p-1.5"
+        style={{ backgroundColor: surfaceBg, border: `1px solid ${divider}` }}
+      >
+        <span
+          className="h-1 w-3/4 rounded-full"
+          style={{ backgroundColor: textInk, opacity: 0.7 }}
+        />
+        <span
+          className="h-1 w-1/2 rounded-full"
+          style={{ backgroundColor: mutedInk, opacity: 0.65 }}
+        />
+      </div>
     </div>
   );
 }

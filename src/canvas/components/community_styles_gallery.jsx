@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import { BUILT_IN_DESIGN_SYSTEMS } from "../editor/design_system_presets.js";
+import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
 
@@ -167,7 +167,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [activeStyle, setActiveStyle] = useState(null);
 
   const filtered = useMemo(
-    () => filterDesignSystems(BUILT_IN_DESIGN_SYSTEMS, { category, mode, query: searchQuery, t }),
+    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
     [category, mode, searchQuery, t],
   );
 
@@ -229,7 +229,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
             ))}
           </div>
           <span className="text-[11px] font-mono text-neutral-400" data-testid="community-styles-count">
-            {filtered.length} / {BUILT_IN_DESIGN_SYSTEMS.length}
+            {filtered.length} / {COMMUNITY_STYLE_PRESETS.length}
           </span>
         </div>
       </div>

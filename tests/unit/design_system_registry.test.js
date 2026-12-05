@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
-import { CATALOG_DESIGN_SYSTEMS, STRINGERS_DESIGN_SYSTEMS, SCREENBENCH_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import {
+  CATALOG_DESIGN_SYSTEMS,
+  GETDESIGN_MD_DESIGN_SYSTEMS,
+  STRINGERS_DESIGN_SYSTEMS,
+  SCREENBENCH_DESIGN_SYSTEMS,
+} from "../../src/canvas/design_systems.js";
+import { GETDESIGN_MD_CATEGORIES } from "../../src/canvas/getdesign_md_index.js";
 import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 import { clearStringersCardCache, loadStringersCardMd } from "../../src/canvas/editor/stringers_card_loader.js";
 import {
@@ -15,7 +21,10 @@ import {
   saveCustomDesignSystems,
   saveDesignSystemEdits,
 } from "../../src/canvas/editor/design_system_registry.js";
-import { BUILT_IN_DESIGN_SYSTEMS } from "../../src/canvas/editor/design_system_presets.js";
+import {
+  BUILT_IN_DESIGN_SYSTEMS,
+  COMMUNITY_STYLE_PRESETS,
+} from "../../src/canvas/editor/design_system_presets.js";
 import { buildDocumentDesignContext, designSystemFields, validateDesignTokens } from "../../src/canvas/editor/design_tokens.js";
 import { serialiseDocument, deserialiseDocument } from "../../src/canvas/editor/scene_model_serialization.js";
 import { createDocument } from "../../src/canvas/editor/scene_doc_factory.js";
@@ -39,12 +48,15 @@ function fakeEditor(doc = {}) {
 beforeEach(() => setSetting(CUSTOM_DESIGN_SYSTEMS_SETTING, null));
 
 describe("design system registry", () => {
-  it("lists the 329 built-in presets (301 Stringers + 28 ScreenBench MIT) as read-only, valid document systems", () => {
+  it("lists getdesign.md DESIGN.md presets in Settings while preserving 329 Community Template styles", () => {
     const presets = listDesignSystems().filter((system) => system.builtIn);
-    expect(presets.map((system) => system.id)).toEqual(Object.keys(CATALOG_DESIGN_SYSTEMS));
+    expect(presets.map((system) => system.id)).toEqual(Object.keys(GETDESIGN_MD_DESIGN_SYSTEMS));
+    expect(presets.length).toBeGreaterThanOrEqual(20);
+    expect(GETDESIGN_MD_CATEGORIES).toHaveLength(6);
     expect(Object.keys(STRINGERS_DESIGN_SYSTEMS)).toHaveLength(301);
     expect(Object.keys(SCREENBENCH_DESIGN_SYSTEMS)).toHaveLength(28);
-    expect(presets).toHaveLength(329);
+    expect(COMMUNITY_STYLE_PRESETS).toHaveLength(329);
+    expect(COMMUNITY_STYLE_PRESETS.map((system) => system.id)).toEqual(Object.keys(CATALOG_DESIGN_SYSTEMS));
     expect(STRINGERS_APP_TYPES).toHaveLength(6);
     for (const preset of presets) {
       expect(() => validateDesignTokens(preset.designTokens)).not.toThrow();
@@ -52,22 +64,15 @@ describe("design system registry", () => {
       expect(Object.isFrozen(preset)).toBe(true);
     }
     expect(presets[0]).toMatchObject({
-      id: "native",
-      name: "Native",
-      sourceName: "Stringers",
-      sourceUrl: "https://stringers.io/styles/?s=native",
-      coverImage: expect.stringContaining("https://stringers.io/styles/assets/"),
-      cardUrl: "https://stringers.io/styles/cards/native.md",
+      id: "gd-anthropic",
+      name: "Anthropic",
+      sourceName: "getdesign.md",
+      sourceUrl: "https://getdesign.md/anthropic/design-md",
+      cardUrl: "https://raw.githubusercontent.com/VoltAgent/awesome-design-md/main/design-md/anthropic/DESIGN.md",
     });
-    const aurora = presets.find((p) => p.id === "sb-aurora");
-    expect(aurora).toMatchObject({
-      id: "sb-aurora",
-      name: "Aurora Glass",
-      nameZh: "弥散冰玻",
-      sourceName: "ScreenBench",
-      cardUrl: "https://raw.githubusercontent.com/xintu1314/screenbench/main/styles/aurora/guide.md",
-    });
-    expect(presets[0].designTokens.colors.action).toBe(STRINGERS_DESIGN_SYSTEMS.native.tokens.primitive.colors.brand);
+    expect(presets[0].designTokens.colors.action).toBe(
+      GETDESIGN_MD_DESIGN_SYSTEMS["gd-anthropic"].tokens.primitive.colors.brand,
+    );
     expect(presets[0].designTokens.components.button.paddingX).toBe(24);
   });
 

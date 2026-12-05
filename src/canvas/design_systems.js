@@ -1,5 +1,6 @@
 import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
+import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
 import { STRINGERS_STYLES } from "./stringers_styles_index.js";
 import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
@@ -132,6 +133,9 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
   );
 }
 
+export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(GETDESIGN_MD_SYSTEMS, "getdesign.md"),
+);
 export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
@@ -140,6 +144,7 @@ export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
 });
 
 export const DESIGN_SYSTEMS = Object.freeze({
+  ...GETDESIGN_MD_DESIGN_SYSTEMS,
   ...CATALOG_DESIGN_SYSTEMS,
   ...createDiscoverDesignSystems(defineSystem),
   studio: defineSystem(

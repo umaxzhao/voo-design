@@ -10,7 +10,7 @@ import {
   renameDesignSystem,
   saveDesignSystemEdits,
 } from "../editor/design_system_registry.js";
-import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
+import { GETDESIGN_MD_CATEGORIES } from "../getdesign_md_index.js";
 import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { updateTokenPath } from "./design_token_controls.js";
 import DesignSystemActions, { ACTION_CLASS } from "./design_system_actions.jsx";
@@ -230,7 +230,7 @@ export default function SettingsDesignSystems() {
             >
               {t("designSystems.filterAll")}
             </button>
-            {STRINGERS_APP_TYPES.map((type) => (
+            {GETDESIGN_MD_CATEGORIES.map((type) => (
               <button
                 key={type.slug}
                 type="button"

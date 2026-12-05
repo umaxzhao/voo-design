@@ -1,6 +1,7 @@
 import { getLocale } from "../../shared/i18n.js";
 import {
   CATALOG_DESIGN_SYSTEMS,
+  GETDESIGN_MD_DESIGN_SYSTEMS,
   buildDesignSystemBrief,
   designSystemColors,
 } from "../design_systems.js";
@@ -70,7 +71,12 @@ export function presetToDocumentSystem(system) {
   });
 }
 
-/** The read-only presets, backed by the Stringers + ScreenBench MIT catalogs. */
+/** Global Design Systems in Settings, backed by getdesign.md DESIGN.md specs. */
 export const BUILT_IN_DESIGN_SYSTEMS = Object.freeze(
+  Object.values(GETDESIGN_MD_DESIGN_SYSTEMS).map(presetToDocumentSystem),
+);
+
+/** Community template visual style cards (Stringers + ScreenBench MIT catalogs). */
+export const COMMUNITY_STYLE_PRESETS = Object.freeze(
   Object.values(CATALOG_DESIGN_SYSTEMS).map(presetToDocumentSystem),
 );
