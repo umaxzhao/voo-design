@@ -110,13 +110,13 @@
 
 :root {
   --font-ui:
-    "OpenMono", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    "微软雅黑", sans-serif;
+    ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑",
+    sans-serif;
   --font-mono:
-    "OpenMono", "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo,
-    monospace, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-    "微软雅黑", sans-serif;
+    "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo, monospace,
+    "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "微软雅黑",
+    sans-serif;
 }
 
 @layer base {

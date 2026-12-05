@@ -31,8 +31,8 @@ semantic:
   amber: "警告 / 待处理"
   rose: "错误 / 危险"
 typography:
-  ui: "OpenMono, system-ui, -apple-system, sans-serif"
-  mono: "OpenMono, Intel One Mono, monospace"
+  ui: "system-ui, -apple-system, BlinkMacSystemFont, sans-serif"
+  mono: "Intel One Mono, ui-monospace, Menlo, monospace"
   scalePx: [9, 10, 11, 12, 15]   # 12px 可写 text-xs；15px 仅用于单一展示标题（如 Agent 欢迎语）
   weights:
     body: "font-normal (400)"
@@ -138,7 +138,7 @@ icons:
 
 ### 3. 排版与字阶
 
-- **字体**：UI 英文与等宽数字使用 `OpenMono`（回退系统无衬线 / `Intel One Mono`）。
+- **字体**：UI 正文使用系统无衬线字体，等宽数字与代码使用 `Intel One Mono`（回退 `ui-monospace` / `Menlo`）。
 - **严格字阶**：仅允许 `text-[9px]`、`text-[10px]`、`text-[11px]`、`text-[12px]`（或 `text-xs`）以及单一展示标题 `text-[15px]`；禁止 `text-sm`、`text-base`、`text-lg` 等任意越阶字号。
 - **字重克制**：正文 `font-normal`，标题 `font-medium`；`font-bold` 仅限 `text-[15px]` 或 `brand-name`；禁止 `font-extrabold` / `font-black`。
 
