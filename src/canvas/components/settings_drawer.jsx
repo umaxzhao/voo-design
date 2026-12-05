@@ -94,7 +94,7 @@ export default function SettingsDrawer({
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
             aria-label={t("settings.categories")}
-            className="grid shrink-0 grid-cols-2 gap-1 p-2.5 pr-14 md:flex md:w-56 md:flex-col md:bg-neutral-900 md:p-3 md:pt-4"
+            className="mx-2.5 mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-2xl bg-neutral-900 p-2 pr-12 md:my-3 md:ml-3 md:mr-0 md:flex md:w-56 md:flex-col md:rounded-2xl md:bg-neutral-900 md:p-2.5"
           >
             <div role="tablist" aria-label={t("settings.categories")} className="contents">
               {TABS.map((tab) => {
@@ -120,7 +120,7 @@ export default function SettingsDrawer({
                       setActiveTab(next.id);
                       document.getElementById(`${tabsId}-${next.id}`)?.focus();
                     }}
-                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-lg px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.1] font-medium text-neutral-100" : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
+                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-xl px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.1] font-medium text-neutral-100" : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
                   >
                     <Icon size={15} className="shrink-0" />
                     <span className="truncate">{tabLabel(tab)}</span>
