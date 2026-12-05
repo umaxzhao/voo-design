@@ -362,13 +362,19 @@ function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
     } catch {
       continue;
     }
+    const ggufs = files.filter((f) => f.toLowerCase().endsWith(".gguf"));
+    const mmproj = ggufs.find((f) => f.toLowerCase().includes("mmproj")) ?? null;
+    const modelCandidates = ggufs.filter((f) => !f.toLowerCase().includes("mmproj"));
     const gguf =
-      (entry.filename && files.includes(entry.filename) ? entry.filename : null) ||
-      files.find((f) => f.toLowerCase().endsWith(".gguf"));
+      (entry.filename && modelCandidates.includes(entry.filename) ? entry.filename : null) ||
+      modelCandidates.find((f) => /-00001-of-\d+\.gguf$/i.test(f)) ||
+      modelCandidates[0] ||
+      null;
     if (gguf) {
       return {
         modelId: entry.id,
         modelPath: path.join(dir, gguf),
+        mmprojPath: mmproj ? path.join(dir, mmproj) : null,
       };
     }
   }
@@ -1451,6 +1457,9 @@ export function createLocalEngineServer({
         "--ctx-size",
         "8192",
       ];
+      if (found.mmprojPath) {
+        args.push("--mmproj", found.mmprojPath);
+      }
 
       const child = spawn(llamaBinary, args, {
         stdio: "ignore",

@@ -227,15 +227,18 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
   });
 
-  it("exposes Gemma 4 local LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
-    const gemma12b = getCatalogModelById("gemma-4-12b-q4");
+  it("exposes Qwen 4 35B A3B multimodal LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
+    const qwen4 = getCatalogModelById("qwen4-35b-a3b-iq4xs");
     const ltxVideo = getCatalogModelById("ltx-video-2b");
     const minimaxH3 = getCatalogModelById("minimax-h3-pruned-q4");
     const qwenImg = getCatalogModelById("qwen-image-2.1-q4");
     const flux2 = getCatalogModelById("flux2-klein-4b-q4");
     const svg = getCatalogModelById("unlimited-svg");
 
-    expect(gemma12b?.capability).toBe("llm");
+    expect(qwen4?.capability).toBe("llm");
+    expect(qwen4?.capabilities).toContain("vision");
+    expect(qwen4?.capabilities).toContain("video-understanding");
+    expect(qwen4?.companionFiles?.some((f) => f.filename === "mmproj-F16.gguf")).toBe(true);
     expect(ltxVideo?.capability).toBe("video");
     expect(minimaxH3?.capability).toBe("video");
     expect(resolveModelPublicDownloadUrl(ltxVideo, VOO_HF_MIRROR_ORIGIN)).toBe(
@@ -244,11 +247,11 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(resolveModelPublicDownloadUrl(minimaxH3, VOO_HF_MIRROR_ORIGIN)).toBe(
       "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
     );
-    expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_HUB_ORIGIN)).toBe(
-      "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    expect(resolveModelPublicDownloadUrl(qwen4, VOO_HF_HUB_ORIGIN)).toBe(
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
     );
-    expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_MIRROR_ORIGIN)).toBe(
-      "https://hf-mirror.com/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
+    expect(resolveModelPublicDownloadUrl(qwen4, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
     );
     expect(resolveModelPublicDownloadUrl(qwenImg, VOO_HF_MIRROR_ORIGIN)).toBe(
       "https://hf-mirror.com/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen_image_2.1-Q4_K.gguf",
@@ -263,11 +266,11 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     const html = renderToStaticMarkup(<SettingsLocalEngine />);
     expect(html).toContain('data-testid="local-engine-hf-hub"');
     expect(html).toContain('data-testid="local-engine-hf-mirror"');
-    expect(html).toContain('data-testid="local-engine-model-gemma-4-12b-q4"');
-    expect(html).toContain('data-testid="local-engine-link-gemma-4-12b-q4"');
-    expect(html).toContain('data-testid="local-engine-download-gemma-4-12b-q4"');
+    expect(html).toContain('data-testid="local-engine-model-qwen4-35b-a3b-iq4xs"');
+    expect(html).toContain('data-testid="local-engine-link-qwen4-35b-a3b-iq4xs"');
+    expect(html).toContain('data-testid="local-engine-download-qwen4-35b-a3b-iq4xs"');
     expect(html).toContain(
-      'href="https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf"',
+      'href="https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"',
     );
   });
 });

@@ -479,7 +479,7 @@ describe("VOO Local Engine unified daemon", () => {
     const noLlm = await fetch(`${started.endpoint}/v1/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` },
-      body: JSON.stringify({ model: "gemma-4-e4b-q4", messages: [] }),
+      body: JSON.stringify({ model: "qwen4-35b-a3b-iq4xs", messages: [] }),
     });
     expect(noLlm.status).toBe(503);
     expect((await noLlm.json()).error).toBe("localEngine.modelNotInstalled");
