@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Box,
+  Cpu,
+  Image as ImageIcon,
+  Maximize2,
+  PenTool,
+  Scissors,
+  Wand2,
+} from "lucide-react";
+import {
   VOO_ALL_CATALOG_MODELS,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
@@ -34,6 +43,48 @@ function formatSize(bytes) {
   const mb = bytes / 1024 ** 2;
   if (mb >= 1) return `${mb.toFixed(1)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
+const CAPABILITY_ICONS = {
+  matting: Scissors,
+  repair: Wand2,
+  vectorize: PenTool,
+  upscale: Maximize2,
+  image: ImageIcon,
+  "3d": Box,
+};
+
+function LocalModelIcon({ model }) {
+  const id = String(model?.id || "").toLowerCase();
+  if (id.startsWith("flux")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium tracking-tight text-neutral-100"
+      >
+        FX
+      </span>
+    );
+  }
+  if (id.startsWith("qwen")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium text-neutral-100"
+      >
+        QW
+      </span>
+    );
+  }
+  const Icon = CAPABILITY_ICONS[model?.capability] ?? Cpu;
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-neutral-300"
+    >
+      <Icon size={15} strokeWidth={1.5} />
+    </span>
+  );
 }
 
 function defaultModelList() {
@@ -445,28 +496,31 @@ export default function SettingsLocalEngine() {
                       className="flex flex-col gap-1.5 py-2.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
-                            <span className="truncate">{model.name}</span>
-                            {model.recommended ? (
-                              <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
-                                {t("localEngine.panel.recommended")}
-                              </span>
-                            ) : null}
-                            {model.highMemory ? (
-                              <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
-                                {t("localEngine.panel.highMemory")}
-                              </span>
-                            ) : null}
-                          </div>
-                          <div className="mt-0.5 text-[11px] text-neutral-400">
-                            {isDownloading
-                              ? t("localEngine.panel.downloading", { percent: pct })
-                              : model.installed
-                                ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
-                                : model.configurableSource
-                                  ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                                  : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <LocalModelIcon model={model} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
+                              <span className="truncate">{model.name}</span>
+                              {model.recommended ? (
+                                <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
+                                  {t("localEngine.panel.recommended")}
+                                </span>
+                              ) : null}
+                              {model.highMemory ? (
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                                  {t("localEngine.panel.highMemory")}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-neutral-400">
+                              {isDownloading
+                                ? t("localEngine.panel.downloading", { percent: pct })
+                                : model.installed
+                                  ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
+                                  : model.configurableSource
+                                    ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
+                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                            </div>
                           </div>
                         </div>
 
