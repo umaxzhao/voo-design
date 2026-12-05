@@ -1,8 +1,7 @@
 /**
- * Inspect panel (Figma Dev Mode-style): geometry, spacing to the parent,
- * appearance, typography, bound tokens, and copyable CSS/Tailwind for the
- * selected layer. Read-only: every mutation stays in the normal properties
- * sections, this view measures and hands off.
+ * Inspect panel (Figma Dev Mode-style): compact grouped geometry/spacing,
+ * appearance, typography, bound tokens, and syntax-highlighted copyable
+ * CSS/Tailwind for the selected layer.
  */
 
 import PropTypes from "prop-types";
@@ -17,10 +16,14 @@ import {
 import { resolveCodeSnippet } from "../../codegen/code_connect.js";
 import { HEX_COLOUR, NONE_PATTERN } from "./colour_swatch.jsx";
 
-function Row({ label, value, mono = true }) {
+function stripMetadata(value) {
+  return String(value).replace(/\s*\/\*[^*]*\*\//g, "").trim();
+}
+
+function Cell({ label, value, mono = true }) {
   return (
-    <div className="flex h-7 items-center justify-between gap-2 rounded-xl bg-neutral-800 px-2.5">
-      <span className="shrink-0 text-[9px] font-mono uppercase tracking-tight text-neutral-400">
+    <div className="flex h-7 min-w-0 items-center justify-between gap-1.5 rounded-lg bg-white/[0.04] px-2">
+      <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-neutral-500">
         {label}
       </span>
       <span
@@ -32,12 +35,12 @@ function Row({ label, value, mono = true }) {
   );
 }
 
-Row.propTypes = { label: PropTypes.string, value: PropTypes.node, mono: PropTypes.bool };
+Cell.propTypes = { label: PropTypes.string, value: PropTypes.node, mono: PropTypes.bool };
 
 function Group({ title, children }) {
   return (
-    <div className="flex flex-col gap-1">
-      <span className="px-1 text-[9px] font-mono uppercase tracking-[0.14em] text-neutral-400">
+    <div className="flex flex-col gap-1.5 border-t border-white/[0.06] pt-2.5 first:border-t-0 first:pt-0">
+      <span className="px-0.5 text-[10px] font-medium text-neutral-400">
         {title}
       </span>
       {children}
@@ -46,6 +49,87 @@ function Group({ title, children }) {
 }
 
 Group.propTypes = { title: PropTypes.string, children: PropTypes.node };
+
+const CSS_TOKEN_RE =
+  /(#[0-9a-fA-F]{3,8}\b|-?\d+(?:\.\d+)?(?:px|%|deg|rem|em|vh|vw)?\b|[a-z-]+(?=\()|"[^"]*"|\b(?:absolute|relative|fixed|solid|dashed|dotted|none|normal|multiply|screen|overlay|darken|lighten|center|left|right)\b)/g;
+
+function highlightCssValue(rawValue) {
+  const parts = [];
+  let lastIndex = 0;
+  let match;
+  CSS_TOKEN_RE.lastIndex = 0;
+  while ((match = CSS_TOKEN_RE.exec(rawValue)) !== null) {
+    if (match.index > lastIndex) {
+      parts.push(
+        <span key={`t-${lastIndex}`} className="text-neutral-300">
+          {rawValue.slice(lastIndex, match.index)}
+        </span>,
+      );
+    }
+    const token = match[0];
+    let cls = "text-[#c4b5fd]";
+    if (token.startsWith("#")) {
+      cls = "text-[#a7ffd4]";
+    } else if (/^-?\d/.test(token)) {
+      cls = "text-[#fcd34d]";
+    } else if (token.startsWith('"')) {
+      cls = "text-[#fda4af]";
+    } else if (rawValue[match.index + token.length] === "(") {
+      cls = "text-[#a7ffd4]";
+    }
+    parts.push(
+      <span key={`m-${match.index}`} className={cls}>
+        {token}
+      </span>,
+    );
+    lastIndex = match.index + token.length;
+  }
+  if (lastIndex < rawValue.length) {
+    parts.push(
+      <span key={`e-${lastIndex}`} className="text-neutral-300">
+        {rawValue.slice(lastIndex)}
+      </span>,
+    );
+  }
+  return parts;
+}
+
+function HighlightedCssCode({ css }) {
+  const lines = css ? css.split("\n") : [];
+  return (
+    <pre
+      data-testid="inspect-css-code"
+      className="max-h-48 overflow-auto rounded-xl bg-neutral-900/90 p-2.5 font-mono text-[11px] leading-5"
+    >
+      <code>
+        {lines.map((line, index) => {
+          const colon = line.indexOf(":");
+          if (colon < 0) {
+            return (
+              <div key={index} className="text-neutral-300">
+                {line}
+              </div>
+            );
+          }
+          const prop = line.slice(0, colon);
+          const rest = line.slice(colon + 1);
+          const hasSemi = rest.endsWith(";");
+          const val = hasSemi ? rest.slice(0, -1) : rest;
+          return (
+            <div key={index} className="whitespace-pre-wrap break-all">
+              <span className="text-[#7dd3fc]">{prop}</span>
+              <span className="text-neutral-500">:</span>
+              {highlightCssValue(val)}
+              {hasSemi ? <span className="text-neutral-500">;</span> : null}
+            </div>
+          );
+        })}
+      </code>
+    </pre>
+  );
+}
+
+HighlightedCssCode.propTypes = { css: PropTypes.string };
 
 function spacingRows(node, parent) {
   if (!node || !parent) return null;
@@ -111,14 +195,18 @@ export default function InspectPanel({
     Array.isArray(object.fills) && object.fills.length
       ? object.fills[0]?.fill
       : object.fill;
+  const cleanFillLabel =
+    typeof fill === "string" && fill !== "transparent"
+      ? stripMetadata(fill)
+      : "—";
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between px-1">
-        <span className="text-[9px] font-mono uppercase tracking-[0.14em] text-neutral-300">
-          {t("editor.inspect.title")}
-        </span>
-        {onClose ? (
+    <div className="flex flex-col gap-2.5 pt-1">
+      {onClose ? (
+        <div className="flex items-center justify-between px-0.5">
+          <span className="text-[10px] font-medium text-neutral-400">
+            {t("editor.inspect.title")}
+          </span>
           <button
             type="button"
             aria-label={t("editor.inspect.close")}
@@ -127,98 +215,131 @@ export default function InspectPanel({
           >
             ×
           </button>
-        ) : null}
-      </div>
+        </div>
+      ) : null}
 
       <Group title={t("editor.inspect.geometry")}>
-        <Row label="X" value={inspectNumber(object.x, "px")} />
-        <Row label="Y" value={inspectNumber(object.y, "px")} />
-        <Row label="W" value={inspectNumber(object.width, "px")} />
-        <Row label="H" value={inspectNumber(object.height, "px")} />
-        {object.rotation ? (
-          <Row label={t("editor.props.rotation")} value={inspectNumber(object.rotation, "°")} />
-        ) : null}
-        <Row label={t("editor.props.opacity")} value={inspectNumber((object.opacity ?? 1) * 100, "%")} />
+        <div className="grid grid-cols-2 gap-1.5">
+          <Cell label="X" value={inspectNumber(object.x, "px")} />
+          <Cell label="Y" value={inspectNumber(object.y, "px")} />
+          <Cell label="W" value={inspectNumber(object.width, "px")} />
+          <Cell label="H" value={inspectNumber(object.height, "px")} />
+          <Cell
+            label={t("editor.props.opacity")}
+            value={inspectNumber((object.opacity ?? 1) * 100, "%")}
+          />
+          {object.rotation ? (
+            <Cell
+              label={t("editor.props.rotation")}
+              value={inspectNumber(object.rotation, "°")}
+            />
+          ) : object.cornerRadius ? (
+            <Cell
+              label={t("editor.props.cornerRadius")}
+              value={inspectNumber(object.cornerRadius, "px")}
+            />
+          ) : null}
+        </div>
       </Group>
 
       {spacing ? (
         <Group title={t("editor.inspect.spacing")}>
-          <Row label="←" value={inspectNumber(spacing.left, "px")} />
-          <Row label="→" value={inspectNumber(spacing.right, "px")} />
-          <Row label="↑" value={inspectNumber(spacing.top, "px")} />
-          <Row label="↓" value={inspectNumber(spacing.bottom, "px")} />
+          <div className="grid grid-cols-2 gap-1.5">
+            <Cell label="←" value={inspectNumber(spacing.left, "px")} />
+            <Cell label="→" value={inspectNumber(spacing.right, "px")} />
+            <Cell label="↑" value={inspectNumber(spacing.top, "px")} />
+            <Cell label="↓" value={inspectNumber(spacing.bottom, "px")} />
+          </div>
         </Group>
       ) : null}
 
       <Group title={t("editor.inspect.appearance")}>
-        <div className="flex h-7 items-center justify-between gap-2 rounded-xl bg-neutral-800 px-2.5">
-          <span className="text-[9px] font-mono uppercase tracking-tight text-neutral-400">
+        <div className="flex h-7 items-center justify-between gap-2 rounded-lg bg-white/[0.04] px-2">
+          <span className="shrink-0 whitespace-nowrap text-[10px] font-mono text-neutral-500">
             {t("editor.props.fill")}
           </span>
           <span className="flex min-w-0 items-center gap-1.5">
             <span
               role="img"
               aria-label={t("editor.props.fill")}
-              className="block h-5 w-5 shrink-0 overflow-hidden rounded-full"
+              className="block h-4 w-4 shrink-0 overflow-hidden rounded-md border border-white/10"
               style={{
-                background: typeof fill === "string" &&
+                background:
+                  typeof fill === "string" &&
                   (HEX_COLOUR.test(fill) || fill.includes("-gradient"))
-                  ? fill
-                  : NONE_PATTERN,
+                    ? fill
+                    : NONE_PATTERN,
               }}
             />
-            <span className="truncate text-[11px] font-mono uppercase text-neutral-100">
-              {typeof fill === "string" && fill !== "transparent" ? fill.toUpperCase() : "—"}
+            <span
+              title={cleanFillLabel}
+              className="truncate text-[11px] font-mono text-neutral-100"
+            >
+              {cleanFillLabel}
             </span>
           </span>
         </div>
         {object.stroke && object.stroke !== "transparent" ? (
-          <Row
+          <Cell
             label={t("editor.props.stroke")}
             value={`${object.stroke.toUpperCase()} · ${inspectNumber(object.strokeWidth ?? 1, "px")}`}
           />
         ) : null}
-        {object.cornerRadius ? (
-          <Row label={t("editor.props.cornerRadius")} value={inspectNumber(object.cornerRadius, "px")} />
+        {object.rotation && object.cornerRadius ? (
+          <Cell
+            label={t("editor.props.cornerRadius")}
+            value={inspectNumber(object.cornerRadius, "px")}
+          />
         ) : null}
       </Group>
 
       {isText ? (
         <Group title={t("editor.inspect.typography")}>
-          {object.fontFamily ? <Row label={t("editor.props.fontFamily")} value={object.fontFamily} /> : null}
-          <Row label={t("editor.props.fontSize")} value={inspectNumber(object.fontSize, "px")} />
-          <Row label={t("editor.props.fontWeight")} value={String(object.fontWeight ?? "—")} />
-          {object.lineHeight ? (
-            <Row label={t("editor.props.lineHeight")} value={inspectNumber(object.lineHeight)} />
-          ) : null}
-          {object.letterSpacing ? (
-            <Row label={t("editor.props.letterSpacing")} value={inspectNumber(object.letterSpacing, "px")} />
-          ) : null}
+          <div className="flex flex-col gap-1.5">
+            {object.fontFamily ? (
+              <Cell label={t("editor.props.fontFamily")} value={object.fontFamily} />
+            ) : null}
+            <div className="grid grid-cols-2 gap-1.5">
+              <Cell label={t("editor.props.fontSize")} value={inspectNumber(object.fontSize, "px")} />
+              <Cell label={t("editor.props.fontWeight")} value={String(object.fontWeight ?? "—")} />
+              {object.lineHeight ? (
+                <Cell label={t("editor.props.lineHeight")} value={inspectNumber(object.lineHeight)} />
+              ) : null}
+              {object.letterSpacing ? (
+                <Cell
+                  label={t("editor.props.letterSpacing")}
+                  value={inspectNumber(object.letterSpacing, "px")}
+                />
+              ) : null}
+            </div>
+          </div>
         </Group>
       ) : null}
 
       <Group title={t("editor.inspect.tokens")}>
-        <Row
-          label={t("editor.inspect.variable")}
-          value={boundVariable?.name ?? "—"}
-          mono={Boolean(boundVariable)}
-        />
-        <Row
-          label={t("editor.inspect.style")}
-          value={boundStyle?.name ?? "—"}
-          mono={Boolean(boundStyle)}
-        />
+        <div className="grid grid-cols-2 gap-1.5">
+          <Cell
+            label={t("editor.inspect.variable")}
+            value={boundVariable?.name ?? "—"}
+            mono={Boolean(boundVariable)}
+          />
+          <Cell
+            label={t("editor.inspect.style")}
+            value={boundStyle?.name ?? "—"}
+            mono={Boolean(boundStyle)}
+          />
+        </div>
       </Group>
 
       {codeConnect ? (
         <Group title={t("editor.inspect.codeConnect")}>
-          <pre className="max-h-40 overflow-auto rounded-xl bg-neutral-900 p-2 text-[10px] leading-4 text-[#a7ffd4]">
+          <pre className="max-h-40 overflow-auto rounded-xl bg-neutral-900/90 p-2.5 text-[11px] leading-5 text-[#a7ffd4]">
             <code>{codeConnect.code}</code>
           </pre>
           <button
             type="button"
             onClick={() => copy("codeConnect", codeConnect.code)}
-            className="flex min-h-7 w-full items-center justify-center rounded-xl bg-white/[0.08] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.14]"
+            className="flex min-h-7 w-full items-center justify-center rounded-lg bg-white/[0.06] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.12]"
           >
             {copied === "codeConnect"
               ? t("editor.inspect.copied")
@@ -228,21 +349,19 @@ export default function InspectPanel({
       ) : null}
 
       <Group title={t("editor.inspect.code")}>
-        <pre className="max-h-40 overflow-auto rounded-xl bg-neutral-900 p-2 text-[10px] leading-4 text-neutral-300">
-          <code>{css}</code>
-        </pre>
+        <HighlightedCssCode css={css} />
         <div className="grid grid-cols-2 gap-1.5">
           <button
             type="button"
             onClick={() => copy("css", css)}
-            className="flex min-h-7 items-center justify-center rounded-xl bg-white/[0.08] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.14]"
+            className="flex min-h-7 items-center justify-center rounded-lg bg-white/[0.06] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.12]"
           >
             {copied === "css" ? t("editor.inspect.copied") : t("editor.inspect.copyCss")}
           </button>
           <button
             type="button"
             onClick={() => copy("tailwind", tailwind)}
-            className="flex min-h-7 items-center justify-center rounded-xl bg-white/[0.08] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.14]"
+            className="flex min-h-7 items-center justify-center rounded-lg bg-white/[0.06] text-[10px] font-mono text-neutral-200 transition-colors hover:bg-white/[0.12]"
           >
             {copied === "tailwind" ? t("editor.inspect.copied") : t("editor.inspect.copyTailwind")}
           </button>

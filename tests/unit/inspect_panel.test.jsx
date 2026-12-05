@@ -90,7 +90,10 @@ describe("inspect panel", () => {
     expect(html).toContain("editor.inspect.code");
     expect(html).toContain("editor.inspect.copyCss");
     expect(html).toContain("editor.inspect.copyTailwind");
-    expect(html).toContain("left: 40px;");
+    expect(html.replace(/<[^>]+>/g, "")).toContain("left: 40px;");
+    expect(html).toContain("text-[#7dd3fc]");
+    expect(html).toContain("text-[#fcd34d]");
+    expect(html).toContain("text-[#a7ffd4]");
     expect(html).toContain('role="img" aria-label="editor.props.fill"');
     expect(html).toContain("background:#d4d4d4");
     expect(html).not.toMatch(/<button[^>]*aria-label="editor.props.fill"/);
