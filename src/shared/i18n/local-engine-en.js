@@ -20,7 +20,7 @@ export default {
   "localEngine.panel.reconnect": "Reconnect",
   "localEngine.panel.refresh": "Refresh",
   "localEngine.panel.webGuide":
-    "Install VOO Local Engine for macOS Apple Silicon or start it locally, then click Reconnect to pair this browser tab.",
+    "Download the VOO Design desktop app to use local models and offline acceleration out of the box—no separate local engine install needed. Once open, click Reconnect to share it with this tab.",
   "localEngine.panel.lightweightTitle": "Built-in lightweight assets (offline-ready)",
   "localEngine.panel.heavyTitle": "Managed heavy models (on-demand download)",
   "localEngine.panel.ready": "Ready",

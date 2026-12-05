@@ -20,7 +20,7 @@ export default {
   "localEngine.panel.reconnect": "重新连接",
   "localEngine.panel.refresh": "刷新状态",
   "localEngine.panel.webGuide":
-    "请先安装并启动 macOS Apple Silicon 版 VOO Local Engine 本地服务，然后点击「重新连接」即可与当前浏览器标签页一键配对。",
+    "下载安装 VOO Design 桌面端即可直接使用本地模型与离线加速能力，无需单独安装本地服务；启动桌面端后也可点击「重新连接」供当前网页共用。",
   "localEngine.panel.lightweightTitle": "内置轻量模型资产（开箱离线可用）",
   "localEngine.panel.heavyTitle": "重型托管模型（按需一键下载）",
   "localEngine.panel.ready": "已就绪",
