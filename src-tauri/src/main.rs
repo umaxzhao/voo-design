@@ -440,6 +440,42 @@ fn main() {
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                // Auto-start Local Engine + Extension Bridge + Local App HTTP host on launch
+                // so Chrome extension links immediately and opens http://127.0.0.1:17633/.
+                if http_get_json(1234, "/health").is_some() {
+                    return;
+                }
+                let Some(node_bin) = find_binary("node") else {
+                    return;
+                };
+                let Some(script) = locate_local_engine_script() else {
+                    return;
+                };
+                if let Some(state) = handle.try_state::<ManagedEngine>() {
+                    if let Ok(mut guard) = state.child.lock() {
+                        let need_spawn = match guard.as_mut() {
+                            Some(child) => child.try_wait().ok().flatten().is_some(),
+                            None => true,
+                        };
+                        if need_spawn {
+                            if let Ok(child) = Command::new(&node_bin)
+                                .arg(&script)
+                                .stdin(Stdio::null())
+                                .stdout(Stdio::null())
+                                .stderr(Stdio::null())
+                                .spawn()
+                            {
+                                *guard = Some(child);
+                            }
+                        }
+                    }
+                }
+            });
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             desktop_platform,
             local_engine_status,

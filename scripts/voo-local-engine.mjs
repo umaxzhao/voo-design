@@ -7,6 +7,7 @@
  */
 
 import { createLocalEngineServer } from "../electron/local_engine_server.js";
+import { createDesktopWebBridge } from "../electron/desktop_web_bridge.js";
 import {
   VOO_LOCAL_ENGINE_DEFAULT_HOST,
   VOO_LOCAL_ENGINE_DEFAULT_PORT,
@@ -45,16 +46,31 @@ const server = createLocalEngineServer({
 
 async function main() {
   const info = await server.start();
+  let webBridge = null;
+  let webBridgeInfo = null;
+  if (process.env.VOO_DISABLE_DESKTOP_BRIDGE !== "1") {
+    try {
+      webBridge = createDesktopWebBridge();
+      webBridgeInfo = await webBridge.start();
+    } catch (err) {
+      console.warn("[voo-local-engine] Desktop web bridge failed to start:", err?.message || err);
+    }
+  }
   console.info(
     JSON.stringify({
       event: "voo_local_engine_started",
       endpoint: info.endpoint,
       modelsRoot: info.modelsRoot,
+      desktopAppUrl: webBridgeInfo?.appUrl ?? null,
+      extensionLinkPort: webBridgeInfo?.linkPort ?? null,
       pid: process.pid,
     }),
   );
 
   const shutdown = async () => {
+    if (webBridge) {
+      await webBridge.stop().catch(() => {});
+    }
     await server.stop();
     process.exit(0);
   };
