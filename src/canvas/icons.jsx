@@ -405,7 +405,109 @@ export { Star as IconStar } from "lucide-react";
 export { Pipette as IconPipette } from "lucide-react";
 export { Palette as IconPalette } from "lucide-react";
 export { PaintBucket as IconBucket } from "lucide-react";
-export { Blend as IconGradient } from "lucide-react";
+/** Gradient tool: rounded frame with diagonal ramp line and stop handles. */
+export function IconGradient({
+  size = 16,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="3" y="3" width="18" height="18" rx="3" />
+      <circle cx="8" cy="16" r="1.75" />
+      <circle cx="16" cy="8" r="1.75" fill="currentColor" />
+      <path d="M9.4 14.6L14.6 9.4" />
+    </svg>
+  );
+}
+
+/** Curvature Pen tool: smooth Bezier arc with anchor endpoints and curve node. */
+export function IconCurvaturePen({
+  size = 16,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M5 18C5 10.5 10.5 6 19 6" />
+      <circle cx="5" cy="18" r="2" />
+      <circle cx="19" cy="6" r="2" />
+      <circle cx="11.5" cy="10.5" r="1.6" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+/** Sharpen brush tool: crisp upward peak triangle (classic image-editor Sharpen). */
+export function IconSharpen({
+  size = 16,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <path d="M12 4L4.5 19.5h15L12 4z" />
+      <path d="M12 9.5v6" />
+    </svg>
+  );
+}
+
+/** Sponge brush tool (saturation): soft rounded sponge block with pore dots. */
+export function IconSponge({
+  size = 16,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="4" y="6" width="16" height="12" rx="4" />
+      <circle cx="9" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      <circle cx="14.5" cy="10" r="1" fill="currentColor" stroke="none" />
+      <circle cx="11.5" cy="14" r="1" fill="currentColor" stroke="none" />
+      <circle cx="16" cy="14" r="0.9" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
 /** Selection Tool: 矩形选择 (Rectangular Marquee) */
 export function IconSelectionRect({
   size = 16,
@@ -416,7 +518,7 @@ export function IconSelectionRect({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 25"
+      viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -424,18 +526,7 @@ export function IconSelectionRect({
       strokeLinejoin="round"
       className={className}
     >
-      <path d="M5 4C4.46957 4 3.96086 4.21071 3.58579 4.58579C3.21071 4.96086 3 5.46957 3 6" />
-      <path d="M19 22C19.5304 22 20.0391 21.7893 20.4142 21.4142C20.7893 21.0391 21 20.5304 21 20" />
-      <path d="M19 4C19.5304 4 20.0391 4.21071 20.4142 4.58579C20.7893 4.96086 21 5.46957 21 6" />
-      <path d="M5 22C4.46957 22 3.96086 21.7893 3.58579 21.4142C3.21071 21.0391 3 20.5304 3 20" />
-      <path d="M9 4H10" />
-      <path d="M15 22H14" />
-      <path d="M14 4H15" />
-      <path d="M10 22H9" />
-      <path d="M3 10V11" />
-      <path d="M21 16V15" />
-      <path d="M3 15V16" />
-      <path d="M21 11V10" />
+      <rect x="4" y="4" width="16" height="16" rx="2" strokeDasharray="3.5 3" />
     </svg>
   );
 }
@@ -450,7 +541,7 @@ export function IconSelectionEllipse({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 25"
+      viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -458,7 +549,7 @@ export function IconSelectionEllipse({
       strokeLinejoin="round"
       className={className}
     >
-      <circle cx="12" cy="12.5" r="9.5" strokeDasharray="3 4" />
+      <circle cx="12" cy="12" r="8.5" strokeDasharray="3.5 3" />
     </svg>
   );
 }
@@ -473,7 +564,7 @@ export function IconSelectionFree({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 25"
+      viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -481,12 +572,9 @@ export function IconSelectionFree({
       strokeLinejoin="round"
       className={className}
     >
-      <path
-        d="M3.704 15.4671C2.3274 13.8314 1.7544 11.8467 2.095 9.89375C2.4355 7.94082 3.6656 6.1573 5.5492 4.88549C7.4328 3.61367 9.8371 2.94317 12.3008 3.00267C14.7645 3.06217 17.1139 3.84747 18.8981 5.20786C20.6824 6.56825 21.7758 8.40788 21.9685 10.3737C22.1611 12.3395 21.4395 14.293 19.9421 15.8592C18.4447 17.4254 16.2769 18.4941 13.855 18.86C11.433 19.226 8.9274 18.8635 6.819 17.8421"
-        strokeDasharray="3 4"
-      />
-      <path d="M7 23.0001C6.3798 22.535 5.8763 21.932 5.5292 21.2389C5.1821 20.5457 5.0009 19.7813 5 19.0061" />
-      <path d="M5 19C6.1046 19 7 18.1046 7 17C7 15.8954 6.1046 15 5 15C3.8954 15 3 15.8954 3 17C3 18.1046 3.8954 19 5 19Z" />
+      <path d="M7 16.5c-2.6-1.2-4-3.4-4-5.8C3 6.7 7 3.5 12 3.5s9 3.2 9 7.2-4 7.3-9 7.3c-1.4 0-2.7-.2-3.8-.6" />
+      <circle cx="6.5" cy="17.5" r="1.75" />
+      <path d="M7.5 19.2c.6 1.1 1.6 1.8 2.8 2.1" />
     </svg>
   );
 }
@@ -528,7 +616,7 @@ export function IconSelectionPolygon({
     <svg
       width={size}
       height={size}
-      viewBox="0 0 24 25"
+      viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
       strokeWidth={strokeWidth}
@@ -536,8 +624,10 @@ export function IconSelectionPolygon({
       strokeLinejoin="round"
       className={className}
     >
-      <path d="M12 3.5L21 9.5V18.5L12 24.5L3 18.5V9.5Z" strokeDasharray="3 4" />
-      <circle cx="12" cy="14" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M5 18L4 7l8-3.5L20 9l-3 10.5L5 18z" strokeDasharray="3.5 3" />
+      <circle cx="5" cy="18" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="3.5" r="1.5" fill="currentColor" stroke="none" />
+      <circle cx="20" cy="9" r="1.5" fill="currentColor" stroke="none" />
     </svg>
   );
 }

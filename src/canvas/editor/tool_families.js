@@ -209,7 +209,7 @@ export const TOOL_FAMILIES = {
       },
       {
         id: "sharpen",
-        icon: "cone",
+        icon: "sharpen",
         labelKey: "editor.brushMode.sharpen",
         shortcut: "B",
       },
@@ -227,7 +227,7 @@ export const TOOL_FAMILIES = {
       },
       {
         id: "sponge",
-        icon: "palette",
+        icon: "sponge",
         labelKey: "editor.brushMode.sponge",
         shortcut: "B",
       },
@@ -297,7 +297,7 @@ export const TOOL_FAMILIES = {
       },
       {
         id: TOOL.CURVATURE_PEN,
-        icon: "sparkle",
+        icon: "curvaturePen",
         labelKey: "editor.tool.curvaturePen",
         shortcut: "P",
       },

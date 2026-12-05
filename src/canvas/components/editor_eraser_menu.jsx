@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { IconEraser, IconMask } from "../icons.jsx";
+import { IconAiAutoMask, IconEraser } from "../icons.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_SHORTCUTS } from "../editor/editor_shortcuts.js";
 import { useI18n } from "../use_i18n.js";
@@ -31,7 +31,7 @@ export default function EditorEraserMenu({
     {
       key: "removeBackground",
       labelKey: "editor.taskbar.removeBackground",
-      Icon: IconMask,
+      Icon: IconAiAutoMask,
       isAi: true,
       active: false,
       disabled: removeBackgroundBusy,

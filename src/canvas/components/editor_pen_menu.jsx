@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { IconPen, IconSparkle, IconEdit } from "../icons.jsx";
+import { IconPen, IconCurvaturePen, IconEdit } from "../icons.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_FAMILIES } from "../editor/tool_families.js";
 import EditorFamilyMenu, { familyMenuItems } from "./editor_family_menu.jsx";
@@ -22,7 +22,7 @@ export default function EditorPenMenu({ tool, onTool }) {
 
   const ActiveIcon =
     tool === TOOL.CURVATURE_PEN
-      ? IconSparkle
+      ? IconCurvaturePen
       : tool === TOOL.FREE_PEN
         ? IconEdit
         : IconPen;

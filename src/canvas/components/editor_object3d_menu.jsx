@@ -60,7 +60,7 @@ export default function EditorObject3dMenu({ onAdd }) {
           <IconChevronDown
             size={9}
             className={`pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 ${
-              open ? "text-black/70" : "text-neutral-400"
+              open ? "text-black/70" : "text-white/30"
             }`}
           />
         </button>
