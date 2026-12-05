@@ -23,7 +23,7 @@ describe("mobile editor layout", () => {
 
   it("uses the desktop visibility signal to expand layers when properties are absent", async () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    expect(css).toContain("max-width: 768px");
+    expect(css).toContain("max-width: 640px");
     expect(css).toContain("height: 55%");
     expect(css).toContain("height: calc(81.818% - var(--editor-mobile-panel-gap))");
     expect(css).toContain('data-properties-open="true"');
@@ -66,10 +66,13 @@ describe("mobile editor layout", () => {
 
   it("keeps the desktop panel rules outside narrow media styling", () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    const desktopRules = css.slice(0, css.indexOf("@media (max-width: 768px)"));
+    const desktopRules = css.slice(0, css.indexOf("@media (max-width: 640px)"));
     expect(desktopRules).not.toContain('[data-testid="editor-layers-panel"]');
     expect(desktopRules).not.toContain('[data-testid="editor-properties-panel"]');
     expect(css).not.toContain("@media (min-width");
+    const editor = readFileSync("src/canvas/components/image_editor.jsx", "utf8");
+    expect(editor).toContain("const isNarrow = narrowViewport;");
+    expect(editor).not.toContain("editorWidth <= 768");
   });
 
   it("keeps desktop panels floating and uses Bot-first split-screen with hidden tools on mobile", async () => {

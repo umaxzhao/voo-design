@@ -57,7 +57,7 @@ export function Swatch({
       const panel = button.closest("aside")?.getBoundingClientRect();
       const gap = 12;
       let left;
-      const isMobile = window.innerWidth <= 768;
+      const isMobile = window.innerWidth <= 640;
       if (isMobile) {
         left = Math.max(8, Math.floor((window.innerWidth - box.width) / 2));
       } else if (panel && panel.left >= box.width + gap + 8) {

@@ -277,7 +277,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   );
   const { editorWidth, editorRootRef } = useEditorWidth();
   // Docked assistants reduce the canvas independently of the window viewport.
-  const isNarrow = narrowViewport || (editorWidth > 0 && editorWidth <= 768);
+  // Two layout modes only: PC/tablet (> 640px) and mobile (<= 640px).
+  const isNarrow = narrowViewport;
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);

@@ -9,7 +9,7 @@
   right: var(--editor-mobile-panel-gap);
   width: auto;
 }
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   [data-testid="comment-launcher-host"] button,
   [data-testid="editor-comments-panel"] button,
   [data-testid="editor-comments-loading"] button,

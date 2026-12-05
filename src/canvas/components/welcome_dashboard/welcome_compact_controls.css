@@ -12,7 +12,7 @@
 }
 
 /* Secondary welcome controls share the same width-driven compact layout. */
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .welcome-mobile-project-menu {
     max-height: min(74dvh, 34rem);
     padding: 0.5rem;
@@ -52,7 +52,7 @@
     content: "−";
   }
 }
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .welcome-composer-settings {
     width: calc(100vw - 2rem);
     max-height: min(28rem, calc(100dvh - 4rem));

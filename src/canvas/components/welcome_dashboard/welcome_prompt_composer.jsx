@@ -84,7 +84,7 @@ export function WelcomePromptComposer({
     const place = () => {
       const rect = formRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const isMobile = window.matchMedia("(max-width: 768px) and (hover: none) and (pointer: coarse)").matches;
+      const isMobile = window.matchMedia("(max-width: 640px) and (hover: none) and (pointer: coarse)").matches;
       const panelGutter = isMobile ? 16 : 8;
       const panelWidth = Math.min(isMobile ? window.innerWidth - 32 : 320, window.innerWidth - panelGutter * 2);
       const panelHeight = panelRef.current?.offsetHeight ?? (isMobile ? 320 : 260);

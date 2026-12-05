@@ -64,8 +64,8 @@ export const EDITOR_ZOOM_INSET = 20 + 36 + 8;
 
 const STAGE_EDGE = 16;
 
-/** Matches the md rail width: below this Layers stretches across the stage. */
-const SCENE_RAIL_MIN_WIDTH = 768;
+/** Matches the sm rail width: below this Layers stretches across the stage. */
+const SCENE_RAIL_MIN_WIDTH = 640;
 
 /**
  * @param {{ stageWidth: number, swapped?: boolean, panelWide?: boolean, reserveBothPanels?: boolean }} options

@@ -1,4 +1,4 @@
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   [data-testid="editor-properties-panel"] {
     container: mobile-inspector / inline-size;
   }

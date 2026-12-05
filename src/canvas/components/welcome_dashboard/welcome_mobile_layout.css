@@ -1,5 +1,5 @@
 @import "./welcome_compact_controls.css";
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   .welcome-dashboard {
     border-radius: 0;
   }

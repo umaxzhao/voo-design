@@ -1,6 +1,6 @@
 /* Actual, separate targets: expanding icons with overlapping pseudo-elements
    makes adjacent actions ambiguous and is unsuitable for compact toolbars. */
-@media (max-width: 768px), (hover: none) and (pointer: coarse) {
+@media (max-width: 640px), (hover: none) and (pointer: coarse) {
   .app-title-bar {
     min-height: 42px;
   }
@@ -92,7 +92,7 @@
   visibility: visible;
 }
 
-@media (max-width: 768px), (hover: none) {
+@media (max-width: 640px), (hover: none) {
   .welcome-file-actions {
     visibility: visible;
     opacity: 1;
