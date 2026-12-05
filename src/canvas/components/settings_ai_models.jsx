@@ -5,6 +5,7 @@ import { getSetting, setSetting } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import { useProviderConfigs } from "../use_provider_state.js";
 import AgentModelsSettings from "./agent_models_settings.jsx";
+import SettingsLocalCliAgents from "./settings_local_cli_agents.jsx";
 import ProviderSettings from "./provider_settings.jsx";
 
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
@@ -97,6 +98,9 @@ export default function SettingsAiModels({ initialSection = null }) {
     <div className="flex flex-col gap-5" data-testid="settings-ai-models">
       {/* Default model selection (Agent -> Image -> 3D) sits on top */}
       <AgentModelsSettings onOpenProviders={() => pickMode("cloud")} />
+
+      {/* Orca-style Local CLI Agents list (Antigravity / Claude Code / Codex) */}
+      <SettingsLocalCliAgents />
 
       {/* Local Models vs Cloud Providers switcher below */}
       <div className="flex flex-col gap-2">

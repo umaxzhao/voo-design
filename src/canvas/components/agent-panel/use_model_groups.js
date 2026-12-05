@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { CLI_TRANSPORT } from "../../../shared/cli-agents.js";
+import { getSetting } from "../../../shared/settings.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
 import { availableModelGroups } from "./model_catalog.js";
@@ -8,6 +9,8 @@ import {
   refreshModelCatalog,
   subscribeModelCatalog,
 } from "./model_discovery.js";
+
+const DISABLED_CLI_AGENTS_KEY = "voo.disabledCliAgents";
 
 /** Both pickers share one capability-filtered catalog and discovery lifecycle. */
 export function useModelGroups() {
@@ -33,8 +36,13 @@ export function useModelGroups() {
       window.removeEventListener("focus", refresh);
     };
   }, [service.available, service.native]);
-  return availableModelGroups().filter(group =>
-    !["claude", "codex", "antigravity"].includes(group.cliId) || service.native ||
-      (service.available && service.statuses?.[group.cliId]?.installed === true),
-  );
+  const disabled = new Set(getSetting(DISABLED_CLI_AGENTS_KEY, []) || []);
+  return availableModelGroups().filter(group => {
+    if (group.cliId && disabled.has(group.cliId)) return false;
+    return (
+      !["claude", "codex", "antigravity"].includes(group.cliId) ||
+      service.native ||
+      (service.available && service.statuses?.[group.cliId]?.installed === true)
+    );
+  });
 }

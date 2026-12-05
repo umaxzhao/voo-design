@@ -50,6 +50,10 @@ describe("SettingsAiModels unified page", () => {
     expect(model3dIdx).toBeGreaterThan(imageIdx);
     expect(localTabIdx).toBeGreaterThan(model3dIdx);
     expect(cloudTabIdx).toBeGreaterThan(localTabIdx);
+    expect(html).toContain('data-testid="settings-local-cli-agents"');
+    expect(html).toContain('data-testid="cli-agent-row-antigravity"');
+    expect(html).toContain('data-testid="cli-agent-row-claude"');
+    expect(html).toContain('data-testid="cli-agent-row-codex"');
     for (const tab of PROVIDER_CATEGORY_TABS) {
       expect(html).toContain(`data-testid="provider-category-${tab.id}"`);
     }
