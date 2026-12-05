@@ -1,6 +1,5 @@
 import React from "react";
 import PropTypes from "prop-types";
-import WelcomePromptTypes from "./welcome_prompt_types.jsx";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import FlatSelect from "../flat_select.jsx";
 import { AUTO_SIZE_ID, DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
@@ -31,7 +30,6 @@ export default function WelcomePromptSettings({
     top: 0
   }}>
           <div className="welcome-composer-settings-grid space-y-2">
-            <div className="col-span-full"><WelcomePromptTypes t={t} activePill={activePill} onSelectPill={onSelectPill} /></div>
             <ComposerField label={t("welcome.prompt.styleLabel")}>
               <FlatSelect value={styleId ?? DEFAULT_STYLE_ID} onChange={value => onSelectStyle?.(value)} disabled={designSystemId !== DEFAULT_DESIGN_SYSTEM_ID} label={t("welcome.prompt.styleLabel")} options={[{
           value: DEFAULT_STYLE_ID,

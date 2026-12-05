@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Plus, X } from "lucide-react";
 import WelcomePromptSettings from "./welcome_prompt_settings.jsx";
+import WelcomePromptTypes from "./welcome_prompt_types.jsx";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
 import WelcomeModelSelect from "./welcome_model_select.jsx";
@@ -102,6 +103,7 @@ export function WelcomePromptComposer({
     };
   }, [advancedOpen]);
   return <div ref={rootRef} data-advanced-open={advancedOpen ? "true" : "false"} className="welcome-prompt-root relative w-full">
+    <WelcomePromptTypes t={t} activePill={activePill} onSelectPill={onSelectPill} />
     <form ref={formRef} onSubmit={onSubmit} className={`prompt-composer relative mt-0 min-w-0 rounded-2xl p-4 transition-colors ${advancedOpen ? "z-[300]" : ""}`}>
       <textarea value={promptText} onChange={event => setPromptText(event.target.value)} onKeyDown={event => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) {
