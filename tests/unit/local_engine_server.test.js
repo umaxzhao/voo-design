@@ -443,4 +443,53 @@ describe("VOO Local Engine unified daemon", () => {
     expect(result.manifest.managedHeavyModels.map((m) => m.id)).toContain("shape-small");
     expect(result.manifest.managedHeavyModels.map((m) => m.id)).toContain("qwen-image-2.1-q4");
   });
+
+  it("exposes managed runtimes catalog, protects runtime install, and serves unified /v1/chat/completions & /v1/images/generations", async () => {
+    const stateDir = makeTempDir("voo-rt-state-");
+    const modelsRoot = makeTempDir("voo-rt-models-");
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      platform: "win32",
+      arch: "x64",
+      env: { ...process.env, VOO_RUNTIME_BASE_URL: "https://voo.run/runtimes" },
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const rtRes = await fetch(`${started.endpoint}/runtimes`);
+    expect(rtRes.status).toBe(200);
+    const rtJson = await rtRes.json();
+    expect(rtJson.ok).toBe(true);
+    const llamaRt = rtJson.runtimes.find((r) => r.id === "llama-server");
+    const sdRt = rtJson.runtimes.find((r) => r.id === "sd-server");
+    expect(llamaRt?.archiveUrl).toBe("https://voo.run/runtimes/llama-b13007-bin-win-vulkan-x64.zip");
+    expect(sdRt?.archiveUrl).toBe("https://voo.run/runtimes/sd-master-c7e2aaa-bin-win-vulkan-x64.zip");
+
+    // Unauthorized install & inference endpoints return 401
+    const unauthRt = await fetch(`${started.endpoint}/runtimes/llama-server/install`, { method: "POST" });
+    expect(unauthRt.status).toBe(401);
+    const unauthChat = await fetch(`${started.endpoint}/v1/chat/completions`, { method: "POST", body: "{}" });
+    expect(unauthChat.status).toBe(401);
+    const unauthImg = await fetch(`${started.endpoint}/v1/images/generations`, { method: "POST", body: "{}" });
+    expect(unauthImg.status).toBe(401);
+
+    // Authorized inference with no installed weights returns structured 503
+    const noLlm = await fetch(`${started.endpoint}/v1/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` },
+      body: JSON.stringify({ model: "gemma-4-e4b-q4", messages: [] }),
+    });
+    expect(noLlm.status).toBe(503);
+    expect((await noLlm.json()).error).toBe("localEngine.modelNotInstalled");
+
+    const noImg = await fetch(`${started.endpoint}/v1/images/generations`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${started.token}` },
+      body: JSON.stringify({ model: "flux2-klein-4b-q4", prompt: "cat" }),
+    });
+    expect(noImg.status).toBe(503);
+    expect((await noImg.json()).error).toBe("localEngine.modelNotInstalled");
+  });
 });

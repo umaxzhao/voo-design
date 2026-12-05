@@ -503,6 +503,101 @@ export const VOO_ALL_CATALOG_MODELS = Object.freeze([
   ...VOO_MANAGED_HEAVY_MODELS,
 ]);
 
+/**
+ * Managed native inference runtimes automatically provisioned by VOO Local Engine
+ * into isolated `<modelsRoot>/bin/<subDir>/` directories so Windows DLLs
+ * (e.g. ggml-base.dll, ggml-vulkan.dll) never conflict across engines.
+ */
+export const VOO_LOCAL_RUNTIMES = Object.freeze([
+  Object.freeze({
+    id: "llama-server",
+    name: "llama-server (Vulkan / Metal LLM & SVG)",
+    subDir: "llama",
+    binaryName: "llama-server",
+    version: "b13007",
+    capabilities: Object.freeze([
+      VOO_LOCAL_CAPABILITY_ID.LLM,
+      VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    ]),
+    archives: Object.freeze({
+      "win32-x64": Object.freeze({
+        filename: "llama-b13007-bin-win-vulkan-x64.zip",
+        format: "zip",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-win-vulkan-x64.zip",
+        expectedBytes: 38_600_000,
+      }),
+      "darwin-arm64": Object.freeze({
+        filename: "llama-b13007-bin-macos-arm64.tar.gz",
+        format: "tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-macos-arm64.tar.gz",
+        expectedBytes: 28_000_000,
+      }),
+      "linux-x64": Object.freeze({
+        filename: "llama-b13007-bin-ubuntu-vulkan-x64.tar.gz",
+        format: "tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-ubuntu-vulkan-x64.tar.gz",
+        expectedBytes: 38_000_000,
+      }),
+    }),
+  }),
+  Object.freeze({
+    id: "sd-server",
+    name: "sd-server (Vulkan / Metal Image Generation)",
+    subDir: "sd",
+    binaryName: "sd-server",
+    version: "master-1198-c7e2aaa",
+    capabilities: Object.freeze([VOO_LOCAL_CAPABILITY_ID.IMAGE]),
+    archives: Object.freeze({
+      "win32-x64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
+        expectedBytes: 32_500_000,
+      }),
+      "darwin-arm64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-Darwin-macOS-26.7.2-arm64.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Darwin-macOS-26.7.2-arm64.zip",
+        expectedBytes: 47_900_000,
+      }),
+      "linux-x64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+        expectedBytes: 50_800_000,
+      }),
+    }),
+  }),
+]);
+
+export function getLocalRuntimeById(runtimeId) {
+  return VOO_LOCAL_RUNTIMES.find((r) => r.id === runtimeId) ?? null;
+}
+
+export function resolveRuntimeArchiveForPlatform(
+  runtimeId,
+  platform = "win32",
+  arch = "x64",
+  runtimeBaseUrl = "",
+) {
+  const runtime = getLocalRuntimeById(runtimeId);
+  if (!runtime) return null;
+  const key = `${platform}-${arch}`;
+  const archive = runtime.archives[key] ?? null;
+  if (!archive) return null;
+  const base =
+    typeof runtimeBaseUrl === "string" && /^https?:\/\//i.test(runtimeBaseUrl.trim())
+      ? runtimeBaseUrl.trim().replace(/\/+$/, "")
+      : "";
+  return {
+    ...archive,
+    runtimeId: runtime.id,
+    subDir: runtime.subDir,
+    binaryName: runtime.binaryName,
+    url: base ? `${base}/${archive.filename}` : archive.url,
+  };
+}
+
 export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
   new Set([
     ...VOO_LIGHTWEIGHT_ASSETS.map((m) => m.filename),

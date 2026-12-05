@@ -388,6 +388,42 @@ export async function installVooEngineModel(
   );
 }
 
+export async function fetchVooEngineRuntimes(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/runtimes"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+export async function installVooEngineRuntime(
+  runtimeId,
+  {
+    endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+    token,
+    runtimeBaseUrl,
+    force = false,
+    fetch: fetchImpl,
+  } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/runtimes/${encodeURIComponent(runtimeId)}/install`),
+    {
+      method: "POST",
+      json: {
+        ...(runtimeBaseUrl ? { runtimeBaseUrl } : {}),
+        ...(force ? { force: true } : {}),
+      },
+      headers,
+      timeoutMs: 15000,
+      fetch: fetchImpl,
+    },
+  );
+}
+
 export async function getVooEngineModelProgress(
   modelId,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, fetch: fetchImpl } = {},
