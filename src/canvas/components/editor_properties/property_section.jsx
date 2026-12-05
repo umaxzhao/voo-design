@@ -125,6 +125,12 @@ SectionEmptyRow.propTypes = {
  * The fold is remembered across sessions through editor_panel_preferences;
  * callers key it per object kind where needed, e.g. `textStyle.<kind>`.
  */
+function hasRenderableChildren(nodes) {
+  if (nodes == null || typeof nodes === "boolean") return false;
+  if (Array.isArray(nodes)) return nodes.some(hasRenderableChildren);
+  return true;
+}
+
 export function CollapsibleSection({
   title,
   defaultOpen = true,
@@ -143,26 +149,33 @@ export function CollapsibleSection({
   const toggle = () => {
     setOpen(toggleEditorPanelSectionState(sectionStorageKey, open));
   };
-  const compact = !open || emptyState;
+  const isEmpty = emptyState || !hasRenderableChildren(children);
+  const compact = !open || isEmpty;
   return (
     <div data-inspector-section className={compact ? emptySectionRhythmClass : sectionRhythmClass} data-testid={testId}>
       <div className={compact ? emptySectionHeaderClass : sectionHeaderClass}>
-        <button
-          type="button"
-          onClick={toggle}
-          aria-expanded={open}
-          aria-label={`${title} section`}
-          className={`relative flex min-w-0 items-center gap-1.5 ${sectionTitleClass} before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] hover:text-neutral-200 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md`}
-        >
-          <IconChevronDown
-            size={12}
-            className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-500"}`}
-          />
-          <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
-        </button>
+        {isEmpty ? (
+          <span className={`flex min-w-0 items-center ${sectionTitleClass}`}>
+            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={toggle}
+            aria-expanded={open}
+            aria-label={`${title} section`}
+            className={`relative flex min-w-0 items-center gap-1.5 ${sectionTitleClass} before:absolute before:-inset-x-2 before:-inset-y-1.5 before:content-[''] hover:text-neutral-200 transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md`}
+          >
+            <IconChevronDown
+              size={12}
+              className={`shrink-0 transition-transform duration-200 ${open ? "" : "-rotate-90 text-neutral-500"}`}
+            />
+            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
+          </button>
+        )}
         {extra ? <div className="flex shrink-0 items-center gap-2">{extra}</div> : null}
       </div>
-      {open && !emptyState ? <div className={sectionBodyClass}>{children}</div> : null}
+      {open && !isEmpty ? <div className={sectionBodyClass}>{children}</div> : null}
     </div>
   );
 }

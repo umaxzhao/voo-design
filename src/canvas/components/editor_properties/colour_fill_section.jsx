@@ -62,8 +62,10 @@ export function FillSection({
     visible: true,
     blendMode: "source-over"
   }]));
-  return <StaticSection title={t("editor.props.fillLabel")} storageKey="fill" extra={<SectionAddButton label={t("editor.props.addFill")} onClick={addFill} />}>
-    {bindings?.variableName || bindings?.styleName ? <div className="flex flex-wrap items-center gap-1.5">
+  const visiblePaints = paints.filter((paint, index) => hasFillContent(paint, index, object));
+  const hasBindings = Boolean(bindings?.variableName || bindings?.styleName);
+  return <StaticSection title={t("editor.props.fillLabel")} storageKey="fill" emptyState={visiblePaints.length === 0 && !hasBindings && !object.maskBase} extra={<SectionAddButton label={t("editor.props.addFill")} onClick={addFill} />}>
+    {hasBindings ? <div className="flex flex-wrap items-center gap-1.5">
       {[{
         id: "variable",
         name: bindings.variableName,
@@ -74,7 +76,7 @@ export function FillSection({
         detach: bindings.onDetachStyle
       }].filter(item => item.name).map(item => <button key={item.id} type="button" onClick={item.detach} className="flex max-w-full items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] text-neutral-300" title={item.name}><span className="truncate">{item.name}</span><X size={10} strokeWidth={1.5} aria-hidden="true" /></button>)}
     </div> : null}
-    {paints.filter((paint, index) => hasFillContent(paint, index, object)).map(paint => {
+    {visiblePaints.map(paint => {
       const index = paints.indexOf(paint);
       return <FillPaintRow key={paint.id} object={{
         ...object,

@@ -57,7 +57,7 @@ describe("properties panel spacing and sections", () => {
     expect(PROPERTIES_PANEL_CONTENT_CLASS).toContain("overflow-y-auto");
   });
 
-  it("uses symmetric vertical padding when a section is empty or collapsed", () => {
+  it("uses symmetric vertical padding and hides the collapse chevron when a section is empty", () => {
     const emptyHtml = renderToStaticMarkup(
       <StaticSection title="Effects" emptyState>
         {null}
@@ -65,6 +65,8 @@ describe("properties panel spacing and sections", () => {
     );
     expect(emptyHtml).toContain('class="py-3"');
     expect(emptyHtml).not.toContain("pb-2");
+    expect(emptyHtml).not.toContain("aria-expanded");
+    expect(emptyHtml).not.toContain("<svg");
 
     const collapsedHtml = renderToStaticMarkup(
       <CollapsibleSection title="Effects" defaultOpen={false}>
@@ -73,9 +75,10 @@ describe("properties panel spacing and sections", () => {
     );
     expect(collapsedHtml).toContain('class="py-3"');
     expect(collapsedHtml).not.toContain("pb-2");
+    expect(collapsedHtml).toContain('aria-expanded="false"');
   });
 
-  it("renders Stroke with a left expand button and subtle gray empty state when unset", () => {
+  it("auto-collapses Stroke without a chevron or empty row when unset", () => {
     const html = renderToStaticMarkup(
       <StrokeSection
         object={{ id: "r1", kind: "rect", stroke: "transparent", strokeWidth: 0 }}
@@ -83,8 +86,8 @@ describe("properties panel spacing and sections", () => {
         editAndCommit={() => {}}
       />,
     );
-    expect(html).toContain('aria-expanded="true"');
-    expect(html).toContain('data-testid="editor-stroke-empty"');
-    expect(html).toContain("bg-white/[0.04]");
+    expect(html).not.toContain("aria-expanded");
+    expect(html).not.toContain('data-testid="editor-stroke-empty"');
+    expect(html).toContain('class="py-3"');
   });
 });
