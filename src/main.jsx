@@ -12,6 +12,7 @@ import {
 } from "./shared/i18n.js";
 import { AppErrorBoundary } from "./shared/app_error_boundary.jsx";
 import { installGlobalErrorHandlers } from "./shared/error_collector.js";
+import { installTauriDesktopBridge } from "./shared/tauri_desktop_bridge.js";
 
 function storedLocale() {
   try {
@@ -22,6 +23,7 @@ function storedLocale() {
 }
 
 async function bootstrap() {
+  installTauriDesktopBridge();
   // Apply the stored chrome theme before the first paint (no light/dark flash).
   applyEditorTheme(currentEditorTheme());
   installGlobalErrorHandlers();

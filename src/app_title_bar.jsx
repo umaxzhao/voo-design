@@ -26,11 +26,30 @@ const MAC_TRAFFIC_LIGHT_INSET_PX = 74;
 export { VooBrandLogo };
 
 export default function AppTitleBar() {
+  const isTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
   const isTauriMac =
-    typeof window !== "undefined" &&
-    Boolean(window.__TAURI_INTERNALS__) &&
-    /Mac/i.test(navigator?.platform || navigator?.userAgent || "");
+    isTauri && /Mac/i.test(navigator?.platform || navigator?.userAgent || "");
   const isMac = window.electronAPI?.platform === "darwin" || isTauriMac;
+
+  const isInteractiveTitleTarget = (target) =>
+    Boolean(
+      target?.closest?.(
+        "button, input, textarea, select, a, [role='button'], [role='tab'], [role='menuitem']",
+      ),
+    );
+
+  const handleTitleBarMouseDown = (event) => {
+    if (!isTauri || event.button !== 0) return;
+    if (isInteractiveTitleTarget(event.target)) return;
+    event.preventDefault();
+    void window.__TAURI_INTERNALS__?.invoke("plugin:window|start_dragging");
+  };
+
+  const handleTitleBarDoubleClick = (event) => {
+    if (!isTauri) return;
+    if (isInteractiveTitleTarget(event.target)) return;
+    void window.__TAURI_INTERNALS__?.invoke("plugin:window|toggle_maximize");
+  };
   const windowControls = useWindowControls();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const welcomeActionsReady = useDesignStore((state) => state.welcomeActionsReady);
@@ -111,7 +130,9 @@ export default function AppTitleBar() {
     <>
       <header
         data-testid="editor-top-bar"
-        data-tauri-drag-region={isTauriMac ? "" : undefined}
+        data-tauri-drag-region={isTauri ? "" : undefined}
+        onMouseDown={handleTitleBarMouseDown}
+        onDoubleClick={handleTitleBarDoubleClick}
         className="app-title-bar relative z-[60] flex h-[40px] shrink-0 items-center justify-between px-4 text-xs font-medium tracking-wide select-none"
         style={{
           ...(isMac ? { paddingLeft: MAC_TRAFFIC_LIGHT_INSET_PX } : {}),

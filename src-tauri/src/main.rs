@@ -1,7 +1,442 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::HashMap;
+use std::env;
+use std::fs;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::sync::Mutex;
+use std::time::Duration;
+use tauri::{Manager, State};
+
+struct ManagedEngine {
+    child: Mutex<Option<Child>>,
+}
+
+impl ManagedEngine {
+    fn stop_inner(&self) {
+        if let Ok(mut guard) = self.child.lock() {
+            if let Some(mut child) = guard.take() {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        }
+    }
+}
+
+fn extended_search_dirs() -> Vec<PathBuf> {
+    let mut dirs = Vec::new();
+    if let Ok(path_env) = env::var("PATH") {
+        for entry in env::split_paths(&path_env) {
+            if !entry.as_os_str().is_empty() {
+                dirs.push(entry);
+            }
+        }
+    }
+    let home = env::var("HOME").unwrap_or_default();
+    let extras = [
+        "/Volumes/TD/env/bin".to_string(),
+        "/opt/homebrew/bin".to_string(),
+        "/usr/local/bin".to_string(),
+        format!("{home}/.npm-global/bin"),
+        format!("{home}/.local/bin"),
+        format!("{home}/.volta/bin"),
+        format!("{home}/.bun/bin"),
+    ];
+    for extra in extras {
+        if !extra.is_empty() {
+            let pb = PathBuf::from(extra);
+            if !dirs.contains(&pb) {
+                dirs.push(pb);
+            }
+        }
+    }
+    dirs
+}
+
+fn find_binary(name: &str) -> Option<PathBuf> {
+    for dir in extended_search_dirs() {
+        let candidate = dir.join(name);
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    // Login-shell fallback on macOS GUI launches where PATH is minimal.
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(out) = Command::new("/bin/zsh")
+            .args(["-lc", &format!("command -v {name} 2>/dev/null")])
+            .output()
+        {
+            if out.status.success() {
+                let resolved = String::from_utf8_lossy(&out.stdout).trim().to_string();
+                if !resolved.is_empty() {
+                    let pb = PathBuf::from(resolved);
+                    if pb.is_file() {
+                        return Some(pb);
+                    }
+                }
+            }
+        }
+    }
+    None
+}
+
+fn http_get_json(port: u16, path: &str) -> Option<Value> {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).ok()?;
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(1500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(800)));
+    let req = format!(
+        "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nOrigin: http://localhost:5173\r\nConnection: close\r\n\r\n"
+    );
+    stream.write_all(req.as_bytes()).ok()?;
+    let mut raw = String::new();
+    stream.read_to_string(&mut raw).ok()?;
+    let idx = raw.find("\r\n\r\n")?;
+    let headers = &raw[..idx];
+    if !headers.starts_with("HTTP/1.1 200") && !headers.starts_with("HTTP/1.0 200") {
+        return None;
+    }
+    let body = raw[idx + 4..].trim();
+    serde_json::from_str::<Value>(body).ok()
+}
+
+fn locate_local_engine_script() -> Option<PathBuf> {
+    let candidates = [
+        env::var("VOO_LOCAL_ENGINE_SCRIPT").ok().map(PathBuf::from),
+        Some(PathBuf::from("/Volumes/TD/Projects/voo_design/scripts/voo-local-engine.mjs")),
+        env::current_dir()
+            .ok()
+            .map(|d| d.join("scripts/voo-local-engine.mjs")),
+    ];
+    for candidate in candidates.into_iter().flatten() {
+        if candidate.is_file() {
+            return Some(candidate);
+        }
+    }
+    None
+}
+
+#[tauri::command]
+fn desktop_platform() -> &'static str {
+    #[cfg(target_os = "macos")]
+    {
+        "darwin"
+    }
+    #[cfg(target_os = "windows")]
+    {
+        "win32"
+    }
+    #[cfg(target_os = "linux")]
+    {
+        "linux"
+    }
+}
+
+#[tauri::command]
+fn local_engine_status() -> Value {
+    let endpoint = "http://127.0.0.1:1234";
+    if let Some(health) = http_get_json(1234, "/health") {
+        let caps = http_get_json(1234, "/capabilities");
+        let models_res = http_get_json(1234, "/models");
+        return json!({
+            "serving": true,
+            "mode": "reused",
+            "endpoint": endpoint,
+            "health": health,
+            "capabilities": caps.as_ref().and_then(|c| c.get("capabilities")).cloned().unwrap_or(Value::Null),
+            "runtimes": caps.as_ref().and_then(|c| c.get("runtimes")).cloned().unwrap_or(Value::Null),
+            "modelsRoot": models_res.as_ref().and_then(|m| m.get("modelsRoot")).cloned().unwrap_or(Value::Null),
+            "models": models_res.as_ref().and_then(|m| m.get("models")).cloned().unwrap_or_else(|| json!([])),
+        });
+    }
+    json!({
+        "serving": false,
+        "mode": "stopped",
+        "endpoint": endpoint,
+        "health": Value::Null,
+        "capabilities": Value::Null,
+        "runtimes": Value::Null,
+        "modelsRoot": Value::Null,
+        "models": [],
+    })
+}
+
+#[tauri::command]
+fn local_engine_ensure_running(state: State<'_, ManagedEngine>) -> Value {
+    let current = local_engine_status();
+    if current.get("serving").and_then(Value::as_bool) == Some(true) {
+        return current;
+    }
+
+    let Some(node_bin) = find_binary("node") else {
+        return json!({
+            "serving": false,
+            "error": "node binary not found",
+            "endpoint": "http://127.0.0.1:1234",
+            "models": [],
+        });
+    };
+    let Some(script) = locate_local_engine_script() else {
+        return json!({
+            "serving": false,
+            "error": "local engine script not found",
+            "endpoint": "http://127.0.0.1:1234",
+            "models": [],
+        });
+    };
+
+    if let Ok(mut guard) = state.child.lock() {
+        let need_spawn = match guard.as_mut() {
+            Some(child) => child.try_wait().ok().flatten().is_some(),
+            None => true,
+        };
+        if need_spawn {
+            if let Ok(child) = Command::new(&node_bin)
+                .arg(&script)
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+            {
+                *guard = Some(child);
+            }
+        }
+    }
+
+    for _ in 0..25 {
+        std::thread::sleep(Duration::from_millis(200));
+        let probe = local_engine_status();
+        if probe.get("serving").and_then(Value::as_bool) == Some(true) {
+            return probe;
+        }
+    }
+    local_engine_status()
+}
+
+#[tauri::command]
+fn local_engine_stop(state: State<'_, ManagedEngine>) -> Value {
+    state.stop_inner();
+    local_engine_status()
+}
+
+#[derive(Serialize)]
+struct CliStatusEntry {
+    id: String,
+    installed: bool,
+    path: Option<String>,
+    version: Option<String>,
+}
+
+fn probe_cli(cli_id: &str) -> CliStatusEntry {
+    let bin_name = match cli_id {
+        "codex" => "codex",
+        "claude" => "claude",
+        "gemini" => "gemini",
+        "kimi" => "kimi",
+        other => other,
+    };
+    let Some(path) = find_binary(bin_name) else {
+        return CliStatusEntry {
+            id: cli_id.to_string(),
+            installed: false,
+            path: None,
+            version: None,
+        };
+    };
+    let version = Command::new(&path)
+        .arg("--version")
+        .output()
+        .ok()
+        .filter(|o| o.status.success())
+        .map(|o| {
+            String::from_utf8_lossy(&o.stdout)
+                .lines()
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_string()
+        })
+        .filter(|s| !s.is_empty());
+
+    CliStatusEntry {
+        id: cli_id.to_string(),
+        installed: true,
+        path: Some(path.to_string_lossy().to_string()),
+        version,
+    }
+}
+
+#[tauri::command]
+fn cli_check_status(cli_id: String) -> Value {
+    let entry = probe_cli(&cli_id);
+    json!({
+        "ok": true,
+        "id": entry.id,
+        "installed": entry.installed,
+        "available": entry.installed,
+        "path": entry.path,
+        "version": entry.version,
+    })
+}
+
+#[tauri::command]
+fn cli_check_all() -> Value {
+    let mut map: HashMap<String, Value> = HashMap::new();
+    for id in ["codex", "claude", "gemini", "kimi"] {
+        let entry = probe_cli(id);
+        map.insert(
+            id.to_string(),
+            json!({
+                "id": entry.id,
+                "installed": entry.installed,
+                "available": entry.installed,
+                "path": entry.path,
+                "version": entry.version,
+            }),
+        );
+    }
+    json!({ "ok": true, "results": map })
+}
+
+#[derive(Deserialize)]
+struct DialogOptions {
+    #[serde(default)]
+    default_name: Option<String>,
+    #[serde(default)]
+    prompt: Option<String>,
+}
+
+#[tauri::command]
+fn pick_directory(options: Option<DialogOptions>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let prompt = options
+            .and_then(|o| o.prompt)
+            .unwrap_or_else(|| "Choose folder".to_string())
+            .replace('"', "\\\"");
+        let script = format!("POSIX path of (choose folder with prompt \"{prompt}\")");
+        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() { None } else { Some(path) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = options;
+        None
+    }
+}
+
+#[tauri::command]
+fn pick_open_file(options: Option<DialogOptions>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let prompt = options
+            .and_then(|o| o.prompt)
+            .unwrap_or_else(|| "Open file".to_string())
+            .replace('"', "\\\"");
+        let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
+        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() { None } else { Some(path) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = options;
+        None
+    }
+}
+
+#[tauri::command]
+fn pick_save_file(options: Option<DialogOptions>) -> Option<String> {
+    #[cfg(target_os = "macos")]
+    {
+        let default_name = options
+            .as_ref()
+            .and_then(|o| o.default_name.clone())
+            .unwrap_or_else(|| "design.voo".to_string())
+            .replace('"', "\\\"");
+        let script = format!("POSIX path of (choose file name default name \"{default_name}\")");
+        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
+        if path.is_empty() { None } else { Some(path) }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = options;
+        None
+    }
+}
+
+#[tauri::command]
+fn read_file_text(file_path: String) -> Result<String, String> {
+    fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
+    if let Some(parent) = Path::new(&file_path).parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::write(Path::new(&file_path), content).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
+    fs::read(Path::new(&file_path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
+    if let Some(parent) = Path::new(&file_path).parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    fs::write(Path::new(&file_path), bytes).map_err(|e| e.to_string())?;
+    Ok(true)
+}
+
 fn main() {
     tauri::Builder::default()
-        .run(tauri::generate_context!())
-        .expect("error while running VOO Design Tauri PoC");
+        .manage(ManagedEngine {
+            child: Mutex::new(None),
+        })
+        .invoke_handler(tauri::generate_handler![
+            desktop_platform,
+            local_engine_status,
+            local_engine_ensure_running,
+            local_engine_stop,
+            cli_check_status,
+            cli_check_all,
+            pick_directory,
+            pick_open_file,
+            pick_save_file,
+            read_file_text,
+            write_file_text,
+            read_file_bytes,
+            write_file_bytes,
+        ])
+        .build(tauri::generate_context!())
+        .expect("error while building VOO Design Tauri app")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Some(engine) = app_handle.try_state::<ManagedEngine>() {
+                    engine.stop_inner();
+                }
+            }
+        });
 }
