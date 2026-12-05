@@ -529,13 +529,13 @@ export default function DesignBotDock({
               setHoveredBotId(null);
               setPinnedPromptBotId(null);
             }}
-            className={`flex size-7 items-center justify-center rounded-full bg-neutral-900/80 text-neutral-400 shadow-pop backdrop-blur-md transition-all hover:bg-neutral-800 hover:text-white ${
+            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900/95 shadow-menu backdrop-blur-2xl outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
               pickerOpen
-                ? "opacity-100 text-white"
-                : "opacity-45 hover:opacity-100"
+                ? "text-white"
+                : "text-neutral-300 hover:text-white"
             }`}
           >
-            <Plus size={13} strokeWidth={2} />
+            <Plus size={14} strokeWidth={1.75} />
           </button>
         </div>
       </div>
