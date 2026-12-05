@@ -1452,8 +1452,8 @@ export function createLocalEngineServer({
         String(port),
         "-m",
         found.modelPath,
-        "-ngl",
-        "99",
+        "--fit",
+        "on",
         "--ctx-size",
         "8192",
       ];
@@ -1473,7 +1473,7 @@ export function createLocalEngineServer({
         }
       });
 
-      const deadline = Date.now() + 45_000;
+      const deadline = Date.now() + 120_000;
       while (Date.now() < deadline) {
         if (child.exitCode !== null || child.killed) {
           const err = new Error("llama-server exited before becoming ready.");
