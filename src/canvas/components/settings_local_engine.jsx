@@ -697,17 +697,40 @@ export default function SettingsLocalEngine() {
                                 </Button>
                               </>
                             )
-                          ) : !model.configurableSource ? (
-                            <Button
-                              type="button"
-                              disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
-                              title={!state.connected && !hasDesktopBridge ? t("localEngine.panel.statusDisconnected") : undefined}
-                              onClick={() => void handleInstall(model.id)}
-                            >
-                              <IconDownload size={12} className="mr-1 inline" />
-                              {t("localEngine.panel.download")}
-                            </Button>
-                          ) : null}
+                          ) : !model.configurableSource ? (() => {
+                            const directUrl = resolveModelPublicDownloadUrl(
+                              model,
+                              hfEndpoint,
+                            );
+                            const canEngineInstall =
+                              state.connected || hasDesktopBridge;
+                            if (!canEngineInstall && directUrl) {
+                              return (
+                                <a
+                                  href={directUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  data-testid={`local-engine-download-${model.id}`}
+                                  className="inline-flex min-h-8 items-center rounded-lg bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-neutral-100 outline-none transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                                >
+                                  <IconDownload size={12} className="mr-1 inline" />
+                                  {t("localEngine.panel.download")}
+                                </a>
+                              );
+                            }
+                            return (
+                              <Button
+                                type="button"
+                                data-testid={`local-engine-download-${model.id}`}
+                                disabled={Boolean(busy) || !canEngineInstall}
+                                title={!canEngineInstall ? t("localEngine.panel.statusDisconnected") : undefined}
+                                onClick={() => void handleInstall(model.id)}
+                              >
+                                <IconDownload size={12} className="mr-1 inline" />
+                                {t("localEngine.panel.download")}
+                              </Button>
+                            );
+                          })() : null}
                         </div>
                       </div>
 

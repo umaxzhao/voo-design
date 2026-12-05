@@ -265,6 +265,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(html).toContain('data-testid="local-engine-hf-mirror"');
     expect(html).toContain('data-testid="local-engine-model-gemma-4-12b-q4"');
     expect(html).toContain('data-testid="local-engine-link-gemma-4-12b-q4"');
+    expect(html).toContain('data-testid="local-engine-download-gemma-4-12b-q4"');
     expect(html).toContain(
       'href="https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf"',
     );
