@@ -146,7 +146,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     const modelsRoot = path.join(stateDir, "models");
     const sdModelDir = path.join(modelsRoot, "sd-server", "qwen-image-2.1-q4");
     fs.mkdirSync(sdModelDir, { recursive: true });
-    fs.writeFileSync(path.join(sdModelDir, "qwen-image-2.1-q4.gguf"), "GGUF_MOCK");
+    fs.writeFileSync(path.join(sdModelDir, "qwen_image_2.1-Q4_K.gguf"), "GGUF_MOCK");
     cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
 
     const server = createLocalEngineServer({
@@ -239,10 +239,10 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(ltxVideo?.capability).toBe("video");
     expect(minimaxH3?.capability).toBe("video");
     expect(resolveModelPublicDownloadUrl(ltxVideo, VOO_HF_MIRROR_ORIGIN)).toBe(
-      "https://hf-mirror.com/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9.5-Q4_K_M.gguf",
+      "https://hf-mirror.com/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9-Q4_0.gguf",
     );
     expect(resolveModelPublicDownloadUrl(minimaxH3, VOO_HF_MIRROR_ORIGIN)).toBe(
-      "https://hf-mirror.com/Comfy-Org/MiniMax-H3",
+      "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
     );
     expect(resolveModelPublicDownloadUrl(gemma12b, VOO_HF_HUB_ORIGIN)).toBe(
       "https://huggingface.co/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
@@ -251,7 +251,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
       "https://hf-mirror.com/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_K_M.gguf",
     );
     expect(resolveModelPublicDownloadUrl(qwenImg, VOO_HF_MIRROR_ORIGIN)).toBe(
-      "https://hf-mirror.com/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen-image-2.1-q4.gguf",
+      "https://hf-mirror.com/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen_image_2.1-Q4_K.gguf",
     );
     expect(resolveModelPublicDownloadUrl(flux2, VOO_HF_MIRROR_ORIGIN)).toBe(
       "https://hf-mirror.com/unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_K_M.gguf",
