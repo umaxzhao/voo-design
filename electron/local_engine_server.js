@@ -139,7 +139,7 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   });
 }
 
-function findRuntimeBinary(baseName, env = process.env, explicitPath = "", modelsRoot = "", extraPaths = []) {
+function findRuntimeBinary(baseName, env = process.env, explicitPath = "", modelsRoot = "", extraPaths = [], subDir = "") {
   const candidates = [];
   const custom = sanitizePath(explicitPath);
   if (custom) candidates.push(custom);
@@ -148,6 +148,11 @@ function findRuntimeBinary(baseName, env = process.env, explicitPath = "", model
       ? [`${baseName}.exe`, baseName]
       : [baseName, `${baseName}.exe`];
   if (modelsRoot) {
+    if (subDir) {
+      for (const name of exeNames) {
+        candidates.push(path.join(modelsRoot, "bin", subDir, name));
+      }
+    }
     for (const name of exeNames) {
       candidates.push(path.join(modelsRoot, "bin", name));
     }
@@ -176,8 +181,10 @@ function findSdServerBinary(env = process.env, explicitPath = "", modelsRoot = "
       "/Volumes/TD/env/sd-server/sd-server",
       "/opt/homebrew/bin/sd-server",
       "/usr/local/bin/sd-server",
+      "C:\\Data\\voo_models\\bin\\sd\\sd-server.exe",
       "C:\\Data\\voo_models\\bin\\sd-server.exe",
     ],
+    "sd",
   );
 }
 
@@ -191,8 +198,10 @@ function findLlamaServerBinary(env = process.env, explicitPath = "", modelsRoot 
       "/Volumes/TD/env/bin/llama-server",
       "/opt/homebrew/bin/llama-server",
       "/usr/local/bin/llama-server",
+      "C:\\Data\\voo_models\\bin\\llama\\llama-server.exe",
       "C:\\Data\\voo_models\\bin\\llama-server.exe",
     ],
+    "llama",
   );
 }
 
@@ -658,7 +667,7 @@ export function createLocalEngineServer({
         model.tier === "bundled" || model.runtime === "onnx-asset"
           ? path.join(storageConfig.modelsRoot, "assets")
           : path.join(storageConfig.modelsRoot, model.subdir || model.id);
-      return [
+      const steps = [
         {
           name: model.filename,
           url: customUrl || resolveHuggingFaceUrl(model.sourceUrl, hfBase),
@@ -666,6 +675,19 @@ export function createLocalEngineServer({
           sha256: customSha ?? model.sha256 ?? null,
         },
       ];
+      if (!customUrl && Array.isArray(model.companionFiles)) {
+        for (const cf of model.companionFiles) {
+          if (cf?.filename && cf?.sourceUrl) {
+            steps.push({
+              name: cf.filename,
+              url: resolveHuggingFaceUrl(cf.sourceUrl, hfBase),
+              destPath: path.join(destDir, cf.filename),
+              sha256: cf.sha256 ?? null,
+            });
+          }
+        }
+      }
+      return steps;
     }
 
     if (model.repo && Array.isArray(model.files) && model.files.length > 0) {
@@ -907,7 +929,7 @@ export function createLocalEngineServer({
     }
 
     const startPromise = (async () => {
-      const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
+      const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
       if (!llamaBinary) {
         const err = new Error("llama-server binary not found for Unlimited-SVG.");
         err.statusCode = 503;
@@ -1279,8 +1301,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
-    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
 
     const models = VOO_ALL_CATALOG_MODELS.map((entry) => {
       const dl = downloads.get(entry.id) ?? null;
@@ -1305,7 +1327,7 @@ export function createLocalEngineServer({
         } else {
           resolvedPath = path.join(storageConfig.modelsRoot, "assets", entry.filename);
         }
-      } else if (entry.runtime === "sd-server") {
+      } else if (entry.runtime === "sd-server" || entry.runtime === "llama-server" || entry.runtime === "video-server") {
         const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
         installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
         sizeBytes = installed ? directorySizeBytes(dir) : 0;
@@ -1361,13 +1383,17 @@ export function createLocalEngineServer({
             ? Boolean(hy3dStatus.binaryFound && hy3dStatus.metallibFound)
             : entry.runtime === "sd-server"
               ? Boolean(sdBinary || sdEndpoint)
-              : entry.runtime === "unlimited-svg"
-                ? Boolean(
-                    llamaBinary ||
-                      storageConfig.unlimitedSvgEndpoint ||
-                      env.VOO_UNLIMITED_SVG_ENDPOINT,
-                  )
-                : true,
+              : entry.runtime === "llama-server"
+                ? Boolean(llamaBinary)
+                : entry.runtime === "video-server"
+                  ? Boolean(storageConfig.videoServerEndpoint || env.VOO_VIDEO_SERVER_ENDPOINT)
+                  : entry.runtime === "unlimited-svg"
+                    ? Boolean(
+                        llamaBinary ||
+                          storageConfig.unlimitedSvgEndpoint ||
+                          env.VOO_UNLIMITED_SVG_ENDPOINT,
+                      )
+                    : true,
         download: publicDownloadState(dl),
       };
     });
@@ -1386,8 +1412,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
-    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
 
     const capabilities = {};
     for (const capId of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
@@ -1471,8 +1497,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
-    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
     const mem = process.memoryUsage();
     return {
       ok: true,

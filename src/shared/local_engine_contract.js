@@ -287,7 +287,19 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     repo: "unsloth/FLUX.2-klein-4B-GGUF",
     sourceUrl:
       "https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_K_M.gguf",
-    expectedBytes: 2_900_000_000,
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "flux2-vae.safetensors",
+        sourceUrl:
+          "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors",
+      }),
+      Object.freeze({
+        filename: "Qwen3-4B-Q4_K_M.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+      }),
+    ]),
+    expectedBytes: 5_270_000_000,
     sha256: null,
     peakMemoryGb: 8.0,
     highMemory: false,
