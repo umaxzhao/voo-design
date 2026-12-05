@@ -135,7 +135,7 @@ export default function EditorLayerRow({
           onClick={() => toggleGroupCollapse(object.id, activeCanvasId)}
           aria-label={collapsed ? t("editor.layer.expandGroup") : t("editor.layer.collapseGroup")}
           aria-expanded={!collapsed}
-          className="-mx-1.5 -my-1 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100"
+          className="-mx-1.5 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100"
         >
           {collapsed ? <IconChevronRight
             size={12}
@@ -143,16 +143,24 @@ export default function EditorLayerRow({
             size={12}
           />}
         </button> : <span
-          className="w-4 shrink-0"
+          className="w-3 shrink-0"
           aria-hidden="true"
         />}
+        <EditorLayerThumbnail
+          model={model}
+          row={row}
+        />
+        <EditorLayerName
+          model={model}
+          row={row}
+        />
         <button
           type="button"
           data-no-drag
           onClick={() => onToggle(index)}
           aria-label={t(object.visible ? "editor.hide" : "editor.show")}
           title={t(object.visible ? "editor.hide" : "editor.show")}
-          className="-mx-1.5 -my-1 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
+          className="-mx-1 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
         >
           {object.visible ? (
             <IconEye
@@ -166,14 +174,6 @@ export default function EditorLayerRow({
             />
           )}
         </button>
-        <EditorLayerThumbnail
-          model={model}
-          row={row}
-        />
-        <EditorLayerName
-          model={model}
-          row={row}
-        />
         {/* Lock buttons cluster: For group nodes, only show the master lock;
          For ordinary layers, master lock is visible on layer hover, and the 3 granular locks
          (transparency, pixels, position) fly out in an absolute floating toolbar without shifting the row layout. */}

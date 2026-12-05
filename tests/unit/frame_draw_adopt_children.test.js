@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { adoptEnclosedSiblingsIntoFrame } from "../../src/canvas/editor/reparent-moved-roots.js";
+import { createPointerFinishDispatcher } from "../../src/canvas/editor/editor_pointer_finish.js";
 
 function makeDoc(nodes) {
   return {
@@ -67,5 +68,39 @@ describe("Figma-style Frame draw adoption", () => {
     const doc = makeDoc([backdrop, locked, hidden, smallFrame]);
     const next = adoptEnclosedSiblingsIntoFrame(doc, smallFrame.id);
     expect(next).toBe(doc);
+  });
+
+  it("adopts enclosed images on real pointerup via createPointerFinishDispatcher", () => {
+    const imgA = { id: "img-a", kind: "image", x: 180, y: 180, width: 220, height: 320, visible: true };
+    const imgB = { id: "img-b", kind: "image", x: 460, y: 180, width: 220, height: 320, visible: true };
+    const drawnFrame = {
+      id: "frame-drawn",
+      kind: "group",
+      frame: true,
+      x: 100,
+      y: 100,
+      width: 700,
+      height: 500,
+      visible: true,
+    };
+    let currentDoc = makeDoc([imgA, imgB, drawnFrame]);
+    const api = {
+      getDocument: () => currentDoc,
+      setDoc: vi.fn((nextDoc) => {
+        currentDoc = nextDoc;
+      }),
+      select: vi.fn(),
+      commit: vi.fn(),
+      removeNode: vi.fn(),
+    };
+
+    const { finishGesture } = createPointerFinishDispatcher({ api, setLastBrushPoint: vi.fn() });
+    finishGesture({ type: "pointerup" }, { kind: "shape", id: drawnFrame.id });
+
+    expect(api.setDoc).toHaveBeenCalledTimes(1);
+    expect(currentDoc.nodes.find((n) => n.id === "img-a")?.parentId).toBe("frame-drawn");
+    expect(currentDoc.nodes.find((n) => n.id === "img-b")?.parentId).toBe("frame-drawn");
+    expect(api.select).toHaveBeenCalledWith("frame-drawn");
+    expect(api.commit).toHaveBeenCalled();
   });
 });
