@@ -445,14 +445,6 @@ function EditorContextualTaskBar({
             })}
       </>}
       {type === "shape" && <>
-        {["fill", "stroke"].map(paint => <EditorTooltip key={paint} title={label(paint)}><label className={`${BUTTON} relative`}><span data-ui-guide="paint-preview" className={`h-3.5 w-3.5 rounded-full border ${paint === "stroke" ? "border-2 border-white" : "border-white/40"}`} style={{
-                  background: paint === "fill" && typeof node?.fill === "string" ? node.fill : undefined
-                }} /><input type="color" data-testid={`editor-taskbar-${paint}`} aria-label={label(paint)} value={/^#[0-9a-f]{6}$/i.test(node?.[paint]) ? node[paint] : "#ffffff"} className="absolute inset-0 h-full w-full cursor-pointer opacity-0" onChange={event => edit({
-                  [paint]: event.target.value,
-                  ...(paint === "stroke" ? {
-                    strokeWidth: node?.strokeWidth || 2
-                  } : {})
-                })} /></label></EditorTooltip>)}
         {booleanActions}
         {action("flipH", <IconFlipH size={14} strokeWidth={1.5} />, () => engine?.flipHorizontal?.())}
         {action("flipV", <IconFlipV size={14} strokeWidth={1.5} />, () => engine?.flipVertical?.())}

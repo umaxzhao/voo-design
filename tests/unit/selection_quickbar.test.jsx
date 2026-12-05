@@ -23,6 +23,7 @@ vi.mock("react", async (original) => {
     }),
     useSyncExternalStore: (_subscribe, _snapshot, serverSnapshot) =>
       serverSnapshot(),
+    useCallback: (fn) => fn,
     useEffect: () => {},
     useLayoutEffect: () => {},
   };
@@ -53,7 +54,7 @@ beforeEach(() => {
 describe("selection quickbar", () => {
   it.each([
     ["image", "crop"],
-    ["rect", "editor-taskbar-fill"],
+    ["rect", "flipH"],
     ["frame", "autoLayout"],
     ["group", "ungroup"],
   ])("renders %s editing and common actions", (kind, specific) => {
@@ -69,6 +70,10 @@ describe("selection quickbar", () => {
         specific === "font-size" ? "editor-taskbar-font-size" : specific,
       ),
     ).toBeTruthy();
+    if (kind === "rect") {
+      expect(find(tree, "editor-taskbar-fill")).toBeFalsy();
+      expect(find(tree, "editor-taskbar-stroke")).toBeFalsy();
+    }
     for (const id of [
       "duplicate",
       "lock",
