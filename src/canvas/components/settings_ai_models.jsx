@@ -150,14 +150,6 @@ export default function SettingsAiModels({ initialSection = null }) {
             </span>
           </button>
         </div>
-
-        <p className="px-1 text-[11px] text-neutral-400">
-          {t(
-            mode === "local"
-              ? "settings.aiModels.localHint"
-              : "settings.aiModels.cloudHint",
-          )}
-        </p>
       </div>
 
       {mode === "local" ? (

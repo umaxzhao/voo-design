@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
-import { IconEdit, IconRefresh, IconTrash } from "../icons.jsx";
+import { IconChevronDown, IconEdit, IconRefresh, IconTrash } from "../icons.jsx";
 import { CANVAS_MODE } from "../environment.js";
 import {
   clearProviderConfig,
@@ -27,9 +27,6 @@ const INITIAL_CONFIG = {
   maskedKey: "",
   baseUrl: "",
 };
-
-const inputClass =
-  "w-full rounded-xl bg-[#191919] px-3 py-2.5 text-xs text-neutral-200 outline-none transition-colors placeholder:text-neutral-400 hover:bg-[#1d1d1d] focus:bg-[#202020] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/35";
 
 /**
  * Asks for access to a gateway host the manifest could not know in advance.
@@ -71,6 +68,7 @@ export default function ProviderCard({
   const [apiKey, setApiKey] = useState("");
   const [baseUrl, setBaseUrl] = useState(defaultBaseUrl ?? "");
   const [remember, setRemember] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const [status, setStatus] = useState("loading");
   const [errorCode, setErrorCode] = useState(null);
 
@@ -192,44 +190,74 @@ export default function ProviderCard({
 
   return (
     <section
-      className={flush ? "flex flex-col" : "rounded-2xl bg-[#121212] p-4"}
+      className={flush ? "flex flex-col gap-3" : "flex flex-col gap-3 rounded-2xl bg-neutral-900 p-4"}
     >
       <div className="flex items-center gap-2.5">
-        <ProviderLogo providerId={providerId} size={20} />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center justify-between gap-2">
-            <h3 className="text-xs font-medium text-neutral-100">
-              {description ? (
-                <InfoHint label={label} text={description} />
-              ) : (
-                label
-              )}
-            </h3>
+        <ProviderLogo providerId={providerId} size={18} />
+        <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+          <h3 className="text-xs font-medium text-neutral-100">
+            {description ? (
+              <InfoHint label={label} text={description} />
+            ) : (
+              label
+            )}
+          </h3>
+          <div className="flex items-center gap-1.5">
             <span
               className={`text-[11px] leading-4 ${
-                errorCode ? "text-rose-400" : "text-neutral-400"
+                errorCode
+                  ? "text-rose-400"
+                  : status === "connected"
+                    ? "text-emerald-400"
+                    : "text-neutral-400"
               }`}
             >
               {statusLabel}
             </span>
+            {config.configured ? (
+              <>
+                <button
+                  type="button"
+                  onClick={test}
+                  disabled={status === "testing"}
+                  aria-label={t("provider.test")}
+                  title={t("provider.test")}
+                  className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-white/[0.1] hover:text-neutral-100 disabled:opacity-30"
+                >
+                  <IconRefresh
+                    size={13}
+                    className={status === "testing" ? "animate-spin" : undefined}
+                  />
+                </button>
+                <button
+                  type="button"
+                  onClick={clear}
+                  aria-label={t("provider.remove")}
+                  title={t("provider.remove")}
+                  className="flex size-7 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                >
+                  <IconTrash size={13} />
+                </button>
+              </>
+            ) : null}
           </div>
         </div>
       </div>
 
       {config.configured ? (
-        <div className="mt-3 flex items-center gap-2 rounded-xl bg-[#191919] px-3 py-2.5">
-          <span className="shrink-0 text-[10px] text-neutral-500">
+        <div className="flex items-center gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
+          <span className="shrink-0 text-[10px] text-neutral-400">
             {t("provider.apiKey")}
           </span>
-          <code className="ml-auto min-w-0 flex-1 truncate text-right text-[10px] text-neutral-300">
+          <code className="ml-auto min-w-0 flex-1 truncate text-right text-[11px] text-neutral-300">
             {config.maskedKey}
           </code>
         </div>
       ) : null}
 
       {supportsCredits ? (
-        <div className="mt-3 flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2">
-          <span className="text-[10px] text-neutral-500">
+        <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2">
+          <span className="text-[10px] text-neutral-400">
             {t("provider.route")}
           </span>
           <div className="flex items-center gap-2">
@@ -253,123 +281,123 @@ export default function ProviderCard({
         </div>
       ) : null}
 
-      <label className="mt-3 flex flex-col gap-1.5">
-        <span className="text-[11px] uppercase tracking-wide text-neutral-400">
-          {config.configured ? t("provider.replaceKey") : t("provider.apiKey")}
-        </span>
+      {/* Primary API Key input + Save button on one row */}
+      <div className="flex items-center gap-2">
         <input
           type="password"
           value={apiKey}
           onChange={(event) => setApiKey(event.target.value)}
-          placeholder={t("provider.apiKeyHint")}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && canSave) {
+              event.preventDefault();
+              void save();
+            }
+          }}
+          placeholder={
+            config.configured ? t("provider.replaceKey") : t("provider.apiKeyHint")
+          }
           aria-label={t("provider.apiKey")}
           autoComplete="off"
           spellCheck={false}
-          className={inputClass}
+          className="h-9 min-w-0 flex-1 rounded-xl bg-neutral-800 px-3 text-xs text-neutral-100 outline-none transition-colors placeholder:text-neutral-400 hover:bg-white/[0.1] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
         />
-      </label>
-
-      {showBaseUrl ? (
-        <label className="mt-3 flex flex-col gap-1.5">
-          <span className="text-[11px] uppercase tracking-wide text-neutral-400">
-            {t("provider.baseUrl")}
-          </span>
-          <input
-            type="url"
-            value={baseUrl}
-            onChange={(event) => setBaseUrl(event.target.value)}
-            placeholder={defaultBaseUrl || "https://api.openai.com/v1"}
-            aria-label={t("provider.baseUrl")}
-            autoComplete="off"
-            spellCheck={false}
-            className={inputClass}
-          />
-          <span className="text-xs leading-5 text-neutral-400">
-            {t("provider.baseUrlHint")}
-          </span>
-        </label>
-      ) : null}
-
-      <div className="mt-3">
-        <Toggle
-          checked={remember}
-          onChange={setRemember}
-          label={t(
-            isDesktop ? "provider.rememberDesktop" : "provider.remember",
-          )}
-        />
-        <p className="mt-1 text-xs leading-5 text-neutral-400">
-          {t(
-            remember
-              ? isDesktop
-                ? "provider.localWarningDesktop"
-                : "provider.localWarning"
-              : isDesktop
-                ? "provider.sessionHintDesktop"
-                : "provider.sessionHint",
-          )}
-        </p>
-      </div>
-
-      <div className="mt-3 flex gap-2">
         <button
           type="button"
           onClick={save}
           disabled={!canSave}
-          className="flex-1 rounded-xl bg-white px-3 py-2.5 text-[10px] font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-[#242424] disabled:text-neutral-500"
+          className="h-9 shrink-0 rounded-xl bg-white px-4 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:bg-white/[0.08] disabled:text-neutral-400"
         >
           {t("provider.saveKey")}
         </button>
-        <button
-          type="button"
-          onClick={test}
-          disabled={!config.configured || status === "testing"}
-          aria-label={t("provider.test")}
-          title={t("provider.test")}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a1a1a] text-neutral-500 transition-colors hover:bg-[#242424] hover:text-white disabled:opacity-30"
-        >
-          <IconRefresh size={14} />
-        </button>
-        <button
-          type="button"
-          onClick={clear}
-          disabled={!config.configured}
-          aria-label={t("provider.remove")}
-          title={t("provider.remove")}
-          className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a1a1a] text-neutral-500 transition-colors hover:bg-[#242424] hover:text-rose-300 disabled:opacity-30"
-        >
-          <IconTrash className="text-neutral-400" size={14} />
-        </button>
       </div>
 
-      {isCustom && (onEditCustom || onDeleteCustom) && (
-        <div className="mt-3 flex items-center justify-between pt-2">
-          {onEditCustom ? (
-            <button
-              type="button"
-              data-testid="edit-custom-provider-btn"
-              onClick={onEditCustom}
-              className="flex items-center gap-1 text-[10px] text-neutral-400 transition-colors hover:text-neutral-200"
-            >
-              <IconEdit size={11} strokeWidth={1.5} />
-              <span>{t("settings.editCustomProvider")}</span>
-            </button>
-          ) : (
-            <span />
-          )}
-          {onDeleteCustom && (
-            <button
-              type="button"
-              data-testid="delete-custom-provider-btn"
-              onClick={onDeleteCustom}
-              className="flex items-center gap-1 text-[10px] text-rose-400/80 transition-colors hover:text-rose-300"
-            >
-              <IconTrash className="text-neutral-400" size={11} strokeWidth={1.5} />
-              <span>{t("settings.deleteCustomProvider")}</span>
-            </button>
-          )}
+      {/* Progressive disclosure: Base URL & Remember Key */}
+      <div className="flex flex-col gap-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            aria-expanded={showAdvanced}
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            className="flex items-center gap-1 text-[11px] text-neutral-400 outline-none transition-colors hover:text-neutral-200"
+          >
+            <IconChevronDown
+              size={12}
+              className={`transition-transform ${showAdvanced ? "rotate-180" : ""}`}
+            />
+            <span>{t("settings.providers.advanced")}</span>
+          </button>
+
+          {isCustom && (onEditCustom || onDeleteCustom) ? (
+            <div className="flex items-center gap-3">
+              {onEditCustom ? (
+                <button
+                  type="button"
+                  data-testid="edit-custom-provider-btn"
+                  onClick={onEditCustom}
+                  className="flex items-center gap-1 text-[11px] text-neutral-400 transition-colors hover:text-neutral-200"
+                >
+                  <IconEdit size={11} strokeWidth={1.5} />
+                  <span>{t("settings.editCustomProvider")}</span>
+                </button>
+              ) : null}
+              {onDeleteCustom ? (
+                <button
+                  type="button"
+                  data-testid="delete-custom-provider-btn"
+                  onClick={onDeleteCustom}
+                  className="flex items-center gap-1 text-[11px] text-rose-400/80 transition-colors hover:text-rose-300"
+                >
+                  <IconTrash size={11} strokeWidth={1.5} />
+                  <span>{t("settings.deleteCustomProvider")}</span>
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
-      )}
+
+        {showAdvanced ? (
+          <div className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3">
+            {showBaseUrl ? (
+              <label className="flex flex-col gap-1.5">
+                <span className="text-[11px] text-neutral-400">
+                  {t("provider.baseUrl")}
+                </span>
+                <input
+                  type="url"
+                  value={baseUrl}
+                  onChange={(event) => setBaseUrl(event.target.value)}
+                  placeholder={defaultBaseUrl || "https://api.openai.com/v1"}
+                  aria-label={t("provider.baseUrl")}
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="h-8 w-full rounded-xl bg-neutral-800 px-2.5 text-xs text-neutral-100 outline-none transition-colors placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                />
+              </label>
+            ) : null}
+
+            <div className="flex flex-col gap-1">
+              <Toggle
+                checked={remember}
+                onChange={setRemember}
+                label={t(
+                  isDesktop ? "provider.rememberDesktop" : "provider.remember",
+                )}
+              />
+              <p className="text-[11px] leading-4 text-neutral-400">
+                {t(
+                  remember
+                    ? isDesktop
+                      ? "provider.localWarningDesktop"
+                      : "provider.localWarning"
+                    : isDesktop
+                      ? "provider.sessionHintDesktop"
+                      : "provider.sessionHint",
+                )}
+              </p>
+            </div>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 }

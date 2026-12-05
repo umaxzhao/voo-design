@@ -9,6 +9,11 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 import SettingsAiModels, {
   resolveDefaultAiModelMode,
 } from "../../src/canvas/components/settings_ai_models.jsx";
+import {
+  ALL_PROVIDERS,
+  PROVIDER_CATEGORY,
+  PROVIDER_CATEGORY_TABS,
+} from "../../src/canvas/components/provider_definitions.js";
 
 describe("SettingsAiModels unified page", () => {
   it("defaults to local mode for full desktop builds with bundled models", () => {
@@ -37,5 +42,19 @@ describe("SettingsAiModels unified page", () => {
     expect(html).toContain('data-testid="settings-ai-models"');
     expect(html).toContain('data-testid="ai-mode-local"');
     expect(html).toContain('data-testid="ai-mode-cloud"');
+    for (const tab of PROVIDER_CATEGORY_TABS) {
+      expect(html).toContain(`data-testid="provider-category-${tab.id}"`);
+    }
+  });
+
+  it("assigns every built-in provider to a clear category", () => {
+    const valid = new Set([
+      PROVIDER_CATEGORY.DOMESTIC,
+      PROVIDER_CATEGORY.GLOBAL,
+      PROVIDER_CATEGORY.AGGREGATOR,
+    ]);
+    for (const entry of ALL_PROVIDERS) {
+      expect(valid.has(entry.category)).toBe(true);
+    }
   });
 });

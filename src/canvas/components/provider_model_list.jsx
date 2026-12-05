@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import {
   IconAdd,
   IconCheck,
+  IconChevronDown,
   IconClose,
   IconEdit,
   IconRefresh,
@@ -33,10 +34,13 @@ const MEDIA_LABEL_KEY = {
 };
 
 const inputClass =
-  "w-full rounded-xl bg-[#191919] px-2.5 py-1.5 text-[11px] text-neutral-200 outline-none transition-colors placeholder:text-neutral-400 hover:bg-[#1d1d1d] focus:bg-[#202020] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/35";
+  "h-8 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] text-neutral-100 outline-none transition-colors placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 
-function MediaSection({ providerId, mediaType, stored, configured, onStore }) {
+export default function ProviderModelList({ providerId, configured = false }) {
   const { t } = useI18n();
+  const [stored, setStored] = useState(null);
+  const [expanded, setExpanded] = useState(configured);
+  const [adding, setAdding] = useState(false);
   const [draftId, setDraftId] = useState("");
   const [draftLabel, setDraftLabel] = useState("");
   const [editingModelId, setEditingModelId] = useState(null);
@@ -45,22 +49,72 @@ function MediaSection({ providerId, mediaType, stored, configured, onStore }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
 
-  const models = providerModelList(stored, providerId, mediaType);
+  const allowedMediaTypes = mediaTypesFor(providerId).filter(
+    (mt) => mt === API_MEDIA_TYPE.TEXT || mt === API_MEDIA_TYPE.IMAGE,
+  );
+  const [activeMediaType, setActiveMediaType] = useState(
+    () => allowedMediaTypes[0] ?? API_MEDIA_TYPE.TEXT,
+  );
+
+  useEffect(() => {
+    setExpanded(configured);
+  }, [configured]);
+
+  useEffect(() => {
+    if (
+      allowedMediaTypes.length > 0 &&
+      !allowedMediaTypes.includes(activeMediaType)
+    ) {
+      setActiveMediaType(allowedMediaTypes[0]);
+    }
+  }, [activeMediaType, allowedMediaTypes]);
+
+  useEffect(() => {
+    let active = true;
+    getSettingAsync(PROVIDER_MODELS_KEY).then((value) => {
+      if (active) setStored(value ?? {});
+    });
+    const stop = onSettingChange(PROVIDER_MODELS_KEY, (value) =>
+      setStored(value ?? {}),
+    );
+    return () => {
+      active = false;
+      stop();
+    };
+  }, []);
+
+  if (stored === null || allowedMediaTypes.length === 0) return null;
+
+  const persist = async (next) => {
+    setStored(next);
+    await setSetting(PROVIDER_MODELS_KEY, next);
+    window.dispatchEvent(new Event("ciw-provider-config-changed"));
+  };
+
+  const totalCount = allowedMediaTypes.reduce(
+    (sum, mt) => sum + providerModelList(stored, providerId, mt).length,
+    0,
+  );
+  const models = providerModelList(stored, providerId, activeMediaType);
 
   const fetchAll = async () => {
     setBusy(true);
     setNote(null);
     try {
-      const result = await listProviderModels({ providerId, mediaType });
+      const result = await listProviderModels({
+        providerId,
+        mediaType: activeMediaType,
+      });
       const next = mergeFetchedModels(
         stored,
         providerId,
-        mediaType,
+        activeMediaType,
         result?.models,
       );
       const added =
-        providerModelList(next, providerId, mediaType).length - models.length;
-      await onStore(next);
+        providerModelList(next, providerId, activeMediaType).length -
+        models.length;
+      await persist(next);
       setNote(
         added > 0
           ? t("settings.models.fetchedCount", { count: String(added) })
@@ -80,11 +134,8 @@ function MediaSection({ providerId, mediaType, stored, configured, onStore }) {
     const { stored: next, added } = addProviderModel(
       stored,
       providerId,
-      mediaType,
-      {
-        id: trimmedId,
-        label: trimmedLabel,
-      },
+      activeMediaType,
+      { id: trimmedId, label: trimmedLabel },
     );
     if (!added) {
       setNote(t("settings.models.addDuplicate"));
@@ -92,8 +143,9 @@ function MediaSection({ providerId, mediaType, stored, configured, onStore }) {
     }
     setDraftId("");
     setDraftLabel("");
+    setAdding(false);
     setNote(null);
-    await onStore(next);
+    await persist(next);
   };
 
   const startEdit = (model) => {
@@ -112,230 +164,252 @@ function MediaSection({ providerId, mediaType, stored, configured, onStore }) {
     const trimmedId = editId.trim();
     if (!trimmedId) return;
     const trimmedLabel = editLabel.trim() || trimmedId;
-    const next = updateProviderModel(stored, providerId, mediaType, oldId, {
-      id: trimmedId,
-      label: trimmedLabel,
-    });
-    cancelEdit();
-    await onStore(next);
-  };
-
-  return (
-    <div className="flex flex-col gap-2">
-      <div className="flex items-center justify-between">
-        <span className="text-[9px] uppercase tracking-[0.14em] text-neutral-500 font-medium">
-          {t(MEDIA_LABEL_KEY[mediaType] ?? "settings.models.text")}
-        </span>
-        <button
-          type="button"
-          onClick={fetchAll}
-          disabled={busy || !configured}
-          title={configured ? undefined : t("platform.apiNotConfigured")}
-          className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          <IconRefresh
-            size={11}
-            className={busy ? "animate-spin" : undefined}
-          />
-          {t("settings.models.fetchAll")}
-        </button>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
-        {models.length === 0 ? (
-          <div className="px-2.5 py-1.5 text-[11px] text-neutral-500">
-            {t("settings.models.fetchedNone")}
-          </div>
-        ) : (
-          models.map((model) => {
-            const isEditing = editingModelId === model.id;
-            if (isEditing) {
-              return (
-                <div
-                  key={model.id}
-                  className="flex flex-col gap-1.5 rounded-xl bg-white/[0.06] p-2.5"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-[10px] text-neutral-400">
-                      {t("settings.models.labelField")}
-                    </span>
-                    <ImeInput
-                      value={editLabel}
-                      onValueChange={setEditLabel}
-                      placeholder={model.id}
-                      className={inputClass}
-                      ariaLabel={t("settings.models.labelField")}
-                    />
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-16 shrink-0 text-[10px] text-neutral-400">
-                      {t("settings.models.idField")}
-                    </span>
-                    <ImeInput
-                      value={editId}
-                      onValueChange={setEditId}
-                      placeholder="model-id"
-                      className={inputClass}
-                      ariaLabel={t("settings.models.idField")}
-                    />
-                  </div>
-                  <div className="flex justify-end gap-1.5 pt-1">
-                    <button
-                      type="button"
-                      onClick={cancelEdit}
-                      className="flex h-6 items-center gap-1 rounded-lg bg-white/10 px-2 text-[10px] text-neutral-300 hover:bg-white/15 hover:text-white transition-colors"
-                    >
-                      <IconClose size={11} />
-                      <span>{t("common.cancel")}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => saveEdit(model.id)}
-                      disabled={!editId.trim()}
-                      className="flex h-6 items-center gap-1 rounded-lg bg-white px-2 text-[10px] font-medium text-black hover:bg-neutral-200 transition-colors disabled:opacity-40"
-                    >
-                      <IconCheck size={11} />
-                      <span>{t("common.save")}</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={model.id}
-                className="group flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-2.5 py-1.5 transition-colors hover:bg-white/[0.06]"
-              >
-                <div className="min-w-0 flex-1 flex items-center">
-                  <span
-                    className="truncate text-[11px] font-medium text-neutral-200"
-                    title={model.id}
-                  >
-                    {model.label || model.id}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 opacity-80 group-hover:opacity-100">
-                  <button
-                    type="button"
-                    aria-label={t("settings.models.edit")}
-                    title={t("settings.models.edit")}
-                    onClick={() => startEdit(model)}
-                    className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
-                  >
-                    <IconEdit size={11} />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={t("settings.models.remove")}
-                    title={t("settings.models.remove")}
-                    onClick={() =>
-                      onStore(
-                        removeProviderModel(
-                          stored,
-                          providerId,
-                          mediaType,
-                          model.id,
-                        ),
-                      )
-                    }
-                    className="rounded-md p-1 text-neutral-500 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
-                  >
-                    <IconTrash className="text-neutral-400" size={11} />
-                  </button>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      <div className="flex flex-col gap-1.5 rounded-xl bg-white/[0.03] p-2 mt-1">
-        <div className="flex items-center gap-1.5">
-          <ImeInput
-            value={draftId}
-            onValueChange={setDraftId}
-            placeholder={t("settings.models.idField")}
-            ariaLabel={t("settings.models.idField")}
-            className={inputClass}
-          />
-          <ImeInput
-            value={draftLabel}
-            onValueChange={setDraftLabel}
-            placeholder={t("settings.models.labelField")}
-            ariaLabel={t("settings.models.labelField")}
-            className={inputClass}
-          />
-          <button
-            type="button"
-            onClick={add}
-            disabled={!draftId.trim()}
-            aria-label={t("settings.models.add")}
-            title={t("settings.models.add")}
-            className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-white text-black font-medium transition-transform hover:scale-105 active:scale-95 disabled:cursor-not-allowed disabled:opacity-30"
-          >
-            <IconAdd size={13} />
-          </button>
-        </div>
-      </div>
-
-      {note ? (
-        <span className="text-[10px] text-neutral-400 px-1">{note}</span>
-      ) : null}
-    </div>
-  );
-}
-
-MediaSection.propTypes = {
-  providerId: PropTypes.string.isRequired,
-  mediaType: PropTypes.string.isRequired,
-  stored: PropTypes.object,
-  configured: PropTypes.bool,
-  onStore: PropTypes.func.isRequired,
-};
-
-export default function ProviderModelList({ providerId, configured = false }) {
-  const [stored, setStored] = useState(null);
-
-  useEffect(() => {
-    let active = true;
-    getSettingAsync(PROVIDER_MODELS_KEY).then((value) => {
-      if (active) setStored(value ?? {});
-    });
-    const stop = onSettingChange(PROVIDER_MODELS_KEY, (value) =>
-      setStored(value ?? {}),
+    const next = updateProviderModel(
+      stored,
+      providerId,
+      activeMediaType,
+      oldId,
+      { id: trimmedId, label: trimmedLabel },
     );
-    return () => {
-      active = false;
-      stop();
-    };
-  }, []);
-
-  if (stored === null) return null;
-
-  const persist = async (next) => {
-    setStored(next);
-    await setSetting(PROVIDER_MODELS_KEY, next);
-    window.dispatchEvent(new Event("ciw-provider-config-changed"));
+    cancelEdit();
+    await persist(next);
   };
-
-  // Only render text and image media types (no 3D, no motion/video)
-  const allowedMediaTypes = mediaTypesFor(providerId).filter(
-    (mt) => mt === API_MEDIA_TYPE.TEXT || mt === API_MEDIA_TYPE.IMAGE,
-  );
 
   return (
     <div className="flex flex-col gap-3">
-      {allowedMediaTypes.map((mediaType) => (
-        <MediaSection
-          key={mediaType}
-          providerId={providerId}
-          mediaType={mediaType}
-          stored={stored}
-          configured={configured}
-          onStore={persist}
-        />
-      ))}
+      {/* Header row */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((prev) => !prev)}
+          className="flex items-center gap-1.5 text-xs font-medium text-neutral-200 outline-none transition-colors hover:text-neutral-100"
+        >
+          <IconChevronDown
+            size={13}
+            className={`text-neutral-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+          />
+          <span>{t("settings.providers.availableModels")}</span>
+          <span className="text-[11px] font-normal text-neutral-400">
+            ({totalCount})
+          </span>
+        </button>
+
+        {expanded ? (
+          <div className="flex items-center gap-1.5">
+            {allowedMediaTypes.length > 1 ? (
+              <div
+                role="tablist"
+                aria-label={t("settings.providers.availableModels")}
+                className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] p-0.5"
+              >
+                {allowedMediaTypes.map((mt) => {
+                  const selected = mt === activeMediaType;
+                  return (
+                    <button
+                      key={mt}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      onClick={() => {
+                        setActiveMediaType(mt);
+                        setNote(null);
+                        setEditingModelId(null);
+                      }}
+                      className={`rounded-md px-2 py-0.5 text-[10px] outline-none transition-colors ${
+                        selected
+                          ? "bg-white/[0.12] font-medium text-neutral-100"
+                          : "text-neutral-400 hover:text-neutral-200"
+                      }`}
+                    >
+                      {t(MEDIA_LABEL_KEY[mt] ?? "settings.models.text")}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              onClick={fetchAll}
+              disabled={busy || !configured}
+              title={configured ? t("settings.models.fetchAll") : t("platform.apiNotConfigured")}
+              className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-neutral-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <IconRefresh
+                size={11}
+                className={busy ? "animate-spin" : undefined}
+              />
+              <span>{t("settings.providers.syncModels")}</span>
+            </button>
+
+            <button
+              type="button"
+              aria-expanded={adding}
+              onClick={() => setAdding((prev) => !prev)}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] transition-colors ${
+                adding
+                  ? "bg-white/[0.14] text-neutral-100"
+                  : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-neutral-100"
+              }`}
+            >
+              <IconAdd size={11} />
+              <span>{t("settings.providers.addModel")}</span>
+            </button>
+          </div>
+        ) : null}
+      </div>
+
+      {expanded ? (
+        <div className="flex flex-col gap-2">
+          {adding ? (
+            <div className="flex items-center gap-1.5 rounded-xl bg-white/[0.04] p-2">
+              <ImeInput
+                value={draftId}
+                onValueChange={setDraftId}
+                placeholder={t("settings.models.idField")}
+                ariaLabel={t("settings.models.idField")}
+                className={inputClass}
+              />
+              <ImeInput
+                value={draftLabel}
+                onValueChange={setDraftLabel}
+                placeholder={t("settings.models.labelField")}
+                ariaLabel={t("settings.models.labelField")}
+                className={inputClass}
+              />
+              <button
+                type="button"
+                onClick={add}
+                disabled={!draftId.trim()}
+                aria-label={t("settings.models.add")}
+                title={t("settings.models.add")}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-30"
+              >
+                <IconCheck size={13} />
+              </button>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col gap-1">
+            {models.length === 0 ? (
+              <div className="px-2 py-2 text-[11px] text-neutral-400">
+                {t("settings.models.fetchedNone")}
+              </div>
+            ) : (
+              models.map((model) => {
+                const isEditing = editingModelId === model.id;
+                if (isEditing) {
+                  return (
+                    <div
+                      key={model.id}
+                      className="flex flex-col gap-1.5 rounded-xl bg-white/[0.06] p-2.5"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 text-[10px] text-neutral-400">
+                          {t("settings.models.labelField")}
+                        </span>
+                        <ImeInput
+                          value={editLabel}
+                          onValueChange={setEditLabel}
+                          placeholder={model.id}
+                          className={inputClass}
+                          ariaLabel={t("settings.models.labelField")}
+                        />
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="w-16 shrink-0 text-[10px] text-neutral-400">
+                          {t("settings.models.idField")}
+                        </span>
+                        <ImeInput
+                          value={editId}
+                          onValueChange={setEditId}
+                          placeholder="model-id"
+                          className={inputClass}
+                          ariaLabel={t("settings.models.idField")}
+                        />
+                      </div>
+                      <div className="flex justify-end gap-1.5 pt-1">
+                        <button
+                          type="button"
+                          onClick={cancelEdit}
+                          className="flex h-6 items-center gap-1 rounded-lg bg-white/10 px-2 text-[10px] text-neutral-300 transition-colors hover:bg-white/15 hover:text-neutral-100"
+                        >
+                          <IconClose size={11} />
+                          <span>{t("common.cancel")}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => saveEdit(model.id)}
+                          disabled={!editId.trim()}
+                          className="flex h-6 items-center gap-1 rounded-lg bg-white px-2 text-[10px] font-medium text-black transition-colors hover:bg-neutral-200 disabled:opacity-40"
+                        >
+                          <IconCheck size={11} />
+                          <span>{t("common.save")}</span>
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div
+                    key={model.id}
+                    className="group flex items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-2.5 py-1.5 transition-colors hover:bg-white/[0.06]"
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span
+                        className="truncate text-[11px] text-neutral-200"
+                        title={model.id}
+                      >
+                        {model.label || model.id}
+                      </span>
+                      {model.label && model.label !== model.id ? (
+                        <span className="hidden truncate text-[10px] text-neutral-400 sm:inline">
+                          {model.id}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+                      <button
+                        type="button"
+                        aria-label={t("settings.models.edit")}
+                        title={t("settings.models.edit")}
+                        onClick={() => startEdit(model)}
+                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
+                      >
+                        <IconEdit size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={t("settings.models.remove")}
+                        title={t("settings.models.remove")}
+                        onClick={() =>
+                          persist(
+                            removeProviderModel(
+                              stored,
+                              providerId,
+                              activeMediaType,
+                              model.id,
+                            ),
+                          )
+                        }
+                        className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-400"
+                      >
+                        <IconTrash size={11} />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {note ? (
+            <span className="px-1 text-[10px] text-neutral-400">{note}</span>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }
