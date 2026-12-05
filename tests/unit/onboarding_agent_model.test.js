@@ -16,7 +16,7 @@ describe("onboarding agent model", () => {
 
   it("selects the Antigravity model for antigravity", () => {
     applyAgentModel("antigravity");
-    expect(getSetting(AGENT_SETTING.MODEL)).toBe("antigravity:gemini-3.8-flash-high");
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("antigravity:gemini-4-neon-medium");
   });
 
   it("leaves Harness model selection with its external profile", () => {

@@ -109,7 +109,7 @@ describe("Antigravity account authentication", () => {
       "--output-format",
       "stream-json",
       "--model",
-      "gemini-3.8-flash-high",
+      "gemini-4-neon-high",
       "--effort",
       "high",
     ]);

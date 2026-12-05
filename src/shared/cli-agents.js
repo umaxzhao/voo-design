@@ -70,7 +70,7 @@ export const CLI_AGENTS = [
     labelKey: "agent.connection.antigravity",
     // The installed `agy models` command determines this account's models.
     // With no list, omit --model and let Antigravity use its own default.
-    defaultModel: "gemini-3.8-flash-high",
+    defaultModel: "gemini-4-neon-medium",
     models: [],
     installCmd: "npm install -g @google/antigravity-cli",
     supported: true,

@@ -7,6 +7,7 @@
  * compatibility with existing tests and callers.
  */
 import { CLAUDE_MODELS, CODEX_MODELS } from "../../../shared/agent-defaults.js";
+import { ANTIGRAVITY_TEXT_MODELS } from "../../../shared/providers.js";
 import { getDiscoveredModels } from "./model_discovery.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
 
@@ -31,29 +32,10 @@ export const CLI_MODEL_GROUPS = [
   {
     cliId: "antigravity",
     name: "Antigravity",
-    models: [
-      {
-        id: "antigravity:gemini-3.8-flash-high",
-        label: "Gemini 3.8 Flash (High)",
-      },
-      {
-        id: "antigravity:gemini-3.8-flash-medium",
-        label: "Gemini 3.8 Flash (Medium)",
-      },
-      {
-        id: "antigravity:gemini-3.8-flash-low",
-        label: "Gemini 3.8 Flash (Low)",
-      },
-      {
-        id: "antigravity:claude-sonnet-5-5-high",
-        label: "Claude Sonnet 5.5 (High)",
-      },
-      {
-        id: "antigravity:claude-opus-5-5-high",
-        label: "Claude Opus 5.5 (High)",
-      },
-      { id: "antigravity:gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)" },
-    ],
+    models: ANTIGRAVITY_TEXT_MODELS.map((model) => ({
+      id: `antigravity:${model.id}`,
+      label: model.label,
+    })),
   },
 ];
 
@@ -77,7 +59,7 @@ function platformProviderId(cliId) {
 
 function splitModelLabel(label) {
   const compact = String(label ?? "").replace(/^(?:Claude|Gemini)\s+/i, "");
-  const tier = compact.match(/\s+\((High|Medium|Low|Thinking)\)$/i);
+  const tier = compact.match(/\s+\((XHigh|High|Medium|Low|Thinking)\)$/i);
   return {
     modelName: tier ? compact.slice(0, tier.index) : compact,
     tier: tier?.[1] ?? "",
