@@ -13,9 +13,11 @@
  *  - Backwards-compatible `/sdcpp/v1/*` adapter routes
  */
 
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -156,6 +158,63 @@ function findSdServerBinary(env = process.env, explicitPath = "") {
     if (isFileSafe(candidate)) return candidate;
   }
   return null;
+}
+
+function findLlamaServerBinary(env = process.env, explicitPath = "") {
+  const candidates = [];
+  const custom = sanitizePath(explicitPath);
+  if (custom) candidates.push(custom);
+  const envBin = sanitizePath(env.VOO_LLAMA_SERVER_BIN);
+  if (envBin) candidates.push(envBin);
+  candidates.push(
+    "/Volumes/TD/env/bin/llama-server",
+    "/opt/homebrew/bin/llama-server",
+    "/usr/local/bin/llama-server",
+  );
+  for (const dir of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
+    candidates.push(path.join(dir, "llama-server"));
+  }
+  for (const candidate of candidates) {
+    if (isFileSafe(candidate)) return candidate;
+  }
+  return null;
+}
+
+function findUnlimitedSvgFiles(modelsRoot) {
+  const dir = path.join(modelsRoot, "unlimited-svg");
+  if (!isDirSafe(dir)) return null;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const ggufs = entries.filter((name) => name.toLowerCase().endsWith(".gguf"));
+  const mmprojName =
+    ggufs.find((name) => name === "mmproj-Unlimited-SVG-F16.gguf") ||
+    ggufs.find((name) => name.toLowerCase().includes("mmproj"));
+  const modelName =
+    ggufs.find((name) => name === "Unlimited-SVG-Q8_0.gguf") ||
+    ggufs.find((name) => !name.toLowerCase().includes("mmproj"));
+  if (!modelName) return null;
+  return {
+    dir,
+    modelPath: path.join(dir, modelName),
+    mmprojPath: mmprojName ? path.join(dir, mmprojName) : null,
+  };
+}
+
+function pickEphemeralPort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const addr = probe.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      probe.close(() => resolve(port));
+    });
+  });
 }
 
 function directorySizeBytes(dirPath, maxDepth = 2) {
@@ -793,6 +852,137 @@ export function createLocalEngineServer({
     });
   }
 
+  let unlimitedSvgRuntime = {
+    child: null,
+    endpoint: null,
+    starting: null,
+  };
+
+  async function stopUnlimitedSvgRuntime() {
+    const child = unlimitedSvgRuntime.child;
+    unlimitedSvgRuntime = { child: null, endpoint: null, starting: null };
+    if (child && !child.killed) {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async function ensureUnlimitedSvgUpstream() {
+    const external = storageConfig.unlimitedSvgEndpoint || env.VOO_UNLIMITED_SVG_ENDPOINT || "";
+    if (external) return external.replace(/\/+$/, "");
+
+    if (unlimitedSvgRuntime.endpoint && unlimitedSvgRuntime.child && !unlimitedSvgRuntime.child.killed) {
+      touchLoadedModel({
+        modelId: "unlimited-svg",
+        capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+        estimatedBytes: 3_950_000_000,
+        unload: () => {
+          void stopUnlimitedSvgRuntime();
+        },
+      });
+      return unlimitedSvgRuntime.endpoint;
+    }
+
+    if (unlimitedSvgRuntime.starting) {
+      return unlimitedSvgRuntime.starting;
+    }
+
+    const startPromise = (async () => {
+      const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
+      if (!llamaBinary) {
+        const err = new Error("llama-server binary not found for Unlimited-SVG.");
+        err.statusCode = 503;
+        err.code = "localEngine.runtimeUnavailable";
+        throw err;
+      }
+      const files = findUnlimitedSvgFiles(storageConfig.modelsRoot);
+      if (!files) {
+        const err = new Error("Unlimited-SVG GGUF weights are not installed in the local engine.");
+        err.statusCode = 503;
+        err.code = "localEngine.modelNotInstalled";
+        throw err;
+      }
+
+      touchLoadedModel({
+        modelId: "unlimited-svg",
+        capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+        estimatedBytes: 3_950_000_000,
+        unload: () => {
+          void stopUnlimitedSvgRuntime();
+        },
+      });
+
+      const port = await pickEphemeralPort();
+      const endpoint = `http://127.0.0.1:${port}`;
+      const args = [
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "-m",
+        files.modelPath,
+        "--ctx-size",
+        "32768",
+      ];
+      if (files.mmprojPath) {
+        args.push("--mmproj", files.mmprojPath);
+      }
+
+      const child = spawn(llamaBinary, args, {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      unlimitedSvgRuntime.child = child;
+      child.once("exit", () => {
+        if (unlimitedSvgRuntime.child === child) {
+          unlimitedSvgRuntime = { child: null, endpoint: null, starting: null };
+        }
+      });
+
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null || child.killed) {
+          const err = new Error("llama-server exited before becoming ready.");
+          err.statusCode = 503;
+          err.code = "localEngine.runtimeExited";
+          throw err;
+        }
+        try {
+          const probe = await fetchImpl(`${endpoint}/health`, {
+            signal: AbortSignal.timeout(1500),
+          });
+          if (probe.ok) {
+            unlimitedSvgRuntime.endpoint = endpoint;
+            unlimitedSvgRuntime.starting = null;
+            return endpoint;
+          }
+        } catch {
+          // still booting
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+
+      await stopUnlimitedSvgRuntime();
+      const err = new Error("Timed out waiting for llama-server to start.");
+      err.statusCode = 504;
+      err.code = "localEngine.runtimeTimeout";
+      throw err;
+    })();
+
+    unlimitedSvgRuntime.starting = startPromise;
+    try {
+      return await startPromise;
+    } catch (error) {
+      if (unlimitedSvgRuntime.starting === startPromise) {
+        unlimitedSvgRuntime.starting = null;
+      }
+      throw error;
+    }
+  }
+
   function sweepIdleModels(now = Date.now()) {
     if (activeJob || !(effectiveIdleUnloadMs > 0)) return 0;
     let unloaded = 0;
@@ -1074,6 +1264,7 @@ export function createLocalEngineServer({
       weightsDir: effectiveHy3dWeightsDir(),
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
 
     const models = VOO_ALL_CATALOG_MODELS.map((entry) => {
       const dl = downloads.get(entry.id) ?? null;
@@ -1154,7 +1345,13 @@ export function createLocalEngineServer({
             ? Boolean(hy3dStatus.binaryFound && hy3dStatus.metallibFound)
             : entry.runtime === "sd-server"
               ? Boolean(sdBinary || sdEndpoint)
-              : true,
+              : entry.runtime === "unlimited-svg"
+                ? Boolean(
+                    llamaBinary ||
+                      storageConfig.unlimitedSvgEndpoint ||
+                      env.VOO_UNLIMITED_SVG_ENDPOINT,
+                  )
+                : true,
         download: publicDownloadState(dl),
       };
     });
@@ -1174,6 +1371,7 @@ export function createLocalEngineServer({
       weightsDir: effectiveHy3dWeightsDir(),
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
 
     const capabilities = {};
     for (const capId of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
@@ -1239,6 +1437,15 @@ export function createLocalEngineServer({
           binaryPath: sdBinary,
           endpoint: storageConfig.sdServerEndpoint || null,
         },
+        llamaServer: {
+          found: Boolean(
+            llamaBinary ||
+              storageConfig.unlimitedSvgEndpoint ||
+              env.VOO_UNLIMITED_SVG_ENDPOINT,
+          ),
+          binaryPath: llamaBinary,
+          endpoint: storageConfig.unlimitedSvgEndpoint || env.VOO_UNLIMITED_SVG_ENDPOINT || null,
+        },
       },
     };
   }
@@ -1249,6 +1456,7 @@ export function createLocalEngineServer({
       weightsDir: effectiveHy3dWeightsDir(),
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath);
     const mem = process.memoryUsage();
     return {
       ok: true,
@@ -1753,6 +1961,47 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (method === "POST" && pathname === "/v1/unlimited-svg/chat/completions") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const upstream = await ensureUnlimitedSvgUpstream();
+        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
+        const abortController = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) abortController.abort();
+        });
+        const upstreamResp = await fetchImpl(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: abortController.signal,
+        });
+        const contentType =
+          upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
+        res.statusCode = upstreamResp.status;
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "no-cache");
+        if (!upstreamResp.body) {
+          res.end(await upstreamResp.text());
+          return;
+        }
+        const reader = upstreamResp.body.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) res.write(Buffer.from(value));
+          }
+        } finally {
+          reader.releaseLock();
+          res.end();
+        }
+        return;
+      }
+
       sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
     } catch (error) {
       sendJson(res, error?.statusCode || 500, {
@@ -1813,6 +2062,7 @@ export function createLocalEngineServer({
           job.abortController.abort();
         }
       }
+      await stopUnlimitedSvgRuntime();
       if (!injectedHy3dManager) {
         await hy3dManager.dispose?.();
       }

@@ -229,6 +229,30 @@ export async function fetchVooEngineModels(
   });
 }
 
+/**
+ * Resolves the unified Local Engine Unlimited-SVG endpoint when the engine is
+ * connected and the `unlimited-svg` model + runtime are ready.
+ */
+export async function resolveLocalEngineUnlimitedSvgEndpoint({ fetch: fetchImpl } = {}) {
+  const endpoint = getConnectedVooEngineEndpoint();
+  if (!endpoint) return null;
+  try {
+    const modelsRes = await fetchVooEngineModels(endpoint, { timeoutMs: 2000, fetch: fetchImpl });
+    const entry = modelsRes?.models?.find((m) => m.id === "unlimited-svg");
+    if (!entry?.installed || !entry?.runtimeReady) return null;
+    const headers = await authHeaders(endpoint, { fetch: fetchImpl });
+    const auth = headers.Authorization || "";
+    const apiKey = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";
+    return {
+      url: endpointUrl(endpoint, "/v1/unlimited-svg/chat/completions"),
+      apiKey,
+      model: "Unlimited-SVG",
+    };
+  } catch {
+    return null;
+  }
+}
+
 export async function setVooEngineStorageDir(
   modelsRoot,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
