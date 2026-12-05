@@ -11,9 +11,9 @@ const DEFAULT_BOT = Object.freeze({
   id: "general",
   codename: "Voo",
   shape: "squircle",
-  color: "#9B5CFF",
+  color: "#E5B2FF",
   eyeStyle: "angled",
-  eyeColor: "#FFFFFF",
+  eyeColor: "#181818",
 });
 
 const SHAPE_PATHS = Object.freeze({
