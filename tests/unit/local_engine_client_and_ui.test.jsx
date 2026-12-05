@@ -30,7 +30,9 @@ import { modelSupportsRoute } from "../../src/shared/model-routes.js";
 import {
   VOO_HF_HUB_ORIGIN,
   VOO_HF_MIRROR_ORIGIN,
+  classifyHardwareForLocalModels,
   getCatalogModelById,
+  isModelRecommendedForHardware,
   resolveModelPublicDownloadUrl,
 } from "../../src/shared/local_engine_contract.js";
 import {
@@ -272,5 +274,41 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(html).toContain(
       'href="https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"',
     );
+    expect(html).toContain('data-testid="local-engine-hardware-banner"');
+  });
+
+  it("classifies hardware into low / standard / pro tiers and avoids recommending heavy local models on low-spec devices", () => {
+    const qwen4 = getCatalogModelById("qwen4-35b-a3b-iq4xs");
+    const flux2 = getCatalogModelById("flux2-klein-4b-q4");
+    const u2netp = getCatalogModelById("u2netp");
+
+    // Low-spec laptop (8GB RAM, no discrete GPU): basic tools only, prefer cloud
+    const low = classifyHardwareForLocalModels({ totalMemoryGb: 8, gpuVramGb: 0 });
+    expect(low.tier).toBe("low");
+    expect(low.preferCloud).toBe(true);
+    expect(low.basicOnly).toBe(true);
+    expect(isModelRecommendedForHardware(u2netp, low)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, low)).toBe(false);
+    expect(isModelRecommendedForHardware(qwen4, low)).toBe(false);
+
+    // Mid-tier (16GB RAM / 8GB VRAM): basic + fast local image, NOT 35B LLM
+    const std = classifyHardwareForLocalModels({ totalMemoryGb: 16, gpuVramGb: 8 });
+    expect(std.tier).toBe("standard");
+    expect(isModelRecommendedForHardware(u2netp, std)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, std)).toBe(true);
+    expect(isModelRecommendedForHardware(qwen4, std)).toBe(false);
+
+    // High-end (RTX 3090 24GB VRAM): full local suite including Qwen 4 35B A3B
+    const pro = classifyHardwareForLocalModels({
+      totalMemoryGb: 96,
+      gpuVramGb: 24,
+      gpuName: "NVIDIA GeForce RTX 3090",
+      platform: "win32",
+      arch: "x64",
+    });
+    expect(pro.tier).toBe("pro");
+    expect(pro.preferCloud).toBe(false);
+    expect(isModelRecommendedForHardware(qwen4, pro)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, pro)).toBe(true);
   });
 });

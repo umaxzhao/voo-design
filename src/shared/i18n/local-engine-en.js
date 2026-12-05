@@ -62,4 +62,15 @@ export default {
   "localEngine.panel.cat.3dDesc": "Image-to-3D mesh generation",
   "localEngine.panel.cat.other": "Other",
   "localEngine.panel.cat.otherDesc": "General local model assets",
+  "localEngine.hardware.title": "Device recommendation",
+  "localEngine.hardware.tier.low": "Cloud + Basic only",
+  "localEngine.hardware.tier.standard": "Basic + Fast Local Image",
+  "localEngine.hardware.tier.pro": "Full Local AI Suite",
+  "localEngine.hardware.desc.low":
+    "This device has limited memory/VRAM. Local large models are not recommended—use Cloud APIs and keep only basic tools (cutout, repair, upscale, WASM vectorize).",
+  "localEngine.hardware.desc.standard":
+    "Mid-tier hardware detected. Basic image tools plus FLUX.2 Klein 4B and Unlimited-SVG are recommended; use Cloud APIs for large LLM or video models.",
+  "localEngine.hardware.desc.pro":
+    "High-memory GPU detected. Ready to run the full local suite including Qwen 4 35B A3B multimodal, FLUX.2 Klein 4B, and Unlimited-SVG.",
+  "localEngine.hardware.filterRecommended": "Recommended for this device",
 };

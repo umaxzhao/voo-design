@@ -622,6 +622,102 @@ export function resolveRuntimeArchiveForPlatform(
   };
 }
 
+export const VOO_HARDWARE_TIER = Object.freeze({
+  LOW: "low",
+  STANDARD: "standard",
+  PRO: "pro",
+});
+
+const BASIC_MODEL_IDS = Object.freeze([
+  "u2netp",
+  "lama-512-int8",
+  "realesr-general-x4v3",
+  "rustorizer",
+]);
+
+/**
+ * Classifies a host machine into `low` / `standard` / `pro` tiers for local AI
+ * model recommendations. Low-spec machines are steered toward cloud APIs and
+ * lightweight basic tools only; mid-tier machines get fast image/vector models;
+ * high-VRAM / 32GB+ Apple Silicon machines get the full multimodal local suite.
+ */
+export function classifyHardwareForLocalModels({
+  totalMemoryGb = 0,
+  gpuVramGb = 0,
+  gpuName = null,
+  platform = "",
+  arch = "",
+} = {}) {
+  const ram = Number.isFinite(Number(totalMemoryGb)) ? Math.max(0, Number(totalMemoryGb)) : 0;
+  const vram = Number.isFinite(Number(gpuVramGb)) ? Math.max(0, Number(gpuVramGb)) : 0;
+  const isAppleSilicon = platform === "darwin" && arch === "arm64";
+
+  let tier = VOO_HARDWARE_TIER.LOW;
+  if (vram >= 16 || (isAppleSilicon && ram >= 32)) {
+    tier = VOO_HARDWARE_TIER.PRO;
+  } else if (vram >= 8 || ram >= 16) {
+    tier = VOO_HARDWARE_TIER.STANDARD;
+  }
+
+  let recommendedModelIds;
+  if (tier === VOO_HARDWARE_TIER.PRO) {
+    recommendedModelIds = [
+      ...BASIC_MODEL_IDS,
+      "ben3-fp16",
+      "flux2-klein-4b-q4",
+      "unlimited-svg",
+      "qwen4-35b-a3b-iq4xs",
+      ...(isAppleSilicon ? ["shape-small"] : []),
+    ];
+  } else if (tier === VOO_HARDWARE_TIER.STANDARD) {
+    recommendedModelIds = [
+      ...BASIC_MODEL_IDS,
+      "flux2-klein-4b-q4",
+      "unlimited-svg",
+    ];
+  } else {
+    recommendedModelIds = [...BASIC_MODEL_IDS];
+  }
+
+  return {
+    tier,
+    totalMemoryGb: ram,
+    gpuVramGb: vram,
+    gpuName: gpuName || null,
+    isAppleSilicon,
+    preferCloud: tier === VOO_HARDWARE_TIER.LOW,
+    basicOnly: tier === VOO_HARDWARE_TIER.LOW,
+    recommendedModelIds,
+  };
+}
+
+export function isModelRecommendedForHardware(model, hardwareProfile) {
+  if (!model || !hardwareProfile || !Array.isArray(hardwareProfile.recommendedModelIds)) {
+    return Boolean(model?.recommended);
+  }
+  return hardwareProfile.recommendedModelIds.includes(model.id);
+}
+
+/**
+ * Browser-safe fallback hardware estimate used when VOO Local Engine is not yet
+ * connected. Conservative by design (unknown / <= 8GB RAM -> `low`).
+ */
+export function detectBrowserHardwareEstimate() {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const deviceMemory = Number(nav?.deviceMemory || 0);
+  const ua = String(nav?.userAgent || "");
+  const isMac = /Macintosh|Mac OS X/i.test(ua);
+  // Chrome caps navigator.deviceMemory at 8 GB even on larger machines.
+  // Without Local Engine telemetry, treat unknown/<=8GB conservatively as `low`
+  // so low-spec users are never pushed into downloading multi-GB local weights.
+  return classifyHardwareForLocalModels({
+    totalMemoryGb: deviceMemory > 0 ? deviceMemory : 0,
+    gpuVramGb: 0,
+    platform: isMac ? "darwin" : "",
+    arch: "",
+  });
+}
+
 export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
   new Set([
     ...VOO_LIGHTWEIGHT_ASSETS.map((m) => m.filename),

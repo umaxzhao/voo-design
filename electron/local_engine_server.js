@@ -40,6 +40,7 @@ import {
   VOO_LOCAL_ENGINE_SERVICE,
   VOO_LOCAL_ENGINE_VERSION,
   VOO_LOCAL_RUNTIMES,
+  classifyHardwareForLocalModels,
   getCatalogModelById,
   getLocalRuntimeById,
   isAllowedEngineOrigin,
@@ -491,6 +492,46 @@ export function createLocalEngineServer({
     effectiveHost === "::1"
       ? effectiveHost
       : VOO_LOCAL_ENGINE_DEFAULT_HOST;
+
+  // Cached host hardware profile (RAM + GPU VRAM) for hardware-aware model recommendations
+  const hostTotalMemoryGb = Math.round(os.totalmem() / 1024 ** 3);
+  let detectedGpu = {
+    gpuName: platform === "darwin" && arch === "arm64" ? "Apple Silicon Unified GPU" : null,
+    gpuVramGb:
+      platform === "darwin" && arch === "arm64"
+        ? Math.round(hostTotalMemoryGb * 0.75)
+        : 0,
+  };
+  if (platform === "win32" || platform === "linux") {
+    execFile(
+      "nvidia-smi",
+      ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+      { windowsHide: true, timeout: 2500 },
+      (err, stdout) => {
+        if (err || !stdout) return;
+        const firstLine = String(stdout).trim().split(/\r?\n/)[0] || "";
+        const parts = firstLine.split(",").map((s) => s.trim());
+        const name = parts[0] || null;
+        const vramMiB = Number(parts[1] || 0);
+        if (name && Number.isFinite(vramMiB) && vramMiB > 0) {
+          detectedGpu = {
+            gpuName: name,
+            gpuVramGb: Math.round(vramMiB / 1024),
+          };
+        }
+      },
+    );
+  }
+
+  function getHardwareSnapshot() {
+    return classifyHardwareForLocalModels({
+      totalMemoryGb: hostTotalMemoryGb,
+      gpuVramGb: detectedGpu.gpuVramGb,
+      gpuName: detectedGpu.gpuName,
+      platform,
+      arch,
+    });
+  }
 
   fs.mkdirSync(effectiveStateDir, { recursive: true });
   const configPath = path.join(effectiveStateDir, "config.json");
@@ -2087,6 +2128,7 @@ export function createLocalEngineServer({
       version: VOO_LOCAL_ENGINE_VERSION,
       platform: `${platform}-${arch}`,
       modelsRoot: storageConfig.modelsRoot,
+      hardware: getHardwareSnapshot(),
       capabilities,
       runtimes: {
         hy3d: {
@@ -2139,6 +2181,7 @@ export function createLocalEngineServer({
       pid: process.pid,
       uptimeSec: Math.round(process.uptime() * 10) / 10,
       modelsRoot: storageConfig.modelsRoot,
+      hardware: getHardwareSnapshot(),
       authRequired: true,
       requirePairCode: Boolean(requirePairCode),
       memory: {

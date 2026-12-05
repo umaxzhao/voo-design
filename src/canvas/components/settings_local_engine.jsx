@@ -19,6 +19,8 @@ import {
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR,
   VOO_LOCAL_ENGINE_SETTING_KEY,
+  detectBrowserHardwareEstimate,
+  isModelRecommendedForHardware,
   normalizeHfEndpoint,
   resolveModelPublicDownloadUrl,
 } from "../../shared/local_engine_contract.js";
@@ -135,9 +137,14 @@ export default function SettingsLocalEngine() {
     connected: false,
     source: null,
     health: null,
+    hardware: null,
     runtimes: null,
     models: defaultModelList(),
   });
+  const hardwareProfile = useMemo(
+    () => state.hardware ?? state.health?.hardware ?? detectBrowserHardwareEstimate(),
+    [state.hardware, state.health],
+  );
   const [busy, setBusy] = useState("load");
   const [notice, setNotice] = useState("");
   const [activeCategory, setActiveCategory] = useState("all");
@@ -173,6 +180,7 @@ export default function SettingsLocalEngine() {
           connected: Boolean(result.connected),
           source: result.source || null,
           health: result.health || null,
+          hardware: result.hardware || null,
           runtimes: result.runtimes || null,
           models: result.models?.length ? result.models : defaultModelList(),
         });
@@ -292,6 +300,7 @@ export default function SettingsLocalEngine() {
           connected: true,
           source: discovered.source || null,
           health: discovered.health || null,
+          hardware: discovered.hardware || null,
           runtimes: discovered.runtimes || null,
           models: discovered.models?.length ? discovered.models : defaultModelList(),
         });
@@ -535,6 +544,33 @@ export default function SettingsLocalEngine() {
           </div>
         </div>
 
+        {/* Hardware-aware recommendation strip */}
+        <div
+          data-testid="local-engine-hardware-banner"
+          data-hardware-tier={hardwareProfile.tier}
+          className="flex flex-col gap-1 rounded-xl bg-white/[0.03] px-3 py-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-neutral-200">
+              {t("localEngine.hardware.title")}
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] ${
+                hardwareProfile.tier === "pro"
+                  ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
+                  : hardwareProfile.tier === "standard"
+                    ? "bg-white/[0.08] text-neutral-200"
+                    : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {t(`localEngine.hardware.tier.${hardwareProfile.tier}`)}
+            </span>
+          </div>
+          <p className="text-[11px] text-neutral-400">
+            {t(`localEngine.hardware.desc.${hardwareProfile.tier}`)}
+          </p>
+        </div>
+
         {/* Capability category filter strip */}
         <div
           role="tablist"
@@ -612,7 +648,7 @@ export default function SettingsLocalEngine() {
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
                               <span className="truncate">{model.name}</span>
-                              {model.recommended ? (
+                              {isModelRecommendedForHardware(model, hardwareProfile) ? (
                                 <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
                                   {t("localEngine.panel.recommended")}
                                 </span>

@@ -62,4 +62,15 @@ export default {
   "localEngine.panel.cat.3dDesc": "单图转 3D 网格与白模",
   "localEngine.panel.cat.other": "其他模型",
   "localEngine.panel.cat.otherDesc": "通用本地模型资产",
+  "localEngine.hardware.title": "本机配置推荐",
+  "localEngine.hardware.tier.low": "推荐云端 + 仅基础模型",
+  "localEngine.hardware.tier.standard": "推荐基础 + 轻量本地生图",
+  "localEngine.hardware.tier.pro": "推荐全套本地多模态模型",
+  "localEngine.hardware.desc.low":
+    "当前设备内存或显存较低，不建议安装本地大模型；推荐使用云端 API，本地仅保留基础抠图、修复、超分与 WASM 矢量化即可。",
+  "localEngine.hardware.desc.standard":
+    "当前为中等配置，推荐安装基础图像处理 + FLUX.2 Klein 4B 与 Unlimited-SVG；35B 大模型和视频模型建议使用云端。",
+  "localEngine.hardware.desc.pro":
+    "检测到高显存 / 大内存设备，可直接运行 Qwen 4 35B A3B 多模态、FLUX.2 Klein 4B 与 Unlimited-SVG 全套本地模型。",
+  "localEngine.hardware.filterRecommended": "仅看适合本机",
 };

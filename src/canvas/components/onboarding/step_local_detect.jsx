@@ -6,6 +6,8 @@ import {
   ensureLocalCliBridge,
   getLocalCliBridge,
 } from "../agent-panel/local_cli_bridge.js";
+import { detectBrowserHardwareEstimate } from "../../../shared/local_engine_contract.js";
+import { discoverVooLocalEngine } from "../../../shared/voo_engine_client.js";
 
 const CLI_DEFAULT_COMMANDS = {
   claude: {
@@ -29,6 +31,21 @@ export default function StepLocalDetect({ selectedAgent }) {
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState(null);
   const [copiedKey, setCopiedKey] = useState(null);
+  const [hardware, setHardware] = useState(() => detectBrowserHardwareEstimate());
+
+  useEffect(() => {
+    let cancelled = false;
+    discoverVooLocalEngine({ timeoutMs: 1200 })
+      .then((res) => {
+        if (!cancelled && res?.hardware) {
+          setHardware(res.hardware);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const defaults = CLI_DEFAULT_COMMANDS[selectedAgent] || DEFAULT_COMMANDS;
   const isDesktop = typeof window !== "undefined" && Boolean(window.vooDesktop?.localCli);
@@ -180,6 +197,49 @@ export default function StepLocalDetect({ selectedAgent }) {
           {testing ? t("onboardingGuide.detect.checking") : t("onboardingGuide.detect.recheck")}
         </button>
       </div>
+
+      {/* Hardware-based local model recommendation */}
+      {hardware ? (
+        <div
+          data-testid="onboarding-hardware-recommendation"
+          data-hardware-tier={hardware.tier}
+          className="flex flex-col gap-1 rounded-2xl bg-white/[0.04] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-neutral-100">
+              {t("localEngine.hardware.title")}
+            </span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
+                hardware.tier === "pro"
+                  ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
+                  : hardware.tier === "standard"
+                    ? "bg-white/[0.10] text-neutral-100"
+                    : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {t(`localEngine.hardware.tier.${hardware.tier}`)}
+            </span>
+          </div>
+          {(hardware.gpuName || hardware.totalMemoryGb > 0) && (
+            <span className="font-mono text-[10px] text-neutral-400">
+              {[
+                hardware.gpuName
+                  ? hardware.gpuVramGb > 0
+                    ? `${hardware.gpuName} (${hardware.gpuVramGb} GB)`
+                    : hardware.gpuName
+                  : null,
+                hardware.totalMemoryGb > 0 ? `${hardware.totalMemoryGb} GB RAM` : null,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </span>
+          )}
+          <span className="text-[11px] text-neutral-400 pt-0.5">
+            {t(`localEngine.hardware.desc.${hardware.tier}`)}
+          </span>
+        </div>
+      ) : null}
 
       {/* Unauthenticated guidance with loginCmd */}
       {status === "unauthenticated" && (

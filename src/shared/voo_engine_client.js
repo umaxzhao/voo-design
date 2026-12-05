@@ -277,6 +277,7 @@ export async function discoverVooLocalEngine({
       source: "web",
       endpoint: base,
       health,
+      hardware: capRes?.hardware ?? health?.hardware ?? null,
       capabilities: capRes?.capabilities ?? null,
       runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
       modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
