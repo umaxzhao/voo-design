@@ -105,11 +105,11 @@ describe("DesignSystemCards", () => {
     expect(html).toMatch(new RegExp(`aria-selected="true"[^>]*data-testid="design-system-item-${systems[1].id}"`));
   });
 
-  it("badges the applied system as in use and tells built-in from custom", () => {
+  it("badges the applied system as in use and custom systems without repeating a built-in badge", () => {
     const systems = manySystems();
     const html = render({ ...props(systems), appliedId: systems[0].id });
     expect(html.match(/designSystems\.inUse/g)).toHaveLength(1);
-    expect(html).toContain("designSystems.builtIn");
+    expect(html).not.toContain("designSystems.builtIn");
     expect(render(props(systems, systems.at(-1).id))).toContain("designSystems.custom");
   });
 
