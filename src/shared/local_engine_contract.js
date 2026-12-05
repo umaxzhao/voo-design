@@ -475,7 +475,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
   Object.freeze({
     id: "wan22-ti2v-5b-q2",
     aliases: Object.freeze(["wan-ti2v-5b"]),
-    name: "Wan 2.1 TI2V (5B Q2 · GGUF)",
+    name: "Wan 2.2 TI2V (5B Q2 · GGUF)",
     capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
     capabilities: Object.freeze(["video-generation"]),
     tier: "managed",
@@ -486,11 +486,23 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     repoUrl: "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF",
     sourceUrl:
       "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/main/Wan2.2-TI2V-5B-Q2_K.gguf",
-    expectedBytes: 6_320_000_000,
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "wan2.2_vae.safetensors",
+        sourceUrl:
+          "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors",
+      }),
+      Object.freeze({
+        filename: "umt5-xxl-encoder-Q3_K_S.gguf",
+        sourceUrl:
+          "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q3_K_S.gguf",
+      }),
+    ]),
+    expectedBytes: 6_121_752_896,
     sha256: null,
-    peakMemoryGb: 10.0,
+    peakMemoryGb: 12.0,
     highMemory: false,
-    recommended: false,
+    recommended: true,
     license: "Apache-2.0",
   }),
   Object.freeze({
