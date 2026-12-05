@@ -303,11 +303,6 @@ function EditorContextualTaskBar({
       void onAutoEnhance();
     }, {
       label: label("autoEnhance"),
-    }) : null}{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
-      void onImageTo3d();
-    }, {
-      label: t("hy3d.action"),
-      disabled: imageTo3dBusy,
     }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
       setVectorizeOpen((open) => !open);
       setMoreOpen(false);
@@ -318,7 +313,22 @@ function EditorContextualTaskBar({
       active: vectorizeOpen,
       "aria-haspopup": "menu",
       "aria-expanded": vectorizeOpen,
-    }) : null}</> : null}{hasSelection && typeof onRepaint === "function" ? action("ai-sparkle", <QuickbarAiIcon />, () => {
+    }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      void onImageTo3d();
+    }, {
+      label: t("hy3d.action"),
+      disabled: imageTo3dBusy,
+    }) : null}{action("image-to-video", <Film size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      dispatchToAgent({
+        prompt: t("editor.taskbar.imageToVideoPrompt"),
+        intent: "image-to-video",
+        context: extractNodeContext(node),
+        autoSend: true,
+        headless: true,
+      });
+    }, {
+      label: t("editor.taskbar.imageToVideo"),
+    })}</> : null}{hasSelection && typeof onRepaint === "function" ? action("ai-sparkle", <QuickbarAiIcon />, () => {
       setAiInputMode("repaint");
       setAiInputOpen(open => !open);
       setMoreOpen(false);
@@ -388,17 +398,6 @@ function EditorContextualTaskBar({
               event.target.value = "";
             }} />
         {ai}
-        {action("image-to-video", <Film size={14} strokeWidth={1.5} />, () => {
-              dispatchToAgent({
-                prompt: t("editor.taskbar.imageToVideoPrompt"),
-                intent: "image-to-video",
-                context: extractNodeContext(node),
-                autoSend: true,
-                headless: true,
-              });
-            }, {
-              label: t("editor.taskbar.imageToVideo")
-            })}
       </> : <>
       {type === "video" && <>
         {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
