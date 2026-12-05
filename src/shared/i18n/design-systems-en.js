@@ -77,6 +77,7 @@ export default {
   "agent.mcp.uninstall": "Remove",
   "agent.mcp.customServers": "Custom servers",
   "agent.mcp.preset.figmaDesc": "Read Figma files, components, and tokens",
+  "agent.mcp.preset.tripoDesc": "Text/image-to-3D generation & Blender bridge (uvx tripo-mcp)",
   "agent.mcp.preset.blenderDesc": "Control Blender for 3D modeling & rendering",
   "agent.mcp.preset.formaDesc": "3D shape and parametric model generation",
   "agent.mcp.preset.playwrightDesc": "Browse, screenshot, and test web pages",

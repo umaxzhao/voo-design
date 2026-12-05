@@ -11,6 +11,16 @@ export const MCP_SERVER_PRESETS = Object.freeze([
     headers: {},
   }),
   Object.freeze({
+    id: 'tripo',
+    labelKey: 'agent.mcp.preset.tripo',
+    descKey: 'agent.mcp.preset.tripoDesc',
+    category: '3d',
+    type: 'stdio',
+    command: 'uvx',
+    args: ['tripo-mcp'],
+    env: {},
+  }),
+  Object.freeze({
     id: 'blender',
     labelKey: 'agent.mcp.preset.blender',
     descKey: 'agent.mcp.preset.blenderDesc',

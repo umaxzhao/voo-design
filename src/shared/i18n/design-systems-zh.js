@@ -77,6 +77,7 @@ export default {
   "agent.mcp.uninstall": "卸载",
   "agent.mcp.customServers": "自定义服务",
   "agent.mcp.preset.figmaDesc": "读取 Figma 设计稿、组件与设计令牌",
+  "agent.mcp.preset.tripoDesc": "文/图转 3D 资产生成与 Blender 联动（uvx tripo-mcp）",
   "agent.mcp.preset.blenderDesc": "联动 Blender 进行 3D 建模与渲染",
   "agent.mcp.preset.formaDesc": "3D 形状与参数化模型生成",
   "agent.mcp.preset.playwrightDesc": "网页预览、截图与交互验证",

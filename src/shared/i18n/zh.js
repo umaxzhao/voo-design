@@ -60,6 +60,7 @@ export default {
   "agent.mcp.preset.forma": "Forma 3D",
   "agent.mcp.preset.claudeCode": "Claude Code",
   "agent.mcp.preset.figma": "Figma",
+  "agent.mcp.preset.tripo": "Tripo 3D",
   "agent.mcp.preset.blender": "Blender",
   "agent.mcp.preset.playwright": "Playwright",
 
