@@ -426,9 +426,26 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     repoUrl: "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF",
     sourceUrl:
       "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen_image_2.1-Q4_K.gguf",
-    expectedBytes: 11_100_000_000,
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "qwen_image_2.1_vae_bf16.safetensors",
+        sourceUrl:
+          "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+      }),
+      Object.freeze({
+        filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        sourceUrl:
+          "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+      }),
+      Object.freeze({
+        filename: "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+        sourceUrl:
+          "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+      }),
+    ]),
+    expectedBytes: 17_200_000_000,
     sha256: null,
-    peakMemoryGb: 14.0,
+    peakMemoryGb: 18.0,
     highMemory: true,
     recommended: true,
     license: "Qwen Research License",

@@ -12,6 +12,7 @@ import {
   placeImageInEditor,
   runImageJob,
 } from "./image_generation.js";
+import { resolveLocalEngineImageConfig } from "../../shared/voo_engine_client.js";
 import { generateImageWeb, webImageStatusLine } from "./web_image_gen.js";
 import {
   CANVAS_TOOL_GEOMETRY_SCHEMAS,
@@ -477,15 +478,23 @@ function selectedReference(editor) {
 
 async function generateImage(args, { signal } = {}) {
   const editor = requireEditor();
-  const providerId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
-  const modelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
+  let providerId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
+  let modelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
+  if (!providerId || !modelId) {
+    const localImage = await resolveLocalEngineImageConfig().catch(() => null);
+    if (localImage) {
+      providerId = localImage.providerId;
+      modelId = localImage.modelId;
+    }
+  }
   if (!providerId || !modelId) {
     throw Object.assign(new Error(TOOL_ERROR.NO_IMAGE_MODEL), { code: TOOL_ERROR.NO_IMAGE_MODEL });
   }
   const useSelection = args.useSelection ?? getSetting(AGENT_SETTING.USE_SELECTION_BY_DEFAULT) ?? AGENT_DEFAULTS.useSelectionByDefault;
   const reference = useSelection === false ? null : selectedReference(editor);
   const size = args.size || getSetting(AGENT_SETTING.DEFAULT_IMAGE_SIZE) || AGENT_DEFAULTS.defaultImageSize;
-  if (getSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE) !== false && !window.confirm(`Generate image: "${args.prompt}"?`)) {
+  const requiresConfirm = providerId !== "local" && getSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE) !== false;
+  if (requiresConfirm && !window.confirm(`Generate image: "${args.prompt}"?`)) {
     throw Object.assign(new Error(TOOL_ERROR.CANCELLED), { code: TOOL_ERROR.CANCELLED });
   }
   const { taskId, urls } = await runImageJob({

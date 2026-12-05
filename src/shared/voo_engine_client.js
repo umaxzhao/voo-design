@@ -377,6 +377,47 @@ export async function resolveLocalEngineChatConfig(
   };
 }
 
+/**
+ * Resolve the active local image generation provider & model (preferring
+ * Qwen Image 2.1 when installed, then FLUX.2 Klein 4B) so VOO Bot canvas
+ * tools (`generate_image`, `edit_image`) work out-of-the-box with zero cloud
+ * API keys whenever VOO Local Engine is running.
+ */
+export async function resolveLocalEngineImageConfig({ fetch: fetchImpl } = {}) {
+  let endpoint = getConnectedVooEngineEndpoint();
+  let capabilities = null;
+  if (!endpoint) {
+    const discovered = await discoverVooLocalEngine({
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    if (discovered?.connected && discovered?.endpoint) {
+      endpoint = discovered.endpoint;
+      capabilities = discovered.capabilities || null;
+    }
+  }
+  if (!endpoint) return null;
+  if (!capabilities) {
+    capabilities = await localRequest(endpointUrl(endpoint, "/capabilities"), {
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+  }
+  const models = Array.isArray(capabilities?.models) ? capabilities.models : [];
+  const installedImages = models.filter(
+    (m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"),
+  );
+  if (installedImages.length === 0) return null;
+  const preferred =
+    installedImages.find((m) => m.id === "qwen-image-2.1-q4") ||
+    installedImages.find((m) => m.id === "flux2-klein-4b-q4") ||
+    installedImages[0];
+  return {
+    providerId: "local",
+    modelId: preferred.id,
+  };
+}
+
 export async function setVooEngineStorageDir(
   modelsRoot,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},

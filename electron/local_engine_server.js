@@ -305,6 +305,12 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
       (m) => m.id === clean || (Array.isArray(m.aliases) && m.aliases.includes(clean)),
     );
     if (exact) ordered.push(exact);
+  } else {
+    // Primary preference: Qwen Image 2.1 first, then FLUX.2 Klein 4B.
+    for (const preferredId of ["qwen-image-2.1-q4", "flux2-klein-4b-q4"]) {
+      const match = imageModels.find((m) => m.id === preferredId);
+      if (match && !ordered.includes(match)) ordered.push(match);
+    }
   }
   for (const m of imageModels) {
     if (!ordered.includes(m)) ordered.push(m);
@@ -319,22 +325,36 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
       continue;
     }
     const vaeName = files.find((f) => /vae/i.test(f) && /\.(safetensors|gguf|ckpt)$/i.test(f));
-    const llmName = files.find((f) => /^(qwen|t5|mistral|gemma)/i.test(f) && /\.gguf$/i.test(f));
+    const llmVisionName = files.find((f) => /^mmproj/i.test(f) && /\.gguf$/i.test(f));
     const mainName =
       (entry.filename && files.includes(entry.filename) ? entry.filename : null) ||
       files.find(
         (f) =>
           f !== vaeName &&
-          f !== llmName &&
+          f !== llmVisionName &&
+          !/^(qwen3|t5|mistral|gemma|umt5)/i.test(f) &&
           /\.(gguf|safetensors)$/i.test(f),
       );
+    const llmName = files.find(
+      (f) =>
+        f !== mainName &&
+        f !== vaeName &&
+        f !== llmVisionName &&
+        /^(qwen|t5|mistral|gemma)/i.test(f) &&
+        /\.gguf$/i.test(f),
+    );
     if (!mainName) continue;
+    // If companionFiles are declared (e.g. Qwen Image 2.1 / FLUX.2 Klein), ensure required VAE + LLM exist.
+    if (Array.isArray(entry.companionFiles) && entry.companionFiles.length > 0 && (!vaeName || !llmName)) {
+      continue;
+    }
     return {
       modelId: entry.id,
       dir,
       mainPath: path.join(dir, mainName),
       vaePath: vaeName ? path.join(dir, vaeName) : null,
       llmPath: llmName ? path.join(dir, llmName) : null,
+      llmVisionPath: llmVisionName ? path.join(dir, llmVisionName) : null,
       isDiffusionSplit: Boolean(vaeName && llmName),
     };
   }
@@ -1346,6 +1366,11 @@ export function createLocalEngineServer({
           files.vaePath,
           "--llm",
           files.llmPath,
+        );
+        if (files.llmVisionPath) {
+          args.push("--llm_vision", files.llmVisionPath);
+        }
+        args.push(
           "--flash-attn",
           "off,diffusion=on",
           "--vae-tiling",
@@ -1366,7 +1391,7 @@ export function createLocalEngineServer({
         }
       });
 
-      const deadline = Date.now() + 45_000;
+      const deadline = Date.now() + 90_000;
       while (Date.now() < deadline) {
         if (child.exitCode !== null || child.killed) {
           const err = new Error("sd-server exited before becoming ready.");

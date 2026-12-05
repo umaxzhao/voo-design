@@ -2,6 +2,7 @@ import { useDesignStore } from "../../store/design_store.js";
 import { getSetting } from "../../shared/settings.js";
 import { dataUrlToBlob } from "../../shared/db_wire.js";
 import { runImageJob } from "./image_generation.js";
+import { resolveLocalEngineImageConfig } from "../../shared/voo_engine_client.js";
 import { traceBitmapToPaths } from "./image_trace.js";
 import { commitAssetExpansion } from "./agent-asset-transaction.js";
 import { TOOL_ERROR, SETTING, assetTargetGuard, requireEditor, nodeOf, toolError, invalidArgs, finiteOrNull, transformPathData, groupNodes } from "./canvas-asset-shared.js";
@@ -288,8 +289,15 @@ export async function editImage(args = {}, context = {}) {
   if (!imageUrl || !/^(?:https?:\/\/|data:image\/[^;]+;base64,)/i.test(imageUrl)) {
     throw toolError(TOOL_ERROR.IMAGE_SOURCE_REQUIRED, "An http(s) image URL or embedded image is required for provider edits.");
   }
-  const providerId = getSetting(SETTING.IMAGE_PROVIDER_ID);
-  const modelId = getSetting(SETTING.IMAGE_MODEL_ID);
+  let providerId = getSetting(SETTING.IMAGE_PROVIDER_ID);
+  let modelId = getSetting(SETTING.IMAGE_MODEL_ID);
+  if (!providerId || !modelId) {
+    const localImage = await resolveLocalEngineImageConfig().catch(() => null);
+    if (localImage) {
+      providerId = localImage.providerId;
+      modelId = localImage.modelId;
+    }
+  }
   if (!providerId || !modelId) throw toolError(TOOL_ERROR.NO_IMAGE_MODEL);
   const prompt = operation === "remove-background" ? "Remove the background completely. Keep only the main subject with clean edges on a transparent background." : String(args.prompt ?? "").trim();
   const result = await runImageJob({
