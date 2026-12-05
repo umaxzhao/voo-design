@@ -1,9 +1,7 @@
 import { pathToFileURL } from "node:url";
 
 const RUNTIME_FILES = [
-  "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm",
   "ort/ort-wasm-simd-threaded.jsep.mjs", "ort/ort-wasm-simd-threaded.jsep.wasm",
-  "ort/ort-wasm-simd-threaded.asyncify.mjs", "ort/ort-wasm-simd-threaded.asyncify.wasm",
   "canvaskit.wasm",
 ];
 

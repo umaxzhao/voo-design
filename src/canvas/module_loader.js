@@ -39,7 +39,7 @@ const moduleStateCache = new Map();
  */
 const WEB_MODULE_IMPORTERS = {
   [EDITOR_MODULE.MATTING]: {
-    url: "/ort/ort-wasm-simd-threaded.wasm",
+    url: "/ort/ort-wasm-simd-threaded.jsep.wasm",
     load: () => import("./editor/ort_runtime.js"),
   },
 };

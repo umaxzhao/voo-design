@@ -1,4 +1,4 @@
-import * as ort from "onnxruntime-web/webgpu";
+import * as ort from "onnxruntime-web";
 
 const INPUT_SIDE = 512;
 let currentSession = null;
