@@ -110,6 +110,31 @@ export function drawImageNode(
     node.fillHidden !== true;
 
   if (vectorFill) {
+    if (matte && node.width > 0 && node.height > 0 && typeof document !== "undefined") {
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = Math.max(1, Math.ceil(node.width));
+      offCanvas.height = Math.max(1, Math.ceil(node.height));
+      const offCtx = offCanvas.getContext("2d");
+      if (offCtx) {
+        offCtx.translate(-node.x, -node.y);
+        offCtx.fillStyle = resolvePaintStyle(
+          offCtx,
+          node.fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height,
+          fillAlpha,
+        );
+        fillRoundRect(offCtx, node.x, node.y, node.width, node.height, radii);
+        drawImageStroke(offCtx, node, baseAlpha);
+        offCtx.globalCompositeOperation = "destination-in";
+        offCtx.globalAlpha = 1;
+        offCtx.drawImage(matte, node.x, node.y, node.width, node.height);
+        ctx.drawImage(offCanvas, node.x, node.y, node.width, node.height);
+        return;
+      }
+    }
     ctx.fillStyle = resolvePaintStyle(
       ctx,
       node.fill,

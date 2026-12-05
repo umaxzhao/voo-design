@@ -71,8 +71,19 @@ export function createMaskLifecycle({
    */
   const maskCanvases = new Map();
 
+  function isMaskableNode(node) {
+    return Boolean(
+      node &&
+        node.kind !== NODE_KIND.REGION &&
+        node.kind !== NODE_KIND.ADJUSTMENT &&
+        node.kind !== NODE_KIND.GROUP &&
+        node.kind !== NODE_KIND.VIDEO &&
+        node.kind !== NODE_KIND.MODEL_3D,
+    );
+  }
+
   function maskCanvasOf(node) {
-    if (!node || node.kind !== NODE_KIND.IMAGE) return null;
+    if (!isMaskableNode(node)) return null;
     const entry = maskCanvases.get(node.id);
     if (entry && entry.maskId === (node.maskId ?? null)) return entry.canvas;
     const canvas = document.createElement("canvas");
@@ -84,12 +95,16 @@ export function createMaskLifecycle({
       canvas.getContext("2d").drawImage(bitmap, 0, 0);
     } else {
       // No matte yet: start from a fully opaque canvas at the bitmap's
-      // natural size, so the first eraser or lasso touch has coverage to
-      // remove.
-      const bitmap = cache.get(node);
-      if (!bitmap) return null;
-      canvas.width = bitmap.naturalWidth ?? bitmap.width;
-      canvas.height = bitmap.naturalHeight ?? bitmap.height;
+      // natural size (for images) or the node's box size (for vector/text),
+      // so the first brush or eraser touch has coverage to remove.
+      const bitmap = node.kind === NODE_KIND.IMAGE ? cache.get(node) : null;
+      if (node.kind === NODE_KIND.IMAGE && !bitmap) return null;
+      canvas.width = bitmap
+        ? (bitmap.naturalWidth ?? bitmap.width)
+        : Math.max(1, Math.round(node.width || 1));
+      canvas.height = bitmap
+        ? (bitmap.naturalHeight ?? bitmap.height)
+        : Math.max(1, Math.round(node.height || 1));
       const maskCtx = canvas.getContext("2d");
       maskCtx.fillStyle = "#ffffff";
       maskCtx.fillRect(0, 0, canvas.width, canvas.height);
@@ -169,7 +184,7 @@ export function createMaskLifecycle({
    */
   async function applyMask(id, blob, options = {}) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+    if (!isMaskableNode(node)) return false;
     if (isDisposed()) return false;
     await (maskQueues.get(id) ?? Promise.resolve());
     dropMaskCanvas(id);
@@ -257,7 +272,7 @@ export function createMaskLifecycle({
   async function transformMask(id, kind) {
     await (maskQueues.get(id) ?? Promise.resolve());
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE || !node.maskId) return null;
+    if (!isMaskableNode(node) || !node.maskId) return null;
     if (isDisposed()) return null;
     const canvas = maskCanvasOf(node);
     if (!canvas) return null;
@@ -300,7 +315,7 @@ export function createMaskLifecycle({
    */
   async function createEmptyMask(id) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+    if (!isMaskableNode(node)) return false;
     if (node.maskId) {
       beginMaskEdit(id);
       return true;

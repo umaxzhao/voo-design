@@ -50,7 +50,16 @@ export function createMaskBrush({
    */
   function beginMaskEdit(id, { implicit = false } = {}) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== "image") return false;
+    if (
+      !node ||
+      node.kind === "region" ||
+      node.kind === "adjustment" ||
+      node.kind === "group" ||
+      node.kind === "video" ||
+      node.kind === "model3d"
+    ) {
+      return false;
+    }
     // Re-arming the node already being edited keeps the brush settings.
     if (maskEdit?.nodeId === id) {
       if (maskEdit.implicit !== implicit) maskEdit = { ...maskEdit, implicit };

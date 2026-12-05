@@ -144,7 +144,7 @@ export function drawNode(
     }
   };
 
-  const paintBody = (targetCtx = ctx) => {
+  const paintRawBody = (targetCtx = ctx) => {
     const paints = Array.isArray(node.fills) ? node.fills : null;
     if (!paints) {
       targetCtx.save();
@@ -172,6 +172,37 @@ export function drawNode(
     // Additional strokes (Figma-style stroke list): the primary stroke above
     // stays the legacy field, extras are painted over it.
     for (const strokeNode of additionalStrokePaints(node)) paintOne(targetCtx, strokeNode);
+  };
+
+  const layerMask =
+    node.maskId && node.kind !== NODE_KIND.IMAGE ? maskOf?.(node) : null;
+
+  const paintBody = (targetCtx = ctx) => {
+    if (!layerMask || !(node.width > 0) || !(node.height > 0)) {
+      paintRawBody(targetCtx);
+      return;
+    }
+    const pad = Math.ceil((node.strokeWidth || 0) / 2);
+    const scale = Math.max(1, Math.min(4, deviceScaleOf(targetCtx) || 1));
+    const boxW = node.width + pad * 2;
+    const boxH = node.height + pad * 2;
+    const offCanvas = document.createElement("canvas");
+    offCanvas.width = Math.max(1, Math.ceil(boxW * scale));
+    offCanvas.height = Math.max(1, Math.ceil(boxH * scale));
+    const offCtx = offCanvas.getContext("2d");
+    if (!offCtx) {
+      paintRawBody(targetCtx);
+      return;
+    }
+    offCtx.save();
+    offCtx.scale(scale, scale);
+    offCtx.translate(-(node.x - pad), -(node.y - pad));
+    paintRawBody(offCtx);
+    offCtx.globalCompositeOperation = "destination-in";
+    offCtx.globalAlpha = 1;
+    offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+    offCtx.restore();
+    targetCtx.drawImage(offCanvas, node.x - pad, node.y - pad, boxW, boxH);
   };
 
   ctx.save();
