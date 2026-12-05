@@ -2,7 +2,8 @@ import React from "react";
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import PropertiesExportAction from "../../src/canvas/components/editor_properties/properties_export_action.jsx";
-import { CollapsibleSection } from "../../src/canvas/components/editor_properties/property_section.jsx";
+import { CollapsibleSection, StaticSection } from "../../src/canvas/components/editor_properties/property_section.jsx";
+import { StrokeSection } from "../../src/canvas/components/editor_properties/colour_stroke_section.jsx";
 import {
   loadEditorPanelSectionState,
   toggleEditorPanelSectionState,
@@ -54,5 +55,36 @@ describe("properties panel spacing and sections", () => {
   it("keeps the panel body scrollable inside its flex container", () => {
     expect(PROPERTIES_PANEL_CONTENT_CLASS).toContain("min-h-0");
     expect(PROPERTIES_PANEL_CONTENT_CLASS).toContain("overflow-y-auto");
+  });
+
+  it("uses symmetric vertical padding when a section is empty or collapsed", () => {
+    const emptyHtml = renderToStaticMarkup(
+      <StaticSection title="Effects" emptyState>
+        {null}
+      </StaticSection>,
+    );
+    expect(emptyHtml).toContain('class="py-3"');
+    expect(emptyHtml).not.toContain("pb-2");
+
+    const collapsedHtml = renderToStaticMarkup(
+      <CollapsibleSection title="Effects" defaultOpen={false}>
+        Body
+      </CollapsibleSection>,
+    );
+    expect(collapsedHtml).toContain('class="py-3"');
+    expect(collapsedHtml).not.toContain("pb-2");
+  });
+
+  it("renders Stroke with a left expand button and subtle gray empty state when unset", () => {
+    const html = renderToStaticMarkup(
+      <StrokeSection
+        object={{ id: "r1", kind: "rect", stroke: "transparent", strokeWidth: 0 }}
+        edit={() => {}}
+        editAndCommit={() => {}}
+      />,
+    );
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-testid="editor-stroke-empty"');
+    expect(html).toContain("bg-white/[0.04]");
   });
 });

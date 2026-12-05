@@ -203,6 +203,8 @@ export default function LayerEffectsSection({
       {/* Always present (Figma/Pen): an empty stack is just the header + button. */}
       <StaticSection
         title={t("editor.props.effects")}
+        storageKey="effects"
+        emptyState={!hasAny && !hasBlurNoise}
         extra={
           <SectionAddButton
             label={t("editor.props.addEffect")}

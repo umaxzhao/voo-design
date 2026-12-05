@@ -82,7 +82,7 @@ export function SectionEmptyRow({
       data-testid={testId}
       className={
         isPlaceholder
-          ? "flex h-7 w-full items-center justify-center rounded-xl bg-white/[0.02] text-[10px] font-mono tracking-wide text-neutral-500 transition-colors hover:bg-white/[0.05] hover:text-neutral-300 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          ? "flex h-7 w-full items-center justify-center rounded-xl bg-white/[0.04] text-[10px] font-mono tracking-wide text-neutral-400 transition-colors hover:bg-white/[0.07] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           : `${sectionRowClass} justify-start text-[11px] text-neutral-400 hover:text-neutral-200`
       }
     >
@@ -132,6 +132,7 @@ export function CollapsibleSection({
   extra = null,
   storageKey = null,
   testId = undefined,
+  emptyState = false,
 }) {
   // Callers should pass a stable `storageKey`; the title fallback is
   // locale-dependent, so a language switch would reset that section's fold.
@@ -142,9 +143,10 @@ export function CollapsibleSection({
   const toggle = () => {
     setOpen(toggleEditorPanelSectionState(sectionStorageKey, open));
   };
+  const compact = !open || emptyState;
   return (
-    <div data-inspector-section className={sectionRhythmClass} data-testid={testId}>
-      <div className={sectionHeaderClass}>
+    <div data-inspector-section className={compact ? emptySectionRhythmClass : sectionRhythmClass} data-testid={testId}>
+      <div className={compact ? emptySectionHeaderClass : sectionHeaderClass}>
         <button
           type="button"
           onClick={toggle}
@@ -160,7 +162,7 @@ export function CollapsibleSection({
         </button>
         {extra ? <div className="flex shrink-0 items-center gap-2">{extra}</div> : null}
       </div>
-      {open ? <div className={sectionBodyClass}>{children}</div> : null}
+      {open && !emptyState ? <div className={sectionBodyClass}>{children}</div> : null}
     </div>
   );
 }
@@ -173,6 +175,7 @@ CollapsibleSection.propTypes = {
   /** Key of this section's fold state in the `voo.editor.panelSections` setting. */
   storageKey: PropTypes.string,
   testId: PropTypes.string,
+  emptyState: PropTypes.bool,
 };
 
 /**
@@ -204,19 +207,14 @@ export function StaticSection({
   }
   if (emptyState) {
     return (
-      <div
-        data-inspector-section
-        className={emptySectionRhythmClass}
-        data-testid={testId}
-      >
-        <div className={emptySectionHeaderClass}>
-          <div className={`flex min-w-0 items-center gap-1.5 ${sectionTitleClass}`}>
-            <span className="min-w-0 overflow-hidden text-ellipsis whitespace-nowrap">{title}</span>
-          </div>
-          {extra ? <div className="flex shrink-0 items-center gap-2">{extra}</div> : null}
-        </div>
-        <div className={bodyClassName}>{children}</div>
-      </div>
+      <CollapsibleSection
+        title={title}
+        defaultOpen={defaultOpen}
+        extra={extra}
+        storageKey={storageKey}
+        testId={testId}
+        emptyState
+      />
     );
   }
   return (

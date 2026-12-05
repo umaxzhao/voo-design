@@ -18,6 +18,7 @@ import { Swatch, HexField, HEX_COLOUR } from "./colour_swatch.jsx";
 import { opacityPatch } from "../../color_picker/opacity_patch.js";
 import {
   SectionAddButton,
+  SectionEmptyRow,
   StaticSection,
   sectionActionClass,
   sectionRowClass,
@@ -94,7 +95,6 @@ export function StrokeSection({
     <StaticSection
       title={t("editor.props.strokeLabel")}
       storageKey="stroke"
-      emptyState={none && !bindings?.styleName}
       extra={
         <SectionAddButton
           label={t("editor.props.addStroke")}
@@ -116,7 +116,15 @@ export function StrokeSection({
         </div>
       ) : null}
 
-      {none ? null : (
+      {none ? (
+        <SectionEmptyRow
+          label={t("editor.props.emptyState")}
+          ariaLabel={t("editor.props.addStroke")}
+          variant="empty"
+          onClick={addStroke}
+          testId="editor-stroke-empty"
+        />
+      ) : (
         <>
           {/* The swatch owns paint type and color editing, matching the fill row. */}
           <div className={sectionRowClass}>
