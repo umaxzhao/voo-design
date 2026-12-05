@@ -24,6 +24,7 @@ import { runAgentTurn } from "../../src/canvas/agent/canvas_agent.js";
 import CanvasAgentPanel from "../../src/canvas/components/canvas_agent_panel.jsx";
 import DesignBotAvatar from "../../src/canvas/components/agent-panel/design_bot_avatar.jsx";
 import DesignBotDock from "../../src/canvas/components/agent-panel/design_bot_dock.jsx";
+import { promptWithSelection } from "../../src/canvas/components/agent-panel/selection_context.js";
 import { dispatchToAgent } from "../../src/canvas/components/dispatch_to_agent.js";
 import { useDesignStore } from "../../src/store/design_store.js";
 import extendedZh from "../../src/shared/i18n/extended-zh.js";
@@ -171,8 +172,26 @@ describe("VOO Design Bots", () => {
     );
     expect(bubbleHtml).toContain('data-testid="design-bot-quick-prompt"');
     expect(bubbleHtml).toContain('data-testid="design-bot-quick-input"');
+    expect(bubbleHtml).toContain('data-testid="design-bot-dock-draw-area"');
     expect(bubbleHtml).toContain('data-testid="design-bot-quick-submit"');
     expect(bubbleHtml).toContain("Mint");
+  });
+
+  it("formats dropped Bot anchor points and drawn work areas into agent prompt context", () => {
+    const areaPrompt = promptWithSelection("设计一张音乐节海报", {
+      workArea: { x: 120, y: 80, width: 640, height: 960 },
+    });
+    expect(areaPrompt).toContain("User-defined canvas work area");
+    expect(areaPrompt).toContain('"width":640');
+    expect(areaPrompt).toContain('"height":960');
+    expect(areaPrompt).toContain("设计一张音乐节海报");
+
+    const pointPrompt = promptWithSelection("在这里放一个标题", {
+      workArea: { x: 300, y: 200 },
+    });
+    expect(pointPrompt).toContain("User-dropped canvas anchor point");
+    expect(pointPrompt).toContain('"x":300');
+    expect(pointPrompt).toContain('"y":200');
   });
 
   it("deploys the active Bot from the corner dock onto the canvas headlessly and returns it when done", () => {

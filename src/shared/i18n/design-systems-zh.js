@@ -43,6 +43,11 @@ export default {
   "agent.mcp.preset.formaDesc": "3D 形状与参数化模型生成",
   "agent.mcp.preset.playwrightDesc": "网页预览、截图与交互验证",
   "agent.mcp.preset.claudeCodeDesc": "连接本地 Claude Code 工具链",
+  "agent.bot.canvas.dropHint": "松手放到画布",
+  "agent.bot.canvas.drawArea": "框选工作区域",
+  "agent.bot.canvas.drawAreaHint": "拖拽框选工作区域",
+  "agent.bot.canvas.herePlaceholder": "让 {name} 在这里做什么...",
+  "agent.bot.canvas.areaPlaceholder": "让 {name} 在此区域内做什么...",
   "settings.tabShortcuts": "快捷键速查",
   "designSystems.listTitle": "设计系统",
   "designSystems.listHint":

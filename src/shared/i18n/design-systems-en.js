@@ -43,6 +43,11 @@ export default {
   "agent.mcp.preset.formaDesc": "3D shape and parametric model generation",
   "agent.mcp.preset.playwrightDesc": "Browse, screenshot, and test web pages",
   "agent.mcp.preset.claudeCodeDesc": "Connect local Claude Code toolset",
+  "agent.bot.canvas.dropHint": "Release to place on canvas",
+  "agent.bot.canvas.drawArea": "Draw work area",
+  "agent.bot.canvas.drawAreaHint": "Drag to draw work area",
+  "agent.bot.canvas.herePlaceholder": "Tell {name} what to create here...",
+  "agent.bot.canvas.areaPlaceholder": "Tell {name} what to design in this area...",
   "settings.tabShortcuts": "Shortcuts",
   "designSystems.listTitle": "Design systems",
   "designSystems.listHint":

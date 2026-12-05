@@ -41,6 +41,7 @@ import {
   clearAgentFocusNode,
   computeInitialAgentCursorPoint,
   setAgentCursor,
+  setAgentFocusNode,
   updateAgentCursorStatus,
 } from "../editor/chrome-agent-feedback.js";
 import { workspaceStorage, guessCategory } from "../../services/workspace_storage.js";
@@ -240,7 +241,33 @@ export default function CanvasAgentPanel({ onClose }) {
       useDesignStore.setState({ agentGenerating: true });
       const liveEditor = typeof window !== "undefined" ? window.__vooEditor : null;
       if (liveEditor) {
-        const startPoint = computeInitialAgentCursorPoint(liveEditor);
+        const wa = targetContext?.workArea;
+        const hasWorkRect =
+          wa &&
+          Number.isFinite(wa.x) &&
+          Number.isFinite(wa.y) &&
+          Number.isFinite(wa.width) &&
+          wa.width > 0 &&
+          Number.isFinite(wa.height) &&
+          wa.height > 0;
+        const startPoint = hasWorkRect
+          ? { x: wa.x + wa.width / 2, y: wa.y + Math.min(wa.height / 2, 48) }
+          : wa && Number.isFinite(wa.x) && Number.isFinite(wa.y)
+            ? { x: wa.x, y: wa.y }
+            : computeInitialAgentCursorPoint(liveEditor);
+        if (hasWorkRect) {
+          setAgentFocusNode({
+            x: wa.x,
+            y: wa.y,
+            width: wa.width,
+            height: wa.height,
+            bot: activeBot,
+            status: t("agent.canvas.thinking"),
+            editor: liveEditor,
+            owner: presenceOwner,
+            durationMs: 30000,
+          });
+        }
         setAgentCursor({
           x: startPoint.x,
           y: startPoint.y,
@@ -250,7 +277,7 @@ export default function CanvasAgentPanel({ onClose }) {
           editor: liveEditor,
           owner: presenceOwner,
           durationMs: 30000,
-          travelMs: 360,
+          travelMs: wa ? 140 : 360,
         });
       }
       setInput("");
