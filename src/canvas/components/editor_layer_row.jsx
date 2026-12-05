@@ -113,7 +113,7 @@ export default function EditorLayerRow({
           } : undefined
         }) : undefined}
         className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
-        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-700 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.08]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
+        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
           paddingLeft: 8 + depth * 16,
           paddingRight: 8
@@ -156,12 +156,12 @@ export default function EditorLayerRow({
           {object.visible ? (
             <IconEye
               size={13}
-              className="opacity-0 transition-opacity group-hover/layer:opacity-100"
+              className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
             />
           ) : (
             <IconEyeOff
               size={13}
-              className="text-neutral-500 opacity-80 group-hover/layer:opacity-100"
+              className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
             />
           )}
         </button>

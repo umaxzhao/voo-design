@@ -11,12 +11,14 @@ export default function EditorLayerLocks({
     t,
     onToggleLockImagePixels,
     onToggleLockPosition,
-    onToggleLock
+    onToggleLock,
+    rowSelectedOf
   } = model;
   const {
     node: object,
     index
   } = row;
+  const rowSelected = rowSelectedOf?.(object) ?? false;
   const grouped = isGroupNode(object) || isBooleanNode(object);
   return <div
     className="group/locks relative flex items-center shrink-0 -my-1 py-1 px-0.5 rounded-lg transition-colors hover:bg-neutral-800/80"
@@ -80,7 +82,7 @@ export default function EditorLayerLocks({
         className="text-neutral-300"
       /> : <IconUnlock
         size={12}
-        className="opacity-0 group-hover/layer:opacity-100 group-hover/locks:opacity-100"
+        className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100 group-hover/locks:opacity-100"}`}
       />}
     </button>
   </div>;
