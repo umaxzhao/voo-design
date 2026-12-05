@@ -1,15 +1,18 @@
 import PropTypes from "prop-types";
 import { useEffect, useMemo, useState } from "react";
+import { Cpu } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { useProviderConfigs } from "../use_provider_state.js";
 import { getSettingAsync, setSetting } from "../../shared/settings.js";
+import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import {
   PROVIDER_MODELS_KEY,
   providerModelList,
 } from "../../shared/provider_models.js";
-import { API_MEDIA_TYPE, PROVIDERS } from "../../shared/providers.js";
+import { API_MEDIA_TYPE, PROVIDERS, PROVIDER_ID } from "../../shared/providers.js";
 import { getStoredCustomProviders } from "../../shared/custom_providers.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
+import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import SettingsSection from "./settings_section.jsx";
 import SettingsRow from "./settings_row.jsx";
 import FlatSelect from "./flat_select.jsx";
@@ -17,6 +20,7 @@ import { ProviderLogo } from "./provider_icons.jsx";
 import { SELECT_TRIGGER_CLASS, readSetting } from "./agent_settings_shared.js";
 
 const VALUE_SEP = "::";
+const LOCAL_HY3D_VALUE = `${PROVIDER_ID.LOCAL}${VALUE_SEP}hy3d-swift`;
 
 function encodeModelChoice(providerId, modelId) {
   if (!providerId || !modelId) return "";
@@ -34,17 +38,113 @@ function decodeModelChoice(raw) {
 }
 
 /**
- * Unified single-dropdown model picker grouped by configured provider.
- * Selecting one option saves both providerKey and modelKey in a single step.
+ * Primary Agent model picker: combines available local CLI models
+ * (Antigravity / Claude Code / Codex) and configured cloud text models.
  */
-function UnifiedModelPicker({
+function AgentPrimaryModelPicker({ configuredProviders, catalog }) {
+  const { t } = useI18n();
+  const cliGroups = useModelGroups();
+  const [selectedModel, setSelectedModel] = useState(
+    () => readSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL,
+  );
+
+  const options = useMemo(() => {
+    const items = [];
+    const seen = new Set();
+
+    // 1. Local CLI agent models & built-in catalog groups
+    for (const group of cliGroups) {
+      const groupMeta = {
+        id: `cli-${group.cliId || group.label}`,
+        label: group.label,
+      };
+      for (const model of group.models ?? []) {
+        if (!model?.id || seen.has(model.id)) continue;
+        seen.add(model.id);
+        items.push({
+          value: model.id,
+          label: model.label || model.id,
+          group: groupMeta,
+        });
+      }
+    }
+
+    // 2. Configured cloud API text/LLM models
+    for (const entry of configuredProviders) {
+      const models = providerModelList(catalog, entry.id, API_MEDIA_TYPE.TEXT);
+      if (models.length === 0) continue;
+      const groupMeta = {
+        id: `cloud-${entry.id}`,
+        label: entry.label,
+        icon: <ProviderLogo providerId={entry.id} size={13} />,
+      };
+      for (const model of models) {
+        const value = encodeModelChoice(entry.id, model.id);
+        if (seen.has(value)) continue;
+        seen.add(value);
+        items.push({
+          value,
+          label: model.label || model.id,
+          hint: entry.label,
+          group: groupMeta,
+        });
+      }
+    }
+
+    return items;
+  }, [catalog, cliGroups, configuredProviders]);
+
+  const handleSelect = (nextValue) => {
+    setSelectedModel(nextValue);
+    setSetting(AGENT_SETTING.MODEL, nextValue);
+    const decoded = decodeModelChoice(nextValue);
+    if (decoded.providerId && decoded.modelId) {
+      setSetting(AGENT_SETTING.LLM_PROVIDER_ID, decoded.providerId);
+      setSetting(AGENT_SETTING.LLM_MODEL_ID, decoded.modelId);
+    }
+  };
+
+  return (
+    <SettingsRow
+      label={t("settings.assistant.agentModel")}
+      hint={t("settings.assistant.agentModelHint")}
+    >
+      <div className="w-full sm:w-64" data-testid="settings-agent-model-picker">
+        <FlatSelect
+          label={t("settings.assistant.agentModel")}
+          value={selectedModel}
+          onChange={handleSelect}
+          options={options}
+          disabled={options.length === 0}
+          placeholder={t("settings.assistant.selectModelUnified")}
+          className="w-full"
+          triggerClassName={SELECT_TRIGGER_CLASS}
+          widthClass="w-full"
+        />
+      </div>
+    </SettingsRow>
+  );
+}
+
+AgentPrimaryModelPicker.propTypes = {
+  configuredProviders: PropTypes.array.isRequired,
+  catalog: PropTypes.object.isRequired,
+};
+
+/**
+ * Unified single-dropdown model picker grouped by provider for Image / 3D models.
+ */
+function UnifiedMediaModelPicker({
   label,
+  hint,
   mediaType,
   providerKey,
   modelKey,
   configuredProviders,
   catalog,
-  hint,
+  extraOptions = [],
+  defaultValue = "",
+  testId,
 }) {
   const { t } = useI18n();
   const [providerId, setProviderId] = useState(() =>
@@ -53,7 +153,7 @@ function UnifiedModelPicker({
   const [modelId, setModelId] = useState(() => readSetting(modelKey, ""));
 
   const options = useMemo(() => {
-    const items = [];
+    const items = [...extraOptions];
     for (const entry of configuredProviders) {
       const models = providerModelList(catalog, entry.id, mediaType);
       if (models.length === 0) continue;
@@ -72,9 +172,9 @@ function UnifiedModelPicker({
       }
     }
     return items;
-  }, [catalog, configuredProviders, mediaType]);
+  }, [catalog, configuredProviders, extraOptions, mediaType]);
 
-  const currentValue = encodeModelChoice(providerId, modelId);
+  const currentValue = encodeModelChoice(providerId, modelId) || defaultValue;
 
   const handleSelect = (encoded) => {
     const next = decodeModelChoice(encoded);
@@ -85,15 +185,15 @@ function UnifiedModelPicker({
   };
 
   const placeholder =
-    configuredProviders.length === 0
-      ? t("settings.assistant.noConfiguredModels")
-      : options.length === 0
-        ? t("settings.assistant.noModels")
-        : t("settings.assistant.selectModelUnified");
+    options.length === 0
+      ? configuredProviders.length === 0
+        ? t("settings.assistant.noConfiguredModels")
+        : t("settings.assistant.noModels")
+      : t("settings.assistant.selectModelUnified");
 
   return (
     <SettingsRow label={label} hint={hint}>
-      <div className="w-full sm:w-64">
+      <div className="w-full sm:w-64" data-testid={testId}>
         <FlatSelect
           label={label}
           value={currentValue}
@@ -110,17 +210,25 @@ function UnifiedModelPicker({
   );
 }
 
-UnifiedModelPicker.propTypes = {
+UnifiedMediaModelPicker.propTypes = {
   label: PropTypes.string.isRequired,
+  hint: PropTypes.string,
   mediaType: PropTypes.string.isRequired,
   providerKey: PropTypes.string.isRequired,
   modelKey: PropTypes.string.isRequired,
   configuredProviders: PropTypes.array.isRequired,
   catalog: PropTypes.object.isRequired,
-  hint: PropTypes.string,
+  extraOptions: PropTypes.array,
+  defaultValue: PropTypes.string,
+  testId: PropTypes.string,
 };
 
-/** The Models tab: unified provider-grouped model pickers for image, text, and chat LLM. */
+/**
+ * The Models tab in priority order:
+ * 1. Agent model (primary reasoning / canvas authoring model)
+ * 2. Image model (generation / repaint / variations)
+ * 3. 3D model (local Hunyuan3D Swift + cloud 3D providers)
+ */
 export default function AgentModelsSettings({ onOpenProviders }) {
   const { t } = useI18n();
   const { configs } = useProviderConfigs();
@@ -141,6 +249,21 @@ export default function AgentModelsSettings({ onOpenProviders }) {
       .map((cp) => ({ id: cp.id, label: cp.name || cp.label || cp.id }));
     return [...builtIns, ...customs];
   }, [configs, customProviders]);
+
+  const local3dOptions = useMemo(
+    () => [
+      {
+        value: LOCAL_HY3D_VALUE,
+        label: t("settings.assistant.local3dHy3d"),
+        group: {
+          id: "local-3d",
+          label: t("settings.assistant.local3dGroup"),
+          icon: <Cpu size={13} strokeWidth={1.5} className="shrink-0" />,
+        },
+      },
+    ],
+    [t],
+  );
 
   useEffect(() => {
     let active = true;
@@ -178,30 +301,33 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         </div>
       ) : null}
 
-      <UnifiedModelPicker
+      <AgentPrimaryModelPicker
+        configuredProviders={configuredProviders}
+        catalog={catalog}
+      />
+
+      <UnifiedMediaModelPicker
         label={t("settings.assistant.imageModel")}
+        hint={t("settings.assistant.imageModelHint")}
         mediaType={API_MEDIA_TYPE.IMAGE}
         providerKey={AGENT_SETTING.IMAGE_PROVIDER_ID}
         modelKey={AGENT_SETTING.IMAGE_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
+        testId="settings-image-model-picker"
       />
-      <UnifiedModelPicker
-        label={t("settings.assistant.textModel")}
-        mediaType={API_MEDIA_TYPE.TEXT}
-        providerKey={AGENT_SETTING.TEXT_PROVIDER_ID}
-        modelKey={AGENT_SETTING.TEXT_MODEL_ID}
+
+      <UnifiedMediaModelPicker
+        label={t("settings.assistant.model3d")}
+        hint={t("settings.assistant.model3dHint")}
+        mediaType={API_MEDIA_TYPE.MODEL_3D}
+        providerKey={AGENT_SETTING.MODEL_3D_PROVIDER_ID}
+        modelKey={AGENT_SETTING.MODEL_3D_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
-      />
-      <UnifiedModelPicker
-        label={t("settings.assistant.llmModel")}
-        mediaType={API_MEDIA_TYPE.TEXT}
-        providerKey={AGENT_SETTING.LLM_PROVIDER_ID}
-        modelKey={AGENT_SETTING.LLM_MODEL_ID}
-        configuredProviders={configuredProviders}
-        catalog={catalog}
-        hint={t("settings.assistant.llmHint")}
+        extraOptions={local3dOptions}
+        defaultValue={LOCAL_HY3D_VALUE}
+        testId="settings-3d-model-picker"
       />
     </SettingsSection>
   );

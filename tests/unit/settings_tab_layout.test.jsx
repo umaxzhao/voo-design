@@ -124,6 +124,12 @@ describe("settings tab layout", () => {
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-models");
       expect(count(html, 'role="tabpanel"')).toBe(1);
       expect(html).toContain(en["settings.assistant.imageModel"]);
+      const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
+      const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
+      const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
+      expect(agentIdx).toBeGreaterThan(-1);
+      expect(imageIdx).toBeGreaterThan(agentIdx);
+      expect(model3dIdx).toBeGreaterThan(imageIdx);
       expect(html).not.toContain(en["settings.assistant.confirmBeforeImage"]);
 
       html = pressOnAgentTabs("ArrowRight");

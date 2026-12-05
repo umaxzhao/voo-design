@@ -5,6 +5,8 @@ export const AGENT_SETTING = Object.freeze({
   MODEL: "agent.model",
   IMAGE_PROVIDER_ID: "agent.imageProviderId",
   IMAGE_MODEL_ID: "agent.imageModelId",
+  MODEL_3D_PROVIDER_ID: "agent.model3d.providerId",
+  MODEL_3D_MODEL_ID: "agent.model3d.modelId",
   TEXT_PROVIDER_ID: "agent.text.providerId",
   TEXT_MODEL_ID: "agent.text.modelId",
   LLM_PROVIDER_ID: "agent.llm.providerId",
