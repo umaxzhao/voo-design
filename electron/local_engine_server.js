@@ -2768,12 +2768,28 @@ export function createLocalEngineServer({
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
         });
-        const upstreamResp = await fetchImpl(targetUrl, {
+        let upstreamResp = await fetchImpl(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(upstreamBody),
           signal: abortController.signal,
         });
+        if (upstreamResp.status === 500) {
+          const errText = await upstreamResp.text();
+          if (/Failed to parse tool call arguments as JSON/i.test(errText)) {
+            upstreamResp = await fetchImpl(targetUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ...upstreamBody, temperature: 0.1 }),
+              signal: abortController.signal,
+            });
+          } else {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(errText);
+            return;
+          }
+        }
         const contentType =
           upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
         res.statusCode = upstreamResp.status;
