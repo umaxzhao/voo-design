@@ -8,8 +8,8 @@ import { IconPalette, IconServer, IconSliders, IconSparkles } from "../icons.jsx
 export const SETTINGS_TABS = [
   { id: "general", labelKey: "settings.tabPreferences", icon: IconSliders },
   { id: "assistant", labelKey: "settings.tabAssistant", icon: IconSparkles },
-  { id: "design-systems", labelKey: "settings.tabDesignSystems", icon: IconPalette },
   { id: "providers", labelKey: "settings.tabProviders", icon: IconServer },
   { id: "mcp-skills", labelKey: "settings.tabMcpSkills", icon: IconBlocks },
+  { id: "design-systems", labelKey: "settings.tabDesignSystems", icon: IconPalette },
   { id: "shortcuts", labelKey: "settings.tabShortcuts", icon: IconKeyboard },
 ];

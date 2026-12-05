@@ -13,16 +13,16 @@ import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
 
 describe("Design systems settings tab", () => {
-  it("is not first and follows General, AI Assistant", () => {
+  it("places Design systems second to last before Shortcuts", () => {
     expect(SETTINGS_TABS.map((tab) => tab.id)).toEqual([
       "general",
       "assistant",
-      "design-systems",
       "providers",
       "mcp-skills",
+      "design-systems",
       "shortcuts",
     ]);
-    expect(SETTINGS_TABS[0].id).not.toBe("design-systems");
+    expect(SETTINGS_TABS.at(-2).id).toBe("design-systems");
   });
 
   it("has matching en and zh keys, all non-empty", () => {
