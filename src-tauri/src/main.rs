@@ -37,11 +37,15 @@ fn extended_search_dirs() -> Vec<PathBuf> {
             }
         }
     }
-    let home = env::var("HOME").unwrap_or_default();
+    let home = env::var("HOME")
+        .or_else(|_| env::var("USERPROFILE"))
+        .unwrap_or_default();
     let extras = [
         "/Volumes/TD/env/bin".to_string(),
         "/opt/homebrew/bin".to_string(),
         "/usr/local/bin".to_string(),
+        "C:\\Program Files\\nodejs".to_string(),
+        format!("{home}\\AppData\\Roaming\\npm"),
         format!("{home}/.npm-global/bin"),
         format!("{home}/.local/bin"),
         format!("{home}/.volta/bin"),
@@ -59,10 +63,22 @@ fn extended_search_dirs() -> Vec<PathBuf> {
 }
 
 fn find_binary(name: &str) -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    let names = [
+        format!("{name}.exe"),
+        format!("{name}.cmd"),
+        format!("{name}.bat"),
+        name.to_string(),
+    ];
+    #[cfg(not(target_os = "windows"))]
+    let names = [name.to_string()];
+
     for dir in extended_search_dirs() {
-        let candidate = dir.join(name);
-        if candidate.is_file() {
-            return Some(candidate);
+        for candidate_name in &names {
+            let candidate = dir.join(candidate_name);
+            if candidate.is_file() {
+                return Some(candidate);
+            }
         }
     }
     // Login-shell fallback on macOS GUI launches where PATH is minimal.
@@ -107,11 +123,20 @@ fn http_get_json(port: u16, path: &str) -> Option<Value> {
 }
 
 fn locate_local_engine_script() -> Option<PathBuf> {
+    let exe_parent = env::current_exe()
+        .ok()
+        .and_then(|p| p.parent().map(|d| d.to_path_buf()));
     let candidates = [
         env::var("VOO_LOCAL_ENGINE_SCRIPT").ok().map(PathBuf::from),
         Some(PathBuf::from("/Volumes/TD/Projects/voo_design/scripts/voo-local-engine.mjs")),
+        Some(PathBuf::from("C:\\Data\\voo_design\\scripts\\voo-local-engine.mjs")),
         env::current_dir()
             .ok()
+            .map(|d| d.join("scripts/voo-local-engine.mjs")),
+        exe_parent.as_ref().map(|d| d.join("scripts/voo-local-engine.mjs")),
+        exe_parent
+            .as_ref()
+            .and_then(|d| d.parent())
             .map(|d| d.join("scripts/voo-local-engine.mjs")),
     ];
     for candidate in candidates.into_iter().flatten() {
