@@ -1,4 +1,3 @@
-import { CommentLauncherHost } from "./comment_launcher_host.jsx";
 import { useEffect, useRef, useState } from "react";
 import { ChevronUp, ChevronDown, Copy, Trash2 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
@@ -204,7 +203,6 @@ export default function PageSwitcher() {
           </span>
           {open || nodes.length === 0 ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
         </button>
-        <CommentLauncherHost />
       </div>
     </div>
   );
