@@ -1,6 +1,7 @@
 import { visibleFrameAtPoint, containsFramePoint } from "./frame-target.js";
 import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { moveIntoGroup, moveNodeToRoot } from "./doc_ops_groups.js";
+import { isRegionNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
 
 export const REPARENT_HYSTERESIS = 12;
@@ -86,4 +87,39 @@ export function reparentMovedRoots(doc, origins, options = {}) {
     }
   }
   return next;
+}
+
+/**
+ * Figma-style Frame draw adoption: when a user draws a new Frame over existing
+ * sibling layers (images, shapes, text, groups), any unlocked visible sibling
+ * whose center falls inside the new Frame (and is not larger than the Frame)
+ * is reparented into the Frame in its original paint order.
+ */
+export function adoptEnclosedSiblingsIntoFrame(doc, frameId) {
+  if (!doc?.nodes?.length || !frameId) return doc;
+  const frame = doc.nodes.find((node) => node.id === frameId);
+  if (!frame || !isFrameSelectionBoundary(frame) || frame.locked) return doc;
+  const frameW = Math.max(0, Number(frame.width) || 0);
+  const frameH = Math.max(0, Number(frame.height) || 0);
+  if (frameW < 4 || frameH < 4) return doc;
+  const frameArea = frameW * frameH;
+  const targetParentId = frame.parentId ?? null;
+
+  const enclosedIds = [];
+  for (const candidate of doc.nodes) {
+    if (candidate.id === frame.id) continue;
+    if ((candidate.parentId ?? null) !== targetParentId) continue;
+    if (candidate.visible === false || candidate.locked || isRegionNode(candidate)) continue;
+    const cw = Math.max(0, Number(candidate.width) || 0);
+    const ch = Math.max(0, Number(candidate.height) || 0);
+    if (cw * ch > frameArea) continue;
+    const center = {
+      x: (Number(candidate.x) || 0) + cw / 2,
+      y: (Number(candidate.y) || 0) + ch / 2,
+    };
+    if (!containsFramePoint(frame, center)) continue;
+    enclosedIds.push(candidate.id);
+  }
+  if (enclosedIds.length === 0) return doc;
+  return moveIntoGroup(doc, enclosedIds, frame.id);
 }
