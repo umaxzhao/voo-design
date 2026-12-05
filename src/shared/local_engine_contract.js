@@ -430,7 +430,7 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     sha256: null,
     peakMemoryGb: 14.0,
     highMemory: true,
-    recommended: false,
+    recommended: true,
     license: "Qwen Research License",
     configurableSource: false,
   }),
@@ -664,6 +664,7 @@ export function classifyHardwareForLocalModels({
     recommendedModelIds = [
       ...BASIC_MODEL_IDS,
       "ben3-fp16",
+      "qwen-image-2.1-q4",
       "flux2-klein-4b-q4",
       "unlimited-svg",
       "qwen4-35b-a3b-iq4xs",
