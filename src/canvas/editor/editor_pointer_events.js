@@ -201,11 +201,13 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   const hit = api.nodeAtPoint(point);
   if (hit) {
     if (hit.kind === NODE_KIND.TEXT) {
+      api.endMaskEdit?.();
       api.selectExactly([hit.id]);
       api.beginTextEdit(hit.id);
       return;
     }
     if (hit.kind === NODE_KIND.PATH && hit.pen === true) {
+      api.endMaskEdit?.();
       api.selectExactly([hit.id]);
       api.beginEdit(hit.id);
       return;
@@ -218,6 +220,7 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
       if (api.hasHandleUnder?.(event)) return;
       // Basic vector shapes become editable anchors through the same undoable
       // conversion as the inspector. Target the leaf, not its selected group.
+      api.endMaskEdit?.();
       if (api.convertSelectedToPath(hit.id)) {
         api.selectExactly([hit.id]);
         api.beginEdit(hit.id);

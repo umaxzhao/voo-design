@@ -14,6 +14,8 @@ export default function EditorLayerName({
     cancelRenameRef,
     commitRename,
     pickRow,
+    maskEdit,
+    onEndMaskEdit,
     onOpenCanvasInstance,
     setRenamingId
   } = model;
@@ -47,7 +49,12 @@ export default function EditorLayerName({
       className="min-w-0 flex-1 h-5 rounded-lg bg-neutral-800 px-1.5 py-0 text-left text-[11px] font-mono leading-5 text-neutral-100 outline-none"
     /> : <button
       type="button"
-      onClick={event => pickRow(object, index, event)}
+      onClick={event => {
+        if (maskEdit?.nodeId === object.id) {
+          onEndMaskEdit?.();
+        }
+        pickRow(object, index, event);
+      }}
       onDoubleClick={(event) => {
         // Prevent the double-click from producing a text selection on the
         // button label and from bubbling up to list-level handlers that

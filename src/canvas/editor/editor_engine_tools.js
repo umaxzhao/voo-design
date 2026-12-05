@@ -103,11 +103,19 @@ export function createEngineToolsController({
     ) {
       selectionController.setSelectionTransform(null);
     }
-    if (targetTool !== TOOL.ERASER && maskTools.api.getMaskEdit()?.implicit) {
-      maskTools.api.endMaskEdit();
-    }
-    if (targetTool === TOOL.REGION || targetTool === TOOL.LASSO) {
-      maskTools.api.endMaskEdit();
+    const activeMaskEdit = maskTools.api.getMaskEdit();
+    if (activeMaskEdit) {
+      if (activeMaskEdit.implicit && targetTool !== TOOL.ERASER) {
+        maskTools.api.endMaskEdit();
+      } else if (
+        targetTool !== TOOL.BRUSH &&
+        targetTool !== TOOL.ERASER &&
+        targetTool !== TOOL.HAND &&
+        targetTool !== TOOL.ZOOM &&
+        targetTool !== TOOL.DROPPER
+      ) {
+        maskTools.api.endMaskEdit();
+      }
     }
     regionHint = null;
     regionHintTone = null;

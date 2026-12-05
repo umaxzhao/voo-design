@@ -2,6 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 import { createMaskBrush } from "../../src/canvas/editor/editor_mask_brush.js";
 import { drawNode } from "../../src/canvas/editor/render_node_dispatch.js";
 import { NODE_KIND } from "../../src/canvas/editor/scene_model.js";
+import { requiresCanvas2dMediaFallback } from "../../src/canvas/editor/skia_scene_adapter.js";
+import { requiresWorkspaceCanvas2d } from "../../src/canvas/editor/workspace-artwork-routing.js";
+import { isPlainRect } from "../../src/canvas/editor/render_plain_rects.js";
+import { isTileDocument } from "../../src/canvas/editor/raster_tiles.js";
+import { isLayerCacheable } from "../../src/canvas/editor/layer_cache.js";
+import { createEngineToolsController } from "../../src/canvas/editor/editor_engine_tools.js";
+import { TOOL } from "../../src/canvas/editor/editor_constants.js";
 
 function makeMockCtx() {
   const ops = [];
@@ -162,5 +169,101 @@ describe("vector layer masks", () => {
       globalThis.document = origDocument;
       globalThis.Path2D = origPath2D;
     }
+  });
+
+  it("routes masked vector documents to Canvas2D and bypasses unmasked fast paths", () => {
+    const maskedDiamond = {
+      id: "diamond-1",
+      kind: NODE_KIND.RECT,
+      visible: true,
+      x: 100,
+      y: 100,
+      width: 200,
+      height: 200,
+      rotation: 45,
+      fill: "#d4d4d4",
+      maskId: "mask-diamond",
+    };
+    const maskedPlainRect = {
+      id: "rect-plain-masked",
+      kind: NODE_KIND.RECT,
+      visible: true,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 100,
+      fill: "#d4d4d4",
+      maskId: "mask-rect",
+    };
+    const maskedBlurRect = {
+      ...maskedPlainRect,
+      layerBlur: 4,
+    };
+    const maskedText = {
+      id: "text-1",
+      kind: NODE_KIND.TEXT,
+      visible: true,
+      x: 0,
+      y: 0,
+      width: 100,
+      height: 40,
+      text: "Hello",
+      maskId: "mask-text",
+    };
+
+    const doc = { width: 800, height: 600, nodes: [maskedDiamond] };
+    expect(requiresCanvas2dMediaFallback(doc)).toBe(true);
+    expect(requiresWorkspaceCanvas2d(doc)).toBe(true);
+    expect(isPlainRect(maskedPlainRect)).toBe(false);
+    expect(isTileDocument([maskedPlainRect])).toBe(false);
+    expect(isTileDocument([maskedText])).toBe(false);
+    expect(isLayerCacheable(maskedBlurRect)).toBe(false);
+  });
+
+  it("exits mask edit mode when switching to Select or Pen tools so vectors stay editable", () => {
+    let maskEdit = { nodeId: "diamond-1", mode: "erase", size: 48, implicit: false };
+    const endMaskEdit = vi.fn(() => {
+      maskEdit = null;
+    });
+    const tools = createEngineToolsController({
+      getDoc: () => ({ width: 800, height: 600, nodes: [] }),
+      setDoc: () => {},
+      selection: { getId: () => "diamond-1", getIds: () => ["diamond-1"] },
+      crop: { active: () => false, cancel: () => {} },
+      annotations: {},
+      maskTools: {
+        api: {
+          getMaskEdit: () => maskEdit,
+          endMaskEdit,
+          cancelLasso: () => {},
+        },
+      },
+      paintTools: { api: {} },
+      penTools: { api: {} },
+      selectionController: {
+        getMarqueeMode: () => "rect",
+        cancelPolygonLasso: () => {},
+        cancelMagneticLasso: () => {},
+        getSelectionTransform: () => null,
+        setSelectionTransform: () => {},
+      },
+      requestRender: () => {},
+      notify: () => {},
+    });
+
+    // Switching between brush/eraser/hand keeps mask editing active.
+    tools.setTool(TOOL.ERASER);
+    expect(endMaskEdit).not.toHaveBeenCalled();
+    tools.setTool(TOOL.HAND);
+    expect(endMaskEdit).not.toHaveBeenCalled();
+
+    // Switching to Select exits mask editing immediately so vector properties & handles return.
+    tools.setTool(TOOL.SELECT);
+    expect(endMaskEdit).toHaveBeenCalledTimes(1);
+
+    // Re-arm and switch to Pen: also exits mask editing.
+    maskEdit = { nodeId: "diamond-1", mode: "erase", size: 48, implicit: false };
+    tools.setTool(TOOL.PEN);
+    expect(endMaskEdit).toHaveBeenCalledTimes(2);
   });
 });

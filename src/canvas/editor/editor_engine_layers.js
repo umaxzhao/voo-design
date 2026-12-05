@@ -140,11 +140,15 @@ export function createEngineLayersController({
         ? [pendingLasso.points]
         : null;
 
-    if (contours?.length && active.kind === NODE_KIND.IMAGE) {
-      const bitmap = cache.get(active);
-      if (!bitmap) return;
-      const width = bitmap.naturalWidth ?? bitmap.width;
-      const height = bitmap.naturalHeight ?? bitmap.height;
+    if (contours?.length) {
+      const bitmap = active.kind === NODE_KIND.IMAGE ? cache.get(active) : null;
+      if (active.kind === NODE_KIND.IMAGE && !bitmap) return;
+      const width = bitmap
+        ? (bitmap.naturalWidth ?? bitmap.width)
+        : Math.max(1, Math.round(active.width || 1));
+      const height = bitmap
+        ? (bitmap.naturalHeight ?? bitmap.height)
+        : Math.max(1, Math.round(active.height || 1));
       const scaleX = width / (active.width || width);
       const scaleY = height / (active.height || height);
 
