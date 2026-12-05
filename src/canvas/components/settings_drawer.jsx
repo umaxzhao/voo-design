@@ -77,27 +77,22 @@ export default function SettingsDrawer({
         aria-modal="true"
         aria-label={title}
         data-testid="settings-drawer"
-        className="flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-neutral-950 text-neutral-200 shadow-panel"
+        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-neutral-950 text-neutral-200 shadow-panel"
       >
-        <header className="flex shrink-0 items-center justify-between gap-4 px-5 py-3.5 md:px-6">
-          <h1 className="text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-400">
-            {title}
-          </h1>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            title={t("settings.closeHint")}
-            className="flex size-9 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            <IconClose size={15} />
-          </button>
-        </header>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          title={t("settings.closeHint")}
+          className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+        >
+          <IconClose size={15} />
+        </button>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
             aria-label={t("settings.categories")}
-            className="grid shrink-0 grid-cols-2 gap-1 p-2.5 md:flex md:w-56 md:flex-col md:bg-neutral-900 md:p-3"
+            className="grid shrink-0 grid-cols-2 gap-1 p-2.5 pr-14 md:flex md:w-56 md:flex-col md:bg-neutral-900 md:p-3 md:pt-4"
           >
             <div role="tablist" aria-label={t("settings.categories")} className="contents">
               {TABS.map((tab) => {
@@ -141,7 +136,7 @@ export default function SettingsDrawer({
             className="ui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6"
           >
             <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
                 <h2 className="text-[15px] font-medium text-neutral-100">{activeLabel}</h2>
                 {activeTab === "providers" && (service.native || service.available) && (
                   <button
