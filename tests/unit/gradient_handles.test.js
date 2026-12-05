@@ -168,6 +168,39 @@ describe("on-canvas gradient handles", () => {
     expect(parsed.stops[1].position).toBe(25);
   });
 
+  it("magnetically snaps endpoints to shape edges, corners, and midpoints", () => {
+    const node = makeRect(); // x: 100..300 (w=200), y: 100..200 (h=100)
+    const { line } = gradientLineGeometry(node, parseGradient(node.fill));
+    const endGrab = gradientControlGrab(node, { x: line.endX, y: line.endY }, 10);
+
+    // Near top-right corner (295, 104) -> snaps cleanly to (100%, 0%).
+    const cornerFill = dragGradientEndpoint(endGrab, { x: 295, y: 104 }, false, { zoom: 1 });
+    const cornerParsed = parseGradient(cornerFill);
+    expect(cornerParsed.geometry.endX).toBe(100);
+    expect(cornerParsed.geometry.endY).toBe(0);
+
+    // Near bottom edge, away from midpoint/corners (160, 196) -> Y snaps to 100%, X stays free (30%).
+    const edgeFill = dragGradientEndpoint(endGrab, { x: 160, y: 196 }, false, { zoom: 1 });
+    const edgeParsed = parseGradient(edgeFill);
+    expect(edgeParsed.geometry.endX).toBeCloseTo(30, 1);
+    expect(edgeParsed.geometry.endY).toBe(100);
+
+    // Near top midpoint (203, 103) -> snaps to (50%, 0%).
+    const midFill = dragGradientEndpoint(endGrab, { x: 203, y: 103 }, false, { zoom: 1 });
+    const midParsed = parseGradient(midFill);
+    expect(midParsed.geometry.endX).toBe(50);
+    expect(midParsed.geometry.endY).toBe(0);
+
+    // Alt key (edgeSnap: false) bypasses edge snapping.
+    const freeFill = dragGradientEndpoint(endGrab, { x: 295, y: 104 }, false, {
+      zoom: 1,
+      edgeSnap: false,
+    });
+    const freeParsed = parseGradient(freeFill);
+    expect(freeParsed.geometry.endX).toBeCloseTo(97.5, 1);
+    expect(freeParsed.geometry.endY).toBeCloseTo(4, 1);
+  });
+
   it("does not render GradientAngleControl in FigmaColorPicker", () => {
     const pickerPath = path.resolve(
       process.cwd(),

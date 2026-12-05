@@ -100,6 +100,10 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
           event.shiftKey,
+          {
+            zoom: api.getViewport()?.zoom || 1,
+            edgeSnap: !event.altKey,
+          },
         );
         api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;

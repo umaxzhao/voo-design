@@ -247,14 +247,45 @@ export function dragGradientStop(gesture, point) {
   return rebuildGradient(gesture.fill, { stops: nextStops });
 }
 
+const GRADIENT_EDGE_SNAP_PX = 8;
+const GRADIENT_SNAP_ANCHORS = [0, 50, 100];
+
+/**
+ * Magnetically snaps a gradient endpoint's normalized percentage coordinates
+ * to the shape's edges (0%, 100%), corners ((0|100, 0|100)), edge midpoints,
+ * and center (50%) when within ~8 screen pixels.
+ */
+function snapAxisPct(pct, dimensionDoc, thresholdDoc) {
+  if (!(dimensionDoc > 0) || !(thresholdDoc > 0)) return pct;
+  const maxThresh = Math.min(thresholdDoc, dimensionDoc * 0.25);
+  const posDoc = (pct / 100) * dimensionDoc;
+  let bestPct = pct;
+  let bestDist = maxThresh + 1;
+  for (const anchor of GRADIENT_SNAP_ANCHORS) {
+    const anchorDoc = (anchor / 100) * dimensionDoc;
+    const dist = Math.abs(posDoc - anchorDoc);
+    if (dist <= maxThresh && dist < bestDist) {
+      bestDist = dist;
+      bestPct = anchor;
+    }
+  }
+  return bestPct;
+}
+
 /**
  * Drags one endpoint of the direction line: the new fill string.
  *
  * Updates BOTH the explicit line geometry AND the CSS angle / radial center &
  * radius so every renderer (Canvas 2D, Skia, CSS swatch, and export) stays in
- * sync immediately.
+ * sync immediately. Magnetically snaps endpoints to shape edges, corners, and
+ * midpoints unless disabled (`edgeSnap: false`).
  */
-export function dragGradientEndpoint(gesture, point, snap = false) {
+export function dragGradientEndpoint(
+  gesture,
+  point,
+  snap = false,
+  { zoom = 1, edgeSnap = true } = {},
+) {
   const { box } = gesture;
   const localPoint = unrotatePointForBox(point, box, gesture.rotation);
   const localX = ((localPoint.x - box.x) / Math.max(1, box.width)) * 100;
@@ -282,6 +313,10 @@ export function dragGradientEndpoint(gesture, point, snap = false) {
         fixedY +
         ((magnitude * Math.sin(snappedAngle)) / Math.max(1, box.height)) * 100;
     }
+  } else if (edgeSnap) {
+    const thresholdDoc = GRADIENT_EDGE_SNAP_PX / Math.max(0.1, zoom || 1);
+    nextX = snapAxisPct(nextX, box.width, thresholdDoc);
+    nextY = snapAxisPct(nextY, box.height, thresholdDoc);
   }
 
   const type = gesture.type || parseGradient(gesture.fill)?.type || "linear";
