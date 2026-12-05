@@ -163,6 +163,7 @@ export const useDesignStore = create((set, get) => {
   // Agent Panel & Hybrid Architecture State
   agentPanelOpen: false,
   browserDrawerOpen: false,
+  mobileToolsOpen: false,
   pendingAgentIntent: null,
   // One-shot handoff from the welcome composer: prompt + frame + style + model +
   // references. The agent panel claims it exactly once (see pending_agent_intent).

@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import "./canvas/components/editor_mobile_layout.css";
 import "./welcome_settings.css";
 import CanvasTabBar from "./canvas/components/canvas_tab_bar.jsx";
-import { Bolt, Download, FolderOpen, Globe, MoreHorizontal } from "lucide-react";
+import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
@@ -34,6 +34,8 @@ export default function AppTitleBar() {
   const setWelcomeOpen = useDesignStore((state) => state.setWelcomeOpen);
   const browserDrawerOpen = useDesignStore((state) => state.browserDrawerOpen);
   const setBrowserDrawerOpen = useDesignStore((state) => state.setBrowserDrawerOpen);
+  const mobileToolsOpen = useDesignStore((state) => state.mobileToolsOpen);
+  const setMobileToolsOpen = useDesignStore((state) => state.setMobileToolsOpen);
   const { t } = useI18n();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -204,6 +206,30 @@ export default function AppTitleBar() {
           >
             <Globe size={16} strokeWidth={1.75} aria-hidden="true" />
           </button>
+          {/* Mobile-only Tools / Bot mode toggle (default: Bot-first split-screen with tools hidden). */}
+          {!welcomeOpen && (
+            <button
+              type="button"
+              data-testid="mobile-tools-toggle"
+              aria-pressed={mobileToolsOpen}
+              aria-label={t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}
+              title={t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}
+              onClick={() => setMobileToolsOpen(!mobileToolsOpen)}
+              className={`app-title-mobile-tools hidden h-8 shrink-0 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                mobileToolsOpen
+                  ? "bg-[#b2ffd6] text-black"
+                  : "bg-white/10 text-neutral-100 hover:bg-white/[0.16]"
+              }`}
+              style={{ WebkitAppRegion: "no-drag" }}
+            >
+              {mobileToolsOpen ? (
+                <Bot size={14} strokeWidth={1.5} aria-hidden="true" />
+              ) : (
+                <SlidersHorizontal size={14} strokeWidth={1.5} aria-hidden="true" />
+              )}
+              <span>{t(mobileToolsOpen ? "titlebar.mobileBackToBot" : "titlebar.mobileTools")}</span>
+            </button>
+          )}
           <div ref={moreRef} className="app-title-mobile-more relative hidden">
             <button
               type="button"

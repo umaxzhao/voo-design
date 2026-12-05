@@ -14,8 +14,10 @@ export function createEditorPanelActions(set) {
     setAgentPanelOpen: openAgent,
     setAgentOpen: openAgent,
     setBrowserDrawerOpen: open => updatePanel("browser", open),
+    setMobileToolsOpen: open => set({ mobileToolsOpen: Boolean(open) }),
     dispatchAgentIntent: ({ prompt = "", action = "custom", node = null } = {}) => {
       updatePanel("agent", true, {
+        mobileToolsOpen: false,
         pendingAgentIntent: { prompt: (prompt || "").trim(), action, node, timestamp: Date.now() },
       });
     },
@@ -31,10 +33,10 @@ export function createEditorPanelActions(set) {
         set({ pendingAgentIntent: intent });
         return;
       }
-      updatePanel("agent", true, { pendingAgentIntent: intent });
+      updatePanel("agent", true, { mobileToolsOpen: false, pendingAgentIntent: intent });
     },
     clearPendingAgentIntent: () => set({ pendingAgentIntent: null }),
-    setPendingGeneration: pendingGeneration => updatePanel("agent", pendingGeneration, { pendingGeneration }),
+    setPendingGeneration: pendingGeneration => updatePanel("agent", pendingGeneration, { mobileToolsOpen: false, pendingGeneration }),
     clearPendingGeneration: () => set({ pendingGeneration: null }),
   };
 }

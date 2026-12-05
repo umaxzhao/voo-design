@@ -71,6 +71,76 @@
     display: block;
   }
 
+  .app-title-actions > .app-title-mobile-tools {
+    display: inline-flex;
+  }
+
+  /* Bot-First Mobile Split-Screen: top pure canvas, middle grab handle, bottom persistent Bot. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"] {
+    flex-direction: column;
+    background: #000;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > .editor-shell {
+    flex: 0 0 var(--mobile-canvas-pct, 50%);
+    min-height: 22%;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > [data-testid="mobile-split-handle"] {
+    display: flex;
+    height: 22px;
+    width: 100%;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside {
+    position: relative;
+    inset: auto;
+    z-index: 20;
+    flex: 1 1 0%;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0 4px env(safe-area-inset-bottom);
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section {
+    height: 100%;
+    min-height: 0;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 16px;
+  }
+
+  /* Default tools stay hidden in mobile Bot-first mode until the user taps Tools. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-bottom-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-layers-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-properties-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-history-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-contextual-taskbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="page-switcher"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    .voo-ai-fab {
+    display: none !important;
+  }
+
   .app-title-mobile-more > div[role="menu"] > button {
     display: flex;
     width: 100%;

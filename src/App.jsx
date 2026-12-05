@@ -1,4 +1,4 @@
-import React, { useEffect, useState, Suspense, lazy } from "react";
+import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
 import AppTitleBar from "./app_title_bar.jsx";
@@ -41,6 +41,51 @@ export default function App() {
   const setAgentOpen = useDesignStore((s) => s.setAgentPanelOpen);
   const browserDrawerOpen = useDesignStore((s) => s.browserDrawerOpen);
   const setBrowserDrawerOpen = useDesignStore((s) => s.setBrowserDrawerOpen);
+  const mobileToolsOpen = useDesignStore((s) => s.mobileToolsOpen);
+  const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 768px)").matches
+      : false,
+  );
+  const [mobileCanvasPct, setMobileCanvasPct] = useState(50);
+  const workspaceRef = useRef(null);
+  const splitDragRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const mq = window.matchMedia("(max-width: 768px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+  const mobileBotSplit = isMobileViewport && !mobileToolsOpen && !welcomeOpen && !browserDrawerOpen;
+  const effectiveAgentOpen = mobileBotSplit ? true : agentOpen;
+  const handleSplitPointerDown = (event) => {
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    splitDragRef.current = { startY: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const handleSplitPointerMove = (event) => {
+    if (!splitDragRef.current) return;
+    if (Math.abs(event.clientY - splitDragRef.current.startY) > 6) {
+      splitDragRef.current.moved = true;
+    }
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const pct = Math.round(((event.clientY - rect.top) / rect.height) * 100);
+    setMobileCanvasPct(Math.max(25, Math.min(75, pct)));
+  };
+  const handleSplitPointerUp = (event) => {
+    const drag = splitDragRef.current;
+    splitDragRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (drag && !drag.moved) {
+      // Tap cycles balanced (50%) -> canvas-focus (72%) -> bot-focus (30%).
+      setMobileCanvasPct((prev) => (prev < 60 && prev > 40 ? 72 : prev >= 60 ? 30 : 50));
+    }
+  };
   // Workspace/agent configuration remains available through voo:open-onboarding.
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const [firstRunReopened, setFirstRunReopened] = useState(false);
@@ -178,10 +223,14 @@ export default function App() {
       {!isEmbed && <AppTitleBar />}
       {!isEmbed && <ReleaseUI />}
       <div
+        ref={workspaceRef}
         className="relative flex min-h-0 flex-1"
         data-testid="editor-workspace-layout"
-        data-agent-open={agentOpen && !welcomeOpen && !browserDrawerOpen ? "true" : "false"}
+        data-agent-open={effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen ? "true" : "false"}
         data-browser-open={browserDrawerOpen ? "true" : "false"}
+        data-mobile-bot-split={mobileBotSplit ? "true" : "false"}
+        data-mobile-tools-open={isMobileViewport && mobileToolsOpen && !welcomeOpen ? "true" : "false"}
+        style={mobileBotSplit ? { "--mobile-canvas-pct": `${mobileCanvasPct}%` } : undefined}
       >
         {/* The borderless rounded shell wraps the workspace below the title bar. */}
         <div className="editor-shell relative min-h-0 min-w-0 flex-1" data-testid="editor-shell">
@@ -196,7 +245,7 @@ export default function App() {
                   <ImageEditor
                     key={activeDocumentId}
                     visible={!welcomeOpen}
-                    agentVisible={agentOpen && !welcomeOpen}
+                    agentVisible={effectiveAgentOpen && !welcomeOpen}
                   />
                 </Suspense>
               ) : null}
@@ -210,30 +259,50 @@ export default function App() {
             </div>
           </div>
         </div>
+        {mobileBotSplit && (
+          <button
+            type="button"
+            data-testid="mobile-split-handle"
+            aria-label={t("titlebar.mobileSplitResize")}
+            onPointerDown={handleSplitPointerDown}
+            onPointerMove={handleSplitPointerMove}
+            onPointerUp={handleSplitPointerUp}
+            onPointerCancel={handleSplitPointerUp}
+            className="mobile-split-handle hidden"
+          >
+            <span aria-hidden="true" className="h-1 w-9 rounded-full bg-white/25" />
+          </button>
+        )}
         <Suspense fallback={browserDrawerOpen ? <aside className="voo-browser-drawer" aria-hidden="true" /> : null}>
           <BrowserDrawer open={browserDrawerOpen} onClose={() => setBrowserDrawerOpen(false)} />
         </Suspense>
-        {/* The assistant sits outside the green frame, beside it. When a Design Bot
-            is dispatched directly from the bottom-right dock, the panel stays mounted
-            headlessly so the Bot can draw on the canvas without popping open the sidebar. */}
-        {(agentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
+        {/* The assistant sits outside the green frame, beside it (or below it on mobile Bot-first split). */}
+        {(effectiveAgentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
           !welcomeOpen &&
           !browserDrawerOpen && (
             <aside
-              aria-hidden={!agentOpen || undefined}
+              aria-hidden={!effectiveAgentOpen || undefined}
               className={
-                agentOpen
+                effectiveAgentOpen
                   ? "flex w-[376px] shrink-0 flex-col py-3 pr-3"
                   : "hidden"
               }
             >
               <Suspense fallback={null}>
-                <CanvasAgentPanel onClose={() => setAgentOpen(false)} />
+                <CanvasAgentPanel
+                  onClose={() => {
+                    if (isMobileViewport) {
+                      setMobileToolsOpen(true);
+                    } else {
+                      setAgentOpen(false);
+                    }
+                  }}
+                />
               </Suspense>
             </aside>
           )}
-        {!welcomeOpen && !browserDrawerOpen && <PageSwitcher />}
-        {!agentOpen && !welcomeOpen && !browserDrawerOpen && (
+        {!welcomeOpen && !browserDrawerOpen && !mobileBotSplit && <PageSwitcher />}
+        {!isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
           <DesignBotDock
             activeBot={activeBot}
             agentGenerating={agentGenerating}

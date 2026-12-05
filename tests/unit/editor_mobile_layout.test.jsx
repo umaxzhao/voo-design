@@ -72,11 +72,17 @@ describe("mobile editor layout", () => {
     expect(css).not.toContain("@media (min-width");
   });
 
-  it("keeps desktop panels floating and places the narrow agent button above them", async () => {
+  it("keeps desktop panels floating and uses Bot-first split-screen with hidden tools on mobile", async () => {
     const css = (readFileSync("src/canvas/components/editor_mobile_layout.css", "utf8") + readFileSync("src/canvas/components/editor_compact_layout.css", "utf8")).replace(/\s+/g, " ");
-    expect(css).toMatch(/\.voo-ai-fab(?:\.absolute)?\s*\{[^}]*top: calc\(55% - 3rem\)/);
+    expect(css).toContain('[data-testid="editor-workspace-layout"][data-mobile-bot-split="true"] { flex-direction: column;');
+    expect(css).toContain('[data-testid="mobile-split-handle"]');
+    expect(css).toContain('[data-testid="editor-bottom-toolbar"]');
     const app = await import("../../src/App.jsx?raw");
-    expect(app.default).toContain('className="voo-ai-fab absolute bottom-4 right-4');
+    expect(app.default).toContain('data-mobile-bot-split={mobileBotSplit ? "true" : "false"}');
+    expect(app.default).toContain('data-testid="mobile-split-handle"');
+    expect(app.default).toContain("<DesignBotDock");
+    const titleBar = await import("../../src/app_title_bar.jsx?raw");
+    expect(titleBar.default).toContain('data-testid="mobile-tools-toggle"');
     const properties = await import("../../src/canvas/components/editor_properties/index.jsx?raw");
     const layers = await import("../../src/canvas/components/editor_layers.jsx?raw");
     expect(properties.default).toContain("absolute ${sideClass} top-1/2");
