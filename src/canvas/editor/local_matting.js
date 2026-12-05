@@ -180,9 +180,37 @@ function getSession(model, onProgress, options = {}) {
   return pending;
 }
 
+/** Creates a 2D canvas that works in both Chrome workers and Safari/WKWebView. */
+function createWorkCanvas(width, height) {
+  if (typeof OffscreenCanvas !== "undefined") {
+    try {
+      return new OffscreenCanvas(width, height);
+    } catch {
+      // Fall through to HTMLCanvasElement
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
+/** Encodes a 2D canvas to PNG Blob with HTMLCanvasElement fallback for WKWebView. */
+async function canvasToPngBlob(canvas) {
+  if (typeof canvas.convertToBlob === "function") {
+    return canvas.convertToBlob({ type: "image/png" });
+  }
+  return new Promise((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => (blob ? resolve(blob) : reject(new Error("canvasToBlobFailed"))),
+      "image/png",
+    );
+  });
+}
+
 /** Draws a bitmap letterboxed into a square canvas and reads its pixels back. */
 function rasteriseForModel(bitmap, box, size) {
-  const canvas = new OffscreenCanvas(size, size);
+  const canvas = createWorkCanvas(size, size);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   // Padding is black rather than transparent: the model sees RGB only, and a
   // transparent edge would otherwise read as an arbitrary colour.
@@ -246,7 +274,7 @@ function refinementOutcome(reason) {
 
 /** The picture's own pixels at the matte's size — the guide for refinement. */
 function rasteriseOriginal(bitmap, width, height) {
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = createWorkCanvas(width, height);
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   // Drawn at the identity mapping: this is the picture as the matte sees it,
   // not the letterboxed square the model was fed.
@@ -294,14 +322,14 @@ function refineCutoutMask(bitmap, mask, width, height, settings) {
 
 /** Encodes the matte as a PNG, the shape `engine.applyMask` stores. */
 async function encodeMatte(mask, width, height) {
-  const canvas = new OffscreenCanvas(width, height);
+  const canvas = createWorkCanvas(width, height);
   const ctx = canvas.getContext("2d");
   ctx.putImageData(
     new ImageData(maskToRgba(mask, width, height), width, height),
     0,
     0,
   );
-  return canvas.convertToBlob({ type: "image/png" });
+  return canvasToPngBlob(canvas);
 }
 
 /**
@@ -449,7 +477,7 @@ export async function runRegionMatting(bitmap, selection, { onProgress, host, _d
     throw new Error("mattingEmptyRegion");
 
   // Rasterise just the region, then treat it as a picture in its own right.
-  const canvas = new OffscreenCanvas(box.width, box.height);
+  const canvas = createWorkCanvas(box.width, box.height);
   canvas.getContext("2d").drawImage(bitmap, box.x, box.y, box.width, box.height, 0, 0, box.width, box.height);
   const crop = await createImageBitmap(canvas);
   try {
@@ -462,7 +490,7 @@ export async function runRegionMatting(bitmap, selection, { onProgress, host, _d
       refine,
     });
     const decoded = await createImageBitmap(regionMatte);
-    const read = new OffscreenCanvas(box.width, box.height);
+    const read = createWorkCanvas(box.width, box.height);
     const ctx = read.getContext("2d", { willReadFrequently: true });
     ctx.drawImage(decoded, 0, 0);
     decoded.close?.();

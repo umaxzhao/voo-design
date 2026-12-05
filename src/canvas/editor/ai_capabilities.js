@@ -69,45 +69,52 @@ export async function ensureMattingModule({ host, onProgress, _deps = {} } = {})
   }
 }
 
+function hasClientModelStorage() {
+  return typeof caches === "object" || typeof indexedDB === "object";
+}
+
+function hasCanvasSurface() {
+  return typeof OffscreenCanvas !== "undefined" || typeof document !== "undefined";
+}
+
 export function isLocalMattingSupported() {
   return (
     typeof WebAssembly === "object" &&
-    typeof caches === "object" &&
-    typeof OffscreenCanvas !== "undefined"
+    hasClientModelStorage() &&
+    hasCanvasSurface()
   );
 }
 
 export function isLocalUpscaleSupported() {
   return (
     typeof WebAssembly === "object" &&
-    typeof caches === "object" &&
-    typeof OffscreenCanvas !== "undefined"
+    hasClientModelStorage() &&
+    hasCanvasSurface()
   );
 }
 
 export function isLocalAiRepairSupported() {
   return (
     typeof WebAssembly === "object" &&
-    typeof caches === "object" &&
-    typeof OffscreenCanvas !== "undefined"
+    hasClientModelStorage() &&
+    hasCanvasSurface()
   );
 }
 
 /**
- * True in the desktop app's renderers: the canvas under `voo://` and the
- * app-served panel page on the loopback origin.
+ * True in the desktop app's renderers: the canvas under `voo://`, Tauri's
+ * `tauri://` WebView, and the app-served panel page on the loopback origin.
  *
- * Both run cross-origin-isolated, which makes onnxruntime-web default to its
- * threaded WASM runtime — and its worker cannot start from the `voo://`
- * scheme (the panel's loopback origin fares the same). The worker's failure
- * is swallowed by the runtime, so the session build hangs forever instead of
- * falling back. Keeping the runtime single-threaded there avoids the worker
- * entirely; WebGPU still runs, so matting stays fast.
+ * Keeping the runtime single-threaded there avoids worker-bootstrap failures
+ * on custom/loopback schemes; WebGPU still runs when available.
  */
 export function appRendererUsesSingleThreadedWasm() {
   try {
     return (
-      window.location.protocol === "voo:" || resolveDesktopWebOrigin() !== null
+      window.location.protocol === "voo:" ||
+      window.location.protocol === "tauri:" ||
+      Boolean(window.__TAURI_INTERNALS__) ||
+      resolveDesktopWebOrigin() !== null
     );
   } catch {
     return false;
