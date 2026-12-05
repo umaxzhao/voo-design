@@ -4,6 +4,7 @@ import EditorLayerThumbnail from "./editor_layer_thumbnail.jsx";
 import EditorLayerName from "./editor_layer_name.jsx";
 import EditorLayerLocks from "./editor_layer_locks.jsx";
 import EditorLayerSublists from "./editor_layer_sublists.jsx";
+import { layerIndentPx } from "./editor_layer_indent.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
 export default function EditorLayerRow({
@@ -115,7 +116,7 @@ export default function EditorLayerRow({
         className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
         overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
-          paddingLeft: 8 + depth * 16,
+          paddingLeft: layerIndentPx(depth),
           paddingRight: 8
         }}
       >
@@ -123,7 +124,7 @@ export default function EditorLayerRow({
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 border-l border-white/10"
           style={{
-            left: 8 + (depth - 1) * 16
+            left: layerIndentPx(depth - 1)
           }}
         />}
         {expandable ? <button
