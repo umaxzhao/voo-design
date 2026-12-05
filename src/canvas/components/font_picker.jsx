@@ -556,7 +556,7 @@ export function CustomFontPicker({ value, onChange, defaultOpen = false, initial
         aria-expanded={open}
         aria-label={`${t("editor.fontPicker.title")}: ${currentFont}`}
         title={isMissing ? `${currentFont} (Missing font)` : `${t("editor.fontPicker.title")}: ${currentFont}`}
-        className="flex w-full items-center justify-between rounded-xl bg-[#222222] pl-3 pr-2 py-1.5 text-[11px] font-mono text-neutral-100 outline-none transition-all hover:bg-[#282828] focus:ring-1 focus:ring-white/20"
+        className="flex h-7 w-full items-center justify-between rounded-xl bg-neutral-800 px-2.5 text-[11px] font-mono text-neutral-100 outline-none transition-colors hover:bg-neutral-800/80 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:h-11"
       >
         <div className="flex items-center gap-1.5 min-w-0 pr-2">
           <span
