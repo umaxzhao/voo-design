@@ -24,6 +24,11 @@
  * not have to care which shell they are running in.
  */
 
+import {
+  getActiveRemoteServerToken,
+  isPairedRemoteServerUrl,
+} from "./remote_server_client.js";
+
 /** Hosts a local backend may live on. Anything else is not "local". */
 const LOOPBACK_HOSTS = new Set([
   "127.0.0.1",
@@ -97,28 +102,46 @@ export async function localRequest(url, options = {}) {
     fetch: fetchImpl,
   } = options;
 
-  // Refuse anything that is not this machine. The renderer can name any URL it
-  // likes, and the desktop path runs it in the main process with no origin
-  // policy of its own — so the check belongs here, before either path is taken.
-  if (!isLoopbackUrl(url))
+  // Allow loopback hosts OR an explicitly paired Remote VOO Server's
+  // `/api/voo-remote/*` proxy endpoint. Everything else is refused before any
+  // main-process IPC or network call is made.
+  const isPairedRemote = isPairedRemoteServerUrl(url);
+  if (!isLoopbackUrl(url) && !isPairedRemote)
     throw new LocalBackendError("localBackend.notLoopback", { url });
 
   const reachability = localBackendReachability();
   if (!reachability.ok)
     throw new LocalBackendError(reachability.reason, { url });
 
+  let effectiveHeaders = headers;
+  if (isPairedRemote) {
+    const token = getActiveRemoteServerToken(url);
+    if (token && !(headers && (headers.Authorization || headers.authorization))) {
+      effectiveHeaders = { ...(headers || {}), Authorization: `Bearer ${token}` };
+    }
+  }
+
   const bridge =
     typeof window !== "undefined"
-      ? window.vooDesktop?.localEngine?.request ||
-        window.vooDesktop?.localBackend?.request
+      ? isPairedRemote
+        ? window.vooDesktop?.remoteServer?.request || null
+        : window.vooDesktop?.localEngine?.request ||
+          window.vooDesktop?.localBackend?.request
       : null;
   if (bridge && !fetchImpl)
-    return viaDesktop(bridge, { url, method, json, headers, expect, timeoutMs });
+    return viaDesktop(bridge, {
+      url,
+      method,
+      json,
+      headers: effectiveHeaders,
+      expect,
+      timeoutMs,
+    });
   return viaFetch({
     url,
     method,
     json,
-    headers,
+    headers: effectiveHeaders,
     expect,
     timeoutMs,
     fetch: fetchImpl,

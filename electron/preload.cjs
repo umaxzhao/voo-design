@@ -73,6 +73,15 @@ contextBridge.exposeInMainWorld("vooDesktop", {
   localBackend: {
     request: (request) => ipcRenderer.invoke("voo:local-engine-request", request),
   },
+  remoteServer: {
+    status: () => ipcRenderer.invoke("voo:remote-server-status"),
+    detectTransports: () => ipcRenderer.invoke("voo:remote-server-detect-transports"),
+    start: (options) => ipcRenderer.invoke("voo:remote-server-start", options),
+    stop: () => ipcRenderer.invoke("voo:remote-server-stop"),
+    regeneratePair: () => ipcRenderer.invoke("voo:remote-server-regenerate-pair"),
+    pair: (options) => ipcRenderer.invoke("voo:remote-server-pair", options),
+    request: (request) => ipcRenderer.invoke("voo:remote-server-request", request),
+  },
   hy3dSwift: {
     status: (overrides) => ipcRenderer.invoke("voo:hy3d-status", overrides),
     getConfig: () => ipcRenderer.invoke("voo:hy3d-get-config"),

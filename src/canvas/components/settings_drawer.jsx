@@ -9,6 +9,7 @@ import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
 import SettingsDesignSystems from "./settings_design_systems.jsx";
 import SettingsMcpSkills from "./settings_mcp_skills.jsx";
+import SettingsRemoteServer from "./settings_remote_server.jsx";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
@@ -153,6 +154,7 @@ export default function SettingsDrawer({
               {activeTab === "providers" && (
                 <SettingsAiModels initialSection={aiModelsSection} />
               )}
+              {activeTab === "remote-server" && <SettingsRemoteServer />}
               {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
               {activeTab === "design-systems" && <SettingsDesignSystems />}

@@ -258,6 +258,16 @@ import("./local_engine_manager.js").then(({ registerLocalEngineIpc }) => {
 }).catch((err) => {
   console.warn("[electron] Could not register VOO Local Engine IPC:", err);
 });
+// Remote VOO Server: share web editor + local models over LAN / Tailscale / Cloudflare.
+let remoteServerRuntime = null;
+import("./remote_server_manager.js").then(({ registerRemoteServerIpc }) => {
+  remoteServerRuntime = registerRemoteServerIpc(ipcMain, {
+    app,
+    getLocalEngineManager: () => localEngineRuntime,
+  });
+}).catch((err) => {
+  console.warn("[electron] Could not register Remote VOO Server IPC:", err);
+});
 // Register Workspace Manager IPC Handlers
 try {
   const { registerWorkspaceIpc } = require("./workspace_manager.cjs");
@@ -318,6 +328,7 @@ app.on("before-quit", (event) => {
       cliBridgeRetry = null;
       await cliBridgeStartup;
       if (cliBridge) await cliBridge.close();
+      if (remoteServerRuntime) await remoteServerRuntime.dispose();
       if (localEngineRuntime) await localEngineRuntime.dispose();
       if (hy3dSwiftRuntime) await hy3dSwiftRuntime.dispose();
       await loopbackCollab.stop();

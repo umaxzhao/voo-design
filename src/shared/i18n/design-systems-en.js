@@ -4,6 +4,7 @@ export default {
   "settings.tabPreferences": "General",
   "settings.tabAssistant": "AI Bot",
   "settings.tabProviders": "Models",
+  "settings.tabRemoteServer": "Remote Server",
   "settings.tabMcpSkills": "MCP & Skills",
   "settings.mcpSkills.tabSkills": "Skills",
   "agent.skills.title": "Design Skills",

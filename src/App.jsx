@@ -31,6 +31,7 @@ import {
   VOO_FILE_VERSION,
 } from "../electron/voo_format.js";
 import { exportFormatForMenuAction } from "./shared/editor_menu_actions.js";
+import { bootstrapRemoteServerFromLocation } from "./shared/remote_server_client.js";
 
 const isEmbed = isEmbedPage();
 // The harness panel keeps the product chrome (title bar + mint frame) and only
@@ -147,6 +148,7 @@ export default function App() {
       await autoJoinFromLocation();
     };
     void checkAndJoinRoom();
+    void bootstrapRemoteServerFromLocation();
   }, []);
 
   // Listen for Electron native menu actions and Agent panel trigger events

@@ -4,6 +4,7 @@ export default {
   "settings.tabPreferences": "常规偏好",
   "settings.tabAssistant": "AI Bot",
   "settings.tabProviders": "模型",
+  "settings.tabRemoteServer": "远程服务器",
   "settings.tabMcpSkills": "MCP & Skills",
   "settings.mcpSkills.tabSkills": "Skills 技能",
   "agent.skills.title": "设计 Skills",

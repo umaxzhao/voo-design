@@ -19,6 +19,12 @@ import {
   VOO_LOCAL_ENGINE_SERVICE,
   isValidAssetFilename,
 } from "./local_engine_contract.js";
+import {
+  getActiveRemoteEngineEndpoint,
+  getActiveRemoteServer,
+  getActiveRemoteServerToken,
+  isPairedRemoteServerUrl,
+} from "./remote_server_client.js";
 
 export const VOO_ENGINE_DEFAULT_ENDPOINT = VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
 export const VOO_ENGINE_LABEL = "VOO Local Engine";
@@ -26,12 +32,21 @@ export const VOO_ENGINE_LABEL = "VOO Local Engine";
 const TOKEN_BY_ENDPOINT = new Map();
 let connectedEngineEndpoint = null;
 
+function resolveEffectiveEndpoint(endpoint) {
+  if (endpoint && endpoint !== VOO_ENGINE_DEFAULT_ENDPOINT) {
+    return normaliseEndpoint(endpoint);
+  }
+  const remoteEndpoint = getActiveRemoteEngineEndpoint();
+  if (remoteEndpoint) return normaliseEndpoint(remoteEndpoint);
+  return normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+}
+
 function endpointUrl(endpoint, pathname) {
-  return `${normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)}${pathname}`;
+  return `${resolveEffectiveEndpoint(endpoint)}${pathname}`;
 }
 
 export function getConnectedVooEngineEndpoint() {
-  return connectedEngineEndpoint;
+  return getActiveRemoteEngineEndpoint() || connectedEngineEndpoint;
 }
 
 export function setConnectedVooEngineEndpoint(endpoint) {
@@ -40,7 +55,11 @@ export function setConnectedVooEngineEndpoint(endpoint) {
 }
 
 export function getVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) {
-  return TOKEN_BY_ENDPOINT.get(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)) ?? null;
+  const base = resolveEffectiveEndpoint(endpoint);
+  if (isPairedRemoteServerUrl(base)) {
+    return getActiveRemoteServerToken(base);
+  }
+  return TOKEN_BY_ENDPOINT.get(base) ?? null;
 }
 
 export function setVooEngineAuthToken(endpoint, token) {
@@ -53,13 +72,22 @@ export function clearVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) 
   TOKEN_BY_ENDPOINT.delete(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT));
 }
 
-export function vooEngineAssetUrl(filename, endpoint = connectedEngineEndpoint) {
+export function vooEngineAssetUrl(filename, endpoint = getConnectedVooEngineEndpoint()) {
   if (!endpoint || !isValidAssetFilename(filename)) return null;
-  return endpointUrl(endpoint, `/assets/${encodeURIComponent(filename)}`);
+  const url = endpointUrl(endpoint, `/assets/${encodeURIComponent(filename)}`);
+  if (isPairedRemoteServerUrl(url)) {
+    const token = getActiveRemoteServerToken(url);
+    if (token) return `${url}?token=${encodeURIComponent(token)}`;
+  }
+  return url;
 }
 
 async function authHeaders(endpoint, { token, fetch: fetchImpl, pairCode } = {}) {
-  const base = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  const base = resolveEffectiveEndpoint(endpoint);
+  if (isPairedRemoteServerUrl(base)) {
+    const remoteToken = token || getActiveRemoteServerToken(base);
+    return remoteToken ? { Authorization: `Bearer ${remoteToken}` } : {};
+  }
   let activeToken = token || getVooEngineAuthToken(base);
   if (!activeToken && typeof window !== "undefined" && window.vooDesktop?.localEngine?.status) {
     try {
@@ -131,6 +159,66 @@ export async function discoverVooLocalEngine({
   timeoutMs = 2500,
   fetch: fetchImpl,
 } = {}) {
+  // When paired to an active Remote VOO Server, all model discovery & inference
+  // route to that remote server instead of the local machine.
+  const activeRemote = getActiveRemoteServer();
+  const remoteEndpoint = activeRemote ? getActiveRemoteEngineEndpoint() : null;
+  const usingRemote = Boolean(
+    remoteEndpoint &&
+      (endpoint === VOO_ENGINE_DEFAULT_ENDPOINT ||
+        normaliseEndpoint(endpoint) === normaliseEndpoint(remoteEndpoint)),
+  );
+
+  if (usingRemote && remoteEndpoint) {
+    try {
+      const base = normaliseEndpoint(remoteEndpoint);
+      const health = await fetchVooEngineHealth(base, {
+        timeoutMs: Math.max(timeoutMs, 5000),
+        fetch: fetchImpl,
+      });
+      if (!health?.ok || health?.service !== VOO_LOCAL_ENGINE_SERVICE) {
+        return {
+          connected: false,
+          source: "remote",
+          remoteServer: activeRemote,
+          endpoint: base,
+          health: null,
+          capabilities: null,
+          runtimes: null,
+          modelsRoot: null,
+          models: [],
+        };
+      }
+      const [capRes, modRes] = await Promise.all([
+        fetchVooEngineCapabilities(base, { timeoutMs: 5000, fetch: fetchImpl }).catch(() => null),
+        fetchVooEngineModels(base, { timeoutMs: 5000, fetch: fetchImpl }).catch(() => null),
+      ]);
+      return {
+        connected: true,
+        source: "remote",
+        remoteServer: activeRemote,
+        endpoint: base,
+        health,
+        capabilities: capRes?.capabilities ?? null,
+        runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
+        modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+        models: modRes?.models ?? [],
+      };
+    } catch {
+      return {
+        connected: false,
+        source: "remote",
+        remoteServer: activeRemote,
+        endpoint: normaliseEndpoint(remoteEndpoint),
+        health: null,
+        capabilities: null,
+        runtimes: null,
+        modelsRoot: null,
+        models: [],
+      };
+    }
+  }
+
   const desktopBridge =
     typeof window !== "undefined" ? window.vooDesktop?.localEngine : null;
 
