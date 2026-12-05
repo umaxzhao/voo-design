@@ -15,6 +15,7 @@ import {
 import { credentialArea } from '../../shared/providers/credential_store.js';
 import { getRegisteredProviderConfig } from '../../shared/providers/provider_registry.js';
 import { getSetting } from '../../shared/settings.js';
+import { resolveLocalEngineChatConfig } from '../../shared/voo_engine_client.js';
 import { AGENT_SETTING } from './agent-settings.js';
 import { isCliAgentModel, streamCliStep } from './cli_agent_step.js';
 import { streamChatTurn } from './chat_stream.js';
@@ -105,6 +106,13 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
     };
   }
   const { providerId, modelId } = parsed;
+  if (providerId === PROVIDER_ID.LOCAL || providerId === 'local') {
+    const localConfig = await resolveLocalEngineChatConfig(modelId);
+    return {
+      streamStep: streamChatTurn,
+      config: localConfig,
+    };
+  }
   const customProvider = providers.find((p) => p.id === providerId) ?? null;
   if (isCustomProviderId(providerId) && !customProvider) {
     throw Object.assign(new Error('agentNotConfigured'), { code: 'agentNotConfigured' });

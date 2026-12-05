@@ -39,13 +39,30 @@ export const CLI_MODEL_GROUPS = [
   },
 ];
 
-/** CLI groups plus the user's custom API providers (same order as the panel menu). */
+/** Built-in VOO Local Engine multimodal LLM group (no cloud API key required). */
+export const LOCAL_ENGINE_MODEL_GROUP = {
+  cliId: "local",
+  name: "VOO Local Engine",
+  models: [
+    {
+      id: "local::qwen4-35b-a3b-iq4xs",
+      label: "Qwen 4 35B A3B (Local)",
+    },
+    {
+      id: "local::qwen4-35b-a3b-q4km",
+      label: "Qwen 4 35B A3B Q4_K_M (Local)",
+    },
+  ],
+};
+
+/** CLI groups plus VOO Local Engine and the user's custom API providers. */
 export function availableModelGroups(customGroups = customModelGroups()) {
   return [
     ...CLI_MODEL_GROUPS.map((group) => ({
       ...group,
       models: getDiscoveredModels(group.cliId) ?? group.models,
     })),
+    LOCAL_ENGINE_MODEL_GROUP,
     ...customGroups,
   ];
 }

@@ -1828,10 +1828,26 @@ export function createLocalEngineServer({
       const targetUrl = autoSpawned
         ? `${sdEndpoint.replace(/\/+$/, "")}/v1/images/generations`
         : `${sdEndpoint.replace(/\/+$/, "")}/sdcpp/v1/img_gen`;
+      const rawInput = job.input || {};
+      let forwardBody = rawInput;
+      if (autoSpawned) {
+        const w = Number.isFinite(Number(rawInput.width)) ? Math.round(Number(rawInput.width)) : 768;
+        const h = Number.isFinite(Number(rawInput.height)) ? Math.round(Number(rawInput.height)) : 768;
+        const n = Number.isFinite(Number(rawInput.batch_count ?? rawInput.n))
+          ? Math.max(1, Math.round(Number(rawInput.batch_count ?? rawInput.n)))
+          : 1;
+        forwardBody = {
+          prompt: String(rawInput.prompt || ""),
+          ...(rawInput.negative_prompt ? { negative_prompt: String(rawInput.negative_prompt) } : {}),
+          size: typeof rawInput.size === "string" && /^\d+x\d+$/i.test(rawInput.size) ? rawInput.size : `${w}x${h}`,
+          n,
+          response_format: "b64_json",
+        };
+      }
       const resp = await fetchImpl(targetUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(job.input || {}),
+        body: JSON.stringify(forwardBody),
         signal: job.abortController.signal,
       });
       if (!resp.ok) {
@@ -1841,10 +1857,14 @@ export function createLocalEngineServer({
         return;
       }
       const data = await resp.json();
+      const normalized =
+        autoSpawned && Array.isArray(data?.data) && !Array.isArray(data?.images)
+          ? { ...data, images: data.data }
+          : data;
       job.status = "completed";
       job.phase = "done";
       job.percent = 100;
-      job.result = data;
+      job.result = normalized;
       job.completedAt = Date.now();
       completedJobsCount += 1;
       return;

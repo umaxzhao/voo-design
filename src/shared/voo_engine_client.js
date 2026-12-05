@@ -342,6 +342,41 @@ export async function resolveLocalEngineUnlimitedSvgEndpoint({ fetch: fetchImpl 
   }
 }
 
+/**
+ * Resolves an OpenAI-compatible chat config pointing at VOO Local Engine's
+ * `/v1/chat/completions` endpoint (auto-spawning `llama-server` with the
+ * installed local multimodal LLM such as Qwen 4 35B A3B).
+ */
+export async function resolveLocalEngineChatConfig(
+  modelId = "qwen4-35b-a3b-iq4xs",
+  { fetch: fetchImpl } = {},
+) {
+  let endpoint = getConnectedVooEngineEndpoint();
+  if (!endpoint) {
+    const discovered = await discoverVooLocalEngine({
+      timeoutMs: 2500,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    if (discovered?.connected && discovered?.endpoint) {
+      endpoint = discovered.endpoint;
+    }
+  }
+  if (!endpoint) {
+    throw Object.assign(new Error("agentNotConfigured"), {
+      code: "agentNotConfigured",
+    });
+  }
+  const headers = await authHeaders(endpoint, { fetch: fetchImpl });
+  const auth = headers.Authorization || "";
+  const apiKey = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";
+  return {
+    baseUrl: endpointUrl(endpoint, "/v1"),
+    apiKey: apiKey || "voo-local",
+    model: modelId || "qwen4-35b-a3b-iq4xs",
+    protocol: "openai",
+  };
+}
+
 export async function setVooEngineStorageDir(
   modelsRoot,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
