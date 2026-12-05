@@ -25,3 +25,7 @@ build/connector
 /.agents/
 /.claude/
 /native_studio/.agents/
+
+# Tauri 2 PoC build artifacts
+src-tauri/target/
+src-tauri/gen/
