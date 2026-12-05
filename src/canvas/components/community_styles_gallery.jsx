@@ -17,7 +17,7 @@ function StyleCover({ style }) {
   useEffect(() => setFailed(false), [style.id, style.coverImage]);
 
   return (
-    <div className="relative flex aspect-[16/10] w-full items-center justify-center gap-1.5 overflow-hidden bg-neutral-950">
+    <div className="relative flex aspect-[9/16] w-full items-center justify-center gap-1.5 overflow-hidden bg-neutral-950">
       {colors.map((color, idx) => (
         <span
           key={`${color}-${idx}`}
@@ -33,7 +33,7 @@ function StyleCover({ style }) {
           decoding="async"
           referrerPolicy="no-referrer"
           onError={() => setFailed(true)}
-          className="absolute inset-0 size-full object-cover"
+          className="absolute inset-0 size-full object-cover object-top"
         />
       )}
     </div>
@@ -71,7 +71,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <X size={16} strokeWidth={1.5} />
         </button>
       </div>
-      <div className="mx-5 overflow-hidden rounded-xl">
+      <div className="mx-auto w-56 sm:w-64 overflow-hidden rounded-xl">
         <StyleCover style={style} />
       </div>
       <div className="flex flex-col gap-3 p-5">
@@ -196,7 +196,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {visible.map((style) => {
               const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
               return (
