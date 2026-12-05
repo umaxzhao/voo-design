@@ -8,12 +8,14 @@ import AgentSettings from "./agent_settings.jsx";
 import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
 import SettingsDesignSystems from "./settings_design_systems.jsx";
+import SettingsMcpSkills from "./settings_mcp_skills.jsx";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
 
 function normalizeInitialTab(tabId) {
   if (tabId === "local-models") return "providers";
+  if (tabId === "mcp" || tabId === "skills") return "mcp-skills";
   return TABS.some((tab) => tab.id === tabId) ? tabId : "general";
 }
 
@@ -154,6 +156,9 @@ export default function SettingsDrawer({
               {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
               {activeTab === "design-systems" && <SettingsDesignSystems />}
+              {activeTab === "mcp-skills" && (
+                <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
+              )}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
             </div>
           </main>

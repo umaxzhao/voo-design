@@ -12,6 +12,8 @@ import { closeCodexSession } from "../components/agent-panel/codex_transport.js"
 import { abortable } from "./abortable.js";
 import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
+import { getSetting } from "../../shared/settings.js";
+import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt } from "../../shared/agent_skills.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -157,8 +159,9 @@ export async function runAgentTurn({
     // A prompt fallback must not mutate the document or create an undo entry.
   }
   const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const skillsContext = formatEnabledSkillsPrompt(getSetting(AGENT_SKILLS_KEY));
   const designPrompt = qualityOff ? base : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
-  const system = designPrompt + documentContext;
+  const system = designPrompt + documentContext + skillsContext;
   const referenceImages = visualReferences.filter((image) => typeof image?.dataUrl === "string" && image.dataUrl.startsWith("data:image/"));
   const userContent = referenceImages.length && modelSupportsVision
     ? [

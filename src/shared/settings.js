@@ -32,6 +32,7 @@ const STORAGE_KEYS = [
   "agent.maxSteps",
   "agent.styleNote",
   "agent.mcpServers",
+  "agent.skills",
   "ciw.currentWorkflowId",
   "ciw.providerModels",
   "ciw.locale",
