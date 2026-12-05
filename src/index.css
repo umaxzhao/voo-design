@@ -1459,10 +1459,10 @@ select {
 @media (max-width: 768px), (pointer: coarse) {
   .app-root-frame:not([data-embed="true"]) {
     padding:
-      calc(4px + env(safe-area-inset-top, 0px))
-      calc(4px + max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)))
-      calc(4px + env(safe-area-inset-bottom, 0px))
-      calc(4px + max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px)));
+      env(safe-area-inset-top, 0px)
+      max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+      env(safe-area-inset-bottom, 0px)
+      max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
   }
 }
 
