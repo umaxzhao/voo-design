@@ -277,19 +277,17 @@ export default function WelcomeDashboard() {
 
       {/* Main Workspace */}
       <main className="welcome-main flex-1 flex flex-col min-w-0 min-h-0 bg-neutral-950 overflow-y-auto">
-        {activeTab !== "recents" && (
+        {activeTab === "trash" && fileList.length > 0 && (
           <header className="flex h-14 shrink-0 items-center justify-between px-8 bg-neutral-950/60 backdrop-blur-md sticky top-0 z-20 gap-4">
             <div className="ml-auto flex items-center gap-2.5 shrink-0">
-              {activeTab === "trash" && fileList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmEmptyTrashOpen(true)}
-                  className="flex items-center gap-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
-                >
-                  <Trash2 size={13} />
-                  <span>{t("welcome.actions.emptyTrash")}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setConfirmEmptyTrashOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>{t("welcome.actions.emptyTrash")}</span>
+              </button>
             </div>
           </header>
         )}
