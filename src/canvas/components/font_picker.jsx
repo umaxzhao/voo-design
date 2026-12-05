@@ -1,7 +1,7 @@
 import PropTypes from "prop-types";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { IconChevronDown } from "../icons.jsx";
+import { IconCheck, IconChevronDown } from "../icons.jsx";
 import { ensureFontLoaded } from "../editor/font_loader.js";
 import { GOOGLE_FONT_INDEX } from "../editor/google_fonts_index.js";
 import { isFigmaFontAvailable } from "../figma/figma-text.js";
@@ -622,17 +622,17 @@ export function FontPickerPopover({
       ref={popRef}
       role="dialog"
       aria-label={t("editor.fontPicker.title")}
-      className="fixed z-[100] w-72 rounded-2xl bg-[#1a1a1a]/98 p-2.5 shadow-menu backdrop-blur-xl border border-white/10 font-mono text-neutral-200"
+      className="fixed z-[100] w-72 rounded-2xl bg-[#181818] p-2 shadow-menu text-neutral-200"
       style={pos ?? { left: -9999, top: 0 }}
     >
       {/* Tab Header */}
-      <div className="flex rounded-lg bg-[#111111] p-0.5 text-[10px]">
+      <div className="flex h-7 items-center gap-0.5 rounded-xl bg-neutral-800 p-0.5 text-[10px]">
         <button
           type="button"
           onClick={() => setTab?.("google")}
-          className={`flex-1 rounded-md py-1 text-center font-medium transition-all ${
+          className={`flex h-full flex-1 items-center justify-center whitespace-nowrap rounded-lg px-2 font-medium transition-colors ${
             tab === "google"
-              ? "bg-[#282828] text-white"
+              ? "bg-white/15 text-neutral-100"
               : "text-neutral-400 hover:text-neutral-200"
           }`}
         >
@@ -641,9 +641,9 @@ export function FontPickerPopover({
         <button
           type="button"
           onClick={() => setTab?.("system")}
-          className={`flex-1 rounded-md py-1 text-center font-medium transition-all ${
+          className={`flex h-full flex-1 items-center justify-center whitespace-nowrap rounded-lg px-2 font-medium transition-colors ${
             tab === "system"
-              ? "bg-[#282828] text-white"
+              ? "bg-white/15 text-neutral-100"
               : "text-neutral-400 hover:text-neutral-200"
           }`}
         >
@@ -652,7 +652,7 @@ export function FontPickerPopover({
       </div>
 
       {/* Search Bar */}
-      <div className="mt-2">
+      <div className="mt-1.5">
         <input
           ref={searchRef}
           type="text"
@@ -660,69 +660,81 @@ export function FontPickerPopover({
           onChange={(e) => setSearch?.(e.target.value)}
           aria-label={t("editor.fontPicker.search")}
           placeholder={t("editor.fontPicker.search")}
-          className="w-full rounded-lg bg-[#111111] px-2.5 py-1 text-[11px] text-neutral-200 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-white/20"
+          className="h-7 w-full rounded-xl bg-neutral-800 px-2.5 text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400 transition-colors hover:bg-neutral-800/80 focus:bg-neutral-700"
         />
       </div>
 
       {/* Font List */}
-      <div className="ui-scroll mt-2 max-h-64 overflow-y-auto space-y-1 pr-0.5">
+      <div className="ui-scroll mt-1.5 max-h-64 overflow-y-auto space-y-0.5 pr-0.5">
         {(tab === "google" ? filteredGoogleFonts : filteredSystemFonts).length === 0 ? (
-          <div className="py-8 text-center text-[11px] text-neutral-500">
+          <div className="py-6 text-center text-[11px] text-neutral-500">
             {t("editor.fontPicker.noResults")}
           </div>
         ) : tab === "google" ? (
-          filteredGoogleFonts.map((font) => (
-            <button
-              key={font.family}
-              type="button"
-              onClick={() => onSelect?.(font.stack)}
-              onMouseEnter={() => ensureFontLoaded(font.stack)}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
-                value === font.stack
-                  ? "bg-white/15 text-white font-medium"
-                  : "text-neutral-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <div className="flex flex-col min-w-0 pr-2">
-                <span
-                  style={{
-                    fontFamily: `"${font.family}", sans-serif`,
-                  }}
-                  className="text-[12px] leading-snug truncate"
-                >
-                  {font.family}
-                </span>
-                <span className="text-[9px] text-neutral-500 font-sans tracking-wide">
-                  {font.category} · Aa Bb Gg 123
-                </span>
-              </div>
-            </button>
-          ))
+          filteredGoogleFonts.map((font) => {
+            const selected = value === font.stack;
+            return (
+              <button
+                key={font.family}
+                type="button"
+                onClick={() => onSelect?.(font.stack)}
+                onMouseEnter={() => ensureFontLoaded(font.stack)}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                  selected
+                    ? "bg-white/[0.08] text-white"
+                    : "text-neutral-300 hover:bg-white/[0.05] hover:text-neutral-100"
+                }`}
+              >
+                <div className="flex flex-col min-w-0">
+                  <span
+                    style={{
+                      fontFamily: `"${font.family}", sans-serif`,
+                    }}
+                    className="text-[12px] leading-snug truncate"
+                  >
+                    {font.family}
+                  </span>
+                  <span className="text-[9px] text-neutral-500 font-sans tracking-wide truncate">
+                    {font.category} · Aa Bb Gg 123
+                  </span>
+                </div>
+                {selected ? (
+                  <IconCheck size={13} className="shrink-0 text-neutral-100" />
+                ) : null}
+              </button>
+            );
+          })
         ) : (
-          filteredSystemFonts.map((font) => (
-            <button
-              key={font.name}
-              type="button"
-              onClick={() => onSelect?.(font.stack)}
-              className={`flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left transition-colors ${
-                value === font.stack
-                  ? "bg-white/15 text-white font-medium"
-                  : "text-neutral-300 hover:bg-white/10 hover:text-white"
-              }`}
-            >
-              <div className="flex flex-col min-w-0 pr-2">
-                <span
-                  style={{ fontFamily: font.stack }}
-                  className="text-[12px] leading-snug truncate"
-                >
-                  {font.name}
-                </span>
-                <span className="text-[9px] text-neutral-500 font-sans tracking-wide">
-                  {SPECIMEN}
-                </span>
-              </div>
-            </button>
-          ))
+          filteredSystemFonts.map((font) => {
+            const selected = value === font.stack;
+            return (
+              <button
+                key={font.name}
+                type="button"
+                onClick={() => onSelect?.(font.stack)}
+                className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-left transition-colors ${
+                  selected
+                    ? "bg-white/[0.08] text-white"
+                    : "text-neutral-300 hover:bg-white/[0.05] hover:text-neutral-100"
+                }`}
+              >
+                <div className="flex flex-col min-w-0">
+                  <span
+                    style={{ fontFamily: font.stack }}
+                    className="text-[12px] leading-snug truncate"
+                  >
+                    {font.name}
+                  </span>
+                  <span className="text-[9px] text-neutral-500 font-sans tracking-wide truncate">
+                    {SPECIMEN}
+                  </span>
+                </div>
+                {selected ? (
+                  <IconCheck size={13} className="shrink-0 text-neutral-100" />
+                ) : null}
+              </button>
+            );
+          })
         )}
       </div>
     </div>
