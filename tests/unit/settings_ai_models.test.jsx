@@ -37,11 +37,19 @@ describe("SettingsAiModels unified page", () => {
     ).toBe("local");
   });
 
-  it("renders both Local Models and Cloud Providers tabs in one unified page", () => {
+  it("renders model selection (Agent -> Image -> 3D) above Local Models and Cloud Providers tabs", () => {
     const html = renderToStaticMarkup(<SettingsAiModels />);
     expect(html).toContain('data-testid="settings-ai-models"');
-    expect(html).toContain('data-testid="ai-mode-local"');
-    expect(html).toContain('data-testid="ai-mode-cloud"');
+    const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
+    const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
+    const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
+    const localTabIdx = html.indexOf('data-testid="ai-mode-local"');
+    const cloudTabIdx = html.indexOf('data-testid="ai-mode-cloud"');
+    expect(agentIdx).toBeGreaterThan(-1);
+    expect(imageIdx).toBeGreaterThan(agentIdx);
+    expect(model3dIdx).toBeGreaterThan(imageIdx);
+    expect(localTabIdx).toBeGreaterThan(model3dIdx);
+    expect(cloudTabIdx).toBeGreaterThan(localTabIdx);
     for (const tab of PROVIDER_CATEGORY_TABS) {
       expect(html).toContain(`data-testid="provider-category-${tab.id}"`);
     }

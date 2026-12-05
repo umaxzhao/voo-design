@@ -4,6 +4,7 @@ import { Cpu, Cloud } from "lucide-react";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import { useProviderConfigs } from "../use_provider_state.js";
+import AgentModelsSettings from "./agent_models_settings.jsx";
 import ProviderSettings from "./provider_settings.jsx";
 
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
@@ -93,7 +94,11 @@ export default function SettingsAiModels({ initialSection = null }) {
   };
 
   return (
-    <div className="flex flex-col gap-4" data-testid="settings-ai-models">
+    <div className="flex flex-col gap-5" data-testid="settings-ai-models">
+      {/* Default model selection (Agent -> Image -> 3D) sits on top */}
+      <AgentModelsSettings onOpenProviders={() => pickMode("cloud")} />
+
+      {/* Local Models vs Cloud Providers switcher below */}
       <div className="flex flex-col gap-2">
         <div
           role="tablist"

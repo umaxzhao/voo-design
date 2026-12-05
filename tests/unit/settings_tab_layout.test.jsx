@@ -88,14 +88,13 @@ describe("settings tab layout", () => {
       try { expect(renderAgent()).not.toContain('data-testid="agent-settings-tab-cli"'); }
       finally { harness.native = true; }
     });
-    it("renders a tablist with four tabs in order and Assistant selected by default", () => {
+    it("renders a tablist with three tabs in order and Assistant selected by default", () => {
       harness.tab = undefined;
       const html = renderAgent();
       expect(count(html, 'role="tablist"')).toBe(1);
       const tabs = tabButtons(html);
       expect(tabs.map((tab) => tab.match(/data-testid="([^"]+)"/)[1])).toEqual([
         "agent-settings-tab-assistant",
-        "agent-settings-tab-models",
         "agent-settings-tab-mcp",
         "agent-settings-tab-cli",
       ]);
@@ -103,7 +102,7 @@ describe("settings tab layout", () => {
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-assistant");
       // Roving tabindex: only the selected tab is in the tab order.
       expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
-      expect(tabs.filter((tab) => tab.includes('tabindex="-1"'))).toHaveLength(3);
+      expect(tabs.filter((tab) => tab.includes('tabindex="-1"'))).toHaveLength(2);
     });
 
     it("shows the confirm-before-image row on Assistant and no MCP form or other panels", () => {
@@ -121,23 +120,12 @@ describe("settings tab layout", () => {
     it("moves the selection with ArrowRight and ArrowLeft and renders only that panel", () => {
       harness.tab = undefined;
       let html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-models");
-      expect(count(html, 'role="tabpanel"')).toBe(1);
-      expect(html).toContain(en["settings.assistant.imageModel"]);
-      const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
-      const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
-      const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
-      expect(agentIdx).toBeGreaterThan(-1);
-      expect(imageIdx).toBeGreaterThan(agentIdx);
-      expect(model3dIdx).toBeGreaterThan(imageIdx);
-      expect(html).not.toContain(en["settings.assistant.confirmBeforeImage"]);
-
-      html = pressOnAgentTabs("ArrowRight");
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-mcp");
+      expect(count(html, 'role="tabpanel"')).toBe(1);
       expect(html).toContain('data-testid="agent-mcp-form-toggle"');
       expect(html).toContain('aria-expanded="false"');
       expect(html).not.toContain("<form");
-      expect(html).not.toContain(en["settings.assistant.imageModel"]);
+      expect(html).not.toContain(en["settings.assistant.confirmBeforeImage"]);
 
       html = pressOnAgentTabs("ArrowRight");
       expect(selectedTabs(html)[0]).toContain("agent-settings-tab-cli");
