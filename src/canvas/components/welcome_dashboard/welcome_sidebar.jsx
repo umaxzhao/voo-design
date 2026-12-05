@@ -305,23 +305,6 @@ export function WelcomeSidebar({
             </svg>
             <span>{t("welcome.nav.designSystems")}</span>
           </button>
-
-          <button
-            type="button"
-            onClick={() => selectTab("shortcuts")}
-            className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === "shortcuts"
-                ? "bg-neutral-800/90 text-white"
-                : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
-            }`}
-          >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-            <span>{t("welcome.nav.shortcuts")}</span>
-          </button>
         </div>
       </div>
 

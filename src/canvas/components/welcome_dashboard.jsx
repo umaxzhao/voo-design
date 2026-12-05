@@ -31,7 +31,6 @@ import { WelcomeOpenNotice } from "./welcome_dashboard/welcome_open_notice.jsx";
 import { WelcomeFileCollection } from "./welcome_dashboard/welcome_file_collection.jsx";
 import {
   WelcomeDropOverlay,
-  WelcomeShortcutsTab,
   WelcomeRenameModal,
   WelcomeEmptyTrashModal,
 } from "./welcome_dashboard/welcome_dialogs_and_shortcuts.jsx";
@@ -374,8 +373,6 @@ export default function WelcomeDashboard() {
           </div>
         )}
 
-        {/* =================== TAB 6: SHORTCUTS & USER GUIDE =================== */}
-        {activeTab === "shortcuts" && <WelcomeShortcutsTab t={t} />}
       </main>
 
       <WelcomeRenameModal
