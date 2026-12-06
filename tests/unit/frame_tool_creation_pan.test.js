@@ -291,6 +291,43 @@ describe("Frame tool creation and Hand tool pan", () => {
       gestures.onFreePointerUp({ pointerId: 1 });
       expect(focusEditorPage).toHaveBeenCalledWith(null);
     });
+
+    it("TOOL.SELECT left-drag on empty canvas marquee-selects instead of panning camera", () => {
+      const engine = createMockEngine();
+      engine.selectWithin = vi.fn();
+      engine.getSelectedIds = vi.fn(() => ["node-1"]);
+      const freeMarqueeRef = { current: { style: { display: "none" } } };
+      const panGestureRef = { current: null };
+      const panEditorCamera = useDesignStore.getState().panEditorCamera;
+
+      const gestures = useEditorCanvasGestures({
+        multi: true, visible: true, freeStageRef: mockFreeStage(), freeMarqueeRef,
+        spaceRef: { current: false }, panGestureRef,
+        enginesRef: { current: new Map([["page-1", { engine, ready: true }]]) },
+        layoutById: new Map(), cameraZoom: 1, tool: TOOL.SELECT, focusedId: "page-1",
+        focusEditorPage: vi.fn(), handleFocusCanvas: vi.fn(),
+        setCanvasBackgroundSelected: vi.fn(), nodeIds: ["page-1"],
+      });
+
+      gestures.onFreePointerDown({
+        button: 0, pointerId: 7, clientX: 20, clientY: 30, shiftKey: false,
+        target: { closest: () => null }, preventDefault: vi.fn(), stopPropagation: vi.fn(),
+      });
+      expect(panGestureRef.current).toBeNull();
+
+      gestures.onFreePointerMove({ pointerId: 7, clientX: 180, clientY: 140 });
+      expect(freeMarqueeRef.current.style.display).toBe("block");
+      expect(freeMarqueeRef.current.style.width).toBe("160px");
+      expect(freeMarqueeRef.current.style.height).toBe("110px");
+      expect(engine.selectWithin).toHaveBeenCalledWith(
+        { x: 20, y: 30, width: 160, height: 110 },
+        { add: null },
+      );
+      expect(panEditorCamera).not.toHaveBeenCalled();
+
+      gestures.onFreePointerUp({ pointerId: 7, clientX: 180, clientY: 140 });
+      expect(freeMarqueeRef.current.style.display).toBe("none");
+    });
   });
 
   describe("runTool fallback when focusedId is null", () => {

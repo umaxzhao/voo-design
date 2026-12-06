@@ -1182,10 +1182,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     openFindReplace, setExportOpen, setShortcutsOpen,
   });
 
+  const freeMarqueeRef = useRef(null);
   const { onFreePointerDown, onFreePointerMove, onFreePointerUp,
     onTitlePointerDown, onTitlePointerMove, onTitlePointerUp, onArtboardBodyPointerDown,
   } = useEditorCanvasGestures({
-    multi, visible, freeStageRef, spaceRef, panGestureRef, enginesRef,
+    multi, visible, freeStageRef, freeMarqueeRef, spaceRef, panGestureRef, enginesRef,
     layoutById, cameraZoom, tool, focusedId, focusEditorPage,
     handleFocusCanvas, setCanvasBackgroundSelected, nodeIds,
   });
@@ -1432,6 +1433,13 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               data-testid="workspace-chrome-canvas"
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+            />
+            <div
+              ref={freeMarqueeRef}
+              data-testid="free-stage-marquee"
+              aria-hidden="true"
+              style={{ display: "none" }}
+              className="pointer-events-none absolute z-30 bg-[#a7ffd4]/12 ring-1 ring-[#a7ffd4]/70"
             />
             <div
               ref={artboardLayerRef}
