@@ -113,7 +113,7 @@ export default function ScrubField({
           className="pointer-events-none absolute bottom-0 left-2 right-2 h-px rounded-full bg-white/[0.08]"
         >
           <span
-            className="absolute inset-y-0 left-0 rounded-full bg-white/35 transition-[width] duration-75"
+            className="absolute inset-y-0 left-0 rounded-full bg-white/35"
             style={{
               width: `${Math.max(0, Math.min(100, ((value - min) / Math.max(1e-9, max - min)) * 100))}%`,
             }}
