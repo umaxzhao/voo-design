@@ -429,7 +429,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                         ) : null}
 
                         {model.installed ? (
-                          <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-400">
+                          <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 text-[11px] font-medium text-neutral-100">
                             <IconCheck size={11} strokeWidth={2.5} aria-hidden="true" />
                             <span>{t("onboardingGuide.localMode.installed")}</span>
                           </span>
