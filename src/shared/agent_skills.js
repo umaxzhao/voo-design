@@ -225,7 +225,90 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
       "- On dark surfaces, pair subtle top hairline highlights with low-opacity ambient depth rather than heavy glow.",
     ].join("\n"),
   }),
+  Object.freeze({
+    id: "preset-impeccable",
+    icon: "review",
+    accent: "violet",
+    name: "Impeccable",
+    author: "pbakaus",
+    sourceUrl: "https://impeccable.style/",
+    descriptionKey: "agent.skills.preset.impeccable",
+    description: "Impeccable visual craft: disciplined spacing, pixel-accurate alignment, and zero-clutter polish.",
+    content: [
+      "- Audit every pixel for precision: consistent 8px spacing scale, aligned baselines, and zero awkward gaps or cramped edges.",
+      "- Eliminate visual clutter ruthlessly; every border, badge, and shadow must serve clear functional hierarchy.",
+      "- Calibrate contrast, line-height, and letter-spacing so typography reads effortlessly at a glance.",
+      "- Refine micro-details (border opacity, icon stroke weight, padding symmetry) until the frame feels handcrafted.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-ui-ux-pro-max",
+    icon: "taste",
+    accent: "cyan",
+    name: "UI/UX Pro Max",
+    author: "nextlevelbuilder",
+    sourceUrl: "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+    descriptionKey: "agent.skills.preset.uiUxProMax",
+    description: "End-to-end UX clarity, information architecture, scannable hierarchy, and responsive craft.",
+    content: [
+      "- Structure every screen around clear user goals, scannable information architecture, and effortless visual flow.",
+      "- Pair strong focal entry points with progressive disclosure so dense data stays calm and legible.",
+      "- Enforce accessible contrast (WCAG AA+), generous tap/click targets, and clear feedback states.",
+      "- Use realistic domain data, authentic product copy, and cohesive color systems tailored to the industry.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-refero-design",
+    icon: "library",
+    accent: "indigo",
+    name: "Refero Design",
+    author: "Refero",
+    sourceUrl: "https://refero.design/",
+    descriptionKey: "agent.skills.preset.referoDesign",
+    description: "Real-world flagship product UI patterns inspired by best-in-class web and iOS apps.",
+    content: [
+      "- Draw from proven real-world flagship product anatomy (Linear, Stripe, Apple, Raycast, Arc) rather than synthetic wireframes.",
+      "- Use authentic navigation density, crisp toolbar proportions, and realistic content rhythm.",
+      "- Balance visual polish with functional utility: clean sidebars, structured cards, tabular metrics, and restrained accent usage.",
+      "- Ensure every screen looks like a real shipped product ready for production engineering.",
+    ].join("\n"),
+  }),
 ]);
+
+export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
+  "preset-frontend-design",
+  "preset-impeccable",
+  "preset-taste-skill",
+  "preset-ui-ux-pro-max",
+  "preset-emil-design-eng",
+  "preset-vercel-guidelines",
+  "preset-better-ui",
+  "preset-refero-design",
+]);
+
+export function getDefaultInstalledAgentSkills() {
+  return DEFAULT_INSTALLED_SKILL_IDS
+    .map((id) => DESIGN_SKILL_PRESETS.find((preset) => preset.id === id))
+    .filter(Boolean)
+    .map((preset) => ({
+      id: preset.id,
+      name: preset.name,
+      description: preset.description,
+      content: preset.content,
+      enabled: true,
+    }));
+}
+
+export function resolveAgentSkills(stored) {
+  if (stored === undefined || stored === null) {
+    return getDefaultInstalledAgentSkills();
+  }
+  try {
+    return Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills();
+  } catch {
+    return getDefaultInstalledAgentSkills();
+  }
+}
 
 const MAX_SKILL_NAME = 60;
 const MAX_SKILL_DESC = 160;

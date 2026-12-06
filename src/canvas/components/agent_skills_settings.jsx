@@ -21,6 +21,7 @@ import {
   AGENT_SKILLS_KEY,
   DESIGN_SKILL_PRESETS,
   parseSkillMarkdown,
+  resolveAgentSkills,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -102,14 +103,7 @@ export default function AgentSkillsSettings() {
   const { t } = useI18n();
   const formId = useId();
   const fileInputRef = useRef(null);
-  const [skills, setSkills] = useState(() => {
-    const raw = getSetting(AGENT_SKILLS_KEY);
-    try {
-      return Array.isArray(raw) ? validateAgentSkills(raw) : [];
-    } catch {
-      return [];
-    }
-  });
+  const [skills, setSkills] = useState(() => resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
   const [formOpen, setFormOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");

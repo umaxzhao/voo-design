@@ -13,7 +13,7 @@ import { abortable } from "./abortable.js";
 import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
-import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt } from "../../shared/agent_skills.js";
+import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -116,7 +116,7 @@ export async function runAgentTurn({
     const defaultY = posMatch ? Number(posMatch[2]) : 0;
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
-    const enabledSkillsBrief = formatEnabledSkillsPrompt(getSetting(AGENT_SKILLS_KEY));
+    const enabledSkillsBrief = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
     if (enabledSkillsBrief) briefParts.push(enabledSkillsBrief);
     if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
     if (styleNote) briefParts.push(`Style notes: ${styleNote}`);
@@ -175,7 +175,7 @@ export async function runAgentTurn({
     // A prompt fallback must not mutate the document or create an undo entry.
   }
   const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
-  const skillsContext = formatEnabledSkillsPrompt(getSetting(AGENT_SKILLS_KEY));
+  const skillsContext = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
   const designPrompt = qualityOff ? base : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
   const system = designPrompt + documentContext + skillsContext;
   const referenceImages = visualReferences.filter((image) => typeof image?.dataUrl === "string" && image.dataUrl.startsWith("data:image/"));
