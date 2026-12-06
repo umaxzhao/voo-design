@@ -35,6 +35,8 @@ export default {
 
   "onboardingGuide.localMode.perfTitle": "Device match",
   "onboardingGuide.localMode.recommendedSummary": "{count} recommended models",
+  "onboardingGuide.localMode.detectHardware": "Detect hardware",
+  "onboardingGuide.localMode.detectingHardware": "Detecting…",
   "onboardingGuide.localMode.downloadAll": "Download all",
   "onboardingGuide.localMode.download": "Download",
   "onboardingGuide.localMode.downloading": "Downloading {pct}%",

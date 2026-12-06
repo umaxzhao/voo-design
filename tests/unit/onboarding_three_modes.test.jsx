@@ -70,6 +70,7 @@ describe("3-mode onboarding setup", () => {
     await loadLocale("zh");
     const localHtml = renderToStaticMarkup(<StepLocalModeConfig onOpenLocalModels={() => {}} />);
     expect(localHtml).toContain("硬件推荐");
+    expect(localHtml).toContain("onboarding-detect-hardware-btn");
     expect(localHtml).toContain("onboarding-local-recommended-grid");
     expect(localHtml).toContain("onboarding-local-model-u2netp");
     expect(localHtml).toContain("onboarding-local-model-lama-512-int8");

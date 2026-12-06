@@ -35,6 +35,8 @@ export default {
 
   "onboardingGuide.localMode.perfTitle": "硬件推荐",
   "onboardingGuide.localMode.recommendedSummary": "已按设备推荐{count}个模型",
+  "onboardingGuide.localMode.detectHardware": "硬件检测",
+  "onboardingGuide.localMode.detectingHardware": "检测中…",
   "onboardingGuide.localMode.downloadAll": "一键下载推荐",
   "onboardingGuide.localMode.download": "下载",
   "onboardingGuide.localMode.downloading": "下载中{pct}%",

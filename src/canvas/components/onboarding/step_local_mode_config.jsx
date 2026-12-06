@@ -6,6 +6,7 @@ import {
   Download,
   Film,
   Image as ImageIcon,
+  Loader2,
   Maximize2,
   MessageSquare,
   PenTool,
@@ -19,6 +20,7 @@ import {
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   detectBrowserHardwareEstimate,
   getCatalogModelById,
+  probeBrowserHardware,
   readLocalDefaultModels,
   resolveDefaultModelForCapability,
   writeLocalDefaultModel,
@@ -52,7 +54,11 @@ function formatBytes(bytes) {
 function hardwareSpecSummary(hardware) {
   if (!hardware) return "";
   const parts = [];
-  if (hardware.isAppleSilicon) parts.push("Apple Silicon");
+  if (hardware.gpuName) {
+    parts.push(hardware.gpuName);
+  } else if (hardware.isAppleSilicon) {
+    parts.push("Apple Silicon");
+  }
   if (hardware.totalMemoryGb > 0) parts.push(`${Math.round(hardware.totalMemoryGb)} GB`);
   if (hardware.gpuVramGb > 0 && !hardware.isAppleSilicon) {
     parts.push(`VRAM ${Math.round(hardware.gpuVramGb)} GB`);
@@ -65,20 +71,33 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   const [endpoint, setEndpoint] = useState(VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT);
   const [engineConnected, setEngineConnected] = useState(false);
   const [hardware, setHardware] = useState(() => detectBrowserHardwareEstimate());
+  const [detectingHardware, setDetectingHardware] = useState(false);
   const [engineModels, setEngineModels] = useState([]);
   const [downloading, setDownloading] = useState({});
   const [defaultModels, setDefaultModels] = useState(() => readLocalDefaultModels());
   const pollTimers = useRef(new Map());
 
-  const refreshEngine = useCallback(async () => {
+  const refreshEngine = useCallback(async ({ withProbe = false } = {}) => {
+    if (withProbe) setDetectingHardware(true);
     try {
       const res = await discoverVooLocalEngine();
       setEngineConnected(Boolean(res?.connected));
       if (res?.endpoint) setEndpoint(res.endpoint);
-      if (res?.hardware) setHardware(res.hardware);
       if (Array.isArray(res?.models)) setEngineModels(res.models);
+      if (res?.hardware) {
+        setHardware(res.hardware);
+      } else if (withProbe) {
+        const probed = await probeBrowserHardware();
+        setHardware(probed);
+      }
     } catch {
       setEngineConnected(false);
+      if (withProbe) {
+        const probed = await probeBrowserHardware().catch(() => detectBrowserHardwareEstimate());
+        setHardware(probed);
+      }
+    } finally {
+      if (withProbe) setDetectingHardware(false);
     }
   }, []);
 
@@ -223,6 +242,26 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="onboarding-detect-hardware-btn"
+            disabled={detectingHardware}
+            onClick={() => void refreshEngine({ withProbe: true })}
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/[0.08] px-3 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14] disabled:opacity-50"
+          >
+            {detectingHardware ? (
+              <Loader2 size={12} strokeWidth={1.6} className="animate-spin" aria-hidden="true" />
+            ) : (
+              <Cpu size={12} strokeWidth={1.6} aria-hidden="true" />
+            )}
+            <span>
+              {t(
+                detectingHardware
+                  ? "onboardingGuide.localMode.detectingHardware"
+                  : "onboardingGuide.localMode.detectHardware",
+              )}
+            </span>
+          </button>
           {engineConnected && pendingModels.length > 0 ? (
             <button
               type="button"

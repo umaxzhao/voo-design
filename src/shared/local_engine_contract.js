@@ -792,6 +792,74 @@ export function detectBrowserHardwareEstimate() {
   });
 }
 
+function cleanGpuRendererName(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const angleMatch = raw.match(/ANGLE\s*\([^,]+,\s*([^,)]+)/i);
+  const cleaned = (angleMatch ? angleMatch[1] : raw)
+    .replace(/\bDirect3D\d*\b.*$/i, "")
+    .replace(/\bOpenGL\b.*$/i, "")
+    .replace(/\bMetal\b.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned;
+}
+
+/**
+ * Async browser hardware probe using WebGPU adapter info + WebGL renderer
+ * fallback when VOO Local Engine is not running.
+ */
+export async function probeBrowserHardware() {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const deviceMemory = Number(nav?.deviceMemory || 0);
+  const ua = String(nav?.userAgent || "");
+  const isMac = /Macintosh|Mac OS X/i.test(ua);
+
+  let gpuName = "";
+  let gpuVramGb = 0;
+
+  try {
+    if (nav?.gpu?.requestAdapter) {
+      const adapter = await nav.gpu.requestAdapter({ powerPreference: "high-performance" });
+      const info = adapter?.info;
+      const candidate = info?.description || info?.device || info?.architecture || "";
+      if (candidate) gpuName = cleanGpuRendererName(candidate);
+      const maxBuf = Number(adapter?.limits?.maxBufferSize || 0);
+      if (maxBuf >= 4 * 1024 ** 3) {
+        gpuVramGb = Math.max(gpuVramGb, Math.round(maxBuf / 1024 ** 3));
+      }
+    }
+  } catch {
+    // WebGPU unavailable or blocked
+  }
+
+  if (!gpuName && typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      if (gl) {
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        const renderer = ext
+          ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+          : gl.getParameter(gl.RENDERER);
+        if (typeof renderer === "string") {
+          gpuName = cleanGpuRendererName(renderer);
+        }
+      }
+    } catch {
+      // WebGL unavailable
+    }
+  }
+
+  const isAppleGpu = /Apple\s+(M\d|GPU)/i.test(gpuName);
+  return classifyHardwareForLocalModels({
+    totalMemoryGb: deviceMemory > 0 ? deviceMemory : 0,
+    gpuVramGb,
+    gpuName: gpuName || null,
+    platform: isMac || isAppleGpu ? "darwin" : "",
+    arch: isAppleGpu ? "arm64" : "",
+  });
+}
+
 export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
   new Set([
     ...VOO_LIGHTWEIGHT_ASSETS.map((m) => m.filename),
