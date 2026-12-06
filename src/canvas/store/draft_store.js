@@ -89,6 +89,33 @@ export async function loadDraftBytes(id) {
   }
 }
 
+/** Fallback lookup by document name (matches with or without .voo suffix). */
+export async function loadDraftByName(name) {
+  const clean = String(name || "").trim();
+  if (!clean) return null;
+  const target = clean.replace(/\.voo$/i, "").toLowerCase();
+  try {
+    const db = await openDb();
+    if (!db) return null;
+    const rows = await run(db, "readonly", (store) => store.getAll());
+    if (!Array.isArray(rows) || rows.length === 0) return null;
+    let best = null;
+    for (const row of rows) {
+      if (!row?.bytes || !row?.name) continue;
+      const rowNorm = String(row.name).trim().replace(/\.voo$/i, "").toLowerCase();
+      if (row.name !== clean && rowNorm !== target) continue;
+      if (!best || (row.savedAt ?? 0) > (best.savedAt ?? 0)) {
+        best = row;
+      }
+    }
+    if (!best) return null;
+    return { bytes: best.bytes, name: best.name || clean, savedAt: best.savedAt };
+  } catch (err) {
+    console.warn("[VOO] Failed to load draft copy by name:", err);
+    return null;
+  }
+}
+
 /** Removes a draft copy. Returns true when the delete went through. */
 export async function deleteDraft(id) {
   if (!id) return false;
