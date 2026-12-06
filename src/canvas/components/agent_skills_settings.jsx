@@ -28,21 +28,29 @@ import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 
+const BRAND_ICON_BADGE_CLASSES = {
+  anthropic: "bg-[#D97757]/18 text-[#F29B7B]",
+  vercel: "bg-black text-white",
+  shadcn: "bg-black text-white",
+  apple: "bg-black text-white",
+  motion: "bg-black text-white",
+};
+
 const ACCENT_BADGE_CLASSES = {
   coral: "bg-[#D97757]/18 text-[#F29B7B]",
-  indigo: "bg-indigo-500/18 text-indigo-300",
-  zinc: "bg-white/[0.1] text-white",
-  slate: "bg-slate-400/16 text-slate-200",
-  sky: "bg-sky-500/18 text-sky-300",
-  amber: "bg-amber-500/18 text-amber-300",
-  rose: "bg-rose-500/18 text-rose-300",
-  emerald: "bg-emerald-500/18 text-emerald-300",
-  violet: "bg-violet-500/18 text-violet-300",
-  blue: "bg-blue-500/18 text-blue-300",
-  cyan: "bg-cyan-500/18 text-cyan-300",
-  lime: "bg-lime-500/18 text-lime-300",
-  teal: "bg-teal-500/18 text-teal-300",
-  orange: "bg-orange-500/18 text-orange-300",
+  indigo: "bg-indigo-500/15 text-indigo-300",
+  zinc: "bg-black text-white",
+  slate: "bg-black text-white",
+  sky: "bg-sky-500/15 text-sky-300",
+  amber: "bg-amber-500/15 text-amber-300",
+  rose: "bg-rose-500/15 text-rose-300",
+  emerald: "bg-emerald-500/15 text-emerald-300",
+  violet: "bg-violet-500/15 text-violet-300",
+  blue: "bg-blue-500/15 text-blue-300",
+  cyan: "bg-cyan-500/15 text-cyan-300",
+  lime: "bg-lime-500/15 text-lime-300",
+  teal: "bg-teal-500/15 text-teal-300",
+  orange: "bg-orange-500/15 text-orange-300",
 };
 
 const PRESET_SKILL_ICONS = {
@@ -186,21 +194,25 @@ export default function AgentSkillsSettings() {
   };
 
   return (
-    <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")}>
+    <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
       <div
-        className="grid grid-cols-1 gap-2 sm:grid-cols-2"
+        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
       >
         {DESIGN_SKILL_PRESETS.map((preset) => {
           const active = enabledPresetIds.has(preset.id);
           const badgeClass =
-            ACCENT_BADGE_CLASSES[preset.accent] ?? "bg-white/[0.08] text-neutral-200";
+            preset.id === "preset-google-stitch"
+              ? "bg-black text-white"
+              : BRAND_ICON_BADGE_CLASSES[preset.icon] ??
+                ACCENT_BADGE_CLASSES[preset.accent] ??
+                "bg-black text-neutral-200";
           return (
             <div
               key={preset.id}
               data-testid={`agent-skill-preset-${preset.id}`}
-              className={`flex items-start justify-between gap-2.5 rounded-xl px-3 py-2.5 transition-colors ${
-                active ? "bg-white/[0.08]" : "bg-white/[0.04]"
+              className={`flex items-start justify-between gap-2.5 rounded-2xl px-3.5 py-3 transition-colors ${
+                active ? "bg-white/[0.08]" : "bg-neutral-900"
               }`}
             >
               <div className="flex min-w-0 items-start gap-2.5">
