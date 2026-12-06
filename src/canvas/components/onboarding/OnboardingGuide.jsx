@@ -481,7 +481,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                 data-testid="onboarding-next-btn"
                 disabled={finishing}
                 onClick={handleNext}
-                className="rounded-lg bg-[#a7ffd4] px-5 py-2 text-xs font-medium text-black hover:bg-[#a7ffd4]/90 active:scale-[0.98] transition-all disabled:opacity-40 disabled:pointer-events-none"
+                className="rounded-lg bg-white px-5 py-2 text-xs font-medium text-black hover:bg-neutral-200 active:scale-[0.98] transition-all disabled:opacity-40 disabled:pointer-events-none"
               >
                 {isLastStep ? t("onboardingGuide.enterCanvas") : t("onboarding.next")}
               </button>

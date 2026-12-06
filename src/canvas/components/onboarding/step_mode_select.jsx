@@ -210,7 +210,7 @@ export default function StepModeSelect({
             <span
               aria-hidden="true"
               className={`flex size-10 items-center justify-center transition-colors ${
-                active ? "text-[#a7ffd4]" : "text-neutral-200"
+                active ? "text-white" : "text-neutral-200"
               }`}
             >
               <Icon size={40} active={active} />
