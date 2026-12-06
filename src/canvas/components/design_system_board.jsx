@@ -3,11 +3,11 @@ import {
   ArrowRight,
   Bell,
   Check,
+  Compass,
   Layers,
   LayoutGrid,
   Search,
   SlidersHorizontal,
-  Sparkles,
 } from "lucide-react";
 
 const COLOR_ROLES = [
@@ -27,7 +27,7 @@ const ICON_SIZES = [
   { size: 24, label: "24px", Icon: LayoutGrid },
 ];
 
-const SAMPLE_ICONS = [Sparkles, Layers, LayoutGrid, SlidersHorizontal, Search, Check];
+const SAMPLE_ICONS = [Compass, Layers, LayoutGrid, SlidersHorizontal, Search, Check];
 
 function clampPx(val, fallback, min, max) {
   const num = Number(val);
@@ -44,7 +44,6 @@ export function AutoDesignBoard({ active = false, onUse = null, activeLabel = "D
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-[#a7ffd4]" />
             <span className="text-[15px] font-semibold tracking-tight text-neutral-100">Auto</span>
             <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] uppercase text-neutral-400">
               ADAPTIVE

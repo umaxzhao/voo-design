@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
-import { ChevronDown, Sparkles } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { designSystemName } from "../editor/design_system_registry.js";
 import SettingsTabStrip from "./settings_tab_strip.jsx";
@@ -77,9 +77,8 @@ function DesignSystemTile({ system, applied }) {
         )}
       </div>
       {system.isAuto ? (
-        <span className="flex items-center gap-1 truncate text-[10px] text-neutral-400">
-          <Sparkles size={11} strokeWidth={1.5} aria-hidden="true" className="shrink-0 text-[#a7ffd4]" />
-          <span className="truncate">{t("designSystems.auto.short")}</span>
+        <span className="truncate text-[10px] text-neutral-400">
+          {t("designSystems.auto.short")}
         </span>
       ) : colors.length > 0 ? (
         <span
