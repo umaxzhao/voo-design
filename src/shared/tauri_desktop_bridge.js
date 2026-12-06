@@ -136,13 +136,22 @@ export function installTauriDesktopBridge() {
         const filePath = await tauriInvoke("pick_open_file", {
           options: { prompt: options?.title || "Open file" },
         });
-        return filePath ? { canceled: false, filePaths: [filePath], filePath } : { canceled: true, filePaths: [] };
+        if (!filePath) return null;
+        const bytes = await tauriInvoke("read_file_bytes", { filePath });
+        return { filePath, bytes: new Uint8Array(bytes) };
       },
       saveFileDialog: async (options = {}) => {
         const filePath = await tauriInvoke("pick_save_file", {
           options: { default_name: options?.defaultPath || "design.voo" },
         });
-        return filePath ? { canceled: false, filePath } : { canceled: true };
+        if (!filePath) return null;
+        if (options?.content !== undefined) {
+          await tauriInvoke("write_file_text", {
+            filePath,
+            content: String(options.content),
+          });
+        }
+        return filePath;
       },
       readFile: (filePath) => tauriInvoke("read_file_text", { filePath }),
       writeFile: (filePath, content) => tauriInvoke("write_file_text", { filePath, content: String(content ?? "") }),

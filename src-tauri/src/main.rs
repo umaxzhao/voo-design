@@ -435,12 +435,29 @@ fn read_file_text(file_path: String) -> Result<String, String> {
     fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
 }
 
+fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    let tmp_name = format!(
+        ".{}.voo-tmp-{}",
+        target
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("file"),
+        std::process::id()
+    );
+    let tmp_path = target.with_file_name(tmp_name);
+    fs::write(&tmp_path, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp_path, target).map_err(|e| {
+        let _ = fs::remove_file(&tmp_path);
+        e.to_string()
+    })
+}
+
 #[tauri::command]
 fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
-    if let Some(parent) = Path::new(&file_path).parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(Path::new(&file_path), content).map_err(|e| e.to_string())?;
+    write_file_atomic(Path::new(&file_path), content.as_bytes())?;
     Ok(true)
 }
 
@@ -451,10 +468,7 @@ fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
 
 #[tauri::command]
 fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
-    if let Some(parent) = Path::new(&file_path).parent() {
-        let _ = fs::create_dir_all(parent);
-    }
-    fs::write(Path::new(&file_path), bytes).map_err(|e| e.to_string())?;
+    write_file_atomic(Path::new(&file_path), &bytes)?;
     Ok(true)
 }
 
