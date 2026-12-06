@@ -1,5 +1,18 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Check, Copy, MessageSquare, Plus, Search, Send, Sparkles, ThumbsUp, Trash2, X } from "lucide-react";
+import {
+  Bookmark,
+  Check,
+  CheckCircle2,
+  Copy,
+  Heart,
+  MessageSquare,
+  Plus,
+  Search,
+  Send,
+  Sparkles,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { VOO_RUN_ORIGIN } from "../../shared/vps_origin.js";
 import { DESIGN_SKILL_PRESETS } from "../../shared/agent_skills.js";
@@ -17,10 +30,14 @@ import {
 import {
   COMMUNITY_POST_KIND,
   deleteUserCommunityPost,
+  formatLikeCount,
   getInstalledSkillIds,
   loadCommunityLikes,
+  loadCommunitySavedPosts,
   loadUserCommunityPosts,
+  parseLikeMetric,
   toggleCommunityPostLike,
+  toggleCommunityPostSave,
   toggleInstallCommunitySkill,
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
@@ -47,10 +64,39 @@ const BUILTIN_COMMUNITY_SKILLS = DESIGN_SKILL_PRESETS.map((preset) => ({
   description: preset.description,
   descriptionKey: preset.descriptionKey,
   skillContent: preset.content,
-  author: preset.author || "VOO",
+  author: { name: preset.author || "VOO", verified: true },
   iconUrl: preset.iconUrl || "",
   category: "skill",
 }));
+
+function resolveAuthorInfo(template, fallback) {
+  if (template?.author && typeof template.author === "object") {
+    return {
+      name: template.author.name || fallback,
+      verified: Boolean(template.author.verified),
+    };
+  }
+  if (typeof template?.author === "string" && template.author.trim()) {
+    return { name: template.author.trim(), verified: false };
+  }
+  return { name: fallback, verified: false };
+}
+
+function AuthorAvatar({ name, iconUrl = "" }) {
+  const initial = String(name || "V").trim().charAt(0).toUpperCase() || "V";
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white/[0.1] text-[10px] font-medium text-neutral-200"
+    >
+      {iconUrl ? (
+        <img src={iconUrl} alt="" className="size-full object-cover" loading="lazy" />
+      ) : (
+        initial
+      )}
+    </span>
+  );
+}
 
 function TemplatePreview({ template, fallbackIndex = 0, natural = false }) {
   if (template.preview) {
@@ -118,7 +164,7 @@ function formatCommentTime(ts, locale) {
   }
 }
 
-// Native dialog supplies focus containment, Escape dismissal, and focus restoration.
+// Instagram-style split-view post dialog: visual/code left, author + caption + comments + actions right.
 function TemplateDialog({
   template,
   title,
@@ -127,7 +173,9 @@ function TemplateDialog({
   comments,
   focusComments,
   liked,
+  saved,
   onToggleLike,
+  onToggleSave,
   isSkillInstalled,
   onToggleSkill,
   onAddComment,
@@ -144,6 +192,8 @@ function TemplateDialog({
   const textContent = isSkill
     ? String(template.skillContent || "")
     : String(localized(template.body, locale) || "");
+  const author = resolveAuthorInfo(template, t("welcome.community.commentAuthorFallback"));
+  const likeLabel = formatLikeCount(template.stats?.likes, liked);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -178,154 +228,234 @@ function TemplateDialog({
     : localized(template.description, locale);
 
   return (
-    <dialog ref={dialogRef} onClose={onClose} aria-labelledby="template-dialog-title"
+    <dialog
+      ref={dialogRef}
+      onClose={onClose}
+      aria-labelledby="template-dialog-title"
+      data-testid="community-post-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto rounded-xl bg-neutral-900 p-0 text-white backdrop:bg-black/70">
-      <div className="flex items-center justify-between px-5 py-4">
-        <div className="min-w-0">
-          <h2 id="template-dialog-title" className="truncate text-xs font-medium">{title}</h2>
-          {template.author ? (
-            <p className="mt-0.5 text-[11px] text-neutral-400">
-              {template.author}
-              {template.createdAt ? ` · ${formatCommentTime(template.createdAt, locale)}` : ""}
-            </p>
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-hidden rounded-2xl bg-neutral-900 p-0 text-white backdrop:bg-black/75"
+    >
+      <div className="flex max-h-[86vh] flex-col md:flex-row">
+        {/* Left: Visual stage or Skill/Prompt specimen */}
+        <div className="flex min-h-[240px] flex-1 flex-col justify-center overflow-y-auto bg-neutral-950 p-5 md:w-[56%]">
+          {template.preview ? (
+            <div className="overflow-hidden rounded-xl bg-black">
+              <TemplatePreview template={template} natural />
+            </div>
           ) : null}
-        </div>
-        <button type="button" autoFocus={!focusComments} onClick={onClose} aria-label={t("welcome.community.close")}
-          className="rounded-md p-1 text-neutral-400 hover:bg-white/10 hover:text-white"><X size={16} /></button>
-      </div>
-      {template.preview ? (
-        <div aria-hidden="true" className="mx-5 aspect-[16/10] overflow-hidden rounded-lg bg-neutral-950">
-          <TemplatePreview template={template} />
-        </div>
-      ) : null}
-      {textContent ? (
-        <div className="mx-5 mt-3 rounded-xl bg-neutral-950 p-4">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-              {isSkill ? "SKILL" : "PROMPT"}
-            </span>
-            <button
-              type="button"
-              onClick={handleCopy}
-              className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
-            >
-              {copied ? <Check size={11} /> : <Copy size={11} />}
-              <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
-            </button>
-          </div>
-          <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-neutral-200">
-            {textContent}
-          </pre>
-        </div>
-      ) : null}
-      <div className="flex items-center justify-between gap-4 p-5">
-        <span className="line-clamp-2 max-w-[65%] text-xs text-neutral-400">{desc}</span>
-        <div className="flex shrink-0 items-center gap-2">
-          <button
-            type="button"
-            aria-pressed={liked}
-            aria-label={t("welcome.community.like")}
-            onClick={() => onToggleLike?.(template.id)}
-            className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-xs transition-colors ${
-              liked
-                ? "bg-white/15 text-white"
-                : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
-            }`}
-          >
-            <ThumbsUp size={13} strokeWidth={1.7} aria-hidden="true" />
-            <span>{t("welcome.community.like")}</span>
-          </button>
-          {isSkill ? (
-            <button
-              type="button"
-              data-testid="install-community-skill"
-              onClick={() => onToggleSkill?.(template)}
-              className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-medium transition-colors ${
-                isSkillInstalled
-                  ? "bg-neutral-800 text-white hover:bg-neutral-700"
-                  : "bg-white text-black hover:bg-neutral-200"
-              }`}
-            >
-              {isSkillInstalled ? <Check size={13} /> : <Plus size={13} />}
-              <span>{isSkillInstalled ? t("welcome.community.installedSkill") : t("welcome.community.installSkill")}</span>
-            </button>
-          ) : (
-            <button type="button" data-testid="use-template" onClick={() => onUse(template)}
-              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black hover:bg-neutral-200">{t("welcome.community.useTemplate")}</button>
-          )}
-        </div>
-      </div>
-
-      <section
-        data-testid="template-comments-section"
-        aria-label={t("welcome.community.comments")}
-        className="space-y-3 border-t border-white/[0.06] px-5 py-4"
-      >
-        <div className="flex items-center gap-1.5 text-xs font-medium text-neutral-200">
-          <MessageSquare size={13} strokeWidth={1.7} aria-hidden="true" className="text-neutral-400" />
-          <span>{t("welcome.community.comments")}</span>
-          <span className="tabular-nums text-[11px] text-neutral-500">{comments.length}</span>
-        </div>
-
-        <form onSubmit={handleSubmit} className="flex items-center gap-2">
-          <input
-            ref={inputRef}
-            type="text"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            data-testid="template-comment-input"
-            aria-label={t("welcome.community.commentPlaceholder")}
-            placeholder={t("welcome.community.commentPlaceholder")}
-            maxLength={500}
-            className="min-w-0 flex-1 rounded-lg bg-neutral-950 px-3 py-2 text-xs text-white placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-white/30"
-          />
-          <button
-            type="submit"
-            disabled={!draft.trim()}
-            data-testid="template-comment-submit"
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:bg-white/[0.08] disabled:text-neutral-500"
-          >
-            <Send size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t("welcome.community.commentPost")}</span>
-          </button>
-        </form>
-
-        {comments.length > 0 ? (
-          <ul data-testid="template-comments-list" className="space-y-2">
-            {comments.map((item) => (
-              <li
-                key={item.id}
-                data-testid="template-comment-item"
-                className="flex items-start justify-between gap-3 rounded-lg bg-neutral-950 px-3 py-2.5"
-              >
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex items-center gap-2 text-[11px]">
-                    <span className="truncate font-medium text-neutral-200">{item.author}</span>
-                    {item.createdAt ? (
-                      <span className="shrink-0 tabular-nums text-[10px] text-neutral-500">
-                        {formatCommentTime(item.createdAt, locale)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <p className="break-words text-xs leading-relaxed text-neutral-300">{item.text}</p>
-                </div>
+          {textContent ? (
+            <div className={template.preview ? "mt-4 rounded-xl bg-neutral-900 p-4" : "rounded-xl bg-neutral-900 p-4"}>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+                  {isSkill ? "SKILL" : "PROMPT"}
+                </span>
                 <button
                   type="button"
-                  data-testid="template-comment-delete"
-                  aria-label={t("welcome.community.commentDelete")}
-                  onClick={() => onDeleteComment?.(template.id, item.id)}
-                  className="shrink-0 rounded-md p-1 text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-neutral-200"
+                  onClick={handleCopy}
+                  className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
                 >
-                  <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
+                  {copied ? <Check size={11} /> : <Copy size={11} />}
+                  <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
                 </button>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="py-2 text-xs text-neutral-500">{t("welcome.community.commentEmpty")}</p>
-        )}
-      </section>
+              </div>
+              <pre className="max-h-72 overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-neutral-200">
+                {textContent}
+              </pre>
+            </div>
+          ) : !template.preview ? (
+            <div className="aspect-[16/10] w-full overflow-hidden rounded-xl bg-neutral-900">
+              <TemplatePreview template={template} />
+            </div>
+          ) : null}
+        </div>
+
+        {/* Right: Instagram-style author header, caption, comments, and sticky action bar */}
+        <div className="flex min-h-0 flex-col border-t border-white/[0.06] md:w-[44%] md:border-l md:border-t-0">
+          {/* Author Header */}
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.06] px-4 py-3">
+            <div className="flex min-w-0 items-center gap-2">
+              <AuthorAvatar name={author.name} iconUrl={template.iconUrl} />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1">
+                  <span className="truncate text-xs font-medium text-neutral-100">{author.name}</span>
+                  {author.verified ? (
+                    <CheckCircle2 size={12} className="shrink-0 text-[#a7ffd4]" aria-hidden="true" />
+                  ) : null}
+                </div>
+                {template.createdAt ? (
+                  <span className="block text-[10px] text-neutral-400">
+                    {formatCommentTime(template.createdAt, locale)}
+                  </span>
+                ) : null}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              {isSkill ? (
+                <button
+                  type="button"
+                  data-testid="install-community-skill"
+                  onClick={() => onToggleSkill?.(template)}
+                  className={`inline-flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium transition-colors ${
+                    isSkillInstalled
+                      ? "bg-neutral-800 text-white hover:bg-neutral-700"
+                      : "bg-white text-black hover:bg-neutral-200"
+                  }`}
+                >
+                  {isSkillInstalled ? <Check size={12} /> : <Plus size={12} />}
+                  <span>{isSkillInstalled ? t("welcome.community.installedSkill") : t("welcome.community.installSkill")}</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  data-testid="use-template"
+                  onClick={() => onUse(template)}
+                  className="h-7 rounded-lg bg-white px-3 text-[11px] font-medium text-black hover:bg-neutral-200"
+                >
+                  {t("welcome.community.useTemplate")}
+                </button>
+              )}
+              <button
+                type="button"
+                autoFocus={!focusComments}
+                onClick={onClose}
+                aria-label={t("welcome.community.close")}
+                className="rounded-md p-1 text-neutral-400 hover:bg-white/10 hover:text-white"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+
+          {/* Caption + Tags + Scrollable Comments */}
+          <div className="flex-1 space-y-3 overflow-y-auto px-4 py-3.5">
+            <div className="space-y-1.5">
+              <h2 id="template-dialog-title" className="text-xs font-medium text-white">{title}</h2>
+              {desc ? <p className="text-xs leading-relaxed text-neutral-300">{desc}</p> : null}
+              <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
+                {template.width && template.height ? (
+                  <span className="rounded-md bg-white/[0.05] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+                    {template.width} × {template.height} px
+                  </span>
+                ) : null}
+                {(template.tags || []).slice(0, 4).map((tag) => (
+                  <span key={tag} className="font-mono text-[10px] text-neutral-400">
+                    #{tag}
+                  </span>
+                ))}
+              </div>
+            </div>
+
+            <section
+              data-testid="template-comments-section"
+              aria-label={t("welcome.community.comments")}
+              className="space-y-2.5 border-t border-white/[0.06] pt-3"
+            >
+              <div className="flex items-center gap-1.5 text-[11px] font-medium text-neutral-300">
+                <span>{t("welcome.community.comments")}</span>
+                <span className="tabular-nums text-neutral-400">{comments.length}</span>
+              </div>
+              {comments.length > 0 ? (
+                <ul data-testid="template-comments-list" className="space-y-2">
+                  {comments.map((item) => (
+                    <li
+                      key={item.id}
+                      data-testid="template-comment-item"
+                      className="flex items-start justify-between gap-2 rounded-lg bg-white/[0.04] px-3 py-2"
+                    >
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span className="truncate font-medium text-neutral-200">{item.author}</span>
+                          {item.createdAt ? (
+                            <span className="shrink-0 tabular-nums text-[10px] text-neutral-400">
+                              {formatCommentTime(item.createdAt, locale)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="break-words text-xs leading-relaxed text-neutral-300">{item.text}</p>
+                      </div>
+                      <button
+                        type="button"
+                        data-testid="template-comment-delete"
+                        aria-label={t("welcome.community.commentDelete")}
+                        onClick={() => onDeleteComment?.(template.id, item.id)}
+                        className="shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-100"
+                      >
+                        <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="py-2 text-xs text-neutral-400">{t("welcome.community.commentEmpty")}</p>
+              )}
+            </section>
+          </div>
+
+          {/* Sticky Bottom Instagram Action Bar + Comment Input */}
+          <div className="space-y-2.5 border-t border-white/[0.06] px-4 py-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                <button
+                  type="button"
+                  aria-pressed={liked}
+                  aria-label={t("welcome.community.like")}
+                  onClick={() => onToggleLike?.(template.id)}
+                  className={`inline-flex items-center gap-1.5 text-xs transition-colors ${
+                    liked ? "text-rose-400" : "text-neutral-300 hover:text-white"
+                  }`}
+                >
+                  <Heart size={16} strokeWidth={1.7} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+                  {likeLabel ? <span className="font-mono text-[11px] tabular-nums">{likeLabel}</span> : null}
+                </button>
+                <button
+                  type="button"
+                  aria-label={t("welcome.community.comments")}
+                  onClick={() => inputRef.current?.focus()}
+                  className="inline-flex items-center gap-1.5 text-xs text-neutral-300 hover:text-white"
+                >
+                  <MessageSquare size={15} strokeWidth={1.7} aria-hidden="true" />
+                  {comments.length > 0 ? <span className="font-mono text-[11px] tabular-nums">{comments.length}</span> : null}
+                </button>
+              </div>
+              <button
+                type="button"
+                aria-pressed={saved}
+                aria-label={saved ? t("welcome.community.saved") : t("welcome.community.save")}
+                onClick={() => onToggleSave?.(template.id)}
+                className={`inline-flex items-center gap-1 text-xs transition-colors ${
+                  saved ? "text-[#a7ffd4]" : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                <Bookmark size={16} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="flex items-center gap-2">
+              <input
+                ref={inputRef}
+                type="text"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                data-testid="template-comment-input"
+                aria-label={t("welcome.community.commentPlaceholder")}
+                placeholder={t("welcome.community.commentPlaceholder")}
+                maxLength={500}
+                className="min-w-0 flex-1 rounded-lg bg-neutral-950 px-3 py-2 text-xs text-white placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+              />
+              <button
+                type="submit"
+                disabled={!draft.trim()}
+                data-testid="template-comment-submit"
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:bg-white/[0.08] disabled:text-neutral-400"
+              >
+                <Send size={12} strokeWidth={1.8} aria-hidden="true" />
+                <span>{t("welcome.community.commentPost")}</span>
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
     </dialog>
   );
 }
@@ -336,12 +466,14 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const { t, locale } = useI18n();
   const [viewMode, setViewMode] = useState("templates");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [sortBy, setSortBy] = useState("popular");
   const [searchQuery, setSearchQuery] = useState("");
   const [activeModalTemplate, setActiveModalTemplate] = useState(null);
   const [focusCommentsOnOpen, setFocusCommentsOnOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
   const [userPosts, setUserPosts] = useState(() => loadUserCommunityPosts());
   const [likesByPost, setLikesByPost] = useState(() => loadCommunityLikes());
+  const [savedByPost, setSavedByPost] = useState(() => loadCommunitySavedPosts());
   const [installedSkillIds, setInstalledSkillIds] = useState(() => getInstalledSkillIds());
   const [commentsByTemplate, setCommentsByTemplate] = useState(() => loadAllTemplateComments());
   const [onlineTemplates, setOnlineTemplates] = useState([]);
@@ -393,6 +525,10 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
 
   const handleToggleLike = (postId) => {
     setLikesByPost(toggleCommunityPostLike(postId));
+  };
+
+  const handleToggleSave = (postId) => {
+    setSavedByPost(toggleCommunityPostSave(postId));
   };
 
   const handleToggleSkill = (skillPost) => {
@@ -460,14 +596,17 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
     if (category?.label) return t(category.label);
     return localized(category, locale) || id;
   };
+
   const filteredTemplates = (() => {
     const query = searchQuery.trim().toLowerCase();
-    return templates.filter((template) => {
+    let list = templates.filter((template) => {
+      if (sortBy === "saved" && !savedByPost[template.id]) return false;
       const cat = template.category || template.categories;
       const matchCat =
         selectedCategory === "all" ||
         (Array.isArray(cat) ? cat.includes(selectedCategory) : cat === selectedCategory);
       const catLabels = Array.isArray(cat) ? cat.map(categoryLabel) : [categoryLabel(cat || "")];
+      const authorName = resolveAuthorInfo(template, "").name;
       return (
         matchCat &&
         (!query ||
@@ -476,11 +615,23 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             localized(template.description, locale),
             localized(template.body, locale),
             template.skillContent,
-            template.author,
+            authorName,
+            ...(template.tags || []),
             ...catLabels,
           ].some((value) => typeof value === "string" && value.toLowerCase().includes(query)))
       );
     });
+    if (sortBy === "newest") {
+      list = [...list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    } else if (sortBy === "popular") {
+      list = [...list].sort((a, b) => {
+        if (a.isUserPost !== b.isUserPost) return a.isUserPost ? -1 : 1;
+        const likesA = parseLikeMetric(a.stats?.likes) + (likesByPost[a.id] ? 1 : 0);
+        const likesB = parseLikeMetric(b.stats?.likes) + (likesByPost[b.id] ? 1 : 0);
+        return likesB - likesA;
+      });
+    }
+    return list;
   })();
 
   const handleUse = async (template) => {
@@ -569,21 +720,49 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           </button>
         </div>
       </div>
+
       {viewMode === "styles" ? (
         <CommunityStylesGallery searchQuery={searchQuery} onSelectDesignStyle={onSelectDesignStyle} />
       ) : (
         <>
-          {categories.length > 0 ? (
-            <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
-              {(categories.some((c) => c.id === "all") ? categories : [{ id: "all" }, ...categories]).map((category) => (
-                <button key={category.id} type="button" aria-pressed={selectedCategory === category.id}
-                  onClick={() => setSelectedCategory(category.id)}
-                  className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${selectedCategory === category.id ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}>
-                  {category.id === "all" ? t("welcome.community.all") : (category.label ? t(category.label) : categoryLabel(category.id))}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {categories.length > 0 ? (
+              <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
+                {(categories.some((c) => c.id === "all") ? categories : [{ id: "all" }, ...categories]).map((category) => (
+                  <button key={category.id} type="button" aria-pressed={selectedCategory === category.id}
+                    onClick={() => setSelectedCategory(category.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${selectedCategory === category.id ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}>
+                    {category.id === "all" ? t("welcome.community.all") : (category.label ? t(category.label) : categoryLabel(category.id))}
+                  </button>
+                ))}
+              </div>
+            ) : <div />}
+
+            {/* Instagram-style feed sort: Popular / Newest / Saved */}
+            <div className="flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5" role="group">
+              {[
+                { id: "popular", labelKey: "welcome.community.sortPopular" },
+                { id: "newest", labelKey: "welcome.community.sortNewest" },
+                { id: "saved", labelKey: "welcome.community.sortSaved" },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  aria-pressed={sortBy === opt.id}
+                  data-testid={`community-sort-${opt.id}`}
+                  onClick={() => setSortBy(opt.id)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] transition-colors ${
+                    sortBy === opt.id
+                      ? "bg-white/10 font-medium text-white"
+                      : "text-neutral-400 hover:text-neutral-200"
+                  }`}
+                >
+                  {t(opt.labelKey)}
                 </button>
               ))}
             </div>
-          ) : null}
+          </div>
+
           {loadState === "loading" ? (
             <div
               role="status"
@@ -611,71 +790,145 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               {filteredTemplates.map((template, index) => {
                 const commentCount = (commentsByTemplate[template.id] || []).length;
                 const liked = Boolean(likesByPost[template.id]);
+                const saved = Boolean(savedByPost[template.id]);
+                const likeLabel = formatLikeCount(template.stats?.likes, liked);
                 const isSkill = template.kind === COMMUNITY_POST_KIND.SKILL || Boolean(template.skillContent);
                 const skillInstalled = isSkill && isSkillPostInstalled(template);
-                const subtitle = template.isUserPost || isSkill
-                  ? `${template.author || t("welcome.community.commentAuthorFallback")}${template.createdAt ? ` · ${formatCommentTime(template.createdAt, locale)}` : ""}`
-                  : `${categoryLabel(template.category || template.categories?.[0] || "")}${template.width && template.height ? ` · ${template.width} × ${template.height} px` : ""}`;
+                const author = resolveAuthorInfo(template, t("welcome.community.commentAuthorFallback"));
                 return (
                   <article
                     key={template.id}
                     data-testid="template-card"
-                    className="mb-4 break-inside-avoid overflow-hidden rounded-xl bg-neutral-900/80"
+                    className="mb-4 break-inside-avoid overflow-hidden rounded-2xl bg-neutral-900/90"
                   >
+                    {/* Instagram-style author header */}
+                    <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <AuthorAvatar name={author.name} iconUrl={template.iconUrl} />
+                        <span className="truncate text-[11px] font-medium text-neutral-200">
+                          {author.name}
+                        </span>
+                        {author.verified ? (
+                          <CheckCircle2 size={11} className="shrink-0 text-[#a7ffd4]" aria-hidden="true" />
+                        ) : null}
+                      </div>
+                      {template.width && template.height ? (
+                        <span className="shrink-0 font-mono text-[10px] text-neutral-400">
+                          {template.width} × {template.height} px
+                        </span>
+                      ) : template.createdAt ? (
+                        <span className="shrink-0 text-[10px] text-neutral-400">
+                          {formatCommentTime(template.createdAt, locale)}
+                        </span>
+                      ) : null}
+                    </div>
+
+                    {/* Visual media / preview (double-click to like) */}
                     <button
                       type="button"
                       onClick={() => openModal(template, false)}
+                      onDoubleClick={(event) => {
+                        event.stopPropagation();
+                        if (!liked) handleToggleLike(template.id);
+                      }}
                       aria-label={`${t("welcome.community.preview")}: ${title(template)}`}
-                      className="block w-full overflow-hidden bg-neutral-900 transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
+                      className="block w-full overflow-hidden bg-neutral-950 transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
                     >
                       <div aria-hidden="true" className="w-full">
                         <TemplatePreview template={template} fallbackIndex={index} natural />
                       </div>
                     </button>
-                    <div className="flex items-center justify-between gap-2 px-3 py-2.5">
-                      <div className="min-w-0">
-                        <h2 className="truncate text-xs font-medium text-white">{title(template)}</h2>
-                        <p className="mt-0.5 truncate text-[11px] text-neutral-400">{subtitle}</p>
-                      </div>
-                      <div className="flex shrink-0 items-center gap-1.5">
-                        <button
-                          type="button"
-                          data-testid="template-comment-trigger"
-                          aria-label={`${t("welcome.community.comments")}: ${title(template)}`}
-                          onClick={() => openModal(template, true)}
-                          className="inline-flex h-7 items-center gap-1 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white"
-                        >
-                          <MessageSquare size={12} strokeWidth={1.7} aria-hidden="true" />
-                          {commentCount > 0 ? <span className="tabular-nums">{commentCount}</span> : null}
-                        </button>
-                        {template.isUserPost ? (
+
+                    {/* Instagram-style social action bar + caption */}
+                    <div className="space-y-2 px-3 py-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
                           <button
                             type="button"
-                            data-testid="delete-community-post"
-                            aria-label={t("welcome.community.deletePost")}
-                            onClick={() => handleDeletePost(template.id)}
-                            className="inline-flex h-7 items-center justify-center rounded-lg bg-white/[0.06] px-2 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
-                          >
-                            <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
-                          </button>
-                        ) : null}
-                        {isSkill ? (
-                          <button
-                            type="button"
-                            data-testid="install-community-skill"
-                            onClick={() => handleToggleSkill(template)}
-                            className={`shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                              skillInstalled
-                                ? "bg-neutral-800 text-white hover:bg-neutral-700"
-                                : "bg-white/10 text-white hover:bg-white/20"
+                            data-testid="template-like-trigger"
+                            aria-pressed={liked}
+                            aria-label={t("welcome.community.like")}
+                            onClick={() => handleToggleLike(template.id)}
+                            className={`inline-flex items-center gap-1 text-[11px] transition-colors ${
+                              liked ? "text-rose-400" : "text-neutral-300 hover:text-white"
                             }`}
                           >
-                            {skillInstalled ? t("welcome.community.installedSkill") : t("welcome.community.installSkill")}
+                            <Heart size={14} strokeWidth={1.7} fill={liked ? "currentColor" : "none"} aria-hidden="true" />
+                            {likeLabel ? <span className="font-mono tabular-nums">{likeLabel}</span> : null}
                           </button>
-                        ) : (
-                          <button type="button" data-testid="use-template" onClick={() => handleUse(template)}
-                            className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs text-white transition-colors hover:bg-white/20">{t("welcome.community.useTemplate")}</button>
-                        )}
+                          <button
+                            type="button"
+                            data-testid="template-comment-trigger"
+                            aria-label={`${t("welcome.community.comments")}: ${title(template)}`}
+                            onClick={() => openModal(template, true)}
+                            className="inline-flex items-center gap-1 text-[11px] text-neutral-300 transition-colors hover:text-white"
+                          >
+                            <MessageSquare size={14} strokeWidth={1.7} aria-hidden="true" />
+                            {commentCount > 0 ? <span className="font-mono tabular-nums">{commentCount}</span> : null}
+                          </button>
+                          <button
+                            type="button"
+                            data-testid="template-save-trigger"
+                            aria-pressed={saved}
+                            aria-label={saved ? t("welcome.community.saved") : t("welcome.community.save")}
+                            onClick={() => handleToggleSave(template.id)}
+                            className={`inline-flex items-center text-[11px] transition-colors ${
+                              saved ? "text-[#a7ffd4]" : "text-neutral-300 hover:text-white"
+                            }`}
+                          >
+                            <Bookmark size={14} strokeWidth={1.7} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+                          </button>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          {template.isUserPost ? (
+                            <button
+                              type="button"
+                              data-testid="delete-community-post"
+                              aria-label={t("welcome.community.deletePost")}
+                              onClick={() => handleDeletePost(template.id)}
+                              className="inline-flex h-6 items-center justify-center rounded-md px-1.5 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                            >
+                              <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
+                            </button>
+                          ) : null}
+                          {isSkill ? (
+                            <button
+                              type="button"
+                              data-testid="install-community-skill"
+                              onClick={() => handleToggleSkill(template)}
+                              className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                                skillInstalled
+                                  ? "bg-neutral-800 text-white hover:bg-neutral-700"
+                                  : "bg-white/10 text-white hover:bg-white/20"
+                              }`}
+                            >
+                              {skillInstalled ? t("welcome.community.installedSkill") : t("welcome.community.installSkill")}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              data-testid="use-template"
+                              onClick={() => handleUse(template)}
+                              className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
+                            >
+                              {t("welcome.community.useTemplate")}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="min-w-0">
+                        <h2 className="truncate text-xs font-medium text-white">{title(template)}</h2>
+                        {(template.tags || []).length > 0 ? (
+                          <div className="mt-1 flex flex-wrap gap-1.5">
+                            {template.tags.slice(0, 3).map((tag) => (
+                              <span key={tag} className="font-mono text-[10px] text-neutral-400">
+                                #{tag}
+                              </span>
+                            ))}
+                          </div>
+                        ) : null}
                       </div>
                     </div>
                   </article>
@@ -685,7 +938,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           ) : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
-              <button type="button" onClick={() => { setSearchQuery(""); setSelectedCategory("all"); }}
+              <button type="button" onClick={() => { setSearchQuery(""); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
           )}
@@ -698,7 +951,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               comments={commentsByTemplate[activeModalTemplate.id] || []}
               focusComments={focusCommentsOnOpen}
               liked={Boolean(likesByPost[activeModalTemplate.id])}
+              saved={Boolean(savedByPost[activeModalTemplate.id])}
               onToggleLike={handleToggleLike}
+              onToggleSave={handleToggleSave}
               isSkillInstalled={isSkillPostInstalled(activeModalTemplate)}
               onToggleSkill={handleToggleSkill}
               onAddComment={handleAddComment}

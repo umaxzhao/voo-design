@@ -98,10 +98,10 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).toContain("1440 × 900 px");
     expect(html.match(/data-testid="use-template"/g)).toHaveLength(COMMUNITY_TEMPLATES.length);
     expect(html).toContain("预览: 数据看板");
-    expect(html).not.toContain("Alex Rivera");
-    expect(html).not.toContain("lucide-heart");
+    expect(html).toContain('data-testid="template-like-trigger"');
+    expect(html).toContain('data-testid="template-save-trigger"');
+    expect(html).toContain('data-testid="community-new-post"');
     expect(html).not.toContain("<select");
-    expect(html).not.toContain("lucide-sparkles");
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 

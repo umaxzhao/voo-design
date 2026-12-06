@@ -8,6 +8,7 @@ import { resolveCommentAuthor } from "./community_template_comments.js";
 
 export const COMMUNITY_POSTS_STORAGE_KEY = "voo.community.userPosts.v1";
 export const COMMUNITY_LIKES_STORAGE_KEY = "voo.community.postLikes.v1";
+export const COMMUNITY_SAVED_STORAGE_KEY = "voo.community.savedPosts.v1";
 
 export const COMMUNITY_POST_KIND = Object.freeze({
   DESIGN: "design",
@@ -117,6 +118,41 @@ export function toggleCommunityPostLike(postId) {
   }
   writeJson(COMMUNITY_LIKES_STORAGE_KEY, next);
   return next;
+}
+
+export function loadCommunitySavedPosts() {
+  const raw = readJson(COMMUNITY_SAVED_STORAGE_KEY, {});
+  return raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+}
+
+export function toggleCommunityPostSave(postId) {
+  const id = String(postId ?? "").trim();
+  if (!id) return loadCommunitySavedPosts();
+  const current = loadCommunitySavedPosts();
+  const next = { ...current };
+  if (next[id]) {
+    delete next[id];
+  } else {
+    next[id] = true;
+  }
+  writeJson(COMMUNITY_SAVED_STORAGE_KEY, next);
+  return next;
+}
+
+export function parseLikeMetric(raw) {
+  if (typeof raw === "number" && Number.isFinite(raw)) return raw;
+  const str = String(raw ?? "").trim().toLowerCase();
+  if (!str) return 0;
+  if (str.endsWith("k")) return Math.round(parseFloat(str) * 1000) || 0;
+  return parseInt(str, 10) || 0;
+}
+
+export function formatLikeCount(baseRaw, liked) {
+  const base = parseLikeMetric(baseRaw);
+  const total = base + (liked ? 1 : 0);
+  if (total <= 0) return "";
+  if (total >= 1000) return `${(total / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(total);
 }
 
 export function getInstalledSkillIds() {
