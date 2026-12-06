@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
-import { Download, Layers } from "lucide-react";
+import { Download, FaceSlightlyFrowning } from "lucide-react";
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { assetUrl } from "../../asset_url.js";
@@ -32,6 +32,36 @@ const PLATFORM_OPTIONS = [
   },
 ];
 
+export function normalizeLightweightPlatforms(value) {
+  if (Array.isArray(value)) {
+    const clean = value.filter((item) => item && item !== LIGHTWEIGHT_WEB_PLATFORM.NONE);
+    return clean.length > 0 ? clean : [LIGHTWEIGHT_WEB_PLATFORM.NONE];
+  }
+  if (!value || value === LIGHTWEIGHT_WEB_PLATFORM.NONE) {
+    return [LIGHTWEIGHT_WEB_PLATFORM.NONE];
+  }
+  return [String(value)];
+}
+
+export function toggleLightweightPlatform(current, targetId) {
+  if (targetId === LIGHTWEIGHT_WEB_PLATFORM.NONE) {
+    return LIGHTWEIGHT_WEB_PLATFORM.NONE;
+  }
+  const active = new Set(
+    normalizeLightweightPlatforms(current).filter(
+      (item) => item !== LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    ),
+  );
+  if (active.has(targetId)) {
+    active.delete(targetId);
+  } else {
+    active.add(targetId);
+  }
+  const list = [...active];
+  if (list.length === 0) return LIGHTWEIGHT_WEB_PLATFORM.NONE;
+  return list.length === 1 ? list[0] : list;
+}
+
 export default function StepLightweightConfig({ platform, onSelectPlatform }) {
   const { t } = useI18n();
   const [extensionConnected, setExtensionConnected] = useState(false);
@@ -50,25 +80,28 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
     };
   }, []);
 
-  const needsExtension = platform !== LIGHTWEIGHT_WEB_PLATFORM.NONE;
+  const selectedList = normalizeLightweightPlatforms(platform);
+  const needsExtension = selectedList.some(
+    (item) => item !== LIGHTWEIGHT_WEB_PLATFORM.NONE,
+  );
 
   return (
     <div data-testid="onboarding-lightweight-config" className="flex flex-col gap-3">
       <div
-        role="radiogroup"
+        role="group"
         aria-label={t("onboardingGuide.lightweight.platformLabel")}
         className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
       >
         {PLATFORM_OPTIONS.map((option) => {
-          const active = platform === option.id;
+          const active = selectedList.includes(option.id);
           return (
             <button
               key={option.id}
               type="button"
-              role="radio"
+              role="checkbox"
               aria-checked={active}
               data-testid={`onboarding-lightweight-platform-${option.id}`}
-              onClick={() => onSelectPlatform(option.id)}
+              onClick={() => onSelectPlatform(toggleLightweightPlatform(platform, option.id))}
               className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
                 active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
               }`}
@@ -81,7 +114,7 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
                   {option.brand ? (
                     <TheSvgIcon brand={option.brand} size={18} />
                   ) : (
-                    <Layers size={15} strokeWidth={1.5} />
+                    <FaceSlightlyFrowning size={16} strokeWidth={1.5} />
                   )}
                 </span>
                 <span className="flex min-w-0 flex-col">
@@ -95,7 +128,7 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
               </span>
               <span
                 aria-hidden="true"
-                className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+                className={`flex size-4 shrink-0 items-center justify-center rounded-md ${
                   active ? "bg-white text-black" : "bg-white/[0.08]"
                 }`}
               >
@@ -147,6 +180,9 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
 }
 
 StepLightweightConfig.propTypes = {
-  platform: PropTypes.string.isRequired,
+  platform: PropTypes.oneOfType([
+    PropTypes.string,
+    PropTypes.arrayOf(PropTypes.string),
+  ]).isRequired,
   onSelectPlatform: PropTypes.func.isRequired,
 };

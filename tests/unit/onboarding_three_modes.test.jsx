@@ -3,7 +3,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { loadLocale } from "../../src/shared/i18n.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
-import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
+import StepLightweightConfig, {
+  toggleLightweightPlatform,
+} from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
 import StepLocalModeConfig from "../../src/canvas/components/onboarding/step_local_mode_config.jsx";
 import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
 import { persistOnboardingConfig } from "../../src/canvas/components/onboarding/OnboardingGuide.jsx";
@@ -48,6 +50,15 @@ describe("3-mode onboarding setup", () => {
     expect(geminiHtml).toContain("Gemini网页版");
     expect(geminiHtml).toContain("ChatGPT网页版");
     expect(geminiHtml).toContain("voo-chrome-extension.zip");
+
+    const both = toggleLightweightPlatform(
+      LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+      LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
+    );
+    expect(both).toEqual([LIGHTWEIGHT_WEB_PLATFORM.GEMINI, LIGHTWEIGHT_WEB_PLATFORM.CHATGPT]);
+    expect(toggleLightweightPlatform(both, LIGHTWEIGHT_WEB_PLATFORM.NONE)).toBe(
+      LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    );
 
     const noneHtml = renderToStaticMarkup(
       <StepLightweightConfig platform={LIGHTWEIGHT_WEB_PLATFORM.NONE} onSelectPlatform={() => {}} />,

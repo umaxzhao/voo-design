@@ -72,7 +72,9 @@ export default function StepReady({
         <SummaryRow
           testId="onboarding-ready-agent-summary"
           label={t("onboardingGuide.ready.platform")}
-          value={t(PLATFORM_NAME_KEYS[lightweightPlatform] || PLATFORM_NAME_KEYS.gemini)}
+          value={(Array.isArray(lightweightPlatform) ? lightweightPlatform : [lightweightPlatform])
+            .map((id) => t(PLATFORM_NAME_KEYS[id] || PLATFORM_NAME_KEYS.gemini))
+            .join(" · ")}
         />
       ) : selectedMode === ONBOARDING_MODE.LOCAL ? (
         <SummaryRow
@@ -93,7 +95,10 @@ export default function StepReady({
 
 StepReady.propTypes = {
   selectedMode: PropTypes.string,
-  lightweightPlatform: PropTypes.string,
+  lightweightPlatform: PropTypes.oneOfType([
+    PropTypes.string,
+    PropTypes.arrayOf(PropTypes.string),
+  ]),
   selectedAgent: PropTypes.string.isRequired,
   workspaceConfig: PropTypes.shape({
     path: PropTypes.string,
