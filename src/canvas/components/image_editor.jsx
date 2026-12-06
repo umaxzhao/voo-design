@@ -137,6 +137,7 @@ const EditorCanvasInstanceProperties = lazy(
 );
 const EditorExportDialog = lazy(() => import("./editor_export_dialog.jsx"));
 const EditorHistoryPanel = lazy(() => import("./editor_history_panel.jsx"));
+const EditorMotionTimeline = lazy(() => import("./editor_motion_timeline.jsx"));
 
 /**
  * Persisted view-aid keys. The pointer/snapping modules read the same keys
@@ -269,6 +270,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   /** Whether this browser can run the matting model in-page. */
   const [localMattingSupported] = useState(() => isLocalMattingSupported());
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [motionOpen, setMotionOpen] = useState(false);
   // Grid presentation is shared across the workspace; annotations belong to the focused page.
   const [snapToGrid, setSnapToGrid] = useState(() => getSetting(SNAP_TO_GRID_SETTING) === true);
   const lastGridSizeRef = useRef(Number(getSetting(GRID_SIZE_SETTING)) || 8);
@@ -287,6 +289,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
   const [exportQuality, setExportQuality] = useState(0.92);
@@ -638,6 +641,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         layersPanelShown,
         propertiesOpen,
         historyOpen,
+        motionOpen,
       }),
     [
       swapPanels,
@@ -645,6 +649,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       layersPanelShown,
       propertiesOpen,
       historyOpen,
+      motionOpen,
     ],
   );
   const { returnCanvasId, navigationError, pendingNavigationRef,
@@ -935,7 +940,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       setSavedNotice,
       setExitPrompt,
       setExportOpen,
+      setExportProgress,
       setExportFormat,
+      setExportRange,
       setHistoryOpen: switchHistory,
       resolveCanvas,
       onExportWarnings: (warnings) => setExportNotice(warnings || true),
@@ -2010,7 +2017,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <Suspense fallback={null}>
             <EditorExportDialog
               doc={exportDocument}
-              exportName={exportTargetName(pageTitle(), exportFormat === "fig" ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
+              exportName={exportTargetName(pageTitle(), (["fig", "mp4", "webm"].includes(exportFormat) || (exportFormat === "zip" && exportRange === "slices")) ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
               format={exportFormat}
               quality={exportQuality}
               scale={exportScale}
@@ -2026,6 +2033,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               exportRange={exportRange}
               onExportRange={exportFormat === "fig" ? null : setExportRange}
               busy={busy}
+              exportProgress={exportProgress}
               onFormat={setExportFormat}
               onQuality={setExportQuality}
               onScale={setExportScale}
@@ -2114,6 +2122,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             </PropertiesPanelShell>
           ) : (
             <EditorProperties
+              resolveCanvas={resolveCanvas}
               engine={nestedEngine}
               object={nestedNode}
               docSize={nestedDoc}
@@ -2189,6 +2198,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           </PropertiesPanelShell>
         ) : !commentsOpen && propertiesOpen ? (
           <EditorProperties
+            resolveCanvas={resolveCanvas}
             isMainComponent={(instanceCounts.get(doc?.canvasId) ?? 0) > 0}
             engine={engine}
             object={propertyObject}
@@ -2504,7 +2514,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 if (selected?.id) (engine?.updateNodeCoalesced ?? engine?.updateNode)?.(selected.id, { arrowEnd: val });
                 engine?.setArrowEnd?.(val);
               },
-              strokeWidth: selected?.strokeWidth ?? (engine?.getStrokeWidth?.() ?? 1),
+              strokeWidth: selected?.strokeWidth ?? (engine?.getStrokeWidth?.() ?? 0),
               onStrokeWidth: (val) => {
                 if (selected?.id) (engine?.updateNodeCoalesced ?? engine?.updateNode)?.(selected.id, { strokeWidth: val });
                 engine?.setStrokeWidth?.(val);
@@ -3098,6 +3108,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           />
         ) : null}
 
+        {motionOpen && engine && doc && (
+          <Suspense fallback={null}>
+            <EditorMotionTimeline key={focusedId} engine={engine} doc={doc} selectedNode={selected} onClose={() => setMotionOpen(false)} />
+          </Suspense>
+        )}
         <div
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
@@ -3164,6 +3179,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
+              motionOpen={motionOpen}
+              onToggleMotion={engine ? () => setMotionOpen((current) => !current) : null}
               onToggleSnapping={toggleSnapping}
             >
               {rulersVisible ? (

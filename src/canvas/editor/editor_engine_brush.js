@@ -62,9 +62,9 @@ export function createEngineBrushController({
   let fillTolerance = 32;
   let fillContiguous = true;
   let fillSampleAll = false;
-  // Shape-tool paint: the colour wheel is the fill, these are the other axes.
+  // Shape-tool paint: the colour wheel is the fill; shapes start fill-only (no stroke) like Figma.
   let shapeStrokeColor = "#FFFFFF";
-  let shapeStrokeWidth = 1;
+  let shapeStrokeWidth = 0;
   let shapeStrokeDash = "solid";
   let shapeOpacity = 1;
   let arrowEnd = true;
