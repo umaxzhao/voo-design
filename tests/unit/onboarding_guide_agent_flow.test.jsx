@@ -22,10 +22,10 @@ vi.mock("react", async (importOriginal) => {
 });
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import OnboardingGuide from "../../src/canvas/components/onboarding/OnboardingGuide.jsx";
-import StepAgentSelect from "../../src/canvas/components/onboarding/step_agent_select.jsx";
-import StepLocalDetect from "../../src/canvas/components/onboarding/step_local_detect.jsx";
+import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
+import StepAgentModeConfig from "../../src/canvas/components/onboarding/step_agent_mode_config.jsx";
 import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
-import { resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
+import { ONBOARDING_MODE, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 function elements(node) {
   if (!node || typeof node !== "object") return [];
@@ -47,18 +47,19 @@ describe("onboarding guide agent selection flow", () => {
   });
   afterEach(() => { hooks.active = false; });
 
-  it("defaults to Claude Code and carries a picked card to detection and the summary", () => {
-    expect(find(StepAgentSelect).props.selectedAgent).toBe("claude");
+  it("defaults to Agent mode + Claude Code and carries selections to the summary", () => {
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
 
-    find(StepAgentSelect).props.onSelectAgent("codex");
+    next(); // mode select -> agent mode config
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
+
+    find(StepAgentModeConfig).props.onSelectAgent("codex");
     draw();
-    expect(find(StepAgentSelect).props.selectedAgent).toBe("codex");
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
 
-    next(); // agent select -> workspace
-    next(); // workspace -> detect
-    expect(find(StepLocalDetect).props.selectedAgent).toBe("codex");
-
-    next(); // detect -> ready
+    next(); // agent config -> workspace
+    next(); // workspace -> ready
+    expect(find(StepReady).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
     expect(find(StepReady).props.selectedAgent).toBe("codex");
   });
 

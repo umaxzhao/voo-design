@@ -5,12 +5,19 @@ import { getSetting, setSetting } from "../../../shared/settings.js";
 import { ElectronWorkspaceDriver } from "../../../services/workspace_storage.js";
 import OnboardingArt from "./onboarding_art.jsx";
 import { OnboardingStepProgress } from "./onboarding_step_progress.jsx";
+import StepModeSelect from "./step_mode_select.jsx";
+import StepLightweightConfig from "./step_lightweight_config.jsx";
+import StepAgentModeConfig from "./step_agent_mode_config.jsx";
+import StepLocalModeConfig from "./step_local_mode_config.jsx";
 import StepWorkspace from "./step_workspace.jsx";
-import StepAgentSelect from "./step_agent_select.jsx";
 import StepLocalDetect from "./step_local_detect.jsx";
 import StepReady from "./step_ready.jsx";
 import {
   GUIDE_STEP,
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
   ONBOARDING_STEPS,
   markOnboardingCompleted,
 } from "./onboarding_state.js";
@@ -21,6 +28,7 @@ import { useI18n } from "../../use_i18n.js";
 
 /** i18n key of each step's title. */
 const STEP_TITLE_KEYS = {
+  [GUIDE_STEP.MODE_SELECT]: "onboardingGuide.step.mode",
   [GUIDE_STEP.WORKSPACE_SETUP]: "onboardingGuide.step.workspace",
   [GUIDE_STEP.AGENT_SELECT]: "onboardingGuide.step.agent",
   [GUIDE_STEP.LOCAL_DETECT]: "onboardingGuide.step.detect",
@@ -62,9 +70,22 @@ export function applyDefaultWorkspaceOnboarding(isElectron = false, customAgent 
 /**
  * Persists the user's selected agent and workspace configuration to settings.
  */
-export function persistOnboardingConfig({ agent, workspaceConfig, isElectron = false }) {
-  setSetting("voo.agent.llmProvider", agent || "claude");
-  applyAgentModel(agent || "claude");
+export function persistOnboardingConfig({
+  mode = ONBOARDING_MODE.AGENT,
+  lightweightPlatform = LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+  agent,
+  workspaceConfig,
+  isElectron = false,
+}) {
+  setSetting(ONBOARDING_MODE_KEY, mode);
+  if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+  } else if (mode === ONBOARDING_MODE.LOCAL) {
+    setSetting("voo.aiModels.preferredMode", "local");
+  } else {
+    setSetting("voo.agent.llmProvider", agent || "claude");
+    applyAgentModel(agent || "claude");
+  }
   if (workspaceConfig?.path) {
     const finalType = workspaceConfig.type || (isElectron ? "electron" : "web-idb");
     const finalName = workspaceConfig.name || (isElectron ? "VOO Projects" : "Virtual Workspace");
@@ -92,6 +113,18 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
     return typeof draft?.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < steps.length
       ? draft.stepIndex
       : 0;
+  });
+  const [selectedMode, setSelectedMode] = useState(() => {
+    const draft = loadDraft();
+    return draft?.selectedMode || getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT;
+  });
+  const [lightweightPlatform, setLightweightPlatform] = useState(() => {
+    const draft = loadDraft();
+    return (
+      draft?.lightweightPlatform ||
+      getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) ||
+      LIGHTWEIGHT_WEB_PLATFORM.GEMINI
+    );
   });
   const [selectedAgent, setSelectedAgent] = useState(() => {
     const draft = loadDraft();
@@ -158,6 +191,12 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
         } else {
           setStepIndex(0);
         }
+        if (draft.selectedMode) {
+          setSelectedMode(draft.selectedMode);
+        }
+        if (draft.lightweightPlatform) {
+          setLightweightPlatform(draft.lightweightPlatform);
+        }
         if (draft.selectedAgent) {
           setSelectedAgent(draft.selectedAgent);
         }
@@ -191,11 +230,13 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
     if (open && !finishingRef.current) {
       saveDraft({
         stepIndex,
+        selectedMode,
+        lightweightPlatform,
         selectedAgent,
         workspaceConfig,
       });
     }
-  }, [open, stepIndex, selectedAgent, workspaceConfig]);
+  }, [open, stepIndex, selectedMode, lightweightPlatform, selectedAgent, workspaceConfig]);
 
   const handleFinish = useCallback(() => {
     if (finishingRef.current) return;
@@ -204,6 +245,8 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
     clearDraft();
     try {
       persistOnboardingConfig({
+        mode: selectedMode,
+        lightweightPlatform,
         agent: selectedAgent,
         workspaceConfig,
         isElectron,
@@ -212,7 +255,7 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
       // ignore
     }
     onClose?.();
-  }, [selectedAgent, workspaceConfig, isElectron, onClose]);
+  }, [selectedMode, lightweightPlatform, selectedAgent, workspaceConfig, isElectron, onClose]);
 
   const handleSkip = useCallback(() => {
     if (finishingRef.current) return;
@@ -317,6 +360,15 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
             data-testid="onboarding-scroll-content"
             className="ui-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pb-6 pt-2"
           >
+            {currentStep === GUIDE_STEP.MODE_SELECT && (
+              <StepModeSelect
+                selectedMode={selectedMode}
+                onSelectMode={(mode) => {
+                  setSelectedMode(mode);
+                  setSetting(ONBOARDING_MODE_KEY, mode);
+                }}
+              />
+            )}
             {currentStep === GUIDE_STEP.WORKSPACE_SETUP && (
               <StepWorkspace
                 workspaceConfig={workspaceConfig}
@@ -324,20 +376,53 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
               />
             )}
             {currentStep === GUIDE_STEP.AGENT_SELECT && (
-              <StepAgentSelect
-                selectedAgent={selectedAgent}
-                onSelectAgent={(agent) => {
-                  setSelectedAgent(agent);
-                  setSetting("voo.agent.llmProvider", agent);
-                  applyAgentModel(agent);
-                }}
-              />
+              selectedMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
+                <StepLightweightConfig
+                  platform={lightweightPlatform}
+                  onSelectPlatform={(nextPlatform) => {
+                    setLightweightPlatform(nextPlatform);
+                    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                  }}
+                />
+              ) : selectedMode === ONBOARDING_MODE.LOCAL ? (
+                <StepLocalModeConfig
+                  onOpenLocalModels={() => {
+                    handleFinish();
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(
+                        new CustomEvent("voo:open-settings", {
+                          detail: { tab: "ai-models", section: "local" },
+                        }),
+                      );
+                    }
+                  }}
+                />
+              ) : (
+                <StepAgentModeConfig
+                  selectedAgent={selectedAgent}
+                  onSelectAgent={(agent) => {
+                    setSelectedAgent(agent);
+                  }}
+                  onOpenModelSettings={() => {
+                    handleFinish();
+                    if (typeof window !== "undefined") {
+                      window.dispatchEvent(
+                        new CustomEvent("voo:open-settings", {
+                          detail: { tab: "ai-models", section: "cloud" },
+                        }),
+                      );
+                    }
+                  }}
+                />
+              )
             )}
             {currentStep === GUIDE_STEP.LOCAL_DETECT && (
               <StepLocalDetect selectedAgent={selectedAgent} />
             )}
             {currentStep === GUIDE_STEP.READY && (
               <StepReady
+                selectedMode={selectedMode}
+                lightweightPlatform={lightweightPlatform}
                 selectedAgent={selectedAgent}
                 workspaceConfig={workspaceConfig}
               />

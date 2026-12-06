@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useI18n } from "../use_i18n.js";
 import { setLocale } from "../../shared/i18n.js";
-import { setSetting } from "../../shared/settings.js";
+import { getSetting, setSetting } from "../../shared/settings.js";
 import { finishFirstRun } from "./first_run_state.js";
 import { customModelGroups } from "../agent/custom-model-groups.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
@@ -10,6 +10,15 @@ import { applyAgentModel } from "./onboarding/onboarding_agent_model.js";
 import OnboardingArt from "./onboarding/onboarding_art.jsx";
 import AgentCardGrid from "./onboarding/agent_card_grid.jsx";
 import CustomProviderInline from "./onboarding/custom_provider_inline.jsx";
+import StepModeSelect from "./onboarding/step_mode_select.jsx";
+import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
+import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+} from "./onboarding/onboarding_state.js";
 import { useAgentDetection } from "./onboarding/use_agent_detection.js";
 import FirstRunWorkspace from "./first_run_workspace.jsx";
 import { CLOUD_PROVIDER_PRESETS, VOO_CLOUD_PROVIDER } from "./onboarding/cloud_provider_presets.js";
@@ -34,6 +43,12 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const dialog = useRef(null);
   const title = useRef(null);
   const contentRef = useRef(null);
+  const [mode, setMode] = useState(
+    () => getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT,
+  );
+  const [lightweightPlatform, setLightweightPlatform] = useState(
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+  );
   const [provider, setProvider] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
   const [customModel, setCustomModel] = useState("");
@@ -71,6 +86,10 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const { t, locale } = useI18n();
   useEffect(() => {
     if (open) {
+      setMode(getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT);
+      setLightweightPlatform(
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+      );
       setProvider("");
       setCustomModel("");
       setStepIndex(0);
@@ -86,7 +105,16 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
     }
   }, [open]);
   const dismiss = () => { if (!reopened) finishFirstRun("dismissed"); onClose(); };
-  const complete = () => { if (!reopened) finishFirstRun(); onClose(); };
+  const complete = () => {
+    setSetting(ONBOARDING_MODE_KEY, mode);
+    if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
+      setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+    } else if (mode === ONBOARDING_MODE.LOCAL) {
+      setSetting("voo.aiModels.preferredMode", "local");
+    }
+    if (!reopened) finishFirstRun();
+    onClose();
+  };
   const selectCustomModel = (id) => { setCustomModel(id); setSetting(AGENT_SETTING.MODEL, id); };
   if (!open) return null;
   const name = steps[stepIndex] ?? steps[0];
@@ -116,6 +144,37 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
             <p id="first-run-description" className="text-[11px] leading-relaxed text-neutral-400">{t(`firstRun.${name}.description`)}</p>
             {name === "provider" ? (
               <div className="flex flex-col gap-3">
+                <StepModeSelect
+                  compact
+                  selectedMode={mode}
+                  onSelectMode={(nextMode) => {
+                    setMode(nextMode);
+                    setSetting(ONBOARDING_MODE_KEY, nextMode);
+                  }}
+                />
+                {mode === ONBOARDING_MODE.LIGHTWEIGHT ? (
+                  <StepLightweightConfig
+                    platform={lightweightPlatform}
+                    onSelectPlatform={(nextPlatform) => {
+                      setLightweightPlatform(nextPlatform);
+                      setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                    }}
+                  />
+                ) : mode === ONBOARDING_MODE.LOCAL ? (
+                  <StepLocalModeConfig
+                    onOpenLocalModels={() => {
+                      complete();
+                      if (typeof window !== "undefined") {
+                        window.dispatchEvent(
+                          new CustomEvent("voo:open-settings", {
+                            detail: { tab: "ai-models", section: "local" },
+                          }),
+                        );
+                      }
+                    }}
+                  />
+                ) : (
+                  <>
                 <AgentCardGrid t={t} label={t("firstRun.provider.label")} selected={provider} detection={detection}
                   showCliAgents={!isNarrow && detection.showLocal}
                   cloudProviders={cloudCards}
@@ -186,6 +245,8 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                 {!isNarrow && detection.showLocal && provider !== "" && !isApiProvider && !isDeepSeekHarness && (
                   <button type="button" onClick={() => { onClose(); window.dispatchEvent(new CustomEvent("voo:open-onboarding")); }}
                     className={`w-fit rounded-lg bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-neutral-100 hover:bg-white/[0.14] transition-colors ${focusClass}`}>{t("firstRun.provider.guide")}</button>
+                )}
+                  </>
                 )}
               </div>
             ) : (
