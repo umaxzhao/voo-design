@@ -13,7 +13,7 @@ export default function EffectGlassControls({
 }) {
   return (
     <div className="flex flex-col gap-2">
-      <div className="grid grid-cols-2 gap-2 items-center">
+      <div className="flex flex-col gap-2">
         <ColourRow
           label={title}
           value={current.tint}
@@ -30,7 +30,7 @@ export default function EffectGlassControls({
           scrubHint={t("editor.props.dragToAdjust")}
         />
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex flex-col gap-2">
         <Field
           prefix={t("editor.props.effectBlur")}
           min={0}

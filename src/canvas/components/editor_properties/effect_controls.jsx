@@ -68,7 +68,7 @@ export default function EffectControls({
   const Field = useMemo(
     () =>
       function CommitField(props) {
-        return <ScrubField {...props} onCommit={commitNow ?? undefined} />;
+        return <ScrubField showRange {...props} onCommit={commitNow ?? undefined} />;
       },
     [commitNow],
   );

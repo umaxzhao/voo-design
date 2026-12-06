@@ -1056,6 +1056,13 @@
   height: 16px;
   background: transparent;
   cursor: pointer;
+  touch-action: pan-y;
+}
+
+@media (pointer: coarse) {
+  .flat-range {
+    height: 44px;
+  }
 }
 
 .flat-range:disabled {
@@ -1066,7 +1073,7 @@
 .flat-range::-webkit-slider-runnable-track {
   height: 3px;
   border-radius: 999px;
-  background: rgb(255 255 255 / 14%);
+  background: linear-gradient(to right, #b2ffd6 0 var(--range-percent, 0%), rgb(255 255 255 / 14%) var(--range-percent, 0%) 100%);
 }
 
 .flat-range::-webkit-slider-thumb {
@@ -1090,6 +1097,12 @@
   height: 3px;
   border-radius: 999px;
   background: rgb(255 255 255 / 14%);
+}
+
+.flat-range::-moz-range-progress {
+  height: 3px;
+  border-radius: 999px;
+  background: #b2ffd6;
 }
 
 .flat-range::-moz-range-thumb {

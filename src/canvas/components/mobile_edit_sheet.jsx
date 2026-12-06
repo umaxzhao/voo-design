@@ -22,6 +22,7 @@ import {
   Unlock,
 } from "lucide-react";
 import { TOOL } from "../editor/editor_constants.js";
+import ScrubField from "./scrub_field.jsx";
 import { useI18n } from "../use_i18n.js";
 
 const MOBILE_TOOLS = [
@@ -366,25 +367,19 @@ export default function MobileEditSheet() {
                   ))}
                 </div>
 
-                {/* Opacity */}
-                <label className="flex items-center gap-2 rounded-lg bg-white/[0.04] px-2 py-1.5 text-[10px]">
-                  <span className="shrink-0 text-neutral-400">
-                    {t("mobile.edit.opacity")}
-                  </span>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
+                <div className="flex flex-col gap-0.5 rounded-lg bg-white/[0.04] px-2 py-1.5">
+                  <span className="text-[10px] text-neutral-400">{t("mobile.edit.opacity")}</span>
+                  <ScrubField
+                    ariaLabel={t("mobile.edit.opacity")}
+                    suffix="%"
+                    min={0}
+                    max={100}
                     value={Math.round((selectedNode.opacity ?? 1) * 100)}
-                    onChange={(e) =>
-                      updateSelected({ opacity: Number(e.target.value) / 100 })
-                    }
-                    className="min-w-0 flex-1 accent-[#a7ffd4]"
+                    onValueChange={(opacity) => editor?.updateNode?.(selectedNode.id, { opacity: opacity / 100 }, { commit: false })}
+                    onCommit={() => editor?.commit?.()}
+                    showRange
                   />
-                  <span className="w-7 text-right font-mono text-neutral-200">
-                    {Math.round((selectedNode.opacity ?? 1) * 100)}%
-                  </span>
-                </label>
+                </div>
 
                 {/* Fill swatches */}
                 <div className="flex flex-col gap-1.5 rounded-lg bg-white/[0.04] p-2">

@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-06 参数滑块与数值输入分离
+
+`inspector.parameter-sliders` 将现有参数滑块统一为左侧横轨和右侧紧凑数值框。Chromium 验证桌面拖动、输入、撤销与取消，以及 Motion 时间线回归，并在 390px 组件验证中测量最终滑轨宽度。已替换本机安装包，原进程保留。全量门禁的 82 项既有失败阻止了线上部署。原生触控、最终移动全流程及各效果组合待验。[验收与版本证据](audits/panel-control-audit.md#split-parameter-sliders-and-numeric-inputs)
+
 ## 2026-12-06 属性面板 SVG 导出
 
 `inspector.selection-vector-export` 已在 Chromium 验证。右侧导出格式下拉可选 SVG，下载保留矢量矩形及预设后缀。「更多格式…」打开现有完整导出面板并保留图层预设。macOS 保存路径与取消有单测，原生保存对话框和移动端待验。[验收与版本证据](audits/panel-control-audit.md#inspector-svg-and-full-export-entry)

@@ -355,7 +355,8 @@ export const EDITOR_MODULES = [
       "tests/e2e/comment-panel-slot-checks.mjs", "src/canvas/components/editor_comments_layout.css", "tests/unit/comments_panel_slot.test.jsx",
       "src/canvas/components/editor_mobile_navigation.css", "src/canvas/components/comment_view_types.js",
       "src/canvas/components/comment_launcher_host.jsx", "src/canvas/components/editor_comment*", "tests/e2e/number-input-checkpoint-checks.mjs",
-      "src/canvas/components/bounded_number_input.jsx", "tests/unit/bounded_number_input_focus.test.jsx", "src/canvas/components/ui/color_field.jsx", "src/canvas/components/inspector_primitives.jsx",
+      "src/canvas/components/bounded_number_input.jsx", "src/canvas/components/mobile_edit_sheet.jsx",
+      "tests/e2e/parameter-sliders.e2e.mjs", "tests/unit/no_size_presets.test.jsx", "tests/unit/bounded_number_input_focus.test.jsx", "src/canvas/components/ui/color_field.jsx", "src/canvas/components/inspector_primitives.jsx",
       "src/canvas/components/design_system_cards.jsx", "tests/unit/opacity_icon_blend_bg.test.jsx",
       "src/canvas/components/anchored_global_popover.jsx", "src/canvas/components/global_overlay_portal.jsx",
       "src/canvas/components/deferred_editor_surface.jsx", "src/canvas/components/editor_mobile_control_targets.css",
@@ -373,7 +374,7 @@ export const EDITOR_MODULES = [
       "selection", "layers", "text", "images", "layout",
     ],
     features: [
-      "inspector.numeric-scrub", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
+      "inspector.numeric-scrub", "inspector.parameter-sliders", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",
       "inspector.export-dialog-overlay", "inspector.selection-vector-export",
@@ -381,7 +382,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "design_tokens", "export-preview-bounds", "inspector-export-formats",
+      "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats",
     ],
     remaining: [
       "Not every inspector control/value/input method is individually certified by the current representative scenarios.",

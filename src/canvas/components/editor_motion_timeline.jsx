@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Diamond, Pause, Play, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import ScrubField from "./scrub_field.jsx";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES } from "../editor/scene-motion.js";
 
 const BUTTON = "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-neutral-200 hover:bg-neutral-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] disabled:opacity-35";
@@ -91,7 +92,6 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
           }}>
           {playing ? <Pause size={14} /> : <Play size={14} />}
         </button>
-        <output className="min-w-[55px] tabular-nums" data-testid="motion-current-time">{time.toFixed(2)} s</output>
         <MotionValueField value={duration} testId="motion-duration" label={t("editor.motion.duration")}
           onChange={(seconds) => {
             if (seconds <= 0) return;
@@ -105,10 +105,19 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
       </header>
       <div className="flex items-center gap-2 border-b border-white/10 px-3 py-1">
         <span className="tabular-nums">0 s</span>
-        <input type="range" min={0} max={duration} step="any" value={Math.min(time, duration)}
-          aria-label={t("editor.motion.time")} data-testid="motion-playhead"
-          className="min-w-0 flex-1 accent-[#b2ffd6]" onChange={(event) => seek(event.currentTarget.valueAsNumber)} />
-        <span className="tabular-nums">{Number(duration.toFixed(2))} s</span>
+        <ScrubField
+          min={0}
+          max={duration}
+          step={0.001}
+          precision={3}
+          value={Number(Math.min(time, duration).toFixed(3))}
+          ariaLabel={t("editor.motion.time")}
+          rangeTestId="motion-playhead"
+          suffix="s"
+          onValueChange={seek}
+          className="flex-1"
+          showRange
+        />
       </div>
       {canEdit && <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-3 py-1">
         <span className="max-w-36 truncate">{selectedNode.name || t("editor.motion.unnamedObject")}</span>

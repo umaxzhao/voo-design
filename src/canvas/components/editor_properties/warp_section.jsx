@@ -279,8 +279,7 @@ export default function WarpSection({
                 />
               </div>
 
-              {/* H & V Distortion in 2 columns */}
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="flex flex-col gap-1.5">
                 <ScrubField
                   prefix="H"
                   suffix="%"
