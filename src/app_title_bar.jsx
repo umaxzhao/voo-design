@@ -155,7 +155,7 @@ export default function AppTitleBar() {
             }
           >
             <VooBrandLogo className="size-5 text-black" />
-            <span className="text-[12px] font-medium text-black tracking-tight">
+            <span className="font-mono text-[12px] font-medium text-black tracking-tight">
               {APP_DISPLAY_NAME}
             </span>
           </button>

@@ -48,7 +48,7 @@ export default function OnboardingArt({ name, className = "" }) {
         className="pointer-events-none absolute bottom-6 right-8 flex items-center gap-2.5"
       >
         <img src={assetUrl("onboarding/cover-logo.svg")} alt="" decoding="async" className="h-7 w-auto" />
-        <span className="text-[15px] font-semibold tracking-wide text-white">VOO Create</span>
+        <span className="font-mono text-[15px] font-semibold tracking-wide text-white">VOO Create</span>
       </div>
     </div>
   );
