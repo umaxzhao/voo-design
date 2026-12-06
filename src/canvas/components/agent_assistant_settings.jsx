@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { setSetting } from "../../shared/settings.js";
 import {
@@ -108,12 +108,22 @@ export default function AgentAssistantSettings() {
               return (
                 <div
                   key={bot.id}
-                  className={`group relative flex items-center gap-2 rounded-xl transition-colors ${
+                  className={`group relative flex items-center gap-2 rounded-xl border transition-colors ${
                     isSelected
-                      ? "bg-white/[0.1] text-white"
-                      : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
+                      ? "border-white/25 bg-white/[0.1] text-white"
+                      : "border-transparent bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
                   }`}
                 >
+                  {isSelected && (
+                    <span
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black ${
+                        bot.isCustom ? "transition-opacity group-hover:opacity-0" : ""
+                      }`}
+                    >
+                      <Check size={10} strokeWidth={3} />
+                    </span>
+                  )}
                   <button
                     type="button"
                     aria-pressed={isSelected}
