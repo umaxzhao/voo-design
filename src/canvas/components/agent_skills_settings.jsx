@@ -223,7 +223,7 @@ export default function AgentSkillsSettings() {
               key={preset.id}
               data-testid={`agent-skill-preset-${preset.id}`}
               className={`flex items-start justify-between gap-2.5 rounded-2xl px-3.5 py-3 transition-colors ${
-                active ? "bg-white/[0.08]" : "bg-neutral-900"
+                active ? "bg-white/[0.08]" : "bg-white/[0.04]"
               }`}
             >
               <div className="flex min-w-0 items-start gap-2.5">

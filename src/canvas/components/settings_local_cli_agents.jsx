@@ -150,7 +150,7 @@ export default function SettingsLocalCliAgents() {
       </div>
 
       {/* Unified dark card matching Orca's clean divider rows */}
-      <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-neutral-900">
+      <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]">
         {CLI_AGENT_ITEMS.map((item) => {
           const status = statuses[item.id] ?? null;
           const installed = status?.installed === true;

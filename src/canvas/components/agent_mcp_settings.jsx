@@ -134,7 +134,7 @@ export default function AgentMcpSettings() {
               key={preset.id}
               data-testid={`agent-mcp-card-${preset.id}`}
               className={`flex items-start gap-3 rounded-2xl p-3.5 transition-colors ${
-                installed ? "bg-white/[0.08]" : "bg-neutral-900"
+                installed ? "bg-white/[0.08]" : "bg-white/[0.04]"
               }`}
             >
               <div
