@@ -430,9 +430,9 @@ export default function CanvasAgentPanel({ onClose }) {
         setActiveContext(null);
         send(generation.prompt, null, undefined, generation);
       });
-      consumePendingAgentIntent(useDesignStore, (prompt, context) => {
+      consumePendingAgentIntent(useDesignStore, (prompt, context, intentAttachments) => {
         if (context) setActiveContext(context);
-        send(prompt, context);
+        send(prompt, context, undefined, undefined, intentAttachments);
       });
     };
     const unsubscribe = useDesignStore.subscribe(consume);
@@ -442,9 +442,9 @@ export default function CanvasAgentPanel({ onClose }) {
   // Listen for Pen-style contextual island prompts and panel open events
   useEffect(() => {
     const handleAgentPrompt = (event) => {
-      const { prompt, context } = event.detail || {};
+      const { prompt, context, attachments: eventAttachments } = event.detail || {};
       if (context) setActiveContext(context);
-      if (prompt && prompt.trim()) send(prompt, context);
+      if (prompt && prompt.trim()) send(prompt, context, undefined, undefined, eventAttachments);
     };
     const handleOpenPanel = (event) => {
       const { context } = event.detail || {};

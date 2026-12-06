@@ -28,6 +28,7 @@ const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
 const AI_PROMPT_MODES = Object.freeze({
   "chatgpt-web": { triggerTestId: "editor-taskbar-chatgpt-web", placeholderKey: "editor.taskbar.chatgptWebPlaceholder" },
   "gemini-web": { triggerTestId: "editor-taskbar-gemini-web", placeholderKey: "editor.taskbar.geminiWebPlaceholder" },
+  "image-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.imageRedesignPlaceholder", intent: "image-redesign", allowEmpty: true },
   "text-rewrite": { triggerTestId: "editor-taskbar-ai-rewrite", placeholderKey: "editor.taskbar.aiRewritePlaceholder", intent: "text-rewrite" },
   "text-translate": { triggerTestId: "editor-taskbar-ai-translate", placeholderKey: "editor.taskbar.aiTranslatePlaceholder", intent: "text-translate" },
   "frame-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.aiRedesignPlaceholder", intent: "frame-redesign" },
@@ -344,11 +345,12 @@ function EditorContextualTaskBar({
   }, [aiInputOpen, effectiveAiMode, hasSelection, selectionKey, type]);
   if (!active) return null;
   const action = (id, icon, onClick, extra = {}) => <Action key={id} id={id} label={label(id)} icon={icon} onClick={onClick} {...extra} />;
-  const dispatch = (prompt, context, intentOverride = null) => {
+  const dispatch = (prompt, context, intentOverride = null, attachments = null) => {
     const payload = {
       prompt,
       intent: intentOverride || prompt,
       context: context || extractNodeContext(node),
+      ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
       autoSend: true
     };
     dispatchToAgent(payload);
@@ -498,7 +500,13 @@ function EditorContextualTaskBar({
       })}
     </>
   );
-  const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, () => {
+  const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
+      openAiPromptMode("image-redesign");
+    }, {
+      label: t("editor.taskbar.imageRedesign"),
+      ai: true,
+      active: aiInputOpen && effectiveAiMode === "image-redesign",
+    })}{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, () => {
       void removeBackground?.();
     }, {
       label: label("matting"),
@@ -794,6 +802,7 @@ function EditorContextualTaskBar({
           autoFocus
           busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
           keepOpenOnSubmit={isWebAiInput}
+          allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
           status={isWebAiInput ? webGenStatus : null}
           placeholder={
             isRepaintInput
@@ -815,6 +824,19 @@ function EditorContextualTaskBar({
             if (isWebAiInput) {
               if (webGenBusy) return;
               void runWebAiPrompt(prompt);
+              return;
+            }
+            if (effectiveAiMode === "image-redesign") {
+              const refUrls = extractSelectedReferenceImages();
+              const attachments = refUrls.map((dataUrl, idx) => ({
+                kind: "image",
+                name: idx === 0 ? (node?.name || "Image") : `Reference ${idx + 1}`,
+                dataUrl,
+                mimeType: "image/png",
+              }));
+              const basePrompt = t("editor.taskbar.imageRedesignPrompt");
+              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              dispatch(finalPrompt, context, "image-redesign", attachments);
               return;
             }
             dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);

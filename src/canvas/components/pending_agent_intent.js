@@ -4,7 +4,7 @@ export function consumePendingAgentIntent(store, send) {
   const pending = state.pendingAgentIntent;
   if (!pending?.prompt?.trim()) return false;
   state.clearPendingAgentIntent();
-  send(pending.prompt, pending.node);
+  send(pending.prompt, pending.node, pending.attachments);
   return true;
 }
 

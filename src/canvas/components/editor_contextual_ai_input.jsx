@@ -109,6 +109,7 @@ function EditorContextualAiInput({
   autoFocus = true,
   busy = false,
   keepOpenOnSubmit = false,
+  allowEmptySubmit = false,
   status = null,
   className = "",
   inputTestId = "editor-contextual-ai-input",
@@ -156,11 +157,11 @@ function EditorContextualAiInput({
       }
       if (busy) return;
       const trimmed = prompt.trim();
-      if (!trimmed) return;
+      if (!trimmed && !allowEmptySubmit) return;
 
       if (onDispatch) {
         onDispatch(trimmed, context);
-      } else {
+      } else if (trimmed) {
         dispatchToAgent({
           prompt: trimmed,
           intent: trimmed,
@@ -173,7 +174,7 @@ function EditorContextualAiInput({
         onClose?.();
       }
     },
-    [busy, prompt, context, onDispatch, onClose, keepOpenOnSubmit]
+    [busy, prompt, allowEmptySubmit, context, onDispatch, onClose, keepOpenOnSubmit]
   );
 
   const handleKeyDown = useCallback(
@@ -191,7 +192,7 @@ function EditorContextualAiInput({
     [handleSubmit, onClose]
   );
 
-  const canSubmit = !busy && prompt.trim().length > 0;
+  const canSubmit = !busy && (allowEmptySubmit || prompt.trim().length > 0);
   const caretStyle = typeof caretLeft === "number"
     ? { left: `${caretLeft}px` }
     : { left: "50%" };
@@ -275,6 +276,7 @@ EditorContextualAiInput.propTypes = {
   autoFocus: PropTypes.bool,
   busy: PropTypes.bool,
   keepOpenOnSubmit: PropTypes.bool,
+  allowEmptySubmit: PropTypes.bool,
   status: PropTypes.shape({ text: PropTypes.string, error: PropTypes.bool }),
   className: PropTypes.string,
   inputTestId: PropTypes.string,

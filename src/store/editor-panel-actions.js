@@ -26,6 +26,9 @@ export function createEditorPanelActions(set) {
         prompt: (payload?.prompt || payload?.intent || "").trim(),
         action: payload?.tool || payload?.intent || "custom",
         node: payload?.context || null,
+        ...(Array.isArray(payload?.attachments) && payload.attachments.length
+          ? { attachments: payload.attachments }
+          : {}),
         headless: Boolean(payload?.headless),
         timestamp: Date.now(),
       };

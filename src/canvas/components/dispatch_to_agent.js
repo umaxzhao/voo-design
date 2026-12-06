@@ -8,17 +8,20 @@ export function dispatchToAgent({
   intent = "",
   tool = null,
   context = null,
+  attachments = null,
   autoSend = true,
   headless = false,
 }) {
   const normalizedPrompt = (prompt || intent || "").trim();
   const normalizedIntent = (intent || prompt || "").trim();
+  const normalizedAttachments = Array.isArray(attachments) && attachments.length ? attachments : null;
 
   const payload = {
     prompt: normalizedPrompt,
     intent: normalizedIntent,
     tool: tool || null,
     context: context || null,
+    ...(normalizedAttachments ? { attachments: normalizedAttachments } : {}),
     autoSend,
     headless: Boolean(headless),
   };
@@ -69,6 +72,7 @@ export function dispatchToAgent({
             intent: payload.intent,
             tool: payload.tool,
             context: payload.context,
+            ...(normalizedAttachments ? { attachments: normalizedAttachments } : {}),
             autoSend,
           },
         })
