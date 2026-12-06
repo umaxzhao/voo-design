@@ -11,11 +11,11 @@ export default {
 
   "onboardingGuide.mode.label": "Setup mode",
   "onboardingGuide.mode.lightweight.title": "Lightweight",
-  "onboardingGuide.mode.lightweight.desc": "Gemini / ChatGPT via Chrome",
+  "onboardingGuide.mode.lightweight.desc": "Use web chat or no AI",
   "onboardingGuide.mode.agent.title": "Agent",
-  "onboardingGuide.mode.agent.desc": "CLI / API / VOO Cloud",
+  "onboardingGuide.mode.agent.desc": "ChatGPT, Gemini agents or AI providers",
   "onboardingGuide.mode.local.title": "Local",
-  "onboardingGuide.mode.local.desc": "All-local · higher specs",
+  "onboardingGuide.mode.local.desc": "Open-source models locally, higher specs",
 
   "onboardingGuide.lightweight.platformLabel": "Web AI chat platform",
   "onboardingGuide.lightweight.gemini": "Gemini",

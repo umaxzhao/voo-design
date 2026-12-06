@@ -11,11 +11,11 @@ export default {
 
   "onboardingGuide.mode.label": "使用模式",
   "onboardingGuide.mode.lightweight.title": "轻量模式",
-  "onboardingGuide.mode.lightweight.desc": "Chrome扩展绑定Gemini/ChatGPT",
+  "onboardingGuide.mode.lightweight.desc": "使用网页对话或不使用AI",
   "onboardingGuide.mode.agent.title": "智能体模式",
-  "onboardingGuide.mode.agent.desc": "本地CLI / API / VOO Cloud",
+  "onboardingGuide.mode.agent.desc": "ChatGPT、Gemini等智能体或AI供应商",
   "onboardingGuide.mode.local.title": "本地模式",
-  "onboardingGuide.mode.local.desc": "全本地运行 · 需较高性能",
+  "onboardingGuide.mode.local.desc": "开源模型本地运行，设备要求较高",
 
   "onboardingGuide.lightweight.platformLabel": "选择网页AI对话平台",
   "onboardingGuide.lightweight.gemini": "Gemini网页版",
