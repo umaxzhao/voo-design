@@ -198,7 +198,13 @@ export default function OnboardingGuide({ open, onClose, steps }) {
 
       const draft = loadDraft();
       if (draft) {
-        if (typeof draft.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < activeSteps.length) {
+        const draftMode = draft.selectedMode || ONBOARDING_MODE.AGENT;
+        const maxSteps =
+          steps?.length ??
+          (draftMode === ONBOARDING_MODE.AGENT
+            ? AGENT_MODE_STEPS.length
+            : ONBOARDING_STEPS.length);
+        if (typeof draft.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < maxSteps) {
           setStepIndex(draft.stepIndex);
         } else {
           setStepIndex(0);
@@ -235,7 +241,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
           .catch(() => {});
       }
     }
-  }, [open, isElectron, activeSteps.length]);
+  }, [open, isElectron, steps]);
 
   // Persist draft on step or selection change
   useEffect(() => {
@@ -371,7 +377,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
           <div
             ref={contentRef}
             data-testid="onboarding-scroll-content"
-            className="ui-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pb-6 pt-2"
+            className="ui-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pb-6 pt-2 [scrollbar-gutter:stable]"
           >
             {currentStep === GUIDE_STEP.MODE_SELECT && (
               <div className="flex flex-col gap-3">
