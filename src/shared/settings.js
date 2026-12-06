@@ -78,6 +78,8 @@ const STORAGE_KEYS = [
   "voo.editor.autoSaveDrafts",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
+  // Default design system for new generations ("auto" = crafted per brief).
+  "voo.designSystems.default",
 ];
 
 const cache = new Map();

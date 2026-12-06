@@ -11,6 +11,7 @@ import {
   DEFAULT_DESIGN_SYSTEM_ID,
   DEFAULT_STYLE_ID,
 } from "./welcome_dashboard/generation-options.js";
+import { DEFAULT_DESIGN_SYSTEM_SETTING } from "../editor/design_system_registry.js";
 import CommunityTemplatesView from "./community_templates_view.jsx";
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
@@ -60,7 +61,15 @@ export default function WelcomeDashboard() {
   const [promptText, setPromptText] = useState("");
   const [modelId, setModelId] = useState(() => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
-  const [designSystemId, setDesignSystemId] = useState(DEFAULT_DESIGN_SYSTEM_ID);
+  const [designSystemId, setDesignSystemId] = useState(
+    () => getSetting(DEFAULT_DESIGN_SYSTEM_SETTING) || DEFAULT_DESIGN_SYSTEM_ID,
+  );
+  useEffect(
+    () => onSettingChange(DEFAULT_DESIGN_SYSTEM_SETTING, (next) => {
+      setDesignSystemId(typeof next === "string" && next.trim() ? next.trim() : DEFAULT_DESIGN_SYSTEM_ID);
+    }),
+    [],
+  );
   const [size, setSize] = useState(null);
   const references = usePromptAttachments(t);
   const { attachments, attachmentError, addFiles: handleAttachmentsSelected } = references;

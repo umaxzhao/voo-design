@@ -35,6 +35,76 @@ function clampPx(val, fallback, min, max) {
   return Math.max(min, Math.min(max, num));
 }
 
+export function AutoDesignBoard({ active = false, onUse = null, activeLabel = "Default", useLabel = "Set as default" }) {
+  return (
+    <div
+      data-testid="design-system-auto-board"
+      className="flex flex-col gap-5 overflow-hidden rounded-2xl bg-[#121212] p-5 text-neutral-100"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-3.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <Sparkles size={15} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-[#a7ffd4]" />
+            <span className="text-[15px] font-semibold tracking-tight text-neutral-100">Auto</span>
+            <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] uppercase text-neutral-400">
+              ADAPTIVE
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-neutral-400">
+            Crafted to fit your brief — composes a fresh design system for every generation.
+          </p>
+        </div>
+        <div className="shrink-0">
+          {active ? (
+            <span className="inline-flex h-7 items-center rounded-lg bg-neutral-800 px-2.5 text-[11px] font-medium text-white">
+              {activeLabel}
+            </span>
+          ) : onUse ? (
+            <button
+              type="button"
+              onClick={onUse}
+              className="inline-flex h-7 items-center rounded-lg bg-[#a7ffd4] px-2.5 text-[11px] font-medium text-black outline-none transition-opacity hover:opacity-85 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              {useLabel}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1.5 rounded-xl bg-white/[0.04] p-3.5">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">PALETTE</span>
+          <span className="text-xs font-medium text-neutral-100">Intent-driven colors</span>
+          <p className="text-[11px] leading-relaxed text-neutral-400">
+            Selects canvas, surface, ink, and accent roles matched to your product mood.
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5 rounded-xl bg-white/[0.04] p-3.5">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">TYPOGRAPHY</span>
+          <span className="text-xs font-medium text-neutral-100">Adaptive type scale</span>
+          <p className="text-[11px] leading-relaxed text-neutral-400">
+            Balances display, heading, and body hierarchy for editorial or dense UI.
+          </p>
+        </div>
+        <div className="flex flex-col gap-1.5 rounded-xl bg-white/[0.04] p-3.5">
+          <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">SYSTEM</span>
+          <span className="text-xs font-medium text-neutral-100">Icons, radii & spacing</span>
+          <p className="text-[11px] leading-relaxed text-neutral-400">
+            Harmonizes stroke weight, corner radii, and spacing rhythm before layout.
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+AutoDesignBoard.propTypes = {
+  active: PropTypes.bool,
+  onUse: PropTypes.func,
+  activeLabel: PropTypes.string,
+  useLabel: PropTypes.string,
+};
+
 /**
  * Minimal Google Stitch–style visual Design Board for the selected design system.
  * Displays English specimen labels with flat surfaces and no nested borders.

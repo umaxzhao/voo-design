@@ -4,8 +4,8 @@
  */
 function draftOf(system) {
   return {
-    tokens: structuredClone(system.designTokens),
-    designMd: system.designMd ?? "",
+    tokens: system?.designTokens ? structuredClone(system.designTokens) : null,
+    designMd: system?.designMd ?? "",
   };
 }
 

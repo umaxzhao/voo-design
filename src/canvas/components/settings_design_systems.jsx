@@ -2,12 +2,15 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
 import {
+  AUTO_DESIGN_SYSTEM_ID,
   applyDesignSystemToDocument,
   deleteDesignSystem,
   designSystemName,
   duplicateDesignSystem,
   listDesignSystems,
+  loadDefaultDesignSystemId,
   renameDesignSystem,
+  saveDefaultDesignSystemId,
   saveDesignSystemEdits,
 } from "../editor/design_system_registry.js";
 import { GETDESIGN_MD_CATEGORIES } from "../getdesign_md_index.js";
@@ -15,7 +18,7 @@ import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { updateTokenPath } from "./design_token_controls.js";
 import { ChevronDown } from "lucide-react";
 import DesignSystemActions, { ACTION_CLASS } from "./design_system_actions.jsx";
-import DesignSystemBoard from "./design_system_board.jsx";
+import DesignSystemBoard, { AutoDesignBoard } from "./design_system_board.jsx";
 import DesignSystemCards, {
   COLLAPSED_COUNT,
   DESIGN_SYSTEM_TAB_PREFIX,
@@ -39,10 +42,28 @@ function errorText(error, t) {
   return error.code ? t(`designSystems.error.${error.code}`) : error.message;
 }
 
+export const AUTO_DESIGN_SYSTEM = Object.freeze({
+  id: AUTO_DESIGN_SYSTEM_ID,
+  nameKey: "designSystems.auto.name",
+  builtIn: true,
+  isAuto: true,
+  mode: "auto",
+  tagline: "Crafted to fit your brief",
+  taglineZh: "根据需求制造",
+});
+
 /** Filters built-in and custom systems by category, color mode, and search query. */
 export function filterDesignSystems(systems, { category = "all", mode = "all", query = "", t = (k) => k } = {}) {
   const needle = String(query ?? "").trim().toLowerCase();
   return systems.filter((system) => {
+    if (system.isAuto) {
+      if (category !== "all" || mode !== "all") return false;
+      if (!needle) return true;
+      return [system.id, designSystemName(system, t), system.tagline, system.taglineZh, "auto", "自动"]
+        .join(" ")
+        .toLowerCase()
+        .includes(needle);
+    }
     if (category === "custom") {
       if (system.builtIn) return false;
     } else if (category !== "all") {
@@ -72,16 +93,24 @@ export default function SettingsDesignSystems() {
   const { t, locale } = useI18n();
   const pageId = useDesignStore((s) => s.editingNodeId);
   const [custom, commit] = useCustomDesignSystems();
-  const systems = useMemo(() => listDesignSystems(custom), [custom]);
+  const concreteSystems = useMemo(() => listDesignSystems(custom), [custom]);
+  const systems = useMemo(() => [AUTO_DESIGN_SYSTEM, ...concreteSystems], [concreteSystems]);
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
   const [query, setQuery] = useState("");
+  const [defaultId, setDefaultId] = useState(() => loadDefaultDesignSystemId());
   const [appliedId, setAppliedId] = useState(null);
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState("");
-  const [state, dispatch] = useReducer(editorReducer, systems[0], initialEditorState);
-  const selected = systems.find((system) => system.id === state.selectedId) ?? systems[0];
+  const initialSelected = useMemo(
+    () => systems.find((system) => system.id === defaultId) ?? AUTO_DESIGN_SYSTEM,
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [state, dispatch] = useReducer(editorReducer, initialSelected, initialEditorState);
+  const selected = systems.find((system) => system.id === state.selectedId) ?? AUTO_DESIGN_SYSTEM;
   const selectedName = designSystemName(selected, t);
+  const activeId = appliedId || defaultId || AUTO_DESIGN_SYSTEM_ID;
   const pageEditorRef = useRef(null);
   const syncedPageRef = useRef(null);
 
@@ -189,9 +218,22 @@ export default function SettingsDesignSystems() {
   });
 
   const use = () => run(async () => {
-    const fullMd = selected.cardUrl ? await loadStringersCardMd(selected) : null;
-    applyDesignSystemToDocument(pageEditorRef.current, selected, { designMd: fullMd || state.designMd });
-    setAppliedId(selected.id);
+    if (selected.isAuto) {
+      await saveDefaultDesignSystemId(AUTO_DESIGN_SYSTEM_ID);
+      setDefaultId(AUTO_DESIGN_SYSTEM_ID);
+      setAppliedId(null);
+      setStatus(t("designSystems.auto.applied"));
+      return;
+    }
+    await saveDefaultDesignSystemId(selected.id);
+    setDefaultId(selected.id);
+    if (available && pageEditorRef.current) {
+      const fullMd = selected.cardUrl ? await loadStringersCardMd(selected) : null;
+      applyDesignSystemToDocument(pageEditorRef.current, selected, { designMd: fullMd || state.designMd });
+      setAppliedId(selected.id);
+    } else {
+      setAppliedId(selected.id);
+    }
     setStatus(t("designSystems.applied", { name: selectedName }));
   });
 
@@ -284,7 +326,7 @@ export default function SettingsDesignSystems() {
         <DesignSystemCards
           systems={filteredSystems}
           selectedId={selected.id}
-          appliedId={appliedId}
+          appliedId={activeId}
           onSelect={select}
           expanded={cardsExpanded}
           onToggleExpanded={() => setCardsExpanded((open) => !open)}
@@ -294,96 +336,106 @@ export default function SettingsDesignSystems() {
           {t("designSystems.noMatch")}
         </p>
       )}
-      {!available && <p className="text-xs text-neutral-400">{t("designSystems.noDocument")}</p>}
       {missingApplied && <p className="text-xs text-neutral-400">{t("designSystems.appliedMissing")}</p>}
       {/* Only the selected system's content renders under the tab row. */}
       <SettingsTabPanel idPrefix={DESIGN_SYSTEM_TAB_PREFIX} selectedId={selected.id} testId="design-system-panel">
-        {state.renaming && (
-          <DesignSystemActions
-            system={selected}
-            name={selectedName}
-            canUse={available && !state.dirty}
-            renaming={state.renaming}
-            confirmingDelete={state.confirmingDelete}
+        {selected.isAuto ? (
+          <AutoDesignBoard
+            active={activeId === AUTO_DESIGN_SYSTEM_ID}
             onUse={use}
-            onDuplicate={duplicate}
-            onRenameToggle={(value) => dispatch({ type: "rename", value })}
-            onRename={rename}
-            onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
-            onDelete={remove}
+            activeLabel={t("designSystems.auto.active")}
+            useLabel={t("designSystems.auto.use")}
           />
-        )}
-        <DesignSystemBoard
-          name={selectedName}
-          tagline={selected.tagline || selected.taglineZh || ""}
-          mode={selected.mode || ""}
-          tokens={state.tokens}
-          renderActions={state.renaming ? null : (boardColors) => (
-            <DesignSystemActions
-              system={selected}
+        ) : (
+          <>
+            {state.renaming && (
+              <DesignSystemActions
+                system={selected}
+                name={selectedName}
+                canUse={!state.dirty}
+                renaming={state.renaming}
+                confirmingDelete={state.confirmingDelete}
+                onUse={use}
+                onDuplicate={duplicate}
+                onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                onRename={rename}
+                onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
+                onDelete={remove}
+              />
+            )}
+            <DesignSystemBoard
               name={selectedName}
-              canUse={available && !state.dirty}
-              renaming={false}
-              confirmingDelete={state.confirmingDelete}
-              onUse={use}
-              onDuplicate={duplicate}
-              onRenameToggle={(value) => dispatch({ type: "rename", value })}
-              onRename={rename}
-              onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
-              onDelete={remove}
-              boardColors={boardColors}
-            />
-          )}
-        />
-        {selected.sourceUrl && (
-          <p className="text-xs text-neutral-400">
-            <a
-              href={selected.sourceUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="underline decoration-white/20 underline-offset-2 hover:text-neutral-200"
-            >
-              {t("designSystems.reference", { source: selected.sourceName })}
-            </a>
-          </p>
-        )}
-        {state.dirty && <p className="text-xs text-neutral-400">{t("designSystems.saveFirst")}</p>}
-        <details
-          open={state.dirty || undefined}
-          className="group overflow-hidden rounded-2xl bg-white/[0.04]"
-        >
-          <summary
-            data-testid="design-system-toggle-editor"
-            className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-white/[0.04]"
-          >
-            <span>{`${t("designSystems.editorTitle")} · ${selectedName}`}</span>
-            <ChevronDown
-              size={14}
-              strokeWidth={1.6}
-              aria-hidden="true"
-              className="shrink-0 text-neutral-400 transition-transform group-open:rotate-180"
-            />
-          </summary>
-          <div className="flex flex-col gap-3 border-t border-white/[0.06] px-4 py-3.5">
-            {selected.builtIn && <p className="text-xs text-neutral-400">{t("designSystems.builtInNotice")}</p>}
-            <DesignTokenFields
+              tagline={selected.tagline || selected.taglineZh || ""}
+              mode={selected.mode || ""}
               tokens={state.tokens}
-              designMd={state.designMd}
-              onTokenChange={(path, value) => {
-                dispatch({ type: "tokens", tokens: updateTokenPath(state.tokens, path, value) });
-                setStatus(t("designSystems.unsaved"));
-              }}
-              onMarkdownChange={(designMd) => {
-                dispatch({ type: "markdown", designMd });
-                setStatus(t("designSystems.unsaved"));
-              }}
+              renderActions={state.renaming ? null : (boardColors) => (
+                <DesignSystemActions
+                  system={selected}
+                  name={selectedName}
+                  canUse={!state.dirty}
+                  renaming={false}
+                  confirmingDelete={state.confirmingDelete}
+                  onUse={use}
+                  onDuplicate={duplicate}
+                  onRenameToggle={(value) => dispatch({ type: "rename", value })}
+                  onRename={rename}
+                  onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
+                  onDelete={remove}
+                  boardColors={boardColors}
+                />
+              )}
             />
-            <button type="button" disabled={!state.dirty} onClick={save} className={ACTION_CLASS}>
-              {selected.builtIn ? t("designSystems.saveAsCopy") : t("designSystems.save")}
-            </button>
-            <p role="status" className="text-xs text-neutral-400">{status}</p>
-          </div>
-        </details>
+            {selected.sourceUrl && (
+              <p className="text-xs text-neutral-400">
+                <a
+                  href={selected.sourceUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="underline decoration-white/20 underline-offset-2 hover:text-neutral-200"
+                >
+                  {t("designSystems.reference", { source: selected.sourceName })}
+                </a>
+              </p>
+            )}
+            {state.dirty && <p className="text-xs text-neutral-400">{t("designSystems.saveFirst")}</p>}
+            <details
+              open={state.dirty || undefined}
+              className="group overflow-hidden rounded-2xl bg-white/[0.04]"
+            >
+              <summary
+                data-testid="design-system-toggle-editor"
+                className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-white/[0.04]"
+              >
+                <span>{`${t("designSystems.editorTitle")} · ${selectedName}`}</span>
+                <ChevronDown
+                  size={14}
+                  strokeWidth={1.6}
+                  aria-hidden="true"
+                  className="shrink-0 text-neutral-400 transition-transform group-open:rotate-180"
+                />
+              </summary>
+              <div className="flex flex-col gap-3 border-t border-white/[0.06] px-4 py-3.5">
+                {selected.builtIn && <p className="text-xs text-neutral-400">{t("designSystems.builtInNotice")}</p>}
+                <DesignTokenFields
+                  tokens={state.tokens}
+                  designMd={state.designMd}
+                  onTokenChange={(path, value) => {
+                    dispatch({ type: "tokens", tokens: updateTokenPath(state.tokens, path, value) });
+                    setStatus(t("designSystems.unsaved"));
+                  }}
+                  onMarkdownChange={(designMd) => {
+                    dispatch({ type: "markdown", designMd });
+                    setStatus(t("designSystems.unsaved"));
+                  }}
+                />
+                <button type="button" disabled={!state.dirty} onClick={save} className={ACTION_CLASS}>
+                  {selected.builtIn ? t("designSystems.saveAsCopy") : t("designSystems.save")}
+                </button>
+                <p role="status" className="text-xs text-neutral-400">{status}</p>
+              </div>
+            </details>
+          </>
+        )}
       </SettingsTabPanel>
     </div>
   );

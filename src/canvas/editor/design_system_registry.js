@@ -4,6 +4,9 @@ import { BUILT_IN_DESIGN_SYSTEMS } from "./design_system_presets.js";
 
 /** Persisted list of user-created systems: [{ id, name, designTokens, designMd }]. */
 export const CUSTOM_DESIGN_SYSTEMS_SETTING = "voo.designSystems.custom";
+/** Persisted default design system for new generations ("auto" crafts one per brief). */
+export const DEFAULT_DESIGN_SYSTEM_SETTING = "voo.designSystems.default";
+export const AUTO_DESIGN_SYSTEM_ID = "auto";
 export const MAX_DESIGN_SYSTEM_NAME_LENGTH = 60;
 
 /** Errors carry a stable `code` so the UI can translate them. */
@@ -66,6 +69,16 @@ export function saveCustomDesignSystems(list) {
     designMd,
   }));
   return setSetting(CUSTOM_DESIGN_SYSTEMS_SETTING, stored);
+}
+
+export function loadDefaultDesignSystemId() {
+  const saved = getSetting(DEFAULT_DESIGN_SYSTEM_SETTING);
+  return typeof saved === "string" && saved.trim() ? saved.trim() : AUTO_DESIGN_SYSTEM_ID;
+}
+
+export function saveDefaultDesignSystemId(id) {
+  const next = typeof id === "string" && id.trim() ? id.trim() : AUTO_DESIGN_SYSTEM_ID;
+  return setSetting(DEFAULT_DESIGN_SYSTEM_SETTING, next);
 }
 
 /** Built-in presets first, then the user's systems. */
