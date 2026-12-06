@@ -9,6 +9,10 @@ import {
   SIMPLE_ADJUSTMENTS,
 } from "../../editor/adjustment_kinds.js";
 import {
+  FILTER_KINDS,
+  TONE_ADJUSTMENT_KINDS,
+} from "../../editor/adjustment_catalog.js";
+import {
   STACK_BLEND_MODES,
   normalizeFilterMask,
 } from "../../editor/live_filter_stack.js";
@@ -17,6 +21,18 @@ export const DEFAULT_VALUE = 50;
 const PARAM_VALUE_LABELS = {
   motionBlur: "editor.liveFilters.value",
 };
+
+const KIND_GROUP_ACCENT = {
+  adjustment: "#7fd4a8",
+  filter: "#38bdf8",
+  effect: "#b3a0ff",
+};
+
+function accentForFilterKind(kind) {
+  if (FILTER_KINDS.includes(kind)) return KIND_GROUP_ACCENT.filter;
+  if (TONE_ADJUSTMENT_KINDS.includes(kind)) return KIND_GROUP_ACCENT.adjustment;
+  return KIND_GROUP_ACCENT.effect;
+}
 
 export default function LiveFilterStack({
   object,
@@ -145,9 +161,10 @@ export default function LiveFilterStack({
               role="switch"
               aria-checked={entry.enabled}
               onClick={() => toggleEntry(entry.id)}
-              className={`h-4 w-2 rounded-full transition-colors ${
-                entry.enabled ? "bg-[#a7ffd4]" : "bg-neutral-600"
+              className={`size-2 shrink-0 rounded-full transition-colors ${
+                entry.enabled ? "" : "bg-neutral-600"
               }`}
+              style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
               aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
               data-testid={`live-filter-toggle-${entry.kind}`}
             />
