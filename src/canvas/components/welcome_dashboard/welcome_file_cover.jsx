@@ -82,7 +82,7 @@ export default function WelcomeFileCover({ item }) {
           src={cover}
           alt=""
           data-testid="welcome-file-cover-image"
-          className="size-full object-contain"
+          className="size-full object-cover object-top"
           onError={() => {
             setCover(null);
             setFailedImage(true);
