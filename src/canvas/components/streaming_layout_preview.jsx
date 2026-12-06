@@ -172,8 +172,6 @@ export default function StreamingLayoutPreview({
     };
   }, []);
 
-  const isPortrait = height > width * 1.05;
-
   return (
     <div
       ref={canvasWrapRef}
@@ -185,61 +183,19 @@ export default function StreamingLayoutPreview({
           data-testid="streaming-layout-skeleton"
           role="status"
           aria-label={t("agent.panel.busy")}
-          className="absolute inset-0 overflow-hidden bg-neutral-900"
+          className="absolute inset-0 overflow-hidden bg-neutral-950"
         >
-          {/* Ambient dot-grid + drifting mint/purple aurora + vertical Stitch scan beam */}
-          <div className="voo-stitch-grid pointer-events-none absolute inset-0" />
-          <div className="voo-stitch-aurora pointer-events-none absolute -inset-12" />
-          <div className="voo-stitch-scan pointer-events-none absolute inset-x-0 top-0 h-28" />
+          {/* Minimal Google Stitch-style breathing liquid aurora + silky diagonal light sheen */}
+          <div className="voo-stitch-blob-mint pointer-events-none absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full" />
+          <div className="voo-stitch-blob-violet pointer-events-none absolute -bottom-1/4 -right-1/4 h-[85%] w-[85%] rounded-full" />
+          <div className="voo-stitch-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2" />
+          <div className="pointer-events-none absolute inset-0 border border-white/[0.06]" />
 
-          {/* Aspect-aware breathing wireframe ghost blocks */}
-          <div className="pointer-events-none absolute inset-0 flex flex-col gap-4 p-6">
-            <div className="voo-stitch-block flex h-7 items-center justify-between rounded-lg border border-white/[0.06] bg-white/[0.04] px-3">
-              <span className="h-2 w-16 rounded-full bg-white/[0.12]" />
-              <div className="flex gap-2">
-                <span className="h-2 w-8 rounded-full bg-white/[0.08]" />
-                <span className="h-2 w-8 rounded-full bg-white/[0.08]" />
-              </div>
-            </div>
-            <div className={`grid flex-1 gap-4 ${isPortrait ? "grid-cols-1" : "grid-cols-12"}`}>
-              <div
-                className={`voo-stitch-block flex flex-col justify-center gap-3 rounded-xl border border-white/[0.06] bg-white/[0.03] p-5 ${isPortrait ? "" : "col-span-7"}`}
-                style={{ animationDelay: "180ms" }}
-              >
-                <span className="h-2.5 w-20 rounded-full bg-emerald-400/25" />
-                <span className="h-5 w-4/5 rounded-md bg-white/[0.10]" />
-                <span className="h-5 w-3/5 rounded-md bg-white/[0.08]" />
-                <span className="mt-1 h-2.5 w-2/3 rounded-full bg-white/[0.06]" />
-                <div className="mt-3 flex gap-2.5">
-                  <span className="h-7 w-24 rounded-lg bg-emerald-400/20" />
-                  <span className="h-7 w-20 rounded-lg border border-white/[0.08] bg-white/[0.03]" />
-                </div>
-              </div>
-              <div
-                className={`voo-stitch-block rounded-xl border border-white/[0.06] bg-white/[0.04] ${isPortrait ? "min-h-[34%]" : "col-span-5"}`}
-                style={{ animationDelay: "360ms" }}
-              />
-            </div>
-            <div className={`grid gap-3 ${isPortrait ? "grid-cols-2" : "grid-cols-3"}`}>
-              {[0, 1, ...(isPortrait ? [] : [2])].map((idx) => (
-                <div
-                  key={idx}
-                  className="voo-stitch-block flex h-16 flex-col justify-center gap-2 rounded-xl border border-white/[0.06] bg-white/[0.03] px-3.5"
-                  style={{ animationDelay: `${480 + idx * 140}ms` }}
-                >
-                  <span className="h-2.5 w-1/2 rounded-full bg-white/[0.10]" />
-                  <span className="h-2 w-4/5 rounded-full bg-white/[0.06]" />
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Centered active Design Bot drafting pill */}
+          {/* Whisper-quiet centered status capsule */}
           <div className="absolute inset-0 flex items-center justify-center">
-            <div className="flex items-center gap-2 rounded-full border border-white/[0.12] bg-neutral-900/95 px-3.5 py-1.5 backdrop-blur-md">
-              <DesignBotAvatar bot={activeBot} size={22} mood="thinking" />
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 motion-safe:animate-pulse" />
-              <span className="text-[12px] font-medium text-neutral-100">
+            <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-neutral-900/75 px-3.5 py-1.5 backdrop-blur-md motion-safe:animate-pulse">
+              <DesignBotAvatar bot={activeBot} size={20} mood="thinking" />
+              <span className="text-[12px] font-medium tracking-[-0.01em] text-neutral-200">
                 {t("agent.authoring.generation")}
               </span>
             </div>

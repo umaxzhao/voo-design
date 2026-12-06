@@ -1476,75 +1476,74 @@ select {
   background: #000;
 }
 
-/* Google Stitch-inspired drafting canvas waiting animation (GPU-only transform/opacity) */
-@keyframes voo-stitch-aurora-drift {
+/* Google Stitch-inspired ethereal liquid aurora waiting animation (GPU-only transform/opacity) */
+@keyframes voo-stitch-blob-a {
   0%, 100% {
-    transform: translate3d(-6%, -4%, 0) scale(1);
+    transform: translate3d(-12%, -10%, 0) scale(1);
+    opacity: 0.42;
+  }
+  50% {
+    transform: translate3d(14%, 10%, 0) scale(1.16);
+    opacity: 0.72;
+  }
+}
+
+@keyframes voo-stitch-blob-b {
+  0%, 100% {
+    transform: translate3d(12%, 12%, 0) scale(1.06);
+    opacity: 0.36;
+  }
+  50% {
+    transform: translate3d(-14%, -8%, 0) scale(0.94);
+    opacity: 0.64;
+  }
+}
+
+@keyframes voo-stitch-sheen {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  20% {
     opacity: 0.55;
   }
-  50% {
-    transform: translate3d(6%, 5%, 0) scale(1.08);
-    opacity: 0.85;
-  }
-}
-
-@keyframes voo-stitch-scan-sweep {
-  0% {
-    transform: translateY(-20%);
-    opacity: 0;
-  }
-  12% {
-    opacity: 1;
-  }
-  88% {
-    opacity: 1;
+  80% {
+    opacity: 0.55;
   }
   100% {
-    transform: translateY(115%);
+    transform: translate3d(220%, 0, 0) skewX(-22deg);
     opacity: 0;
   }
 }
 
-@keyframes voo-stitch-block-pulse {
-  0%, 100% {
-    opacity: 0.28;
-  }
-  50% {
-    opacity: 0.62;
-  }
+.voo-stitch-blob-mint {
+  background: radial-gradient(circle at center, rgba(167, 255, 212, 0.24) 0%, rgba(167, 255, 212, 0.06) 42%, transparent 72%);
+  filter: blur(48px);
+  animation: voo-stitch-blob-a 7s ease-in-out infinite;
 }
 
-.voo-stitch-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.09) 1px, transparent 1px);
-  background-size: 20px 20px;
+.voo-stitch-blob-violet {
+  background: radial-gradient(circle at center, rgba(229, 178, 255, 0.22) 0%, rgba(229, 178, 255, 0.05) 45%, transparent 72%);
+  filter: blur(52px);
+  animation: voo-stitch-blob-b 8.5s ease-in-out infinite;
 }
 
-.voo-stitch-aurora {
-  background:
-    radial-gradient(60% 50% at 28% 24%, rgba(167, 255, 212, 0.16), transparent 70%),
-    radial-gradient(55% 48% at 74% 72%, rgba(229, 178, 255, 0.15), transparent 70%);
-  animation: voo-stitch-aurora-drift 6.5s ease-in-out infinite;
-}
-
-.voo-stitch-scan {
+.voo-stitch-sheen {
   background: linear-gradient(
-    to bottom,
+    90deg,
     transparent 0%,
-    rgba(167, 255, 212, 0.06) 65%,
-    rgba(167, 255, 212, 0.28) 97%,
-    rgba(229, 178, 255, 0.45) 100%
+    rgba(255, 255, 255, 0.04) 35%,
+    rgba(167, 255, 212, 0.09) 50%,
+    rgba(255, 255, 255, 0.04) 65%,
+    transparent 100%
   );
-  animation: voo-stitch-scan-sweep 2.8s cubic-bezier(0.4, 0, 0.2, 1) infinite;
-}
-
-.voo-stitch-block {
-  animation: voo-stitch-block-pulse 2.2s ease-in-out infinite;
+  animation: voo-stitch-sheen 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .voo-stitch-aurora,
-  .voo-stitch-scan,
-  .voo-stitch-block {
+  .voo-stitch-blob-mint,
+  .voo-stitch-blob-violet,
+  .voo-stitch-sheen {
     animation: none;
   }
 }
