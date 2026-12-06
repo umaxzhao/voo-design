@@ -10,6 +10,13 @@ function imageSizeForFrame(frame, isLocal = false) {
   return ratio > 1.15 ? '1536x1024' : ratio < 0.87 ? '1024x1536' : '1024x1024';
 }
 
+function referenceSizeForFrame(frame, isLocal = false) {
+  if (!isLocal) return imageSizeForFrame(frame, false);
+  const ratio = Number(frame?.width) / Math.max(1, Number(frame?.height));
+  // Vision encoders downscale references anyway; 512x640 / 640x512 cuts local Qwen Image 2.1 wait ~3.5x.
+  return ratio > 1.15 ? '640x512' : ratio < 0.87 ? '512x640' : '512x512';
+}
+
 async function resolveImageTarget() {
   const providerId = getSetting('agent.imageProviderId');
   const model = getSetting('agent.imageModelId');
@@ -54,9 +61,9 @@ export async function generateDesignReference({ brief, frame, signal }) {
   ].join('\n');
   const { urls } = await runImageJob({
     providerId: target.providerId,
-    request: { model: target.model, prompt, n: 1, size: imageSizeForFrame(frame, target.isLocal) },
+    request: { model: target.model, prompt, n: 1, size: referenceSizeForFrame(frame, target.isLocal) },
     maxPolls: target.isLocal ? 60 : 24,
-    intervalMs: target.isLocal ? 2000 : 1500,
+    intervalMs: target.isLocal ? 1200 : 1500,
     signal,
   });
   const dataUrl = await fetchImageDataUrl(urls[0], signal);

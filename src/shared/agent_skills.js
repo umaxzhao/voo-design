@@ -273,6 +273,22 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
       "- Ensure every screen looks like a real shipped product ready for production engineering.",
     ].join("\n"),
   }),
+  Object.freeze({
+    id: "preset-google-stitch",
+    icon: "stage",
+    accent: "emerald",
+    name: "Google Stitch Skills",
+    author: "google-labs-code",
+    sourceUrl: "https://github.com/google-labs-code/stitch-skills",
+    descriptionKey: "agent.skills.preset.googleStitch",
+    description: "Google Labs Stitch workflow: prompt enhancement, DESIGN.md token contracts, and production-ready UI anatomy.",
+    content: [
+      "- Enhance brief intent before drafting: commit to a concrete atmosphere/vibe, explicit layout architecture, and complete component states.",
+      "- Enforce DESIGN.md semantic token discipline: define background, elevated surface, primary ink, muted ink, hairline border, and single accent tokens upfront and reuse them consistently across every section.",
+      "- Structure every screen from clean, composable flex/grid containers that map 1:1 to production React/HTML components with zero overlapping or clipped text.",
+      "- Keep copy authentic, scannable, and domain-specific; pair crisp UI chrome with dedicated photographic/illustration slots rather than crude inline vectors.",
+    ].join("\n"),
+  }),
 ]);
 
 export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
@@ -284,6 +300,7 @@ export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
   "preset-vercel-guidelines",
   "preset-better-ui",
   "preset-refero-design",
+  "preset-google-stitch",
 ]);
 
 export function getDefaultInstalledAgentSkills() {

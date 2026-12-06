@@ -23,6 +23,7 @@ export default {
   "agent.skills.preset.impeccable": "Impeccable visual craft: disciplined 8px spacing, alignment & zero-clutter polish",
   "agent.skills.preset.uiUxProMax": "End-to-end UX clarity, information architecture & responsive visual hierarchy",
   "agent.skills.preset.referoDesign": "Real-world flagship product UI patterns inspired by Linear, Stripe & Apple",
+  "agent.skills.preset.googleStitch": "Google Labs Stitch workflow: prompt enhancement, DESIGN.md tokens & production UI craft",
   "agent.skills.preset.stageshow": "Product showcase & presentation craft: crisp framing and storytelling",
   "agent.skills.preset.betterUi": "Practical UI polish: spacing rhythm, action hierarchy, edge states",
   "agent.skills.preset.designReview": "Systematic visual & UX critique across hierarchy, spacing, and a11y",

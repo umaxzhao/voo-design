@@ -2,9 +2,11 @@ import { UI_RULES } from './rules.js';
 import { callJson } from './json_call.js';
 import { validateDesignSystem } from '../design_system/schema.js';
 import { DESIGN_SYSTEM_PRESETS } from '../design_system/from_style_kit.js';
-export function validateDirections(value) {
+export function validateDirections(value, { minCount = 2 } = {}) {
   const errors = [];
-  if (!Array.isArray(value) || value.length < 2 || value.length > 3) return { ok: false, errors: ['Expected 2–3 directions'] };
+  if (!Array.isArray(value) || value.length < minCount || value.length > 3) {
+    return { ok: false, errors: [minCount === 1 ? 'Expected 1–3 directions' : 'Expected 2–3 directions'] };
+  }
   const ids = new Set();
   const directions = value.map((d, i) => {
     for (const k of ['id', 'name', 'mood', 'layoutIdea']) if (typeof d?.[k] !== 'string' || !d[k].trim()) errors.push(`${i}.${k}: required string`);
@@ -15,7 +17,16 @@ export function validateDirections(value) {
   return { ok: !errors.length, value: directions, errors };
 }
 export async function createDirections(options) {
-  return callJson({ ...options, system: `Art direct a finished page. ${UI_RULES} Nest flex/grid containers for auto-layout frames. Return an array of 2–3 visually distinct directions: {id,name,mood,layoutIdea,designSystem}. Each designSystem must follow this complete v1 contract. Preset examples: ${JSON.stringify(Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 3))}`, user: options.brief, validate: validateDirections });
+  const single = Boolean(options?.single);
+  const countInstruction = single
+    ? 'Return a JSON array with 1 decisive, cohesive direction: [{id,name,mood,layoutIdea,designSystem}].'
+    : 'Return an array of 2–3 visually distinct directions: {id,name,mood,layoutIdea,designSystem}.';
+  return callJson({
+    ...options,
+    system: `Art direct a finished page. ${UI_RULES} Nest flex/grid containers for auto-layout frames. ${countInstruction} Each designSystem must follow this complete v1 contract. Preset examples: ${JSON.stringify(Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 3))}`,
+    user: options.brief,
+    validate: (value) => validateDirections(value, { minCount: single ? 1 : 2 }),
+  });
 }
 export function pickDirection(directions, choice = 'auto') {
   if (!directions.length) throw new Error('No visual directions');

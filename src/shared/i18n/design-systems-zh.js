@@ -23,6 +23,7 @@ export default {
   "agent.skills.preset.impeccable": "极致视觉工艺：严谨 8px 间距、精准对齐与零杂乱细节打磨",
   "agent.skills.preset.uiUxProMax": "全链路 UX 清晰度、信息架构、可读层级与响应式体验",
   "agent.skills.preset.referoDesign": "真实标杆产品 UI 范式（Linear / Stripe / Apple 级组件结构与质感）",
+  "agent.skills.preset.googleStitch": "Google Labs Stitch 技能集（Prompt 增强、DESIGN.md 语义 Token 与生产级组件排版）",
   "agent.skills.preset.stageshow": "产品演示与舞台叙事：聚焦画面、强烈对比与展示节奏",
   "agent.skills.preset.betterUi": "实用 UI 工艺：清晰主次按钮、间距分组与边界状态",
   "agent.skills.preset.designReview": "系统化视觉与体验走查：对齐、对比度、层级与细节挑刺",

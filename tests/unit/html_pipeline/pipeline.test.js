@@ -4,7 +4,7 @@ vi.mock('../../../src/canvas/agent/html_pipeline/render_html.js', () => ({ HtmlR
 vi.mock('../../../src/canvas/agent/html_pipeline/html_to_nodes.js', () => ({ htmlToNodes: (...args) => mocks.convert(...args) }));
 vi.mock('../../../src/canvas/agent/canvas_tools_build_layout.js', () => ({ createLayoutNode: (...args) => mocks.create(...args) }));
 vi.mock('../../../src/canvas/agent/html_pipeline/critique.js', () => ({ critiqueHtml: (...args) => mocks.critique(...args), repairHtml: (...args) => mocks.repair(...args) }));
-vi.mock('../../../src/canvas/agent/html_pipeline/images.js', () => ({ configuredImageGenerator: () => null, generateDesignReference: (...args) => mocks.referenceGenerator(...args) }));
+vi.mock('../../../src/canvas/agent/html_pipeline/images.js', () => ({ configuredImageGenerator: () => null, resolveConfiguredImageGenerator: async () => null, generateDesignReference: (...args) => mocks.referenceGenerator(...args) }));
 import { runHtmlPipeline, shouldUseHtmlPipeline } from '../../../src/canvas/agent/html_pipeline/pipeline.js';
 import { DESIGN_SYSTEM_PRESETS } from '../../../src/canvas/agent/design_system/from_style_kit.js';
 const directions = Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 2).map((designSystem, i) => ({ id: String(i), name: designSystem.name, mood: 'calm', layoutIdea: 'grid', designSystem }));

@@ -19,23 +19,53 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
   try {
     let references = visualReferences.filter((image) => typeof image?.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'));
     let generatedReference = null;
-    if (references.length === 0) {
+    const needsReference = references.length === 0;
+    const presetKit = !designSystem && styleKitId && STYLE_KITS[styleKitId] ? STYLE_KITS[styleKitId] : null;
+    const canSkipDirections = !chooseDirection && Boolean(designSystem || presetKit);
+
+    // Run visual reference generation and art-direction planning in parallel to eliminate sequential dead wait.
+    if (needsReference) {
       stage = 'reference';
-      progress(stage, 'in_progress');
-      try {
-        generatedReference = await (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal });
-        if (generatedReference?.dataUrl) references = [generatedReference];
-        progress(stage, 'completed');
-      } catch (error) {
-        if (signal?.aborted) throw error;
-        trace.push({ stage: 'reference', errors: [error?.message ?? String(error)] });
-        progress(stage, 'failed');
-      }
+      progress('reference', 'in_progress');
     }
-    stage = 'directions';
-    progress(stage, 'in_progress');
-    const result = await createDirections({ brief, streamStep, config, signal }); trace.push(...result.trace);
-    progress(stage, 'completed');
+    const referencePromise = needsReference
+      ? (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal })
+          .then((ref) => {
+            if (ref?.dataUrl) {
+              generatedReference = ref;
+              references = [ref];
+            }
+            progress('reference', 'completed');
+          })
+          .catch((error) => {
+            if (signal?.aborted) throw error;
+            trace.push({ stage: 'reference', errors: [error?.message ?? String(error)] });
+            progress('reference', 'failed');
+          })
+      : Promise.resolve();
+
+    let directionsPromise;
+    if (canSkipDirections) {
+      const ds = designSystem ?? fromStyleKit(presetKit);
+      directionsPromise = Promise.resolve({
+        value: [{
+          id: ds.id || styleKitId || 'preset-direction',
+          name: designSystem ? designSystem.name : presetKit.name,
+          mood: designSystem ? designSystem.colorMode : presetKit.mood,
+          layoutIdea: brief,
+          designSystem: ds,
+        }],
+        trace: [],
+      });
+    } else {
+      stage = 'directions';
+      progress('directions', 'in_progress');
+      directionsPromise = createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
+    }
+
+    const [, result] = await Promise.all([referencePromise, directionsPromise]);
+    trace.push(...result.trace);
+    if (!canSkipDirections) progress('directions', 'completed');
     stage = 'selection'; progress(stage, 'in_progress');
     const choice = chooseDirection ? await chooseDirection(result.value, { signal }) : 'auto';
     signal?.throwIfAborted();
