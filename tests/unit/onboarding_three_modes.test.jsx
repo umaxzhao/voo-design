@@ -55,11 +55,14 @@ describe("3-mode onboarding setup", () => {
     expect(noneHtml).not.toContain("onboarding-chrome-extension-card");
   });
 
-  it("renders hardware guidance and capabilities in Local mode", async () => {
+  it("renders hardware-recommended models and download cards in Local mode", async () => {
     await loadLocale("zh");
     const localHtml = renderToStaticMarkup(<StepLocalModeConfig onOpenLocalModels={() => {}} />);
-    expect(localHtml).toContain("性能提示");
-    expect(localHtml).toContain("管理本地模型");
+    expect(localHtml).toContain("硬件推荐");
+    expect(localHtml).toContain("onboarding-local-recommended-grid");
+    expect(localHtml).toContain("onboarding-local-model-u2netp");
+    expect(localHtml).toContain("onboarding-local-model-lama-512-int8");
+    expect(localHtml).toContain("管理全部模型");
   });
 
   it("persists each onboarding mode and reflects it in StepReady", async () => {
