@@ -142,7 +142,7 @@ export function useWelcomeFileActions({ reloadFiles, setActiveMenuId }) {
       const baseName = (source.name || "Untitled.voo")
         .replace(/\.voo$/i, "")
         .replace(/\s+/gu, "");
-      let copyName = `${baseName}Copy.voo`;
+      let copyName = `${baseName} Copy.voo`;
       const names = new Set(
         (await workspaceStorage.scanFiles({ includeTrashed: true })).map(
           (file) => file.name,

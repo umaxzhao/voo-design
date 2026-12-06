@@ -300,7 +300,7 @@ export function WelcomeFileCollection({
                     <span>{t("welcome.edited")}{formatRelativeTime(t, item.updatedAt)}</span>
                     {item.isDraft && (
                       <span className="text-[10px] text-neutral-400 bg-neutral-800/80 px-1.5 py-0.5 rounded-md">
-                        Draft
+                        {t("welcome.sidebar.drafts")}
                       </span>
                     )}
                   </div>
@@ -382,7 +382,7 @@ export function WelcomeFileCollection({
 
                   {item.isDraft && (
                     <span className="text-[10px] text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded-md font-mono">
-                      Draft
+                      {t("welcome.sidebar.drafts")}
                     </span>
                   )}
                 </div>

@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, setSetting } from "../../shared/settings.js";
+import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { openAgentModelSettings } from "./agent-panel/model-settings.js";
@@ -117,6 +117,12 @@ export default function WelcomeDashboard() {
   }, [mobileSearchOpen]);
 
   useEffect(() => {
+    return onSettingChange(AGENT_SETTING.MODEL, () => {
+      setModelId(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+    });
+  }, []);
+
+  useEffect(() => {
     window.dispatchEvent(
       new CustomEvent(WELCOME_FOLDERS_EVENT, { detail: folders }),
     );
@@ -226,7 +232,7 @@ export default function WelcomeDashboard() {
       data-active-folder={activeFolder || ""}
       data-mobile-search-open={mobileSearchOpen ? "true" : "false"}
       data-sidebar-expanded={sidebarExpanded ? "true" : "false"}
-      className="welcome-dashboard relative flex flex-col lg:flex-row h-full w-full select-none bg-black text-neutral-100 overflow-hidden rounded-3xl"
+      className="welcome-dashboard relative flex flex-col sm:flex-row h-full w-full select-none bg-black text-neutral-100 overflow-hidden rounded-3xl"
       onDragOver={(e) => {
         if (!e.dataTransfer?.types?.includes("Files")) return;
         e.preventDefault();
