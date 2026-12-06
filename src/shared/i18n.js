@@ -135,13 +135,24 @@ export function ensureCurrentLocale() {
   return ensureFullLocale(state.requestedLocale);
 }
 
+const CJK_BEFORE_ASCII = /([\u3400-\u9FFF\uF900-\uFAFF]) +(\.?[A-Za-z0-9])/g;
+const ASCII_BEFORE_CJK = /([A-Za-z0-9%]) +([\u3400-\u9FFF\uF900-\uFAFF])/g;
+
+/** Remove spaces between CJK characters and ASCII letters/digits in zh copy. */
+export function normalizeZhSpacing(text) {
+  if (typeof text !== "string" || !text.includes(" ")) return text;
+  return text.replace(CJK_BEFORE_ASCII, "$1$2").replace(ASCII_BEFORE_CJK, "$1$2");
+}
+
 /** Translate and interpolate; genuinely unknown keys remain visible for diagnosis. */
 export function t(key, params) {
   const template = state.dictionaries[state.activeLocale]?.[key] ?? state.dictionaries.en?.[key] ?? key;
-  if (!params) return template;
-  return template.replace(/\{(\w+)\}/g, (match, name) =>
-    Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
-  );
+  const result = params
+    ? template.replace(/\{(\w+)\}/g, (match, name) =>
+        Object.prototype.hasOwnProperty.call(params, name) ? String(params[name]) : match,
+      )
+    : template;
+  return state.activeLocale === "zh" ? normalizeZhSpacing(result) : result;
 }
 
 export function getLocale() {

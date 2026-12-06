@@ -38,7 +38,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 900,
     description: {
       en: "Dark, enterprise-grade analytics dashboard and KPI monitoring center with full navigation, metric cards and a recent-orders table.",
-      zh: "企业级暗黑风格数据看板与 KPI 监控中心，含全套导航、核心指标卡与最近订单表格。",
+      zh: "企业级暗黑风格数据看板与KPI监控中心，含全套导航、核心指标卡与最近订单表格。",
     },
     previewTheme: "from-indigo-950/80 via-neutral-900 to-black",
     createDoc: createSaasDashboardDoc,
@@ -64,7 +64,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 852,
     description: {
       en: "Modern mobile banking interface built for iPhone 16 Pro, with Dynamic Island, a glowing card wallet, quick transfers and transaction history.",
-      zh: "专为 iPhone 16 Pro 打造的现代移动银行界面，含动态灵动岛、发光银行卡卡包、快捷转账与交易记录。",
+      zh: "专为iPhone 16 Pro打造的现代移动银行界面，含动态灵动岛、发光银行卡卡包、快捷转账与交易记录。",
     },
     previewTheme: "from-violet-950/80 via-neutral-900 to-black",
     createDoc: createIosBankingDoc,
@@ -90,7 +90,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 960,
     description: {
       en: "A contemporary Bento-grid AI product site with soft-gradient cards, a bold hero headline and a capability matrix.",
-      zh: "当下流行的 Bento 模块化排版 AI 产品官网，微渐变卡片、醒目 Hero 标题与能力矩阵。",
+      zh: "当下流行的Bento模块化排版AI产品官网，微渐变卡片、醒目Hero标题与能力矩阵。",
     },
     previewTheme: "from-purple-950/80 via-neutral-900 to-black",
     createDoc: createBentoLandingDoc,
@@ -116,7 +116,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 1080,
     description: {
       en: "An industrial-grade design system and component foundation covering semantic color tokens, a typographic scale, multi-state buttons and form controls.",
-      zh: "工业级设计规范与组件库底座，覆盖色彩语义 Token、排版比例阶梯、多态按钮与表单控件。",
+      zh: "工业级设计规范与组件库底座，覆盖色彩语义Token、排版比例阶梯、多态按钮与表单控件。",
     },
     previewTheme: "from-blue-950/80 via-neutral-900 to-black",
     createDoc: createDesignSystemDoc,
@@ -168,7 +168,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 960,
     description: {
       en: "A Nordic-minimal concept store and fashion lookbook with a large hero image, grid product cards and product tags.",
-      zh: "北欧极简美学选物店与时尚画册，大图 Hero、网格商品卡片与商品标签。",
+      zh: "北欧极简美学选物店与时尚画册，大图Hero、网格商品卡片与商品标签。",
     },
     previewTheme: "from-neutral-800 via-neutral-900 to-black",
     createDoc: createEcommerceDoc,
@@ -194,7 +194,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 900,
     description: {
       en: "The AXIOM design-system landing page: paper backdrop, 12-column hairline grid, oversized typography and a single signal orange, suited to tech brand sites and product launches.",
-      zh: "AXIOM 设计系统起始页：纸色底、12 栏细网格、超大字排版与单一信号橙，适合技术品牌官网与产品发布页。",
+      zh: "AXIOM设计系统起始页：纸色底、12栏细网格、超大字排版与单一信号橙，适合技术品牌官网与产品发布页。",
     },
     previewTheme: "from-orange-950/60 via-neutral-900 to-black",
     createDoc: axiomLandingDoc,
@@ -220,7 +220,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 900,
     description: {
       en: "The VOID OS design-system start page: dark console, mint signal color, monospaced data and status dots, suited to monitoring, logging and operations consoles.",
-      zh: "VOID OS 设计系统起始页：深色操作台、薄荷信号色、等宽数据与状态点，适合监控、日志和运维控制台。",
+      zh: "VOID OS设计系统起始页：深色操作台、薄荷信号色、等宽数据与状态点，适合监控、日志和运维控制台。",
     },
     previewTheme: "from-emerald-950/60 via-neutral-900 to-black",
     createDoc: voidOsConsoleDoc,
@@ -246,7 +246,7 @@ export const COMMUNITY_TEMPLATES = [
     height: 852,
     description: {
       en: "The BLOOM design-system start page: cream backdrop, raspberry pink, oversized radii and sticker badges, suited to trend-led consumer mobile launch pages.",
-      zh: "BLOOM 设计系统起始页：奶油底、覆盆子粉、超大圆角与贴纸徽章，适合潮流消费品牌的移动端发布页。",
+      zh: "BLOOM设计系统起始页：奶油底、覆盆子粉、超大圆角与贴纸徽章，适合潮流消费品牌的移动端发布页。",
     },
     previewTheme: "from-pink-950/60 via-neutral-900 to-black",
     createDoc: bloomMobileDoc,

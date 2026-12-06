@@ -85,7 +85,7 @@ export const ALL_PROVIDERS = [
     id: PROVIDER_ID.ZHIPU,
     category: PROVIDER_CATEGORY.DOMESTIC,
     labelKey: "provider.zhipu.label",
-    label: "智谱 AI (GLM)",
+    label: "智谱AI (GLM)",
     descriptionKey: "provider.zhipu.description",
     defaultBaseUrl: ZHIPU_DEFAULT_BASE_URL,
   },

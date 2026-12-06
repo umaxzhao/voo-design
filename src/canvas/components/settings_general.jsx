@@ -32,18 +32,18 @@ export function getWorkspacePlatformBadge(type, t = defaultTranslate) {
   if (type === "electron") {
     if (isLinuxPlatform()) {
       const val = t("settings.workspace.badgeDesktopLinux");
-      return val && val !== "settings.workspace.badgeDesktopLinux" ? val : "[Linux 原生]";
+      return val && val !== "settings.workspace.badgeDesktopLinux" ? val : "[Linux原生]";
     }
     if (isWindowsPlatform()) {
       const val = t("settings.workspace.badgeDesktopWin");
-      return val && val !== "settings.workspace.badgeDesktopWin" ? val : "[Windows 原生]";
+      return val && val !== "settings.workspace.badgeDesktopWin" ? val : "[Windows原生]";
     }
     const valMac = t("settings.workspace.badgeDesktopMac");
     if (valMac && valMac !== "settings.workspace.badgeDesktopMac") {
       return valMac;
     }
     const val = t("settings.workspace.badgeDesktop");
-    return val && val !== "settings.workspace.badgeDesktop" ? val : "[macOS 原生]";
+    return val && val !== "settings.workspace.badgeDesktop" ? val : "[macOS原生]";
   }
   if (type === "web-fsa") {
     const val = t("settings.workspace.badgeFsa");
