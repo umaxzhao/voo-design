@@ -41,11 +41,25 @@ export class CanvasStreamer {
       const next = this.pending; this.pending = null;
       const doc = await this.renderer.render(next, this.frame, this.signal);
       this.authoring.assertCurrent();
-      const rawNodes = this.convert(doc, this.frame);
-      const { nodes } = validateAndRepairNodes(rawNodes, this.frame);
+      // Auto-expand tall multi-section pages when HTML content naturally grows beyond the initial viewport height.
+      const scrollH = Math.ceil(Number(doc?.body?.scrollHeight) || 0);
+      const effectiveHeight =
+        this.frame?.height > 0 && scrollH > this.frame.height + 16 && scrollH <= 4800
+          ? scrollH
+          : this.frame.height;
+      const effectiveFrame = effectiveHeight !== this.frame.height ? { ...this.frame, height: effectiveHeight } : this.frame;
+      if (effectiveHeight !== this.frame.height && this.frameId) {
+        this.editor.updateNode?.(this.frameId, { height: effectiveHeight });
+        const curDoc = this.editor.getDocument?.() ?? this.editor.getDoc?.();
+        if (curDoc && curDoc.height < effectiveHeight && typeof this.editor.setDoc === "function") {
+          this.editor.setDoc({ ...curDoc, height: effectiveHeight }, { commit: false });
+        }
+      }
+      const rawNodes = this.convert(doc, effectiveFrame);
+      const { nodes } = validateAndRepairNodes(rawNodes, effectiveFrame);
       // Sync root artboard background with <body> or full-bleed root wrapper fill (so dark designs never fall back to #FFFFFF) and clip overflow cleanly.
-      const fw = this.frame?.width || 0;
-      const fh = this.frame?.height || 0;
+      const fw = effectiveFrame?.width || 0;
+      const fh = effectiveFrame?.height || 0;
       const backdropNode =
         nodes.find((n) => n.key === "body" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0) ||
         nodes.find((n) => n.type !== "text" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0 && fw > 0 && fh > 0 && n.width >= fw - 4 && n.height >= fh - 4);

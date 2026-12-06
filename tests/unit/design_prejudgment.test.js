@@ -41,6 +41,21 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
       width: 800,
       height: 600,
     });
+    expect(prejudgeDesignBrief("设计一个欧洲电动超跑品牌官网落地页")).toMatchObject({
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      width: 1440,
+      height: 2400,
+    });
+    expect(prejudgeDesignBrief("设计一个电动超跑官网首屏")).toMatchObject({
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      width: 1440,
+      height: 960,
+    });
+    expect(prejudgeDesignBrief("Create a 1440x3200 full product website")).toMatchObject({
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      width: 1440,
+      height: 3200,
+    });
   });
 
   it("includes zero-waste and non-vision guardrails in formatted prompt", () => {

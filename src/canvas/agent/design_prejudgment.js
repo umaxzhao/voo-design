@@ -30,6 +30,10 @@ const SLIDE_RE =
   /\b(?:slide|deck|presentation|pitch|keynote)\b|(?:幻灯片|演示|PPT|汇报)/i;
 const PAGE_RE =
   /\b(?:landing|website|homepage|dashboard|web app|portal|admin|full page|screen)\b|(?:首页|官网|网站|落地页|看板|仪表盘|大屏|后台|详情页|作品集|整页)/i;
+const LONG_PAGE_RE =
+  /\b(?:landing|website|homepage|full page|long page|detail page|product page|portfolio)\b|(?:官网|网站|落地页|首页|详情页|作品集|整页|长页)/i;
+const SINGLE_VIEW_RE =
+  /\b(?:hero|above the fold|dashboard|admin|console|single screen)\b|(?:首屏|看板|仪表盘|后台|大屏|单屏)/i;
 
 const DARK_RE = /\b(?:dark|night|obsidian|noir|black|oled|midnight)\b|(?:深色|暗色|暗黑|黑底|夜间)/i;
 const LIGHT_RE = /\b(?:light|white|paper|editorial|clean white|ivory)\b|(?:浅色|亮色|白底|极简白|纸感)/i;
@@ -57,7 +61,7 @@ export function prejudgeDesignBrief(userText, doc = null) {
   } else if (MOBILE_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.MOBILE;
     width = 390;
-    height = 844;
+    height = /(?:长页|详情页|feed|scroll|long page|product page)/i.test(text) && !SINGLE_VIEW_RE.test(text) ? 1400 : 844;
   } else if (POSTER_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.POSTER;
     width = 900;
@@ -66,11 +70,14 @@ export function prejudgeDesignBrief(userText, doc = null) {
     archetype = DESIGN_ARCHETYPE.SLIDE;
     width = 1440;
     height = 810;
+  } else if (LONG_PAGE_RE.test(text) && !SINGLE_VIEW_RE.test(text)) {
+    // Full landing pages / websites / product detail pages need multi-section vertical height, not a single viewport.
+    height = 2400;
   }
 
   if (dimMatch) {
     width = Math.max(200, Math.min(2560, Number(dimMatch[1])));
-    height = Math.max(160, Math.min(2560, Number(dimMatch[2])));
+    height = Math.max(160, Math.min(4800, Number(dimMatch[2])));
   }
 
   const centeredX =
