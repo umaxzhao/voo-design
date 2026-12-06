@@ -196,9 +196,27 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [activeModalTemplate, setActiveModalTemplate] = useState(null);
   const [focusCommentsOnOpen, setFocusCommentsOnOpen] = useState(false);
   const [commentsByTemplate, setCommentsByTemplate] = useState(() => loadAllTemplateComments());
-  const [templates, setTemplates] = useState(() => (IS_BROWSER_ENV ? [] : COMMUNITY_TEMPLATES));
-  const [categories, setCategories] = useState(COMMUNITY_CATEGORIES);
-  const [loadState, setLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
+  const [onlineTemplates, setOnlineTemplates] = useState([]);
+  const [onlineCategories, setOnlineCategories] = useState([]);
+  const [onlineLoadState, setOnlineLoadState] = useState(() => (IS_BROWSER_ENV ? "loading" : "ready"));
+  // Real page templates (editable scene documents) vs. prompt-only entries.
+  const isDesignTemplate = (template) =>
+    typeof template.createDoc === "function" ||
+    Boolean(template.document) ||
+    template.kind === "design" ||
+    template.type === "design";
+  const onlineDesignTemplates = onlineTemplates.filter(isDesignTemplate);
+  const onlinePromptTemplates = onlineTemplates.filter((template) => !isDesignTemplate(template));
+  const isPromptMode = viewMode === "prompts";
+  const templates = isPromptMode
+    ? onlinePromptTemplates
+    : [...COMMUNITY_TEMPLATES, ...onlineDesignTemplates];
+  const categories = isPromptMode ? onlineCategories : COMMUNITY_CATEGORIES;
+  const loadState = isPromptMode ? onlineLoadState : "ready";
+  const switchMode = (mode) => {
+    setViewMode(mode);
+    setSelectedCategory("all");
+  };
   const [applyError, setApplyError] = useState(false);
 
   const handleAddComment = (templateId, text) => {
@@ -228,21 +246,20 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         if (!Array.isArray(data.templates) || !Array.isArray(data.categories)) {
           throw new Error("Template API returned an invalid catalog");
         }
-        setTemplates(
+        setOnlineTemplates(
           data.templates.filter(
             (template) =>
               template?.id &&
               (template.body || template.document || template.kind === "design" || template.type === "design"),
           ),
         );
-        setCategories(data.categories);
-        setLoadState("ready");
+        setOnlineCategories(data.categories);
+        setOnlineLoadState("ready");
       })
       .catch((error) => {
         if (error.name === "AbortError") return;
         console.error("[VOO] Failed to load online templates:", error);
-        setTemplates(COMMUNITY_TEMPLATES);
-        setLoadState(COMMUNITY_TEMPLATES.length ? "ready" : "error");
+        setOnlineLoadState("error");
       });
     return () => controller.abort();
   }, []);
@@ -298,16 +315,25 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               type="button"
               aria-pressed={viewMode === "templates"}
               data-testid="community-tab-templates"
-              onClick={() => setViewMode("templates")}
+              onClick={() => switchMode("templates")}
               className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "templates" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
               {t("welcome.community.tabTemplates")}
             </button>
             <button
               type="button"
+              aria-pressed={viewMode === "prompts"}
+              data-testid="community-tab-prompts"
+              onClick={() => switchMode("prompts")}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "prompts" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
+            >
+              {t("welcome.community.tabPrompts")}
+            </button>
+            <button
+              type="button"
               aria-pressed={viewMode === "styles"}
               data-testid="community-tab-styles"
-              onClick={() => setViewMode("styles")}
+              onClick={() => switchMode("styles")}
               className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "styles" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
               {t("welcome.community.tabStyles", { count: COMMUNITY_STYLE_PRESETS.length })}
@@ -317,8 +343,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         <div className="relative w-full sm:w-64">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
           <input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
-            aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : "welcome.community.searchPlaceholder")}
-            placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+            aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+            placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
             className="w-full rounded-lg bg-neutral-900 py-2 pl-9 pr-3 text-xs text-white placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" />
         </div>
       </div>

@@ -72,6 +72,8 @@ export default {
   "welcome.community.useTemplate": "使用",
   "welcome.community.preview": "预览",
   "welcome.community.tabTemplates": "页面模板",
+  "welcome.community.tabPrompts": "提示词",
+  "welcome.community.promptSearchPlaceholder": "搜索提示词",
   "welcome.community.tabStyles": "设计风格 ({count})",
   "welcome.community.useStyle": "使用此风格",
   "welcome.community.loadMoreStyles": "加载更多风格",

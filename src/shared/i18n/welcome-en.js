@@ -72,6 +72,8 @@ export default {
   "welcome.community.useTemplate": "Use",
   "welcome.community.preview": "Preview",
   "welcome.community.tabTemplates": "Templates",
+  "welcome.community.tabPrompts": "Prompts",
+  "welcome.community.promptSearchPlaceholder": "Search prompts",
   "welcome.community.tabStyles": "Design Styles ({count})",
   "welcome.community.useStyle": "Use this style",
   "welcome.community.loadMoreStyles": "Load more styles",
