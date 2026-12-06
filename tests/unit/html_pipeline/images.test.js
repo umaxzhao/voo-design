@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../../../src/shared/settings.js', () => ({ getSetting: (key) => mocks.settings.get(key) }));
 vi.mock('../../../src/canvas/agent/image_generation.js', () => ({ runImageJob: (...args) => mocks.runImageJob(...args) }));
 
-import { configuredImageGenerator, generateDesignReference } from '../../../src/canvas/agent/html_pipeline/images.js';
+import { computeCoverCrop, configuredImageGenerator, generateDesignReference, imageSizeForFrame } from '../../../src/canvas/agent/html_pipeline/images.js';
 
 beforeEach(() => {
   mocks.settings.clear();
@@ -69,4 +69,20 @@ it('requires explicit automatic image-slot generation preference for PNG assets'
 
   mocks.settings.set('agent.confirmBeforeImage', false);
   expect(configuredImageGenerator()).toEqual(expect.any(Function));
+});
+
+it('matches local image dimensions to slot aspect ratio and computes zero-stretch cover crop', () => {
+  expect(imageSizeForFrame({ width: 1200, height: 600 }, true)).toBe('1024x640');
+  expect(imageSizeForFrame({ width: 393, height: 520 }, true)).toBe('768x1024');
+  expect(imageSizeForFrame({ width: 400, height: 400 }, true)).toBe('896x896');
+
+  const wideCrop = computeCoverCrop(1024, 768, 600, 200);
+  expect(wideCrop).toEqual({ x: 0, y: 214, width: 1024, height: 341 });
+  expect(Math.abs((wideCrop.width / wideCrop.height) - (600 / 200))).toBeLessThan(0.02);
+
+  const tallCrop = computeCoverCrop(1024, 768, 300, 600);
+  expect(tallCrop).toEqual({ x: 320, y: 0, width: 384, height: 768 });
+  expect(Math.abs((tallCrop.width / tallCrop.height) - (300 / 600))).toBeLessThan(0.01);
+
+  expect(computeCoverCrop(768, 1024, 390, 520)).toBeNull();
 });
