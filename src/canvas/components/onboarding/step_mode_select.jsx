@@ -108,7 +108,7 @@ export default function StepModeSelect({
             <span className="max-w-full text-xs font-medium text-neutral-100">
               {t(option.titleKey)}
             </span>
-            <span className="max-w-full text-[11px] leading-snug text-neutral-400">
+            <span className="max-w-full whitespace-pre-line text-[11px] leading-snug text-neutral-400">
               {t(option.descKey)}
             </span>
           </button>
