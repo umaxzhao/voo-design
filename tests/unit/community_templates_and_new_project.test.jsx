@@ -41,6 +41,11 @@ import WelcomeDashboard, {
 } from "../../src/canvas/components/welcome_dashboard.jsx";
 import CommunityTemplatesView from "../../src/canvas/components/community_templates_view.jsx";
 import {
+  addTemplateComment,
+  deleteTemplateComment,
+  getTemplateComments,
+} from "../../src/canvas/components/community_template_comments.js";
+import {
   COMMUNITY_TEMPLATES,
   COMMUNITY_CATEGORIES,
 } from "../../src/canvas/components/community_templates_data.js";
@@ -129,10 +134,11 @@ describe("Community Templates and New Project Workbench Experience", () => {
   it("renders English template cards without Chinese copy", async () => {
     await loadLocale("en");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
-    // Every card description comes from the `en` value: no Chinese may leak.
+    // No Chinese copy may leak into the English community templates view.
     expect(html).not.toMatch(/[\u4e00-\u9fff]/);
+    // Preview tiles remain blank when a template has no preview image.
     for (const template of COMMUNITY_TEMPLATES) {
-      expect(html, template.id).toContain(template.description.en);
+      expect(html, template.id).not.toContain(template.description.en);
     }
     // The three newer templates resolve through their English dictionary titles.
     for (const id of ["axiom-product-landing", "void-os-observability", "bloom-mobile-launch"]) {
@@ -141,11 +147,11 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).not.toContain("AXIOM — Avant-garde Product Landing");
   });
 
-  it("renders Chinese template cards with Chinese copy and localized titles", async () => {
+  it("renders Chinese template cards with localized titles and blank previews", async () => {
     await loadLocale("zh");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
     for (const template of COMMUNITY_TEMPLATES) {
-      expect(html, template.id).toContain(template.description.zh);
+      expect(html, template.id).not.toContain(template.description.zh);
       expect(html, template.id).toContain(t(`welcome.community.template.${template.id}`));
     }
     // No untranslated English data titles may leak when a Chinese title exists.
@@ -313,5 +319,32 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(dashboard.width).toBe(1440);
     expect(dashboard.height).toBe(960);
     expect(dashboard.placeholder).toBe("welcome.prompt.dashboardPlaceholder");
+  });
+
+  it("keeps template preview tiles blank without Chinese description text and supports template comments", () => {
+    const html = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
+    // Preview tiles must stay blank rather than rendering Chinese description paragraphs before images load.
+    expect(html).not.toContain("企业级暗黑风格数据看板");
+    expect(html).not.toContain("专为iPhone 16 Pro打造");
+    // Comment trigger button is rendered on every template card.
+    expect(html.match(/data-testid="template-comment-trigger"/g)).toHaveLength(
+      COMMUNITY_TEMPLATES.length,
+    );
+
+    const added = addTemplateComment("saas-analytics-dashboard", {
+      author: "Alice",
+      text: "Great layout rhythm!",
+    });
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ author: "Alice", text: "Great layout rhythm!" });
+    expect(getTemplateComments("saas-analytics-dashboard")).toHaveLength(1);
+
+    // Comment count shows up on the card trigger after persisting.
+    const updatedHtml = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
+    expect(updatedHtml).toContain(">1<");
+
+    const remaining = deleteTemplateComment("saas-analytics-dashboard", added[0].id);
+    expect(remaining).toHaveLength(0);
+    expect(getTemplateComments("saas-analytics-dashboard")).toHaveLength(0);
   });
 });
