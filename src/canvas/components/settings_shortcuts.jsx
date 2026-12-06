@@ -95,9 +95,9 @@ export default function SettingsShortcuts({ asSection = true }) {
       </div>
 
       {/* Groups */}
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3">
         {filteredGroups.length === 0 ? (
-          <div className="rounded-2xl bg-neutral-900 py-10 text-center text-xs text-neutral-400">
+          <div className="rounded-2xl bg-white/[0.04] py-10 text-center text-xs text-neutral-400">
             {t("settings.shortcuts.noMatching")}
           </div>
         ) : (
@@ -105,20 +105,20 @@ export default function SettingsShortcuts({ asSection = true }) {
             const groupTitle = t(group.titleKey);
 
             return (
-              <section key={group.id} className="flex flex-col gap-2.5 rounded-2xl bg-neutral-900 p-4 sm:p-5">
-                <h4 className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-400">
+              <section key={group.id} className="overflow-hidden rounded-2xl bg-white/[0.04]">
+                <h4 className="bg-white/[0.02] px-4 py-2 text-[11px] font-medium text-neutral-300">
                   {groupTitle}
                 </h4>
-                <div className="flex flex-col divide-y divide-white/[0.05]">
+                <div className="grid grid-cols-1 gap-x-4 gap-y-0.5 px-3 py-2.5 sm:grid-cols-2">
                   {group.shortcuts.map((item) => {
                     const label = t(item.labelKey);
 
                     return (
                       <div
                         key={`${item.labelKey}:${item.key}`}
-                        className="flex items-center justify-between gap-4 rounded-lg px-2 py-2 text-xs transition-colors hover:bg-white/[0.04]"
+                        className="flex min-w-0 items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-white/[0.04]"
                       >
-                        <span className="font-normal text-neutral-200">{label}</span>
+                        <span className="truncate font-normal text-neutral-200">{label}</span>
                         <div className="flex shrink-0 items-center gap-1">
                           {item.key.split(" / ").map((kPart, i, arr) => (
                             <span key={kPart} className="flex items-center gap-1">
