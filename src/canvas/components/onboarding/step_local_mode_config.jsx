@@ -77,8 +77,9 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   const [defaultModels, setDefaultModels] = useState(() => readLocalDefaultModels());
   const pollTimers = useRef(new Map());
 
-  const refreshEngine = useCallback(async ({ withProbe = false } = {}) => {
-    if (withProbe) setDetectingHardware(true);
+  const refreshEngine = useCallback(async ({ withProbe = false, manual = false } = {}) => {
+    const startedAt = Date.now();
+    if (manual) setDetectingHardware(true);
     try {
       const res = await discoverVooLocalEngine();
       setEngineConnected(Boolean(res?.connected));
@@ -86,23 +87,29 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
       if (Array.isArray(res?.models)) setEngineModels(res.models);
       if (res?.hardware) {
         setHardware(res.hardware);
-      } else if (withProbe) {
+      } else if (withProbe || manual) {
         const probed = await probeBrowserHardware();
         setHardware(probed);
       }
     } catch {
       setEngineConnected(false);
-      if (withProbe) {
+      if (withProbe || manual) {
         const probed = await probeBrowserHardware().catch(() => detectBrowserHardwareEstimate());
         setHardware(probed);
       }
     } finally {
-      if (withProbe) setDetectingHardware(false);
+      if (manual) {
+        const elapsed = Date.now() - startedAt;
+        if (elapsed < 260) {
+          await new Promise((r) => setTimeout(r, 260 - elapsed));
+        }
+        setDetectingHardware(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void refreshEngine();
+    void refreshEngine({ withProbe: true });
     const timers = pollTimers.current;
     return () => {
       for (const timer of timers.values()) clearInterval(timer);
@@ -285,7 +292,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
             type="button"
             data-testid="onboarding-detect-hardware-btn"
             disabled={detectingHardware}
-            onClick={() => void refreshEngine({ withProbe: true })}
+            onClick={() => void refreshEngine({ withProbe: true, manual: true })}
             className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white/[0.08] px-3 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14] disabled:opacity-50"
           >
             {detectingHardware ? (

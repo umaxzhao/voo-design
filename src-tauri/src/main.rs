@@ -431,6 +431,83 @@ fn pick_save_file(options: Option<DialogOptions>) -> Option<String> {
 }
 
 #[tauri::command]
+fn get_hardware_info() -> serde_json::Value {
+    let platform = if cfg!(target_os = "macos") {
+        "darwin"
+    } else if cfg!(target_os = "windows") {
+        "win32"
+    } else {
+        "linux"
+    };
+    let arch = if cfg!(target_arch = "aarch64") {
+        "arm64"
+    } else {
+        std::env::consts::ARCH
+    };
+
+    #[cfg(target_os = "macos")]
+    {
+        let mem_bytes: u64 = Command::new("/usr/sbin/sysctl")
+            .args(["-n", "hw.memsize"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .and_then(|s| s.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        let total_memory_gb = ((mem_bytes as f64) / (1024.0 * 1024.0 * 1024.0)).round() as u64;
+        let cpu_brand = Command::new("/usr/sbin/sysctl")
+            .args(["-n", "machdep.cpu.brand_string"])
+            .output()
+            .ok()
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+        let is_apple_silicon = arch == "arm64";
+        let gpu_vram_gb = if is_apple_silicon { total_memory_gb } else { 0 };
+        return serde_json::json!({
+            "platform": platform,
+            "arch": arch,
+            "totalMemoryGb": total_memory_gb,
+            "gpuVramGb": gpu_vram_gb,
+            "gpuName": cpu_brand,
+        });
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        let total_memory_gb = fs::read_to_string("/proc/meminfo")
+            .ok()
+            .and_then(|content| {
+                content.lines().find(|l| l.starts_with("MemTotal:")).and_then(|line| {
+                    line.split_whitespace()
+                        .nth(1)
+                        .and_then(|kb| kb.parse::<u64>().ok())
+                        .map(|kb| ((kb as f64) / (1024.0 * 1024.0)).round() as u64)
+                })
+            })
+            .unwrap_or(0);
+        return serde_json::json!({
+            "platform": platform,
+            "arch": arch,
+            "totalMemoryGb": total_memory_gb,
+            "gpuVramGb": 0,
+            "gpuName": serde_json::Value::Null,
+        });
+    }
+
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        serde_json::json!({
+            "platform": platform,
+            "arch": arch,
+            "totalMemoryGb": 0,
+            "gpuVramGb": 0,
+            "gpuName": serde_json::Value::Null,
+        })
+    }
+}
+
+#[tauri::command]
 fn read_file_text(file_path: String) -> Result<String, String> {
     fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
 }
@@ -515,6 +592,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_platform,
+            get_hardware_info,
             local_engine_status,
             local_engine_ensure_running,
             local_engine_stop,

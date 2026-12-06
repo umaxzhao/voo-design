@@ -809,6 +809,26 @@ function cleanGpuRendererName(raw) {
  * fallback when VOO Local Engine is not running.
  */
 export async function probeBrowserHardware() {
+  // Prefer native desktop bridge (Tauri / Electron) for exact host RAM & GPU.
+  try {
+    const desktopInfo =
+      typeof window !== "undefined" &&
+      typeof window.vooDesktop?.getHardwareInfo === "function"
+        ? await window.vooDesktop.getHardwareInfo()
+        : null;
+    if (desktopInfo && (desktopInfo.totalMemoryGb > 0 || desktopInfo.gpuName)) {
+      return classifyHardwareForLocalModels({
+        totalMemoryGb: Number(desktopInfo.totalMemoryGb || 0),
+        gpuVramGb: Number(desktopInfo.gpuVramGb || 0),
+        gpuName: desktopInfo.gpuName || null,
+        platform: desktopInfo.platform || "",
+        arch: desktopInfo.arch || "",
+      });
+    }
+  } catch {
+    // fall through to WebGPU / WebGL probe
+  }
+
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const deviceMemory = Number(nav?.deviceMemory || 0);
   const ua = String(nav?.userAgent || "");
