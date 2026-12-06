@@ -176,9 +176,9 @@ export default function AgentMcpSettings() {
                     data-testid={`agent-mcp-install-${preset.id}`}
                     aria-pressed={installed}
                     onClick={() => togglePreset(preset)}
-                    className={`flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                    className={`flex h-7 items-center gap-1 rounded-lg px-2.5 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/30 ${
                       installed
-                        ? "bg-emerald-500/10 text-emerald-400 hover:bg-rose-500/15 hover:text-rose-300"
+                        ? "bg-neutral-800 text-white hover:bg-rose-500/15 hover:text-rose-300"
                         : "bg-white text-black hover:bg-neutral-200"
                     }`}
                   >

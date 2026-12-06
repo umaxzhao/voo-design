@@ -262,10 +262,10 @@ export default function AgentSkillsSettings() {
                 data-testid={`agent-skill-preset-toggle-${preset.id}`}
                 aria-pressed={active}
                 onClick={() => togglePreset(preset)}
-                className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/30 ${
                   active
-                    ? "bg-[#a7ffd4]/15 text-[#a7ffd4] hover:bg-[#a7ffd4]/25"
-                    : "bg-white/[0.08] text-neutral-200 hover:bg-white/[0.14]"
+                    ? "bg-neutral-800 text-white hover:bg-neutral-700"
+                    : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
                 }`}
               >
                 {active ? (

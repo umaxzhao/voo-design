@@ -542,10 +542,10 @@ export default function SettingsRemoteServer() {
                           {server.name}
                         </span>
                         {isActive && (
-                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 text-[10px] font-medium text-[#a7ffd4]">
+                          <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-white">
                             <span
                               aria-hidden="true"
-                              className="inline-block size-1.5 rounded-full bg-[#a7ffd4]"
+                              className="inline-block size-1.5 rounded-full bg-white"
                             />
                             {t("settings.remoteServer.activeBadge")}
                           </span>

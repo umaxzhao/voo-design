@@ -403,7 +403,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                           {isDefault ? (
                             <span
                               data-testid={`onboarding-local-default-badge-${model.id}`}
-                              className="inline-flex shrink-0 items-center rounded-md bg-[#a7ffd4]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#a7ffd4]"
+                              className="inline-flex shrink-0 items-center rounded-md bg-neutral-800 px-1.5 py-0.5 text-[10px] font-medium text-white"
                             >
                               {t("onboardingGuide.localMode.defaultBadge")}
                             </span>

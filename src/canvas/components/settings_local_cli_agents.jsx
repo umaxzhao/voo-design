@@ -197,7 +197,7 @@ export default function SettingsLocalCliAgents() {
                       {item.name}
                     </span>
                     {isDefault ? (
-                      <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 text-[9px] font-medium text-[#a7ffd4]">
+                      <span className="rounded-md bg-neutral-800 px-1.5 py-0.5 text-[9px] font-medium text-white">
                         {t("settings.cliAgents.isDefault")}
                       </span>
                     ) : null}
@@ -212,7 +212,7 @@ export default function SettingsLocalCliAgents() {
                   <span
                     className={`rounded-full px-2 py-0.5 text-[10px] ${
                       installed
-                        ? "bg-emerald-500/10 text-emerald-400"
+                        ? "bg-neutral-800 text-white"
                         : "bg-white/[0.05] text-neutral-400"
                     }`}
                   >
