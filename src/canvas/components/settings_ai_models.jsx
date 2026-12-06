@@ -1,12 +1,20 @@
 import PropTypes from "prop-types";
 import { lazy, Suspense, useEffect, useState } from "react";
-import { Cpu, Cloud } from "lucide-react";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
-import { useProviderConfigs } from "../use_provider_state.js";
+import { setAgentEnabled } from "../use_editor_setting.js";
 import AgentModelsSettings from "./agent_models_settings.jsx";
 import SettingsLocalCliAgents from "./settings_local_cli_agents.jsx";
 import ProviderSettings from "./provider_settings.jsx";
+import StepModeSelect from "./onboarding/step_mode_select.jsx";
+import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
+import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+} from "./onboarding/onboarding_state.js";
 
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
 
@@ -33,6 +41,20 @@ export function resolveDefaultAiModelMode({
   return hasBundledModels ? "local" : "cloud";
 }
 
+function resolveInitialUiMode({ savedOnboardingMode, savedAiMode, initialSection }) {
+  if (initialSection === "local") return ONBOARDING_MODE.LOCAL;
+  if (initialSection === "cloud") return ONBOARDING_MODE.AGENT;
+  if (
+    savedOnboardingMode === ONBOARDING_MODE.LIGHTWEIGHT ||
+    savedOnboardingMode === ONBOARDING_MODE.AGENT ||
+    savedOnboardingMode === ONBOARDING_MODE.LOCAL
+  ) {
+    return savedOnboardingMode;
+  }
+  const legacy = resolveDefaultAiModelMode({ savedMode: savedAiMode, initialSection });
+  return legacy === "local" ? ONBOARDING_MODE.LOCAL : ONBOARDING_MODE.AGENT;
+}
+
 async function detectBundledModels() {
   const bridge =
     typeof window !== "undefined" ? window.electronAPI : undefined;
@@ -49,20 +71,23 @@ async function detectBundledModels() {
 
 export default function SettingsAiModels({ initialSection = null }) {
   const { t } = useI18n();
-  const provider = useProviderConfigs();
-  const savedMode = getSetting(AI_MODEL_MODE_KEY, null);
-  const [hasBundledModels, setHasBundledModels] = useState(false);
-  const [mode, setMode] = useState(() =>
-    resolveDefaultAiModelMode({
-      savedMode,
-      hasBundledModels: false,
-      initialSection,
-    }),
+  const savedOnboardingMode = getSetting(ONBOARDING_MODE_KEY, null);
+  const savedAiMode = getSetting(AI_MODEL_MODE_KEY, null);
+  const [uiMode, setUiMode] = useState(() =>
+    resolveInitialUiMode({ savedOnboardingMode, savedAiMode, initialSection }),
   );
+  const [lightweightPlatform, setLightweightPlatform] = useState(
+    () =>
+      getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.CHATGPT) ||
+      LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
+  );
+  const [showAllLocalModels, setShowAllLocalModels] = useState(false);
 
   useEffect(() => {
-    if (initialSection === "local" || initialSection === "cloud") {
-      setMode(initialSection);
+    if (initialSection === "local") {
+      setUiMode(ONBOARDING_MODE.LOCAL);
+    } else if (initialSection === "cloud") {
+      setUiMode(ONBOARDING_MODE.AGENT);
     }
   }, [initialSection]);
 
@@ -70,109 +95,76 @@ export default function SettingsAiModels({ initialSection = null }) {
     let active = true;
     detectBundledModels().then((bundled) => {
       if (!active) return;
-      setHasBundledModels(bundled);
       if (
         !initialSection &&
-        savedMode !== "local" &&
-        savedMode !== "cloud" &&
+        !savedOnboardingMode &&
+        savedAiMode !== "local" &&
+        savedAiMode !== "cloud" &&
         bundled
       ) {
-        setMode("local");
+        setUiMode(ONBOARDING_MODE.LOCAL);
       }
     });
     return () => {
       active = false;
     };
-  }, [initialSection, savedMode]);
-
-  const configuredCount = Object.keys(provider.configs).filter((id) =>
-    Boolean(provider.configs[id]?.configured || provider.configs[id]),
-  ).length;
+  }, [initialSection, savedOnboardingMode, savedAiMode]);
 
   const pickMode = (nextMode) => {
-    setMode(nextMode);
-    setSetting(AI_MODEL_MODE_KEY, nextMode);
+    setUiMode(nextMode);
+    setSetting(ONBOARDING_MODE_KEY, nextMode);
+    if (nextMode === ONBOARDING_MODE.LOCAL) {
+      setSetting(AI_MODEL_MODE_KEY, "local");
+      setAgentEnabled(true);
+    } else if (nextMode === ONBOARDING_MODE.AGENT) {
+      setSetting(AI_MODEL_MODE_KEY, "cloud");
+      setAgentEnabled(true);
+    } else {
+      setAgentEnabled(false);
+    }
   };
 
   return (
     <div className="flex flex-col gap-5" data-testid="settings-ai-models">
-      {/* Default model selection (Agent -> Image -> 3D) sits on top */}
-      <AgentModelsSettings onOpenProviders={() => pickMode("cloud")} />
+      {/* Unified 3-mode cards matching First-Run Onboarding (Lightweight / Agent / Local) */}
+      <StepModeSelect selectedMode={uiMode} onSelectMode={pickMode} />
 
-      {/* Orca-style Local CLI Agents list (Antigravity / Claude Code / Codex) */}
-      <SettingsLocalCliAgents />
-
-      {/* Local Models vs Cloud Providers switcher below */}
-      <div className="flex flex-col gap-2">
-        <div
-          role="tablist"
-          aria-label={t("settings.aiModels.modeLabel")}
-          className="grid grid-cols-2 gap-1.5 rounded-xl bg-white/[0.04] p-1"
-        >
-          <button
-            type="button"
-            role="tab"
-            data-testid="ai-mode-local"
-            aria-selected={mode === "local"}
-            onClick={() => pickMode("local")}
-            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              mode === "local"
-                ? "bg-white/[0.12] font-medium text-neutral-100"
-                : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <Cpu size={14} strokeWidth={1.5} className="shrink-0" />
-              <span className="truncate">{t("settings.aiModels.local")}</span>
-            </span>
-            <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-neutral-300">
-              {t(
-                hasBundledModels
-                  ? "settings.aiModels.bundledReady"
-                  : "settings.aiModels.onDemand",
-              )}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            role="tab"
-            data-testid="ai-mode-cloud"
-            aria-selected={mode === "cloud"}
-            onClick={() => pickMode("cloud")}
-            className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              mode === "cloud"
-                ? "bg-white/[0.12] font-medium text-neutral-100"
-                : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
-            }`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <Cloud size={14} strokeWidth={1.5} className="shrink-0" />
-              <span className="truncate">{t("settings.aiModels.cloud")}</span>
-            </span>
-            <span className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] text-neutral-300">
-              {configuredCount > 0
-                ? t("settings.aiModels.configuredCount", {
-                    count: configuredCount,
-                  })
-                : t("settings.aiModels.needsSetup")}
-            </span>
-          </button>
+      {uiMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
+        <StepLightweightConfig
+          selectedPlatform={lightweightPlatform}
+          onSelectPlatform={(nextPlatform) => {
+            setLightweightPlatform(nextPlatform);
+            setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+          }}
+        />
+      ) : uiMode === ONBOARDING_MODE.LOCAL ? (
+        <div className="flex flex-col gap-4">
+          <StepLocalModeConfig
+            onOpenLocalModels={() => setShowAllLocalModels((open) => !open)}
+          />
+          {showAllLocalModels ? (
+            <Suspense
+              fallback={
+                <p role="status" className="text-xs text-neutral-400">
+                  {t("common.loading")}
+                </p>
+              }
+            >
+              <SettingsLocalModels />
+            </Suspense>
+          ) : null}
         </div>
-      </div>
-
-      {mode === "local" ? (
-        <Suspense
-          fallback={
-            <p role="status" className="text-xs text-neutral-400">
-              {t("common.loading")}
-            </p>
-          }
-        >
-          <SettingsLocalModels />
-        </Suspense>
       ) : (
-        <ProviderSettings />
+        <div className="flex flex-col gap-5">
+          {/* Default model routing (Agent -> Image -> Video -> 3D) */}
+          <AgentModelsSettings onOpenProviders={() => pickMode(ONBOARDING_MODE.AGENT)} />
+
+          {/* Installed local CLI agents (Antigravity / Claude Code / Codex) */}
+          <SettingsLocalCliAgents />
+
+          {/* Cloud API providers & custom endpoints */}
+          <ProviderSettings />
+        </div>
       )}
     </div>
   );

@@ -37,21 +37,22 @@ describe("SettingsAiModels unified page", () => {
     ).toBe("local");
   });
 
-  it("renders model selection (Agent -> Image -> 3D) above Local Models and Cloud Providers tabs", () => {
+  it("renders unified 3-mode onboarding cards above Agent mode model selection and providers", () => {
     const html = renderToStaticMarkup(<SettingsAiModels />);
     expect(html).toContain('data-testid="settings-ai-models"');
+    const modeCardsIdx = html.indexOf('data-testid="onboarding-mode-option-lightweight"');
     const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
     const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
     const videoIdx = html.indexOf('data-testid="settings-video-model-picker"');
     const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
-    const localTabIdx = html.indexOf('data-testid="ai-mode-local"');
-    const cloudTabIdx = html.indexOf('data-testid="ai-mode-cloud"');
-    expect(agentIdx).toBeGreaterThan(-1);
+    expect(modeCardsIdx).toBeGreaterThan(-1);
+    expect(html).toContain('data-testid="onboarding-mode-option-lightweight"');
+    expect(html).toContain('data-testid="onboarding-mode-option-agent"');
+    expect(html).toContain('data-testid="onboarding-mode-option-local"');
+    expect(agentIdx).toBeGreaterThan(modeCardsIdx);
     expect(imageIdx).toBeGreaterThan(agentIdx);
     expect(videoIdx).toBeGreaterThan(imageIdx);
     expect(model3dIdx).toBeGreaterThan(videoIdx);
-    expect(localTabIdx).toBeGreaterThan(model3dIdx);
-    expect(cloudTabIdx).toBeGreaterThan(localTabIdx);
     expect(html).toContain('data-testid="settings-local-cli-agents"');
     expect(html).toContain('data-testid="cli-agent-row-antigravity"');
     expect(html).toContain('data-testid="cli-agent-row-claude"');
