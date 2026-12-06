@@ -42,7 +42,8 @@ import {
 } from "./community_posts.js";
 import CommunityPostComposer from "./community_post_composer.jsx";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
-import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
+import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
+import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
 
@@ -65,9 +66,37 @@ const BUILTIN_COMMUNITY_SKILLS = DESIGN_SKILL_PRESETS.map((preset) => ({
   descriptionKey: preset.descriptionKey,
   skillContent: preset.content,
   author: { name: preset.author || "VOO", verified: true },
+  icon: preset.icon || "",
   iconUrl: preset.iconUrl || "",
   category: "skill",
 }));
+
+function CommunitySkillIcon({ item }) {
+  const [failed, setFailed] = useState(false);
+  if (item.iconUrl && !failed) {
+    return (
+      <img
+        src={item.iconUrl}
+        alt=""
+        width={32}
+        height={32}
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="size-full object-cover"
+      />
+    );
+  }
+  const brand = resolveTheSvgUrl(item.icon) ? item.icon : item.title || item.icon || "";
+  return (
+    <TheSvgIcon
+      brand={brand}
+      size={15}
+      fallback={<Sparkles size={14} strokeWidth={1.7} aria-hidden="true" />}
+    />
+  );
+}
 
 function resolveAuthorInfo(template, fallback) {
   if (template?.author && typeof template.author === "object") {
@@ -489,6 +518,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const userDesignPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.DESIGN);
   const userSkillPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.SKILL);
   const userPromptPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.PROMPT);
+  const userDiscussionPosts = userPosts.filter((p) => p.kind === COMMUNITY_POST_KIND.DISCUSSION);
 
   const onlineDesignTemplates = onlineTemplates.filter(isDesignTemplate);
   const onlinePromptTemplates = onlineTemplates.filter((template) => !isDesignTemplate(template));
@@ -546,6 +576,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
       switchMode("skills");
     } else if (created.kind === COMMUNITY_POST_KIND.PROMPT) {
       switchMode("prompts");
+    } else if (created.kind === COMMUNITY_POST_KIND.DISCUSSION) {
+      switchMode("discussions");
     } else {
       switchMode("templates");
     }
@@ -654,7 +686,9 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
       ? COMMUNITY_POST_KIND.SKILL
       : viewMode === "prompts"
         ? COMMUNITY_POST_KIND.PROMPT
-        : COMMUNITY_POST_KIND.DESIGN;
+        : viewMode === "discussions"
+          ? COMMUNITY_POST_KIND.DISCUSSION
+          : COMMUNITY_POST_KIND.DESIGN;
 
   return (
     <section data-testid="community-templates" className="w-full space-y-5" aria-labelledby="templates-title">
@@ -671,6 +705,15 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
               className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "templates" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
               {t("welcome.community.tabTemplates")}
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "styles"}
+              data-testid="community-tab-styles"
+              onClick={() => switchMode("styles")}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "styles" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
+            >
+              {t("welcome.community.tabStyles")}
             </button>
             <button
               type="button"
@@ -692,12 +735,12 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
             </button>
             <button
               type="button"
-              aria-pressed={viewMode === "styles"}
-              data-testid="community-tab-styles"
-              onClick={() => switchMode("styles")}
-              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "styles" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
+              aria-pressed={viewMode === "discussions"}
+              data-testid="community-tab-discussions"
+              onClick={() => switchMode("discussions")}
+              className={`rounded-lg px-3 py-1 text-xs transition-colors ${viewMode === "discussions" ? "bg-white/10 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"}`}
             >
-              {t("welcome.community.tabStyles", { count: COMMUNITY_STYLE_PRESETS.length })}
+              {t("welcome.community.tabDiscussions")}
             </button>
           </div>
         </div>
@@ -705,8 +748,8 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           <div className="relative min-w-0 flex-1 sm:w-56">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
             <input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
-              aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
-              placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+              aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : viewMode === "discussions" ? "welcome.community.discussionSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
+              placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : viewMode === "discussions" ? "welcome.community.discussionSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
               className="w-full rounded-lg bg-neutral-900 py-2 pl-9 pr-3 text-xs text-white placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" />
           </div>
           <button
@@ -723,6 +766,126 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
 
       {viewMode === "styles" ? (
         <CommunityStylesGallery searchQuery={searchQuery} onSelectDesignStyle={onSelectDesignStyle} />
+      ) : viewMode === "discussions" ? (
+        <CommunityDiscussionsBbs
+          userDiscussions={userDiscussionPosts}
+          searchQuery={searchQuery}
+          locale={locale}
+          t={t}
+          commentsByPost={commentsByTemplate}
+          likesByPost={likesByPost}
+          onToggleLike={handleToggleLike}
+          onAddComment={handleAddComment}
+          onDeleteComment={handleDeleteComment}
+          onDeletePost={handleDeletePost}
+        />
+      ) : isSkillMode ? (
+        <>
+          {filteredTemplates.length ? (
+            <div
+              data-testid="community-skills-grid"
+              className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3"
+            >
+              {filteredTemplates.map((skill) => {
+                const skillInstalled = isSkillPostInstalled(skill);
+                const desc = skill.descriptionKey
+                  ? t(skill.descriptionKey)
+                  : localized(skill.description, locale);
+                return (
+                  <div
+                    key={skill.id}
+                    data-testid="community-skill-card"
+                    className={`flex items-start justify-between gap-2.5 rounded-2xl px-3.5 py-3 transition-colors ${
+                      skillInstalled ? "bg-white/[0.08]" : "bg-white/[0.04]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openModal(skill, false)}
+                      className="flex min-w-0 flex-1 items-start gap-2.5 text-left focus-visible:outline-none"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black text-white"
+                      >
+                        <CommunitySkillIcon item={skill} />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="truncate text-xs font-medium text-neutral-100">
+                          {title(skill)}
+                        </div>
+                        {desc ? (
+                          <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-neutral-400">
+                            {desc}
+                          </div>
+                        ) : null}
+                      </div>
+                    </button>
+                    <div className="mt-0.5 flex shrink-0 items-center gap-1">
+                      {skill.isUserPost ? (
+                        <button
+                          type="button"
+                          data-testid="delete-community-post"
+                          aria-label={t("welcome.community.deletePost")}
+                          onClick={() => handleDeletePost(skill.id)}
+                          className="inline-flex h-6 items-center justify-center rounded-md px-1.5 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                        >
+                          <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        data-testid="install-community-skill"
+                        aria-pressed={skillInstalled}
+                        onClick={() => handleToggleSkill(skill)}
+                        className={`inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/30 ${
+                          skillInstalled
+                            ? "bg-neutral-800 text-white hover:bg-neutral-700"
+                            : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
+                        }`}
+                      >
+                        {skillInstalled ? (
+                          <Check size={12} strokeWidth={2} aria-hidden="true" />
+                        ) : (
+                          <Plus size={12} strokeWidth={2} aria-hidden="true" />
+                        )}
+                        <span>
+                          {skillInstalled ? t("welcome.community.installedSkill") : t("welcome.community.installSkill")}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="py-20 text-center">
+              <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
+              <button type="button" onClick={() => { setSearchQuery(""); setSelectedCategory("all"); setSortBy("popular"); }}
+                className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
+            </div>
+          )}
+          {activeModalTemplate && (
+            <TemplateDialog
+              template={activeModalTemplate}
+              title={title(activeModalTemplate)}
+              locale={locale}
+              t={t}
+              comments={commentsByTemplate[activeModalTemplate.id] || []}
+              focusComments={focusCommentsOnOpen}
+              liked={Boolean(likesByPost[activeModalTemplate.id])}
+              saved={Boolean(savedByPost[activeModalTemplate.id])}
+              onToggleLike={handleToggleLike}
+              onToggleSave={handleToggleSave}
+              isSkillInstalled={isSkillPostInstalled(activeModalTemplate)}
+              onToggleSkill={handleToggleSkill}
+              onAddComment={handleAddComment}
+              onDeleteComment={handleDeleteComment}
+              onClose={() => { setActiveModalTemplate(null); setFocusCommentsOnOpen(false); }}
+              onUse={handleUse}
+            />
+          )}
+        </>
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
