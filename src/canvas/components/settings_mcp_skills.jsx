@@ -33,6 +33,7 @@ export default function SettingsMcpSkills({ initialSection = MCP_SKILLS_TAB.MCP 
         label={t("settings.tabMcpSkills")}
         idPrefix={TAB_PREFIX}
         columnsClass="grid-cols-2"
+        variant="segmented"
       />
       <SettingsTabPanel idPrefix={TAB_PREFIX} selectedId={tab} testId="mcp-skills-panel">
         {tab === MCP_SKILLS_TAB.SKILLS ? <AgentSkillsSettings /> : <AgentMcpSettings />}
