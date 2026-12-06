@@ -370,6 +370,7 @@ function waitForOAuthDelivery({
     let timer = null;
     let desktopTimer = null;
     let popupTimer = null;
+    let channel = null;
 
     const cleanup = () => {
       if (settled) return;
@@ -378,7 +379,13 @@ function waitForOAuthDelivery({
       if (desktopTimer) clearInterval(desktopTimer);
       if (popupTimer) clearInterval(popupTimer);
       try {
+        channel?.close?.();
+      } catch {
+        // Ignore.
+      }
+      try {
         globalThis.window?.removeEventListener?.("message", onMessage);
+        globalThis.window?.removeEventListener?.("storage", onStorage);
       } catch {
         // No listener support in this environment.
       }
@@ -411,14 +418,28 @@ function waitForOAuthDelivery({
         });
     };
 
-    function onMessage(event) {
+    function acceptPayload(data) {
       if (settled || exchanging) return;
-      if (event?.origin && event.origin !== oauthOrigin()) return;
-      const data = event?.data;
       if (!data || data.type !== "voo-oauth-complete") return;
       if (data.nonce !== nonce) return;
       if (typeof data.code !== "string" || !data.code) return;
       succeed(data.code);
+    }
+
+    function onMessage(event) {
+      if (settled || exchanging) return;
+      if (event?.origin && event.origin !== oauthOrigin()) return;
+      acceptPayload(event?.data);
+    }
+
+    function onStorage(event) {
+      if (settled || exchanging) return;
+      if (event?.key !== "voo.oauth.delivery" || !event.newValue) return;
+      try {
+        acceptPayload(JSON.parse(event.newValue));
+      } catch {
+        // Ignore malformed payload.
+      }
     }
 
     function onAbort() {
@@ -447,10 +468,26 @@ function waitForOAuthDelivery({
       }, 500);
     } else {
       globalThis.window?.addEventListener?.("message", onMessage);
+      globalThis.window?.addEventListener?.("storage", onStorage);
+      try {
+        if (typeof globalThis.BroadcastChannel === "function") {
+          channel = new globalThis.BroadcastChannel("voo-oauth");
+          channel.onmessage = (event) => acceptPayload(event?.data);
+        }
+      } catch {
+        // BroadcastChannel unavailable.
+      }
       if (popup) {
         popupTimer = setInterval(() => {
           if (settled || exchanging) return;
-          if (popup.closed) fail("cancelled");
+          try {
+            if (popup.closed) fail("cancelled");
+          } catch {
+            // COOP on cross-origin IdP pages blocks popup.closed — stop polling it
+            // without failing the in-flight OAuth flow.
+            clearInterval(popupTimer);
+            popupTimer = null;
+          }
         }, 500);
       }
     }

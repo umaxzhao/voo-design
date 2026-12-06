@@ -4,6 +4,13 @@ import { useUserStore } from "../store/user_store.js";
 import { avatarUrl, loadIdentity, saveIdentity } from "../collab/identity.js";
 import { initialsFor } from "../collab/presence.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
+import { TheSvgIcon } from "./thesvg_icon.jsx";
+
+function matchesOAuthProvider(entry, providerId) {
+  if (typeof entry === "string") return entry.toLowerCase() === providerId;
+  const candidate = entry?.id ?? entry?.name;
+  return typeof candidate === "string" && candidate.toLowerCase() === providerId;
+}
 
 /** Display name, avatar and (for guests) the editable nickname. */
 export default function ProfileSection() {
@@ -12,6 +19,7 @@ export default function ProfileSection() {
   const login = useUserStore((s) => s.login);
   const register = useUserStore((s) => s.register);
   const loginWithOAuth = useUserStore((s) => s.loginWithOAuth);
+  const cancelOAuth = useUserStore((s) => s.cancelOAuth);
   const logout = useUserStore((s) => s.logout);
   const loadOAuthProviders = useUserStore((s) => s.loadOAuthProviders);
   const oauthProvidersList = useUserStore((s) => s.oauthProvidersList);
@@ -119,6 +127,7 @@ export default function ProfileSection() {
             aria-expanded={showAuthForm}
             onClick={() => {
               setSubmitError("");
+              if (showAuthForm) cancelOAuth?.();
               setAuthOpen((curr) => !curr);
             }}
             className={`shrink-0 rounded-lg px-3 py-1.5 text-xs font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
@@ -149,7 +158,9 @@ export default function ProfileSection() {
           <div className="flex flex-col gap-2">
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {["google", "github"].map((provider) => {
-                const isAvailable = oauthProvidersList.includes(provider);
+                const isAvailable = oauthProvidersList.some((entry) =>
+                  matchesOAuthProvider(entry, provider),
+                );
                 return (
                   <button
                     key={provider}
@@ -160,11 +171,9 @@ export default function ProfileSection() {
                       (oauthProvidersState === "ready" && !isAvailable)
                     }
                     onClick={() => handleOAuth(provider)}
-                    className="flex min-h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.05] px-3 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/[0.1] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    className="flex min-h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.08] px-3 text-xs font-medium text-neutral-100 outline-none transition-colors hover:bg-white/[0.14] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
-                    <span aria-hidden="true" className="font-medium uppercase">
-                      {provider === "google" ? "G" : "GH"}
-                    </span>
+                    <TheSvgIcon brand={provider} size={16} />
                     <span className="truncate">
                       {oauthBusyProvider === provider
                         ? t("user.oauthLoading")

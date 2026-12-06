@@ -15,6 +15,7 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   const oauthProvidersState = useUserStore((state) => state.oauthProvidersState);
   const oauthProvidersList = useUserStore((state) => state.oauthProvidersList);
   const loginWithOAuth = useUserStore((state) => state.loginWithOAuth);
+  const cancelOAuth = useUserStore((state) => state.cancelOAuth);
   const authBusy = useUserStore((state) => state.authBusy);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -37,6 +38,8 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   useEffect(() => {
     if (isLoggedIn) onSignedIn?.();
   }, [isLoggedIn, onSignedIn]);
+
+  useEffect(() => () => cancelOAuth?.(), [cancelOAuth]);
 
   if (isLoggedIn) {
     return (
@@ -142,7 +145,12 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
                 key={provider.id ?? provider.name}
                 type="button"
                 disabled={authBusy}
-                onClick={() => void loginWithOAuth(provider.id ?? provider.name)}
+                onClick={() => {
+                  setError("");
+                  void loginWithOAuth(provider.id ?? provider.name).catch((err) => {
+                    if (err?.code && err.code !== "cancelled") setError(err.code);
+                  });
+                }}
                 className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.08] px-3 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/[0.14] disabled:opacity-40"
               >
                 <TheSvgIcon brand={key} size={16} />
