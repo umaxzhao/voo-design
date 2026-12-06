@@ -23,7 +23,7 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     const isTextOnlyModel = Boolean(config?.model) && !supportsVision(config?.model);
     const needsReference = references.length === 0 && !isTextOnlyModel;
     const presetKit = !designSystem && styleKitId && STYLE_KITS[styleKitId] ? STYLE_KITS[styleKitId] : null;
-    const canSkipDirections = !chooseDirection && Boolean(designSystem || presetKit || skipDirections);
+    const canSkipDirections = Boolean(skipDirections) || (!chooseDirection && Boolean(designSystem || presetKit));
 
     const isLocalModel =
       config?.providerId === 'local' ||
@@ -49,26 +49,38 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       }
     };
 
+    const buildFallbackDirection = () => {
+      const autoKit = presetKit || pickStyleKit(brief);
+      const ds = designSystem ?? fromStyleKit(autoKit);
+      return [{
+        id: ds.id || styleKitId || autoKit.id || 'preset-direction',
+        name: designSystem ? designSystem.name : autoKit.name,
+        mood: designSystem ? designSystem.colorMode : autoKit.mood,
+        layoutIdea: brief,
+        designSystem: ds,
+      }];
+    };
+
     const runDirections = async () => {
       if (canSkipDirections) {
-        const autoKit = presetKit || pickStyleKit(brief);
-        const ds = designSystem ?? fromStyleKit(autoKit);
-        return {
-          value: [{
-            id: ds.id || styleKitId || autoKit.id || 'preset-direction',
-            name: designSystem ? designSystem.name : autoKit.name,
-            mood: designSystem ? designSystem.colorMode : autoKit.mood,
-            layoutIdea: brief,
-            designSystem: ds,
-          }],
-          trace: [],
-        };
+        return { value: buildFallbackDirection(), trace: [] };
       }
       stage = 'directions';
       progress('directions', 'in_progress');
-      const dirResult = await createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
-      progress('directions', 'completed');
-      return dirResult;
+      try {
+        const dirResult = await createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
+        progress('directions', 'completed');
+        return dirResult;
+      } catch (dirErr) {
+        if (signal?.aborted) throw dirErr;
+        // Never abort the whole design turn if a text/local model returns
+        // non-conforming direction JSON — fall back to our deterministic kit.
+        progress('directions', 'completed');
+        return {
+          value: buildFallbackDirection(),
+          trace: [{ stage: 'directions', errors: [dirErr?.message ?? String(dirErr)] }],
+        };
+      }
     };
 
     // On cloud APIs, overlap reference generation and direction planning in parallel.
@@ -82,7 +94,9 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     }
     trace.push(...result.trace);
     stage = 'selection'; progress(stage, 'in_progress');
-    const choice = chooseDirection ? await chooseDirection(result.value, { signal }) : 'auto';
+    const choice = !canSkipDirections && chooseDirection && result.value.length > 1
+      ? await chooseDirection(result.value, { signal })
+      : 'auto';
     signal?.throwIfAborted();
     let direction = pickDirection(result.value, choice);
     if (designSystem) {
