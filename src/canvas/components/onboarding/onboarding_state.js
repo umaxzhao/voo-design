@@ -33,9 +33,7 @@ export const GUIDE_STEP = Object.freeze({
 
 export const ONBOARDING_STEPS = Object.freeze([
   GUIDE_STEP.MODE_SELECT,
-  GUIDE_STEP.AGENT_SELECT,
   GUIDE_STEP.WORKSPACE_SETUP,
-  GUIDE_STEP.READY,
 ]);
 
 /** i18n key of each agent's display name (shared with the first-run agent cards). */

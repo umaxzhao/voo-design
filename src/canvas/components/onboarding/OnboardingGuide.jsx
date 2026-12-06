@@ -363,14 +363,56 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
             className="ui-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overflow-x-hidden px-6 pb-6 pt-2"
           >
             {currentStep === GUIDE_STEP.MODE_SELECT && (
-              <StepModeSelect
-                selectedMode={selectedMode}
-                onSelectMode={(mode) => {
-                  setSelectedMode(mode);
-                  setSetting(ONBOARDING_MODE_KEY, mode);
-                  setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
-                }}
-              />
+              <div className="flex flex-col gap-3">
+                <StepModeSelect
+                  compact
+                  selectedMode={selectedMode}
+                  onSelectMode={(mode) => {
+                    setSelectedMode(mode);
+                    setSetting(ONBOARDING_MODE_KEY, mode);
+                    setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+                  }}
+                />
+                {selectedMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
+                  <StepLightweightConfig
+                    platform={lightweightPlatform}
+                    onSelectPlatform={(nextPlatform) => {
+                      setLightweightPlatform(nextPlatform);
+                      setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                    }}
+                  />
+                ) : selectedMode === ONBOARDING_MODE.LOCAL ? (
+                  <StepLocalModeConfig
+                    onOpenLocalModels={() => {
+                      handleFinish();
+                      if (typeof window !== "undefined") {
+                        window.dispatchEvent(
+                          new CustomEvent("voo:open-settings", {
+                            detail: { tab: "ai-models", section: "local" },
+                          }),
+                        );
+                      }
+                    }}
+                  />
+                ) : (
+                  <StepAgentModeConfig
+                    selectedAgent={selectedAgent}
+                    onSelectAgent={(agent) => {
+                      setSelectedAgent(agent);
+                    }}
+                    onOpenModelSettings={() => {
+                      handleFinish();
+                      if (typeof window !== "undefined") {
+                        window.dispatchEvent(
+                          new CustomEvent("voo:open-settings", {
+                            detail: { tab: "ai-models", section: "cloud" },
+                          }),
+                        );
+                      }
+                    }}
+                  />
+                )}
+              </div>
             )}
             {currentStep === GUIDE_STEP.WORKSPACE_SETUP && (
               <StepWorkspace
@@ -379,45 +421,12 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
               />
             )}
             {currentStep === GUIDE_STEP.AGENT_SELECT && (
-              selectedMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
-                <StepLightweightConfig
-                  platform={lightweightPlatform}
-                  onSelectPlatform={(nextPlatform) => {
-                    setLightweightPlatform(nextPlatform);
-                    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
-                  }}
-                />
-              ) : selectedMode === ONBOARDING_MODE.LOCAL ? (
-                <StepLocalModeConfig
-                  onOpenLocalModels={() => {
-                    handleFinish();
-                    if (typeof window !== "undefined") {
-                      window.dispatchEvent(
-                        new CustomEvent("voo:open-settings", {
-                          detail: { tab: "ai-models", section: "local" },
-                        }),
-                      );
-                    }
-                  }}
-                />
-              ) : (
-                <StepAgentModeConfig
-                  selectedAgent={selectedAgent}
-                  onSelectAgent={(agent) => {
-                    setSelectedAgent(agent);
-                  }}
-                  onOpenModelSettings={() => {
-                    handleFinish();
-                    if (typeof window !== "undefined") {
-                      window.dispatchEvent(
-                        new CustomEvent("voo:open-settings", {
-                          detail: { tab: "ai-models", section: "cloud" },
-                        }),
-                      );
-                    }
-                  }}
-                />
-              )
+              <StepAgentModeConfig
+                selectedAgent={selectedAgent}
+                onSelectAgent={(agent) => {
+                  setSelectedAgent(agent);
+                }}
+              />
             )}
             {currentStep === GUIDE_STEP.LOCAL_DETECT && (
               <StepLocalDetect selectedAgent={selectedAgent} />

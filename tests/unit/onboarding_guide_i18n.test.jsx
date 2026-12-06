@@ -24,7 +24,7 @@ import zhDict from "../../src/shared/i18n/onboarding-guide-zh.js";
 const CJK = /[㐀-鿿＀-￯]/;
 const ONBOARDING_DIR = path.resolve("src/canvas/components/onboarding");
 const WORKSPACE = { path: "Virtual Workspace", type: "web-idb", name: "Virtual Workspace" };
-const ZH_TITLES = ["选择使用模式", "配置模型与连接", "选择工作区", "准备就绪"];
+const ZH_TITLES = ["选择使用模式", "选择工作区"];
 
 /** Renders the whole guide on a given step by seeding the session draft it resumes from. */
 function renderGuideAt(stepIndex) {
@@ -58,7 +58,7 @@ describe("setup guide i18n", () => {
 
   it("renders every guide step without Chinese characters in English", async () => {
     await loadLocale("en");
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       const html = renderGuideAt(step);
       expect(html, `guide step ${step}`).not.toMatch(CJK);
       expect(html, `guide step ${step}`).not.toMatch(/onboardingGuide\./);
@@ -72,10 +72,8 @@ describe("setup guide i18n", () => {
   it("shows the English titles and buttons in English", async () => {
     await loadLocale("en");
     expect(renderGuideAt(0)).toContain("Choose a mode");
-    expect(renderGuideAt(1)).toContain("Configure models");
-    expect(renderGuideAt(2)).toContain("Choose a workspace");
-    const last = renderGuideAt(3);
-    expect(last).toContain("Ready to go");
+    const last = renderGuideAt(1);
+    expect(last).toContain("Choose a workspace");
     expect(last).toContain("Enter the canvas");
     expect(last).toContain("Back");
     expect(last).toContain("Set up later (skip)");
@@ -84,7 +82,7 @@ describe("setup guide i18n", () => {
   it("keeps the original Chinese titles and buttons in zh", async () => {
     await loadLocale("zh");
     ZH_TITLES.forEach((title, step) => expect(renderGuideAt(step)).toContain(title));
-    const last = renderGuideAt(3);
+    const last = renderGuideAt(1);
     expect(last).toContain("进入画布工作台");
     expect(last).toContain("上一步");
     expect(last).toContain("稍后配置 (跳过)");

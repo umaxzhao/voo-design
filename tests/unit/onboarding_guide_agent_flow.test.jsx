@@ -24,7 +24,8 @@ import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import OnboardingGuide from "../../src/canvas/components/onboarding/OnboardingGuide.jsx";
 import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
 import StepAgentModeConfig from "../../src/canvas/components/onboarding/step_agent_mode_config.jsx";
-import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
+import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
+import StepWorkspace from "../../src/canvas/components/onboarding/step_workspace.jsx";
 import { ONBOARDING_MODE, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 function elements(node) {
@@ -47,26 +48,28 @@ describe("onboarding guide agent selection flow", () => {
   });
   afterEach(() => { hooks.active = false; });
 
-  it("defaults to Agent mode + Claude Code and carries selections to the summary", () => {
+  it("shows mode switcher + active mode config on step 1 and workspace on step 2", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
-
-    next(); // mode select -> agent mode config
+    expect(find(StepModeSelect).props.compact).toBe(true);
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
 
     find(StepAgentModeConfig).props.onSelectAgent("codex");
     draw();
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
 
-    next(); // agent config -> workspace
-    next(); // workspace -> ready
-    expect(find(StepReady).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
-    expect(find(StepReady).props.selectedAgent).toBe("codex");
+    find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.LIGHTWEIGHT);
+    draw();
+    expect(find(StepLightweightConfig)).toBeTruthy();
+
+    next(); // mode + config -> workspace (final step)
+    expect(find(StepWorkspace)).toBeTruthy();
   });
 
   it("keeps one frame size on every step", () => {
     const frame = () => elements(tree).find((el) => /h-\[min\(656px,90dvh\)\]/.test(el.props?.className ?? "")).props.className;
     const sizes = new Set([frame()]);
-    for (let i = 0; i < 3; i += 1) { next(); sizes.add(frame()); }
+    next();
+    sizes.add(frame());
     expect(sizes.size).toBe(1);
   });
 });
