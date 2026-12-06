@@ -69,7 +69,51 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   TOKEN: "voo.localEngineToken",
   MODELS_ROOT: "voo.localEngineModelsRoot",
   HF_ENDPOINT: "voo.localEngineHfEndpoint",
+  DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
+
+export function readLocalDefaultModels(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem?.(VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalDefaultModel(
+  capability,
+  modelId,
+  storage = globalThis.localStorage,
+) {
+  if (!capability || !modelId) return readLocalDefaultModels(storage);
+  const current = readLocalDefaultModels(storage);
+  const next = { ...current, [String(capability)]: String(modelId) };
+  try {
+    storage?.setItem?.(
+      VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY,
+      JSON.stringify(next),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}
+
+export function resolveDefaultModelForCapability(capability, models = [], storedMap = {}) {
+  const capModels = (Array.isArray(models) ? models : []).filter(
+    (m) => m && m.capability === capability,
+  );
+  if (!capModels.length) return null;
+  const preferredId = storedMap?.[capability];
+  if (preferredId && capModels.some((m) => m.id === preferredId)) {
+    return preferredId;
+  }
+  const installed = capModels.find((m) => m.installed);
+  return installed?.id ?? capModels[0].id;
+}
 
 export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
   STATUS: "voo:local-engine-status",

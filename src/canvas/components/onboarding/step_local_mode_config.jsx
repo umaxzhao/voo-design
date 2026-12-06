@@ -4,6 +4,7 @@ import {
   Box,
   Cpu,
   Download,
+  Film,
   Image as ImageIcon,
   Maximize2,
   MessageSquare,
@@ -15,16 +16,19 @@ import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import {
   VOO_HARDWARE_TIER,
+  VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   detectBrowserHardwareEstimate,
   getCatalogModelById,
+  readLocalDefaultModels,
+  resolveDefaultModelForCapability,
+  writeLocalDefaultModel,
 } from "../../../shared/local_engine_contract.js";
 import {
   discoverVooLocalEngine,
   getVooEngineModelProgress,
   installVooEngineModel,
 } from "../../../shared/voo_engine_client.js";
-import { TheSvgIcon } from "../thesvg_icon.jsx";
 
 const CAPABILITY_ICONS = {
   llm: MessageSquare,
@@ -33,6 +37,7 @@ const CAPABILITY_ICONS = {
   vectorize: PenTool,
   upscale: Maximize2,
   image: ImageIcon,
+  video: Film,
   "3d": Box,
 };
 
@@ -63,6 +68,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   const [hardware, setHardware] = useState(() => detectBrowserHardwareEstimate());
   const [engineModels, setEngineModels] = useState([]);
   const [downloading, setDownloading] = useState({});
+  const [defaultModels, setDefaultModels] = useState(() => readLocalDefaultModels());
   const pollTimers = useRef(new Map());
 
   const refreshEngine = useCallback(async () => {
@@ -107,6 +113,35 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
       .filter(Boolean);
   }, [hardware, engineModels]);
 
+  const groupedCapabilities = useMemo(() => {
+    const buckets = new Map();
+    for (const model of recommendedModels) {
+      const cap = model.capability || "llm";
+      if (!buckets.has(cap)) buckets.set(cap, []);
+      buckets.get(cap).push(model);
+    }
+    const orderedCaps = [
+      ...VOO_LOCAL_ENGINE_CAPABILITY_ORDER.filter((cap) => buckets.has(cap)),
+      ...[...buckets.keys()].filter(
+        (cap) => !VOO_LOCAL_ENGINE_CAPABILITY_ORDER.includes(cap),
+      ),
+    ];
+    return orderedCaps.map((capability) => {
+      const models = buckets.get(capability) || [];
+      const activeDefaultId = resolveDefaultModelForCapability(
+        capability,
+        models,
+        defaultModels,
+      );
+      return { capability, models, activeDefaultId };
+    });
+  }, [recommendedModels, defaultModels]);
+
+  const handleSetDefault = useCallback((capability, modelId) => {
+    const next = writeLocalDefaultModel(capability, modelId);
+    setDefaultModels(next);
+  }, []);
+
   const startDownload = useCallback(
     async (modelId) => {
       if (!engineConnected) {
@@ -122,7 +157,10 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
         const timer = setInterval(async () => {
           try {
             const prog = await getVooEngineModelProgress(modelId, { endpoint });
-            const pct = Math.min(100, Math.max(0, Math.round(Number(prog?.percent ?? prog?.progress ?? 0))));
+            const pct = Math.min(
+              100,
+              Math.max(0, Math.round(Number(prog?.percent ?? prog?.progress ?? 0))),
+            );
             if (prog?.status === "installed" || prog?.done || pct >= 100) {
               clearInterval(timer);
               pollTimers.current.delete(modelId);
@@ -219,67 +257,118 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
         </div>
       </div>
 
-      {/* Hardware-recommended local models list with explicit download buttons */}
+      {/* Hardware-recommended local models grouped by capability with descriptions & default selection */}
       <div
         data-testid="onboarding-local-recommended-grid"
-        className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
+        className="flex flex-col gap-2.5"
       >
-        {recommendedModels.map((model) => {
-          const Icon = CAPABILITY_ICONS[model.capability] ?? Cpu;
-          const isQwen = model.id.startsWith("qwen");
-          const isDownloading = model.id in downloading;
-          const pct = downloading[model.id] ?? 0;
-          const sizeLabel = formatBytes(model.expectedBytes);
+        {groupedCapabilities.map(({ capability, models, activeDefaultId }) => {
+          const CapIcon = CAPABILITY_ICONS[capability] ?? Cpu;
+          const capKey = `onboardingGuide.localMode.cap.${capability}`;
+          const capTitle = t(capKey);
+          const capLabel = capTitle === capKey ? capability : capTitle;
+
           return (
-            <div
-              key={model.id}
-              data-testid={`onboarding-local-model-${model.id}`}
-              className="flex items-center justify-between gap-3 px-4 py-2.5"
+            <section
+              key={capability}
+              data-testid={`onboarding-local-group-${capability}`}
+              className="overflow-hidden rounded-2xl bg-white/[0.04]"
             >
-              <div className="flex min-w-0 items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
-                >
-                  {isQwen ? (
-                    <TheSvgIcon brand="qwen" size={18} />
-                  ) : (
-                    <Icon size={15} strokeWidth={1.5} />
-                  )}
-                </span>
-                <div className="flex min-w-0 flex-col">
-                  <span className="truncate text-xs font-medium text-neutral-100">
-                    {model.name}
-                  </span>
-                  {sizeLabel ? (
-                    <span className="text-[10px] text-neutral-400">
-                      {sizeLabel}
-                    </span>
-                  ) : null}
+              <div className="flex items-center justify-between gap-2 bg-white/[0.02] px-4 py-2">
+                <div className="flex items-center gap-2 text-[11px] font-medium text-neutral-300">
+                  <CapIcon
+                    size={13}
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                    className="shrink-0 text-neutral-400"
+                  />
+                  <span>{capLabel}</span>
                 </div>
+                <span className="text-[10px] text-neutral-500">
+                  {models.length}
+                </span>
               </div>
 
-              {model.installed ? (
-                <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-400">
-                  <IconCheck size={11} strokeWidth={2.5} aria-hidden="true" />
-                  <span>{t("onboardingGuide.localMode.installed")}</span>
-                </span>
-              ) : isDownloading ? (
-                <span className="inline-flex h-7 shrink-0 items-center rounded-lg bg-white/[0.08] px-2.5 text-[11px] tabular-nums text-neutral-200">
-                  {t("onboardingGuide.localMode.downloading", { pct })}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  data-testid={`onboarding-local-download-${model.id}`}
-                  onClick={() => void startDownload(model.id)}
-                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
-                >
-                  <Download size={11} strokeWidth={1.8} aria-hidden="true" />
-                  <span>{t("onboardingGuide.localMode.download")}</span>
-                </button>
-              )}
-            </div>
+              <div className="divide-y divide-white/[0.05]">
+                {models.map((model) => {
+                  const isDownloading = model.id in downloading;
+                  const pct = downloading[model.id] ?? 0;
+                  const sizeLabel = formatBytes(model.expectedBytes);
+                  const isDefault = model.id === activeDefaultId;
+                  const descKey = `onboardingGuide.localMode.desc.${model.id}`;
+                  const descText = t(descKey);
+                  const description = descText === descKey ? "" : descText;
+
+                  return (
+                    <div
+                      key={model.id}
+                      data-testid={`onboarding-local-model-${model.id}`}
+                      className="flex items-center justify-between gap-3 px-4 py-2.5"
+                    >
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="truncate text-xs font-medium text-neutral-100">
+                            {model.name}
+                          </span>
+                          {sizeLabel ? (
+                            <span className="shrink-0 text-[10px] text-neutral-400">
+                              {sizeLabel}
+                            </span>
+                          ) : null}
+                          {isDefault ? (
+                            <span
+                              data-testid={`onboarding-local-default-badge-${model.id}`}
+                              className="inline-flex shrink-0 items-center rounded-md bg-[#a7ffd4]/12 px-1.5 py-0.5 text-[10px] font-medium text-[#a7ffd4]"
+                            >
+                              {t("onboardingGuide.localMode.defaultBadge")}
+                            </span>
+                          ) : null}
+                        </div>
+                        {description ? (
+                          <p className="text-[11px] leading-snug text-neutral-400">
+                            {description}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        {!isDefault ? (
+                          <button
+                            type="button"
+                            data-testid={`onboarding-local-set-default-${model.id}`}
+                            onClick={() => handleSetDefault(capability, model.id)}
+                            className="h-7 shrink-0 rounded-lg bg-white/[0.06] px-2.5 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-neutral-100"
+                          >
+                            {t("onboardingGuide.localMode.setDefault")}
+                          </button>
+                        ) : null}
+
+                        {model.installed ? (
+                          <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-400">
+                            <IconCheck size={11} strokeWidth={2.5} aria-hidden="true" />
+                            <span>{t("onboardingGuide.localMode.installed")}</span>
+                          </span>
+                        ) : isDownloading ? (
+                          <span className="inline-flex h-7 shrink-0 items-center rounded-lg bg-white/[0.08] px-2.5 text-[11px] tabular-nums text-neutral-200">
+                            {t("onboardingGuide.localMode.downloading", { pct })}
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`onboarding-local-download-${model.id}`}
+                            onClick={() => void startDownload(model.id)}
+                            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
+                          >
+                            <Download size={11} strokeWidth={1.8} aria-hidden="true" />
+                            <span>{t("onboardingGuide.localMode.download")}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
           );
         })}
       </div>
