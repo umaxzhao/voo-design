@@ -7,7 +7,7 @@ import { critiqueHtml, repairHtml } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
 import { STYLE_KITS, pickStyleKit } from '../design_quality/style_kits.js';
-import { supportsVision } from '../agent_provider.js';
+import { supportsVision } from '../../../shared/providers.js';
 import { setAgentFocusNode } from '../../editor/chrome-agent-feedback.js';
 import { t } from '../../../shared/i18n.js';
 export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, skipDirections = false, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
