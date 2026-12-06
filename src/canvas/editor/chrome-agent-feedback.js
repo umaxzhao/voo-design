@@ -384,109 +384,69 @@ export function drawAgentCursorOverlay(ctx, value, viewport) {
     ctx.restore();
   }
 
-  // 3. Pointer arrow in the bot's signature color
+  // 3. Minimalist stemless dart pointer in the bot's signature color
   ctx.save();
-  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
   ctx.fillStyle = accent;
-  ctx.strokeStyle = "#141416";
+  ctx.strokeStyle = "#111113";
   ctx.lineWidth = 1.5;
   ctx.lineJoin = "round";
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.lineTo(0, 16);
-  ctx.lineTo(4.2, 12.2);
-  ctx.lineTo(8, 19.2);
-  ctx.lineTo(11, 17.5);
-  ctx.lineTo(7.2, 10.6);
-  ctx.lineTo(13, 9.4);
+  ctx.lineTo(0, 15.5);
+  ctx.lineTo(4.6, 11.4);
+  ctx.lineTo(11.8, 10.2);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
   ctx.restore();
 
-  // 4. Frosted dark capsule badge with Design Bot avatar + codename + live status
+  // 4. Standalone Design Bot avatar + flat borderless status pill
   const botName = value.bot?.codename || "Voo";
-  const label = botName;
-  const rawStatus = value.status || (value.label && value.label !== botName && value.label !== "VOO" ? value.label : "");
-  const pillX = 14;
-  const pillY = 14;
-  const pillH = 26;
-  const avatarSize = 18;
-  const padLeft = 5;
-  const padRight = 9;
-  const gap = 6;
+  const rawStatus =
+    value.status ||
+    (value.label && value.label !== botName && value.label !== "VOO" ? value.label : "");
+  const avatarX = 14;
+  const avatarY = 9;
+  const avatarSize = 28;
 
-  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-  const nameWidth = typeof ctx.measureText === "function" ? ctx.measureText(label).width : label.length * 7;
-
-  let statusText = "";
-  let statusWidth = 0;
-  if (rawStatus) {
-    ctx.font = "400 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    statusText = truncateText(ctx, rawStatus, STATUS_MAX_WIDTH);
-    statusWidth = typeof ctx.measureText === "function"
-      ? ctx.measureText(`· ${statusText}`).width
-      : (statusText.length + 2) * 6.5;
-  }
-
-  const dotReserve = isActive ? 12 : 0;
-  const pillW = Math.ceil(
-    padLeft + avatarSize + gap + nameWidth + (statusWidth ? 5 + statusWidth : 0) + dotReserve + padRight,
-  );
-
-  ctx.save();
-  ctx.shadowColor = "rgba(0, 0, 0, 0.45)";
-  ctx.shadowBlur = 12;
-  ctx.shadowOffsetY = 4;
-  ctx.fillStyle = "rgba(18, 18, 22, 0.94)";
-  ctx.strokeStyle = hexToRgba(accent, 0.55);
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  if (typeof ctx.roundRect === "function") {
-    ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
-  } else {
-    ctx.rect(pillX, pillY, pillW, pillH);
-  }
-  ctx.fill();
-  ctx.stroke();
-  ctx.restore();
-
-  // Draw the active Design Bot avatar inside the capsule
   drawBotAvatar2d(ctx, value.bot, {
-    x: pillX + padLeft,
-    y: pillY + (pillH - avatarSize) / 2,
+    x: avatarX,
+    y: avatarY,
     size: avatarSize,
     mood: value.mood || "idle",
     timeMs: now,
     reducedMotion: isReduced,
   });
 
-  // Bot codename
-  const textY = pillY + pillH / 2 + 0.5;
-  let cursorX = pillX + padLeft + avatarSize + gap;
-  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-  ctx.fillStyle = "#F5F5F7";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, cursorX, textY);
-  cursorX += nameWidth;
+  const displayRaw = rawStatus || botName;
+  ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+  const pillText = truncateText(ctx, displayRaw, STATUS_MAX_WIDTH);
+  if (pillText) {
+    const textWidth =
+      typeof ctx.measureText === "function"
+        ? ctx.measureText(pillText).width
+        : pillText.length * 7;
+    const pillH = 26;
+    const padX = 11;
+    const pillW = Math.ceil(textWidth + padX * 2);
+    const pillX = avatarX + avatarSize + 4;
+    const pillY = avatarY + (avatarSize - pillH) / 2;
 
-  // Live action status
-  if (statusText) {
-    ctx.font = "400 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-    ctx.fillStyle = "#A1A1AA";
-    ctx.fillText(` · ${statusText}`, cursorX + 1, textY);
-    cursorX += 5 + statusWidth;
-  }
-
-  // Pulsing live dot in bot signature color
-  if (isActive) {
-    const pulse = isReduced ? 0.9 : 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(now / 220));
-    ctx.fillStyle = hexToRgba(accent, pulse);
+    ctx.save();
+    ctx.fillStyle = "rgba(24, 24, 27, 0.94)";
     ctx.beginPath();
-    ctx.arc(pillX + pillW - padRight - 2, pillY + pillH / 2, 2.75, 0, Math.PI * 2);
+    if (typeof ctx.roundRect === "function") {
+      ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+    } else {
+      ctx.rect(pillX, pillY, pillW, pillH);
+    }
     ctx.fill();
+    ctx.restore();
+
+    ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+    ctx.fillStyle = "#F5F5F7";
+    ctx.textBaseline = "middle";
+    ctx.fillText(pillText, pillX + padX, pillY + pillH / 2 + 0.5);
   }
 
   ctx.restore();

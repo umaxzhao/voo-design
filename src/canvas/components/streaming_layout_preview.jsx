@@ -6,7 +6,6 @@ import {
   streamingCursorScreenPoint,
   streamingCursorTarget,
 } from "../editor/streaming_cursor_target.js";
-import { IconCursor } from "../icons.jsx";
 import DesignBotAvatar from "./agent-panel/design_bot_avatar.jsx";
 import { getActiveDesignBot } from "../../shared/agent_persona.js";
 
@@ -22,7 +21,6 @@ export default function StreamingLayoutPreview({
 }) {
   const activeBot = getActiveDesignBot();
   const botColor = activeBot?.bot?.color || "var(--voo-accent-purple, #9B5CFF)";
-  const botName = activeBot?.bot?.codename || t("agent.title");
   const [ready, setReady] = useState(false);
   const canvasRef = useRef(null);
   const canvasWrapRef = useRef(null);
@@ -197,23 +195,28 @@ export default function StreamingLayoutPreview({
         aria-hidden="true"
         className="pointer-events-none absolute z-30 opacity-0 transition-[left,top,opacity] duration-300 ease-out motion-reduce:transition-none"
       >
-        <IconCursor
-          size={18}
-          strokeWidth={1.5}
-          style={{ color: botColor }}
-        />
-        <span
-          className="ml-3.5 mt-1 flex w-max items-center gap-1.5 rounded-full border bg-neutral-950/95 py-1 pl-1.5 pr-2.5 text-[11px] font-medium text-neutral-100 shadow-panel"
-          style={{ borderColor: botColor }}
+        <svg
+          width="14"
+          height="17"
+          viewBox="0 0 14 17"
+          fill="none"
+          aria-hidden="true"
+          className="block"
         >
-          <DesignBotAvatar bot={activeBot} size={18} mood="thinking" />
-          <span className="font-semibold text-white">{botName}</span>
-          <span className="text-neutral-400">· {t("agent.authoring.generation")}</span>
-          <span
-            className="inline-block size-1.5 rounded-full motion-safe:animate-pulse"
-            style={{ backgroundColor: botColor }}
+          <path
+            d="M1 1L1 15.5L5.4 11.6L12.4 10.4Z"
+            fill={botColor}
+            stroke="#111113"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
           />
-        </span>
+        </svg>
+        <div className="ml-3.5 -mt-1 flex w-max items-center gap-1">
+          <DesignBotAvatar bot={activeBot} size={28} mood="thinking" />
+          <span className="flex h-[26px] items-center rounded-full bg-neutral-900/95 px-2.5 text-[11px] font-medium text-neutral-100">
+            {t("agent.authoring.generation")}
+          </span>
+        </div>
       </div>
     </div>
   );

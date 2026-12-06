@@ -131,21 +131,18 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
     drawAgentFocusOverlay(ctx, focus, viewport);
     drawAgentCursorOverlay(ctx, cursor, viewport);
 
-    expect(ctx.fillText).toHaveBeenCalledWith("Voo", expect.any(Number), expect.any(Number));
-    expect(ctx.fillText).toHaveBeenCalledWith(" · Updating style", expect.any(Number), expect.any(Number));
+    expect(ctx.fillText).toHaveBeenCalledWith("Updating style", expect.any(Number), expect.any(Number));
     expect(hexToRgba("#9B5CFF", 0.5)).toBe("rgba(155, 92, 255, 0.5)");
   });
 
-  it("renders the active Design Bot avatar and codename inside StreamingLayoutPreview", () => {
+  it("renders the active Design Bot avatar and status pill inside StreamingLayoutPreview", () => {
     const mintBot = BUILTIN_PERSONAS.find((p) => p.id === "copywriter");
     setActiveDesignBot(mintBot.id);
     const html = renderToStaticMarkup(
       <StreamingLayoutPreview previewHtml="" width={640} height={720} t={(key) => key} />,
     );
     expect(html).toContain('data-testid="streaming-agent-cursor"');
-    expect(html).toContain("Mint");
     expect(html).toContain(mintBot.bot.color);
     expect(html).toContain("agent.authoring.generation");
-    expect(html).toContain('motion-safe:animate-pulse');
   });
 });
