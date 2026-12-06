@@ -40,9 +40,9 @@ npx -y voo-create install
 
 ### Why VOO Create
 
-| Drop and go | Local models & MCP | Desktop and web |
+| Drop and go | Three modes: Lightweight · Agent · Local | Creator Community & Design Systems |
 | :--- | :--- | :--- |
-| Select any region on canvas and get real layers you can edit right away. | Run Flux and RMBG locally, or hook up Claude Code and Codex over MCP. | Runs on macOS, Windows, Linux, and the browser with local `.voo` files. |
+| Drop any Design Bot onto the canvas or select a region — every generated layer stays editable by hand with real-time draft autosave. | Use browser companions, connect Claude Code / Codex / OpenCode / Antigravity & 20+ AI providers, or run local Qwen / Flux / RMBG / Hunyuan3D models. | Publish and remix Design Inspirations, 1-click Agent Skills, Prompts, and 300+ Design Styles with a live Stitch-style Design Board. |
 
 Desktop releases cover macOS (Intel & Apple Silicon), Windows x64, and Linux x64. Beta2 macOS packages (macOS 12+) are Developer ID signed and notarized on both architectures; Windows packages remain unsigned. See the [release notes](https://github.com/umaxzhao/voo-design/releases) for checksums and details.
 
@@ -105,12 +105,22 @@ For the web editor, also run `npm run bridge`. Ask your agent to inspect the can
 
 ### Editing
 - **Vector and pixel layers**: rectangles, ellipses, paths drawn with the pen tool, text, images, groups and boolean operations.
-- **Selection tools**: marquee, lasso and magnetic lasso, with snapping, equal-gap distribution and alignment.
+- **Selection tools**: Figma-style marquee selection on empty canvas, lasso and magnetic lasso, with snapping, equal-gap distribution and alignment.
 - **Pixel tools**: brush, eraser, paint and mask editing, with undo and redo. Brush stamps can be imported from Photoshop `.abr` files.
 - **Transforms**: free transform, mesh transform and puppet warp.
-- **Non-destructive adjustments**: adjustment layers and blend modes.
-- **Text on path** and **auto layout**, including layout constraints resolved on import.
+- **Unified non-destructive effects**: collapsible Effects stack for adjustments, layer blur, background blur and noise with live-scrubbing numeric controls.
+- **Text on path**, **auto layout**, and **keyframe motion timeline**, including layout constraints resolved on import.
 - **Find and replace**, a **command palette**, **comments**, and a **history panel** with full undo/redo.
+- **Real-time draft persistence**: automatic local draft snapshots flushed on hide, close, and tab switch so unsaved work reopens reliably.
+
+### Design Systems & Community
+- **Auto Design System (default)**: crafts tailored color, typography, icon, and component tokens per brief, alongside a live **Design Board** preview and 300+ built-in Design Styles.
+- **Creator Community**: Instagram-style feed for publishing **Design Inspirations**, installable **Agent Skills**, and **Prompts** with likes, bookmarks, and comments.
+- **Custom Design Bots**: customize avatar shape, color, eyes, role, and persona instructions alongside the 7 built-in specialist Bots.
+
+### Local Engine & Remote Server
+- **VOO Local Engine**: unified local runtime for on-device LLM (`llama-server`), image generation (`sd-server`), matting, repair, upscaling, and 3D (`Hunyuan3D-Swift`).
+- **Remote Server sharing**: share your desktop machine's local models and live canvas collaboration over LAN, Tailscale, or Cloudflare Quick Tunnel from both Electron and Tauri desktop apps.
 
 ### Output
 - **Code export** — turn a document (or a selection) into a standalone HTML page with Tailwind classes, a single React component, or semantic HTML + CSS.
