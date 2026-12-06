@@ -259,7 +259,10 @@ await withEditorBrowser(async ({ page, tool }) => {
           const toggle = panel.locator(".editor-mobile-panel-toggle");
           if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
           await inViewport(panel, `${viewport.width}/${theme}/${locale} inspector`);
+          const expandedInspectorHidesLayers = !(await layers.isVisible());
+          if (expandedInspectorHidesLayers) await toggle.click();
           await inViewport(layers, `${viewport.width}/${theme}/${locale} layers`);
+          if (expandedInspectorHidesLayers) await toggle.click();
           const fill = panel.getByRole("button", { name: locale === "en" ? "Fill" : "填充", exact: true });
           await fill.click();
           await inViewport(page.getByRole("dialog", { name: locale === "en" ? "Fill" : "填充", exact: true }), `${viewport.width}/${theme}/${locale} fill editor`);

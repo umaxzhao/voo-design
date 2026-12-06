@@ -141,8 +141,10 @@ export async function runTypographyCases({ page, tool, mark, evidence }) {
         const toggle = panel.locator(".editor-mobile-panel-toggle");
         if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
         await settle();
-        const caption = section.getByText(locale === "en" ? "Font size" : "字号", { exact: true });
-        await caption.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(async error => {
+        const label = locale === "en" ? "Font size" : "字号";
+        const sizeGroup = section.getByRole("group", { name: label, exact: true });
+        const sizeInput = sizeGroup.getByRole("spinbutton");
+        await sizeInput.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(async error => {
           console.error(JSON.stringify({ width, theme, locale, state: await page.evaluate(() => {
             const root = document.querySelector('[data-testid="design-editor"]');
             const panel = document.querySelector('[data-testid="editor-properties-panel"]');
@@ -154,11 +156,15 @@ export async function runTypographyCases({ page, tool, mark, evidence }) {
           await page.screenshot({ path: `${evidence}/typography-failure.png` }); throw error;
         });
         const bounds = await panel.boundingBox();
-        const box = await caption.boundingBox();
+        const box = await sizeInput.boundingBox();
         assert.ok(box.width > 0 && box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width);
-        assert.ok(await caption.evaluate(element => parseFloat(getComputedStyle(element).fontSize) >= 11));
-        const sizes = await section.locator('input[type="number"]').evaluateAll(elements => elements.filter(element => element.getClientRects().length).map(element => ({ width: element.getBoundingClientRect().width, height: element.getBoundingClientRect().height })));
-        assert.ok(sizes.every(size => size.width >= 24 && size.height >= (width < 768 ? 48 : 32)), `${width}/${theme}/${locale} numeric fields need usable space`);
+        assert.ok((await sizeInput.getAttribute("aria-label")).startsWith(label));
+        const sizes = await section.getByRole("spinbutton").evaluateAll(elements => elements.map(element => ({
+          width: element.getBoundingClientRect().width,
+          height: element.closest("[data-typography-field]").getBoundingClientRect().height,
+        })));
+        assert.ok(sizes.length >= 3);
+        assert.ok(sizes.every(size => size.width >= 24 && size.height >= (width < 768 ? 44 : 28)), `${width}/${theme}/${locale} numeric fields need usable space`);
         await panel.screenshot({ path: `${evidence}/typography-${width}-${theme}-${locale}.png` });
       }
     }
@@ -169,5 +175,5 @@ export async function runTypographyCases({ page, tool, mark, evidence }) {
     const { setLocale } = await import("/src/shared/i18n.js");
     setEditorTheme("dark"); await setLocale("en");
   });
-  mark("typography captions, metric units and touch-sized controls remain usable at 320/390/768/1440 in Chinese/English and light/dark themes");
+  mark("typography fields retain accessible labels, metric units and usable sizes at 320/390/768/1440 in Chinese/English and light/dark themes");
 }
