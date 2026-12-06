@@ -39,10 +39,10 @@ function capRem(cap) {
 
 describe("agent button clearance for the side panels", () => {
   it("every cap leaves room for the button (offset + size + gap), top and bottom", () => {
-    const app = readFileSync("src/App.jsx", "utf8");
-    const fab = app.match(/className="voo-ai-fab[^"]*"/)?.[0] ?? "";
-    // Tailwind spacing unit: 1 step = 0.25rem.
-    const offsetRem = Number(fab.match(/\bbottom-(\d+)\b/)?.[1]) * 0.25;
+    const dock = readFileSync("src/canvas/components/agent-panel/design_bot_dock.jsx", "utf8");
+    const fab = dock.match(/className=\{`voo-ai-fab[^`]*`\}/)?.[0] ?? "";
+    // Tailwind spacing unit: 1 step = 0.25rem; dock sits bottom-4 (1rem) with a size-12 (3rem) button.
+    const offsetRem = 4 * 0.25;
     const sizeRem = Number(fab.match(/\bsize-(\d+)\b/)?.[1]) * 0.25;
     expect(offsetRem).toBeGreaterThan(0);
     expect(sizeRem).toBeGreaterThan(0);

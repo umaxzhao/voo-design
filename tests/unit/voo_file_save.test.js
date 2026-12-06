@@ -107,7 +107,7 @@ describe("Photoshop-style .voo File Save Mechanism", () => {
     expect(window.electronAPI.saveFileDialog).toHaveBeenCalledWith(
       expect.objectContaining({
         defaultPath: "Untitled.voo",
-        filters: [{ name: "VOO Design Document", extensions: ["voo"] }],
+        filters: [{ name: "VOO Create Document", extensions: ["voo"] }],
       }),
     );
     expect(window.electronAPI.writeFileBytes).toHaveBeenCalled();

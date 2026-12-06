@@ -26,7 +26,7 @@ describe("settings tabs", () => {
     const byId = Object.fromEntries(SETTINGS_TABS.map((tab) => [tab.id, tab.labelKey]));
     expect([en[byId.general], zh[byId.general]]).toEqual(["General", "常规偏好"]);
     expect([en[byId.assistant], zh[byId.assistant]]).toEqual(["AI Bot", "AI Bot"]);
-    expect([en[byId.providers], zh[byId.providers]]).toEqual(["AI Providers", "AI 供应商"]);
+    expect([en[byId.providers], zh[byId.providers]]).toEqual(["Models", "模型"]);
     expect([en[byId.shortcuts], zh[byId.shortcuts]]).toEqual(["Shortcuts", "快捷键速查"]);
   });
 });

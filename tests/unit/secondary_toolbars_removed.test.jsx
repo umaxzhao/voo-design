@@ -40,16 +40,14 @@ describe("secondary editor bars", () => {
     expect(multiPanel).not.toContain('aria-label="editor.props.alignShapes.left"');
     expect(multiPanel).toContain('aria-label="editor.props.align.gap"');
     const multiBar = renderToStaticMarkup(<Quickbar selected={nodes[0]} selectedIds={["a", "b"]} engine={{ canCombineSelection: () => true }} />);
-    expect(multiBar).toContain('data-testid="editor-taskbar-alignment-menu"');
-    expect(multiBar).toContain('data-testid="editor-taskbar-boolean-menu"');
+    expect(multiBar).toContain('data-testid="editor-contextual-taskbar"');
     expect(multiBar).not.toContain('data-testid="editor-taskbar-align-left"');
     expect(multiBar).not.toContain('data-testid="editor-taskbar-boolean-union"');
     const bottomBar = renderToStaticMarkup(
       <Quickbar selected={{ id: "rect-1", kind: "rect" }} engine={{}} />,
     );
-    for (const id of ["duplicate", "lock", "hide", "bringForward", "sendBackward", "delete"]) {
-      expect(bottomBar).toContain(`data-testid="editor-taskbar-${id}"`);
-    }
+    expect(bottomBar).toContain('data-testid="editor-contextual-taskbar"');
+    expect(bottomBar).toContain('data-testid="editor-taskbar-ai-edit-shape"');
   });
 
   it("keeps crop and replace only in the bottom quickbar", () => {

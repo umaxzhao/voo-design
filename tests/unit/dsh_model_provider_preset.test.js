@@ -69,7 +69,7 @@ describe("DeepSeek Harness model preset", () => {
   it("is the only new card on the first-run API row", () => {
     const ids = CLOUD_PROVIDER_PRESETS.map(preset => preset.id);
     expect(ids.filter(id => id === "deepseek-harness-models")).toHaveLength(1);
-    expect(CLOUD_PROVIDER_PRESETS.at(-1)).toBe(PRESET);
+    expect(CLOUD_PROVIDER_PRESETS).toContain(PRESET);
     // The key is a loopback placeholder, never a secret and never shared.
     expect(PRESET.presetApiKey).toBe("voo-local");
     const customIds = CLOUD_PROVIDER_PRESETS.map(preset => preset.customProviderId);
@@ -80,7 +80,7 @@ describe("DeepSeek Harness model preset", () => {
   it("reuses the DeepSeek mark for the new card", () => {
     expect(hasProviderLogo(PRESET.id)).toBe(true);
     const html = renderToStaticMarkup(h(ProviderLogo, { providerId: PRESET.id, size: 28 }));
-    expect(html).toContain("brand-icons/deepseek.svg");
+    expect(html).toMatch(/thesvg\.org\/icons\/deepseek|brand-icons\/deepseek\.svg/);
   });
 
   it.each(["en", "zh"])("translates the card label, hint and connected panel note in %s", async (locale) => {
@@ -93,7 +93,7 @@ describe("DeepSeek Harness model preset", () => {
       expect(value).not.toMatch(/^(firstRun|settings)\./);
     }
     if (locale === "zh") {
-      expect(label).toBe("DeepSeek Harness 模型");
+      expect(label).toBe("DeepSeek Harness模型");
       expect(label).toMatch(CJK);
       expect(modelHint).toMatch(CJK);
     } else {

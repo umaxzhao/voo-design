@@ -184,10 +184,7 @@ describe("settings tab layout", () => {
       expect(selectedTabs(html)).toHaveLength(1);
       expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
       expect(count(html, 'role="tabpanel"')).toBe(1);
-      // Only the selected system's editor renders.
-      expect(count(html, 'data-testid="design-token-panel"')).toBe(1);
-      expect(count(html, "Use for this document")).toBe(1);
-      expect(html).toContain("Edit design system");
+      expect(count(html, 'data-testid="design-system-auto-board"')).toBe(1);
     });
   });
 

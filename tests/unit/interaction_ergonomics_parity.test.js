@@ -61,12 +61,13 @@ describe("interaction_ergonomics_parity (Figma & Affinity)", () => {
     penEdit.nudgeActiveAnchor(5, -3);
 
     const updatedNode = doc.nodes[0];
-    // Anchor 0 untouched
-    expect(updatedNode.points[0]).toEqual({ x: 10, y: 10 });
-    // Anchor 1 nudged
-    expect(updatedNode.points[1]).toEqual({ x: 55, y: 47 });
-    // Anchor 2 untouched
-    expect(updatedNode.points[2]).toEqual({ x: 100, y: 100 });
+    const worldPoint = (pt) => ({ x: updatedNode.x + pt.x, y: updatedNode.y + pt.y });
+    // Anchor 0 untouched in world space
+    expect(worldPoint(updatedNode.points[0])).toEqual({ x: 10, y: 10 });
+    // Anchor 1 nudged by (5, -3) in world space
+    expect(worldPoint(updatedNode.points[1])).toEqual({ x: 55, y: 47 });
+    // Anchor 2 untouched in world space
+    expect(worldPoint(updatedNode.points[2])).toEqual({ x: 100, y: 100 });
   });
 
   it("deletes only selected anchor and preserves path continuity", () => {

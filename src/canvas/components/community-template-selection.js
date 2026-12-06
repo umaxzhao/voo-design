@@ -211,6 +211,19 @@ export function createStyleTemplateDoc(style, locale) {
     }),
   ];
 
+  if (typeof style?.coverImage === "string" && style.coverImage.trim()) {
+    nodes.push(
+      createImageNode({
+        name: `${name} Preview`,
+        x: 856,
+        y: 172,
+        width: 488,
+        height: 220,
+        src: style.coverImage.trim(),
+      }),
+    );
+  }
+
   doc.nodes = nodes;
   if (style?.designTokens) doc.designTokens = structuredClone(style.designTokens);
   if (typeof style?.designMd === "string") doc.designMd = style.designMd;

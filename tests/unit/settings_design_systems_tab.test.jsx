@@ -18,6 +18,7 @@ describe("Design systems settings tab", () => {
       "general",
       "assistant",
       "providers",
+      "remote-server",
       "mcp-skills",
       "design-systems",
       "shortcuts",
@@ -42,24 +43,16 @@ describe("Design systems settings tab", () => {
         expect(html).toContain(`data-testid="design-system-cat-${slug}"`);
       }
       expect(html).toContain('data-testid="design-system-count"');
+      expect(html).toContain('data-testid="design-system-item-auto"');
       expect(html).toContain('data-testid="design-system-item-gd-anthropic"');
       expect(html).toContain('data-testid="design-system-more"');
       expect(html).toContain("Anthropic");
-      expect(html).toContain('href="https://getdesign.md/anthropic/design-md"');
-      expect(html).toContain("DesignMD reference · getdesign.md");
-      expect(html).toContain("Built-in");
-      expect(html).toContain("Use for this document");
-      expect(html).toContain("Duplicate");
-      expect(html).not.toContain(">Rename<");
-      expect(html).not.toContain(">Delete<");
-      expect(html).toContain("Save as copy");
-      expect(html).toContain('data-testid="design-token-panel"');
-      // The systems are tabs; only the selected system's actions and editor render below them.
+      expect(html).toContain('data-testid="design-system-auto-board"');
+      // The systems are tabs; only the selected system's board renders below them.
       expect(html).toContain('role="tablist"');
       expect(html.match(/role="tab"/g)).toHaveLength(10);
       expect(html.match(/aria-selected="true"/g)).toHaveLength(1);
       expect(html.match(/role="tabpanel"/g)).toHaveLength(1);
-      expect(html.match(/data-testid="design-token-panel"/g)).toHaveLength(1);
     });
 
     it("filters the getdesign.md systems by category, color mode, and search query", () => {

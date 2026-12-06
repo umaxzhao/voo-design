@@ -27,22 +27,22 @@ describe("blur and noise", () => {
     expect(html).not.toContain("editor.props.backgroundBlur");
   });
 
-  it("shows layer and background blur fields once blur is in use", () => {
-    const html = render({ id: "r1", kind: "rect", layerBlur: 8, backgroundBlur: 0 });
+  it("shows a compact stack row for each active blur effect", () => {
+    const html = render({ id: "r1", kind: "rect", layerBlur: 8, backgroundBlur: 12 });
+    expect(html).toContain('data-testid="effect-stack-row-layerBlur"');
+    expect(html).toContain('data-testid="effect-stack-row-backgroundBlur"');
     expect(html).toContain("editor.props.layerBlur");
     expect(html).toContain("editor.props.backgroundBlur");
-    expect(html).toContain("editor.props.noise");
   });
 
-  it("shows the noise editor with opacity/density/size when noise exists", () => {
+  it("shows a compact stack row with remove action when noise exists", () => {
     const html = render({
       id: "r1",
       kind: "rect",
       noise: { opacity: 0.15, density: 0.5, size: 2 },
     });
+    expect(html).toContain('data-testid="effect-stack-row-noise"');
+    expect(html).toContain("editor.props.noise");
     expect(html).toContain("editor.props.removeNoise");
-    expect(html).toContain("editor.props.noiseOpacity");
-    expect(html).toContain("editor.props.noiseDensity");
-    expect(html).toContain("editor.props.noiseSize");
   });
 });

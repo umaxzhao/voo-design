@@ -47,7 +47,7 @@ describe("Milestone 2: Settings Workspace Integration", () => {
       expect(html).toContain('data-testid="workspace-current-path"');
       expect(html).toContain("/Users/designer/Documents/VOO/Projects");
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[macOS 原生]");
+      expect(html).toContain("[macOS原生]");
       expect(html).toContain('data-testid="workspace-change-dir-btn"');
       expect(html).toContain('data-testid="workspace-rescan-btn"');
       expect(html).toContain('data-testid="workspace-reveal-btn"');
@@ -60,7 +60,7 @@ describe("Milestone 2: Settings Workspace Integration", () => {
       );
 
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[Linux 原生]");
+      expect(html).toContain("[Linux原生]");
     });
 
     it("renders Windows native badge when workspace type is electron on Windows", () => {
@@ -70,7 +70,7 @@ describe("Milestone 2: Settings Workspace Integration", () => {
       );
 
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[Windows 原生]");
+      expect(html).toContain("[Windows原生]");
     });
 
     it("renders browser mount badge when workspace type is web-fsa", () => {

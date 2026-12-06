@@ -102,12 +102,11 @@ export default function SettingsDesignSystems() {
   const [appliedId, setAppliedId] = useState(null);
   const [available, setAvailable] = useState(false);
   const [status, setStatus] = useState("");
-  const initialSelected = useMemo(
-    () => systems.find((system) => system.id === defaultId) ?? AUTO_DESIGN_SYSTEM,
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+  const [state, dispatch] = useReducer(
+    editorReducer,
+    undefined,
+    () => initialEditorState(systems.find((system) => system.id === defaultId) ?? AUTO_DESIGN_SYSTEM),
   );
-  const [state, dispatch] = useReducer(editorReducer, initialSelected, initialEditorState);
   const selected = systems.find((system) => system.id === state.selectedId) ?? AUTO_DESIGN_SYSTEM;
   const selectedName = designSystemName(selected, t);
   const activeId = appliedId || defaultId || AUTO_DESIGN_SYSTEM_ID;

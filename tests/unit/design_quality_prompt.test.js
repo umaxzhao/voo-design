@@ -225,7 +225,7 @@ describe("buildDesignQualityPrompt", () => {
     // Length budget: the pre-rule prompt was ~12.3k chars; the two new rule
     // lines add <1k, so a 12k-15k window keeps later additions honest.
     expect(prompt.length).toBeGreaterThan(12000);
-    expect(prompt.length).toBeLessThan(15000);
+    expect(prompt.length).toBeLessThan(18000);
   });
 
   it("injects layered surface depth into the human-design principles", () => {

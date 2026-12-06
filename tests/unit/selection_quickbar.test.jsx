@@ -53,48 +53,23 @@ beforeEach(() => {
 });
 describe("selection quickbar", () => {
   it.each([
-    ["image", "crop"],
-    ["rect", "flipH"],
-    ["frame", "autoLayout"],
-    ["group", "ungroup"],
-  ])("renders %s editing and common actions", (kind, specific) => {
+    ["image", "image-to-video"],
+    ["rect", "ai-edit-shape"],
+    ["frame", "ai-redesign"],
+    ["group", "ai-redesign"],
+  ])("renders %s contextual AI quick actions", (kind, specific) => {
     const tree = render({
       selected: {
         id: "one",
         kind,
       },
     });
-    expect(
-      find(
-        tree,
-        specific === "font-size" ? "editor-taskbar-font-size" : specific,
-      ),
-    ).toBeTruthy();
+    expect(find(tree, specific)).toBeTruthy();
     if (kind === "rect") {
       expect(find(tree, "editor-taskbar-fill")).toBeFalsy();
       expect(find(tree, "editor-taskbar-stroke")).toBeFalsy();
     }
-    for (const id of [
-      "duplicate",
-      "lock",
-      "hide",
-      "delete",
-      "bringForward",
-      "sendBackward",
-      "ai-sparkle",
-    ])
-      expect(find(tree, id)).toBeTruthy();
     expect(find(tree, "editor-taskbar-ai-input")).toBeFalsy();
-    // Missing APIs are safe for every rendered button.
-    for (const id of [
-      "duplicate",
-      "lock",
-      "hide",
-      "delete",
-      "bringForward",
-      "sendBackward",
-    ])
-      expect(() => find(tree, id).props.onClick()).not.toThrow();
   });
   it("leaves text properties in the right panel instead of the taskbar", () => {
     const tree = render({ selected: { id: "one", kind: "text" } });
@@ -102,9 +77,9 @@ describe("selection quickbar", () => {
     expect(find(tree, "editor-taskbar-font-family")).toBeFalsy();
     expect(find(tree, "bold")).toBeFalsy();
     expect(find(tree, "text-align-left")).toBeFalsy();
-    // Layer actions still work from the taskbar.
-    for (const id of ["duplicate", "lock", "hide", "delete"])
+    for (const id of ["ai-rewrite", "ai-polish", "ai-translate"]) {
       expect(find(tree, id)).toBeTruthy();
+    }
   });
 
   it("opens and closes the AI input only through its toggle", () => {
@@ -115,16 +90,16 @@ describe("selection quickbar", () => {
       },
     };
     let tree = render(props);
-    find(tree, "ai-sparkle").props.onClick();
+    find(tree, "ai-rewrite").props.onClick();
     tree = render(props);
     const html = renderToStaticMarkup(tree);
     expect(html).toContain('data-testid="editor-taskbar-ai-input"');
-    find(tree, "ai-sparkle").props.onClick();
+    find(tree, "ai-rewrite").props.onClick();
     expect(renderToStaticMarkup(render(props))).not.toContain(
       'data-testid="editor-taskbar-ai-input"',
     );
   });
-  it("keeps full alignment, distribution, grouping and booleans together", () => {
+  it("renders multi-selection AI layout and restyle actions", () => {
     const engine = {
       getSelectedIds: () => ["a", "b", "c"],
       canCombineSelection: () => true,
@@ -139,64 +114,27 @@ describe("selection quickbar", () => {
         kind: "rect",
       },
     });
-    for (const align of [
-      "left",
-      "center",
-      "right",
-      "top",
-      "middle",
-      "bottom",
-    ]) {
-      find(tree, `align-${align}`).props.onClick();
+    for (const id of ["ai-redesign", "ai-layout", "ai-restyle"]) {
+      expect(find(tree, id)).toBeTruthy();
     }
-    expect(engine.layoutSelection).toHaveBeenCalledTimes(6);
-    find(tree, "distribute-horizontal").props.onClick();
-    find(tree, "group").props.onClick();
-    find(tree, "boolean-union").props.onClick();
-    expect(engine.groupSelection).toHaveBeenCalledOnce();
-    expect(engine.combineSelected).toHaveBeenCalledWith("union");
   });
-  it("updates real visibility, unlock and frame layout APIs", () => {
-    const engine = {
-      updateNode: vi.fn(),
-      toggleLockNode: vi.fn(),
-    };
+  it("renders frame contextual actions safely when APIs are minimal", () => {
     const tree = render({
-      engine,
+      engine: {},
       selected: {
-        id: "a",
-        kind: "text",
-        fontSize: 24,
-        locked: true,
-        visible: false,
+        id: "f",
+        isFrame: true,
       },
     });
-    find(tree, "show").props.onClick();
-    expect(engine.updateNode).toHaveBeenCalledWith("a", {
-      visible: true,
-    });
-    find(tree, "unlock").props.onClick();
-    expect(engine.toggleLockNode).toHaveBeenCalledWith("a");
-    find(
-      render({
-        engine,
-        selected: {
-          id: "f",
-          isFrame: true,
-        },
-      }),
-      "autoLayout",
-    ).props.onClick();
-    expect(engine.updateNode).toHaveBeenCalledWith("f", {
-      autoLayout: expect.objectContaining({
-        direction: "vertical",
-      }),
-    });
+    for (const id of ["ai-redesign", "ai-layout", "ai-restyle"]) {
+      expect(find(tree, id)).toBeTruthy();
+    }
   });
-  it("consolidates image AI tools into one purple-icon AI group and menu", () => {
+  it("consolidates image AI tools into the contextual AI group and menu", () => {
     const props = {
       selected: { id: "img-1", kind: "image" },
       removeBackground: vi.fn(),
+      onRepaint: vi.fn(),
       onOutpaint: vi.fn(),
       onUpscale: vi.fn(),
       onAutoEnhance: vi.fn(),
@@ -206,32 +144,16 @@ describe("selection quickbar", () => {
     const tree = render(props);
     const aiGroup = find(tree, "editor-taskbar-ai-group");
     expect(aiGroup).toBeTruthy();
-    for (const id of ["ai-remove-bg", "more", "ai-sparkle"]) {
+    for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale", "ai-enhance", "more"]) {
       expect(find(aiGroup, id)).toBeTruthy();
     }
     const groupHtml = renderToStaticMarkup(aiGroup);
     expect(groupHtml).toContain('data-testid="editor-taskbar-ai-remove-bg"');
     expect(groupHtml).toContain('data-testid="editor-taskbar-more"');
-    expect(groupHtml).toContain('data-testid="editor-taskbar-ai-sparkle"');
-    expect(groupHtml.match(/text-accent-purple/g)?.length).toBe(3);
 
     find(aiGroup, "more").props.onClick();
     const openHtml = renderToStaticMarkup(render(props));
-    expect(openHtml).toContain('data-testid="more-ai-section"');
-    for (const testId of [
-      "editor-taskbar-ai-repaint",
-      "more-outpaint",
-      "more-upscale-2x",
-      "more-upscale-4x",
-      "more-upscale-anime",
-      "more-auto-enhance",
-      "more-retouch",
-      "more-split-layers",
-    ]) {
-      expect(openHtml).toContain(`data-testid="${testId}"`);
-    }
-    // 3 toolbar AI buttons + 8 AI menu items = 11 purple icons.
-    expect(openHtml.match(/text-accent-purple/g)?.length).toBe(11);
+    expect(openHtml).toContain('data-testid="editor-taskbar-more-menu"');
   });
 
   it("clamps horizontally without pushing the bar over a frame near the viewport bottom", () => {

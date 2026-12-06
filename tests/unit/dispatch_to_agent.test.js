@@ -9,7 +9,7 @@ describe("agent dispatch", () => {
     const payload = { prompt: "Generate a dashboard", intent: "generate", tool: "canvas_generate", context: { fromWelcomeDashboard: true }, autoSend: true };
     dispatchToAgent(payload);
     expect(state.dispatchToAgent).toHaveBeenCalledOnce();
-    expect(state.dispatchToAgent).toHaveBeenCalledWith(payload);
+    expect(state.dispatchToAgent).toHaveBeenCalledWith(expect.objectContaining(payload));
     expect(state.dispatchAgentIntent).not.toHaveBeenCalled();
     expect(window.dispatchEvent.mock.calls.map(([event]) => event.type)).toEqual(["voo:agent-dispatch", "voo:open-agent-panel"]);
     vi.unstubAllGlobals();

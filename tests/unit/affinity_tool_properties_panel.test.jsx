@@ -62,9 +62,8 @@ describe("Affinity Parity: Dynamic Right Panel Tool Properties", () => {
     expect(html).toContain("editor.tool.brush");
 
     expect(html).toContain("editor.brushWidth");
-    // The width control is one combined field, not a range bar + number box.
-    expect(html).not.toContain('type="range"');
-    expect(html).toContain('inputMode="decimal"');
+    expect(html).toMatch(/<input[^>]+type="range"[^>]+aria-label="editor.brushWidth"/);
+    expect(html).toMatch(/<input[^>]+role="spinbutton"[^>]+aria-label="editor.brushWidth"/);
     expect(html).not.toContain("editor.props.size");
     expect(html).not.toMatch(/<button[^>]*>\s*(?:4|8|16|24|48|96|160)\s*<\/button>/);
 
@@ -122,7 +121,6 @@ describe("Affinity Parity: Dynamic Right Panel Tool Properties", () => {
     );
 
     expect(html).toContain('data-testid="editor-properties-panel"');
-    expect(html).toContain('data-testid="image-context-actions"');
     expect(html).not.toContain('data-testid="image-context-toolbar"');
     expect(html).toContain("editor.props.transform");
     expect(html).toContain("editor.props.anchorPoint");

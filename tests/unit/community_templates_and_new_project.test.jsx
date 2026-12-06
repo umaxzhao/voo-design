@@ -236,7 +236,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
   it("keeps welcome dashboard content usable on phones while preserving desktop breakpoints", () => {
     const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
     expect(html).toContain("w-full shrink-0 flex-col");
-    expect(html).toContain("lg:w-60");
+    expect(html).toMatch(/(?:sm|md|lg):w-(?:56|60)/);
     expect(html).toContain("p-4 lg:p-8");
     expect(html).toContain("grid grid-cols-1 sm:grid-cols-3");
     expect(html).toContain("whitespace-nowrap");
@@ -251,13 +251,13 @@ describe("Community Templates and New Project Workbench Experience", () => {
     // Root: column on phones so the main column keeps height; row from lg up (desktop unchanged).
     const root = /<div\b[^>]*\bclass="[^"]*\bwelcome-dashboard\b[^"]*"/.exec(html);
     if (!root) throw new Error("welcome dashboard root is missing");
-    expect(root[0]).toContain("flex-col lg:flex-row");
+    expect(root[0]).toContain("flex-col sm:flex-row");
 
-    // Sidebar: capped height on phones so main content stays visible; uncapped on lg.
+    // Sidebar: capped height on phones so main content stays visible; uncapped on larger screens.
     const aside = /<aside\b[^>]*>/.exec(html);
     if (!aside) throw new Error("welcome sidebar is missing");
     expect(aside[0]).toContain("max-h-[34dvh]");
-    expect(aside[0]).toContain("lg:max-h-none");
+    expect(aside[0]).toMatch(/(?:sm|lg):max-h-none/);
 
     // Main: may shrink in the column layout so its own overflow-y-auto scrolls.
     const main = /<main\b[^>]*>/.exec(html);
@@ -271,19 +271,18 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).toContain('aria-label="生成设置"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('data-advanced-open="false"');
-    expect(html).not.toContain('role="radiogroup"');
-    expect(html).not.toContain('role="radio"');
     expect(html).not.toContain('role="dialog"');
     for (const label of ["风格", "设计系统", "候选数量", "画布尺寸"]) {
       expect(html).not.toContain(`aria-label="${label}"`);
     }
+    expect(html).toContain('role="radiogroup" aria-label="生成类型"');
+    expect(html.match(/role="radio"/g)).toHaveLength(8);
     const advancedHtml = renderToStaticMarkup(React.createElement(WelcomePromptSettings, {
       t, panelRef: { current: null }, activePill: "mobile", onSelectPill: () => {}, designSystemId: "auto",
       styleOptions: [], designSystemOptions: [], candidates: 1,
       currentSize: { width: 393, height: 852 }, sizeOptions: [],
     }));
-    expect(advancedHtml).toContain('role="radiogroup" aria-label="生成类型"');
-    expect(advancedHtml.match(/role="radio"/g)).toHaveLength(8);
+    expect(advancedHtml).toContain('role="dialog"');
   });
 
   it("AI_GEN_TYPES defines tailored dimensions, categories, and placeholders for AI generation", () => {

@@ -135,26 +135,25 @@ describe("EditorContextualTaskBar repaint vs agent dispatch", () => {
     expect(onDispatch).not.toHaveBeenCalled();
   });
 
-  it("dispatches Ask Agent (sparkle without selection) only to Agent and never to onRepaint", () => {
+  it("dispatches AI prompt input (text rewrite without selection) only to Agent and never to onRepaint", () => {
     const onRepaint = vi.fn();
     const onDispatch = vi.fn();
     const props = {
-      selected: { id: "img-1", kind: "image", name: "Hero" },
+      selected: { id: "txt-1", kind: "text", name: "Hero Title" },
       hasSelection: false,
       onRepaint,
       onDispatch,
     };
 
     let tree = renderBar(props);
-    findById(tree, "ai-sparkle").props.onClick();
+    findById(tree, "ai-rewrite").props.onClick();
     tree = renderBar(props);
 
     const aiInput = findByType(tree, EditorContextualAiInput);
     expect(aiInput).toBeTruthy();
-    expect(aiInput.props.placeholder).toBe("editor.taskbar.askPlaceholder");
 
     aiInput.props.onDispatch("align this hero with the headline", {
-      nodeId: "img-1",
+      nodeId: "txt-1",
     });
 
     expect(onRepaint).not.toHaveBeenCalled();

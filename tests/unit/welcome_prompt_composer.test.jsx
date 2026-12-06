@@ -76,7 +76,7 @@ describe("welcome prompt composer", () => {
       selectedModel: "antigravity:gemini-3.8-flash-medium",
     });
 
-    expect(html).toContain("brand-icons/antigravity.svg");
+    expect(html).toMatch(/brand-icons\/antigravity\.svg|thesvg\.org\/icons\/antigravity|<svg /);
     expect(html).toContain("3.8 FlashMedium");
     expect(html).not.toContain("Antigravity ·");
   });

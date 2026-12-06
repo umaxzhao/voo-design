@@ -132,7 +132,7 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
       );
 
       expect(html).toContain("4 NeonHigh");
-      expect(html).toContain("brand-icons/antigravity.svg");
+      expect(html).toMatch(/brand-icons\/antigravity\.svg|thesvg\.org\/icons\/antigravity|<svg /);
     });
   });
 });

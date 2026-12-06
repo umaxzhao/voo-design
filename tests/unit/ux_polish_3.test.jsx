@@ -77,12 +77,12 @@ describe("AI floating button and agent avatars", () => {
     expect(css).toMatch(/\.voo-bot-eyes-blink\s*\{[^}]*voo-bot-blink/);
   });
 
-  it("renders the active Design Bot avatar in the App floating button and agent welcome stage", () => {
-    const app = read("src/App.jsx");
-    const fab = app.match(/className="voo-ai-fab(?: [^"]*)?"/)?.[0] ?? "";
+  it("renders the active Design Bot avatar in the floating dock button and agent welcome stage", () => {
+    const dock = read("src/canvas/components/agent-panel/design_bot_dock.jsx");
+    const fab = dock.match(/className=\{`voo-ai-fab[^`]*`\}/)?.[0] ?? "";
     expect(fab).toBeTruthy();
     expect(fab).not.toContain(MINT);
-    expect(app).toContain("<DesignBotAvatar");
+    expect(dock).toContain("<DesignBotAvatar");
 
     const panel = read("src/canvas/components/agent-panel/agent_panel_view.jsx");
     expect(panel).toContain('data-testid="design-bot-hero"');

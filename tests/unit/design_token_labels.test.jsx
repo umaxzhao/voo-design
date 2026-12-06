@@ -68,7 +68,7 @@ describe("design token labels", () => {
     for (const label of ["画布", "弱化表面", "主操作悬停", "圆角", "水平内边距"]) expect(html).toContain(label);
     expect(html).toContain('aria-label="弱化表面"');
     expect(html).not.toContain(">surfaceMuted<");
-    expect(tokenPathLabel(["typeScale", "2"], t)).toBe("字号 3");
+    expect(tokenPathLabel(["typeScale", "2"], t)).toBe("字号3");
   });
 
   it("falls back to a humanised label for user-added keys", async () => {

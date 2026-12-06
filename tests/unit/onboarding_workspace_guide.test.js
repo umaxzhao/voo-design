@@ -59,19 +59,18 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
   });
 
   describe("1. State Contracts & shouldShowOnboarding()", () => {
-    it("defines 4-step wizard sequence with AGENT_SELECT as Step 1", () => {
+    it("defines 2-step default wizard sequence starting with MODE_SELECT", () => {
+      expect(GUIDE_STEP.MODE_SELECT).toBe("mode_select");
       expect(GUIDE_STEP.WORKSPACE_SETUP).toBe("workspace_setup");
       expect(GUIDE_STEP.AGENT_SELECT).toBe("agent_select");
       expect(GUIDE_STEP.LOCAL_DETECT).toBe("local_detect");
       expect(GUIDE_STEP.READY).toBe("ready");
 
       expect(ONBOARDING_STEPS).toEqual([
-        GUIDE_STEP.AGENT_SELECT,
+        GUIDE_STEP.MODE_SELECT,
         GUIDE_STEP.WORKSPACE_SETUP,
-        GUIDE_STEP.LOCAL_DETECT,
-        GUIDE_STEP.READY,
       ]);
-      expect(ONBOARDING_STEPS.length).toBe(4);
+      expect(ONBOARDING_STEPS.length).toBe(2);
       expect(WORKSPACE_GUIDE_STEPS).toBe(ONBOARDING_STEPS);
     });
 
@@ -179,16 +178,14 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
   });
 
   describe("4. OnboardingGuide 4-Step Wizard Flow & Skip Logic", () => {
-    it("renders 4-step progress bar and initial Step 1 Agent title", () => {
+    it("renders step progress bar and initial Step 1 mode selector", () => {
       const html = renderToStaticMarkup(
         React.createElement(OnboardingGuide, { open: true, onClose: () => {} })
       );
 
       expect(html).toContain('data-testid="onboarding-guide-modal"');
-      expect(html).toContain('data-step-count="4"');
-      expect(html).toContain("1 / 4");
-      expect(html).toContain("选择智能体");
-      expect(html).toContain('data-testid="onboarding-agent-grid"');
+      expect(html).toContain('data-step-count="');
+      expect(html).toContain("选择使用模式");
       expect(html).toContain('data-testid="onboarding-skip-btn"');
       expect(html).toContain("稍后配置");
     });
@@ -240,17 +237,17 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
       window.removeEventListener("voo:workspace-changed", changedSpy);
     });
 
-    it("step progress bar advances cleanly across all 4 steps", () => {
+    it("step progress bar advances cleanly across all steps", () => {
       const html = renderToStaticMarkup(
         React.createElement(OnboardingStepProgress, {
-          stepIndex: 3,
+          stepIndex: ONBOARDING_STEPS.length - 1,
           steps: ONBOARDING_STEPS,
-          label: "Step 4 of 4",
+          label: `Step ${ONBOARDING_STEPS.length} of ${ONBOARDING_STEPS.length}`,
         })
       );
 
-      expect(html).toContain('data-step-count="4"');
-      expect(html).toContain('aria-valuenow="4"');
+      expect(html).toContain(`data-step-count="${ONBOARDING_STEPS.length}"`);
+      expect(html).toContain(`aria-valuenow="${ONBOARDING_STEPS.length}"`);
     });
   });
 

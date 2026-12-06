@@ -21,9 +21,11 @@ kept in sync with undo/redo:
 | `stream_layout` | Streams incremental layout/HTML onto the canvas with live progressive rendering and commits upon completion. |
 | `generate_image` | Generates and places an image layer. |
 | `generate_image_web` | Finds and places a web image. |
+| `upscale_image` | Upscales an image layer via configured AI upscaler or canvas resampling. |
 | `create_shape` | Creates a shape layer. |
 | `create_frame` | Creates a frame. |
 | `place_image` | Places an image on the canvas. |
+| `place_model3d` | Places a 3D model (GLB/GLTF) layer on the canvas. |
 | `capture_canvas` | Captures the current canvas. |
 | `new_document` | Creates a new blank design document. |
 | `resize_document` | Sets the active document width and height in pixels through the shared constraint-aware engine operation. |
