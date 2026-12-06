@@ -88,7 +88,33 @@ export function htmlToNodes(doc, frame = {}) {
     const css = view.getComputedStyle(el), r = el.getBoundingClientRect();
     if (css.display === 'none' || css.visibility === 'hidden' || Number.parseFloat(css.opacity) === 0) return;
     const key = elementKey(el), base = { htmlSource: { id: el.dataset?.vooSrc || key, selector: `[data-voo-src=${JSON.stringify(el.dataset?.vooSrc || key)}]` }, name: el.getAttribute('aria-label') || el.dataset?.vooId || el.tagName.toLowerCase(), x: Math.round(r.x + (frame.x || 0)), y: Math.round(r.y + (frame.y || 0)), width: Math.ceil(r.width), height: Math.ceil(r.height), opacity: inheritedOpacity * ( css.opacity === '' ? 1 : Math.max(0, Math.min(1, Number(css.opacity || 1)))) };
-    const layout = /^(inline-)?(flex|grid)$/.test(css.display);
+    const isFlexOrGrid = /^(inline-)?(flex|grid)$/.test(css.display);
+    // Also promote stacked multi-child block containers (non-body) into native vertical Auto Layout frames.
+    const elementChildren = Array.from(el.children || []).filter((c) => {
+      if (['SCRIPT', 'STYLE', 'META', 'LINK', 'HEAD'].includes(c.tagName)) return false;
+      const cCss = view.getComputedStyle(c);
+      if (cCss.display === 'none' || cCss.visibility === 'hidden' || Number.parseFloat(cCss.opacity) === 0) return false;
+      if (['absolute', 'fixed'].includes(cCss.position)) return false;
+      const cr = c.getBoundingClientRect();
+      return cr.width > 0 && cr.height > 0;
+    });
+    let inferredVerticalBlock = false;
+    let inferredBlockGap = 0;
+    if (!isFlexOrGrid && el !== doc.body && css.display === 'block' && elementChildren.length >= 2) {
+      const rects = elementChildren.map((c) => c.getBoundingClientRect());
+      let stacked = true;
+      const gaps = [];
+      for (let i = 1; i < rects.length; i++) {
+        const g = rects[i].y - (rects[i - 1].y + rects[i - 1].height);
+        if (g < -2) { stacked = false; break; }
+        gaps.push(Math.max(0, Math.round(g)));
+      }
+      if (stacked) {
+        inferredVerticalBlock = true;
+        inferredBlockGap = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
+      }
+    }
+    const layout = isFlexOrGrid || inferredVerticalBlock;
     const overlay = ['absolute', 'fixed'].includes(css.position);
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
       layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : 'hug',
@@ -113,14 +139,14 @@ export function htmlToNodes(doc, frame = {}) {
       const border = uniform ? sides[0] : { width: 0 };
       const node = { ...base, key, htmlKey: key, type: layout ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
       if (layout) {
-        const vertical = css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column');
+        const vertical = inferredVerticalBlock || css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column');
         const align = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start' }[value] || value || 'start');
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
-          crossGap: number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
+          gap: inferredVerticalBlock ? inferredBlockGap : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          crossGap: inferredVerticalBlock ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
           alignItems: align(css.alignItems), justifyContent: align(css.justifyContent),
-          wrap: css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse' };
+          wrap: !inferredVerticalBlock && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
       if (css.boxShadow && css.boxShadow !== 'none') {

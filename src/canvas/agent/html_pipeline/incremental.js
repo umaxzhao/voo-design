@@ -2,6 +2,7 @@ import { acquireAuthoring, createAuthoringTimeline } from "../authoring-timeline
 import { createLayoutNode } from "../canvas_tools_build_layout.js";
 import { HtmlRenderer } from "./render_html.js";
 import { htmlToNodes } from "./html_to_nodes.js";
+import { validateAndRepairNodes } from "./node_integrity.js";
 export class CanvasStreamer {
   constructor({ editor, frame, signal, renderer = new HtmlRenderer(), convert = htmlToNodes, create = createLayoutNode, authoring, targetFrameId, commitName = "AI: Generate page" }) {
     Object.assign(this, { editor, frame, signal, renderer, convert, create });
@@ -35,7 +36,13 @@ export class CanvasStreamer {
       const next = this.pending; this.pending = null;
       const doc = await this.renderer.render(next, this.frame, this.signal);
       this.authoring.assertCurrent();
-      const nodes = this.convert(doc, this.frame);
+      const rawNodes = this.convert(doc, this.frame);
+      const { nodes } = validateAndRepairNodes(rawNodes, this.frame);
+      // Sync root artboard background with <body> fill (so dark designs never flash/fall back to white #FFFFFF) and clip overflow cleanly.
+      const bodyNode = nodes.find((n) => n.key === "body" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0);
+      if (bodyNode && this.frameId) {
+        this.editor.updateNode?.(this.frameId, { fill: bodyNode.fill, fillOpacity: bodyNode.fillOpacity ?? 1, clipContent: true });
+      }
       const steps = this.applySteps(nodes);
       this.authoring.begin(nodes.length);
       try {
