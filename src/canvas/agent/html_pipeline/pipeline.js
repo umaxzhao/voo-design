@@ -23,49 +23,61 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     const presetKit = !designSystem && styleKitId && STYLE_KITS[styleKitId] ? STYLE_KITS[styleKitId] : null;
     const canSkipDirections = !chooseDirection && Boolean(designSystem || presetKit);
 
-    // Run visual reference generation and art-direction planning in parallel to eliminate sequential dead wait.
-    if (needsReference) {
+    const isLocalModel =
+      config?.providerId === 'local' ||
+      String(config?.model || '').startsWith('local::') ||
+      String(config?.baseUrl || '').includes('127.0.0.1:1234') ||
+      String(config?.baseUrl || '').includes('localhost:1234');
+
+    const runReference = async () => {
+      if (!needsReference) return;
       stage = 'reference';
       progress('reference', 'in_progress');
-    }
-    const referencePromise = needsReference
-      ? (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal })
-          .then((ref) => {
-            if (ref?.dataUrl) {
-              generatedReference = ref;
-              references = [ref];
-            }
-            progress('reference', 'completed');
-          })
-          .catch((error) => {
-            if (signal?.aborted) throw error;
-            trace.push({ stage: 'reference', errors: [error?.message ?? String(error)] });
-            progress('reference', 'failed');
-          })
-      : Promise.resolve();
+      try {
+        const ref = await (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal });
+        if (ref?.dataUrl) {
+          generatedReference = ref;
+          references = [ref];
+        }
+        progress('reference', 'completed');
+      } catch (error) {
+        if (signal?.aborted) throw error;
+        trace.push({ stage: 'reference', errors: [error?.message ?? String(error)] });
+        progress('reference', 'failed');
+      }
+    };
 
-    let directionsPromise;
-    if (canSkipDirections) {
-      const ds = designSystem ?? fromStyleKit(presetKit);
-      directionsPromise = Promise.resolve({
-        value: [{
-          id: ds.id || styleKitId || 'preset-direction',
-          name: designSystem ? designSystem.name : presetKit.name,
-          mood: designSystem ? designSystem.colorMode : presetKit.mood,
-          layoutIdea: brief,
-          designSystem: ds,
-        }],
-        trace: [],
-      });
-    } else {
+    const runDirections = async () => {
+      if (canSkipDirections) {
+        const ds = designSystem ?? fromStyleKit(presetKit);
+        return {
+          value: [{
+            id: ds.id || styleKitId || 'preset-direction',
+            name: designSystem ? designSystem.name : presetKit.name,
+            mood: designSystem ? designSystem.colorMode : presetKit.mood,
+            layoutIdea: brief,
+            designSystem: ds,
+          }],
+          trace: [],
+        };
+      }
       stage = 'directions';
       progress('directions', 'in_progress');
-      directionsPromise = createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
-    }
+      const dirResult = await createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
+      progress('directions', 'completed');
+      return dirResult;
+    };
 
-    const [, result] = await Promise.all([referencePromise, directionsPromise]);
+    // On cloud APIs, overlap reference generation and direction planning in parallel.
+    // On local single-GPU runtimes, serialize them so sd-server never evicts llama-server mid-request.
+    let result;
+    if (isLocalModel) {
+      await runReference();
+      result = await runDirections();
+    } else {
+      [, result] = await Promise.all([runReference(), runDirections()]);
+    }
     trace.push(...result.trace);
-    if (!canSkipDirections) progress('directions', 'completed');
     stage = 'selection'; progress(stage, 'in_progress');
     const choice = chooseDirection ? await chooseDirection(result.value, { signal }) : 'auto';
     signal?.throwIfAborted();
