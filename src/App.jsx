@@ -109,11 +109,17 @@ export default function App() {
       setMobileCanvasPct((prev) => (prev >= 56 && prev < 70 ? 42 : prev < 56 ? 76 : 64));
     }
   };
-  // Workspace/agent configuration remains available through voo:open-onboarding.
-  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  // Temporarily open the 3-mode onboarding guide on every launch for testing.
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => !isEmbed && !isMcpCompanion && !globalThis.navigator?.webdriver,
+  );
   const [firstRunReopened, setFirstRunReopened] = useState(false);
   const [firstRunOpen, setFirstRunOpen] = useState(
-    () => !isEmbed && !isMcpCompanion && shouldShowFirstRun(),
+    () =>
+      !isEmbed &&
+      !isMcpCompanion &&
+      new URLSearchParams(globalThis.location?.search ?? "").get("firstRun") === "1" &&
+      shouldShowFirstRun(),
   );
   const { t } = useI18n();
   // Defer the heavy editor on the first welcome screen. Once opened, keep it
