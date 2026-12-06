@@ -15,14 +15,7 @@ import CustomSelect from "./custom_select.jsx";
 import { ProviderLogo } from "./provider_icons.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
 
-const PRESET_ICON_BADGE_CLASSES = {
-  figma: "bg-black",
-  tripo: "bg-violet-500/15",
-  blender: "bg-[#EA7600]/15",
-  forma: "bg-sky-500/15 text-sky-300",
-  playwright: "bg-[#2EAD33]/15",
-  "claude-code": "bg-[#D97757]/15",
-};
+const ICON_TILE_CLASS = "bg-black text-neutral-200";
 
 const PRESET_ICONS = {
   // lucide-react ships no Figma glyph; a Frame reads as "design file" here.
@@ -126,8 +119,6 @@ export default function AgentMcpSettings() {
       >
         {MCP_SERVER_PRESETS.map((preset) => {
           const Icon = PRESET_ICONS[preset.id] ?? Box;
-          const badgeClass =
-            PRESET_ICON_BADGE_CLASSES[preset.id] ?? "bg-black text-neutral-200";
           const installed = installedIds.has(preset.id);
           return (
             <div
@@ -138,7 +129,7 @@ export default function AgentMcpSettings() {
               }`}
             >
               <div
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${ICON_TILE_CLASS}`}
               >
                 <TheSvgIcon
                   brand={preset.id}
