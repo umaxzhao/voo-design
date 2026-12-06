@@ -73,7 +73,8 @@ export function installTauriDesktopBridge() {
     window.vooDesktop = {
       platform,
       isTauri: true,
-      version: async () => "1.0.0-beta.12",
+      takePendingVooFiles: () => tauriInvoke("take_pending_voo_files"),
+      version: async () => "1.0.0-beta.13",
       getHardwareInfo: () => tauriInvoke("get_hardware_info"),
       remoteServer: {
         status: () => callRemoteServer("/remote-server/status", "GET"),

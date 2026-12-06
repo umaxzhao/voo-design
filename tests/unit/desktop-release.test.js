@@ -46,6 +46,9 @@ describe("desktop release acceptance", () => {
   });
   it("defines explicit native Intel/Apple Silicon runners and rejects unsupported targets", () => {
     expect(desktopReleasePlan("mac", "arm64").appDir).toContain("mac-arm64");
+    expect(desktopReleasePlan("mac", "arm64").appDir).toMatch(/VOO Create\.app$/);
+    expect(desktopReleasePlan("win", "x64").executable).toMatch(/VOO Create\.exe$/);
+    expect(desktopReleasePlan("linux", "x64").executable).toMatch(/voo-design$/);
     expect(desktopReleasePlan("mac", "x64").runner).toBe("macos-15-intel");
     expect(() => desktopReleasePlan("win", "arm64")).toThrow("Unsupported");
     expect(releaseChannel(version)).toBe("beta");

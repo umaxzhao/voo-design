@@ -540,3 +540,26 @@ are hash-verified in
 This does not certify the entire dirty workspace or the private generic UI
 audit/baseline collection. Native packages, physical devices, WebKit/IME, paid
 services, live multi-peer networking and hardware performance remain unverified.
+
+
+## Inspector SVG and full export entry
+
+`inspector.selection-vector-export` restores SVG in the configured layer Export dropdown. SVG uses the shared selection exporter, retains the preset suffix, and omits raster scale and quality controls. More formats opens the existing export panel already set to the selected layers when a selection is available. This action does not change any preset. Presets are still opt-in. On macOS Tauri the shared media writer uses the native path picker and byte writer, including cancellation.
+
+The parent `d519ad9f` was reproduced with only PNG, JPEG, and WebP. Chromium clicked the existing inspector dropdown, downloaded `Export rectangle-vector.svg`, verified a red vector rectangle in the file, and verified opening More formats retains the preset. Unit checks cover SVG preset normalization and Tauri save/cancel. Evidence: `/private/tmp/voo-inspector-export-baseline.log`, `/private/tmp/voo-inspector-export-browser.log`, and `/private/tmp/voo-inspector-export-units.log`. Native picker interaction, mobile layout and every layer/effect combination require separate evidence.
+
+The existing inspector-controls suite stopped at the same brightness/contrast assertion on both baseline and candidate. The focused export regression also verifies the exact 80 × 60 PNG dimensions and the original @1x filename. The signed local bundle was replaced while the previous session remained open. Install evidence: `/private/tmp/voo-inspector-install.log`.
+
+
+## Split parameter sliders and numeric inputs
+
+`inspector.parameter-sliders` replaces the combined meter/field with a native range input at left and a compact editable numeric field at right. Existing slider-enabled controls share the component. Coverage includes adjustment, stroke tool, mask, brush, gradient, layer effects, opacity and timeline controls, plus the mobile opacity row. Coordinates and unbounded dimension fields remain numeric. Dragging previews changes; releasing commits once. Keyboard adjustments, numeric entry, and cancellation use the same value.
+
+Parent `7ebbb92b` reproduced the missing separate slider on desktop opacity. Desktop Chromium verified the 141 px track and 47 px number input, live previews, keyboard changes, undo/redo, cancellation and timeline seek/playback in `/private/tmp/voo-parameter-sliders-browser.log`. The mobile opacity workflow passed at 390 px before moving its label above the track. The final layout was measured in a Chromium component fixture at 106 px for the track and 47 px for the input in `/private/tmp/voo-parameter-mobile-layout-final.log`. The full editor replay of that last layout did not finish opening its fixture. Native WebKit interactions, physical touch and effect-specific combinations remain unverified. Clean product revision `302aff88` passed the build and design checks. Unit verification reported the same 82 failures as the previous gate. Preview was held. The install record is `/private/tmp/voo-parameter-native-install.log`, and the gate report is `/private/tmp/voo-parameter-sliders-release.json`.
+
+
+## First-visit guide and Pen overlay colors
+
+`platform.onboarding-once` records the automatic guide display separately from workspace completion. A browser refresh before completing the guide does not reopen it. Existing completed configurations remain quiet even without a selected directory, and the existing manual guide event still opens it. Chromium acceptance is in `tests/e2e/onboarding-once.e2e.mjs` and `/private/tmp/voo-onboarding-once-browser.log`.
+
+`vectors.pen-overlay-color` uses the existing purple accent for placed pen segments, the cursor preview and the curve while editing. Tool chrome is separate from the saved stroke; normal layer rendering and exports retain the configured stroke. The rendering unit tests and Chromium Canvas pixel comparison cover the white-to-purple regression. See `/private/tmp/voo-onboarding-pen-units.log` and `/private/tmp/voo-onboarding-pen-baseline.log`. Native input devices and all zoom levels remain unverified. The release report records the source revision in `/private/tmp/voo-onboarding-pen-release.json`.

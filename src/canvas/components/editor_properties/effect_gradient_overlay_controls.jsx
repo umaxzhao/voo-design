@@ -89,7 +89,7 @@ export default function EffectGradientOverlayControls({
         >
           + {t("editor.props.gmAddStop")}
         </button>
-        <div className="grid grid-cols-2 gap-2 min-w-0 flex-1">
+        <div className="flex flex-col gap-2 min-w-0 flex-1">
           <Field
             prefix={t("editor.props.effectGradientOverlayAngle")}
             min={0}

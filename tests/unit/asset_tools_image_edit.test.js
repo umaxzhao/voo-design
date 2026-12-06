@@ -4,9 +4,15 @@ vi.mock("../../src/canvas/agent/image_generation.js", () => ({
   runImageJob: vi.fn(async () => ({ taskId: "task-1", urls: ["https://cdn.example.com/edited.png"] })),
 }));
 
+vi.mock("../../src/shared/voo_engine_client.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  resolveLocalEngineImageConfig: vi.fn(async () => null),
+}));
+
 import { editImage } from "../../src/canvas/agent/canvas_tools_assets.js";
 import { runImageJob } from "../../src/canvas/agent/image_generation.js";
 import { setSetting } from "../../src/shared/settings.js";
+import { resolveLocalEngineImageConfig } from "../../src/shared/voo_engine_client.js";
 
 const IMAGE_NODE = {
   id: "img",
@@ -85,6 +91,25 @@ describe("edit_image", () => {
     await expect(editImage({ operation: "remove-background", layerId: "img" })).rejects.toMatchObject({
       code: "agentNoImageModel",
     });
+    expect(runImageJob).not.toHaveBeenCalled();
+  });
+
+  it("uses the connected local image model when settings have no provider", async () => {
+    installEditor();
+    setSetting("agent.imageProviderId", "");
+    setSetting("agent.imageModelId", "");
+    resolveLocalEngineImageConfig.mockResolvedValueOnce({
+      providerId: "voo-local-engine",
+      modelId: "local-image",
+    });
+    await expect(editImage({ operation: "remove-background", layerId: "img" })).resolves.toMatchObject({
+      ok: true,
+      layerId: "edited-image",
+    });
+    expect(runImageJob).toHaveBeenCalledWith(expect.objectContaining({
+      providerId: "voo-local-engine",
+      request: expect.objectContaining({ model: "local-image" }),
+    }));
   });
 
   it("rejects an unknown operation", async () => {

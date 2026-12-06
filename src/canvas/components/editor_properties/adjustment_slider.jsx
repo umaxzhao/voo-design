@@ -2,17 +2,7 @@ import PropTypes from "prop-types";
 import ScrubField from "../scrub_field.jsx";
 import { useI18n } from "../../use_i18n.js";
 
-/**
- * One visual-adjustment row: enable box, reset, and ONE combined field.
- *
- * The field is the slider: drag it (or the value itself) horizontally to
- * scrub, click to type, and the thin track under the number shows where the
- * value sits in its range. The old separate range bar plus value chip are gone
- * — they duplicated the same number and cost an extra row.
- *
- * `onCommit` fires at the interaction boundary — scrub release or typed/arrow
- * commit — so one drag costs one undo step.
- */
+/** One adjustment row with a slider, numeric input, enable toggle, and reset. */
 export default function AdjustmentSlider({
   label = "",
   unit,

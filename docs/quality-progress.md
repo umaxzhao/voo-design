@@ -1,5 +1,33 @@
 # 项目检查总进度
 
+## 2026-12-07 Beta 13 发布门禁修复
+
+发布分支 `codex/voo-release-beta13` 基于 `5ae7ce8b`。该基线已合入 `737c9bc1` 的设置、国际化和回归修复。候选构建复现的剩余问题包括空图像提供商用例意外连接本机引擎、Unlimited-SVG 代理用例读取本机持久化配置，以及版本号与变更记录不一致。两项引擎测试已使用独立运行条件，继续检查无模型错误、本地模型回退、Bearer 认证和代理响应。
+
+在此发布候选的应用与测试源码上运行模块注册检查、设计 lint、生产构建和全量单测，5,835 项通过、4 项跳过、0 项失败。[本机门禁日志](/private/tmp/voo-beta13-local-gate-final.log) Chromium 另外验证了首次引导、Motion、HTML 归档、MP4/WebM 解码、SVG 导出和滑块操作。[浏览器日志](/private/tmp/voo-beta13-browser.log) Linux 完整浏览器门禁、macOS 双架构、Linux 和 Windows 安装包的验收以候选提交的 [Release 工作流](https://github.com/umaxzhao/voo-design/actions/workflows/release.yml?query=branch%3Acodex%2Fvoo-release-beta13) 为准。
+
+## 2026-12-07 首次引导与钢笔预览
+
+`platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)
+
+## 2026-12-06 参数滑块与数值输入分离
+
+`inspector.parameter-sliders` 将现有参数滑块统一为左侧横轨和右侧紧凑数值框。Chromium 验证桌面拖动、输入、撤销与取消，以及 Motion 时间线回归，并在 390px 组件验证中测量最终滑轨宽度。已替换本机安装包，原进程保留。全量门禁的 82 项既有失败阻止了线上部署。原生触控、最终移动全流程及各效果组合待验。[验收与版本证据](audits/panel-control-audit.md#split-parameter-sliders-and-numeric-inputs)
+
+## 2026-12-06 属性面板 SVG 导出
+
+`inspector.selection-vector-export` 已在 Chromium 验证。右侧导出格式下拉可选 SVG，下载保留矢量矩形及预设后缀。「更多格式…」打开现有完整导出面板并保留图层预设。macOS 保存路径与取消有单测，原生保存对话框和移动端待验。[验收与版本证据](audits/panel-control-audit.md#inspector-svg-and-full-export-entry)
+
+## 2026-12-06 macOS .voo 文件关联
+
+`platform.macos-document-association` 本机验证通过。Launch Services 的默认打开程序解析为 `/Applications/VOO Create.app`。通过系统默认入口分别冷启动和在同一应用进程中打开合成样本，应用成功加载两份文件并写入最近打开记录。安装包包含本地编辑器资源，原版本留有备份。确认的是本机 Apple Silicon Tauri 构建和常规 `.voo` 文档打开。损坏文档、多选批量打开、不同 macOS 版本和签名发行包待验。[本机证据与安装包 SHA-256](/private/tmp/voo-local-app-association.log)
+
+## 2026-12-06 按需展开 Motion 时间线
+
+`canvas.motion-timeline` 局部验证通过。普通设计画布通过底部「更多」开启时间线，支持二维图层关键帧、拖动播放头和画布预览。候选 `55f4c3f1` 通过 Chromium 像素验证及保存、重开单测。全量单测的 81 项失败均出现在前一轮门禁，未部署。原生 App 与移动端待验。[复验记录与范围](audits/motion-timeline.md)
+
+`documents.video-export` 与 `documents.html-project-export` 接回旧版录制和网页渲染。Chromium 验证覆盖 MP4、WebM 解码像素、取消录制、HTML ZIP 独立加载与导出后的文档状态。原生 App、移动端和包含复杂素材的项目待验。[验收范围与精确版本证据](audits/motion-timeline.md#video-and-html-project-export)
+
 ## 2026-12-04 本地矢量化、BEN3 与桌面模型版本
 
 `images.rustorizer-vectorization`、`images.ben3-matting`、`platform.desktop-model-editions` 覆盖部分通过。Windows Chrome 实测从底部 AI 工具菜单把图片转成可编辑圆形和路径，一次撤销恢复原文档。Agent 再跑一次共启动两个 Worker，复用首次下载的 WASM。真实 BEN3 ONNX 用单线程 WASM 接受 1024 × 1024 RGB 张量并输出同尺寸的有限浮点遮罩。标准构建不含模型资源，完整模型构建通过七个资产的大小和哈希校验。Windows 全量单测剩余失败已在父版本复现。证据、修订和未验收范围见 [图像审查](audits/image-processing-audit.md#rustorizer-ben3-and-model-editions)。

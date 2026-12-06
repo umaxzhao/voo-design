@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.0-beta.13
+
+- The welcome guide opens on first use and can be reopened from the app. The Pen tool uses a purple path while drawing and editing.
+- Parameter controls pair a horizontal slider with a dedicated numeric input.
+- The export inspector supports SVG and opens the full export dialog. Projects can export HTML archives and animated MP4 or WebM, and the Motion timeline can be opened on demand.
+
 ## 1.0.0-beta.12
 
 - Figma parity enhancements in inspector: support relative mathematical expressions (`* 2`, `/ 2`, `+ 20`, `- 15`) in numeric inputs evaluated against the current committed value; interactive Selection Colors color replacement across all matching selected layers as a single atomic undo transaction; differentiated collapsible section headers for assistive technology; bounded numeric input reconciliation after coalesced model undo.

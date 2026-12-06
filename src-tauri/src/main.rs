@@ -13,6 +13,15 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+#[derive(Default)]
+struct PendingVooFiles(Mutex<Vec<PathBuf>>);
+
+#[tauri::command]
+fn take_pending_voo_files(state: State<'_, PendingVooFiles>) -> Result<Vec<PathBuf>, String> {
+    state.0.lock().map(|mut paths| std::mem::take(&mut *paths))
+        .map_err(|error| error.to_string())
+}
+
 struct ManagedEngine {
     child: Mutex<Option<Child>>,
 }
@@ -551,6 +560,7 @@ fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
 
 fn main() {
     tauri::Builder::default()
+        .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
@@ -604,15 +614,37 @@ fn main() {
             read_file_text,
             write_file_text,
             read_file_bytes,
+            take_pending_voo_files,
             write_file_bytes,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VOO Create Tauri app")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app_handle, event| match event {
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let paths = urls
+                    .into_iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("voo")))
+                    .collect::<Vec<_>>();
+                if paths.is_empty() {
+                    return;
+                }
+                // Finder can send the event before the renderer has mounted.
+                // Queue the paths in Rust and send a wake-up without interpolating them into JS.
+                let pending = app_handle.state::<PendingVooFiles>();
+                if let Ok(mut queue) = pending.0.lock() {
+                    queue.extend(paths);
+                }
+                if let Some(window) = app_handle.get_webview_window("main") {
+                    let _ = window.eval("window.dispatchEvent(new Event('voo:tauri-open-files'))");
+                }
+            }
+            tauri::RunEvent::Exit => {
                 if let Some(engine) = app_handle.try_state::<ManagedEngine>() {
                     engine.stop_inner();
                 }
             }
+            _ => {}
         });
 }

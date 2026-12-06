@@ -56,7 +56,7 @@ describe("Unified Local Engine Unlimited-SVG integration", () => {
 
     const engine = createLocalEngineServer({
       port: 0,
-      userDataDir: tmpRoot,
+      stateDir: path.join(tmpRoot, "state"),
       env: {
         ...process.env,
         VOO_LOCAL_ENGINE_MODELS_DIR: path.join(tmpRoot, "models"),
@@ -83,7 +83,7 @@ describe("Unified Local Engine Unlimited-SVG integration", () => {
       },
       body: JSON.stringify({ model: "Unlimited-SVG", messages: [] }),
     });
-    expect(ok.status).toBe(200);
+    expect(ok.status, await ok.clone().text()).toBe(200);
     const payload = await ok.json();
     expect(payload.choices[0].message.content).toContain("<svg");
 

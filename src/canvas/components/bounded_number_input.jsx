@@ -46,6 +46,7 @@ export default function BoundedNumberInput({
   inputRef = undefined,
   disabled = false,
   precision = 0,
+  scrubbable = true,
 }) {
   const [draft, setDraft] = useState(String(value));
   const localInputRef = useRef(null);
@@ -162,7 +163,7 @@ export default function BoundedNumberInput({
 
   return (
     <input
-      {...(disabled ? {} : scrub)}
+      {...(!disabled && scrubbable ? scrub : {})}
       style={{ touchAction: "pan-y" }}
       type="text"
       role="spinbutton"
@@ -281,6 +282,7 @@ BoundedNumberInput.propTypes = {
     PropTypes.shape({ current: PropTypes.any }),
   ]),
   disabled: PropTypes.bool,
+  scrubbable: PropTypes.bool,
   /** Decimal places kept when committing. 0 (default) keeps integer fields. */
   precision: PropTypes.number,
 };

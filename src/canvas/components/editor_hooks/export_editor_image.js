@@ -104,8 +104,10 @@ export async function exportEditorImage({
   quality,
   scale,
   name,
+  suffix = "",
   title,
   signal,
+  onProgress,
   range = "frame",
   transparent,
   selectedIds = [],
@@ -113,7 +115,9 @@ export async function exportEditorImage({
 }) {
   signal?.throwIfAborted();
   const { mime } = mediaExportFormat(format);
-  if (!mime.startsWith("image/") && format !== "pdf" && format !== "fig")
+  const video = mime.startsWith("video/");
+  const htmlProject = format === "zip";
+  if (!video && !htmlProject && !mime.startsWith("image/") && format !== "pdf" && format !== "fig")
     throw new Error("EXPORT_FORMAT_UNSUPPORTED");
   if (engine.getSelectionTransform?.())
     await engine.applySelectionTransform?.();
@@ -126,6 +130,25 @@ export async function exportEditorImage({
   await engine.prepareFrame?.(engine.getPlaybackState?.().time ?? 0);
   signal?.throwIfAborted();
   const editorDocument = assertExportableDocument(engine.getDocument?.());
+  if (video || htmlProject) {
+    const targetRange = htmlProject && range === "selection" ? "selection" : "frame";
+    const targetName = exportTargetName(name, targetRange, editorDocument.nodes, selectedIds);
+    let blob;
+    if (video) {
+      const { exportSceneVideo } = await import("../../editor/scene-video-export.js");
+      blob = await exportSceneVideo(engine, { format, resolveCanvas, signal, onProgress });
+    } else {
+      const { buildHtmlProject } = await import("../../editor/editor_html_project.js");
+      blob = await buildHtmlProject(editorDocument, {
+        name: targetName,
+        engine,
+        selectedIds: targetRange === "selection" ? selectedIds : null,
+        resolveCanvas,
+        signal,
+      });
+    }
+    return saveMediaExport({ blob, name: exportFilename(targetName, format), format, title, signal });
+  }
   let dataUrl;
   const canCaptureScenePage =
     (mime.startsWith("image/") && format !== "psd") || format === "pdf";
@@ -341,9 +364,10 @@ export async function exportEditorImage({
   if (!dataUrl || dataUrl.length <= "data:,".length)
     throw new Error("EXPORT_TOO_LARGE");
   signal?.throwIfAborted();
+  const baseName = exportTargetName(name, range, editorDocument.nodes, selectedIds);
   return saveMediaExport({
     dataUrl,
-    name: exportFilename(exportTargetName(name, range, editorDocument.nodes, selectedIds), format, scale),
+    name: exportFilename(suffix ? `${baseName}-${suffix}` : baseName, format, scale),
     format, title, signal,
   });
 }

@@ -1,9 +1,10 @@
 /** Explicit layer export configuration shared by both inspector entries. */
 
 export const FORMATS = [
-  { value: "image/png", labelKey: "editor.exportFormatPng", ext: "png" },
-  { value: "image/jpeg", labelKey: "editor.exportFormatJpeg", ext: "jpg" },
-  { value: "image/webp", labelKey: "editor.exportFormatWebp", ext: "webp" },
+  { value: "image/png", labelKey: "editor.exportFormatPng", ext: "png", id: "png" },
+  { value: "image/jpeg", labelKey: "editor.exportFormatJpeg", ext: "jpg", id: "jpeg" },
+  { value: "image/webp", labelKey: "editor.exportFormatWebp", ext: "webp", id: "webp" },
+  { value: "image/svg+xml", labelKey: "editor.exportSvg", ext: "svg", id: "svg" },
 ];
 export const SCALES = [1, 2, 3];
 export const QUALITIES = [
@@ -36,7 +37,7 @@ export function normalizeExportPresets(raw) {
       scale: SCALES.includes(Number(row.scale)) ? Number(row.scale) : 1,
       suffix: typeof row.suffix === "string" ? row.suffix.slice(0, 32) : "",
       ...(row.transparent === false ? { transparent: false } : {}),
-      ...(row.type !== "image/png" && row.quality != null
+      ...(["image/jpeg", "image/webp"].includes(row.type) && row.quality != null
         ? { quality: String(row.quality) }
         : {}),
     }));

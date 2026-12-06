@@ -15,13 +15,13 @@ export function exportFilename(name, format, scale = 1) {
     .replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]/g, "_")
     .trim()
     .replace(/[. ]+$/g, "")
-    .replace(/\.(?:voo|png|jpe?g|webp|svg|fig|psd|pdf)$/i, "")
+    .replace(/\.(?:voo|png|jpe?g|webp|svg|fig|psd|pdf|mp4|webm|zip)$/i, "")
     .replace(/[. ]+$/g, "");
   if (!stem) stem = "Untitled";
   // Windows reserves device names even when followed by another extension.
   if (/^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(stem))
     stem = `_${stem}`;
-  const usesScale = !["svg", "fig", "psd"].includes(format);
+  const usesScale = !["svg", "fig", "psd", "mp4", "webm", "zip"].includes(format);
   const suffix = `${usesScale && Number.isFinite(scale) && scale > 1 ? `@${scale}x` : ""}.${extension}`;
   const budget = 120 - new TextEncoder().encode(suffix).length;
   let truncated = "";

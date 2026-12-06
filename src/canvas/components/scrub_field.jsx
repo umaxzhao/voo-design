@@ -4,8 +4,106 @@ import BoundedNumberInput from "./bounded_number_input.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import EditorTooltip from "./editor_tooltip.jsx";
 
+const RANGE_KEYS = new Set(["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp", "PageDown", "PageUp", "Home", "End"]);
+
+function ParameterRange({ value, min, max, step, ariaLabel, testId, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }) {
+  const gesture = useRef(null);
+
+  function begin(kind, pointerId = null) {
+    if (gesture.current) return;
+    gesture.current = { kind, pointerId, initial: value, latest: value };
+    onScrubStart?.();
+  }
+
+  function finish(cancel = false) {
+    const current = gesture.current;
+    if (!current) return;
+    gesture.current = null;
+    const changed = current.latest !== current.initial;
+    if (cancel && changed) onValueChange(current.initial);
+    onScrubEnd?.();
+    if (!cancel && changed) onCommit?.();
+  }
+
+  const fill = Math.max(0, Math.min(100, (value - min) * 100 / Math.max(max - min, 1e-9)));
+  return (
+    <input
+      type="range"
+      data-testid={testId}
+      aria-label={ariaLabel}
+      disabled={disabled || max <= min}
+      min={min}
+      max={max}
+      step={step}
+      value={value}
+      className="flat-range block min-w-0 flex-1 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#a7ffd4]"
+      style={{ "--range-percent": `${fill}%` }}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || !event.isPrimary) return;
+        finish();
+        begin("pointer", event.pointerId);
+        event.currentTarget.setPointerCapture?.(event.pointerId);
+      }}
+      onPointerUp={(event) => {
+        if (gesture.current?.pointerId === event.pointerId) finish();
+      }}
+      onPointerCancel={(event) => {
+        if (gesture.current?.pointerId === event.pointerId) finish(true);
+      }}
+      onLostPointerCapture={(event) => {
+        if (gesture.current?.pointerId === event.pointerId) finish(true);
+      }}
+      onKeyDown={(event) => {
+        if (RANGE_KEYS.has(event.key)) {
+          event.stopPropagation();
+          begin("keyboard");
+        } else if (event.key === "Escape" && gesture.current) {
+          event.preventDefault();
+          event.stopPropagation();
+          finish(true);
+        }
+      }}
+      onKeyUp={(event) => {
+        if (RANGE_KEYS.has(event.key)) {
+          event.stopPropagation();
+          if (gesture.current?.kind === "keyboard") finish();
+        }
+      }}
+      onBlur={() => {
+        if (gesture.current?.kind === "keyboard") finish();
+      }}
+      onChange={(event) => {
+        const next = event.currentTarget.valueAsNumber;
+        if (!Number.isFinite(next)) return;
+        const direct = !gesture.current;
+        if (direct) begin("direct");
+        if (gesture.current.latest !== next) {
+          gesture.current.latest = next;
+          onValueChange(next);
+        }
+        if (direct) finish();
+      }}
+    />
+  );
+}
+
+ParameterRange.propTypes = {
+  value: PropTypes.number.isRequired,
+  min: PropTypes.number.isRequired,
+  max: PropTypes.number.isRequired,
+  step: PropTypes.number.isRequired,
+  ariaLabel: PropTypes.string.isRequired,
+  testId: PropTypes.string,
+  disabled: PropTypes.bool,
+  onValueChange: PropTypes.func.isRequired,
+  onCommit: PropTypes.func,
+  onScrubStart: PropTypes.func,
+  onScrubEnd: PropTypes.func,
+};
+
 /**
- * Figma-style numeric field: the label sits inside the box as an inline
+ * Compact numeric field, optionally paired with a separate parameter slider.
+ * In numeric-only mode the label sits inside the box as an inline
  * prefix (`X | 123`) and doubles as a drag handle — dragging it horizontally
  * scrubs the value through the same `onValueChange` path as typing, so the
  * panel's debounced commit keeps working unchanged.
@@ -31,6 +129,7 @@ export default function ScrubField({
   bare = false,
   disabled = false,
   showRange = false,
+  rangeTestId,
   className = undefined,
 }) {
   const inputRef = useRef(null);
@@ -52,14 +151,16 @@ export default function ScrubField({
     },
   });
 
-  const containerClass = bare
+  const fieldClass = showRange
+    ? "flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700"
+    : bare
     ? `flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
     : `flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
 
-  return (
+  const field = (
     <div
       data-inspector-control={bare ? "bare-field" : "field"}
-      className={`${containerClass} ${showRange ? "relative overflow-hidden" : ""}`}
+      className={fieldClass}
       onPointerDown={() => {
         // Focus the input immediately on pointer-down so that subsequent
         // Tab / Enter sequences see the correct focused field without waiting
@@ -67,7 +168,7 @@ export default function ScrubField({
         if (!disabled) inputRef.current?.focus();
       }}
     >
-      {prefix ? (
+      {prefix && !showRange ? (
         <EditorTooltip title={ariaLabel || scrubHint} side="left" delay={250}>
           <span
             data-inspector-part="label"
@@ -94,32 +195,34 @@ export default function ScrubField({
         ariaLabel={ariaLabel}
         inputRef={inputRef}
         disabled={disabled}
-        className="h-full w-full min-w-0 bg-transparent px-2 text-[11px] font-mono tabular-nums text-neutral-100 outline-none cursor-ew-resize focus:cursor-text disabled:cursor-not-allowed"
+        scrubbable={!showRange}
+        className={`h-full w-full min-w-0 bg-transparent text-[11px] font-mono tabular-nums text-neutral-100 outline-none disabled:cursor-not-allowed ${showRange ? "px-1.5 text-right cursor-text" : "px-2 cursor-ew-resize focus:cursor-text"}`}
       />
       {suffix ? (
         <span
           data-inspector-part="unit"
           aria-hidden="true"
           title={ariaLabel || scrubHint}
-          {...(disabled ? {} : scrub)}
-          className="shrink-0 cursor-ew-resize touch-none select-none pr-2.5 text-[11px] font-mono text-neutral-400 transition-colors hover:text-neutral-200"
+          {...(disabled || showRange ? {} : scrub)}
+          className={`shrink-0 select-none text-[11px] font-mono text-neutral-400 ${showRange ? "pr-1.5" : "pr-2.5 cursor-ew-resize touch-none transition-colors hover:text-neutral-200"}`}
         >
           {suffix}
         </span>
       ) : null}
-      {showRange ? (
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute bottom-0 left-2 right-2 h-px rounded-full bg-white/[0.08]"
-        >
-          <span
-            className="absolute inset-y-0 left-0 rounded-full bg-white/35"
-            style={{
-              width: `${Math.max(0, Math.min(100, ((value - min) / Math.max(1e-9, max - min)) * 100))}%`,
-            }}
-          />
+    </div>
+  );
+  if (!showRange) return field;
+
+  return (
+    <div data-parameter-slider="" className={`flex min-w-0 items-center gap-1.5 ${disabled ? "opacity-40" : ""} ${className ?? ""}`}>
+      {prefix && (
+        <span aria-hidden="true" title={ariaLabel}
+          className="max-w-[32%] shrink-0 truncate text-[10px] font-mono text-neutral-400">
+          {prefix}
         </span>
-      ) : null}
+      )}
+      <ParameterRange testId={rangeTestId} {...{ value, min, max, step, ariaLabel, disabled, onValueChange, onCommit, onScrubStart, onScrubEnd }} />
+      {field}
     </div>
   );
 }
@@ -143,5 +246,6 @@ ScrubField.propTypes = {
   bare: PropTypes.bool,
   disabled: PropTypes.bool,
   showRange: PropTypes.bool,
+  rangeTestId: PropTypes.string,
   className: PropTypes.string,
 };

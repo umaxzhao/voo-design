@@ -86,6 +86,25 @@ describe("media export save dialog", () => {
     expect(writeImageFile).toHaveBeenCalledWith("/exports/export.png", "data:image/png;base64,AAAA");
   });
 
+  it("saves SVG through the Tauri macOS picker and binary writer", async () => {
+    const { anchor } = stubSaveDocument();
+    const saveFileDialog = vi.fn().mockResolvedValueOnce("/tmp/Vector.svg").mockResolvedValueOnce(null);
+    const writeFileBytes = vi.fn();
+    vi.stubGlobal("window", {
+      electronAPI: { isTauri: true, platform: "darwin", saveFileDialog, writeFileBytes },
+      dispatchEvent: vi.fn(),
+    });
+    const dataUrl = `data:image/svg+xml;base64,${btoa("<svg/>")}`;
+    const args = { dataUrl, name: "Vector", format: "svg", title: "Export" };
+
+    expect(await saveMediaExport(args)).toEqual({ path: "/tmp/Vector.svg", name: "Vector.svg" });
+    expect(saveFileDialog).toHaveBeenCalledWith({ defaultPath: "Vector.svg", title: "Export" });
+    expect(writeFileBytes).toHaveBeenCalledWith("/tmp/Vector.svg", new TextEncoder().encode("<svg/>"));
+    expect(await saveMediaExport(args)).toBeNull();
+    expect(writeFileBytes).toHaveBeenCalledTimes(1);
+    expect(anchor.click).not.toHaveBeenCalled();
+  });
+
   it("falls back to electronAPI bridge when vooElectron is absent", async () => {
     stubSaveDocument();
     const chooseExportPath = vi.fn(async () => "/tmp/fallback.png");

@@ -41,7 +41,7 @@ export const ICON_BTN =
 export const ICON_BTN_DEFAULT = `${ICON_BTN} text-neutral-400 hover:bg-white/10 hover:text-neutral-200`;
 export const ICON_BTN_AI = `${ICON_BTN} bg-white/10 text-accent-purple hover:bg-white/20 hover:text-accent-purple`;
 
-/** One retouch row: a caption and one combined scrubbable percent field. */
+/** One retouch row: a caption, slider, and percent input. */
 function RetouchSlider({ slider, value, disabled, onChange, t }) {
   const label = t(slider.labelKey);
   const scrub = useScrubDrag({

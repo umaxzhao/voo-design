@@ -1,6 +1,6 @@
 [package]
 name = "voo-design-tauri"
-version = "1.0.0-beta.12"
+version = "1.0.0-beta.13"
 description = "VOO Create (Tauri 2 shell)"
 edition = "2021"
 

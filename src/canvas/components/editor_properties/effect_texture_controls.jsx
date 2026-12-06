@@ -19,7 +19,7 @@ export default function EffectTextureControls({
         fallback="#808080"
         onChange={(color) => setAndCommit({ color })}
       />
-      <div className="grid grid-cols-3 gap-2">
+      <div className="flex flex-col gap-2">
         <Field
           prefix={t("editor.props.opacity")}
           min={0}

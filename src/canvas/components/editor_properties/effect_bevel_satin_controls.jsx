@@ -13,7 +13,7 @@ export default function EffectBevelSatinControls({
   t,
 }) {
   const colourAndOpacity = (effect, fallbackColor) => (
-    <div className="grid grid-cols-2 gap-2 items-center">
+    <div className="flex flex-col gap-2">
       <ColourRow
         label={title}
         value={effect.color}
@@ -37,7 +37,7 @@ export default function EffectBevelSatinControls({
       return (
         <div className="flex flex-col gap-2">
           {colourAndOpacity(current, "#000000")}
-          <div className="grid grid-cols-3 gap-2">
+          <div className="flex flex-col gap-2">
             <Field
               prefix={t("editor.props.effectBlur")}
               min={0}
@@ -84,7 +84,7 @@ export default function EffectBevelSatinControls({
     case "bevel":
       return (
         <div className="flex flex-col gap-2">
-          <div className="grid grid-cols-2 gap-2">
+          <div className="flex flex-col gap-2">
             <Field
               prefix={t("editor.props.effectDepth")}
               min={0}

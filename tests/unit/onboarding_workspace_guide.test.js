@@ -34,6 +34,7 @@ import {
   WORKSPACE_GUIDE_STEPS,
   isOnboardingCompleted,
   markOnboardingCompleted,
+  markOnboardingSeen,
   resetOnboarding,
   shouldShowOnboarding,
 } from "../../src/canvas/components/onboarding/onboarding_state.js";
@@ -81,14 +82,17 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
       expect(shouldShowOnboarding()).toBe(true);
     });
 
-    it("returns shouldShowOnboarding() = true when onboarding completed but workspace.path is empty", () => {
-      markOnboardingCompleted();
-      setSetting("voo.workspace.path", "");
-      expect(isOnboardingCompleted()).toBe(true);
+    it("stays closed once shown, even before the workspace is configured", async () => {
       expect(shouldShowOnboarding()).toBe(true);
+      await markOnboardingSeen();
+      expect(isOnboardingCompleted()).toBe(false);
+      expect(shouldShowOnboarding()).toBe(false);
+    });
 
+    it("stays closed for existing users who completed an older guide", () => {
+      markOnboardingCompleted("2.2.0");
       setSetting("voo.workspace.path", null);
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
     });
 
     it("returns shouldShowOnboarding() = false when onboarding is completed AND workspace.path is configured", () => {

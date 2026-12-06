@@ -1,6 +1,9 @@
 import { CLOSE_THRESHOLD } from "./editor_pen.js";
 import { fromNodeLocal } from "./scene_geometry.js";
 
+const PEN_OVERLAY_COLOR = "#c084fc";
+const PEN_HANDLE_COLOR = "rgba(192,132,252,0.85)";
+
 /**
  * The pen tool's live chrome: anchors, handle arms, and the rubber band from
  * the last anchor to the cursor while a path is being drawn; the same chrome
@@ -29,7 +32,6 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
       anchors,
       activeIndex,
       current,
-      color = "#c084fc",
       strokeWidth = 2,
     } = draft;
 
@@ -50,7 +52,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
           ctx.lineTo(to.x, to.y);
         }
       }
-      ctx.strokeStyle = color || "#c084fc";
+      ctx.strokeStyle = PEN_OVERLAY_COLOR;
       ctx.lineWidth = Math.max(1, strokeWidth);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -68,7 +70,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
       } else {
         ctx.lineTo(current.x, current.y);
       }
-      ctx.strokeStyle = "#c084fc";
+      ctx.strokeStyle = PEN_OVERLAY_COLOR;
       ctx.lineWidth = 1.5 / scale;
       ctx.setLineDash([4 / scale, 4 / scale]);
       ctx.stroke();
@@ -85,7 +87,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
         ctx.beginPath();
         ctx.moveTo(anchor.x, anchor.y);
         ctx.lineTo(hx, hy);
-        ctx.strokeStyle = "rgba(192,132,252,0.85)";
+        ctx.strokeStyle = PEN_HANDLE_COLOR;
         ctx.lineWidth = 1 / scale;
         ctx.stroke();
         dot(hx, hy, "#ffffff", 4);
@@ -103,7 +105,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
       dot(
         anchor.x,
         anchor.y,
-        closeHover ? "#a7ffd4" : index === activeIndex ? "#c084fc" : "#ffffff",
+        closeHover ? "#a7ffd4" : index === activeIndex ? PEN_OVERLAY_COLOR : "#ffffff",
         closeHover ? 6.5 : index === activeIndex ? 6 : 4.5,
       );
       if (closeHover) {
@@ -128,7 +130,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
       };
       return fromNodeLocal(editNode, local);
     };
-    // The path itself, stroked in the edit green so the curve reads while
+    // The path itself, stroked in the pen preview color so the curve reads while
     // anchors and handles are being reshaped.
     if (editNode.points.length > 1) {
       ctx.beginPath();
@@ -156,7 +158,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
           ctx.lineTo(world(first).x, world(first).y);
         }
       }
-      ctx.strokeStyle = "#b2ffd6";
+      ctx.strokeStyle = PEN_OVERLAY_COLOR;
       ctx.lineWidth = Math.max(1, editNode.strokeWidth ?? 2);
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -172,12 +174,12 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
         ctx.lineTo(h.x, h.y);
-        ctx.strokeStyle = "rgba(178,255,214,0.9)";
+        ctx.strokeStyle = PEN_HANDLE_COLOR;
         ctx.lineWidth = 1;
         ctx.stroke();
-        dot(h.x, h.y, "#b2ffd6", 4);
+        dot(h.x, h.y, PEN_OVERLAY_COLOR, 4);
       }
-      dot(a.x, a.y, active ? "#b2ffd6" : "#ffffff", active ? 5.5 : 4.5);
+      dot(a.x, a.y, active ? PEN_OVERLAY_COLOR : "#ffffff", active ? 5.5 : 4.5);
     });
 
     // The lasso marquee while it is being dragged.
@@ -190,7 +192,7 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
         Math.abs(current.x - start.x),
         Math.abs(current.y - start.y),
       );
-      ctx.strokeStyle = "#b2ffd6";
+      ctx.strokeStyle = PEN_OVERLAY_COLOR;
       ctx.lineWidth = 1 / scale;
       ctx.setLineDash([4 / scale, 4 / scale]);
       ctx.stroke();
@@ -207,10 +209,10 @@ export function drawPenOverlay(ctx, draft, edit, editNode, insertPreview) {
         0,
         Math.PI * 2,
       );
-      ctx.strokeStyle = "#b2ffd6";
+      ctx.strokeStyle = PEN_OVERLAY_COLOR;
       ctx.lineWidth = 1.5 / scale;
       ctx.stroke();
-      dot(insertPreview.x, insertPreview.y, "#b2ffd6", 4);
+      dot(insertPreview.x, insertPreview.y, PEN_OVERLAY_COLOR, 4);
     }
   }
 

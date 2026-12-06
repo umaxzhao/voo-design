@@ -9,7 +9,7 @@ export function createNodeHitTester({ getDoc, getZoom, paintTools, getEffectiveN
   function nodeAtPoint(point, options = {}) {
     // Hit testing must use the frame painted on the stage. A saved X/Y value
     // can be far from an animated node's visible position at the playhead.
-    const doc = getDoc();
+    const doc = options.presentedDocument ?? getDoc();
     const zoom = options.zoom ?? (typeof getZoom === "function" ? getZoom() : 1);
     return ops.nodeAtPoint(doc, point, { zoom, ...options, reject: isRejected });
   }
@@ -21,7 +21,7 @@ export function createNodeHitTester({ getDoc, getZoom, paintTools, getEffectiveN
   }
 
   nodeAtPoint.nodesAtPoint = (point, options = {}) => {
-    const doc = getDoc();
+    const doc = options.presentedDocument ?? getDoc();
     const zoom = options.zoom ?? (typeof getZoom === "function" ? getZoom() : 1);
     return ops.nodeAtPoint(doc, point, { zoom, ...options, reject: isRejected, all: true });
   };

@@ -1,4 +1,7 @@
 import path from "node:path";
+import { readFileSync } from "node:fs";
+
+const packageConfig = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
 
 export const DESKTOP_RELEASE_TARGETS = Object.freeze([
   { platform: "linux", arch: "x64", runner: "ubuntu-24.04", host: "linux" },
@@ -11,11 +14,13 @@ export function desktopReleasePlan(platform, arch, root = process.cwd()) {
   const target = DESKTOP_RELEASE_TARGETS.find(item => item.platform === platform && item.arch === arch);
   if (!target) throw new Error(`Unsupported desktop target: ${platform}/${arch}`);
   const output = path.join(root, "release");
+  const productName = packageConfig.build?.productName ?? packageConfig.productName ?? packageConfig.name;
+  const executableName = packageConfig.build?.[platform]?.executableName ?? packageConfig.build?.executableName;
   const appDir = platform === "mac"
-    ? path.join(output, arch === "arm64" ? "mac-arm64" : "mac", "VOO Design.app")
+    ? path.join(output, arch === "arm64" ? "mac-arm64" : "mac", `${productName}.app`)
     : path.join(output, `${platform === "win" ? "win" : "linux"}-unpacked`);
-  const executable = platform === "mac" ? path.join(appDir, "Contents", "MacOS", "VOO Design")
-    : path.join(appDir, platform === "win" ? "VOO Design.exe" : "voo-design");
+  const executable = platform === "mac" ? path.join(appDir, "Contents", "MacOS", executableName ?? productName)
+    : path.join(appDir, platform === "win" ? `${executableName ?? productName}.exe` : executableName ?? packageConfig.name);
   return { ...target, output, appDir, executable,
     targets: platform === "linux" ? ["AppImage"] : platform === "win" ? ["nsis", "portable"] : ["dmg", "zip"],
   };

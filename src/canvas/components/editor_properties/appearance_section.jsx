@@ -34,7 +34,7 @@ export default function AppearanceSection({
 
   return (
     <StaticSection title={t("editor.props.appearance")} storageKey="appearance">
-      <div className="grid grid-cols-2 items-center gap-2">
+      <div className="flex flex-col gap-2">
         {mixed ? (
           <MixedField
             label={t("editor.props.opacity")}
@@ -47,6 +47,7 @@ export default function AppearanceSection({
           />
         ) : (
           <ScrubField
+            prefix={t("editor.props.opacity")}
             suffix="%"
             min={0}
             max={100}
@@ -55,6 +56,7 @@ export default function AppearanceSection({
             onCommit={commitNow}
             ariaLabel={t("editor.props.opacity")}
             scrubHint={t("editor.props.dragToAdjust")}
+            showRange
           />
         )}
         <FlatSelect
