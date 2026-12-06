@@ -372,6 +372,23 @@ export default function WelcomeDashboard() {
               onUseTemplate={handleSelectOnlineTemplate}
               onSelectDesignStyle={(style) => {
                 handleSelectDesignSystem(style.id);
+                const styleName =
+                  locale === "zh"
+                    ? style.nameZh || style.name || style.id
+                    : style.name || style.nameZh || style.id;
+                const tagline =
+                  locale === "zh"
+                    ? style.taglineZh || style.tagline || ""
+                    : style.tagline || style.taglineZh || "";
+                const starterPrompt =
+                  locale === "zh"
+                    ? tagline
+                      ? `使用「${styleName}」设计风格（${tagline}），设计一个完整的高质感界面`
+                      : `使用「${styleName}」设计风格，设计一个完整的高质感界面`
+                    : tagline
+                      ? `Design a polished interface in the "${styleName}" style (${tagline})`
+                      : `Design a polished interface in the "${styleName}" style`;
+                setPromptText((prev) => (prev && prev.trim() ? prev : starterPrompt));
                 setActiveFolder(null);
                 setActiveTab("recents");
               }}
