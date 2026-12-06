@@ -1,15 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Download, Film, Rotate3d, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Camera, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkles, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
-import { AlignIcon, DistributeIcon, TidyIcon } from "./alignment_icon.jsx";
-import { alignNodes, distributeNodes, tidyNodes } from "../editor/align_ops.js";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
 import AddKindPicker from "./editor_properties/add_kind_picker.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
-import EditorTaskbarActionMenu from "./editor_taskbar_action_menu.jsx";
 import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskbar_actions.js";
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -17,19 +14,63 @@ import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
 import { useUnlimitedSvgCommand } from "./editor_hooks/use_unlimited_svg_command.js";
-import { ProviderLogo } from "./provider_icons.jsx";
+import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
 import { bitmapToPngDataUrl } from "./hy3d_preferences.js";
 import { generateImageWeb, resolveWebImageBridge } from "../agent/web_image_gen.js";
 export { extractNodeContext, dispatchToAgent };
-const BUTTON = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
+const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
+const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-white`;
+const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
+const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
+
+const AI_PROMPT_MODES = Object.freeze({
+  "chatgpt-web": { triggerTestId: "editor-taskbar-chatgpt-web", placeholderKey: "editor.taskbar.chatgptWebPlaceholder" },
+  "gemini-web": { triggerTestId: "editor-taskbar-gemini-web", placeholderKey: "editor.taskbar.geminiWebPlaceholder" },
+  "text-rewrite": { triggerTestId: "editor-taskbar-ai-rewrite", placeholderKey: "editor.taskbar.aiRewritePlaceholder", intent: "text-rewrite" },
+  "text-translate": { triggerTestId: "editor-taskbar-ai-translate", placeholderKey: "editor.taskbar.aiTranslatePlaceholder", intent: "text-translate" },
+  "frame-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.aiRedesignPlaceholder", intent: "frame-redesign" },
+  "frame-restyle": { triggerTestId: "editor-taskbar-ai-restyle", placeholderKey: "editor.taskbar.aiRestylePlaceholder", intent: "frame-restyle" },
+  "shape-edit": { triggerTestId: "editor-taskbar-ai-edit-shape", placeholderKey: "editor.taskbar.aiEditShapePlaceholder", intent: "shape-edit" },
+  "shape-restyle": { triggerTestId: "editor-taskbar-ai-restyle", placeholderKey: "editor.taskbar.aiRestylePlaceholder", intent: "shape-restyle" },
+  "shape-render": { triggerTestId: "editor-taskbar-ai-render-shape", placeholderKey: "editor.taskbar.aiRenderShapePlaceholder", intent: "shape-render" },
+  "group-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.aiRedesignPlaceholder", intent: "group-redesign" },
+  "group-restyle": { triggerTestId: "editor-taskbar-ai-restyle", placeholderKey: "editor.taskbar.aiRestylePlaceholder", intent: "group-restyle" },
+  "video-edit": { triggerTestId: "editor-taskbar-video-to-video", placeholderKey: "editor.taskbar.videoToVideoPlaceholder", intent: "video-to-video" },
+  "model3d-edit": { triggerTestId: "editor-taskbar-ai-edit-3d", placeholderKey: "editor.taskbar.aiEdit3dPlaceholder", intent: "model3d-edit" },
+});
+
+function WebAiBrandIcon({ providerId, size = 14 }) {
+  const iconFile = providerId === "gemini" ? "brand-icons/gemini.svg" : "brand-icons/openai.svg";
+  const url = assetUrl(iconFile);
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block shrink-0"
+      style={{
+        width: size,
+        height: size,
+        backgroundColor: "currentColor",
+        maskImage: `url(${url})`,
+        WebkitMaskImage: `url(${url})`,
+        maskRepeat: "no-repeat",
+        WebkitMaskRepeat: "no-repeat",
+        maskPosition: "center",
+        WebkitMaskPosition: "center",
+        maskSize: "contain",
+        WebkitMaskSize: "contain",
+      }}
+    />
+  );
+}
+
 function Divider() {
   return <span aria-hidden="true" className="mx-1 h-3.5 w-[1px] shrink-0 bg-white/15" />;
 }
 function QuickbarAiIcon() {
   return (
-    <svg width="14" height="14" viewBox="0 0 48 48" fill="none" stroke="currentColor" className="text-accent-purple" aria-hidden="true">
+    <svg width="14" height="14" viewBox="0 0 48 48" fill="none" stroke="currentColor" aria-hidden="true">
       <path d="M28.2308 19L24.5487 9.4267C24.22 8.572 23.0108 8.57201 22.682 9.4267L19 19L9.4267 22.682C8.572 23.0108 8.57201 24.22 9.4267 24.5487L19 28.2308L22.682 37.8041C23.0108 38.6588 24.22 38.6588 24.5487 37.8041L28.2308 28.2308L37.8041 24.5487C38.6588 24.22 38.6588 23.0108 37.8041 22.682L28.2308 19Z" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   );
@@ -40,9 +81,11 @@ function Action({
   icon,
   shortcut,
   active,
+  ai = false,
   ...props
 }) {
-  return <EditorTooltip title={label} shortcut={shortcut}><button type="button" aria-label={label} data-testid={`editor-taskbar-${id}`} aria-pressed={active} className={`${BUTTON} ${active ? "bg-white/15 text-neutral-200" : ""}`} {...props}>{icon}</button></EditorTooltip>;
+  const cls = active ? ACTIVE_BUTTON : ai ? AI_BUTTON : BUTTON;
+  return <EditorTooltip title={label} shortcut={shortcut}><button type="button" aria-label={label} data-testid={`editor-taskbar-${id}`} aria-pressed={active} className={cls} {...props}>{icon}</button></EditorTooltip>;
 }
 function MoreMenuItem({
   label,
@@ -280,16 +323,14 @@ function EditorContextualTaskBar({
     const bar = barRef.current;
     const popover = aiPopoverRef.current;
     if (!bar || !popover) return;
-    const targetTestId =
-      effectiveAiMode === "chatgpt-web"
-        ? "editor-taskbar-chatgpt-web"
-        : effectiveAiMode === "gemini-web"
-          ? "editor-taskbar-gemini-web"
-          : effectiveAiMode === "repaint"
-            ? hasSelection
-              ? "editor-taskbar-ai-sparkle"
-              : "editor-taskbar-ai-repaint-btn"
-            : "editor-taskbar-ai-sparkle";
+    const modeSpec = AI_PROMPT_MODES[effectiveAiMode];
+    const targetTestId = modeSpec
+      ? modeSpec.triggerTestId
+      : effectiveAiMode === "repaint"
+        ? hasSelection
+          ? "editor-taskbar-ai-sparkle"
+          : "editor-taskbar-ai-repaint-btn"
+        : "editor-taskbar-ai-sparkle";
     const trigger = bar.querySelector(`[data-testid="${targetTestId}"]`);
     if (!trigger) {
       setAiCaretLeft(null);
@@ -303,11 +344,10 @@ function EditorContextualTaskBar({
   }, [aiInputOpen, effectiveAiMode, hasSelection, selectionKey, type]);
   if (!active) return null;
   const action = (id, icon, onClick, extra = {}) => <Action key={id} id={id} label={label(id)} icon={icon} onClick={onClick} {...extra} />;
-  const booleanActions = engine?.canCombineSelection?.() ? <EditorTaskbarActionMenu key={`boolean-${selectionKey}`} id="boolean" label={label("boolean")} icon={<OperationIcon operation="union" />}>{BOOLEAN_OPERATIONS.map(op => <Action key={op} id={`boolean-${op}`} label={t(`editor.props.combine.${op}`)} icon={<OperationIcon operation={op} />} onClick={() => engine?.combineSelected?.(op)} />)}</EditorTaskbarActionMenu> : null;
-  const dispatch = (prompt, context) => {
+  const dispatch = (prompt, context, intentOverride = null) => {
     const payload = {
       prompt,
-      intent: prompt,
+      intent: intentOverride || prompt,
       context: context || extractNodeContext(node),
       autoSend: true
     };
@@ -321,6 +361,19 @@ function EditorContextualTaskBar({
   const closeAiInput = () => {
     setAiInputOpen(false);
     setAiInputMode("agent");
+  };
+  const openAiPromptMode = (mode) => {
+    if (aiInputOpen && effectiveAiMode === mode) {
+      closeAiInput();
+      return;
+    }
+    setMoreOpen(false);
+    setAdjustOpen(false);
+    setVectorizeOpen(false);
+    setImageTo3dOpen(false);
+    setWebGenStatus(null);
+    setAiInputMode(mode);
+    setAiInputOpen(true);
   };
   const extractSelectedReferenceImages = () => {
     const selectedNodes = engine?.getSelectedNodes?.();
@@ -411,27 +464,47 @@ function EditorContextualTaskBar({
   };
   const webAiButtons = (
     <>
-      {action("chatgpt-web", <ProviderLogo providerId="chatgpt" size={14} />, () => {
-        void openWebAiPlatform("chatgpt");
+      {action("chatgpt-web", <WebAiBrandIcon providerId="chatgpt" size={14} />, () => {
+        openWebAiPlatform("chatgpt");
       }, {
         label: t("editor.taskbar.chatgptWeb"),
+        ai: true,
         active: aiInputOpen && effectiveAiMode === "chatgpt-web",
       })}
-      {action("gemini-web", <ProviderLogo providerId="gemini" size={14} />, () => {
-        void openWebAiPlatform("gemini");
+      {action("gemini-web", <WebAiBrandIcon providerId="gemini" size={14} />, () => {
+        openWebAiPlatform("gemini");
       }, {
         label: t("editor.taskbar.geminiWeb"),
+        ai: true,
         active: aiInputOpen && effectiveAiMode === "gemini-web",
       })}
       <Divider />
     </>
   );
-  const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+  const moreButton = (
+    <>
+      <Divider />
+      {action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
+        setMoreOpen(!moreOpen);
+        setAdjustOpen(false);
+        setVectorizeOpen(false);
+        setImageTo3dOpen(false);
+        closeAiInput();
+      }, {
+        label: label("more"),
+        active: moreOpen,
+        "aria-haspopup": "menu",
+        "aria-expanded": moreOpen
+      })}
+    </>
+  );
+  const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, () => {
       void removeBackground?.();
     }, {
       label: label("matting"),
+      ai: true,
       disabled: maskBusy || !removeBackground
-    })}{onRepaint ? action("ai-repaint-btn", <IconSparkles size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    })}{onRepaint ? action("ai-repaint-btn", <IconSparkles size={14} strokeWidth={1.5} />, () => {
       if (aiInputOpen && isRepaintInput) {
         closeAiInput();
         return;
@@ -444,33 +517,38 @@ function EditorContextualTaskBar({
       setImageTo3dOpen(false);
     }, {
       label: label("repaint"),
+      ai: true,
       disabled: repaintBusy,
       active: aiInputOpen && isRepaintInput,
-    }) : null}{onOutpaint ? action("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    }) : null}{onOutpaint ? action("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, () => {
       void onOutpaint();
     }, {
       label: label("outpaint"),
+      ai: true,
       disabled: repaintBusy,
-    }) : null}{onUpscale ? action("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    }) : null}{onUpscale ? action("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, () => {
       void onUpscale(2);
     }, {
       label: t("editor.upscale.2x"),
+      ai: true,
       disabled: upscaleBusy,
-    }) : null}{onAutoEnhance ? action("ai-enhance", <IconWand size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    }) : null}{onAutoEnhance ? action("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, () => {
       void onAutoEnhance();
     }, {
       label: label("autoEnhance"),
-    }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+      ai: true,
+    }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, () => {
       setVectorizeOpen((open) => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
       closeAiInput();
     }, {
       label: label("vectorize"),
+      ai: true,
       active: vectorizeOpen,
       "aria-haspopup": "menu",
       "aria-expanded": vectorizeOpen,
-    }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, () => {
       setImageTo3dOpen((open) => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
@@ -478,11 +556,12 @@ function EditorContextualTaskBar({
       closeAiInput();
     }, {
       label: t("hy3d.action"),
+      ai: true,
       active: imageTo3dOpen,
       "aria-haspopup": "dialog",
       "aria-expanded": imageTo3dOpen,
       disabled: imageTo3dBusy,
-    }) : null}{action("image-to-video", <Film size={14} strokeWidth={1.5} className="text-accent-purple" />, () => {
+    }) : null}{action("image-to-video", <Film size={14} strokeWidth={1.5} />, () => {
       dispatchToAgent({
         prompt: t("editor.taskbar.imageToVideoPrompt"),
         intent: "image-to-video",
@@ -492,6 +571,7 @@ function EditorContextualTaskBar({
       });
     }, {
       label: t("editor.taskbar.imageToVideo"),
+      ai: true,
     })}</> : null}{hasSelection && typeof onRepaint === "function" ? action("ai-sparkle", <QuickbarAiIcon />, () => {
       setAiInputMode("repaint");
       setAiInputOpen(open => !open);
@@ -500,20 +580,10 @@ function EditorContextualTaskBar({
       setVectorizeOpen(false);
     }, {
       label: label("repaint"),
+      ai: true,
       active: aiInputOpen && isRepaintInput,
       "aria-expanded": aiInputOpen
-    }) : null}{!hasSelection && type === "image" ? <><Divider />{action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
-      setMoreOpen(!moreOpen);
-      setAdjustOpen(false);
-      setVectorizeOpen(false);
-      setImageTo3dOpen(false);
-      closeAiInput();
-    }, {
-      label: label("more"),
-      active: moreOpen,
-      "aria-haspopup": "menu",
-      "aria-expanded": moreOpen
-    })}</> : null}</div>;
+    }) : null}{!hasSelection && type === "image" ? moreButton : null}</div>;
   const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} style={docked ? {
     left: "50%",
     bottom: "3.25rem",
@@ -557,7 +627,104 @@ function EditorContextualTaskBar({
             }} />
         {ai}
       </> : <>
+      {type === "text" && <>
+        {action("ai-rewrite", <PenLine size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("text-rewrite");
+            }, {
+              label: t("editor.taskbar.aiRewrite"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "text-rewrite",
+            })}
+        {action("ai-polish", <IconWand size={14} strokeWidth={1.5} />, () => {
+              dispatch(t("editor.taskbar.aiPolishPrompt"), extractNodeContext(node), "text-polish");
+            }, {
+              label: t("editor.taskbar.aiPolish"),
+              ai: true,
+            })}
+        {action("ai-translate", <Languages size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("text-translate");
+            }, {
+              label: t("editor.taskbar.aiTranslate"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "text-translate",
+            })}
+      </>}
+      {type === "frame" && <>
+        {action("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("frame-redesign");
+            }, {
+              label: t("editor.taskbar.aiRedesign"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "frame-redesign",
+            })}
+        {action("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
+              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
+            }, {
+              label: t("editor.taskbar.aiSmartLayout"),
+              ai: true,
+            })}
+        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("frame-restyle");
+            }, {
+              label: t("editor.taskbar.aiRestyle"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "frame-restyle",
+            })}
+      </>}
+      {type === "shape" && <>
+        {action("ai-edit-shape", <IconSparkles size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("shape-edit");
+            }, {
+              label: t("editor.taskbar.aiEditShape"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "shape-edit",
+            })}
+        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("shape-restyle");
+            }, {
+              label: t("editor.taskbar.aiRestyle"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "shape-restyle",
+            })}
+        {action("ai-render-shape", <IconWand size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("shape-render");
+            }, {
+              label: t("editor.taskbar.aiRenderShape"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "shape-render",
+            })}
+      </>}
+      {(type === "group" || type === "multi") && <>
+        {action("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("group-redesign");
+            }, {
+              label: t("editor.taskbar.aiRedesign"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "group-redesign",
+            })}
+        {action("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
+              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "group-layout");
+            }, {
+              label: t("editor.taskbar.aiSmartLayout"),
+              ai: true,
+            })}
+        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("group-restyle");
+            }, {
+              label: t("editor.taskbar.aiRestyle"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "group-restyle",
+            })}
+      </>}
       {type === "video" && <>
+        {action("video-to-video", <Sparkles size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("video-edit");
+            }, {
+              label: t("editor.taskbar.videoToVideo"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "video-edit",
+            })}
+        <Divider />
         {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
               edit({
                 media: {
@@ -569,19 +736,16 @@ function EditorContextualTaskBar({
               label: t("editor.taskbar.muteVideo"),
               active: Boolean(node?.media?.muted),
             })}
-        {action("video-to-video", <Sparkles size={14} strokeWidth={1.5} />, () => {
-              dispatchToAgent({
-                prompt: t("editor.taskbar.videoToVideoPrompt"),
-                intent: "video-to-video",
-                context: extractNodeContext(node),
-                autoSend: true,
-                headless: true,
-              });
-            }, {
-              label: t("editor.taskbar.videoToVideo")
-            })}
       </>}
       {type === "model3d" && <>
+        {action("ai-edit-3d", <IconSparkles size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("model3d-edit");
+            }, {
+              label: t("editor.taskbar.aiEdit3d"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "model3d-edit",
+            })}
+        <Divider />
         {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {
                 detail: { nodeId: node?.id }
@@ -601,54 +765,7 @@ function EditorContextualTaskBar({
               label: t("hy3d.exportGlb")
             })}
       </>}
-      {type === "shape" && <>
-        {booleanActions}
-        {action("flipH", <IconFlipH size={14} strokeWidth={1.5} />, () => engine?.flipHorizontal?.())}
-        {action("flipV", <IconFlipV size={14} strokeWidth={1.5} />, () => engine?.flipVertical?.())}
-      </>}
-      {type === "frame" && action("autoLayout", <IconLayers size={14} strokeWidth={1.5} />, () => edit({
-            autoLayout: node?.autoLayout ? null : {
-              direction: "vertical",
-              gap: 8,
-              padding: 0,
-              alignItems: "start",
-              justifyContent: "start",
-              widthMode: "fixed",
-              heightMode: "hug"
-            }
-          }), {
-            active: Boolean(node?.autoLayout)
-          })}
-      {type === "group" && action("ungroup", <IconUnlink size={14} strokeWidth={1.5} />, () => engine?.ungroupSelection?.())}
-      {count > 0 && !["adjustment", "audio", "region"].includes(node?.kind) && <>
-        <EditorTaskbarActionMenu key={`align-${selectionKey}`} id="alignment" label={t("editor.props.align")} icon={<AlignIcon type="left" />}>
-        {["left", "center", "right", "top", "middle", "bottom"].map(align => <Action key={align} id={`align-${align}`} label={t(`editor.props.alignShapes.${align}`)} icon={<AlignIcon type={align} />} onClick={() => engine?.layoutSelection?.(alignNodes, align)} />)}
-        {["horizontal", "vertical"].map(axis => <Action key={axis} id={`distribute-${axis}`} label={t(`editor.props.distribute.${axis}`)} icon={<DistributeIcon axis={axis} />} disabled={count < 3 || !engine?.layoutSelection} onClick={() => engine?.layoutSelection?.(distributeNodes, axis)} />)}
-        {["horizontal", "vertical"].map(axis => <Action key={`tidy-${axis}`} id={`tidy-${axis}`} label={t(axis === "horizontal" ? "editor.props.distributeSpacingH" : "editor.props.distributeSpacingV")} icon={<TidyIcon axis={axis} />} disabled={count < 3 || !engine?.layoutSelection} onClick={() => engine?.layoutSelection?.(tidyNodes, axis)} />)}
-        </EditorTaskbarActionMenu>
-      </>}
-      {type === "multi" && <>
-        {action("group", <IconFolder size={14} strokeWidth={1.5} />, () => engine?.groupSelection?.())}{booleanActions}
-      </>}
-      <Divider />
-      {action("bringForward", <IconArrowUp size={14} strokeWidth={1.5} />, () => reorderSelection(engine, ids, 1))}
-      {action("sendBackward", <IconArrowUp size={14} strokeWidth={1.5} className="rotate-180" />, () => reorderSelection(engine, ids, -1))}
-      <Divider />
-      {action("duplicate", <IconCopy size={14} strokeWidth={1.5} />, () => engine?.duplicateSelected?.(), {
-            shortcut: typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘D" : "Ctrl+D"
-          })}
-      {action(node?.locked ? "unlock" : "lock", node?.locked ? <IconUnlock size={14} strokeWidth={1.5} /> : <IconLock size={14} strokeWidth={1.5} />, () => ids.forEach(id => engine?.toggleLockNode?.(id)))}
-      {action(node?.visible === false ? "show" : "hide", node?.visible === false ? <IconEyeOff size={14} strokeWidth={1.5} /> : <IconEye size={14} strokeWidth={1.5} />, () => editAll({
-            visible: node?.visible === false
-          }))}
-      {action("delete", <IconTrash size={14} strokeWidth={1.5} />, () => engine?.deleteSelected?.(), {
-            shortcut: "⌫"
-          })}
-      {node?.kind === "canvasInstance" && onDetachInstance ? action("detach-instance", <IconUnlink size={14} strokeWidth={1.5} />, () => onDetachInstance(node.id), {
-            label: t("editor.component.detach")
-          }) : onCreateComponent ? action("create-component", <IconDiamond size={14} strokeWidth={1.5} />, onCreateComponent, {
-            label: t("editor.component.create")
-          }) : null}
+      {moreButton}
       </>}
       </>}
     </>}
@@ -681,11 +798,9 @@ function EditorContextualTaskBar({
           placeholder={
             isRepaintInput
               ? label("repaintPromptPlaceholder")
-              : effectiveAiMode === "chatgpt-web"
-                ? t("editor.taskbar.chatgptWebPlaceholder")
-                : effectiveAiMode === "gemini-web"
-                  ? t("editor.taskbar.geminiWebPlaceholder")
-                  : label("askPlaceholder")
+              : AI_PROMPT_MODES[effectiveAiMode]
+                ? t(AI_PROMPT_MODES[effectiveAiMode].placeholderKey)
+                : label("askPlaceholder")
           }
           inputTestId="editor-taskbar-ai-input"
           submitTestId="editor-taskbar-ai-submit"
@@ -702,7 +817,7 @@ function EditorContextualTaskBar({
               void runWebAiPrompt(prompt);
               return;
             }
-            dispatch(prompt, context);
+            dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);
           }}
         />
       </div>
@@ -752,9 +867,40 @@ function EditorContextualTaskBar({
     ) : null}
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
-        <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
-        <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
-        <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
+        {type === "image" ? <>
+          <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
+          <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
+          <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
+        </> : null}
+        {type === "frame" ? (
+          <MoreMenuItem id="autoLayout" label={label("autoLayout")} icon={<IconLayers size={14} strokeWidth={1.5} />} onClick={() => {
+            edit({
+              autoLayout: node?.autoLayout ? null : {
+                direction: "vertical",
+                gap: 8,
+                padding: 0,
+                alignItems: "start",
+                justifyContent: "start",
+                widthMode: "fixed",
+                heightMode: "hug"
+              }
+            });
+            setMoreOpen(false);
+          }} />
+        ) : null}
+        {type === "shape" ? <>
+          <MoreMenuItem id="flipH" label={label("flipH")} icon={<IconFlipH size={14} strokeWidth={1.5} />} onClick={() => { engine?.flipHorizontal?.(); setMoreOpen(false); }} />
+          <MoreMenuItem id="flipV" label={label("flipV")} icon={<IconFlipV size={14} strokeWidth={1.5} />} onClick={() => { engine?.flipVertical?.(); setMoreOpen(false); }} />
+        </> : null}
+        {type === "group" ? (
+          <MoreMenuItem id="ungroup" label={label("ungroup")} icon={<IconUnlink size={14} strokeWidth={1.5} />} onClick={() => { engine?.ungroupSelection?.(); setMoreOpen(false); }} />
+        ) : null}
+        {type === "multi" ? (
+          <MoreMenuItem id="group" label={label("group")} icon={<IconFolder size={14} strokeWidth={1.5} />} onClick={() => { engine?.groupSelection?.(); setMoreOpen(false); }} />
+        ) : null}
+        {(type === "shape" || type === "multi") && engine?.canCombineSelection?.() ? BOOLEAN_OPERATIONS.map((op) => (
+          <MoreMenuItem key={op} id={`boolean-${op}`} label={t(`editor.props.combine.${op}`)} icon={<OperationIcon operation={op} />} onClick={() => { engine?.combineSelected?.(op); setMoreOpen(false); }} />
+        )) : null}
         <MoreMenuItem id="bringForward" label={label("bringForward")} icon={<IconArrowUp size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, 1); setMoreOpen(false); }} />
         <MoreMenuItem id="sendBackward" label={label("sendBackward")} icon={<IconArrowUp size={14} strokeWidth={1.5} className="rotate-180" />} onClick={() => { reorderSelection(engine, ids, -1); setMoreOpen(false); }} />
         <MoreMenuItem id="duplicate" label={label("duplicate")} shortcut={typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘D" : "Ctrl+D"} icon={<IconCopy size={14} strokeWidth={1.5} />} onClick={() => { engine?.duplicateSelected?.(); setMoreOpen(false); }} />

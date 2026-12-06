@@ -50,7 +50,7 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     expect(removeBgIdx).toBeGreaterThan(geminiIdx);
   });
 
-  it("renders ChatGPT and Gemini icons at the leftmost side of the frame taskbar", () => {
+  it("renders ChatGPT, Gemini, and AI redesign tools for a selected frame with purple default and white hover", () => {
     const html = renderToStaticMarkup(
       <EditorContextualTaskBar
         selected={{ id: "frame-1", kind: "frame", isFrame: true }}
@@ -58,10 +58,42 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     );
     const chatgptIdx = html.indexOf('data-testid="editor-taskbar-chatgpt-web"');
     const geminiIdx = html.indexOf('data-testid="editor-taskbar-gemini-web"');
-    const autoLayoutIdx = html.indexOf('data-testid="editor-taskbar-autoLayout"');
+    const redesignIdx = html.indexOf('data-testid="editor-taskbar-ai-redesign"');
+    const layoutIdx = html.indexOf('data-testid="editor-taskbar-ai-layout"');
+    const restyleIdx = html.indexOf('data-testid="editor-taskbar-ai-restyle"');
+    const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
     expect(chatgptIdx).toBeGreaterThan(-1);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
-    expect(autoLayoutIdx).toBeGreaterThan(geminiIdx);
+    expect(redesignIdx).toBeGreaterThan(geminiIdx);
+    expect(layoutIdx).toBeGreaterThan(redesignIdx);
+    expect(restyleIdx).toBeGreaterThan(layoutIdx);
+    expect(moreIdx).toBeGreaterThan(restyleIdx);
+    expect(html.slice(redesignIdx, layoutIdx)).toContain("text-accent-purple");
+    expect(html.slice(redesignIdx, layoutIdx)).toContain("hover:text-white");
+  });
+
+  it("renders AI rewrite, polish, and translate tools for selected text", () => {
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskBar
+        selected={{ id: "txt-1", kind: "text", name: "Headline" }}
+      />,
+    );
+    expect(html).toContain('data-testid="editor-taskbar-ai-rewrite"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-polish"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-translate"');
+    expect(html).toContain('data-testid="editor-taskbar-more"');
+  });
+
+  it("renders AI edit, restyle, and render tools for selected shapes", () => {
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskBar
+        selected={{ id: "rect-1", kind: "rect", name: "Rectangle" }}
+      />,
+    );
+    expect(html).toContain('data-testid="editor-taskbar-ai-edit-shape"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-restyle"');
+    expect(html).toContain('data-testid="editor-taskbar-ai-render-shape"');
+    expect(html).toContain('data-testid="editor-taskbar-more"');
   });
 
   it("renders the floating pill prompt bar with selected canvas object chip, input, send button, and caret", () => {
