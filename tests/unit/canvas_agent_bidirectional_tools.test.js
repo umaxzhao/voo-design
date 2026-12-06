@@ -208,7 +208,8 @@ describe("Canvas Agent Bidirectional Tools & Visual Feedback", () => {
     const focus = getAgentFocusNode();
     expect(focus).not.toBeNull();
     expect(focus.layerId).toBe("frame_hero");
-    expect(focus.status).toBe("AI: Updating layout");
+    expect(focus.status).toBeTruthy();
+    expect(focus.status).not.toContain("AI:");
   });
 
   it("moves a frame and its descendants together through the layout tool", async () => {
@@ -252,7 +253,8 @@ describe("Canvas Agent Bidirectional Tools & Visual Feedback", () => {
 
     const focus = getAgentFocusNode();
     expect(focus.layerId).toBe("btn_cta");
-    expect(focus.status).toBe("AI: Updating style");
+    expect(focus.status).toBeTruthy();
+    expect(focus.status).not.toContain("AI:");
   });
 
   it("mutates layer text and typography", async () => {

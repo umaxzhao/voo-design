@@ -687,12 +687,12 @@ function mutateLayerLayout(args) {
   if (!mutateLayerGeometry(editor, node, patch)) {
     return { ok: false, layerId, reason: "locked", updated: {} };
   }
-  setAgentFocusNode(node, "AI: Updating layout");
+  setAgentFocusNode(node, t("agent.canvas.updatingLayout"));
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating layout", patch },
+        detail: { layerId, status: t("agent.canvas.updatingLayout"), patch },
       }),
     );
   }
@@ -709,7 +709,7 @@ function mutateLayerStyle(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Updating style");
+  setAgentFocusNode(node, t("agent.canvas.updatingStyle"));
 
   editor.updateNode?.(layerId, patch);
   editor.commitEditorDocument?.({ message: "AI: Mutate Layer Style" });
@@ -717,7 +717,7 @@ function mutateLayerStyle(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating style", patch },
+        detail: { layerId, status: t("agent.canvas.updatingStyle"), patch },
       }),
     );
   }
@@ -734,7 +734,7 @@ function mutateLayerText(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Updating text");
+  setAgentFocusNode(node, t("agent.canvas.updatingText"));
 
   if (node.kind !== "text") invalidArgs('Invalid argument "layerId": expected a text layer');
   const normalizedPatch = patch;
@@ -745,7 +745,7 @@ function mutateLayerText(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating text", patch: normalizedPatch },
+        detail: { layerId, status: t("agent.canvas.updatingText"), patch: normalizedPatch },
       }),
     );
   }
@@ -762,7 +762,7 @@ function mutateAutoLayout(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Auto Layout");
+  setAgentFocusNode(node, t("agent.canvas.autoLayout"));
 
   if (node.kind !== "group") invalidArgs('Invalid argument "layerId": expected a frame or group layer');
   const patch = { autoLayout: resolveAgentAutoLayout(node, config) };
@@ -772,7 +772,7 @@ function mutateAutoLayout(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Auto Layout", config },
+        detail: { layerId, status: t("agent.canvas.autoLayout"), config },
       }),
     );
   }
@@ -799,7 +799,15 @@ function batchMutateLayers(args) {
     return { layerId, type, patch, node };
   });
   const updates = validated.map(({ layerId, type, patch, node }) => {
-    setAgentFocusNode(node, `AI: Batch ${type}`);
+    const batchStatus =
+      type === "layout"
+        ? t("agent.canvas.updatingLayout")
+        : type === "text"
+          ? t("agent.canvas.updatingText")
+          : type === "autoLayout"
+            ? t("agent.canvas.autoLayout")
+            : t("agent.canvas.updatingStyle");
+    setAgentFocusNode(node, batchStatus);
     return type === "autoLayout"
       ? { id: layerId, autoLayout: resolveAgentAutoLayout(node, patch.autoLayout) }
       : { id: layerId, ...patch };

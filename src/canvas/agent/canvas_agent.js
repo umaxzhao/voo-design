@@ -3,6 +3,7 @@
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS } from "./canvas_tools.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline.js';
+import { formatDesignPrejudgmentPrompt, prejudgeDesignBrief } from './design_prejudgment.js';
 import { getActiveDesignSystem, setActiveDesignSystem } from './design_system/store.js';
 import { fromStyleKit } from './design_system/from_style_kit.js';
 import { streamChatTurn } from "./chat_stream.js";
@@ -30,8 +31,8 @@ You may return multiple tool calls in a single step; all will execute. Use build
 3. Arrange: align_layers and distribute_layers instead of hand-computing coordinates. For responsive UI, use frame Auto Layout direction, wrap, per-side padding, item/line gaps, alignment, distribution and fixed/hug sizing; set child layoutWidth/layoutHeight to fixed/hug/fill and layoutPosition to flow/absolute. Use no Auto Layout for free-form posters. Use mutate_auto_layout for frames; mutate_layer_layout/style/text or batch_mutate_layers for edits; group_layers/ungroup_layers, reorder_layer, rename_layer (name every layer meaningfully).
 4. Reuse: create_component then create_instance; set_instance_override, reset_instance_overrides, swap_instance for variants. Design tokens: create_variable_collection, add_variable_mode, create_variable, set_variable_value, set_active_mode, bind_variable; styles via create_style/apply_style; set_text_range_style for rich text; get_path_nodes/edit_path_nodes for vector edits.
 5. Scene ops: boolean_combine merges shapes (union/subtract/intersect/exclude); set_constraints (left/right/center/scale, top/bottom/center/scale) so children follow frame resizes; export_layers rasterizes layers to base64 PNG for verification or handoff.
-6. Verify: After multi-step edits check inspect_layer_tree or capture_canvas (PNG returned to you), and call inspect_layout for a machine-readable problem list (clipped/overflow/overlap/contrast). If a step went wrong, use undo (and redo) rather than piling on fixes.
-Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. After multi-step writes, require capture_canvas, review alignment, clipping and hierarchy, then fix and capture again. On tool failure inspect the error, correct arguments and retry once; report unresolved failures.
+6. Verify & finish cleanly: After multi-step edits check inspect_layer_tree or at most one capture_canvas pass (plus inspect_layout for clipped/overflow/overlap/contrast). Set clipsContent: true on cards, cover art containers, and frames holding decorative shapes or images so artwork stays cleanly inside bounds. NEVER create throwaway "Probe" or scratch test frames; if any temporary helper layer is ever created, delete it before finishing. Once the requested elements are visible and aligned, stop and reply concisely — do not keep micro-tweaking until hitting the step limit. If a step went wrong, use undo (and redo) rather than piling on fixes.
+Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. Prefer building the full component/card in 1-2 build_layout calls rather than dozens of one-off mutations. On tool failure inspect the error, correct arguments and retry once; report unresolved failures.
 7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: use generate_vector or vectorize_image (unlimited-svg / rustorizer) for crisp editable vector emblems and illustrations, upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
 
@@ -95,14 +96,13 @@ export async function runAgentTurn({
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
   const editor = activeEditor();
+  const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
+  const prejudgment = prejudgeDesignBrief(userText, initialDoc);
   // One signal per turn: CLI transports key their session on it and the HTML
   // pipeline aborts through it, so it must exist before the pipeline branch.
   const turnSignal = signal ?? new AbortController().signal;
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
-    const doc = editor.getDocument?.() ?? editor.getDoc?.();
-    const dimMatch = String(userText ?? "").match(/\b(\d{3,4})\s*[x×X]\s*(\d{3,4})\b/);
-    const reqWidth = dimMatch ? Math.max(320, Math.min(2560, Number(dimMatch[1]))) : null;
-    const reqHeight = dimMatch ? Math.max(320, Math.min(2560, Number(dimMatch[2]))) : null;
+    const doc = initialDoc;
     const posMatch = String(userText ?? "").match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
     const existingNodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
     const maxRight = existingNodes.reduce((acc, n) => {
@@ -110,10 +110,10 @@ export async function runAgentTurn({
       const right = (Number(n.x) || 0) + (Number(n.width) || 0);
       return Number.isFinite(right) ? Math.max(acc, right) : acc;
     }, 0);
-    const defaultWidth = reqWidth ?? (doc?.width && doc.width >= 1200 ? doc.width : 1440);
-    const defaultHeight = reqHeight ?? (doc?.height && doc.height >= 900 ? doc.height : 960);
-    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : 0);
-    const defaultY = posMatch ? Number(posMatch[2]) : 0;
+    const defaultWidth = prejudgment.width;
+    const defaultHeight = prejudgment.height;
+    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : prejudgment.x);
+    const defaultY = posMatch ? Number(posMatch[2]) : prejudgment.y;
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
     const enabledSkillsBrief = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
@@ -165,6 +165,7 @@ export async function runAgentTurn({
   }
   const before = documentFingerprint(editor);
   const modelSupportsVision = supportsVision(config?.model);
+  const isKnownTextOnlyModel = Boolean(config?.model) && !modelSupportsVision;
   const explicitKit = styleId ? STYLE_KITS[styleId] : null;
   const kit = explicitKit && explicitKit.id ? explicitKit : pickStyleKit(userText);
   let activeDesignSystem = null;
@@ -176,8 +177,11 @@ export async function runAgentTurn({
   }
   const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
   const skillsContext = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
+  const prejudgmentContext = qualityOff
+    ? ""
+    : formatDesignPrejudgmentPrompt(prejudgment, { supportsVision: modelSupportsVision });
   const designPrompt = qualityOff ? base : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
-  const system = designPrompt + documentContext + skillsContext;
+  const system = designPrompt + prejudgmentContext + documentContext + skillsContext;
   const referenceImages = visualReferences.filter((image) => typeof image?.dataUrl === "string" && image.dataUrl.startsWith("data:image/"));
   const userContent = referenceImages.length && modelSupportsVision
     ? [
@@ -252,18 +256,28 @@ export async function runAgentTurn({
         const generatedDesignNeedsVerification =
           needsCanvasContent && canvasCreated && writesSinceCapture > 0;
         if (
+          !isKnownTextOnlyModel &&
           canCapture &&
           (generatedDesignNeedsVerification || writesSinceCapture >= 2) &&
           !verificationNudged
         ) {
           verificationNudged = true;
-          messages.push({ role: "assistant", content: text || null }, { role: "user", content: "Before finishing, call capture_canvas to verify the generated design. Review the image and fix visible problems." });
+          messages.push({ role: "assistant", content: text || null }, { role: "user", content: "Before finishing, call capture_canvas once to verify the generated design. Review the image and fix only critical visible problems, then finish." });
           continue;
+        }
+        // For text-only models (e.g. DeepSeek, local LLMs), run the zero-token
+        // deterministic layout linter directly instead of wasting a capture_canvas turn.
+        if (isKnownTextOnlyModel && !lintReport && mutated && editor) {
+          try {
+            const doc = editor.getDocument?.() ?? editor.getDoc?.();
+            if (doc) lintReport = lintDesign(doc);
+          } catch {
+            lintReport = null;
+          }
         }
         // Bounded automatic quality gate: a low deterministic layout score gets
         // exactly one repair pass, and only for a design with real content.
         if (
-          canCapture &&
           lintReport &&
           !lintNudged &&
           (lintReport.metrics?.nodeCount ?? 0) >= 3 &&
@@ -277,7 +291,7 @@ export async function runAgentTurn({
             .join("; ");
           messages.push({ role: "assistant", content: text || null }, {
             role: "user",
-            content: `Automated layout check scored ${lintReport.score}/100. Fix the highest-impact problems (${issues || "overflow, clipping, contrast"}), then call capture_canvas once to verify. Do not start over.`,
+            content: `Automated layout check scored ${lintReport.score}/100. Fix the highest-impact problems (${issues || "overflow, clipping, contrast"}), then finish concisely. Do not start over.`,
           });
           continue;
         }
@@ -317,7 +331,7 @@ export async function runAgentTurn({
           failurePending = false;
           if (creationTools.has(call.name)) canvasCreated = true;
           if (call.name === "capture_canvas") writesSinceCapture = 0;
-          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; verificationNudged = false; }
+          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; }
           const { dataUrl, ...rest } = result && typeof result === "object" ? result : {};
           const hasImage = typeof dataUrl === "string" && dataUrl.startsWith("data:image");
           let lintSummary = null;
