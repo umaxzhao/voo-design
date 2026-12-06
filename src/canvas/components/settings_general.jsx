@@ -24,7 +24,9 @@ import { Switch } from "./ui/switch.jsx";
 import { useEditorTheme } from "../use_editor_theme.js";
 import {
   EDITOR_AUTOSAVE_SETTING,
+  setAgentEnabled,
   updateEditorSetting,
+  useAgentEnabled,
   useEditorSetting,
 } from "../use_editor_setting.js";
 
@@ -286,6 +288,9 @@ function EditingSettingsSection() {
         <div className="pt-2">
           <AutoSaveRow />
         </div>
+        <div className="pt-2">
+          <AgentToggleRow />
+        </div>
       </div>
     </SettingsSection>
   );
@@ -335,6 +340,25 @@ function AutoSaveRow() {
         testId="settings-auto-save-drafts"
         checked={enabled}
         onChange={(next) => updateEditorSetting(EDITOR_AUTOSAVE_SETTING, next)}
+        label={label}
+      />
+    </SettingsRow>
+  );
+}
+
+function AgentToggleRow() {
+  const { t } = useI18n();
+  const enabled = useAgentEnabled();
+  const label = t("settings.canvas.enableAgent");
+  return (
+    <SettingsRow
+      label={label}
+      hint={t("settings.canvas.enableAgentHint")}
+    >
+      <Switch
+        testId="settings-enable-agent"
+        checked={enabled}
+        onChange={(next) => setAgentEnabled(next)}
         label={label}
       />
     </SettingsRow>

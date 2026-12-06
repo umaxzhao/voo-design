@@ -24,6 +24,7 @@ import {
 
 import { applyAgentModel } from "./onboarding_agent_model.js";
 import { clearDraft, loadDraft, saveDraft } from "./onboarding_draft.js";
+import { setAgentEnabled } from "../../use_editor_setting.js";
 import { useI18n } from "../../use_i18n.js";
 
 /** i18n key of each step's title. */
@@ -78,6 +79,7 @@ export function persistOnboardingConfig({
   isElectron = false,
 }) {
   setSetting(ONBOARDING_MODE_KEY, mode);
+  setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
   if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
     setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
   } else if (mode === ONBOARDING_MODE.LOCAL) {
@@ -366,6 +368,7 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
                 onSelectMode={(mode) => {
                   setSelectedMode(mode);
                   setSetting(ONBOARDING_MODE_KEY, mode);
+                  setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
                 }}
               />
             )}

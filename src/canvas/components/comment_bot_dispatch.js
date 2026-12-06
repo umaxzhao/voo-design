@@ -2,6 +2,7 @@ import {
   getDesignBots,
   setActiveDesignBot,
 } from "../../shared/agent_persona.js";
+import { isAgentEnabled } from "../use_editor_setting.js";
 import { setAgentCursor } from "../editor/chrome-agent-feedback.js";
 import { dispatchToAgent } from "./dispatch_to_agent.js";
 import { extractNodeContext } from "./editor_contextual_ai_input.jsx";
@@ -91,6 +92,7 @@ export function dispatchCommentToBot({
   bots = null,
   t = null,
 }) {
+  if (!isAgentEnabled()) return null;
   const availableBots = Array.isArray(bots) ? bots : getDesignBots();
   const parsed = parseCommentBotMention(body, availableBots, t);
   if (!parsed) return null;

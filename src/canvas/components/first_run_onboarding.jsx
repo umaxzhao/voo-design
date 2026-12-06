@@ -4,6 +4,7 @@ import { useI18n } from "../use_i18n.js";
 import { setLocale } from "../../shared/i18n.js";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import { finishFirstRun } from "./first_run_state.js";
+import { setAgentEnabled } from "../use_editor_setting.js";
 import { customModelGroups } from "../agent/custom-model-groups.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { applyAgentModel } from "./onboarding/onboarding_agent_model.js";
@@ -107,6 +108,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const dismiss = () => { if (!reopened) finishFirstRun("dismissed"); onClose(); };
   const complete = () => {
     setSetting(ONBOARDING_MODE_KEY, mode);
+    setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
     if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
     } else if (mode === ONBOARDING_MODE.LOCAL) {
@@ -150,6 +152,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                   onSelectMode={(nextMode) => {
                     setMode(nextMode);
                     setSetting(ONBOARDING_MODE_KEY, nextMode);
+                    setAgentEnabled(nextMode !== ONBOARDING_MODE.LIGHTWEIGHT);
                   }}
                 />
                 {mode === ONBOARDING_MODE.LIGHTWEIGHT ? (

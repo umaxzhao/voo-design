@@ -24,6 +24,7 @@ import {
   shouldHideInAppAiPage,
 } from "./shared/embed_mode.js";
 import { useI18n } from "./canvas/use_i18n.js";
+import { isAgentEnabled, useAgentEnabled } from "./canvas/use_editor_setting.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
 import { isEditorAutoSaveEnabled } from "./canvas/use_editor_setting.js";
@@ -74,10 +75,12 @@ export default function App() {
     mq.addEventListener?.("change", sync);
     return () => mq.removeEventListener?.("change", sync);
   }, []);
-  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen && !hideInAppAi;
+  const agentEnabled = useAgentEnabled();
+  const hideAgentUi = hideInAppAi || !agentEnabled;
+  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen && !hideAgentUi;
   const mobileBotSplit = mobileSplit && !mobileToolsOpen;
   const mobileEditSplit = mobileSplit && mobileToolsOpen;
-  const effectiveAgentOpen = hideInAppAi
+  const effectiveAgentOpen = hideAgentUi
     ? false
     : mobileBotSplit
       ? true
@@ -178,8 +181,12 @@ export default function App() {
 
   // Listen for Electron native menu actions and Agent panel trigger events
   useEffect(() => {
-    const handleOpenAgent = () => setAgentOpen(true);
-    const handleToggleAgent = () => setAgentOpen(!useDesignStore.getState().agentPanelOpen);
+    const handleOpenAgent = () => {
+      if (isAgentEnabled()) setAgentOpen(true);
+    };
+    const handleToggleAgent = () => {
+      if (isAgentEnabled()) setAgentOpen(!useDesignStore.getState().agentPanelOpen);
+    };
     const handleOpenFirstRun = () => {
       if (firstRunOpen) return;
       setFirstRunReopened(true); setFirstRunOpen(true);
@@ -305,7 +312,7 @@ export default function App() {
                   </Suspense>
                 </div>
               )}
-              {!hideInAppAi && isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
+              {!hideAgentUi && isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
                 mobileToolsOpen ? (
                   <DesignBotDock
                     activeBot={activeBot}
@@ -348,7 +355,7 @@ export default function App() {
           <BrowserDrawer open={browserDrawerOpen} onClose={() => setBrowserDrawerOpen(false)} />
         </Suspense>
         {/* The assistant sits outside the green frame, beside it (or below it on mobile Bot-first split). */}
-        {!hideInAppAi &&
+        {!hideAgentUi &&
           (effectiveAgentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
           !welcomeOpen &&
           !browserDrawerOpen && (
@@ -394,7 +401,7 @@ export default function App() {
           </aside>
         )}
         {!welcomeOpen && !browserDrawerOpen && !mobileSplit && <PageSwitcher />}
-        {!hideInAppAi && !isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
+        {!hideAgentUi && !isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
           <DesignBotDock
             activeBot={activeBot}
             agentGenerating={agentGenerating}

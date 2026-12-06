@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useAgentEnabled } from "../use_editor_setting.js";
 import { useDockDesignBots } from "./agent-panel/use_active_design_bot.js";
 
 function botLabel(bot, t) {
@@ -12,8 +13,9 @@ function botLabel(bot, t) {
 
 /** Compact row of `@Bot` quick-mention pills inside canvas comment composers. */
 export default function CommentBotMentionBar({ onPick, t }) {
+  const agentEnabled = useAgentEnabled();
   const dockBots = useDockDesignBots();
-  if (!Array.isArray(dockBots) || dockBots.length === 0) return null;
+  if (!agentEnabled || !Array.isArray(dockBots) || dockBots.length === 0) return null;
 
   return (
     <div

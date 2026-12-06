@@ -9,6 +9,8 @@ export default {
   "settings.appearance.hint": "编辑器界面的外观。",
   "settings.appearance.autoSaveDrafts": "自动保存编辑草稿",
   "settings.appearance.autoSaveDraftsHint": "编辑时额外保留一份本地恢复副本，便于在意外退出后还原改动。",
+  "settings.canvas.enableAgent": "启用AI智能体",
+  "settings.canvas.enableAgentHint": "关闭后隐藏页面Bot与智能体面板，评论仅限人与人协作。",
   "settings.appearance.lightTheme": "浅色界面",
   "settings.appearance.lightThemeHint": "将面板和界面切换为浅色；画布保持自身颜色。",
   "settings.canvas.title": "画布",
