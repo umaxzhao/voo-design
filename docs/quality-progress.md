@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-07 首次引导与钢笔预览
+
+`platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)
+
 ## 2026-12-06 参数滑块与数值输入分离
 
 `inspector.parameter-sliders` 将现有参数滑块统一为左侧横轨和右侧紧凑数值框。Chromium 验证桌面拖动、输入、撤销与取消，以及 Motion 时间线回归，并在 390px 组件验证中测量最终滑轨宽度。已替换本机安装包，原进程保留。全量门禁的 82 项既有失败阻止了线上部署。原生触控、最终移动全流程及各效果组合待验。[验收与版本证据](audits/panel-control-audit.md#split-parameter-sliders-and-numeric-inputs)

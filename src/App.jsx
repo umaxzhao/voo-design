@@ -15,6 +15,7 @@ import LoadingModal from "./canvas/components/loading_modal.jsx";
 const CanvasAgentPanel = lazy(() => import("./canvas/components/canvas_agent_panel.jsx"));
 const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/browser_drawer.jsx"));
 import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
+import { markOnboardingSeen, shouldShowOnboarding } from "./canvas/components/onboarding/onboarding_state.js";
 import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
 import {
@@ -112,10 +113,6 @@ export default function App() {
       setMobileCanvasPct((prev) => (prev >= 56 && prev < 70 ? 42 : prev < 56 ? 76 : 64));
     }
   };
-  // Temporarily open the 3-mode onboarding guide on every launch for testing.
-  const [onboardingOpen, setOnboardingOpen] = useState(
-    () => !isEmbed && !isMcpCompanion && !globalThis.navigator?.webdriver,
-  );
   const [firstRunReopened, setFirstRunReopened] = useState(false);
   const [firstRunOpen, setFirstRunOpen] = useState(
     () =>
@@ -124,6 +121,12 @@ export default function App() {
       new URLSearchParams(globalThis.location?.search ?? "").get("firstRun") === "1" &&
       shouldShowFirstRun(),
   );
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => !firstRunOpen && !isEmbed && !isHarnessPanel && !isMcpCompanion && shouldShowOnboarding(),
+  );
+  useEffect(() => {
+    if (onboardingOpen) void markOnboardingSeen().catch(() => {});
+  }, [onboardingOpen]);
   const { t } = useI18n();
   useEffect(() => {
     const desktop = window.vooDesktop;
@@ -473,7 +476,6 @@ export default function App() {
           });
         }}
       />
-      {/* Workspace configuration is opened explicitly from settings/events. */}
       <OnboardingGuide
         open={onboardingOpen}
         onClose={() => setOnboardingOpen(false)}

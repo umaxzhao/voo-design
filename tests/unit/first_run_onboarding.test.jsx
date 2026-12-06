@@ -108,11 +108,11 @@ describe("commercial first run", () => {
   it("renders nothing when closed", () => {
     expect(renderToStaticMarkup(<FirstRunOnboarding open={false} onClose={() => {}} onStart={() => {}} />)).toBe("");
   });
-  it("keeps workspace setup manual on app launch", () => {
+  it("gates automatic workspace setup and retains the manual entry", () => {
     const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
-    expect(app).toContain("[onboardingOpen, setOnboardingOpen] = useState(false)");
     expect(app).toContain('addEventListener("voo:open-onboarding"');
-    expect(app).not.toContain("shouldShowOnboarding");
+    expect(app).toContain("shouldShowOnboarding()");
+    expect(app).toContain("if (onboardingOpen) void markOnboardingSeen()");
   });
 });
 
