@@ -13,12 +13,13 @@ import {
 import { GETDESIGN_MD_CATEGORIES } from "../getdesign_md_index.js";
 import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { updateTokenPath } from "./design_token_controls.js";
+import { ChevronDown } from "lucide-react";
 import DesignSystemActions, { ACTION_CLASS } from "./design_system_actions.jsx";
+import DesignSystemBoard from "./design_system_board.jsx";
 import DesignSystemCards, { DESIGN_SYSTEM_TAB_PREFIX } from "./design_system_cards.jsx";
 import { SettingsTabPanel } from "./settings_tab_strip.jsx";
 import DesignTokenFields from "./design_token_fields.jsx";
 import { editorReducer, initialEditorState } from "./design_system_editor_state.js";
-import SettingsSection from "./settings_section.jsx";
 import { useCustomDesignSystems } from "./use_custom_design_systems.js";
 import { EDITOR_ENGINE_CHANGE_EVENT, isEditorEngineReady } from "../editor-engine-events.js";
 
@@ -284,11 +285,12 @@ export default function SettingsDesignSystems() {
           onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
           onDelete={remove}
         />
-        {(selected.taglineZh || selected.tagline) && (
-          <p className="text-xs text-neutral-400">
-            {locale === "zh" ? selected.taglineZh || selected.tagline : selected.tagline || selected.taglineZh}
-          </p>
-        )}
+        <DesignSystemBoard
+          name={selectedName}
+          tagline={locale === "zh" ? selected.taglineZh || selected.tagline : selected.tagline || selected.taglineZh}
+          mode={selected.mode || ""}
+          tokens={state.tokens}
+        />
         {selected.sourceUrl && (
           <p className="text-xs text-neutral-400">
             <a
@@ -302,25 +304,42 @@ export default function SettingsDesignSystems() {
           </p>
         )}
         {state.dirty && <p className="text-xs text-neutral-400">{t("designSystems.saveFirst")}</p>}
-        <SettingsSection title={`${t("designSystems.editorTitle")} · ${selectedName}`} hint={t("designSystems.editorHint")}>
-          {selected.builtIn && <p className="text-xs text-neutral-400">{t("designSystems.builtInNotice")}</p>}
-          <DesignTokenFields
-            tokens={state.tokens}
-            designMd={state.designMd}
-            onTokenChange={(path, value) => {
-              dispatch({ type: "tokens", tokens: updateTokenPath(state.tokens, path, value) });
-              setStatus(t("designSystems.unsaved"));
-            }}
-            onMarkdownChange={(designMd) => {
-              dispatch({ type: "markdown", designMd });
-              setStatus(t("designSystems.unsaved"));
-            }}
-          />
-          <button type="button" disabled={!state.dirty} onClick={save} className={ACTION_CLASS}>
-            {selected.builtIn ? t("designSystems.saveAsCopy") : t("designSystems.save")}
-          </button>
-          <p role="status" className="text-xs text-neutral-400">{status}</p>
-        </SettingsSection>
+        <details
+          open={state.dirty || undefined}
+          className="group overflow-hidden rounded-2xl bg-white/[0.04]"
+        >
+          <summary
+            data-testid="design-system-toggle-editor"
+            className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-xs font-medium text-neutral-200 transition-colors hover:bg-white/[0.04]"
+          >
+            <span>{`${t("designSystems.editorTitle")} · ${selectedName}`}</span>
+            <ChevronDown
+              size={14}
+              strokeWidth={1.6}
+              aria-hidden="true"
+              className="shrink-0 text-neutral-400 transition-transform group-open:rotate-180"
+            />
+          </summary>
+          <div className="flex flex-col gap-3 border-t border-white/[0.06] px-4 py-3.5">
+            {selected.builtIn && <p className="text-xs text-neutral-400">{t("designSystems.builtInNotice")}</p>}
+            <DesignTokenFields
+              tokens={state.tokens}
+              designMd={state.designMd}
+              onTokenChange={(path, value) => {
+                dispatch({ type: "tokens", tokens: updateTokenPath(state.tokens, path, value) });
+                setStatus(t("designSystems.unsaved"));
+              }}
+              onMarkdownChange={(designMd) => {
+                dispatch({ type: "markdown", designMd });
+                setStatus(t("designSystems.unsaved"));
+              }}
+            />
+            <button type="button" disabled={!state.dirty} onClick={save} className={ACTION_CLASS}>
+              {selected.builtIn ? t("designSystems.saveAsCopy") : t("designSystems.save")}
+            </button>
+            <p role="status" className="text-xs text-neutral-400">{status}</p>
+          </div>
+        </details>
       </SettingsTabPanel>
     </div>
   );
