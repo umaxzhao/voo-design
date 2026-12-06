@@ -22,7 +22,6 @@ const GUIDE_TEST_IDS = Object.freeze({
 export default function StepAgentModeConfig({
   selectedAgent,
   onSelectAgent,
-  onOpenModelSettings,
 }) {
   const { t } = useI18n();
   const detection = useAgentDetection(true);
@@ -103,28 +102,6 @@ export default function StepAgentModeConfig({
           onConfigured={() => setCustomVersion((v) => v + 1)}
         />
       ) : null}
-
-      {/* Cloud image / video / 3D models secondary entry */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/[0.04] px-4 py-3">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-xs font-medium text-neutral-100">
-            {t("onboardingGuide.agentMode.mediaSummary")}
-          </span>
-          <span className="text-[11px] text-neutral-400">
-            {t("onboardingGuide.agentMode.mediaHint")}
-          </span>
-        </div>
-        {onOpenModelSettings ? (
-          <button
-            type="button"
-            data-testid="onboarding-open-cloud-models-btn"
-            onClick={onOpenModelSettings}
-            className="shrink-0 rounded-lg bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14]"
-          >
-            {t("onboardingGuide.agentMode.openModelSettings")}
-          </button>
-        ) : null}
-      </div>
     </div>
   );
 }
@@ -132,5 +109,4 @@ export default function StepAgentModeConfig({
 StepAgentModeConfig.propTypes = {
   selectedAgent: PropTypes.string.isRequired,
   onSelectAgent: PropTypes.func.isRequired,
-  onOpenModelSettings: PropTypes.func,
 };

@@ -12,6 +12,7 @@ import StepLocalModeConfig from "./step_local_mode_config.jsx";
 import StepWorkspace from "./step_workspace.jsx";
 import StepLocalDetect from "./step_local_detect.jsx";
 import StepReady from "./step_ready.jsx";
+import AgentModelsSettings from "../agent_models_settings.jsx";
 import {
   GUIDE_STEP,
   LIGHTWEIGHT_WEB_PLATFORM,
@@ -107,18 +108,27 @@ export function persistOnboardingConfig({
   markOnboardingCompleted();
 }
 
-export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEPS }) {
+const AGENT_MODE_STEPS = Object.freeze([
+  GUIDE_STEP.MODE_SELECT,
+  GUIDE_STEP.AGENT_SELECT,
+  GUIDE_STEP.WORKSPACE_SETUP,
+]);
+
+export default function OnboardingGuide({ open, onClose, steps }) {
   const { t } = useI18n();
   const isElectron = ElectronWorkspaceDriver.isAvailable();
-  const [stepIndex, setStepIndex] = useState(() => {
-    const draft = loadDraft();
-    return typeof draft?.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < steps.length
-      ? draft.stepIndex
-      : 0;
-  });
   const [selectedMode, setSelectedMode] = useState(() => {
     const draft = loadDraft();
     return draft?.selectedMode || getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT;
+  });
+  const activeSteps =
+    steps ??
+    (selectedMode === ONBOARDING_MODE.AGENT ? AGENT_MODE_STEPS : ONBOARDING_STEPS);
+  const [stepIndex, setStepIndex] = useState(() => {
+    const draft = loadDraft();
+    return typeof draft?.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < activeSteps.length
+      ? draft.stepIndex
+      : 0;
   });
   const [lightweightPlatform, setLightweightPlatform] = useState(() => {
     const draft = loadDraft();
@@ -188,7 +198,7 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
 
       const draft = loadDraft();
       if (draft) {
-        if (typeof draft.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < steps.length) {
+        if (typeof draft.stepIndex === "number" && draft.stepIndex >= 0 && draft.stepIndex < activeSteps.length) {
           setStepIndex(draft.stepIndex);
         } else {
           setStepIndex(0);
@@ -225,7 +235,7 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
           .catch(() => {});
       }
     }
-  }, [open, isElectron, steps.length]);
+  }, [open, isElectron, activeSteps.length]);
 
   // Persist draft on step or selection change
   useEffect(() => {
@@ -274,12 +284,12 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
 
   const handleNext = useCallback(() => {
     if (finishingRef.current) return;
-    if (stepIndex < steps.length - 1) {
-      setStepIndex((prev) => Math.min(prev + 1, steps.length - 1));
+    if (stepIndex < activeSteps.length - 1) {
+      setStepIndex((prev) => Math.min(prev + 1, activeSteps.length - 1));
     } else {
       handleFinish();
     }
-  }, [stepIndex, steps.length, handleFinish]);
+  }, [stepIndex, activeSteps.length, handleFinish]);
 
   const handlePrev = useCallback(() => {
     if (finishingRef.current) return;
@@ -302,9 +312,10 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
 
   if (!open) return null;
 
-  const currentStep = steps[stepIndex] || steps[0];
-  const isFirstStep = stepIndex === 0;
-  const isLastStep = stepIndex === steps.length - 1;
+  const safeStepIndex = Math.min(stepIndex, activeSteps.length - 1);
+  const currentStep = activeSteps[safeStepIndex] || activeSteps[0];
+  const isFirstStep = safeStepIndex === 0;
+  const isLastStep = safeStepIndex === activeSteps.length - 1;
 
   return (
     <div
@@ -324,16 +335,16 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex flex-wrap items-center gap-3 px-6 pt-5 pb-4">
             <OnboardingStepProgress
-              stepIndex={stepIndex}
-              steps={steps}
-              label={t("onboarding.stepOf", { current: stepIndex + 1, total: steps.length })}
+              stepIndex={safeStepIndex}
+              steps={activeSteps}
+              label={t("onboarding.stepOf", { current: safeStepIndex + 1, total: activeSteps.length })}
             />
             <span
               data-testid="onboarding-step-counter"
               aria-hidden="true"
               className="shrink-0 text-[10px] font-medium tabular-nums text-neutral-400"
             >
-              {stepIndex + 1} / {steps.length}
+              {safeStepIndex + 1} / {activeSteps.length}
             </span>
             <div className="order-last flex w-full items-center gap-1.5">
               <h2
@@ -399,16 +410,6 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
                     onSelectAgent={(agent) => {
                       setSelectedAgent(agent);
                     }}
-                    onOpenModelSettings={() => {
-                      handleFinish();
-                      if (typeof window !== "undefined") {
-                        window.dispatchEvent(
-                          new CustomEvent("voo:open-settings", {
-                            detail: { tab: "ai-models", section: "cloud" },
-                          }),
-                        );
-                      }
-                    }}
                   />
                 )}
               </div>
@@ -420,10 +421,16 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
               />
             )}
             {currentStep === GUIDE_STEP.AGENT_SELECT && (
-              <StepAgentModeConfig
-                selectedAgent={selectedAgent}
-                onSelectAgent={(agent) => {
-                  setSelectedAgent(agent);
+              <AgentModelsSettings
+                onOpenProviders={() => {
+                  handleFinish();
+                  if (typeof window !== "undefined") {
+                    window.dispatchEvent(
+                      new CustomEvent("voo:open-settings", {
+                        detail: { tab: "ai-models", section: "cloud" },
+                      }),
+                    );
+                  }
                 }}
               />
             )}

@@ -26,6 +26,7 @@ import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_sel
 import StepAgentModeConfig from "../../src/canvas/components/onboarding/step_agent_mode_config.jsx";
 import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
 import StepWorkspace from "../../src/canvas/components/onboarding/step_workspace.jsx";
+import AgentModelsSettings from "../../src/canvas/components/agent_models_settings.jsx";
 import { ONBOARDING_MODE, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 function elements(node) {
@@ -48,7 +49,7 @@ describe("onboarding guide agent selection flow", () => {
   });
   afterEach(() => { hooks.active = false; });
 
-  it("shows mode switcher + active mode config on step 1 and workspace on step 2", () => {
+  it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
     expect(find(StepModeSelect).props.compact).toBeFalsy();
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
@@ -57,11 +58,20 @@ describe("onboarding guide agent selection flow", () => {
     draw();
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
 
+    next(); // step 1 -> step 2 (model settings in Agent mode)
+    expect(find(AgentModelsSettings)).toBeTruthy();
+
+    next(); // step 2 -> step 3 (workspace)
+    expect(find(StepWorkspace)).toBeTruthy();
+
+    // Lightweight mode skips the model settings step (2 steps total)
+    hooks.values = [];
+    hooks.refs = [];
+    draw();
     find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.LIGHTWEIGHT);
     draw();
     expect(find(StepLightweightConfig)).toBeTruthy();
-
-    next(); // mode + config -> workspace (final step)
+    next();
     expect(find(StepWorkspace)).toBeTruthy();
   });
 
