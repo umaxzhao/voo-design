@@ -56,7 +56,7 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal(await page.evaluate(() => window.__authoring.done), false, "real layers must arrive before the response completes");
     const firstId = await page.evaluate(() => window.__vooEditor.getDocument().nodes.find(node => node.fill?.toLowerCase() === "#ff0000").id);
     assert.deepEqual((await page.evaluate(() => window.__authoringHarness.authoringPixels())).first, [255, 0, 0]);
-    assert.ok(await page.evaluate(() => window.__authoringHarness.cursorPixels()) > 20, "the authoring cursor must paint VOO purple pixels");
+    await page.waitForFunction(() => window.__authoringHarness.cursorPixels() > 20);
     await page.screenshot({ path: editorArtifactPath("voo-authoring-in-progress.png") });
     chunk(last); output.end("data: [DONE]\n\n");
     await page.waitForFunction(() => window.__authoring.done);

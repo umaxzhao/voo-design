@@ -124,18 +124,18 @@ await withEditorBrowser(async ({ page, tool }) => {
   await tool("undo"); assert.equal(await sample(75, 75), "#ff0000");
   checks.push("legacy page opens as a free canvas frame with visible paint and children moving together, undoing once");
   await page.evaluate(async () => (await import("/src/store/design_store.js")).useDesignStore.getState().setWelcomeOpen(true));
-  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  const picker = page.getByRole("radiogroup", { name: "Generation type", exact: true });
+  await picker.waitFor();
   assert.equal(await page.getByRole("dialog", {name:"Generation settings",exact:true}).count(), 0);
   await page.getByRole("button", {name:"Generation settings",exact:true}).click();
   const settings = page.getByRole("dialog", {name:"Generation settings",exact:true});
-  const picker = settings.getByRole("radiogroup", { name: "Generation type", exact: true });
   const types = picker.getByRole("radio");
   assert.equal(await types.count(), 8);
   await picker.getByRole("radio", { name: "Mobile app", exact: true }).click();
   assert.equal(await picker.getByRole("radio", { name: "Mobile app", exact: true }).getAttribute("aria-checked"), "true");
   assert.equal(await settings.getByRole("button", { name: "Generation type", exact: true }).count(), 0);
   assert.match(await settings.getByRole("button", {name:"Canvas size",exact:true}).innerText(), /393.*852/);
-  checks.push("generation type has one advanced menu, all eight choices and working preset dimensions");
+  checks.push("generation type has one selector, all eight choices and working preset dimensions");
   await settings.getByRole("button", {name:"Design system",exact:true}).click();
   const options = page.locator('[role="listbox"]:visible').last().getByRole("option");
   assert.deepEqual(await options.allTextContents(), ["Automatic", "AXIOM", "VOID OS", "BLOOM"]);
@@ -147,7 +147,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   checks.push("welcome design-system picker exposes three signature contracts and owns style choice");
   await page.keyboard.press("Escape");
   assert.equal(await settings.count(), 0);
-  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  assert.equal(await picker.getByRole("radio", { name: "Mobile app", exact: true }).getAttribute("aria-checked"), "true");
   console.log(JSON.stringify({ passed: checks }, null, 2));
 });
 
@@ -161,7 +161,8 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await page.evaluate(() => matchMedia("(hover: none) and (pointer: coarse)").matches), true);
   assert.equal(await root.getAttribute("data-advanced-open"), "false");
   assert.equal(await root.getAttribute("data-mobile-options-open"), null);
-  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  const picker = page.getByRole("radiogroup", { name: "Generation type", exact: true });
+  await picker.waitFor();
   await trigger.tap();
   await settings.waitFor({ state: "visible" });
   // Visibility does not imply that React's positioning effect has replaced
@@ -173,7 +174,6 @@ await withEditorBrowser(async ({ page }) => {
   const panelBox = await settings.boundingBox();
   assert.ok(panelBox.x >= 15 && panelBox.x + panelBox.width <= 375,
     `Mobile settings keep horizontal gutters: ${JSON.stringify(panelBox)}`);
-  const picker = settings.getByRole("radiogroup", { name: "Generation type", exact: true });
   const types = picker.getByRole("radio");
   assert.deepEqual(await types.allTextContents(), ["Landing page", "Mobile app", "Web app", "Poster", "Slides", "Storyboard", "Dashboard", "Something else..."]);
   for (const label of await types.allTextContents()) {
@@ -185,14 +185,14 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await types.filter({ hasText: /^Mobile app$/ }).getAttribute("aria-checked"), "true");
   assert.match(await settings.getByRole("button", { name: "Canvas size", exact: true }).innerText(), /393.*852/);
   assert.equal(await settings.getByRole("button", { name: "Generation type", exact: true }).count(), 0);
-  checks.push("390px touch viewport selects all eight generation types through the advanced menu and updates Mobile dimensions");
+  checks.push("390px touch viewport selects all eight generation types and updates Mobile dimensions");
   await page.keyboard.press("Escape");
   assert.equal(await settings.count(), 0);
   assert.equal(await root.getAttribute("data-advanced-open"), "false");
-  assert.equal(await page.getByRole("radiogroup").count(), 0);
+  assert.equal(await picker.getByRole("radio", { name: "Mobile app", exact: true }).getAttribute("aria-checked"), "true");
   await trigger.tap();
   await settings.waitFor();
-  assert.equal(await settings.getByRole("radio", { name: "Mobile app", exact: true }).getAttribute("aria-checked"), "true");
+  assert.equal(await picker.getByRole("radio", { name: "Mobile app", exact: true }).getAttribute("aria-checked"), "true");
   await page.keyboard.press("Escape");
   assert.equal(await page.getByRole("dialog", { name: "Generation settings", exact: true }).count(), 0);
   checks.push("closing and reopening mobile settings retains the selected type without a duplicate dropdown");

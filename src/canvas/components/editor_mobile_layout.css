@@ -112,7 +112,7 @@
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > .editor-shell {
-    flex-basis: min(var(--mobile-canvas-pct, 64%), calc(100% - 15rem));
+    flex-basis: min(var(--mobile-canvas-pct, 64%), calc(100% - 17rem));
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]

@@ -7,13 +7,17 @@ export async function checkCommentPanelSlot(page) {
   const editor = page.getByTestId("design-editor");
   const rail = page.getByTestId("editor-properties-panel");
   const panel = page.getByTestId("editor-comments-panel");
+  if (await panel.isVisible()) {
+    await panel.getByRole("button", { name: "Close comments", exact: true }).click();
+  }
   const settle = () => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
   for (const width of [1600, 900, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await settle();
     const before = await page.evaluate(() => ({ doc: JSON.stringify(window.__vooEditor.getDocument()), ids: window.__vooEditor.getSelectedIds() }));
     const launcher = page.getByTestId("editor-comments-toggle");
-    assert.equal(await launcher.count(), 1);
+    await launcher.waitFor();
+    assert.equal(await launcher.count(), 1, `one comments launcher at ${width}px`);
     const button = await launcher.boundingBox();
     const title = await page.locator('[data-page-switcher-trigger]').boundingBox();
     assert.ok(button.x >= title.x + title.width && button.x + button.width <= width);

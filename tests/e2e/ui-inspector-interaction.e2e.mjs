@@ -140,6 +140,7 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal((await node()).strokeWidth, 8);
     await panel.getByRole("button", { name: "Inside", exact: true }).click();
     assert.equal((await node()).strokeAlign, "inside");
+    await page.keyboard.press("Escape");
     await tool("undo"); await tool("undo");
     mark("fill menu keyboard selection/Escape, fill visibility and stroke width/alignment mutate actual paint state and undo");
 

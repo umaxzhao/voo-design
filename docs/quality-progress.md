@@ -10,6 +10,8 @@ GitHub 候选 `d3c20181` 的 Linux HTML 导入通过。旧响应式用例在 390
 
 浏览器门禁会收集其余独立检查的结果，同时保留非零退出状态。后续候选全量单测为 5,836 项通过、4 项跳过、0 项失败。[后续单测日志](/private/tmp/voo-beta13-candidate-gate.log) Chromium 局部复验覆盖手机编辑区、桌面缩放和侧栏、图片润饰、框架拖放、钢笔中点和紫色锚点，以及独立 FIG/VOO 冷重开。另有画笔撤销和评论面板等浏览器用例失败，线上预览和桌面下载包待完整验收。[发布候选 PR](https://github.com/umaxzhao/voo-design/pull/133)
 
+候选 `53e9c11e` 的 macOS Intel、macOS Apple Silicon、Windows x64 和 Linux x64 均通过原生冒烟检查。Linux Chromium 提前检查仍捕获 320px 模型按钮越界，发布草稿未生成。[第二轮 GitHub Release 工作流](https://github.com/umaxzhao/voo-design/actions/runs/47675394109) 自动保存打断画笔手势的问题已在本机复现为一笔产生四条历史。修复后，Chromium 绘画和工具栏逐项验证通过，检查一次撤销和重做恢复像素。实体触控、原生平台的像素级画笔操作及完整浏览器门禁仍待确认。[画笔和润饰日志](/private/tmp/voo-beta13-paint-fixed-drawing-retouch.log)
+
 ## 2026-12-07 首次引导与钢笔预览
 
 `platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)

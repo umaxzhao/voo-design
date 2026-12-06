@@ -1,12 +1,83 @@
 import assert from "node:assert/strict";
 
+function fixtureGlb() {
+  const scene = JSON.stringify({ asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [] }] });
+  const json = Buffer.from(scene.padEnd(Math.ceil(scene.length / 4) * 4));
+  const header = Buffer.alloc(20);
+  header.write("glTF");
+  header.writeUInt32LE(2, 4);
+  header.writeUInt32LE(header.length + json.length, 8);
+  header.writeUInt32LE(json.length, 12);
+  header.write("JSON", 16);
+  return Buffer.concat([header, json]).toString("base64");
+}
+
 /** Newly integrated tools must mutate a real document and keep one-step history. */
-export function integrationAgentCases({ call, doc, node, page }) {
+export function integrationAgentCases({ call, doc, node, page, image }) {
   const previewState = () => page.evaluate(async () => {
     const { useDesignStore } = await import("/src/store/design_store.js");
     return useDesignStore.getState().streamingPreview;
   });
   return {
+    upscale_image: async () => {
+      const modulePath = "**/src/canvas/editor/local_upscale.js*";
+      const fixture = route => route.fulfill({
+        contentType: "text/javascript",
+        body: `export async function runLocalUpscale(bitmap, { scale }) {
+          const canvas = document.createElement("canvas");
+          canvas.width = (bitmap.naturalWidth || bitmap.width) * scale;
+          canvas.height = (bitmap.naturalHeight || bitmap.height) * scale;
+          canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          return new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        }`,
+      });
+      await page.route(modulePath, fixture);
+      try {
+        const result = await call("upscale_image", { layerId: image.id, scale: 2 });
+        assert.equal(result.ok, true);
+        assert.equal(result.sourceLayerId, image.id);
+        const created = await node(result.layerId);
+        assert.equal(created.kind, "image");
+        assert.equal(created.x, image.x + image.width + 40);
+        assert.equal(created.width, image.width);
+        assert.notEqual(created.imageId, image.imageId);
+        const dimensions = await page.evaluate(async imageId => {
+          const { getImageBlobMap } = await import("/src/canvas/store/db.js");
+          const bitmap = await createImageBitmap((await getImageBlobMap([imageId])).get(imageId));
+          const dimensions = [bitmap.width, bitmap.height];
+          bitmap.close();
+          return dimensions;
+        }, created.imageId);
+        assert.deepEqual(dimensions, [192, 192]);
+        await call("undo");
+        assert.equal(await node(result.layerId), null);
+        await call("redo");
+        assert.deepEqual(await node(result.layerId), created);
+      } finally {
+        await page.unroute(modulePath, fixture);
+      }
+    },
+    place_model3d: async () => {
+      const box = { x: 250, y: 250, width: 80, height: 70 };
+      const placed = await call("place_model3d", {
+        ...box,
+        name: "Audit GLB",
+        parentId: "frame",
+        glbBase64: fixtureGlb(),
+      });
+      assert.equal(placed.ok, true);
+      const model = await node(placed.layerId);
+      assert.deepEqual(
+        { x: model.x, y: model.y, width: model.width, height: model.height },
+        box,
+      );
+      assert.equal(model.kind, "model3d");
+      assert.equal(model.parentId, "frame");
+      await call("undo");
+      assert.equal(await node(placed.layerId), null);
+      await call("redo");
+      assert.deepEqual(await node(placed.layerId), model);
+    },
     stream_layout: async () => {
       assert.equal((await call("stream_layout", { clear: true })).status, "cleared");
       const before = await doc();

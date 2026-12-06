@@ -98,6 +98,7 @@ export function createPaintTools({
     isDisposed,
     invalidateBitmap,
     paintCanvases,
+    isStrokeActive: (nodeId) => stroke.getPaintEdit()?.nodeId === nodeId,
   });
 
   const stroke = createPaintStroke({

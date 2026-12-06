@@ -17,6 +17,7 @@ export function createPaintPersistence({
   isDisposed,
   invalidateBitmap,
   paintCanvases,
+  isStrokeActive = () => false,
 }) {
   function markPaintDirty(nodeId) {
     const entry = paintCanvases.get(nodeId);
@@ -53,7 +54,9 @@ export function createPaintPersistence({
    */
   async function persistPaintOnce(nodeId) {
     const entry = paintCanvases.get(nodeId);
-    if (!entry || entry.version === entry.persistedVersion) return;
+    // Autosave can flush during pointer movement. Writing that preview would
+    // split a single gesture into separate undo entries.
+    if (!entry || entry.version === entry.persistedVersion || isStrokeActive(nodeId)) return;
     const node = findNode(getDoc(), nodeId);
     if (!node) return;
     const startVersion = entry.version;
@@ -115,7 +118,9 @@ export function createPaintPersistence({
     await Promise.all([...paintQueues.values()]);
     const retries = [];
     for (const [nodeId, entry] of paintCanvases) {
-      if (entry.version !== entry.persistedVersion) retries.push(queuePaintPersist(nodeId));
+      if (entry.version !== entry.persistedVersion && !isStrokeActive(nodeId)) {
+        retries.push(queuePaintPersist(nodeId));
+      }
     }
     await Promise.all(retries);
   }

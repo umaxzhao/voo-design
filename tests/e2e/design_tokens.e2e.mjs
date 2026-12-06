@@ -10,6 +10,12 @@ await withEditorBrowser(async ({ page }) => {
   // Use the existing Settings entry point.
   await page.evaluate(() => window.dispatchEvent(new CustomEvent("voo:open-settings")));
   await page.getByRole('tab', { name: /Design Systems|设计系统/ }).first().click();
+  await page.getByTestId("design-system-item-gd-anthropic").click();
+  const markdown = page.getByLabel("designMd", { exact: true });
+  const openEditor = async () => {
+    if (!(await markdown.isVisible())) await page.getByTestId("design-system-toggle-editor").click();
+  };
+  await openEditor();
   await page.locator('input[aria-description="colors action"]:not([type=color])').fill('#7c3aed');
   await page.locator('input[aria-description="colors canvas"][type=color]').fill('#faf9f6');
   await page.locator('input[aria-description="typeScale 0"]').fill('13');
@@ -20,9 +26,11 @@ await withEditorBrowser(async ({ page }) => {
   await page.waitForFunction(() => window.__vooEditor.serialise().designTokens?.colors.action === '#7c3aed');
   await page.locator('[data-testid="settings-drawer"] main').evaluate(el => { el.scrollTop = 0; });
   await page.screenshot({ path: `${shotDir}/tokens.png` });
+  await openEditor();
   await page.getByLabel('designMd', { exact: true }).fill('# Editorial system\n\nCalm surfaces, generous spacing, and clear type hierarchy.\n\n## Components\nUse the accent role for primary actions.');
   await page.getByRole('button', { name: 'Save design system', exact: true }).click();
   await page.getByRole('button', { name: 'Use for this document', exact: true }).click();
+  await openEditor();
   await page.getByLabel('designMd', { exact: true }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: `${shotDir}/design-md.png` });
   await page.locator('input[aria-description="spacing 0"]').fill('-1');
@@ -41,6 +49,7 @@ await withEditorBrowser(async ({ page }) => {
   await page.getByRole('tab', { name: /Design Systems|设计系统/ }).click();
   await page.getByTestId('design-system-more').click();
   await page.getByTestId('design-system-list').getByRole('tab').filter({ hasText: /copy/i }).click();
+  await openEditor();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="designMd"]')?.value.includes('Editorial system'));
   assert.ok((await page.getByLabel('designMd', { exact: true }).inputValue()).includes('Editorial system'));
   assert.ok(!(await page.locator('input[aria-description="spacing 0"]').inputValue()).includes('-1'));
