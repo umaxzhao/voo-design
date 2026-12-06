@@ -37,6 +37,29 @@ function contrastRatio(l1, l2) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+function isDarkGradientScrim(fill) {
+  if (typeof fill !== 'string' || !/^(linear|radial)-gradient\(/i.test(fill)) return false;
+  const stops = fill.match(/#[\da-f]{6,8}/gi) || [];
+  if (!stops.length) return false;
+  let darkVisibleStops = 0;
+  for (const stop of stops) {
+    const hex6 = stop.slice(0, 7);
+    const alpha = stop.length === 9 ? parseInt(stop.slice(7, 9), 16) / 255 : 1;
+    const lum = hexLuminance(hex6);
+    if (lum != null && lum < 0.12 && alpha >= 0.35) darkVisibleStops += 1;
+  }
+  return darkVisibleStops > 0;
+}
+
+function coversRect(container, target, minRatio = 0.7) {
+  if (!isFiniteNum(container?.x) || !isFiniteNum(container?.y) || !isFiniteNum(container?.width) || !isFiniteNum(container?.height)) return false;
+  if (!isFiniteNum(target?.x) || !isFiniteNum(target?.y) || !isFiniteNum(target?.width) || !isFiniteNum(target?.height)) return false;
+  const ix = Math.max(0, Math.min(container.x + container.width, target.x + target.width) - Math.max(container.x, target.x));
+  const iy = Math.max(0, Math.min(container.y + container.height, target.y + target.height) - Math.max(container.y, target.y));
+  const targetArea = Math.max(1, target.width * target.height);
+  return (ix * iy) / targetArea >= minRatio;
+}
+
 export function validateAndRepairNodes(rawNodes, frame = {}) {
   const input = Array.isArray(rawNodes) ? rawNodes : [];
   const hasFrameBounds =
@@ -111,6 +134,18 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           node.height = minHeight;
           stats.repaired += 1;
         }
+        // Multiline Canvas2D safety margin: prevent last-line descender clipping and extra wrap lines
+        if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height >= fontSize * 1.9) {
+          const slackW = 4;
+          const slackH = Math.ceil(fontSize * 0.35);
+          if (!hasFrameBounds || (isFiniteNum(node.x) && node.x + node.boxWidth + slackW <= fRight)) {
+            node.boxWidth += slackW;
+            if (isFiniteNum(node.width)) node.width = Math.max(node.width, node.boxWidth);
+          }
+          if (!hasFrameBounds || (isFiniteNum(node.y) && node.y + node.height + slackH <= fBottom)) {
+            node.height += slackH;
+          }
+        }
       }
     }
 
@@ -149,11 +184,15 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           node.y = Math.max(fy, fBottom - Math.min(node.height, fh));
           clamped = true;
         }
-        // Clamp right/bottom overflow
+        // Clamp right/bottom overflow — for single-line text, shift left before shrinking so right-edge labels never clip
         if (node.x + node.width > fRight) {
-          const maxW = Math.max(1, fRight - node.x);
-          node.width = maxW;
-          if (node.type === 'text') node.boxWidth = Math.max(32, maxW);
+          if (node.type === 'text' && !node.boxWidth && node.width <= fw - 8) {
+            node.x = Math.max(fx, fRight - node.width - 4);
+          } else {
+            const maxW = Math.max(1, fRight - node.x);
+            node.width = maxW;
+            if (node.type === 'text') node.boxWidth = Math.max(32, maxW);
+          }
           clamped = true;
         }
         if (node.y + node.height > fBottom) {
@@ -217,22 +256,41 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
     }
   }
 
-  // 8. Invisible same-color text contrast rescue (e.g. dark text accidentally on dark container)
+  // 8. Invisible same-color & dark-scrim text contrast rescue (e.g. dark text accidentally on dark container or dark photo scrim)
   const byKey = new Map(nodes.map((n) => [n.key, n]));
-  for (const node of nodes) {
-    if (node.type !== 'text' || !node.parentKey) continue;
+  const hasFullBleedDarkScrim = nodes.some((n) => isDarkGradientScrim(n.fill) && hasFrameBounds && n.width >= fw * 0.7 && n.height >= fh * 0.5);
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    if (node.type !== 'text') continue;
     const textLum = hexLuminance(node.fill);
     if (textLum == null) continue;
-    let cur = byKey.get(node.parentKey);
+    let cur = node.parentKey ? byKey.get(node.parentKey) : null;
     let bgLum = null;
     while (cur) {
       if ((cur.fillOpacity ?? 1) >= 0.75) {
         const lum = hexLuminance(cur.fill);
         if (lum != null) { bgLum = lum; break; }
       }
+      if (isDarkGradientScrim(cur.fill)) { bgLum = 0.015; break; }
       cur = cur.parentKey ? byKey.get(cur.parentKey) : null;
     }
-    if (bgLum != null && contrastRatio(textLum, bgLum) < 1.35) {
+    // If ancestors were transparent, inspect the top-most painted surface directly behind this text node.
+    if (bgLum == null) {
+      for (let j = i - 1; j >= 0; j--) {
+        const behind = nodes[j];
+        if (behind.type === 'text' || !coversRect(behind, node)) continue;
+        if ((behind.fillOpacity ?? 1) >= 0.75) {
+          const lum = hexLuminance(behind.fill);
+          if (lum != null) { bgLum = lum; break; }
+        }
+        if (isDarkGradientScrim(behind.fill)) { bgLum = 0.015; break; }
+        if ((behind.imagePrompt || behind.type === 'image') && hasFullBleedDarkScrim && textLum < 0.04) {
+          bgLum = 0.015;
+          break;
+        }
+      }
+    }
+    if (bgLum != null && contrastRatio(textLum, bgLum) < 1.8) {
       node.fill = bgLum < 0.35 ? '#F5F5F5' : '#111111';
       node.fillOpacity = 1;
       stats.repaired += 1;

@@ -11,6 +11,7 @@ it('clamps off-canvas elements, drops degenerate/broken paths, and repairs text 
     { key: 'bad-path', type: 'path', x: 10, y: 10, width: 24, height: 24, d: 'M NaN 0 L 10 10' },
     { key: 'good-path', type: 'path', x: 10, y: 10, width: 24, height: 24, d: 'M 0 0 L 24 24' },
     { key: 'wide-text', type: 'text', x: 750, y: 300, width: 300, height: 12, fontSize: 20, text: 'Overflowing title' },
+    { key: 'wrapped-wide-text', type: 'text', x: 750, y: 360, width: 300, boxWidth: 300, height: 48, fontSize: 16, text: 'Overflowing wrapped paragraph' },
     { key: 'orphan', type: 'rect', parentKey: 'missing-parent', x: 20, y: 20, width: 40, height: 40 },
   ];
 
@@ -29,10 +30,15 @@ it('clamps off-canvas elements, drops degenerate/broken paths, and repairs text 
   expect(overflow.x + overflow.width).toBeLessThanOrEqual(900);
   expect(overflow.y + overflow.height).toBeLessThanOrEqual(1200);
 
+  // Single-line text shifts left instead of truncating right-edge glyphs
   const wideText = nodes.find((n) => n.key === 'wide-text');
+  expect(wideText.x).toBe(596);
   expect(wideText.x + wideText.width).toBeLessThanOrEqual(900);
   expect(wideText.height).toBeGreaterThanOrEqual(23);
-  expect(wideText.boxWidth).toBe(150);
+
+  // Multiline text clamps boxWidth to remaining canvas width
+  const wrappedWide = nodes.find((n) => n.key === 'wrapped-wide-text');
+  expect(wrappedWide.boxWidth).toBe(150);
 
   const orphan = nodes.find((n) => n.key === 'orphan');
   expect(orphan.parentKey).toBeUndefined();
@@ -103,4 +109,49 @@ it('keeps span/div tag badges as unified Auto Layout frames containing their tex
   expect(badge1.type).toBe('frame');
   expect(badge1.autoLayout).toMatchObject({ direction: 'horizontal', alignItems: 'center', justifyContent: 'center' });
   expect(text1.parentKey).toBe('tag-jasmine');
+});
+
+it('rescues dark default text over full-bleed dark photo scrim while preserving dark text inside white cards', () => {
+  const frame = { x: 0, y: 0, width: 1200, height: 800 };
+  const raw = [
+    { key: 'hero-photo', type: 'rect', x: 0, y: 0, width: 1200, height: 800, imagePrompt: 'Alpine road at twilight' },
+    { key: 'hero-scrim', type: 'rect', x: 0, y: 0, width: 1200, height: 800, fill: 'linear-gradient(to top, #000000bf, #00000000)', fillOpacity: 1 },
+    { key: 'nav-link', type: 'text', x: 600, y: 40, width: 90, height: 20, fontSize: 14, fill: '#111111', fillOpacity: 1, text: 'Models' },
+    { key: 'white-card', type: 'frame', x: 80, y: 500, width: 320, height: 180, fill: '#FFFFFF', fillOpacity: 1 },
+    { key: 'card-title', type: 'text', parentKey: 'white-card', x: 100, y: 520, width: 200, height: 24, fontSize: 18, fill: '#111111', fillOpacity: 1, text: 'White card heading' },
+  ];
+  const { nodes } = validateAndRepairNodes(raw, frame);
+  expect(nodes.find((n) => n.key === 'nav-link').fill).toBe('#F5F5F5');
+  expect(nodes.find((n) => n.key === 'card-title').fill).toBe('#111111');
+});
+
+it('wraps multi-path SVG icons in a fixed-size non-autoLayout frame so button flex gaps never split arrow strokes', () => {
+  const baseStyle = {
+    display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', visibility: 'visible', opacity: '1',
+    backgroundColor: '#111111', backgroundImage: 'none', borderWidth: '0px', borderRadius: '8px',
+    fontFamily: 'Inter', fontSize: '14px', fontWeight: '600', color: '#ffffff', stroke: '#ffffff', fill: 'none', strokeWidth: '2',
+    paddingTop: '10px', paddingRight: '16px', paddingBottom: '10px', paddingLeft: '16px',
+  };
+  const path1 = { nodeType: 1, tagName: 'path', css: { ...baseStyle, display: 'inline' }, children: [], childNodes: [], getAttribute: (k) => (k === 'd' ? 'M 5 12 L 19 12' : null) };
+  const path2 = { nodeType: 1, tagName: 'path', css: { ...baseStyle, display: 'inline' }, children: [], childNodes: [], getAttribute: (k) => (k === 'd' ? 'M 12 5 L 19 12 L 12 19' : null) };
+  const svg = {
+    nodeType: 1, tagName: 'svg', dataset: { vooId: 'arrow-icon' }, css: { ...baseStyle, display: 'block' },
+    children: [path1, path2], childNodes: [path1, path2],
+    getAttribute: (k) => (k === 'viewBox' ? '0 0 24 24' : null),
+    getBoundingClientRect: () => ({ x: 120, y: 12, width: 16, height: 16 }),
+  };
+  const btn = {
+    nodeType: 1, tagName: 'BUTTON', dataset: { vooId: 'cta-btn' }, css: { ...baseStyle },
+    children: [svg], childNodes: [svg], getAttribute: () => null,
+    getBoundingClientRect: () => ({ x: 0, y: 0, width: 160, height: 40 }),
+  };
+  svg.parentElement = btn;
+  const doc = { body: btn, defaultView: { getComputedStyle: (el) => el.css }, createRange: () => ({ selectNodeContents() {}, getClientRects: () => [], getBoundingClientRect: () => null }) };
+  const nodes = htmlToNodes(doc);
+  const iconFrame = nodes.find((n) => n.key === 'arrow-icon');
+  const paths = nodes.filter((n) => n.type === 'path');
+  expect(iconFrame).toMatchObject({ type: 'frame', parentKey: 'cta-btn', width: 16, height: 16, layoutWidth: 'fixed', layoutHeight: 'fixed' });
+  expect(iconFrame.autoLayout).toBeUndefined();
+  expect(paths).toHaveLength(2);
+  expect(paths.every((p) => p.parentKey === 'arrow-icon' && p.layoutPosition === 'absolute')).toBe(true);
 });

@@ -95,8 +95,8 @@ export function htmlToNodes(doc, frame = {}) {
       const cCss = view.getComputedStyle(c);
       if (cCss.display === 'none' || cCss.visibility === 'hidden' || Number.parseFloat(cCss.opacity) === 0) return false;
       if (['absolute', 'fixed'].includes(cCss.position)) return false;
-      const cr = c.getBoundingClientRect();
-      return cr.width > 0 && cr.height > 0;
+      const cr = c.getBoundingClientRect?.();
+      return Boolean(cr && cr.width > 0 && cr.height > 0);
     });
     let inferredVerticalBlock = false;
     let inferredBlockGap = 0;
@@ -160,15 +160,22 @@ export function htmlToNodes(doc, frame = {}) {
       const border = uniform ? sides[0] : { width: 0 };
       const node = { ...base, key, htmlKey: key, type: layout ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
       if (layout) {
-        const vertical = inferredVerticalBlock || isBoxedContainer || (!isTextBadge && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
-        const align = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start' }[value] || value || 'start');
+        const isActionEl = ['BUTTON', 'A'].includes(el.tagName);
+        let boxedHorizontal = false;
+        if (isBoxedContainer && elementChildren.length >= 2) {
+          const cRects = elementChildren.map((c) => c.getBoundingClientRect());
+          boxedHorizontal = cRects.every((cr, idx) => idx === 0 || Math.abs(cr.y - cRects[0].y) < Math.max(cr.height, cRects[0].height) * 0.75);
+        }
+        const vertical = inferredVerticalBlock || (isBoxedContainer && !boxedHorizontal) || (!isTextBadge && !isBoxedContainer && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
+        const alignItemsMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', baseline: 'center', start: 'start', center: 'center', end: 'end', stretch: 'stretch' }[value] || 'start');
+        const justifyMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', start: 'start', center: 'center', end: 'end', 'space-between': 'space-between', 'space-around': 'space-around', 'space-evenly': 'space-evenly' }[value] || 'start');
         const badgeJustify = css.textAlign === 'left' ? 'start' : css.textAlign === 'right' ? 'end' : 'center';
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: inferredVerticalBlock ? inferredBlockGap : isTextBadge ? 6 : isBoxedContainer ? 0 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          gap: inferredVerticalBlock ? inferredBlockGap : isTextBadge ? 6 : isBoxedContainer ? (boxedHorizontal ? 8 : 0) : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
           crossGap: inferredVerticalBlock || isTextBadge || isBoxedContainer ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
-          alignItems: isTextBadge ? 'center' : align(css.alignItems),
-          justifyContent: isTextBadge ? badgeJustify : align(css.justifyContent),
+          alignItems: isTextBadge || (isBoxedContainer && (boxedHorizontal || isActionEl)) ? 'center' : alignItemsMap(css.alignItems),
+          justifyContent: isTextBadge ? badgeJustify : (isBoxedContainer && isActionEl ? 'center' : justifyMap(css.justifyContent)),
           wrap: !inferredVerticalBlock && !isTextBadge && !isBoxedContainer && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
@@ -238,6 +245,7 @@ function emitSvg(svg, base, key, view, parseColor, nodes) {
     oy = (base.height - vb[3] * scale) * (aspect.includes('YMin') ? 0 : aspect.includes('YMax') ? 1 : 0.5);
   }
   const X = x => (x - vb[0]) * sx + ox, Y = y => (y - vb[1]) * sy + oy;
+  const emitted = [];
   function visit(el, inherited, childKey, opacity) {
     const css = view.getComputedStyle(el);
     if (css.display === 'none' || css.visibility === 'hidden' || attr(el, 'transform')) return;
@@ -257,7 +265,7 @@ function emitSvg(svg, base, key, view, parseColor, nodes) {
     if (tag === 'circle' || tag === 'ellipse') {
       const rx = n(tag === 'circle' ? 'r' : 'rx'), ry = n(tag === 'circle' ? 'r' : 'ry');
       if (rx <= 0 || ry <= 0) return;
-      nodes.push({ ...style, type: 'ellipse', x: base.x + X(n('cx') - rx), y: base.y + Y(n('cy') - ry), width: rx * 2 * sx, height: ry * 2 * sy });
+      emitted.push({ ...style, type: 'ellipse', x: base.x + X(n('cx') - rx), y: base.y + Y(n('cy') - ry), width: rx * 2 * sx, height: ry * 2 * sy });
       return;
     }
     let d;
@@ -306,9 +314,33 @@ function emitSvg(svg, base, key, view, parseColor, nodes) {
       if (converted.flat().some(p => ![p.x, p.y, ...(p.in || []), ...(p.out || [])].every(Number.isFinite))) return;
       converted.forEach((points, i) => {
       if (points.length < 2 || points.some(p => ![p.x, p.y, ...(p.in || []), ...(p.out || [])].every(Number.isFinite))) return;
-      nodes.push({ ...style, key: `${childKey}/contour:${i}`, htmlKey: `${childKey}/contour:${i}`, type: 'path', d, points, baseWidth: base.width, baseHeight: base.height });
+      emitted.push({ ...style, key: `${childKey}/contour:${i}`, htmlKey: `${childKey}/contour:${i}`, type: 'path', d, points, baseWidth: base.width, baseHeight: base.height });
       });
     } catch { /* Malformed icons have no fallback box. */ }
   }
   visit(svg, { fill: 'black', stroke: 'none', color: 'black', strokeWidth: '1', fillOpacity: '1', strokeOpacity: '1' }, key, base.opacity);
+  if (emitted.length === 1 || !base.parentKey) {
+    for (const child of emitted) nodes.push(child);
+  } else if (emitted.length > 1) {
+    // Wrap multi-primitive SVG icons (e.g. Lucide arrows with shaft + head) in a fixed-size non-autoLayout frame
+    // so parent Auto Layout buttons treat the entire icon as one atomic box instead of splitting its strokes apart.
+    nodes.push({
+      ...base,
+      key,
+      htmlKey: key,
+      type: 'frame',
+      fill: 'transparent',
+      fillOpacity: 0,
+      stroke: 'transparent',
+      strokeOpacity: 0,
+      strokeWidth: 0,
+      cornerRadius: 0,
+      shadow: { enabled: false },
+      layoutWidth: 'fixed',
+      layoutHeight: 'fixed',
+    });
+    for (const child of emitted) {
+      nodes.push({ ...child, parentKey: key, layoutPosition: 'absolute' });
+    }
+  }
 }
