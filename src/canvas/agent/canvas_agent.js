@@ -20,6 +20,7 @@ import { abortable } from "./abortable.js";
 import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
 import { getSetting } from "../../shared/settings.js";
+import { t } from "../../shared/i18n.js";
 import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
 
 export const AGENT_ERROR = Object.freeze({
@@ -167,11 +168,24 @@ export async function runAgentTurn({
       onVariant?.(variant);
     }
     if (count === 1) {
-      return `Created page with ${results[0].nodeCount} editable layers (${results[0].directionId}).`;
+      const first = results[0];
+      if (first.imageAssetsGenerated > 0) {
+        const key = "agent.htmlPipeline.createdWithImages";
+        const msg = t(key, { layers: first.nodeCount, images: first.imageAssetsGenerated });
+        return msg === key
+          ? `Created editable page on canvas (${first.nodeCount} layers, ${first.imageAssetsGenerated} generated images).`
+          : msg;
+      }
+      const key = "agent.htmlPipeline.created";
+      const msg = t(key, { layers: first.nodeCount });
+      return msg === key ? `Created editable page on canvas (${first.nodeCount} layers).` : msg;
     }
-    return `Created ${variants.length} variants side by side (frames ${variants
-      .map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`)
-      .join(", ")}). Compare them, keep the best one and delete the others.`;
+    const framesText = variants.map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`).join(", ");
+    const vKey = "agent.htmlPipeline.createdVariants";
+    const vMsg = t(vKey, { count: variants.length, frames: framesText });
+    return vMsg === vKey
+      ? `Created ${variants.length} variants side by side (frames ${framesText}). Compare them, keep the best one and delete the others.`
+      : vMsg;
   }
   const preExistingIds = new Set(
     (Array.isArray(initialDoc?.nodes) ? initialDoc.nodes : [])

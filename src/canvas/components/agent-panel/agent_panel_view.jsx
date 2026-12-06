@@ -1,4 +1,4 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Paperclip, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBots } from "../../../shared/agent_persona.js";
@@ -67,8 +67,14 @@ export default function AgentPanelView({
   const fileInputRef = useRef(null);
   const modelTriggerRef = useRef(null);
   const botTriggerRef = useRef(null);
+  const transcriptScrollRef = useRef(null);
   const closeModelMenu = useCallback(() => setModelMenuOpen(false), [setModelMenuOpen]);
   const closeBotMenu = useCallback(() => setBotMenuOpen?.(false), [setBotMenuOpen]);
+  useEffect(() => {
+    const el = transcriptScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
   const resolvedBot = activeBot ?? getDesignBotById("general");
   const stageBots = getDesignBots("stage");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
@@ -146,7 +152,7 @@ export default function AgentPanelView({
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
+      <div ref={transcriptScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
         {isEmpty ? (
           <div className="flex flex-1 flex-col justify-center gap-5">
             <div className="flex flex-col items-center gap-3 text-center">
@@ -293,7 +299,7 @@ export default function AgentPanelView({
       {!busy && cancelled && (
         <p role="status" className="mx-4 mb-2 text-[12px] text-neutral-400">{t("agent.panel.cancelled")}</p>
       )}
-      {!busy && lastRequest && (
+      {!busy && lastRequest && (Boolean(error) || cancelled) && (
         <div className="mx-4 mb-2 flex gap-2 text-[12px]">
           <button type="button" className="rounded-lg px-3 py-2 text-neutral-300 hover:bg-white/10"
             onClick={() => send(lastRequest.text, lastRequest.context, undefined, lastRequest.generation, lastRequest.attachments)}>{t("agent.panel.retry")}</button>
