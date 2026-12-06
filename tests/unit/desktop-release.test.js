@@ -7,7 +7,7 @@ import path from "node:path";
 import os from "node:os";
 import { assembleDesktopRelease } from "../../scripts/assemble-desktop-release.mjs";
 import { finalizeSignedDmg } from "../../scripts/mac-dmg-release.mjs";
-import { DESKTOP_RELEASE_TARGETS, desktopReleasePlan, releaseChannel, canonicalProjectNodes } from "../../scripts/desktop-release-plan.mjs";
+import { DESKTOP_RELEASE_TARGETS, DESKTOP_SMOKE_CHECKS, desktopReleasePlan, releaseChannel, canonicalProjectNodes } from "../../scripts/desktop-release-plan.mjs";
 
 const require = createRequire(import.meta.url);
 const yaml = require("js-yaml");
@@ -21,7 +21,7 @@ async function fixture() {
   const inputDir = path.join(root, "input"); await mkdir(inputDir);
   for (const target of DESKTOP_RELEASE_TARGETS) {
     const directory = path.join(inputDir, `${target.platform}-${target.arch}`); await mkdir(directory);
-    const report = { ...target, version, revision, packaged: true, checks: ["pointer", "filesystem", "cold-open"], errors: [] };
+    const report = { ...target, version, revision, packaged: true, checks: Object.values(DESKTOP_SMOKE_CHECKS), errors: [] };
     await writeFile(path.join(directory, `${target.platform}-${target.arch}.json`), JSON.stringify(report));
     // electron-builder's AppImage target uses the GNU CPU name in filenames.
     const artifactArch = target.platform === "linux" ? "x86_64" : target.arch;
@@ -74,6 +74,14 @@ describe("desktop release acceptance", () => {
     const options = await fixture();
     await rm(path.join(options.inputDir, "mac-arm64/mac-arm64.json"));
     await expect(assembleDesktopRelease(options)).rejects.toThrow("Expected one smoke report");
+  });
+  it("rejects a receipt that repeats one check in place of another", async () => {
+    const options = await fixture();
+    const file = path.join(options.inputDir, "win-x64/win-x64.json");
+    const report = JSON.parse(await readFile(file, "utf8"));
+    report.checks[0] = report.checks[1];
+    await writeFile(file, JSON.stringify(report));
+    await expect(assembleDesktopRelease(options)).rejects.toThrow("Incomplete desktop smoke checks for win-x64.json");
   });
   it("rejects evidence for a different commit rather than inheriting old passes", async () => {
     const options = await fixture();

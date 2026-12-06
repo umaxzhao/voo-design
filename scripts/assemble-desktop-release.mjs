@@ -4,7 +4,7 @@ import { readdir, readFile, mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { DESKTOP_RELEASE_TARGETS, releaseChannel } from "./desktop-release-plan.mjs";
+import { DESKTOP_RELEASE_TARGETS, DESKTOP_SMOKE_CHECKS, releaseChannel } from "./desktop-release-plan.mjs";
 
 const require = createRequire(import.meta.url);
 const yaml = require("js-yaml"); // Already locked by electron-builder; no new dependency.
@@ -37,7 +37,8 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
     const report = JSON.parse(await readFile(matches[0], "utf8"));
     assert.equal(report.platform, target.platform); assert.equal(report.arch, target.arch);
     assert.equal(report.version, version); assert.equal(report.revision, revision);
-    assert.equal(report.packaged, true); assert.equal(report.checks?.length, 3);
+    assert.equal(report.packaged, true);
+    assert.deepEqual(report.checks, Object.values(DESKTOP_SMOKE_CHECKS), `Incomplete desktop smoke checks for ${name}`);
     assert.deepEqual(report.errors, []);
     evidence.push(report);
     // Keep smoke/signing receipts in Actions evidence per AGENTS.md desktop policy;

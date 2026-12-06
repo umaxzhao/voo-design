@@ -10,6 +10,13 @@ export const DESKTOP_RELEASE_TARGETS = Object.freeze([
   { platform: "mac", arch: "arm64", runner: "macos-15", host: "darwin" },
 ]);
 
+export const DESKTOP_SMOKE_CHECKS = Object.freeze({
+  layers: "installed Layers panel omits Check design",
+  drawing: "packaged preload, actual pointer drawing and one-step undo/redo",
+  workspace: "native workspace IPC file roundtrip; cancelled dirty quit preserves the app and CLI bridge",
+  reopen: "fresh packaged process/profile opens the physical project through its real workspace file card",
+});
+
 export function desktopReleasePlan(platform, arch, root = process.cwd()) {
   const target = DESKTOP_RELEASE_TARGETS.find(item => item.platform === platform && item.arch === arch);
   if (!target) throw new Error(`Unsupported desktop target: ${platform}/${arch}`);

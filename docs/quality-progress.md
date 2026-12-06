@@ -24,6 +24,10 @@ GitHub 候选 `d3c20181` 的 Linux HTML 导入通过。旧响应式用例在 390
 
 候选 `bc02ea64` 的 Linux 门禁完成全部 139 步，138 步通过。唯一失败为视频静帧 PNG 的像素断言，裁剪播放已通过。PNG 用例在检测到真实有效帧的同一浏览器任务导出，随后独立解码并核对 PNG 像素，避免采样落入两次循环之间的解码间隙。本机 Chromium 定向复验通过，包括真实选文件、挂载播放器、裁剪、PNG 取帧、拖入、ZIP 冷重开和 HTML 内嵌视频。[本轮 GitHub 门禁和证据](https://github.com/umaxzhao/voo-design/actions/runs/47680638810) [本机复验](/private/tmp/voo-beta13-video-fixed.log)
 
+发布提交 `7e39ab3e` 在 GitHub 上通过全部 139 步门禁和四种原生安装包冒烟检查。自动草稿汇总仍用旧的三项计数，误拒绝包含四项的成功结果。汇总工具改为核对每一项原生检查的名称和产物提交号，回归测试覆盖重复项替代真实检查的情况。网页已发布该提交，线上入口与生产构建字节一致，浏览器实测首次引导、画布绘制与钢笔紫色像素。[GitHub 门禁和原生产物](https://github.com/umaxzhao/voo-design/actions/runs/47685628603) [汇总测试](/private/tmp/voo-beta13-assembler-test.log) [线上部署和验证](/private/tmp/voo-beta13-deploy-production.log)
+
+汇总工具用该提交的四份原生成功报告及对应安装包重新组装。三份更新清单的 SHA-512 及大小通过程序集验证，15 个发布文件的 SHA-256 均通过独立校验。此次只修正汇总程序，安装包仍来自原始 GitHub 构建和原生检查。[组装和校验](/private/tmp/voo-beta13-assembled-7e39ab3e.log)
+
 ## 2026-12-07 首次引导与钢笔预览
 
 `platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)

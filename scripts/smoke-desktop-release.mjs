@@ -5,7 +5,7 @@ import path from "node:path";
 import { createServer } from "node:net";
 import { execFileSync } from "node:child_process";
 import { _electron as electron } from "playwright";
-import { desktopReleasePlan, canonicalProjectNodes } from "./desktop-release-plan.mjs";
+import { desktopReleasePlan, canonicalProjectNodes, DESKTOP_SMOKE_CHECKS } from "./desktop-release-plan.mjs";
 
 const [platform, arch] = process.argv.slice(2);
 const plan = desktopReleasePlan(platform, arch);
@@ -86,7 +86,7 @@ try {
   await layers.getByRole("tab", { name: "Layers", exact: true }).waitFor();
   assert.equal(await layers.getByRole("button", { name: "Check design", exact: true }).count(), 0,
     "the installed renderer must omit the retired design check");
-  checks.push("installed Layers panel omits Check design");
+  checks.push(DESKTOP_SMOKE_CHECKS.layers);
   const before = await page.evaluate(() => window.__vooEditor.getDocument().nodes.length);
   const canvas = page.locator("[data-editor-artboard]").first();
   const box = await canvas.boundingBox();
@@ -101,7 +101,7 @@ try {
   assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), before);
   await page.evaluate(() => window.__vooEditor.redo());
   assert.equal(await page.evaluate(() => window.__vooEditor.getDocument().nodes.length), before + 1);
-  checks.push("packaged preload, actual pointer drawing and one-step undo/redo");
+  checks.push(DESKTOP_SMOKE_CHECKS.drawing);
   console.log("Packaged pointer drawing and history passed");
   saved = await page.evaluate(async () => {
     const document = JSON.parse(JSON.stringify(window.__vooEditor.getDocument()));
@@ -128,7 +128,7 @@ try {
   const port = await application.evaluate(() => process.env.VOO_CLI_BRIDGE_PORT);
   const bridge = await fetch(`http://127.0.0.1:${port}/health`);
   assert.equal(bridge.status, 200, "Cancelling quit must keep the app-owned bridge running");
-  checks.push("native workspace IPC file roundtrip; cancelled dirty quit preserves the app and CLI bridge");
+  checks.push(DESKTOP_SMOKE_CHECKS.workspace);
   console.log("Native filesystem and cancelled-quit bridge retention passed");
   await application.evaluate(({ dialog }) => {
     dialog.showMessageBox = async () => ({ response: 1 });
@@ -141,7 +141,7 @@ try {
     document.querySelector('[data-open-guard="off"]'), saved.document.nodes.length);
   assert.deepEqual(canonicalProjectNodes(await page.evaluate(() => window.__vooEditor.getDocument().nodes)),
     canonicalProjectNodes(saved.document.nodes));
-  checks.push("fresh packaged process/profile opens the physical project through its real workspace file card");
+  checks.push(DESKTOP_SMOKE_CHECKS.reopen);
   await page.screenshot({ path: path.join(evidence, `${platform}-${arch}.png`) });
   assert.deepEqual(errors, []);
   await application.evaluate(({ dialog }) => {
