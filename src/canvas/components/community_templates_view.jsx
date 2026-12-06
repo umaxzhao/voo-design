@@ -18,19 +18,33 @@ import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
 
-function TemplatePreview({ template }) {
+const MASONRY_FALLBACK_ASPECTS = [
+  "aspect-[4/5]",
+  "aspect-[16/10]",
+  "aspect-[3/4]",
+  "aspect-[4/3]",
+  "aspect-[1/1]",
+  "aspect-[4/5]",
+];
+
+function TemplatePreview({ template, fallbackIndex = 0, natural = false }) {
   if (template.preview) {
     return (
       <img
         src={template.preview}
         alt=""
-        className="h-full w-full object-cover"
+        className={natural ? "block h-auto w-full object-cover" : "h-full w-full object-cover"}
         loading="lazy"
       />
     );
   }
 
-  return <div className="h-full w-full bg-neutral-900" />;
+  const aspectClass = natural
+    ? template.width && template.height && template.height > template.width
+      ? "aspect-[3/4]"
+      : MASONRY_FALLBACK_ASPECTS[fallbackIndex % MASONRY_FALLBACK_ASPECTS.length]
+    : "h-full";
+  return <div className={`w-full bg-neutral-900 ${aspectClass}`} />;
 }
 
 function formatCommentTime(ts, locale) {
@@ -326,31 +340,47 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           role="status"
           aria-label={t("welcome.community.loading")}
           data-testid="community-templates-loading"
-          className="grid grid-cols-1 gap-x-5 gap-y-6 md:grid-cols-2 xl:grid-cols-3"
+          className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4"
         >
-          {[0, 1, 2, 3, 4, 5].map((slot) => (
-            <div key={slot} className="min-w-0">
-              <div className="aspect-[16/10] w-full rounded-lg bg-neutral-900" />
+          {[0, 1, 2, 3, 4, 5, 6, 7].map((slot) => (
+            <div key={slot} className="mb-4 break-inside-avoid">
+              <div
+                className={`w-full rounded-xl bg-neutral-900 ${
+                  MASONRY_FALLBACK_ASPECTS[slot % MASONRY_FALLBACK_ASPECTS.length]
+                }`}
+              />
             </div>
           ))}
         </div>
       ) : loadState === "error" ? (
         <p role="alert" className="py-20 text-center text-xs text-neutral-400">{t("welcome.community.loadFailed")}</p>
       ) : filteredTemplates.length ? (
-        <div className="grid grid-cols-1 gap-x-5 gap-y-6 md:grid-cols-2 xl:grid-cols-3">
-          {filteredTemplates.map((template) => {
+        <div
+          data-testid="community-templates-masonry"
+          className="columns-1 gap-4 sm:columns-2 lg:columns-3 xl:columns-4"
+        >
+          {filteredTemplates.map((template, index) => {
             const commentCount = (commentsByTemplate[template.id] || []).length;
             return (
-            <article key={template.id} data-testid="template-card" className="min-w-0">
-              <button type="button" onClick={() => openModal(template, false)}
+            <article
+              key={template.id}
+              data-testid="template-card"
+              className="mb-4 break-inside-avoid overflow-hidden rounded-xl bg-neutral-900/80"
+            >
+              <button
+                type="button"
+                onClick={() => openModal(template, false)}
                 aria-label={`${t("welcome.community.preview")}: ${title(template)}`}
-                className="block aspect-[16/10] w-full overflow-hidden rounded-lg bg-neutral-900 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50">
-                <div aria-hidden="true" className="h-full w-full"><TemplatePreview template={template} /></div>
+                className="block w-full overflow-hidden bg-neutral-900 transition-opacity hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white/50"
+              >
+                <div aria-hidden="true" className="w-full">
+                  <TemplatePreview template={template} fallbackIndex={index} natural />
+                </div>
               </button>
-              <div className="flex items-center justify-between gap-3 pt-3">
+              <div className="flex items-center justify-between gap-2 px-3 py-2.5">
                 <div className="min-w-0">
                   <h2 className="truncate text-xs font-medium text-white">{title(template)}</h2>
-                  <p className="mt-1 truncate text-[11px] text-neutral-500">
+                  <p className="mt-0.5 truncate text-[11px] text-neutral-500">
                     {categoryLabel(template.category || template.categories?.[0] || "")}
                     {template.width && template.height ? ` · ${template.width} × ${template.height} px` : ""}
                   </p>
@@ -367,7 +397,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
                     {commentCount > 0 ? <span className="tabular-nums">{commentCount}</span> : null}
                   </button>
                   <button type="button" data-testid="use-template" onClick={() => handleUse(template)}
-                    className="shrink-0 rounded-lg bg-white/10 px-3 py-1.5 text-xs text-white transition-colors hover:bg-white/20">{t("welcome.community.useTemplate")}</button>
+                    className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1.5 text-xs text-white transition-colors hover:bg-white/20">{t("welcome.community.useTemplate")}</button>
                 </div>
               </div>
             </article>
