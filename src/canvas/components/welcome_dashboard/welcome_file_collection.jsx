@@ -189,7 +189,7 @@ export function WelcomeFileCollection({
     // Grid View
     if (mode === "grid") {
       return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
           {items.map((item) => {
             const isMenuOpen = activeMenuId === item.id;
             const isTrash = activeTab === "trash";

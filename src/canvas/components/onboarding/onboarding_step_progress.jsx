@@ -9,6 +9,7 @@ import PropTypes from "prop-types";
 export function OnboardingStepProgress({ stepIndex, steps, label }) {
   const total = steps.length;
   const current = Math.min(Math.max(stepIndex + 1, 1), total);
+  const pct = total > 0 ? (current / total) * 100 : 0;
 
   return (
     <span
@@ -19,22 +20,12 @@ export function OnboardingStepProgress({ stepIndex, steps, label }) {
       aria-valuemin={1}
       aria-valuemax={total}
       aria-valuenow={current}
-      className="relative flex shrink-0 items-center gap-1"
+      className="relative block h-1 w-20 shrink-0 overflow-hidden rounded-full bg-white/10"
     >
-      {steps.map((stepKey, idx) => (
-        <span
-          key={stepKey}
-          className={`h-1 w-4 rounded-full transition-colors duration-300 ${
-            idx < stepIndex ? "bg-white/25" : "bg-white/[0.08]"
-          }`}
-        />
-      ))}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute left-0 top-0 h-1 w-4 rounded-full bg-[#a7ffd4] transition-transform duration-300 ease-out motion-reduce:transition-none"
-        style={{
-          transform: `translateX(calc(${stepIndex} * (1rem + 0.25rem)))`,
-        }}
+        className="block h-full rounded-full bg-[#a7ffd4] transition-[width] duration-300 ease-out motion-reduce:transition-none"
+        style={{ width: `${pct}%` }}
       />
     </span>
   );
