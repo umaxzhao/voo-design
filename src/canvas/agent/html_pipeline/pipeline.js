@@ -1,5 +1,5 @@
 import { runAntiAiChecks } from './anti_ai_checks.js';
-import { configuredImageGenerator, generateDesignReference } from './images.js';
+import { configuredImageGenerator, generateDesignReference, resolveConfiguredImageGenerator } from './images.js';
 import { createDirections, pickDirection } from './directions.js';
 import { generateHtml } from './generate_html.js';
 import { CanvasStreamer } from './incremental.js';
@@ -81,13 +81,15 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     }
     const imageSlots = [...streamer.previous.values()].filter(v => v.node.imagePrompt).slice(0, 4);
     imageAssetSlots = imageSlots.length;
-    // Image slots become independent editable raster layers when a provider is configured.
-    const imageGenerator = (!globalThis.__VOO_DESIGN_BENCH__ || globalThis.__VOO_DESIGN_BENCH_IMAGES__) && (config?.htmlImageGenerator ?? configuredImageGenerator());
+    // Image slots become independent editable raster layers via cloud provider or local Qwen Image 2.1 / FLUX.2.
+    const imageGenerator = (!globalThis.__VOO_DESIGN_BENCH__ || globalThis.__VOO_DESIGN_BENCH_IMAGES__)
+      && (config?.htmlImageGenerator ?? configuredImageGenerator() ?? await resolveConfiguredImageGenerator());
     if (imageGenerator && imageSlots.length > 0) {
       stage = 'images'; progress(stage, 'in_progress');
       const controller = new AbortController();
       const abort = () => controller.abort(); signal?.throwIfAborted(); signal?.addEventListener('abort', abort, { once: true });
-      const timeout = setTimeout(abort, 20000);
+      const timeoutMs = imageGenerator.isLocal ? Math.max(120000, imageSlots.length * 90000) : 20000;
+      const timeout = setTimeout(abort, timeoutMs);
       try {
         await Promise.race([Promise.all(imageSlots.map(async slot => {
           try {
