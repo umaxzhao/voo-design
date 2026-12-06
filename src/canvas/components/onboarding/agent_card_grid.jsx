@@ -151,6 +151,7 @@ export default function AgentCardGrid({
     ? selectableCliAgents(undefined, agentIds).filter((agent) => !agentIds || agentIds.includes(agent.id))
     : [];
   const hasApiProviders = cloudProviders.length > 0 || showCustom;
+  const installedAgentsLabel = t("firstRun.provider.installedAgentsLabel");
   const apiLabel = t("firstRun.provider.apiLabel");
   const isList = layout === "list";
   const iconSize = isList ? 18 : compact ? 18 : 28;
@@ -160,25 +161,32 @@ export default function AgentCardGrid({
   return (
     <div data-testid={testIds.grid ?? DEFAULT_TEST_IDS.grid} className="flex flex-col gap-2.5">
       {agents.length > 0 ? (
-        <div role="group" aria-label={label} className={groupContainerClass}>
-          {agents.map((agent) => {
-            const status = cliAgentStatus(agent, detection);
-            return (
-              <AgentCard
-                key={agent.id}
-                id={agent.id}
-                icon={<ProviderLogo providerId={agent.providerId} size={iconSize} />}
-                name={t(`firstRun.provider.${agent.id}`)}
-                status={status}
-                statusText={t(AGENT_STATUS_KEY[status])}
-                selected={selected === agent.id}
-                onSelect={() => onSelect(agent.id)}
-                testIds={testIds}
-                compact={compact}
-                layout={layout}
-              />
-            );
-          })}
+        <div role="group" aria-label={label} className="flex flex-col gap-1.5">
+          {hasApiProviders ? (
+            <span className="text-[11px] font-medium text-neutral-400">
+              {installedAgentsLabel}
+            </span>
+          ) : null}
+          <div className={groupContainerClass}>
+            {agents.map((agent) => {
+              const status = cliAgentStatus(agent, detection);
+              return (
+                <AgentCard
+                  key={agent.id}
+                  id={agent.id}
+                  icon={<ProviderLogo providerId={agent.providerId} size={iconSize} />}
+                  name={t(`firstRun.provider.${agent.id}`)}
+                  status={status}
+                  statusText={t(AGENT_STATUS_KEY[status])}
+                  selected={selected === agent.id}
+                  onSelect={() => onSelect(agent.id)}
+                  testIds={testIds}
+                  compact={compact}
+                  layout={layout}
+                />
+              );
+            })}
+          </div>
         </div>
       ) : null}
       {hasApiProviders && (

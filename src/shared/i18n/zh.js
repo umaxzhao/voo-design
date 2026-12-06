@@ -379,6 +379,7 @@ export default {
   "agent.connection.antigravity": "Antigravity",
   "agent.connection.deepseekHarness": "DeepSeek Harness",
   "firstRun.provider.deepseek-harness": "DeepSeek Harness",
+  "firstRun.provider.installedAgentsLabel": "已安装智能体",
   "firstRun.provider.apiLabel": "API 服务商",
   "agent.connection.opencode": "OpenCode",
   "agent.connection.antigravityDisable": "关闭Antigravity CLI",
