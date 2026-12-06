@@ -21,6 +21,11 @@ export class CanvasStreamer {
         const original = this.editor[key];
         if (typeof original === "function") { this.editor[key] = () => {}; this.restores.push(() => { this.editor[key] = original; }); }
       }
+      // On an empty document, match the document canvas dimensions to the generated artboard so PNG export never clips.
+      const existingDoc = this.editor.getDocument?.() ?? this.editor.getDoc?.();
+      if (existingDoc && (!existingDoc.nodes || existingDoc.nodes.length === 0) && this.frame?.width > 0 && this.frame?.height > 0 && typeof this.editor.setDoc === "function") {
+        this.editor.setDoc({ ...existingDoc, width: this.frame.width, height: this.frame.height }, { commit: false });
+      }
       this.frameId = this.targetFrameId ?? this.create(this.editor, { type: "frame", name: "Generated page", x: this.frame.x || 0, y: this.frame.y || 0, width: this.frame.width, height: this.frame.height, fill: "#FFFFFF", htmlKey: "__html_frame__" });
     } catch (error) {
       this.finish({ commit: false });
