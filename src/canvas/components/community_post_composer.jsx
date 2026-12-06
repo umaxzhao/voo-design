@@ -1,13 +1,18 @@
 import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ImagePlus, Layers, Sparkles, Type, X } from "lucide-react";
+import { ImagePlus, Layers, MessageSquare, Sparkles, Type, X } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
-import { COMMUNITY_POST_KIND, createUserCommunityPost } from "./community_posts.js";
+import {
+  COMMUNITY_POST_KIND,
+  DISCUSSION_CATEGORIES,
+  createUserCommunityPost,
+} from "./community_posts.js";
 
 const KIND_TABS = [
   { id: COMMUNITY_POST_KIND.DESIGN, labelKey: "welcome.community.postKindDesign", Icon: Layers },
   { id: COMMUNITY_POST_KIND.SKILL, labelKey: "welcome.community.postKindSkill", Icon: Sparkles },
   { id: COMMUNITY_POST_KIND.PROMPT, labelKey: "welcome.community.postKindPrompt", Icon: Type },
+  { id: COMMUNITY_POST_KIND.DISCUSSION, labelKey: "welcome.community.postKindDiscussion", Icon: MessageSquare },
 ];
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
@@ -48,6 +53,7 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
   const [description, setDescription] = useState("");
   const [promptBody, setPromptBody] = useState("");
   const [skillContent, setSkillContent] = useState("");
+  const [discussionCategory, setDiscussionCategory] = useState("general");
   const [preview, setPreview] = useState("");
   const [attachedDoc, setAttachedDoc] = useState(null);
   const [error, setError] = useState("");
@@ -90,7 +96,8 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
     title.trim().length > 0 &&
     (kind === COMMUNITY_POST_KIND.DESIGN ||
       (kind === COMMUNITY_POST_KIND.SKILL && skillContent.trim().length > 0) ||
-      (kind === COMMUNITY_POST_KIND.PROMPT && promptBody.trim().length > 0));
+      ((kind === COMMUNITY_POST_KIND.PROMPT || kind === COMMUNITY_POST_KIND.DISCUSSION) &&
+        promptBody.trim().length > 0));
 
   const handleSubmit = (event) => {
     event.preventDefault();
@@ -98,14 +105,24 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
     const created = createUserCommunityPost({
       kind,
       title,
-      description,
-      body: kind === COMMUNITY_POST_KIND.PROMPT ? promptBody : "",
+      description: kind === COMMUNITY_POST_KIND.DISCUSSION ? "" : description,
+      body:
+        kind === COMMUNITY_POST_KIND.PROMPT || kind === COMMUNITY_POST_KIND.DISCUSSION
+          ? promptBody
+          : "",
       skillContent: kind === COMMUNITY_POST_KIND.SKILL ? skillContent : "",
-      preview,
+      preview: kind === COMMUNITY_POST_KIND.DISCUSSION ? "" : preview,
       document: kind === COMMUNITY_POST_KIND.DESIGN ? attachedDoc?.document ?? null : null,
       width: attachedDoc?.width ?? 1440,
       height: attachedDoc?.height ?? 900,
-      category: kind === COMMUNITY_POST_KIND.SKILL ? "skill" : kind === COMMUNITY_POST_KIND.PROMPT ? "prompt" : "web",
+      category:
+        kind === COMMUNITY_POST_KIND.DISCUSSION
+          ? discussionCategory
+          : kind === COMMUNITY_POST_KIND.SKILL
+            ? "skill"
+            : kind === COMMUNITY_POST_KIND.PROMPT
+              ? "prompt"
+              : "web",
     });
     if (created) {
       onPublished?.(created);
@@ -139,8 +156,8 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
       </div>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-4 p-5">
-        {/* 3 post kinds: Design / Skill / Prompt */}
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-white/[0.04] p-1" role="tablist">
+        {/* 4 post kinds: Design / Skill / Prompt / Discussion */}
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-white/[0.04] p-1" role="tablist">
           {KIND_TABS.map(({ id, labelKey, Icon }) => {
             const active = kind === id;
             return (
@@ -182,17 +199,54 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
           />
         </label>
 
-        <label className="flex flex-col gap-1.5 text-[11px] text-neutral-400">
-          <span>{t("welcome.community.postDescLabel")}</span>
-          <input
-            type="text"
-            maxLength={240}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={t("welcome.community.postDescPlaceholder")}
-            className="w-full rounded-xl bg-neutral-800 px-3 py-2 text-xs text-neutral-100 placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          />
-        </label>
+        {kind === COMMUNITY_POST_KIND.DISCUSSION ? (
+          <>
+            <div className="flex flex-col gap-1.5 text-[11px] text-neutral-400">
+              <span>{t("welcome.community.postDiscussionCategory")}</span>
+              <div className="flex flex-wrap gap-1.5" role="group">
+                {DISCUSSION_CATEGORIES.map((cat) => (
+                  <button
+                    key={cat.id}
+                    type="button"
+                    aria-pressed={discussionCategory === cat.id}
+                    onClick={() => setDiscussionCategory(cat.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                      discussionCategory === cat.id
+                        ? "bg-white/15 font-medium text-white"
+                        : "bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200"
+                    }`}
+                  >
+                    {t(cat.labelKey)}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <label className="flex flex-col gap-1.5 text-[11px] text-neutral-400">
+              <span>{t("welcome.community.postDiscussionBody")}</span>
+              <textarea
+                rows={6}
+                required
+                data-testid="community-composer-discussion-input"
+                value={promptBody}
+                onChange={(e) => setPromptBody(e.target.value)}
+                placeholder={t("welcome.community.postDiscussionPlaceholder")}
+                className="w-full rounded-xl bg-neutral-800 px-3 py-2 text-xs leading-relaxed text-neutral-100 placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              />
+            </label>
+          </>
+        ) : (
+          <label className="flex flex-col gap-1.5 text-[11px] text-neutral-400">
+            <span>{t("welcome.community.postDescLabel")}</span>
+            <input
+              type="text"
+              maxLength={240}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={t("welcome.community.postDescPlaceholder")}
+              className="w-full rounded-xl bg-neutral-800 px-3 py-2 text-xs text-neutral-100 placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            />
+          </label>
+        )}
 
         {kind === COMMUNITY_POST_KIND.SKILL && (
           <label className="flex flex-col gap-1.5 text-[11px] text-neutral-400">
@@ -224,7 +278,8 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
           </label>
         )}
 
-        {/* Cover image upload & optional current-canvas import for Design posts */}
+        {/* Cover image upload & optional current-canvas import for non-discussion posts */}
+        {kind !== COMMUNITY_POST_KIND.DISCUSSION && (
         <div className="flex flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <input
@@ -271,6 +326,7 @@ export default function CommunityPostComposer({ initialKind = COMMUNITY_POST_KIN
             </div>
           ) : null}
         </div>
+        )}
 
         {error ? <p className="text-[11px] text-rose-400">{error}</p> : null}
 

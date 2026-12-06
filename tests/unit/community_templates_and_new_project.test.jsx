@@ -228,9 +228,29 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(activeState.welcomeOpen).toBe(false);
   });
 
-  it("welcome dashboard renders the community templates nav button", () => {
+  it("welcome dashboard renders the community nav button", () => {
     const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
-    expect(html).toContain("社区模板");
+    expect(html).toContain(">社区<");
+    expect(html).not.toContain("社区模板");
+  });
+
+  it("orders community tabs with Design Styles second (without count) and includes BBS Discussions", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CommunityTemplatesView, { onUseTemplate: () => {} }),
+    );
+    const iTemplates = html.indexOf('data-testid="community-tab-templates"');
+    const iStyles = html.indexOf('data-testid="community-tab-styles"');
+    const iSkills = html.indexOf('data-testid="community-tab-skills"');
+    const iPrompts = html.indexOf('data-testid="community-tab-prompts"');
+    const iDiscussions = html.indexOf('data-testid="community-tab-discussions"');
+    expect(iTemplates).toBeGreaterThan(-1);
+    expect(iStyles).toBeGreaterThan(iTemplates);
+    expect(iSkills).toBeGreaterThan(iStyles);
+    expect(iPrompts).toBeGreaterThan(iSkills);
+    expect(iDiscussions).toBeGreaterThan(iPrompts);
+    expect(html).toContain(">设计风格<");
+    expect(html).not.toMatch(/设计风格\s*\(\d+\)/);
+    expect(html).toContain(">讨论<");
   });
 
   it("keeps welcome dashboard content usable on phones while preserving desktop breakpoints", () => {
