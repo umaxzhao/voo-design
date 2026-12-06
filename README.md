@@ -21,7 +21,7 @@ npx -y voo-create install
 
 <p align="center">Or install into <strong>Claude Code</strong>, <strong>Codex</strong>, or <strong>Antigravity</strong> and type <code>/voo</code>.</p>
 
-![VOO Create editor interface with mint-green frame, dark layer tree, properties panel, music discovery canvas, and bottom-right Design Bot dock](docs/screenshots/voo-editor-real.png)
+![VOO Create editor interface with mint-green frame, dark layer tree, properties panel, Solaris Horizon poster canvas, and bottom-right Design Bot dock](docs/screenshots/voo-editor-real.png)
 
 ## Hand off the canvas
 
