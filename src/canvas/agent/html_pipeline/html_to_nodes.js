@@ -133,26 +133,43 @@ export function htmlToNodes(doc, frame = {}) {
       const style = css[`border${side}Style`] ?? css.borderStyle;
       return { width: style === 'none' || style === 'hidden' ? 0 : width, paint: parseColor(css[`border${side}Color`] || css.borderColor) };
     });
-    const isInteractivePill =
+    const hasVisibleBox = Boolean(background || sides.some((s) => s.width && s.paint));
+    const hasDirectText = Array.from(el.childNodes || []).some(
+      (child) => child.nodeType === 3 && Boolean(child.textContent?.trim()),
+    );
+    const isTextBadge =
       !isFlexOrGrid &&
-      (el.tagName === 'BUTTON' || el.tagName === 'A') &&
-      Boolean(background || sides.some((s) => s.width && s.paint)) &&
+      !inferredVerticalBlock &&
+      el !== doc.body &&
+      !imagePrompt &&
+      hasVisibleBox &&
+      hasDirectText &&
       r.width > 0 && r.height > 0;
-    const layout = isFlexOrGrid || inferredVerticalBlock || isInteractivePill;
+    const isBoxedContainer =
+      !isFlexOrGrid &&
+      !inferredVerticalBlock &&
+      !isTextBadge &&
+      el !== doc.body &&
+      !imagePrompt &&
+      hasVisibleBox &&
+      elementChildren.length > 0 &&
+      r.width > 0 && r.height > 0;
+    const layout = isFlexOrGrid || inferredVerticalBlock || isTextBadge || isBoxedContainer;
     const uniform = sides.every(s => s.width === sides[0].width && s.paint?.color === sides[0].paint?.color && s.paint?.alpha === sides[0].paint?.alpha);
     if (r.width > 0 && r.height > 0 && (layout || background || sides.some(s => s.width && s.paint) || imagePrompt)) {
       const border = uniform ? sides[0] : { width: 0 };
       const node = { ...base, key, htmlKey: key, type: layout ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
       if (layout) {
-        const vertical = inferredVerticalBlock || (!isInteractivePill && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
+        const vertical = inferredVerticalBlock || isBoxedContainer || (!isTextBadge && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
         const align = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start' }[value] || value || 'start');
+        const badgeJustify = css.textAlign === 'left' ? 'start' : css.textAlign === 'right' ? 'end' : 'center';
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: inferredVerticalBlock ? inferredBlockGap : isInteractivePill ? 8 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
-          crossGap: inferredVerticalBlock || isInteractivePill ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
+          gap: inferredVerticalBlock ? inferredBlockGap : isTextBadge ? 6 : isBoxedContainer ? 0 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          crossGap: inferredVerticalBlock || isTextBadge || isBoxedContainer ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
-          alignItems: isInteractivePill ? 'center' : align(css.alignItems),
-          justifyContent: isInteractivePill ? 'center' : align(css.justifyContent),
-          wrap: !inferredVerticalBlock && !isInteractivePill && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
+          alignItems: isTextBadge ? 'center' : align(css.alignItems),
+          justifyContent: isTextBadge ? badgeJustify : align(css.justifyContent),
+          wrap: !inferredVerticalBlock && !isTextBadge && !isBoxedContainer && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
       if (css.boxShadow && css.boxShadow !== 'none') {

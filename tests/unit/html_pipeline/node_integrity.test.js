@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { validateAndRepairNodes } from '../../../src/canvas/agent/html_pipeline/node_integrity.js';
+import { htmlToNodes } from '../../../src/canvas/agent/html_pipeline/html_to_nodes.js';
 
 it('clamps off-canvas elements, drops degenerate/broken paths, and repairs text wrapping', () => {
   const frame = { x: 0, y: 0, width: 900, height: 1200 };
@@ -59,4 +60,47 @@ it('rescues invisible same-color text on dark or light containers', () => {
   const { nodes } = validateAndRepairNodes(raw, frame);
   expect(nodes.find((n) => n.key === 'dark-text').fill).toBe('#F5F5F5');
   expect(nodes.find((n) => n.key === 'light-text').fill).toBe('#111111');
+});
+
+it('keeps span/div tag badges as unified Auto Layout frames containing their text instead of splitting into siblings', () => {
+  const baseStyle = {
+    display: 'inline-block', visibility: 'visible', opacity: '1', backgroundColor: '#d4a373',
+    backgroundImage: 'none', borderWidth: '0px', borderRadius: '999px', fontFamily: 'Inter',
+    fontSize: '12px', fontWeight: '500', color: '#100e0d', letterSpacing: '0px', lineHeight: '16px',
+    textAlign: 'center', whiteSpace: 'nowrap', paddingTop: '4px', paddingRight: '10px', paddingBottom: '4px', paddingLeft: '10px',
+  };
+  const makeTag = (id, label, x) => {
+    const text = { nodeType: 3, textContent: label };
+    const el = {
+      nodeType: 1, tagName: 'SPAN', dataset: { vooId: id }, css: { ...baseStyle },
+      childNodes: [text], children: [], getAttribute: () => null,
+      getBoundingClientRect: () => ({ x, y: 10, width: 68, height: 24 }),
+    };
+    return el;
+  };
+  const tag1 = makeTag('tag-jasmine', 'Jasmine', 0);
+  const tag2 = makeTag('tag-peach', 'Peach', 76);
+  const row = {
+    nodeType: 1, tagName: 'DIV', dataset: { vooId: 'flavor-row' },
+    css: { ...baseStyle, display: 'flex', flexDirection: 'row', gap: '8px', backgroundColor: 'transparent', paddingTop: '0px', paddingRight: '0px', paddingBottom: '0px', paddingLeft: '0px' },
+    childNodes: [tag1, tag2], children: [tag1, tag2], getAttribute: () => null,
+    getBoundingClientRect: () => ({ x: 0, y: 10, width: 160, height: 24 }),
+  };
+  tag1.parentElement = row;
+  tag2.parentElement = row;
+  const doc = {
+    body: row,
+    defaultView: { getComputedStyle: (el) => el.css },
+    createRange: () => ({
+      selectNodeContents() {},
+      getClientRects: () => [{ x: 10, y: 14, width: 48, height: 16 }],
+      getBoundingClientRect: () => ({ x: 10, y: 14, width: 48, height: 16 }),
+    }),
+  };
+  const nodes = htmlToNodes(doc);
+  const badge1 = nodes.find((n) => n.key === 'tag-jasmine');
+  const text1 = nodes.find((n) => n.key === 'tag-jasmine/text:0');
+  expect(badge1.type).toBe('frame');
+  expect(badge1.autoLayout).toMatchObject({ direction: 'horizontal', alignItems: 'center', justifyContent: 'center' });
+  expect(text1.parentKey).toBe('tag-jasmine');
 });
