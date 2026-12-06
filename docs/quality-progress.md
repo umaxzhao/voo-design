@@ -22,6 +22,8 @@ GitHub 候选 `d3c20181` 的 Linux HTML 导入通过。旧响应式用例在 390
 
 旋转路径合并用例改为在已选曲线上打开上下文菜单。此前右击的是两段曲线之间的空白，在并发门禁中偶发打开画布菜单。定向检查核对了合并前后每个文档坐标、撤销和重做，另从独立 ZIP 在全新浏览器中冷重开。[旋转路径](/private/tmp/voo-beta13-mask-fixed-pen_join_rotation.log) [钢笔冷重开](/private/tmp/voo-beta13-mask-fixed-pen_join_cold_reopen.log) [全量单测、设计 lint 和生产构建](/private/tmp/voo-beta13-mask-gate.log)
 
+候选 `bc02ea64` 的 Linux 门禁完成全部 139 步，138 步通过。唯一失败为视频静帧 PNG 的像素断言，裁剪播放已通过。PNG 用例在检测到真实有效帧的同一浏览器任务导出，随后独立解码并核对 PNG 像素，避免采样落入两次循环之间的解码间隙。本机 Chromium 定向复验通过，包括真实选文件、挂载播放器、裁剪、PNG 取帧、拖入、ZIP 冷重开和 HTML 内嵌视频。[本轮 GitHub 门禁和证据](https://github.com/umaxzhao/voo-design/actions/runs/47680638810) [本机复验](/private/tmp/voo-beta13-video-fixed.log)
+
 ## 2026-12-07 首次引导与钢笔预览
 
 `platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)

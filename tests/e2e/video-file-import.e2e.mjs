@@ -12,25 +12,32 @@ const archivePath = join(dir, "project.zip");
 await writeFile(clipPath, clip);
 let clipId;
 
-async function expectPlayback(page, id, expected = ["blue", "red"]) {
-  const colors = await page.evaluate(async ({ id, expected }) => {
+async function expectPlayback(page, id, expected = ["blue", "red"], { capturePng = false } = {}) {
+  const { colors, png } = await page.evaluate(async ({ id, expected, capturePng }) => {
     const engine = window.__vooEditor;
     const node = engine.getDocument().nodes.find(node => node.id === id);
     const canvas = document.createElement("canvas");
     const colors = new Set();
+    let png;
     const until = performance.now() + (expected.length === 1 ? 1300 : 8000);
     while (performance.now() < until && colors.size < 2) {
       engine.renderLayerPass(canvas, [id], {
         stageWidth: node.width, stageHeight: node.height, viewport: { zoom: 1, panX: -node.x, panY: -node.y },
       });
       const [r, g, b, a] = canvas.getContext("2d").getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
-      if (a === 255 && g < 40 && r > 200 && b < 40) colors.add("red");
+      if (a === 255 && g < 40 && r > 200 && b < 40) {
+        colors.add("red");
+        // Export the decoded frame in this same turn, before the short trim
+        // loop can seek and leave the video temporarily without a current frame.
+        if (capturePng && !png) png = engine.exportSelectionPng([id], { scale: 1 }).dataUrl;
+      }
       if (a === 255 && g < 40 && r < 40 && b > 200) colors.add("blue");
       await new Promise(requestAnimationFrame);
     }
-    return [...colors].sort();
-  }, { id, expected });
+    return { colors: [...colors].sort(), png };
+  }, { id, expected, capturePng });
   assert.deepEqual(colors, expected, "the painted colors match the video and its trim interval");
+  return png;
 }
 
 async function drop(page, name, type, bytes, includeImage = false) {
@@ -110,18 +117,18 @@ try {
     }, clipId);
     assert.deepEqual(rate, [1 / 16, 1 / 16]);
     await speed.fill("2"); await speed.press("Enter");
-    await expectPlayback(page, clipId, ["red"]);
-    const pixels = await page.evaluate(async id => {
-      const result = window.__vooEditor.exportSelectionPng([id], { scale: 1 });
+    const png = await expectPlayback(page, clipId, ["red"], { capturePng: true });
+    const pixels = await page.evaluate(async dataUrl => {
       const image = new Image();
-      image.src = result.dataUrl;
+      image.src = dataUrl;
       await image.decode();
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d");
       ctx.drawImage(image, 0, 0);
       return [...ctx.getImageData(48, 32, 1, 1).data];
-    }, clipId);
-    assert.ok(pixels[0] > 200 && pixels[1] < 40 && pixels[2] < 40 && pixels[3] === 255);
+    }, png);
+    assert.ok(pixels[0] > 200 && pixels[1] < 40 && pixels[2] < 40 && pixels[3] === 255,
+      `the PNG contains the decoded red video frame, received RGBA ${pixels.join(",")}`);
     await drop(page, "extension-only.WEBM", "", clip, true);
     await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.filter(n => n.kind === "video").length === 2);
     const dropped = await page.evaluate(() => window.__vooEditor.getDocument().nodes.find(n => n.name === "extension-only.WEBM"));
