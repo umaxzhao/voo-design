@@ -22,6 +22,21 @@ function isValidPathD(d) {
  * inside the artboard, have valid geometry/SVG paths, never clip text or
  * collide awkwardly with sibling image slots, and keep valid Auto Layout trees.
  */
+function hexLuminance(hex) {
+  if (typeof hex !== 'string' || !/^#[\da-f]{6}$/i.test(hex)) return null;
+  const r = parseInt(hex.slice(1, 3), 16) / 255;
+  const g = parseInt(hex.slice(3, 5), 16) / 255;
+  const b = parseInt(hex.slice(5, 7), 16) / 255;
+  const lin = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function contrastRatio(l1, l2) {
+  const hi = Math.max(l1, l2);
+  const lo = Math.min(l1, l2);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
 export function validateAndRepairNodes(rawNodes, frame = {}) {
   const input = Array.isArray(rawNodes) ? rawNodes : [];
   const hasFrameBounds =
@@ -199,6 +214,28 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           }
         }
       }
+    }
+  }
+
+  // 8. Invisible same-color text contrast rescue (e.g. dark text accidentally on dark container)
+  const byKey = new Map(nodes.map((n) => [n.key, n]));
+  for (const node of nodes) {
+    if (node.type !== 'text' || !node.parentKey) continue;
+    const textLum = hexLuminance(node.fill);
+    if (textLum == null) continue;
+    let cur = byKey.get(node.parentKey);
+    let bgLum = null;
+    while (cur) {
+      if ((cur.fillOpacity ?? 1) >= 0.75) {
+        const lum = hexLuminance(cur.fill);
+        if (lum != null) { bgLum = lum; break; }
+      }
+      cur = cur.parentKey ? byKey.get(cur.parentKey) : null;
+    }
+    if (bgLum != null && contrastRatio(textLum, bgLum) < 1.35) {
+      node.fill = bgLum < 0.35 ? '#F5F5F5' : '#111111';
+      node.fillOpacity = 1;
+      stats.repaired += 1;
     }
   }
 

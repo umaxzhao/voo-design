@@ -128,6 +128,40 @@ export function compileArbitraryTailwind(html) {
         continue;
       }
 
+      // 0d. Aspect ratio: aspect-square, aspect-video, aspect-[4/3], aspect-[16/9]
+      if (token === 'aspect-square') { rules.push(`${sel}{aspect-ratio:1/1}`); continue; }
+      if (token === 'aspect-video') { rules.push(`${sel}{aspect-ratio:16/9}`); continue; }
+      const aspectMatch = token.match(/^aspect-\[([^\]]+)\]$/);
+      if (aspectMatch) { rules.push(`${sel}{aspect-ratio:${aspectMatch[1].replace(/_/g, ' ')}}`); continue; }
+
+      // 0e. Space between children: space-y-4, space-x-3, space-y-[20px]
+      const spaceMatch = token.match(/^space-(x|y)-(\d+(?:\.\d+)?|\[[^\]]+\])$/);
+      if (spaceMatch) {
+        const [, axis, rawAmt] = spaceMatch;
+        const val = rawAmt.startsWith('[') ? rawAmt.slice(1, -1) : `${Number(rawAmt) * 0.25}rem`;
+        const prop = axis === 'y' ? 'margin-top' : 'margin-left';
+        rules.push(`${sel}>:not([hidden])~:not([hidden]){${prop}:${val}}`);
+        continue;
+      }
+
+      // 0f. Divide borders: divide-y, divide-x, divide-white/10, divide-[#...]/N
+      if (token === 'divide-y') { rules.push(`${sel}>:not([hidden])~:not([hidden]){border-top-width:1px;border-top-style:solid}`); continue; }
+      if (token === 'divide-x') { rules.push(`${sel}>:not([hidden])~:not([hidden]){border-left-width:1px;border-left-style:solid}`); continue; }
+      const divColor = token.match(/^divide-(\[[^\]]+\]|white|black|[a-z]+-\d{2,3})(?:\/(\d{1,3}))?$/);
+      if (divColor) {
+        const resolved = resolveColorToken(divColor[1], divColor[2]);
+        if (resolved) { rules.push(`${sel}>:not([hidden])~:not([hidden]){border-color:${resolved}}`); continue; }
+      }
+
+      // 0g. Ring outlines (mapped to crisp 1px/2px inset box-shadow or border): ring-1, ring-white/10, ring-[#...]/N
+      if (token === 'ring' || token === 'ring-1') { rules.push(`${sel}{border-width:1px;border-style:solid}`); continue; }
+      if (token === 'ring-2') { rules.push(`${sel}{border-width:2px;border-style:solid}`); continue; }
+      const ringColor = token.match(/^ring-(\[[^\]]+\]|white|black|[a-z]+-\d{2,3})(?:\/(\d{1,3}))?$/);
+      if (ringColor) {
+        const resolved = resolveColorToken(ringColor[1], ringColor[2]);
+        if (resolved) { rules.push(`${sel}{border-color:${resolved}}`); continue; }
+      }
+
       // 1. White/black with opacity slash: bg-white/5, border-white/10, text-white/70
       const wbMatch = token.match(/^(bg|text|border)-(white|black)\/(\d{1,3})$/);
       if (wbMatch) {
@@ -196,7 +230,7 @@ export class HtmlRenderer {
     html = expandLucideIcons(html);
     const jitCss = compileArbitraryTailwind(html);
     // Put utilities before authored styles so custom variables and overrides win.
-    const utilities = `<style data-voo-tailwind-lite>${tailwindLite}</style>${jitCss ? `<style data-voo-tailwind-jit>${jitCss}</style>` : ''}`;
+    const utilities = `<style data-voo-tailwind-lite>${tailwindLite}\n[data-image-prompt]{min-height:120px;min-width:120px;}</style>${jitCss ? `<style data-voo-tailwind-jit>${jitCss}</style>` : ''}`;
     html = /<head\b[^>]*>/i.test(html)
       ? html.replace(/<head\b[^>]*>/i, head => head + utilities)
       : utilities + html;

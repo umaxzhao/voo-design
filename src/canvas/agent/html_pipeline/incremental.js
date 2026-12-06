@@ -38,10 +38,14 @@ export class CanvasStreamer {
       this.authoring.assertCurrent();
       const rawNodes = this.convert(doc, this.frame);
       const { nodes } = validateAndRepairNodes(rawNodes, this.frame);
-      // Sync root artboard background with <body> fill (so dark designs never flash/fall back to white #FFFFFF) and clip overflow cleanly.
-      const bodyNode = nodes.find((n) => n.key === "body" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0);
-      if (bodyNode && this.frameId) {
-        this.editor.updateNode?.(this.frameId, { fill: bodyNode.fill, fillOpacity: bodyNode.fillOpacity ?? 1, clipContent: true });
+      // Sync root artboard background with <body> or full-bleed root wrapper fill (so dark designs never fall back to #FFFFFF) and clip overflow cleanly.
+      const fw = this.frame?.width || 0;
+      const fh = this.frame?.height || 0;
+      const backdropNode =
+        nodes.find((n) => n.key === "body" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0) ||
+        nodes.find((n) => n.type !== "text" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0 && fw > 0 && fh > 0 && n.width >= fw - 4 && n.height >= fh - 4);
+      if (backdropNode && this.frameId) {
+        this.editor.updateNode?.(this.frameId, { fill: backdropNode.fill, fillOpacity: backdropNode.fillOpacity ?? 1, clipContent: true });
       }
       const steps = this.applySteps(nodes);
       this.authoring.begin(nodes.length);

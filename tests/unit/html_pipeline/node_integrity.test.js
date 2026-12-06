@@ -47,3 +47,16 @@ it('nudges headline slightly upward when it accidentally collides with top edge 
   const headline = nodes.find((n) => n.key === 'headline');
   expect(headline.y + headline.height).toBeLessThanOrEqual(194);
 });
+
+it('rescues invisible same-color text on dark or light containers', () => {
+  const frame = { x: 0, y: 0, width: 800, height: 600 };
+  const raw = [
+    { key: 'dark-card', type: 'frame', x: 20, y: 20, width: 300, height: 120, fill: '#0B0D0C', fillOpacity: 1 },
+    { key: 'dark-text', type: 'text', parentKey: 'dark-card', x: 40, y: 40, width: 200, height: 24, fontSize: 16, fill: '#111111', fillOpacity: 1, text: 'Invisible dark text' },
+    { key: 'light-card', type: 'frame', x: 20, y: 180, width: 300, height: 120, fill: '#FAFAFA', fillOpacity: 1 },
+    { key: 'light-text', type: 'text', parentKey: 'light-card', x: 40, y: 200, width: 200, height: 24, fontSize: 16, fill: '#FFFFFF', fillOpacity: 1, text: 'Invisible light text' },
+  ];
+  const { nodes } = validateAndRepairNodes(raw, frame);
+  expect(nodes.find((n) => n.key === 'dark-text').fill).toBe('#F5F5F5');
+  expect(nodes.find((n) => n.key === 'light-text').fill).toBe('#111111');
+});
