@@ -45,7 +45,13 @@ const NAMED_PALETTE = {
   fuchsia: { 300: '#f0abfc', 400: '#e879f9', 500: '#d946ef', 600: '#c026d3' },
   pink: { 300: '#f9a8d4', 400: '#f472b6', 500: '#ec4899', 600: '#db2777' },
   rose: { 300: '#fda4af', 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
-  amber: { 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
+  amber: { 50: '#fffbeb', 100: '#fef3c7', 200: '#fde68a', 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706', 900: '#78350f' },
+  yellow: { 50: '#fefce8', 100: '#fef9c3', 200: '#fef08a', 300: '#fde047', 400: '#facc15', 500: '#eab308' },
+  lime: { 100: '#ecfccb', 200: '#d9f99d', 300: '#bef264', 400: '#a3e635', 500: '#84cc16' },
+  orange: { 50: '#fff7ed', 100: '#ffedd5', 400: '#fb923c', 500: '#f97316', 600: '#ea580c' },
+  red: { 50: '#fef2f2', 100: '#fee2e2', 400: '#f87171', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c' },
+  blue: { 50: '#eff6ff', 100: '#dbeafe', 400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8' },
+  stone: { 50: '#fafaf9', 100: '#f5f5f4', 200: '#e7e5e4', 300: '#d6d3d1', 400: '#a8a29e', 500: '#78716c', 700: '#44403c', 800: '#292524', 900: '#1c1917' },
 };
 
 const GRADIENT_DIRS = {
@@ -161,6 +167,15 @@ export function compileArbitraryTailwind(html) {
         const resolved = resolveColorToken(ringColor[1], ringColor[2]);
         if (resolved) { rules.push(`${sel}{border-color:${resolved}}`); continue; }
       }
+
+      // 0h. Bundled editorial font families & neo-brutalist arbitrary box shadows
+      if (token === 'font-serif') { rules.push(`${sel}{font-family:"Playfair Display","Bitter",Georgia,serif}`); continue; }
+      if (token === 'font-display') { rules.push(`${sel}{font-family:"Archivo Black",system-ui,sans-serif}`); continue; }
+      if (token === 'font-hand') { rules.push(`${sel}{font-family:"Caveat",cursive}`); continue; }
+      if (token === 'border-black') { rules.push(`${sel}{border-color:#000000}`); continue; }
+      if (token === 'border-white') { rules.push(`${sel}{border-color:#ffffff}`); continue; }
+      const shadowArb = token.match(/^shadow-\[([^\]]+)\]$/);
+      if (shadowArb) { rules.push(`${sel}{box-shadow:${shadowArb[1].replace(/_/g, ' ')}}`); continue; }
 
       // 1. White/black with opacity slash: bg-white/5, border-white/10, text-white/70
       const wbMatch = token.match(/^(bg|text|border)-(white|black)\/(\d{1,3})$/);

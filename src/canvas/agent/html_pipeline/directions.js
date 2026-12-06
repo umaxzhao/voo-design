@@ -19,11 +19,11 @@ export function validateDirections(value, { minCount = 2 } = {}) {
 export async function createDirections(options) {
   const single = Boolean(options?.single);
   const countInstruction = single
-    ? 'Return a JSON array with 1 decisive, cohesive direction: [{id,name,mood,layoutIdea,designSystem}].'
-    : 'Return an array of 2–3 visually distinct directions: {id,name,mood,layoutIdea,designSystem}.';
+    ? 'Return a JSON array with 1 decisive, cohesive direction tailored authentically to the brief\'s requested aesthetic (light, paper, brutalist, soft-pop, luxury, or dark — never force dark mode unless the brief asks for dark): [{id,name,mood,layoutIdea,designSystem}].'
+    : 'Return an array of 2–3 visually distinct directions (varying color mode, typography voice, and layout rhythm): {id,name,mood,layoutIdea,designSystem}.';
   return callJson({
     ...options,
-    system: `Art direct a finished page. ${UI_RULES} Nest flex/grid containers for auto-layout frames. ${countInstruction} Each designSystem must follow this complete v1 contract. Preset examples: ${JSON.stringify(Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 3))}`,
+    system: `Art direct a finished page. ${UI_RULES} Nest flex/grid containers for auto-layout frames. ${countInstruction} Each designSystem must follow this complete v1 contract. Preset examples: ${JSON.stringify(Object.values(DESIGN_SYSTEM_PRESETS).slice(0, 4))}`,
     user: options.brief,
     validate: (value) => validateDirections(value, { minCount: single ? 1 : 2 }),
   });
