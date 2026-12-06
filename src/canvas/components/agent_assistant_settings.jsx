@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { setSetting } from "../../shared/settings.js";
 import {
@@ -20,7 +20,6 @@ import DesignBotAvatar from "./agent-panel/design_bot_avatar.jsx";
 import {
   useActiveDesignBot,
   useDesignBotRoster,
-  useDockDesignBots,
 } from "./agent-panel/use_active_design_bot.js";
 
 const MIN_STEPS = 4;
@@ -40,9 +39,7 @@ const EMPTY_BOT_DRAFT = {
 export default function AgentAssistantSettings() {
   const { t } = useI18n();
   const [activeBot, selectBot] = useActiveDesignBot();
-  const [dockBots, toggleDockBot] = useDockDesignBots();
   const rosterBots = useDesignBotRoster("menu");
-  const dockedIds = new Set(dockBots.map((bot) => bot.id));
   const [botDraft, setBotDraft] = useState(null);
   const [confirmBeforeImage, setConfirmBeforeImage] = useState(() =>
     readSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE, AGENT_DEFAULTS.confirmBeforeImage),
@@ -296,40 +293,6 @@ export default function AgentAssistantSettings() {
             </div>
           </form>
         )}
-
-        <div className="flex flex-col gap-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-neutral-300">{t("settings.bot.dockBots")}</span>
-            <span className="text-[10px] font-mono text-neutral-400">
-              {dockBots.length}/{rosterBots.length}
-            </span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {rosterBots.map((bot) => {
-              const pinned = dockedIds.has(bot.id);
-              const onlyOne = pinned && dockBots.length <= 1;
-              return (
-                <button
-                  key={bot.id}
-                  type="button"
-                  aria-pressed={pinned}
-                  disabled={onlyOne}
-                  data-testid={`settings-dock-bot-${bot.id}`}
-                  onClick={() => toggleDockBot(bot.id)}
-                  className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[11px] transition-colors ${
-                    pinned
-                      ? "bg-white/[0.1] text-white"
-                      : "bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200"
-                  } ${onlyOne ? "cursor-default" : "cursor-pointer"}`}
-                >
-                  <DesignBotAvatar bot={bot} size={18} />
-                  <span className="font-medium">{bot.bot.codename}</span>
-                  {pinned && <Check size={12} strokeWidth={2} className="text-neutral-200" aria-hidden="true" />}
-                </button>
-              );
-            })}
-          </div>
-        </div>
       </div>
 
       <SettingsSection title={t("settings.assistant.title")} hint={t("settings.assistant.hint")}>
