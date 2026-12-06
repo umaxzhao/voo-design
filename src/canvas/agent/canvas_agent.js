@@ -116,6 +116,8 @@ export async function runAgentTurn({
     const defaultY = posMatch ? Number(posMatch[2]) : 0;
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
+    const enabledSkillsBrief = formatEnabledSkillsPrompt(getSetting(AGENT_SKILLS_KEY));
+    if (enabledSkillsBrief) briefParts.push(enabledSkillsBrief);
     if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
     if (styleNote) briefParts.push(`Style notes: ${styleNote}`);
     const brief = briefParts.join("\n");
