@@ -403,18 +403,36 @@ export async function resolveLocalEngineImageConfig({ fetch: fetchImpl } = {}) {
       fetch: fetchImpl,
     }).catch(() => null);
   }
-  const models = Array.isArray(capabilities?.models) ? capabilities.models : [];
-  const installedImages = models.filter(
-    (m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"),
-  );
-  if (installedImages.length === 0) return null;
-  const preferred =
-    installedImages.find((m) => m.id === "qwen-image-2.1-q4") ||
-    installedImages.find((m) => m.id === "flux2-klein-4b-q4") ||
-    installedImages[0];
+  const readyIds = Array.isArray(capabilities?.capabilities?.image?.readyModels)
+    ? capabilities.capabilities.image.readyModels.filter((id) => typeof id === "string" && id.trim())
+    : [];
+  let candidateIds = [...readyIds];
+  if (candidateIds.length === 0) {
+    const models = Array.isArray(capabilities?.models) ? capabilities.models : [];
+    candidateIds = models
+      .filter((m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"))
+      .map((m) => m.id)
+      .filter(Boolean);
+  }
+  if (candidateIds.length === 0) {
+    const modelsResp = await localRequest(endpointUrl(endpoint, "/models"), {
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    const list = Array.isArray(modelsResp?.models) ? modelsResp.models : [];
+    candidateIds = list
+      .filter((m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"))
+      .map((m) => m.id)
+      .filter(Boolean);
+  }
+  if (candidateIds.length === 0) return null;
+  const preferredId =
+    candidateIds.find((id) => id === "qwen-image-2.1-q4") ||
+    candidateIds.find((id) => id === "flux2-klein-4b-q4") ||
+    candidateIds[0];
   return {
     providerId: "local",
-    modelId: preferred.id,
+    modelId: preferredId,
   };
 }
 
