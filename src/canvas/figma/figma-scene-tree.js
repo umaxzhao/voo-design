@@ -56,9 +56,26 @@ export function buildTopLevel(message) {
   }
   for (const node of nodes.values()) node.children.sort(byPosition);
   // Figma pages in their own order; each one becomes a single editor page.
-  const canvases = [...nodes.values()]
+  // Skip Figma's hidden "Internal Only Canvas" (backing storage for external
+  // SYMBOL definitions already resolved by expandInstances) whenever at least
+  // one user canvas exists.
+  const allCanvases = [...nodes.values()]
     .filter((node) => node.type === "CANVAS")
-    .sort(byPosition)
-    .map((node) => ({ key: node.key, name: node.name, background: canvasBackgroundHex(node.raw) }));
-  return { roots: roots.sort(byPosition), canvases };
+    .sort(byPosition);
+  const visibleCanvases = allCanvases.filter((node) => node.raw?.internalOnly !== true);
+  const keptCanvases = visibleCanvases.length > 0 ? visibleCanvases : allCanvases;
+  const hiddenCanvasKeys = new Set(
+    allCanvases
+      .filter((node) => !keptCanvases.includes(node))
+      .map((node) => node.key),
+  );
+  const visibleRoots = hiddenCanvasKeys.size > 0
+    ? roots.filter((root) => !hiddenCanvasKeys.has(root.canvasKey))
+    : roots;
+  const canvases = keptCanvases.map((node) => ({
+    key: node.key,
+    name: node.name,
+    background: canvasBackgroundHex(node.raw),
+  }));
+  return { roots: visibleRoots.sort(byPosition), canvases };
 }
