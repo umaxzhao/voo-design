@@ -34,7 +34,7 @@ export default {
   "onboardingGuide.agentMode.openModelSettings": "Model settings",
 
   "onboardingGuide.localMode.perfTitle": "Device match",
-  "onboardingGuide.localMode.recommendedSummary": "{count} recommended models for your hardware — download any missing ones below",
+  "onboardingGuide.localMode.recommendedSummary": "{count} recommended models",
   "onboardingGuide.localMode.downloadAll": "Download all",
   "onboardingGuide.localMode.download": "Download",
   "onboardingGuide.localMode.downloading": "Downloading {pct}%",

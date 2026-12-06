@@ -142,7 +142,7 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
       {needsExtension ? (
         <div
           data-testid="onboarding-chrome-extension-card"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/[0.04] px-4 py-3"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-black/40 px-4 py-3"
         >
           <div className="flex min-w-0 items-center gap-2.5">
             <TheSvgIcon brand="chrome" size={18} />

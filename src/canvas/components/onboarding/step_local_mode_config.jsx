@@ -15,7 +15,6 @@ import {
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import {
-  VOO_HARDWARE_TIER,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   detectBrowserHardwareEstimate,
@@ -201,26 +200,19 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
     (model) => !model.installed && !(model.id in downloading),
   );
 
-  const tier = hardware?.tier || VOO_HARDWARE_TIER.LOW;
-  const tierKey =
-    tier === VOO_HARDWARE_TIER.PRO
-      ? "localEngine.hardware.tier.pro"
-      : tier === VOO_HARDWARE_TIER.STANDARD
-        ? "localEngine.hardware.tier.standard"
-        : "localEngine.hardware.tier.low";
   const specText = hardwareSpecSummary(hardware);
 
   return (
     <div data-testid="onboarding-local-mode-config" className="flex flex-col gap-3">
       {/* Hardware tier & batch action bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-white/[0.04] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/40 px-4 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-neutral-100">
-              {t("onboardingGuide.localMode.perfTitle")} · {t(tierKey)}
+              {t("onboardingGuide.localMode.perfTitle")}
             </span>
             {specText ? (
-              <span className="text-[10px] text-neutral-400">{specText}</span>
+              <span className="text-[11px] text-neutral-400">{specText}</span>
             ) : null}
           </div>
           <span className="text-[11px] text-neutral-400">
