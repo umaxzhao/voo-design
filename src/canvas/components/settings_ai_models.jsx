@@ -4,10 +4,9 @@ import { getSetting, setSetting } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import { setAgentEnabled } from "../use_editor_setting.js";
 import AgentModelsSettings from "./agent_models_settings.jsx";
-import SettingsLocalCliAgents from "./settings_local_cli_agents.jsx";
-import ProviderSettings from "./provider_settings.jsx";
 import StepModeSelect from "./onboarding/step_mode_select.jsx";
 import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
+import StepAgentModeConfig from "./onboarding/step_agent_mode_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
@@ -20,20 +19,6 @@ const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
 
 export const AI_MODEL_MODE_KEY = "voo.aiModelMode";
 export const AI_ENABLED_MODES_KEY = "voo.aiEnabledModes";
-
-const VALID_MODES = new Set([
-  ONBOARDING_MODE.LIGHTWEIGHT,
-  ONBOARDING_MODE.AGENT,
-  ONBOARDING_MODE.LOCAL,
-]);
-
-function normalizeEnabledModes(raw, fallbackMode) {
-  if (Array.isArray(raw)) {
-    const clean = [...new Set(raw.filter((item) => VALID_MODES.has(item)))];
-    if (clean.length > 0) return clean;
-  }
-  return [VALID_MODES.has(fallbackMode) ? fallbackMode : ONBOARDING_MODE.AGENT];
-}
 
 const BUNDLED_PROBE_FILES = ["ben3-fp16.onnx", "u2netp.onnx", "rustorizer.wasm"];
 
@@ -88,16 +73,15 @@ export default function SettingsAiModels({ initialSection = null }) {
   const { t } = useI18n();
   const savedOnboardingMode = getSetting(ONBOARDING_MODE_KEY, null);
   const savedAiMode = getSetting(AI_MODEL_MODE_KEY, null);
-  const savedEnabledModes = getSetting(AI_ENABLED_MODES_KEY, null);
-  const initialMode = resolveInitialUiMode({
-    savedOnboardingMode,
-    savedAiMode,
-    initialSection,
-  });
-  const [enabledModes, setEnabledModes] = useState(() =>
-    initialSection
-      ? [initialMode]
-      : normalizeEnabledModes(savedEnabledModes, initialMode),
+  const [activeMode, setActiveMode] = useState(() =>
+    resolveInitialUiMode({
+      savedOnboardingMode,
+      savedAiMode,
+      initialSection,
+    }),
+  );
+  const [selectedAgent, setSelectedAgent] = useState(
+    () => getSetting("voo.agent.llmProvider", "voo-cloud") || "voo-cloud",
   );
   const [lightweightPlatform, setLightweightPlatform] = useState(
     () =>
@@ -108,13 +92,9 @@ export default function SettingsAiModels({ initialSection = null }) {
 
   useEffect(() => {
     if (initialSection === "local") {
-      setEnabledModes((prev) =>
-        prev.includes(ONBOARDING_MODE.LOCAL) ? prev : [...prev, ONBOARDING_MODE.LOCAL],
-      );
+      setActiveMode(ONBOARDING_MODE.LOCAL);
     } else if (initialSection === "cloud") {
-      setEnabledModes((prev) =>
-        prev.includes(ONBOARDING_MODE.AGENT) ? prev : [...prev, ONBOARDING_MODE.AGENT],
-      );
+      setActiveMode(ONBOARDING_MODE.AGENT);
     }
   }, [initialSection]);
 
@@ -125,71 +105,43 @@ export default function SettingsAiModels({ initialSection = null }) {
       if (
         !initialSection &&
         !savedOnboardingMode &&
-        !savedEnabledModes &&
         savedAiMode !== "local" &&
         savedAiMode !== "cloud" &&
         bundled
       ) {
-        setEnabledModes([ONBOARDING_MODE.LOCAL]);
+        setActiveMode(ONBOARDING_MODE.LOCAL);
       }
     });
     return () => {
       active = false;
     };
-  }, [initialSection, savedOnboardingMode, savedEnabledModes, savedAiMode]);
+  }, [initialSection, savedOnboardingMode, savedAiMode]);
 
-  const toggleMode = (targetMode) => {
-    setEnabledModes((prev) => {
-      const exists = prev.includes(targetMode);
-      const next = exists
-        ? prev.filter((item) => item !== targetMode)
-        : [...prev, targetMode];
-      const safeNext = next.length > 0 ? next : prev;
-      setSetting(AI_ENABLED_MODES_KEY, safeNext);
-      const primary = safeNext.includes(ONBOARDING_MODE.AGENT)
-        ? ONBOARDING_MODE.AGENT
-        : safeNext.includes(ONBOARDING_MODE.LOCAL)
-          ? ONBOARDING_MODE.LOCAL
-          : ONBOARDING_MODE.LIGHTWEIGHT;
-      setSetting(ONBOARDING_MODE_KEY, primary);
-      if (safeNext.includes(ONBOARDING_MODE.LOCAL) && !safeNext.includes(ONBOARDING_MODE.AGENT)) {
-        setSetting(AI_MODEL_MODE_KEY, "local");
-      } else if (safeNext.includes(ONBOARDING_MODE.AGENT)) {
-        setSetting(AI_MODEL_MODE_KEY, "cloud");
-      }
-      setAgentEnabled(
-        safeNext.includes(ONBOARDING_MODE.AGENT) || safeNext.includes(ONBOARDING_MODE.LOCAL),
-      );
-      return safeNext;
-    });
+  const selectMode = (targetMode) => {
+    setActiveMode(targetMode);
+    setSetting(ONBOARDING_MODE_KEY, targetMode);
+    setSetting(AI_ENABLED_MODES_KEY, [targetMode]);
+    if (targetMode === ONBOARDING_MODE.LOCAL) {
+      setSetting(AI_MODEL_MODE_KEY, "local");
+    } else if (targetMode === ONBOARDING_MODE.AGENT) {
+      setSetting(AI_MODEL_MODE_KEY, "cloud");
+    }
+    setAgentEnabled(targetMode !== ONBOARDING_MODE.LIGHTWEIGHT);
   };
-
-  const enableMode = (mode) => {
-    setEnabledModes((prev) => {
-      if (prev.includes(mode)) return prev;
-      const next = [...prev, mode];
-      setSetting(AI_ENABLED_MODES_KEY, next);
-      return next;
-    });
-  };
-
-  const hasLightweight = enabledModes.includes(ONBOARDING_MODE.LIGHTWEIGHT);
-  const hasAgent = enabledModes.includes(ONBOARDING_MODE.AGENT);
-  const hasLocal = enabledModes.includes(ONBOARDING_MODE.LOCAL);
 
   return (
     <div className="flex flex-col gap-5" data-testid="settings-ai-models">
-      {/* Default model routing stays at the top regardless of enabled sources */}
-      <AgentModelsSettings onOpenProviders={() => enableMode(ONBOARDING_MODE.AGENT)} />
+      {/* Default model routing stays at the top */}
+      <AgentModelsSettings onOpenProviders={() => selectMode(ONBOARDING_MODE.AGENT)} />
 
-      {/* Multi-select source cards (Lightweight / Agent / Local — no "Mode" suffix) */}
+      {/* Single-select mode cards (no multi-select checkmark), matching the onboarding flow */}
       <StepModeSelect
-        selectedModes={enabledModes}
-        onToggleMode={toggleMode}
+        selectedMode={activeMode}
+        onSelectMode={selectMode}
         shortLabels
       />
 
-      {hasLightweight ? (
+      {activeMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
         <StepLightweightConfig
           platform={lightweightPlatform}
           onSelectPlatform={(nextPlatform) => {
@@ -197,19 +149,7 @@ export default function SettingsAiModels({ initialSection = null }) {
             setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
           }}
         />
-      ) : null}
-
-      {hasAgent ? (
-        <div className="flex flex-col gap-5">
-          {/* Installed local CLI agents (Antigravity / Claude Code / Codex) */}
-          <SettingsLocalCliAgents />
-
-          {/* Cloud API providers & custom endpoints */}
-          <ProviderSettings />
-        </div>
-      ) : null}
-
-      {hasLocal ? (
+      ) : activeMode === ONBOARDING_MODE.LOCAL ? (
         <div className="flex flex-col gap-4">
           <StepLocalModeConfig
             onOpenLocalModels={() => setShowAllLocalModels((open) => !open)}
@@ -226,7 +166,12 @@ export default function SettingsAiModels({ initialSection = null }) {
             </Suspense>
           ) : null}
         </div>
-      ) : null}
+      ) : (
+        <StepAgentModeConfig
+          selectedAgent={selectedAgent}
+          onSelectAgent={setSelectedAgent}
+        />
+      )}
     </div>
   );
 }

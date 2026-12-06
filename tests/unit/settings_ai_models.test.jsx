@@ -37,32 +37,27 @@ describe("SettingsAiModels unified page", () => {
     ).toBe("local");
   });
 
-  it("renders unified 3-mode onboarding cards above Agent mode model selection and providers", () => {
+  it("renders single-select 3-mode onboarding cards and onboarding-aligned Agent config", () => {
     const html = renderToStaticMarkup(<SettingsAiModels />);
     expect(html).toContain('data-testid="settings-ai-models"');
-    const modeCardsIdx = html.indexOf('data-testid="onboarding-mode-option-lightweight"');
     const agentIdx = html.indexOf('data-testid="settings-agent-model-picker"');
     const imageIdx = html.indexOf('data-testid="settings-image-model-picker"');
     const videoIdx = html.indexOf('data-testid="settings-video-model-picker"');
     const model3dIdx = html.indexOf('data-testid="settings-3d-model-picker"');
-    expect(modeCardsIdx).toBeGreaterThan(-1);
-    expect(html).toContain('data-testid="onboarding-mode-option-lightweight"');
-    expect(html).toContain('data-testid="onboarding-mode-option-agent"');
-    expect(html).toContain('data-testid="onboarding-mode-option-local"');
-    expect(agentIdx).toBeGreaterThan(modeCardsIdx);
+    const modeCardsIdx = html.indexOf('data-testid="onboarding-mode-option-lightweight"');
+    expect(agentIdx).toBeGreaterThan(-1);
     expect(imageIdx).toBeGreaterThan(agentIdx);
     expect(videoIdx).toBeGreaterThan(imageIdx);
     expect(model3dIdx).toBeGreaterThan(videoIdx);
-    expect(html).toContain('data-testid="settings-local-cli-agents"');
-    expect(html).toContain('data-testid="cli-agent-row-antigravity"');
-    expect(html).toContain('data-testid="cli-agent-row-claude"');
-    expect(html).toContain('data-testid="cli-agent-row-codex"');
+    expect(modeCardsIdx).toBeGreaterThan(model3dIdx);
+    expect(html).toContain('role="radiogroup"');
+    expect(html).toContain('data-testid="onboarding-mode-option-lightweight"');
+    expect(html).toContain('data-testid="onboarding-mode-option-agent"');
+    expect(html).toContain('data-testid="onboarding-mode-option-local"');
+    expect(html).toContain('data-testid="onboarding-agent-mode-config"');
     expect(html).toContain("settings.assistant.localImageQwen");
     expect(html).toContain("settings.assistant.localVideoLtx");
     expect(html).toContain("settings.assistant.local3dHy3d");
-    for (const tab of PROVIDER_CATEGORY_TABS) {
-      expect(html).toContain(`data-testid="provider-category-${tab.id}"`);
-    }
   });
 
   it("assigns every built-in provider to a clear category", () => {

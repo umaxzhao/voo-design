@@ -217,7 +217,7 @@ export default function StepModeSelect({
                 : "border-transparent bg-white/[0.04] hover:bg-white/[0.07]"
             }`}
           >
-            {active ? (
+            {isMulti && active ? (
               <span
                 aria-hidden="true"
                 className="absolute right-2.5 top-2.5 flex size-4 items-center justify-center rounded-full bg-white text-black"
