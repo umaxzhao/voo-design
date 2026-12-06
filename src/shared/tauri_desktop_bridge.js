@@ -27,10 +27,63 @@ export function installTauriDesktopBridge() {
   const platform = detectPlatform();
 
   if (!window.vooDesktop) {
+    const LOCAL_ENGINE_ENDPOINT = "http://127.0.0.1:1234";
+    let cachedEngineToken = "";
+
+    const ensureLocalEngineToken = async () => {
+      if (cachedEngineToken) return cachedEngineToken;
+      try {
+        await tauriInvoke("local_engine_ensure_running").catch(() => {});
+      } catch {
+        // continue to handshake against already-running daemon
+      }
+      const res = await fetch(`${LOCAL_ENGINE_ENDPOINT}/auth/handshake`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Voo-Client": "tauri-desktop" },
+        body: JSON.stringify({ client: "tauri-desktop" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (data?.ok && data?.token) {
+        cachedEngineToken = data.token;
+        return cachedEngineToken;
+      }
+      throw new Error(data?.error || "local_engine_handshake_failed");
+    };
+
+    const callRemoteServer = async (path, method = "GET", body = undefined) => {
+      let token = await ensureLocalEngineToken();
+      const doFetch = (authToken) =>
+        fetch(`${LOCAL_ENGINE_ENDPOINT}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+            ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+          },
+          ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        });
+      let resp = await doFetch(token);
+      if (resp.status === 401) {
+        cachedEngineToken = "";
+        token = await ensureLocalEngineToken();
+        resp = await doFetch(token);
+      }
+      return resp.json();
+    };
+
     window.vooDesktop = {
       platform,
       isTauri: true,
       version: async () => "1.0.0-beta.12",
+      remoteServer: {
+        status: () => callRemoteServer("/remote-server/status", "GET"),
+        detectTransports: () => callRemoteServer("/remote-server/transports", "GET"),
+        start: (options = {}) => callRemoteServer("/remote-server/start", "POST", options),
+        stop: () => callRemoteServer("/remote-server/stop", "POST", {}),
+        regeneratePair: () => callRemoteServer("/remote-server/regenerate-pair", "POST", {}),
+        setCollabMeta: (meta = {}) => callRemoteServer("/remote-server/collab-meta", "POST", meta),
+        pair: (options = {}) => callRemoteServer("/remote-server/pair", "POST", options),
+        request: (request = {}) => callRemoteServer("/remote-server/request", "POST", request),
+      },
       windowControls: {
         supported: platform === "linux",
         minimize: () => tauriInvoke("plugin:window|minimize"),

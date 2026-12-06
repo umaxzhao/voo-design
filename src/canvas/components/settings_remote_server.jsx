@@ -50,10 +50,86 @@ function errorKeyForCode(code) {
   }
 }
 
+const LOCAL_ENGINE_LOOPBACK = "http://127.0.0.1:1234";
+
+function createLoopbackRemoteServerBridge(initialToken) {
+  let token = initialToken;
+  const handshake = async () => {
+    const res = await fetch(`${LOCAL_ENGINE_LOOPBACK}/auth/handshake`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Voo-Client": "desktop-web" },
+      body: JSON.stringify({ client: "desktop-web" }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (data?.ok && data?.token) {
+      token = data.token;
+      return token;
+    }
+    throw new Error(data?.error || "handshake_failed");
+  };
+  const call = async (path, method = "GET", body = undefined) => {
+    const run = (auth) =>
+      fetch(`${LOCAL_ENGINE_LOOPBACK}${path}`, {
+        method,
+        headers: {
+          Authorization: `Bearer ${auth}`,
+          ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
+        },
+        ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      });
+    let resp = await run(token || (await handshake()));
+    if (resp.status === 401) {
+      resp = await run(await handshake());
+    }
+    return resp.json();
+  };
+  return {
+    status: () => call("/remote-server/status", "GET"),
+    detectTransports: () => call("/remote-server/transports", "GET"),
+    start: (options = {}) => call("/remote-server/start", "POST", options),
+    stop: () => call("/remote-server/stop", "POST", {}),
+    regeneratePair: () => call("/remote-server/regenerate-pair", "POST", {}),
+    setCollabMeta: (meta = {}) => call("/remote-server/collab-meta", "POST", meta),
+    pair: (options = {}) => call("/remote-server/pair", "POST", options),
+    request: (request = {}) => call("/remote-server/request", "POST", request),
+  };
+}
+
 export default function SettingsRemoteServer() {
   const { t } = useI18n();
-  const desktopBridge =
+  const nativeBridge =
     typeof window !== "undefined" ? window.vooDesktop?.remoteServer ?? null : null;
+  const [loopbackBridge, setLoopbackBridge] = useState(null);
+  const desktopBridge = nativeBridge || loopbackBridge;
+
+  useEffect(() => {
+    if (nativeBridge || typeof fetch !== "function") return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${LOCAL_ENGINE_LOOPBACK}/auth/handshake`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Voo-Client": "desktop-web" },
+          body: JSON.stringify({ client: "desktop-web" }),
+          signal: AbortSignal.timeout(1500),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!active || !data?.ok || !data?.token) return;
+        const bridge = createLoopbackRemoteServerBridge(data.token);
+        const status = await bridge.status().catch(() => null);
+        if (active && status?.ok) {
+          setLoopbackBridge(bridge);
+          setHostStatus(status);
+          if (status.mode) setSelectedMode(status.mode);
+        }
+      } catch {
+        // pure web environment without local engine
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [nativeBridge]);
 
   const [hostStatus, setHostStatus] = useState(null);
   const [selectedMode, setSelectedMode] = useState(VOO_REMOTE_SERVER_MODE.LAN);

@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
   HY3D_MODE,
@@ -2881,6 +2882,58 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (pathname.startsWith("/remote-server/")) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const mgr = getRemoteServerManager();
+        if (pathname === "/remote-server/status" && method === "GET") {
+          sendJson(res, 200, await mgr.getStatus());
+          return;
+        }
+        if (pathname === "/remote-server/transports" && method === "GET") {
+          sendJson(res, 200, { ok: true, transports: await mgr.detectTransports() });
+          return;
+        }
+        if (pathname === "/remote-server/start" && method === "POST") {
+          const body = await readJsonBody(req);
+          try {
+            sendJson(res, 200, await mgr.start(body || {}));
+          } catch (error) {
+            sendJson(res, 200, {
+              ok: false,
+              code: "remoteServer.startFailed",
+              detail: String(error?.message || error),
+            });
+          }
+          return;
+        }
+        if (pathname === "/remote-server/stop" && method === "POST") {
+          sendJson(res, 200, await mgr.stop());
+          return;
+        }
+        if (pathname === "/remote-server/regenerate-pair" && method === "POST") {
+          sendJson(res, 200, await mgr.regeneratePairCode());
+          return;
+        }
+        if (pathname === "/remote-server/collab-meta" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.setCollabMeta(body || {}));
+          return;
+        }
+        if (pathname === "/remote-server/pair" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.pairRemoteServer(body || {}));
+          return;
+        }
+        if (pathname === "/remote-server/request" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.proxyRemoteRequest(body || {}));
+          return;
+        }
+      }
+
       sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
     } catch (error) {
       sendJson(res, error?.statusCode || 500, {
@@ -2892,6 +2945,28 @@ export function createLocalEngineServer({
 
   let actualPort = effectivePort;
   let running = false;
+  let remoteServerManager = null;
+
+  function getRemoteServerManager() {
+    if (!remoteServerManager) {
+      remoteServerManager = createRemoteServerManager({
+        getLocalEngineManager: () => ({
+          getStatus: async () => ({
+            serving: running,
+            endpoint: `http://${safeHost}:${actualPort}`,
+            token: masterToken,
+            models: getModelsSnapshot(),
+          }),
+          ensureRunning: async () => ({
+            serving: running,
+            endpoint: `http://${safeHost}:${actualPort}`,
+            token: masterToken,
+          }),
+        }),
+      });
+    }
+    return remoteServerManager;
+  }
 
   return {
     async start() {
@@ -2946,6 +3021,10 @@ export function createLocalEngineServer({
       await stopLlamaLlmRuntime();
       for (const state of runtimeDownloads.values()) {
         if (state.status === "downloading") state.controller?.abort?.();
+      }
+      if (remoteServerManager) {
+        await remoteServerManager.dispose?.().catch(() => {});
+        remoteServerManager = null;
       }
       if (!injectedHy3dManager) {
         await hy3dManager.dispose?.();
