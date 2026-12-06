@@ -16,7 +16,11 @@ import { updateTokenPath } from "./design_token_controls.js";
 import { ChevronDown } from "lucide-react";
 import DesignSystemActions, { ACTION_CLASS } from "./design_system_actions.jsx";
 import DesignSystemBoard from "./design_system_board.jsx";
-import DesignSystemCards, { DESIGN_SYSTEM_TAB_PREFIX } from "./design_system_cards.jsx";
+import DesignSystemCards, {
+  COLLAPSED_COUNT,
+  DESIGN_SYSTEM_TAB_PREFIX,
+  DesignSystemExpandButton,
+} from "./design_system_cards.jsx";
 import { SettingsTabPanel } from "./settings_tab_strip.jsx";
 import DesignTokenFields from "./design_token_fields.jsx";
 import { editorReducer, initialEditorState } from "./design_system_editor_state.js";
@@ -85,6 +89,12 @@ export default function SettingsDesignSystems() {
     () => filterDesignSystems(systems, { category, mode, query, t }),
     [systems, category, mode, query, t],
   );
+  const selectedFilteredIndex = filteredSystems.findIndex((system) => system.id === selected.id);
+  const [cardsExpanded, setCardsExpanded] = useState(selectedFilteredIndex >= COLLAPSED_COUNT);
+
+  useEffect(() => {
+    if (selectedFilteredIndex >= COLLAPSED_COUNT) setCardsExpanded(true);
+  }, [selectedFilteredIndex]);
 
   // Engines may finish opening after the page changes. Follow their ready
   // notification, but only reset the draft when its actual page/engine changes.
@@ -255,14 +265,30 @@ export default function SettingsDesignSystems() {
               </button>
             )}
           </div>
-          <span className="text-[11px] font-mono text-neutral-400" data-testid="design-system-count">
-            {t("designSystems.count", { shown: filteredSystems.length, total: systems.length })}
-          </span>
+          <div className="flex shrink-0 items-center gap-2">
+            <span className="text-[11px] font-mono text-neutral-400" data-testid="design-system-count">
+              {t("designSystems.count", { shown: filteredSystems.length, total: systems.length })}
+            </span>
+            {filteredSystems.length > COLLAPSED_COUNT && (
+              <DesignSystemExpandButton
+                expanded={cardsExpanded}
+                hiddenCount={filteredSystems.length - COLLAPSED_COUNT}
+                onToggle={() => setCardsExpanded((open) => !open)}
+              />
+            )}
+          </div>
         </div>
       </div>
 
       {filteredSystems.length > 0 ? (
-        <DesignSystemCards systems={filteredSystems} selectedId={selected.id} appliedId={appliedId} onSelect={select} />
+        <DesignSystemCards
+          systems={filteredSystems}
+          selectedId={selected.id}
+          appliedId={appliedId}
+          onSelect={select}
+          expanded={cardsExpanded}
+          onToggleExpanded={() => setCardsExpanded((open) => !open)}
+        />
       ) : (
         <p className="rounded-xl bg-white/[0.04] px-3 py-4 text-center text-xs text-neutral-400" data-testid="design-system-empty">
           {t("designSystems.noMatch")}
@@ -272,24 +298,42 @@ export default function SettingsDesignSystems() {
       {missingApplied && <p className="text-xs text-neutral-400">{t("designSystems.appliedMissing")}</p>}
       {/* Only the selected system's content renders under the tab row. */}
       <SettingsTabPanel idPrefix={DESIGN_SYSTEM_TAB_PREFIX} selectedId={selected.id} testId="design-system-panel">
-        <DesignSystemActions
-          system={selected}
-          name={selectedName}
-          canUse={available && !state.dirty}
-          renaming={state.renaming}
-          confirmingDelete={state.confirmingDelete}
-          onUse={use}
-          onDuplicate={duplicate}
-          onRenameToggle={(value) => dispatch({ type: "rename", value })}
-          onRename={rename}
-          onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
-          onDelete={remove}
-        />
+        {state.renaming && (
+          <DesignSystemActions
+            system={selected}
+            name={selectedName}
+            canUse={available && !state.dirty}
+            renaming={state.renaming}
+            confirmingDelete={state.confirmingDelete}
+            onUse={use}
+            onDuplicate={duplicate}
+            onRenameToggle={(value) => dispatch({ type: "rename", value })}
+            onRename={rename}
+            onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
+            onDelete={remove}
+          />
+        )}
         <DesignSystemBoard
           name={selectedName}
           tagline={selected.tagline || selected.taglineZh || ""}
           mode={selected.mode || ""}
           tokens={state.tokens}
+          renderActions={state.renaming ? null : (boardColors) => (
+            <DesignSystemActions
+              system={selected}
+              name={selectedName}
+              canUse={available && !state.dirty}
+              renaming={false}
+              confirmingDelete={state.confirmingDelete}
+              onUse={use}
+              onDuplicate={duplicate}
+              onRenameToggle={(value) => dispatch({ type: "rename", value })}
+              onRename={rename}
+              onDeleteToggle={(value) => dispatch({ type: "confirmDelete", value })}
+              onDelete={remove}
+              boardColors={boardColors}
+            />
+          )}
         />
         {selected.sourceUrl && (
           <p className="text-xs text-neutral-400">

@@ -39,7 +39,7 @@ function clampPx(val, fallback, min, max) {
  * Minimal Google Stitch–style visual Design Board for the selected design system.
  * Displays English specimen labels with flat surfaces and no nested borders.
  */
-export default function DesignSystemBoard({ name, tagline = "", mode = "", tokens }) {
+export default function DesignSystemBoard({ name, tagline = "", mode = "", tokens, renderActions = null }) {
   const c = tokens?.colors ?? {};
   const canvas = c.canvas || c.background || "#141414";
   const surface = c.surface || c.card || "#1d1d1f";
@@ -85,10 +85,10 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
     >
       {/* Header */}
       <div
-        className="flex flex-wrap items-baseline justify-between gap-2 pb-3.5"
+        className="flex flex-wrap items-center justify-between gap-3 pb-3.5"
         style={{ borderBottom: `1px solid ${divider}` }}
       >
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
             <span className="truncate text-[15px] font-semibold tracking-tight" style={{ color: text }}>
               {name}
@@ -111,9 +111,11 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
             </p>
           ) : null}
         </div>
-        <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: textMuted }}>
-          DESIGN BOARD
-        </span>
+        {renderActions ? (
+          <div className="shrink-0">
+            {renderActions({ primary, primaryText, surfaceMuted, text })}
+          </div>
+        ) : null}
       </div>
 
       {/* 1. Color Palette — borderless swatch strip */}
@@ -343,4 +345,5 @@ DesignSystemBoard.propTypes = {
   tagline: PropTypes.string,
   mode: PropTypes.string,
   tokens: PropTypes.object,
+  renderActions: PropTypes.func,
 };
