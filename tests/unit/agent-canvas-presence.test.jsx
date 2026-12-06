@@ -131,6 +131,7 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
     drawAgentFocusOverlay(ctx, focus, viewport);
     drawAgentCursorOverlay(ctx, cursor, viewport);
 
+    expect(ctx.fillText).toHaveBeenCalledWith("Voo", expect.any(Number), expect.any(Number));
     expect(ctx.fillText).toHaveBeenCalledWith("Updating style", expect.any(Number), expect.any(Number));
     expect(hexToRgba("#9B5CFF", 0.5)).toBe("rgba(155, 92, 255, 0.5)");
   });
@@ -143,6 +144,7 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
     );
     expect(html).toContain('data-testid="streaming-agent-cursor"');
     expect(html).toContain(mintBot.bot.color);
+    expect(html).toContain(mintBot.bot.codename);
     expect(html).toContain("agent.authoring.generation");
   });
 });

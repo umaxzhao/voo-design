@@ -418,35 +418,44 @@ export function drawAgentCursorOverlay(ctx, value, viewport) {
     reducedMotion: isReduced,
   });
 
-  const displayRaw = rawStatus || botName;
+  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+  const nameWidth =
+    typeof ctx.measureText === "function"
+      ? ctx.measureText(botName).width
+      : botName.length * 7;
   ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
-  const pillText = truncateText(ctx, displayRaw, STATUS_MAX_WIDTH);
-  if (pillText) {
-    const textWidth =
-      typeof ctx.measureText === "function"
-        ? ctx.measureText(pillText).width
-        : pillText.length * 7;
-    const pillH = 26;
-    const padX = 11;
-    const pillW = Math.ceil(textWidth + padX * 2);
-    const pillX = avatarX + avatarSize + 4;
-    const pillY = avatarY + (avatarSize - pillH) / 2;
+  const statusText = rawStatus ? truncateText(ctx, rawStatus, STATUS_MAX_WIDTH) : "";
+  const statusWidth = statusText
+    ? typeof ctx.measureText === "function"
+      ? ctx.measureText(statusText).width
+      : statusText.length * 7
+    : 0;
+  const nameGap = statusText ? 5 : 0;
+  const pillH = 26;
+  const padX = 11;
+  const pillW = Math.ceil(nameWidth + nameGap + statusWidth + padX * 2);
+  const pillX = avatarX + avatarSize + 4;
+  const pillY = avatarY + (avatarSize - pillH) / 2;
 
-    ctx.save();
-    ctx.fillStyle = "rgba(24, 24, 27, 0.94)";
-    ctx.beginPath();
-    if (typeof ctx.roundRect === "function") {
-      ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
-    } else {
-      ctx.rect(pillX, pillY, pillW, pillH);
-    }
-    ctx.fill();
-    ctx.restore();
+  ctx.save();
+  ctx.fillStyle = "rgba(24, 24, 27, 0.94)";
+  ctx.beginPath();
+  if (typeof ctx.roundRect === "function") {
+    ctx.roundRect(pillX, pillY, pillW, pillH, pillH / 2);
+  } else {
+    ctx.rect(pillX, pillY, pillW, pillH);
+  }
+  ctx.fill();
+  ctx.restore();
 
+  ctx.textBaseline = "middle";
+  ctx.font = "600 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
+  ctx.fillStyle = accent;
+  ctx.fillText(botName, pillX + padX, pillY + pillH / 2 + 0.5);
+  if (statusText) {
     ctx.font = "500 11px -apple-system, BlinkMacSystemFont, 'Inter', sans-serif";
     ctx.fillStyle = "#F5F5F7";
-    ctx.textBaseline = "middle";
-    ctx.fillText(pillText, pillX + padX, pillY + pillH / 2 + 0.5);
+    ctx.fillText(statusText, pillX + padX + nameWidth + nameGap, pillY + pillH / 2 + 0.5);
   }
 
   ctx.restore();

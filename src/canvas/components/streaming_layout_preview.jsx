@@ -21,6 +21,7 @@ export default function StreamingLayoutPreview({
 }) {
   const activeBot = getActiveDesignBot();
   const botColor = activeBot?.bot?.color || "var(--voo-accent-purple, #9B5CFF)";
+  const botName = activeBot?.bot?.codename || activeBot?.name || "Voo";
   const [ready, setReady] = useState(false);
   const canvasRef = useRef(null);
   const canvasWrapRef = useRef(null);
@@ -224,8 +225,9 @@ export default function StreamingLayoutPreview({
         </svg>
         <div className="ml-3.5 -mt-1 flex w-max items-center gap-1">
           <DesignBotAvatar bot={activeBot} size={28} mood="thinking" />
-          <span className="flex h-[26px] items-center rounded-full bg-neutral-900/95 px-2.5 text-[11px] font-medium text-neutral-100">
-            {t("agent.authoring.generation")}
+          <span className="flex h-[26px] items-center gap-1.5 rounded-full bg-neutral-900/95 px-2.5 text-[11px] font-medium text-neutral-100">
+            <span style={{ color: botColor }}>{botName}</span>
+            <span>{t("agent.authoring.generation")}</span>
           </span>
         </div>
       </div>
