@@ -344,10 +344,10 @@ function AutoSaveRow() {
 export default function SettingsGeneral() {
   return (
     <div className="flex flex-col gap-4">
+      <ProfileSection />
       <AppearanceSettingsSection />
       <EditingSettingsSection />
       <WorkspaceSettingsSection />
-      <ProfileSection />
     </div>
   );
 }
