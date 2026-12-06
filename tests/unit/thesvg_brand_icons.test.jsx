@@ -19,7 +19,7 @@ describe("thesvg.org brand icon integration", () => {
     expect(resolveTheSvgUrl("blender")).toBe(`${THESVG_BASE_URL}/blender/default.svg`);
     expect(resolveTheSvgUrl("playwright")).toBe(`${THESVG_BASE_URL}/playwright/default.svg`);
     expect(resolveTheSvgUrl("claude-code")).toBe(`${THESVG_BASE_URL}/claude/default.svg`);
-    expect(resolveTheSvgUrl("gemini")).toBe(`${THESVG_BASE_URL}/google-gemini/default.svg`);
+    expect(resolveTheSvgUrl("gemini")).toMatch(/brand-icons\/gemini\.svg$/);
     expect(resolveTheSvgUrl("antigravity")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
     expect(resolveTheSvgUrl("antigravity-cli")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
     expect(resolveTheSvgUrl("deepseek")).toBe(`${THESVG_BASE_URL}/deepseek/default.svg`);
@@ -76,12 +76,17 @@ describe("thesvg.org brand icon integration", () => {
     expect(mcpHtml).toContain(`${THESVG_BASE_URL}/claude/default.svg`);
 
     const skillsHtml = renderToStaticMarkup(<AgentSkillsSettings />);
-    expect(skillsHtml).toContain(`${THESVG_BASE_URL}/anthropic/dark.svg`);
-    expect(skillsHtml).toContain(`${THESVG_BASE_URL}/vercel/dark.svg`);
-    expect(skillsHtml).toContain(`${THESVG_BASE_URL}/shadcn-ui/dark.svg`);
-    expect(skillsHtml).toContain(`${THESVG_BASE_URL}/apple/dark.svg`);
-    expect(skillsHtml).toContain(`${THESVG_BASE_URL}/framer/dark.svg`);
+    expect(skillsHtml).toContain("https://github.com/anthropics.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/emilkowalski.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/vercel-labs.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/shadcn-ui.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/ibelick.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/flornkm.png?size=160");
+    expect(skillsHtml).toContain("https://github.com/jakubkrehel.png?size=160");
     expect(skillsHtml).toContain(`${THESVG_BASE_URL}/google/default.svg`);
+    expect(skillsHtml).toContain("rounded-xl bg-black text-white");
+    expect(skillsHtml).not.toContain("bg-indigo-500/15");
+    expect(skillsHtml).not.toContain("bg-[#D97757]/18");
 
     const cliHtml = renderToStaticMarkup(<SettingsLocalCliAgents />);
     expect(cliHtml).toContain(`${THESVG_BASE_URL}/google-antigravity/default.svg`);

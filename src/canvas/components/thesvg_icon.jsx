@@ -1,7 +1,14 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
+import { assetUrl } from "../asset_url.js";
 
 export const THESVG_BASE_URL = "https://thesvg.org/icons";
+
+/** Local high-fidelity brand assets (preferred over monochrome remote icons). */
+export const LOCAL_BRAND_ICON_MAP = Object.freeze({
+  gemini: "brand-icons/gemini.svg",
+  "google-gemini": "brand-icons/gemini.svg",
+});
 
 /**
  * Verified thesvg.org slugs + dark-UI variants.
@@ -77,6 +84,10 @@ const THESVG_SUBSTRING_ENTRIES = Object.entries(THESVG_BRAND_MAP)
 export function resolveTheSvgUrl(key) {
   if (!key) return null;
   const normalized = String(key).trim().toLowerCase();
+  const localAsset = LOCAL_BRAND_ICON_MAP[normalized];
+  if (localAsset) {
+    return assetUrl(localAsset);
+  }
   const direct = THESVG_BRAND_MAP[normalized];
   if (direct) {
     return `${THESVG_BASE_URL}/${direct.slug}/${direct.variant}.svg`;

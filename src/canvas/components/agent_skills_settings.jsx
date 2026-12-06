@@ -1,18 +1,26 @@
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
+  Accessibility,
+  BarChart3,
   BookOpen,
   Check,
   Compass,
   ExternalLink,
+  FileText,
   Gem,
+  Grid2x2,
   Layers,
   LayoutGrid,
   MonitorSmartphone,
+  Palette,
   Plus,
   Presentation,
   ScanEye,
   ShieldBan,
+  SlidersHorizontal,
   Sparkles,
+  Type,
+  Wand2,
   Wind,
 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
@@ -28,31 +36,6 @@ import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 
-const BRAND_ICON_BADGE_CLASSES = {
-  anthropic: "bg-[#D97757]/18 text-[#F29B7B]",
-  vercel: "bg-black text-white",
-  shadcn: "bg-black text-white",
-  apple: "bg-black text-white",
-  motion: "bg-black text-white",
-};
-
-const ACCENT_BADGE_CLASSES = {
-  coral: "bg-[#D97757]/18 text-[#F29B7B]",
-  indigo: "bg-indigo-500/15 text-indigo-300",
-  zinc: "bg-black text-white",
-  slate: "bg-black text-white",
-  sky: "bg-sky-500/15 text-sky-300",
-  amber: "bg-amber-500/15 text-amber-300",
-  rose: "bg-rose-500/15 text-rose-300",
-  emerald: "bg-emerald-500/15 text-emerald-300",
-  violet: "bg-violet-500/15 text-violet-300",
-  blue: "bg-blue-500/15 text-blue-300",
-  cyan: "bg-cyan-500/15 text-cyan-300",
-  lime: "bg-lime-500/15 text-lime-300",
-  teal: "bg-teal-500/15 text-teal-300",
-  orange: "bg-orange-500/15 text-orange-300",
-};
-
 const PRESET_SKILL_ICONS = {
   anthropic: Sparkles,
   emil: Compass,
@@ -65,6 +48,14 @@ const PRESET_SKILL_ICONS = {
   adapt: MonitorSmartphone,
   library: BookOpen,
   shadows: Layers,
+  grid: Grid2x2,
+  ui: SlidersHorizontal,
+  type: Type,
+  palette: Palette,
+  charts: BarChart3,
+  a11y: Accessibility,
+  doc: FileText,
+  wand: Wand2,
 };
 
 function SkillBrandGlyph({ icon, name = "" }) {
@@ -77,6 +68,32 @@ function SkillBrandGlyph({ icon, name = "" }) {
       fallback={<Icon size={14} strokeWidth={1.7} aria-hidden="true" />}
     />
   );
+}
+
+function SkillPresetIcon({ preset }) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [preset.iconUrl]);
+
+  if (preset.iconUrl && !failed) {
+    return (
+      <img
+        src={preset.iconUrl}
+        alt=""
+        width={32}
+        height={32}
+        aria-hidden="true"
+        loading="lazy"
+        decoding="async"
+        onError={() => setFailed(true)}
+        className="size-full object-cover"
+      />
+    );
+  }
+
+  return <SkillBrandGlyph icon={preset.icon} name={preset.name} />;
 }
 
 const LINK_BUTTON_CLASS =
@@ -201,12 +218,6 @@ export default function AgentSkillsSettings() {
       >
         {DESIGN_SKILL_PRESETS.map((preset) => {
           const active = enabledPresetIds.has(preset.id);
-          const badgeClass =
-            preset.id === "preset-google-stitch"
-              ? "bg-black text-white"
-              : BRAND_ICON_BADGE_CLASSES[preset.icon] ??
-                ACCENT_BADGE_CLASSES[preset.accent] ??
-                "bg-black text-neutral-200";
           return (
             <div
               key={preset.id}
@@ -218,9 +229,9 @@ export default function AgentSkillsSettings() {
               <div className="flex min-w-0 items-start gap-2.5">
                 <span
                   aria-hidden="true"
-                  className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
+                  className="mt-0.5 flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-black text-white"
                 >
-                  <SkillBrandGlyph icon={preset.icon} name={preset.name} />
+                  <SkillPresetIcon preset={preset} />
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
