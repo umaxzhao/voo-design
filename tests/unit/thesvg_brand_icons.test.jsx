@@ -11,6 +11,7 @@ import {
 } from "../../src/canvas/components/provider_icons.jsx";
 import AgentMcpSettings from "../../src/canvas/components/agent_mcp_settings.jsx";
 import AgentSkillsSettings from "../../src/canvas/components/agent_skills_settings.jsx";
+import SettingsLocalCliAgents from "../../src/canvas/components/settings_local_cli_agents.jsx";
 
 describe("thesvg.org brand icon integration", () => {
   it("resolves verified colored default and dark-UI brand URLs", () => {
@@ -19,6 +20,8 @@ describe("thesvg.org brand icon integration", () => {
     expect(resolveTheSvgUrl("playwright")).toBe(`${THESVG_BASE_URL}/playwright/default.svg`);
     expect(resolveTheSvgUrl("claude-code")).toBe(`${THESVG_BASE_URL}/claude/default.svg`);
     expect(resolveTheSvgUrl("gemini")).toBe(`${THESVG_BASE_URL}/google-gemini/default.svg`);
+    expect(resolveTheSvgUrl("antigravity")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
+    expect(resolveTheSvgUrl("antigravity-cli")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
     expect(resolveTheSvgUrl("deepseek")).toBe(`${THESVG_BASE_URL}/deepseek/default.svg`);
     expect(resolveTheSvgUrl("openai")).toBe(`${THESVG_BASE_URL}/openai/dark.svg`);
     expect(resolveTheSvgUrl("anthropic")).toBe(`${THESVG_BASE_URL}/anthropic/dark.svg`);
@@ -79,5 +82,10 @@ describe("thesvg.org brand icon integration", () => {
     expect(skillsHtml).toContain(`${THESVG_BASE_URL}/apple/dark.svg`);
     expect(skillsHtml).toContain(`${THESVG_BASE_URL}/framer/dark.svg`);
     expect(skillsHtml).toContain(`${THESVG_BASE_URL}/google/default.svg`);
+
+    const cliHtml = renderToStaticMarkup(<SettingsLocalCliAgents />);
+    expect(cliHtml).toContain(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
+    expect(cliHtml).toContain(`${THESVG_BASE_URL}/claude/default.svg`);
+    expect(cliHtml).toContain(`${THESVG_BASE_URL}/openai/dark.svg`);
   });
 });

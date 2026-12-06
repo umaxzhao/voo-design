@@ -5,7 +5,6 @@ import {
   ChevronRight,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
   Terminal,
 } from "lucide-react";
 import { getSetting, setSetting } from "../../shared/settings.js";
@@ -14,9 +13,16 @@ import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { useI18n } from "../use_i18n.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { localServiceDiscovery } from "./agent-panel/local-service-discovery.js";
+import { TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 
 export const DISABLED_CLI_AGENTS_KEY = "voo.disabledCliAgents";
+
+const CLI_AGENT_BADGE_CLASSES = {
+  antigravity: "bg-black",
+  claude: "bg-[#D97757]/15",
+  codex: "bg-black",
+};
 
 const CLI_AGENT_ITEMS = [
   {
@@ -161,22 +167,23 @@ export default function SettingsLocalCliAgents() {
             >
               <div className="flex items-center gap-3 px-4 py-3">
                 {/* Left brand icon tile */}
-                <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium text-neutral-100">
-                  {item.id === "antigravity" ? (
-                    <Sparkles
-                      size={15}
-                      strokeWidth={1.6}
-                      className="text-[#E5B2FF]"
-                      aria-hidden="true"
-                    />
-                  ) : (
-                    <Terminal
-                      size={15}
-                      strokeWidth={1.6}
-                      className="text-neutral-200"
-                      aria-hidden="true"
-                    />
-                  )}
+                <div
+                  className={`flex size-8 shrink-0 items-center justify-center rounded-xl ${
+                    CLI_AGENT_BADGE_CLASSES[item.id] ?? "bg-black"
+                  }`}
+                >
+                  <TheSvgIcon
+                    brand={item.id}
+                    size={17}
+                    fallback={
+                      <Terminal
+                        size={15}
+                        strokeWidth={1.6}
+                        className="text-neutral-200"
+                        aria-hidden="true"
+                      />
+                    }
+                  />
                 </div>
 
                 {/* Name + monospace command */}
