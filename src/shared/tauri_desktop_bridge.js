@@ -60,8 +60,69 @@ export function installTauriDesktopBridge() {
         },
       },
       localCli: {
-        checkAll: () => tauriInvoke("cli_check_all"),
-        checkStatus: (cliId) => tauriInvoke("cli_check_status", { cliId: String(cliId || "") }),
+        checkAll: async () => {
+          const raw = await tauriInvoke("cli_check_all");
+          const map = raw?.results && typeof raw.results === "object" ? raw.results : raw || {};
+          const normalizeEntry = (id, entry) => {
+            const installed = Boolean(entry?.installed ?? entry?.available);
+            const ready = Boolean(entry?.ready ?? (installed && entry?.authenticated !== false));
+            const status =
+              entry?.status ||
+              (ready ? "ready" : installed ? "unauthenticated" : "not_installed");
+            return {
+              id,
+              status,
+              installed,
+              authenticated: Boolean(entry?.authenticated ?? ready),
+              ready,
+              binPath: entry?.binPath ?? entry?.path ?? null,
+              version: entry?.version ?? null,
+            };
+          };
+          const out = {};
+          for (const [id, entry] of Object.entries(map)) {
+            if (entry && typeof entry === "object") {
+              out[id] = normalizeEntry(id, entry);
+            }
+          }
+          // Older Tauri binaries only probe codex/claude/gemini/kimi in cli_check_all.
+          // Probe antigravity (agy) and deepseek-harness (dsh) via cli_check_status as fallback.
+          if (!out.antigravity) {
+            try {
+              let agy = await tauriInvoke("cli_check_status", { cliId: "antigravity" });
+              if (!agy?.installed) {
+                agy = await tauriInvoke("cli_check_status", { cliId: "agy" });
+              }
+              out.antigravity = normalizeEntry("antigravity", agy);
+            } catch {
+              out.antigravity = normalizeEntry("antigravity", { installed: false });
+            }
+          }
+          if (!out["deepseek-harness"]) {
+            try {
+              const dsh = await tauriInvoke("cli_check_status", { cliId: "dsh" });
+              out["deepseek-harness"] = normalizeEntry("deepseek-harness", dsh);
+            } catch {
+              out["deepseek-harness"] = normalizeEntry("deepseek-harness", { installed: false });
+            }
+          }
+          return out;
+        },
+        checkStatus: async (cliId) => {
+          const id = String(cliId || "");
+          const entry = await tauriInvoke("cli_check_status", { cliId: id });
+          const installed = Boolean(entry?.installed ?? entry?.available);
+          const ready = Boolean(entry?.ready ?? (installed && entry?.authenticated !== false));
+          return {
+            id,
+            status: entry?.status || (ready ? "ready" : installed ? "unauthenticated" : "not_installed"),
+            installed,
+            authenticated: Boolean(entry?.authenticated ?? ready),
+            ready,
+            binPath: entry?.binPath ?? entry?.path ?? null,
+            version: entry?.version ?? null,
+          };
+        },
       },
     };
   }

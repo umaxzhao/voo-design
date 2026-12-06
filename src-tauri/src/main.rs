@@ -41,6 +41,7 @@ fn extended_search_dirs() -> Vec<PathBuf> {
         .or_else(|_| env::var("USERPROFILE"))
         .unwrap_or_default();
     let extras = [
+        "/Volumes/TD/env/npm-global/bin".to_string(),
         "/Volumes/TD/env/bin".to_string(),
         "/opt/homebrew/bin".to_string(),
         "/usr/local/bin".to_string(),
@@ -48,6 +49,7 @@ fn extended_search_dirs() -> Vec<PathBuf> {
         format!("{home}\\AppData\\Roaming\\npm"),
         format!("{home}/.npm-global/bin"),
         format!("{home}/.local/bin"),
+        format!("{home}/.gemini/antigravity/bin"),
         format!("{home}/.volta/bin"),
         format!("{home}/.bun/bin"),
     ];
@@ -264,9 +266,20 @@ fn probe_cli(cli_id: &str) -> CliStatusEntry {
         "claude" => "claude",
         "gemini" => "gemini",
         "kimi" => "kimi",
+        "antigravity" => "agy",
+        "deepseek-harness" => "dsh",
         other => other,
     };
-    let Some(path) = find_binary(bin_name) else {
+    let path_opt = find_binary(bin_name).or_else(|| {
+        if cli_id == "antigravity" {
+            find_binary("antigravity")
+        } else if cli_id == "deepseek-harness" {
+            find_binary("deepseek-harness")
+        } else {
+            None
+        }
+    });
+    let Some(path) = path_opt else {
         return CliStatusEntry {
             id: cli_id.to_string(),
             installed: false,
@@ -300,11 +313,16 @@ fn probe_cli(cli_id: &str) -> CliStatusEntry {
 #[tauri::command]
 fn cli_check_status(cli_id: String) -> Value {
     let entry = probe_cli(&cli_id);
+    let status = if entry.installed { "ready" } else { "not_installed" };
     json!({
         "ok": true,
         "id": entry.id,
+        "status": status,
         "installed": entry.installed,
+        "authenticated": entry.installed,
+        "ready": entry.installed,
         "available": entry.installed,
+        "binPath": entry.path,
         "path": entry.path,
         "version": entry.version,
     })
@@ -313,14 +331,19 @@ fn cli_check_status(cli_id: String) -> Value {
 #[tauri::command]
 fn cli_check_all() -> Value {
     let mut map: HashMap<String, Value> = HashMap::new();
-    for id in ["codex", "claude", "gemini", "kimi"] {
+    for id in ["codex", "claude", "antigravity", "deepseek-harness", "gemini", "kimi"] {
         let entry = probe_cli(id);
+        let status = if entry.installed { "ready" } else { "not_installed" };
         map.insert(
             id.to_string(),
             json!({
                 "id": entry.id,
+                "status": status,
                 "installed": entry.installed,
+                "authenticated": entry.installed,
+                "ready": entry.installed,
                 "available": entry.installed,
+                "binPath": entry.path,
                 "path": entry.path,
                 "version": entry.version,
             }),
