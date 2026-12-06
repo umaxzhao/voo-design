@@ -52,6 +52,10 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_media_import.js", "src/canvas/components/editor_hooks/use_editor_media_import.js",
       "src/canvas/editor/video-layer-runtime.js", "src/canvas/editor/scene_model3d.js", "src/canvas/editor/glb_preview.js", "src/canvas/editor/model3d-layer-runtime.js", "src/canvas/editor/render_model3d_node.js", "tests/e2e/video-file-import.e2e.mjs", "tests/unit/video-import-ownership.test.js", "tests/unit/qa_visual.test.jsx",
       "src/canvas/components/editor_import_files.js", "src/canvas/media_export.js", "src/shared/media-export.js",
+      "src/canvas/editor/editor_html_project.js", "src/canvas/editor/editor_html_clipboard.js",
+      "src/canvas/editor/editor_html_export.js",
+      "src/canvas/editor/scene-video-export.js", "src/canvas/editor/editor_export_raster.js",
+      "tests/e2e/editor-project-export.e2e.mjs",
       "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
     related: [
@@ -60,12 +64,12 @@ export const EDITOR_MODULES = [
     features: [
       "documents.psd-clipped-adjustments", "documents.psd-layer-roundtrip", "documents.autosave", "documents.import-export", "documents.undo-redo", "documents.portable-roundtrip", "documents.history-asset-pins",
       "documents.serialization-purity", "documents.dirty-checkpoints", "documents.external-image-history", "documents.export-filename",
-      "documents.empty-canvas", "documents.video-import",
+      "documents.empty-canvas", "documents.video-import", "documents.video-export", "documents.html-project-export",
       "documents.psd-high-depth-source", "documents.psd-page-frame-roundtrip",
     ],
     suites: [
       "editor-session", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
-      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import",
+      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export",
     ],
     remaining: [
       "Interrupted native writes, signed installer recovery and every legacy document version are not certified by browser round trips.",

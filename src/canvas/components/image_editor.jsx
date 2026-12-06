@@ -289,6 +289,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
   const [exportQuality, setExportQuality] = useState(0.92);
@@ -939,6 +940,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       setSavedNotice,
       setExitPrompt,
       setExportOpen,
+      setExportProgress,
       setExportFormat,
       setHistoryOpen: switchHistory,
       resolveCanvas,
@@ -2014,7 +2016,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <Suspense fallback={null}>
             <EditorExportDialog
               doc={exportDocument}
-              exportName={exportTargetName(pageTitle(), exportFormat === "fig" ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
+              exportName={exportTargetName(pageTitle(), (["fig", "mp4", "webm"].includes(exportFormat) || (exportFormat === "zip" && exportRange === "slices")) ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
               format={exportFormat}
               quality={exportQuality}
               scale={exportScale}
@@ -2030,6 +2032,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               exportRange={exportRange}
               onExportRange={exportFormat === "fig" ? null : setExportRange}
               busy={busy}
+              exportProgress={exportProgress}
               onFormat={setExportFormat}
               onQuality={setExportQuality}
               onScale={setExportScale}

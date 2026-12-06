@@ -70,6 +70,9 @@ export function useEditorExport({
           name: pageTitle(),
           title: t("editor.export"),
           signal: attempt.controller.signal,
+          onProgress: (progress) => {
+            if (attemptRef.current === attempt) setExportProgress?.(progress);
+          },
           range: exportRange,
           selectedIds,
           resolveCanvas,
@@ -94,6 +97,10 @@ export function useEditorExport({
               "EXPORT_FORMAT_UNSUPPORTED",
               "EXPORT_DOCUMENT_INVALID",
               "EXPORT_SELECTION_EMPTY",
+              "EXPORT_HTML_ASSET",
+              "EXPORT_VIDEO_BACKGROUND",
+              "EXPORT_VIDEO_CHANGED",
+              "EXPORT_VIDEO_FAILED",
             ].includes(raw)
               ? `editor.exportError.${raw}`
               : "editor.applyError";

@@ -9,6 +9,7 @@ import {
   findNode,
   NODE_KIND,
 } from "./scene_model.js";
+import { evaluateMotionDocument } from "./scene-motion.js";
 import { isDeformed } from "./scene_state_contract.js";
 import { draw } from "./scene_renderer.js";
 import { drawNode } from "./render_nodes.js";
@@ -90,7 +91,8 @@ export function createExport({
   }
 
   function exportPngCanvas(scale = 1, canvasResolver = resolveCanvas, options = {}) {
-    const doc = expandInstancesForRaster(getDoc(), canvasResolver);
+    const source = evaluateMotionDocument(getDoc(), options.time);
+    const doc = expandInstancesForRaster(source, canvasResolver);
     return renderPngCanvas(doc, scale, options);
   }
 

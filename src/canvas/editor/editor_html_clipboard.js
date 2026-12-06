@@ -14,39 +14,53 @@ function blobToDataUrl(blob) {
 
 export async function buildEditorHtml(
   doc,
-  { selectedIds = null, engine = null } = {},
+  { selectedIds = null, engine = null, resolveCanvas = null, signal } = {},
 ) {
   if (!doc) throw new Error("html-export-no-document");
 
-  const imageIds = [
-    ...new Set(
-      doc.nodes.flatMap((node) => (node.imageId ? [node.imageId] : [])),
-    ),
-  ];
+  const nodes = new Set();
+  const visited = new Set();
+  function collect(canvas) {
+    if (!canvas || visited.has(canvas)) return;
+    visited.add(canvas);
+    for (const node of canvas.nodes ?? []) {
+      nodes.add(node);
+      if (node.kind === "canvasInstance" && node.sourceCanvasId) {
+        collect(resolveCanvas?.(node.sourceCanvasId));
+      }
+    }
+  }
+  collect(doc);
+  const imageIds = [...new Set(Array.from(nodes, (node) => node.imageId).filter(Boolean))];
   const blobs =
     imageIds.length > 0 ? await getImageBlobMap(imageIds) : new Map();
   const sources = new Map();
   const sizes = new Map();
   await Promise.all(
     [...blobs].map(async ([imageId, blob]) => {
-      const [source, bitmap] = await Promise.all([
-        blobToDataUrl(blob),
-        createImageBitmap(blob),
-      ]);
-      sources.set(imageId, source);
-      sizes.set(imageId, { width: bitmap.width, height: bitmap.height });
-      bitmap.close();
+      sources.set(imageId, await blobToDataUrl(blob));
+      if (typeof createImageBitmap !== "function") return;
+      try {
+        const bitmap = await createImageBitmap(blob);
+        sizes.set(imageId, { width: bitmap.width, height: bitmap.height });
+        bitmap.close();
+      } catch {
+        // The browser can still display some types that cannot be decoded to a bitmap.
+      }
     }),
   );
-  const videoIds = doc.nodes.filter(node => node.kind === "video" && node.assetId).map(node => node.assetId);
+  const videoIds = [...nodes].filter(node => node.kind === "video" && node.assetId).map(node => node.assetId);
   const videos = await getImageDataUrls([...new Set(videoIds)]);
+  signal?.throwIfAborted();
+  const ownNodes = new Set(doc.nodes);
   return documentToHtml(doc, {
+    resolveCanvas,
     videoSourceOf: node => videos.get(node.assetId) ?? node.src,
     selectedIds,
     imageSourceOf: (node) => {
       const hasAdjustments = Boolean(node.adjustments && Object.keys(node.adjustments).length > 0);
       const hasMask = Boolean(node.maskId);
-      if ((hasAdjustments || hasMask) && typeof engine?.exportNodePng === "function") {
+      if (ownNodes.has(node) && (hasAdjustments || hasMask) && typeof engine?.exportNodePng === "function") {
         const baked = engine.exportNodePng(node.id, { uncropped: true }) ?? engine.exportNodePng(node.id);
         if (baked) return baked;
       }

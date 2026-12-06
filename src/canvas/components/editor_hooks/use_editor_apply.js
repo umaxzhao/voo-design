@@ -71,7 +71,6 @@ export function useEditorApply({
   setHistoryOpen,
   resolveCanvas,
   onExportWarnings,
-  exportMotion,
   setExportProgress,
 }) {
   /** Pages with unsaved work, live or evicted. */
@@ -371,7 +370,6 @@ export function useEditorApply({
     setExportOpen,
     resolveCanvas,
     onExportWarnings,
-    exportMotion,
     setExportProgress,
   });
 

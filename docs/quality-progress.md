@@ -4,6 +4,8 @@
 
 `canvas.motion-timeline` 局部验证通过。普通设计画布通过底部「更多」开启时间线，支持二维图层关键帧、拖动播放头和画布预览。候选 `55f4c3f1` 通过 Chromium 像素验证及保存、重开单测。全量单测的 81 项失败均出现在前一轮门禁，未部署。原生 App 与移动端待验。[复验记录与范围](audits/motion-timeline.md)
 
+`documents.video-export` 与 `documents.html-project-export` 接回旧版录制和网页渲染。Chromium 验证覆盖 MP4、WebM 解码像素、取消录制、HTML ZIP 独立加载与导出后的文档状态。原生 App、移动端和包含复杂素材的项目待验。[验收范围与精确版本证据](audits/motion-timeline.md#video-and-html-project-export)
+
 ## 2026-12-04 本地矢量化、BEN3 与桌面模型版本
 
 `images.rustorizer-vectorization`、`images.ben3-matting`、`platform.desktop-model-editions` 覆盖部分通过。Windows Chrome 实测从底部 AI 工具菜单把图片转成可编辑圆形和路径，一次撤销恢复原文档。Agent 再跑一次共启动两个 Worker，复用首次下载的 WASM。真实 BEN3 ONNX 用单线程 WASM 接受 1024 × 1024 RGB 张量并输出同尺寸的有限浮点遮罩。标准构建不含模型资源，完整模型构建通过七个资产的大小和哈希校验。Windows 全量单测剩余失败已在父版本复现。证据、修订和未验收范围见 [图像审查](audits/image-processing-audit.md#rustorizer-ben3-and-model-editions)。
