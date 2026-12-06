@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
-// Real UI path: select two pen paths, right-click the artboard, choose "Join Paths".
+// Real UI path: select two pen paths, right-click a selected stroke, choose "Join Paths".
 // The first path is rotated 90° about its centre; the second starts where the first ends in document space.
 await withEditorBrowser(async ({ page, tool, errors }) => {
   await page.evaluate(async () => {
@@ -36,8 +36,11 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
 
   const before = await snapshot();
   const originalAnchors = [...(await anchorsOf(before[0])), ...(await anchorsOf(before[1]))];
-  const mid = originalAnchors.reduce((acc, p) => ({ x: acc.x + p.x / originalAnchors.length, y: acc.y + p.y / originalAnchors.length }), { x: 0, y: 0 });
-  const spot = await client(mid);
+  const [secondStart, secondEnd] = await anchorsOf(before[1]);
+  const spot = await client({
+    x: (secondStart.x + secondEnd.x) / 2,
+    y: (secondStart.y + secondEnd.y) / 2,
+  });
   await page.mouse.click(spot.x, spot.y, { button: "right" });
   // "Join Paths" sits under the context menu's Path submenu.
   await page.getByRole("menuitem", { name: /^(Path)$/ }).first().hover();

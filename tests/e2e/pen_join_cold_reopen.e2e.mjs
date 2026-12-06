@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 // Session A joins two rotated pen paths through the real context menu, then exports the
 // production "portable .zip snapshot". Session B is a new browser process that imports that
 // ZIP through the real file chooser. Nothing is injected with setDoc after the first seed.
-const EVIDENCE = process.env.PEN_COLD_REOPEN_EVIDENCE ?? join(process.env.HOME ?? "/tmp", "voo-pen-cold-reopen");
+const EVIDENCE = process.env.PEN_COLD_REOPEN_EVIDENCE ?? await mkdtemp(join(tmpdir(), "voo-pen-cold-reopen-"));
 const ZIP_PATH = join(EVIDENCE, "pen-join-snapshot.zip");
 const IMPORT_NAME = "Import project file (⌘O / Ctrl+O)";
 

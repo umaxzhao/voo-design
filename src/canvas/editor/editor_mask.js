@@ -33,6 +33,7 @@ export function createMaskTools({
     invalidateMatte,
     releaseMatte,
     deleteImage,
+    isStrokeActive: (id) => maskBrush.isStrokeActive(id),
     beginMaskEdit: (id, opts) => maskBrush.beginMaskEdit(id, opts),
     onClearMask: (id) => {
       if (maskBrush.getMaskEdit()?.nodeId === id) {

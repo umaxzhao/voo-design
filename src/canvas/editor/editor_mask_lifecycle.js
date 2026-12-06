@@ -59,6 +59,7 @@ export function createMaskLifecycle({
   deleteImage = async () => {},
   beginMaskEdit = () => false,
   onClearMask = () => {},
+  isStrokeActive = () => false,
 }) {
   /**
    * Mutable matte canvases, one per masked image node.
@@ -360,7 +361,8 @@ export function createMaskLifecycle({
    */
   async function persistMaskOnce(nodeId) {
     const entry = maskCanvases.get(nodeId);
-    if (!entry || entry.version === entry.persistedVersion) return;
+    // The live preview is still part of an active gesture during autosave.
+    if (!entry || entry.version === entry.persistedVersion || isStrokeActive(nodeId)) return;
     const node = findNode(getDoc(), nodeId);
     if (!node) return;
     const startVersion = entry.version;
@@ -422,7 +424,9 @@ export function createMaskLifecycle({
     await Promise.all([...maskQueues.values()]);
     const retries = [];
     for (const [nodeId, entry] of maskCanvases) {
-      if (entry.version !== entry.persistedVersion) retries.push(queueMaskPersist(nodeId));
+      if (entry.version !== entry.persistedVersion && !isStrokeActive(nodeId)) {
+        retries.push(queueMaskPersist(nodeId));
+      }
     }
     await Promise.all(retries);
   }

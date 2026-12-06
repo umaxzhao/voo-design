@@ -80,6 +80,7 @@ export function createMaskBrush({
   function endMaskEdit() {
     if (!maskEdit) return;
     maskEdit = null;
+    strokePoints = null;
     requestRender();
     notify();
   }
@@ -220,6 +221,7 @@ export function createMaskBrush({
 
   return {
     getMaskEdit: () => maskEdit,
+    isStrokeActive: (id) => strokePoints !== null && maskEdit?.nodeId === id,
     beginMaskEdit,
     endMaskEdit,
     beginMaskStroke,
@@ -229,7 +231,9 @@ export function createMaskBrush({
     setMaskMode,
     setMaskBrushSize,
     onNodeRemoved(id) {
-      if (maskEdit?.nodeId === id) maskEdit = null;
+      if (maskEdit?.nodeId !== id) return;
+      maskEdit = null;
+      strokePoints = null;
     },
   };
 }

@@ -102,7 +102,20 @@ await withEditorBrowser(async ({ page }) => {
       const e = window.__vooEditor; e.beginMaskEdit(id); e.setMaskMode("erase");
       e.setMaskBrushSize(30); e.setTool("brush");
     }, image.copyId);
-    await f.drag({ x: 345, y: 190 }, { x: 355, y: 210 });
+    const start = await f.client({ x: 345, y: 190 });
+    const middle = await f.client({ x: 350, y: 200 });
+    const end = await f.client({ x: 355, y: 210 });
+    const copyMask = (await f.node(image.copyId)).maskId;
+    await page.mouse.move(start.x, start.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(middle.x, middle.y, { steps: 4 });
+      await page.evaluate(() => window.__vooEditor.flushMasks());
+      assert.equal((await f.node(image.copyId)).maskId, copyMask, "Autosave must not publish the paint preview");
+      await page.mouse.move(end.x, end.y, { steps: 4 });
+    } finally {
+      await page.mouse.up();
+    }
     await page.evaluate(async () => { const e = window.__vooEditor; await e.flushMasks(); e.endMaskEdit(); e.setTool("select"); });
     assert.equal((await f.node(image.originalId)).maskId, originalMask);
     assert.notEqual((await f.node(image.copyId)).maskId, originalMask);

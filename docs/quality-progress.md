@@ -18,6 +18,10 @@ GitHub 候选 `d3c20181` 的 Linux HTML 导入通过。旧响应式用例在 390
 
 候选 `28760e8a` 的四种原生安装包通过冒烟检查。本机并发检查在 768px 复现上下工具栏重叠，并复现小窗口剪贴板及 HTML 冷重开的测试超时。已为触控尺寸的缩放条留出独立位置，固定剪贴板测试的窗口状态，并为各 HTML 冷重开运行隔离 ZIP 路径。三个用例定向复验通过，全量单测为 5,836 项通过、4 项跳过。[工具栏](/private/tmp/voo-beta13-viewport-fixed-root-contextual-toolbar.log) [剪贴板](/private/tmp/voo-beta13-viewport-fixed-image-file-clipboard.log) [HTML 冷重开](/private/tmp/voo-beta13-html-cold-final-viewport.log) [全量单测](/private/tmp/voo-beta13-final-viewport-gate.log)
 
+候选 `f8580d1d` 通过 Linux 提前检查和四种原生安装包冒烟检查。本机全量浏览器检查在绘制嵌套图层蒙版时复现自动保存将一笔拆成两条历史。新增 `compositing.mask-stroke-autosave`，让自动保存等待当前笔画结束。Chromium 回归在真实指针手势过程中主动触发保存，核对蒙版尚未提交，再验证松开后整笔可一次撤销和重做，复制的图层蒙版也不影响原图。嵌套蒙版和绘画润饰用例同时通过。实体笔和原生端的蒙版像素检查尚未覆盖。[候选原生验证](https://github.com/umaxzhao/voo-design/actions/runs/47679340890) [本机复现](/private/tmp/voo-beta13-clean-f8580d1d.log) [蒙版定向验证](/private/tmp/voo-beta13-mask-fixed-nested-object-lifecycle.log)
+
+旋转路径合并用例改为在已选曲线上打开上下文菜单。此前右击的是两段曲线之间的空白，在并发门禁中偶发打开画布菜单。定向检查核对了合并前后每个文档坐标、撤销和重做，另从独立 ZIP 在全新浏览器中冷重开。[旋转路径](/private/tmp/voo-beta13-mask-fixed-pen_join_rotation.log) [钢笔冷重开](/private/tmp/voo-beta13-mask-fixed-pen_join_cold_reopen.log) [全量单测、设计 lint 和生产构建](/private/tmp/voo-beta13-mask-gate.log)
+
 ## 2026-12-07 首次引导与钢笔预览
 
 `platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)

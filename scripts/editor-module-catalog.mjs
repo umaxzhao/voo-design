@@ -205,7 +205,8 @@ export const EDITOR_MODULES = [
     features: [
       "compositing.custom-blend-viewport",
       "compositing.container-blur", "compositing.psd-vector-mattes",
-      "compositing.selection-size-label", "compositing.mask-cache", "compositing.masks", "compositing.frame-clips", "compositing.alpha",
+      "compositing.selection-size-label", "compositing.mask-cache", "compositing.masks", "compositing.mask-stroke-autosave",
+      "compositing.frame-clips", "compositing.alpha",
       "compositing.artwork-parity", "compositing.clip-run-culling", "compositing.effect-resources",
     ],
     suites: [
