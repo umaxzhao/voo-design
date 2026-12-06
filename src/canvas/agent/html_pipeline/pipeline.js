@@ -59,17 +59,28 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     trace.push(...generated.trace);
     await streamer.flush(); progress(stage, 'completed');
     stage = 'critique'; progress(stage, 'in_progress');
-    let reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
+    let reviewed = { html: generated.html, repaired: false, trace: [] };
+    try {
+      reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
+    } catch (critiqueErr) {
+      if (signal?.aborted) throw critiqueErr;
+      trace.push({ stage: 'critique', errors: [critiqueErr?.message ?? String(critiqueErr)] });
+    }
     let checks = runAntiAiChecks({ html: reviewed.html, frame });
     trace.push(...reviewed.trace);
     if (checks.hardFail) {
       trace.push({ stage: 'anti_ai_checks', ...checks });
       progress(stage, 'completed');
       stage = 'repair'; progress(stage, 'in_progress');
-      const repaired = await repairHtml({ brief, html: reviewed.html, issues: checks.issues, streamStep, config, signal });
-      reviewed = { ...repaired, repaired: true };
-      trace.push(...repaired.trace);
-      checks = runAntiAiChecks({ html: reviewed.html, frame });
+      try {
+        const repaired = await repairHtml({ brief, html: reviewed.html, issues: checks.issues, streamStep, config, signal });
+        reviewed = { ...repaired, repaired: true };
+        trace.push(...repaired.trace);
+        checks = runAntiAiChecks({ html: reviewed.html, frame });
+      } catch (repairErr) {
+        if (signal?.aborted) throw repairErr;
+        trace.push({ stage: 'repair', errors: [repairErr?.message ?? String(repairErr)] });
+      }
     }
     trace.push({ stage: 'anti_ai_checks', ...checks });
     await globalThis.__vooBenchSourceHtml?.(reviewed.html);
