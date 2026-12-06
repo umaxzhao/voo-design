@@ -111,6 +111,11 @@
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > .editor-shell {
+    flex-basis: min(var(--mobile-canvas-pct, 64%), calc(100% - 15rem));
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
     > [data-testid="mobile-split-handle"],
   [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
     > [data-testid="mobile-split-handle"] {

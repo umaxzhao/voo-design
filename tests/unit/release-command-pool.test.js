@@ -136,3 +136,21 @@ if (id === 0) {
     expect(failure.cause.errors).toEqual([reportError]);
   });
 });
+
+it("collects later independent failures and successes without accepting a failed release", async () => {
+  const results = [];
+  await expect(runCommandPool([
+    [process.execPath, ["-e", "process.exit(7)"]],
+    [process.execPath, ["-e", "process.stdout.write('ran after failure')"]],
+    [process.execPath, ["-e", "process.exit(9)"]],
+  ], {
+    concurrency: 1,
+    stopOnFailure: false,
+    onComplete: (result) => results.push(result),
+  })).rejects.toMatchObject({ name: "CommandPoolError", results: expect.arrayContaining([
+    expect.objectContaining({ index: 0, exitCode: 7 }),
+    expect.objectContaining({ index: 2, exitCode: 9 }),
+  ]) });
+  expect(results.map(({ exitCode }) => exitCode)).toEqual([7, 0, 9]);
+  expect(results[1].stdout).toBe("ran after failure");
+});

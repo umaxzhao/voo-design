@@ -1,6 +1,7 @@
 import { editorArtifactPath } from "./editor-test-artifacts.mjs";
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 await withEditorBrowser(async ({ page, tool }) => {
   await page.evaluate(async () => {
     const { createRectNode } = await import('/src/canvas/editor/scene_model.js');
@@ -64,6 +65,11 @@ await withEditorBrowser(async ({ page, tool }) => {
   await page.getByRole('option',{name:'Workspace',exact:true}).click();
   await image.waitFor();
   await page.reload();await page.waitForLoadState('networkidle');
+  const recovery = page.getByRole('dialog', { name: 'Recover unsaved draft?' });
+  if (await recovery.isVisible()) {
+    await recovery.getByRole('button', { name: 'Discard', exact: true }).click();
+    await recovery.waitFor({ state: 'hidden' });
+  }
   await tool('new_document',{width:600,height:400,name:'ResourceReload',force:true});
   await page.waitForFunction(()=>document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute('data-open-guard')==='off');
   await page.getByTestId('editor-layers-tab-assets').click();
@@ -96,6 +102,7 @@ await withEditorBrowser(async ({ page, tool }) => {
 console.log('Resource browser: selection/save/insert/undo, durable workspace folder, PNG hydration pixels, templates and search passed.');
 
 await withEditorBrowser(async ({page})=>{
+  await setResponsiveAgentEnabled(page, false);
   const toggle=page.getByRole('button',{name:'Expand layers panel',exact:true});
   if(await toggle.isVisible()) await toggle.click();
   await page.getByTestId('editor-layers-tab-assets').click();

@@ -1,7 +1,7 @@
 import { editorArtifactPath } from "./editor-test-artifacts.mjs";
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
-import { assertPanelLayout, assertReachable, boxOf, camera, openBothPanels, prepareResponsiveModels, seedResponsiveDocument, settled, settlePanels, touch } from "./ui-responsive-editor-helpers.mjs";
+import { assertPanelLayout, assertReachable, boxOf, camera, openBothPanels, prepareResponsiveModels, seedResponsiveDocument, setResponsiveAgentEnabled, settled, settlePanels, touch } from "./ui-responsive-editor-helpers.mjs";
 
 const checks = [];
 const families = ["select", "marquee", "brush", "pen", "shapes", "fill", "healing"];
@@ -34,6 +34,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   await page.getByTestId("editor-brush-menu-list").waitFor({ state: "detached" });
   checks.push("viewport changes dismiss fixed-position tool menus instead of leaving stale anchors");
   await page.evaluate(() => { window.__vooEditor.setTool("select"); window.__vooEditor.selectExactly(["responsive-target"]); });
+  await setResponsiveAgentEnabled(page, false);
   for (const [width, height] of [[390, 844], [768, 1024]]) {
     await page.setViewportSize({ width, height }); await settlePanels(page);
     await openBothPanels(page, false); await assertPanelLayout(page);
@@ -41,7 +42,9 @@ await withEditorBrowser(async ({ page, tool }) => {
     await page.screenshot({ path: editorArtifactPath(`voo-ui-responsive-mouse-${width}-verified.png`) });
     checks.push(`${width}px fine-pointer viewport uses separate responsive panels instead of overlapping desktop inspectors`);
   }
-  await page.locator(".voo-ai-fab").click();
+  await page.setViewportSize({ width: 1000, height: 700 });
+  await setResponsiveAgentEnabled(page, true);
+  await page.keyboard.press("ControlOrMeta+Shift+A");
   await page.getByTestId("agent-composer-model-pill").click();
   const emptyMenu = page.getByTestId("agent-model-menu");
   await emptyMenu.waitFor();
@@ -57,6 +60,7 @@ await withEditorBrowser(async ({ page, tool }) => {
 
 await withEditorBrowser(async ({ page, tool }) => {
   await seedResponsiveDocument(page);
+  await setResponsiveAgentEnabled(page, false);
   const session = await page.context().newCDPSession(page);
   // Resize the same live editor across breakpoints; fresh-page screenshots alone
   // miss stale panel sizing and portalled controls retaining desktop anchors.
@@ -167,6 +171,10 @@ await withEditorBrowser(async ({ page, tool }) => {
   checks.push("trusted CDP pinch zooms the real camera without changing document pixels or nodes");
 
   const layerPanel = page.getByTestId("editor-layers-panel");
+  await page.getByTestId("editor-properties-panel").locator(".editor-mobile-panel-toggle").tap();
+  await settlePanels(page);
+  await layerPanel.locator(".editor-mobile-panel-toggle").tap();
+  await settlePanels(page);
   const panelBounds = await boxOf(layerPanel);
   const start = { id: 103, x: panelBounds.x + 8, y: panelBounds.y + 24 };
   await touch(session, "touchStart", [start]);
@@ -181,10 +189,14 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.equal(await layerPanel.locator(".editor-mobile-panel-toggle").getAttribute("aria-expanded"), "true");
   checks.push("trusted header swipes collapse and restore mobile layers without swallowing later clicks");
 
+  await setResponsiveAgentEnabled(page, true);
   for (const [width, height] of [[320, 568], [844, 390]]) {
     await page.setViewportSize({ width, height }); await settlePanels(page);
     const fab = page.locator(".voo-ai-fab");
-    await assertReachable(fab, "agent opener"); await fab.tap();
+    if (width > 768) {
+      await assertReachable(fab, "Bot dock");
+      await page.keyboard.press("ControlOrMeta+Shift+A");
+    }
     // The section's accessible name comes from i18n; scope by its model pill to
     // avoid coupling this check to the current locale's panel title.
     const pill = page.getByTestId("agent-composer-model-pill");
@@ -201,7 +213,7 @@ await withEditorBrowser(async ({ page, tool }) => {
     const firstFrame = await assertReachable(menu, `agent model menu first frame ${width}`);
     await settled(page);
     const finalFrame = await assertReachable(menu, `agent model menu ${width}`);
-    assert.ok(Math.abs(firstFrame.y - finalFrame.y) < 1, JSON.stringify({ firstFrame, finalFrame }));
+    assert.ok(Math.abs(firstFrame.bottom - finalFrame.bottom) < 1, JSON.stringify({ firstFrame, finalFrame }));
     await page.keyboard.press("End");
     await assertReachable(menu.getByRole("menuitemradio").last(), "last configured model after End");
     await page.keyboard.press("Home");
@@ -211,24 +223,30 @@ await withEditorBrowser(async ({ page, tool }) => {
     await page.keyboard.press("Escape");
     assert.equal(await pill.evaluate(element => document.activeElement === element), true);
     await page.screenshot({ path: editorArtifactPath(`voo-ui-agent-${width}-verified.png`) });
-    const close = page.locator('aside section header button').last();
     if (width > 768) {
       assert.equal(await page.getByTestId("editor-layers-panel").isVisible(), false);
       assert.equal(await page.getByTestId("editor-properties-panel").isVisible(), false);
       const editor = await boxOf(page.getByTestId("design-editor"));
       assert.ok(editor.width > width - 30, JSON.stringify(editor));
+      const close = page.locator('aside section header button').last();
+      await assertReachable(close, "landscape agent close"); await close.tap();
+      await fab.waitFor();
+    } else {
+      const edit = page.getByTestId("mobile-tools-toggle");
+      await assertReachable(edit, "mobile editor opener"); await edit.tap();
+      await page.getByTestId("mobile-edit-sheet").waitFor();
+      await pill.waitFor({ state: "hidden" });
     }
-    await assertReachable(close, `agent close ${width}`); await close.tap();
-    await fab.waitFor(); await settlePanels(page);
-    if (width <= 768) await assertPanelLayout(page);
-    checks.push(`${width}×${height}: assistant opens, model options scroll/focus, Escape returns focus, close restores canvas panels without sending`);
+    await settlePanels(page);
+    checks.push(`${width}×${height}: model options scroll/focus, Escape returns focus, and switching to the editor hides the assistant without sending`);
   }
 
+  await setResponsiveAgentEnabled(page, false);
   await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 12, right: 10, bottom: 8, left: 6 } });
   await settlePanels(page);
   assert.deepEqual(await page.locator(".app-root-frame").evaluate(element => {
     const s = getComputedStyle(element); return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft].map(parseFloat);
-  }), [16, 14, 12, 14]);
+  }), [12, 10, 8, 10]);
   await assertReachable(page.getByTestId("editor-zoom-percent"), "safe-area zoom");
   await session.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, right: 0, bottom: 0, left: 0 } });
   await session.detach();

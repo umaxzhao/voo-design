@@ -59,18 +59,15 @@ await withEditorBrowser(async ({ page, tool }) => {
     await verifyInspectorDropdownSurfaces({ page, evidence, mark });
     const exportFormat = panel.getByRole("button", { name: "Format", exact: true });
     const exportAction = panel.getByRole("button", { name: "Export", exact: true });
-    const addExport = async () => {
-      await panel.getByTestId("properties-add-menu").getByRole("button").first().click();
-      await panel.getByTestId("properties-add-export").click();
-    };
+    const addExport = panel.getByRole("button", { name: "Add export settings", exact: true });
     for (const id of ["audit-rect", "audit-frame", "audit-text", "audit-image"]) {
       await select([id]);
       assert.equal(await exportFormat.count(), 0, `${id} must not invent an export preset`);
-      assert.equal(await panel.getByRole("button", { name: "Add export settings", exact: true }).count(), 0, "the entire unconfigured export section is hidden");
+      assert.equal(await addExport.count(), 1, "an unconfigured layer exposes one add-preset action");
       assert.equal(await exportAction.count(), 0);
     }
     await select(["audit-rect"]);
-    await addExport();
+    await addExport.click();
     await exportFormat.waitFor();
     const configured = (await node()).exportPresets;
     assert.equal(configured.length, 1);
@@ -160,27 +157,24 @@ await withEditorBrowser(async ({ page, tool }) => {
     mark("effect picker remains in viewport, creates a real shadow, undoes once, and Escape preserves selection");
 
     assert.equal(await panel.getByRole("button", { name: "Align right", exact: true }).count(), 0);
-    await page.getByTestId("editor-taskbar-alignment-menu").click();
-    await page.getByTestId("editor-taskbar-align-right").click();
+    await page.keyboard.press("Alt+d");
     assert.equal((await node()).x, 580, "single-layer alignment uses its parent Frame bounds");
     await tool("undo"); assert.equal((await node()).x, 100);
     await select(["audit-frame"]);
-    await page.getByTestId("editor-taskbar-alignment-menu").click();
-    await page.getByTestId("editor-taskbar-align-left").click();
+    await page.keyboard.press("Alt+a");
     assert.equal((await node("audit-frame")).x, 0, "root Frame alignment uses page bounds");
     assert.equal((await node()).x, 60, "Frame descendants follow the same alignment delta");
     await tool("undo"); assert.equal((await node("audit-frame")).x, 40);
     assert.equal((await node()).x, 100);
     await select(["audit-nested"]);
-    await page.getByTestId("editor-taskbar-alignment-menu").click();
-    await page.getByTestId("editor-taskbar-align-right").click();
+    await page.keyboard.press("Alt+d");
     assert.equal((await node("audit-nested")).x, 500);
     assert.equal((await node("audit-nested-child")).x, 530);
     await tool("undo");
     assert.equal((await node("audit-nested")).x, 180);
     assert.equal((await node("audit-nested-child")).x, 210);
     await select(["audit-frame"]);
-    mark("alignment has one grouped quickbar home; single child aligns to its parent and root Frame to the canvas, each undoing once");
+    mark("alignment shortcuts move a child within its parent and a root Frame within the canvas, each undoing once");
 
     const width = panel.getByRole("spinbutton", { name: "W", exact: true });
     await width.fill("720"); await width.press("Enter");

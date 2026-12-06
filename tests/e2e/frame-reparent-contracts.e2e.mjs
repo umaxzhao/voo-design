@@ -190,7 +190,7 @@ await withEditorBrowser(async ({ page }) => {
     const sourceRow = await panel.locator("#layer-row-first").boundingBox();
     const targetRow = await panel.locator("#layer-row-target > div").first().boundingBox();
     if (nested) {
-      await page.mouse.move(sourceRow.x + sourceRow.width - 40, sourceRow.y + sourceRow.height / 2);
+      await page.mouse.move(sourceRow.x + sourceRow.width / 2, sourceRow.y + sourceRow.height / 2);
       await page.mouse.down();
       await page.mouse.move(targetRow.x + targetRow.width - 40, targetRow.y + targetRow.height / 2, { steps: 10 });
       await page.keyboard.press("Escape"); await page.mouse.up(); await settled();
@@ -199,7 +199,7 @@ await withEditorBrowser(async ({ page }) => {
       await selectionPanel.locator("#layer-row-second").getByText("Second selected", { exact: true }).click({ modifiers: ["Meta"] });
       await settled();
     }
-    await page.mouse.move(sourceRow.x + sourceRow.width - 40, sourceRow.y + sourceRow.height / 2);
+    await page.mouse.move(sourceRow.x + sourceRow.width / 2, sourceRow.y + sourceRow.height / 2);
     await page.mouse.down();
     await page.mouse.move(targetRow.x + targetRow.width - 40, targetRow.y + targetRow.height / 2, { steps: 10 });
     await settled(); await page.mouse.up(); await settled();

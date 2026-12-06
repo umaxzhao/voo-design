@@ -90,7 +90,7 @@ await withEditorBrowser(
     for (const button of await bar
       .locator("button.app-title-desktop-action")
       .all()) {
-      assert.equal(await button.locator("svg").count(), 0);
+      assert.ok(await button.getAttribute("aria-label") || (await button.innerText()).trim(), "icon and text controls name their action");
       const bounds = await button.boundingBox();
       assert.ok(
         bounds.height <= 32 && bounds.y >= 0 && bounds.y + bounds.height <= 40,
@@ -146,7 +146,7 @@ await withEditorBrowser(
     assert.match(download.suggestedFilename(), /\.zip$/);
     const bytes = await readFile(await download.path());
     assert.ok(bytes.length > 100);
-    await bar.getByRole("button", { name: "VOO Design", exact: true }).click();
+    await bar.getByTitle("Home / Welcome", { exact: true }).click();
     await home.waitFor();
     const zip = {
       name: "Roundtrip.zip",
@@ -161,7 +161,7 @@ await withEditorBrowser(
       640,
     );
     await assertEmptyCanvas(page);
-    await bar.getByRole("button", { name: "VOO Design", exact: true }).click();
+    await bar.getByTitle("Home / Welcome", { exact: true }).click();
     await home.waitFor();
     const previousDocumentId = await page.evaluate(() => window.__vooStore.activeDocumentId);
     await bar.getByRole("button", { name: "New", exact: true }).click();

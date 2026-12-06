@@ -12,7 +12,7 @@ await withEditorBrowser(async ({ page, errors }) => {
   const trigger = page.getByTestId("titlebar-browser-button");
   const drawer = page.getByTestId("voo-browser-drawer");
   assert.ok(await trigger.locator("svg circle").count(), "Browser action uses the globe browser icon");
-  await page.locator(".voo-ai-fab").click();
+  await page.keyboard.press("ControlOrMeta+Shift+A");
   await page.locator(".agent-composer").waitFor();
   await trigger.click();
   await drawer.waitFor();
@@ -79,6 +79,7 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.keyboard.press("Escape");
   await drawer.waitFor({ state: "detached" });
   assert.equal(await trigger.getAttribute("aria-pressed"), "false");
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await trigger.click();
   await drawer.waitFor();
   await drawer

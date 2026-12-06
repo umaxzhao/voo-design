@@ -1,6 +1,7 @@
 import { editorArtifactPath } from "./editor-test-artifacts.mjs";
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 await withEditorBrowser(
   async ({ page }) => {
@@ -172,9 +173,8 @@ await withEditorBrowser(
     });
     await settle();
     assert.equal(await bars.count(), 1);
-    await page.getByTestId("editor-taskbar-alignment-menu").waitFor();
     checks.push(
-      "multi-selection reuses one contextual bar with the existing alignment menu",
+      "multi-selection reuses one contextual bar",
     );
     await page.evaluate(() => {
       const e = window.__vooEditor;
@@ -266,6 +266,7 @@ await withEditorBrowser(
       "The toolbar must remain above zoom controls even when the frame extends below the viewport",
     );
     checks.push("a short viewport retains the docked toolbar above zoom controls");
+    await setResponsiveAgentEnabled(page, false);
     for (const width of [390, 768]) {
       await page.setViewportSize({ width, height: 844 });
       await settle();

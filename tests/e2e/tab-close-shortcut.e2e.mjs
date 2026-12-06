@@ -35,7 +35,11 @@ await withEditorBrowser(async ({ page }) => {
 
   // A dirty tab respects the same confirmation as the tab-strip close button.
   await page.evaluate(async () => { const { useDesignStore } = await import("/src/store/design_store.js"); useDesignStore.getState().setIsDirty(true); });
-  await page.evaluate(() => { window.confirm = () => false; });
+  await page.evaluate(async () => {
+    const { updateEditorSetting, EDITOR_AUTOSAVE_SETTING } = await import("/src/canvas/use_editor_setting.js");
+    updateEditorSetting(EDITOR_AUTOSAVE_SETTING, false);
+    window.confirm = () => false;
+  });
   await page.evaluate(() => window.__menuAction("file:closeTab"));
   await settle();
   assert.deepEqual(await state(), { activeDocumentId: first, openDocuments: [first], welcomeOpen: false });

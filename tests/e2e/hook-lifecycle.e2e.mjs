@@ -79,7 +79,7 @@ await withEditorBrowser(async ({ page }) => {
   const settings = page.locator("#hook-settings-audit");
   // Choose the audited preset explicitly; gallery order is not the behavior under test.
   await settings.getByTestId("design-system-more").click();
-  await settings.getByTestId("design-system-item-studio").click();
+  await settings.getByTestId("design-system-item-gd-anthropic").click();
   const useLabel = await page.evaluate(async () => (await import("/src/shared/i18n.js")).t("designSystems.use"));
   await settings.getByRole("button", { name: useLabel, exact: true }).waitFor();
   assert.equal(await settings.getByRole("button", { name: useLabel, exact: true }).isDisabled(), true);
@@ -114,13 +114,14 @@ await withEditorBrowser(async ({ page }) => {
   const galleryToggle = settings.getByTestId("design-system-more");
   if (await galleryToggle.getAttribute("aria-expanded") === "false") await galleryToggle.click();
   assert.equal(await galleryToggle.getAttribute("aria-expanded"), "true");
-  await settings.getByTestId("design-system-item-wellness").click();
+  const localizedSystem = "gd-linear";
+  await settings.getByTestId(`design-system-item-${localizedSystem}`).click();
   const chinese = await markdown.inputValue();
   await page.evaluate(async () => (await import("/src/shared/i18n.js")).setLocale("en"));
   await settled();
   assert.notEqual(await markdown.inputValue(), chinese);
-  assert.equal(await markdown.inputValue(), await page.evaluate(async () =>
-    (await import("/src/canvas/editor/design_system_registry.js")).listDesignSystems([]).find(system => system.id === "wellness").designMd));
+  assert.equal(await markdown.inputValue(), await page.evaluate(async id =>
+    (await import("/src/canvas/editor/design_system_registry.js")).listDesignSystems([]).find(system => system.id === id).designMd, localizedSystem));
   checks.push("registry updates and locale changes preserve dirty drafts while pristine built-in briefs follow the current language");
   await page.evaluate(() => {
     window.__hookSettings.close(); window.__hookEngine.close(); window.__vooEditor = window.__hookMainEngine;

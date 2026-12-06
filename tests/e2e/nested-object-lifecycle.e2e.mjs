@@ -108,11 +108,12 @@ await withEditorBrowser(async ({ page }) => {
     assert.notEqual((await f.node(image.copyId)).maskId, originalMask);
     assert.equal(await f.pixel({ x: 220, y: 200 }), "#0000ff");
     assert.equal(await f.pixel({ x: 350, y: 200 }), "#ffffff");
+    await f.hierarchy();
+    await f.history(before);
     await page.evaluate(() => window.__vooEditor.selectExactly([]));
     const erased = await f.client({ x: 350, y: 200 });
     await page.mouse.click(erased.x, erased.y); await f.settle();
     assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["inner"]);
-    await f.hierarchy(); await f.history(before);
     return { realMaskBrush: true, copyOnWriteMask: true, independentOriginal: true, undoRedo: true };
   });
   f.finish();

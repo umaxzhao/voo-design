@@ -178,10 +178,10 @@ try {
   }
   await page.screenshot({ path: join(screenshotDirectory, "02-live-filter-fields.png") });
   const accept = (await page.getByTestId("editor-media-file-input").getAttribute("accept")).split(",");
-  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "video/*", ".mp4", ".webm", ".mov", ".m4v"]) {
+  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "video/*", ".mp4", ".webm", ".mov", ".m4v", ".glb", "model/gltf-binary"]) {
     assert.ok(accept.includes(token), `Picker must offer ${token}`);
   }
-  for (const token of ["audio/*", ".glb", ".obj"]) {
+  for (const token of ["audio/*", ".obj"]) {
     assert.ok(!accept.includes(token), `Picker must omit unsupported ${token}`);
   }
 

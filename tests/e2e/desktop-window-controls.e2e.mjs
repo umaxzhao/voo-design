@@ -37,7 +37,7 @@ await withEditorBrowser(async ({ page, errors }) => {
     window.__vooStore.setWelcomeOpen(true);
   });
   await controls.waitFor({ state: "detached" });
-  assert.equal(await page.getByTestId("editor-top-bar").evaluate(el => getComputedStyle(el).paddingLeft), "96px");
+  assert.equal(await page.getByTestId("editor-top-bar").evaluate(el => getComputedStyle(el).paddingLeft), "74px");
   await page.evaluate(() => {
     delete window.vooDesktop; delete window.electronAPI;
     window.__vooStore.setWelcomeOpen(false);

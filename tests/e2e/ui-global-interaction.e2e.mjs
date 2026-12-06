@@ -35,7 +35,7 @@ await withEditorBrowser(async ({ page }) => {
   });
 
   // A docked Agent leaves the share popover overlapping the real inspector.
-  await page.getByRole("button", { name: "Open VOO Agent", exact: true }).click();
+  await page.keyboard.press("ControlOrMeta+Shift+A");
   await page.evaluate(async () => {
     const { getCollabSession } = await import("/src/canvas/collab/use_collab.js");
     const session = getCollabSession();

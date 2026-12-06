@@ -97,8 +97,16 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   await page.mouse.click(middle.x + 3, middle.y);
   const after = await snapshot();
   assert.equal(after[0].points.length, 3);
-  assert.equal(after[0].points[1].x, 100);
-  assert.equal(after[0].points[1].y, 120);
+  const inserted = await page.evaluate(async () => {
+    const { fromNodeLocal } = await import("/src/canvas/editor/scene_geometry.js");
+    const node = window.__vooEditor.getNode("midpoint-path");
+    const { x, y } = node.points[1];
+    return fromNodeLocal(node, {
+      x: x * node.width / node.baseWidth,
+      y: y * node.height / node.baseHeight,
+    });
+  });
+  assert.deepEqual(inserted, { x: 200, y: 200 });
   assert.deepEqual(
     await page.evaluate(() => window.__vooEditor.penEdit.selected),
     [1],

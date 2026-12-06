@@ -9,6 +9,7 @@
   .voo-ai-fab,
   [data-testid="editor-comments-toggle"],
   [data-testid="editor-toolbar"] button:not(.editor-toolbar-menu-trigger),
+  [data-testid="editor-bottom-toolbar"] button,
   [data-testid="editor-contextual-taskbar"] button,
   [data-testid="editor-contextual-taskbar"] label,
   [data-testid="editor-contextual-taskbar"] input[type="color"],

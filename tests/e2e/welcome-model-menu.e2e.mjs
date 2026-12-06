@@ -149,15 +149,9 @@ try {
       const trigger = composer.getByRole("button", { name: labels.settings, exact: true });
       for (const width of [1440, 320]) {
         await settingsPage.setViewportSize({ width, height: 568 });
-        assert.equal(await composer.getByRole("radio").count(), 0, "types stay behind the advanced entry");
-        await trigger.click();
-        const dialog = composer.getByRole("dialog");
-        await dialog.waitFor();
-        await settingsPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-        assert.equal(await dialog.getByRole("radio").count(), 8);
-        const bounds = await dialog.boundingBox();
-        assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= 568, JSON.stringify(bounds));
-        await dialog.getByRole("radio", { name: labels.poster, exact: true }).click();
+        const types = composer.getByRole("radiogroup");
+        assert.equal(await types.getByRole("radio").count(), 8);
+        await types.getByRole("radio", { name: labels.poster, exact: true }).click();
         assert.equal(await composer.getAttribute("data-selected"), "poster");
         await settingsPage.keyboard.press("ArrowRight");
         assert.equal(await composer.getAttribute("data-selected"), "slides");
@@ -166,6 +160,13 @@ try {
         await settingsPage.keyboard.press("End");
         assert.equal(await composer.getAttribute("data-selected"), "other");
         assert.equal(await composer.locator("textarea").getAttribute("placeholder"), labels.otherPlaceholder);
+        await trigger.click();
+        const dialog = composer.getByRole("dialog");
+        await dialog.waitFor();
+        await settingsPage.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        assert.equal(await dialog.getByRole("radio").count(), 0);
+        const bounds = await dialog.boundingBox();
+        assert.ok(bounds.x >= 0 && bounds.y >= 0 && bounds.x + bounds.width <= width && bounds.y + bounds.height <= 568, JSON.stringify(bounds));
         assert.match(await dialog.getByRole("button", { name: labels.size, exact: true }).innerText(), /1200.*800/);
         await settingsPage.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });

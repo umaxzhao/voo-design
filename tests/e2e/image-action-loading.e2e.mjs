@@ -11,7 +11,11 @@ const nodeAdjustments = page => page.evaluate(() => [window.__imageActionNodes.f
   .map(id => window.__vooEditor.getNode(id).adjustments));
 
 async function prepare(page, { reload = false, harness = false, crop = false } = {}) {
-  if (reload) await page.reload({ waitUntil: "networkidle" });
+  if (reload) {
+    await page.reload({ waitUntil: "networkidle" });
+    const recovery = page.getByRole("dialog", { name: "Recover unsaved draft?" });
+    if (await recovery.isVisible()) await recovery.getByRole("button", { name: "Discard", exact: true }).click();
+  }
   await page.getByTestId("editor-top-bar").getByRole("button", { name: "New", exact: true }).click();
   await page.waitForFunction(() => window.__vooEditor?.getDocument()?.isCanvasRoot);
   if (!crop) await createAuthoredFrame(page);

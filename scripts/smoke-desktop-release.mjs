@@ -52,7 +52,10 @@ async function open(profileName) {
   page.on("pageerror", error => errors.push(String(error)));
   await page.waitForURL(url => url.protocol === "file:" && url.pathname.endsWith("/index.html"),
     { waitUntil: "domcontentloaded", timeout: 90_000 });
-  await page.addInitScript(() => localStorage.setItem("ciw.locale", "en"));
+  await page.addInitScript(() => {
+    localStorage.setItem("ciw.locale", "en");
+    localStorage.setItem("voo.editor.autoSaveDrafts", "false");
+  });
   // Keep the actual packaged renderer/preload. The query exposes scene readback
   // and skips first-run setup; it does not replace filesystem or rendering code.
   const url = new URL(page.url()); url.searchParams.set("voo-test", "1");
@@ -115,6 +118,7 @@ try {
   });
   assert.ok(saved.path.startsWith(documentRoot));
   assert.ok((await readFile(saved.path)).length > 100);
+  await page.waitForFunction(() => !window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
   await application.evaluate(({ dialog, app }) => {
     dialog.showMessageBox = async () => ({ response: 0 });
     app.quit();

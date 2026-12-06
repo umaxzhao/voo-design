@@ -58,6 +58,7 @@ const STORAGE_KEYS = [
   "voo.globalMemory.preferences",
   "voo.onboarding.completedVersion",
   "voo.onboarding.seen",
+  "voo.disabledCliAgents",
   "voo.firstRun.status",
   "voo.agent.experimental.antigravity",
   "voo.workspace.path",

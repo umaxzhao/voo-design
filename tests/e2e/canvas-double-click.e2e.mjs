@@ -131,13 +131,13 @@ await withEditorBrowser(async ({ page }) => {
         const data = canvas.getContext("2d").getImageData(
           Math.round((point.x - rect.left) * scale) - 3,
           Math.round((point.y - rect.top) * scale) - 3, 7, 7).data;
-        let mint = 0;
+        let purple = 0;
         for (let i = 0; i < data.length; i += 4) {
-          if (data[i + 3] > 100 && data[i + 1] > 180 && data[i + 1] > data[i] * 1.15) mint++;
+          if (data[i + 3] > 100 && data[i + 2] > 225 && data[i] > data[i + 1] + 35) purple++;
         }
-        return mint;
+        return purple;
       }, a);
-      assert.ok(anchorPixels > 10, "The active anchor must actually paint mint pixels on the shared chrome surface");
+      assert.ok(anchorPixels > 10, "The active anchor must paint purple pixels on the shared chrome surface");
       await page.mouse.move(a.x, a.y); await page.mouse.down();
       await page.mouse.move(a.x + 20, a.y + 15, { steps: 6 }); await page.mouse.up(); await settle();
       assert.notDeepEqual((await node(shape.id)).points, editable.points, "Dragging an anchor must change real vector geometry");

@@ -13,6 +13,7 @@ await withEditorBrowser(async ({ page, bridge }) => {
   await page.route("**/health", route => !available ? route.abort() : legacy
     ? route.fulfill({ json: { ok: true, version: "1.0.0" }, headers: { "access-control-allow-origin": "*" } })
     : route.continue());
+  await page.addInitScript(() => localStorage.setItem("voo.disabledCliAgents", '["local"]'));
   await page.reload();
   await page.waitForLoadState("networkidle");
   await page.evaluate(async () => {

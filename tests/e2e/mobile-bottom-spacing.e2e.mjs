@@ -3,6 +3,7 @@
 // Collapsed-only: expanding a panel keeps its existing geometry.
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 const COLLAPSED_GAP_MIN = 8;
 const COLLAPSED_GAP_MAX = 16;
@@ -97,6 +98,7 @@ function assertCollapsed(viewport, state, m) {
 }
 
 await withEditorBrowser(async ({ page, errors }) => {
+  await setResponsiveAgentEnabled(page, false);
   for (const viewport of ["390x844", "360x640"]) {
     const [width, height] = viewport.split("x").map(Number);
     await page.setViewportSize({ width, height });

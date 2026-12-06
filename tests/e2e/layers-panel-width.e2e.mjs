@@ -54,6 +54,11 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.deepEqual(await page.evaluate(() => window.__vooEditor.serialise()), originalDocument, "chrome resizing must not mutate artwork or history");
   await page.reload();
   await page.waitForLoadState("networkidle");
+  const recovery = page.getByRole("dialog", { name: "Recover unsaved draft?" });
+  if (await recovery.isVisible()) {
+    await recovery.getByRole("button", { name: "Discard", exact: true }).click();
+    await recovery.waitFor({ state: "hidden" });
+  }
   await tool("new_document", { width: 600, height: 400, name: "WidthReload", force: true });
   await panel.waitFor();
   await page.waitForFunction(width => Math.abs(document.querySelector('[data-testid="editor-layers-panel"]').getBoundingClientRect().width - width) < 2, savedWidth);

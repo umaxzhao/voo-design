@@ -1,5 +1,7 @@
 import { spawn } from "node:child_process";
 
+const SUITE_TIMEOUT_MS = 5 * 60 * 1000;
+
 /** Capture a whole command log before publishing it, without mixing suite lines. */
 function runCommand([command, args], onFailure) {
   const started = Date.now();
@@ -17,9 +19,18 @@ function runCommand([command, args], onFailure) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => { stdout += chunk; output += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; output += chunk; });
+    const timer = setTimeout(() => {
+      error = Object.assign(new Error(`Release suite exceeded ${SUITE_TIMEOUT_MS / 1000}s`), { code: "ETIMEDOUT" });
+      onFailure();
+      child.kill("SIGKILL");
+    }, SUITE_TIMEOUT_MS);
+    timer.unref();
     child.once("error", (failure) => { error = failure; onFailure(); });
     child.once("exit", (code, signal) => { if (code !== 0 || signal) onFailure(); });
-    child.once("close", finish);
+    child.once("close", (exitCode, signal) => {
+      clearTimeout(timer);
+      finish(exitCode, signal);
+    });
   });
 }
 
@@ -44,8 +55,8 @@ export function releaseBrowserConcurrency(value) {
   return concurrency;
 }
 
-/** Run a bounded pool; a failed process never starts another queued command. */
-export async function runCommandPool(commands, { concurrency = 3, onComplete = () => {} } = {}) {
+/** Run independent checks with bounded concurrency. Callers may request fail-fast scheduling. */
+export async function runCommandPool(commands, { concurrency = 3, stopOnFailure = true, onComplete = () => {} } = {}) {
   if (!Number.isInteger(concurrency) || concurrency < 1 || concurrency > 3) {
     throw new RangeError("Release command concurrency must be an integer from 1 to 3");
   }
@@ -57,14 +68,14 @@ export async function runCommandPool(commands, { concurrency = 3, onComplete = (
   }
   let next = 0, stopped = false;
   const completed = [], reportingErrors = [];
-  const fail = () => { stopped = true; };
+  const fail = () => { if (stopOnFailure) stopped = true; };
   const worker = async () => {
     while (!stopped && next < commands.length) {
       const index = next++;
       const result = { index, ...await runCommand(commands[index], fail) };
       completed.push(result);
       try { await onComplete(result); }
-      catch (error) { fail(); reportingErrors.push(error); }
+      catch (error) { stopped = true; reportingErrors.push(error); }
     }
   };
   await Promise.all(Array.from({ length: Math.min(concurrency, commands.length) }, worker));

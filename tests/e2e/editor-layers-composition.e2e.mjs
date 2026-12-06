@@ -93,9 +93,9 @@ await withEditorBrowser(async ({ page, tool }) => {
 
   const originalOrder = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map(node => node.id));
   const source = await row("bottom").boundingBox(), destination = await row("top").boundingBox();
-  const dragStart = { x: source.x + source.width - 35, y: source.y + source.height / 2 };
+  const dragStart = { x: source.x + source.width / 2, y: source.y + source.height / 2 };
   await page.mouse.move(dragStart.x, dragStart.y); await page.mouse.down();
-  await page.mouse.move(dragStart.x, destination.y + destination.height - 1, { steps: 8 });
+  await page.mouse.move(dragStart.x, destination.y + 1, { steps: 8 });
   await settle(); await page.mouse.up(); await settle();
   const order = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map(node => node.id));
   assert.notDeepEqual(order, originalOrder);

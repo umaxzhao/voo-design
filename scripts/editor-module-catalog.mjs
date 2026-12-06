@@ -362,6 +362,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/anchored_global_popover.jsx", "src/canvas/components/global_overlay_portal.jsx",
       "src/canvas/components/deferred_editor_surface.jsx", "src/canvas/components/editor_mobile_control_targets.css",
       "src/canvas/components/editor_touch_targets.css", "src/canvas/components/editor_mobile*.css",
+      "tests/e2e/ui-responsive-editor-helpers.mjs",
       "src/canvas/components/editor_compact_layout.css", "src/canvas/components/shortcut_reference_modal.jsx",
       "src/canvas/components/editor_icon_picker_modal.jsx", "src/canvas/components/SvgEditModal.jsx", "tests/e2e/global-overlay-harness.jsx",
       "tests/unit/global-overlay-portals.test.jsx", "src/shared/i18n/extended-en.js",

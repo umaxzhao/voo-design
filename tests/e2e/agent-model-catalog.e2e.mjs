@@ -4,6 +4,7 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 await withEditorBrowser(
   async ({ page }) => {
     await page.route("**/health", route => route.abort());
+    await page.addInitScript(() => localStorage.setItem("voo.disabledCliAgents", '["local"]'));
     await page.reload();
     await page.waitForLoadState("networkidle");
     const welcomeTrigger = page.locator(".welcome-composer-model-select button");

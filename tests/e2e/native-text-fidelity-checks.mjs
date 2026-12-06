@@ -14,8 +14,12 @@ export async function verifyNativeTextFidelity(page) {
     };
   });
   const pick = async (name, bytes) => {
+    const titleBar = page.getByTestId("editor-top-bar");
+    const importButton = titleBar.getByRole("button", { name: /^Import project file/ });
+    const recovery = page.getByRole("dialog", { name: "Recover unsaved draft?" });
+    if (await recovery.isVisible()) await recovery.getByRole("button", { name: "Discard", exact: true }).click();
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByTestId("editor-top-bar").getByRole("button", { name: /^Import project file/ }).click()]);
+      importButton.click()]);
     await chooser.setFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
     await page.waitForFunction(extension => window.__vooStore?.fileName?.toLowerCase().endsWith(extension) &&
       window.__vooEditor?.getDocument().nodes.some(node => node.name === "Mixed sizes") &&
@@ -88,7 +92,13 @@ export async function verifyNativeTextFidelity(page) {
     await page.evaluate(() => { CanvasRenderingContext2D.prototype.measureText = window.__nativeMeasureOriginal; });
     await page.reload({ waitUntil: "domcontentloaded" });
     await page.getByTestId("editor-top-bar").waitFor();
-    await pick("NativeTextCache.voo", saved);
+    const reopened = await page.evaluate(async data => {
+      const { openVooProject } = await import("/src/canvas/store/project_io.js");
+      return (await openVooProject({ fileOrPath: new File([Uint8Array.from(data)], "NativeTextCache.voo") })).success;
+    }, saved);
+    assert.equal(reopened, true);
+    await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some(node => node.name === "Mixed sizes") &&
+      document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off");
     assert.deepEqual((await pixels()).data, original.data, "Portable cold reopen retains original glyph appearance without installed fonts");
 
     const curved = await serializeFigArchive({ version: 106, schema: await loadFigmaSchema(), message: nativePathText() },

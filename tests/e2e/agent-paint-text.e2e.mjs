@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 await withEditorBrowser(async ({ page, tool }) => {
   const checks = [];
@@ -66,6 +67,7 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.equal(await page.evaluate(() => window.__vooEditor.getPressureSize()), !before);
   checks.push("brush preset opens detail popover and pressure toggle reaches engine");
   await page.keyboard.press("Escape");
+  await setResponsiveAgentEnabled(page, false);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(400);
   const layout = await page.evaluate(() => {

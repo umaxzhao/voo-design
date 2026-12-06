@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 export async function prepareResponsiveModels(page, configured) {
   await page.route("**/health", route => route.abort());
   await page.addInitScript(configured => {
+    localStorage.setItem("voo.disabledCliAgents", JSON.stringify(["local"]));
     localStorage.setItem("voo.custom_providers", JSON.stringify(configured ? [{
       id: "responsive-api", name: "Responsive API", baseUrl: "https://responsive.invalid/v1",
       models: Array.from({ length: 32 }, (_, index) => ({
@@ -16,6 +17,16 @@ export async function prepareResponsiveModels(page, configured) {
 }
 
 export const settled = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+
+export async function setResponsiveAgentEnabled(page, enabled) {
+  await page.evaluate(async enabled => {
+    const { setAgentEnabled } = await import("/src/canvas/use_editor_setting.js");
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    useDesignStore.getState().setMobileToolsOpen(false);
+    setAgentEnabled(enabled);
+  }, enabled);
+  await settlePanels(page);
+}
 
 export async function settlePanels(page) {
   await settled(page);
@@ -54,27 +65,42 @@ export async function assertReachable(locator, label = "control") {
 }
 
 export async function assertPanelLayout(page) {
-  const panels = await page.locator('[data-testid="editor-layers-panel"], [data-testid="editor-properties-panel"]').evaluateAll(elements => elements.map(element => {
+  const panels = await page.locator('[data-testid="editor-layers-panel"]:visible, [data-testid="editor-properties-panel"]:visible').evaluateAll(elements => elements.map(element => {
     const style = getComputedStyle(element);
     return { ...element.getBoundingClientRect().toJSON(), radius: parseFloat(style.borderRadius), widthOverflow: element.scrollWidth - element.clientWidth };
   }));
   const viewport = page.viewportSize();
+  assert.ok(panels.length > 0, "at least one compact panel must be visible");
   for (const panel of panels) {
     assert.ok(panel.x >= 6 && panel.right <= viewport.width - 6 && panel.bottom <= viewport.height - 6, JSON.stringify({ panel, viewport }));
     assert.ok(panel.radius >= 12 && panel.widthOverflow <= 1, JSON.stringify(panel));
   }
-  assert.ok(panels[0].right <= panels[1].x || panels[1].right <= panels[0].x, JSON.stringify(panels));
+  if (panels.length === 2) {
+    assert.ok(panels[0].right <= panels[1].x || panels[1].right <= panels[0].x, JSON.stringify(panels));
+  }
 }
 
 export async function openBothPanels(page, useTouch = true) {
+  const toggles = page.locator('.editor-mobile-panel-toggle[aria-expanded="true"]:visible');
+  const activate = toggle => useTouch ? toggle.tap() : toggle.click();
+  for (const toggle of await toggles.all()) await activate(toggle);
+  await settlePanels(page);
   for (const id of ["editor-layers-panel", "editor-properties-panel"]) {
-    const toggle = page.getByTestId(id).locator('.editor-mobile-panel-toggle');
+    const panel = page.getByTestId(id);
+    const toggle = panel.locator('.editor-mobile-panel-toggle');
+    if (!(await toggle.isVisible())) {
+      assert.ok(await panel.isVisible(), `${id} must be visible when it has no compact toggle`);
+      continue;
+    }
     await assertReachable(toggle, `${id} toggle`);
-    if (await toggle.getAttribute("aria-expanded") !== "true") {
-      if (useTouch) await toggle.tap(); else await toggle.click();
+    await activate(toggle);
+    await settlePanels(page);
+    await assertPanelLayout(page);
+    if (id === "editor-layers-panel") {
+      await activate(toggle);
+      await settlePanels(page);
     }
   }
-  await settlePanels(page);
 }
 
 export const camera = page => page.evaluate(() => ({ ...window.__responsiveStore.getState().editorCamera }));

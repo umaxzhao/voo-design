@@ -6,6 +6,10 @@
 
 在此发布候选的应用与测试源码上运行模块注册检查、设计 lint、生产构建和全量单测，5,835 项通过、4 项跳过、0 项失败。[本机门禁日志](/private/tmp/voo-beta13-local-gate-final.log) Chromium 另外验证了首次引导、Motion、HTML 归档、MP4/WebM 解码、SVG 导出和滑块操作。[浏览器日志](/private/tmp/voo-beta13-browser.log) Linux 完整浏览器门禁、macOS 双架构、Linux 和 Windows 安装包的验收以候选提交的 [Release 工作流](https://github.com/umaxzhao/voo-design/actions/workflows/release.yml?query=branch%3Acodex%2Fvoo-release-beta13) 为准。
 
+GitHub 候选 `d3c20181` 的 Linux HTML 导入通过。旧响应式用例在 390px 查找已切换的侧栏入口，四个平台的打包运行都进入真实画布并通过绘制撤销，但退出用例在自动保存状态下直接退出。[首次发布证据](https://github.com/umaxzhao/voo-design/actions/runs/47672201953) 后续退出用例明确关闭自动保存并等待真实 `beforeunload` 状态。Apple Silicon 本机打包复验通过取消退出、CLI 桥保活及冷启动重开。[本机安装包检查](/private/tmp/voo-beta13-native-local.log)
+
+浏览器门禁会收集其余独立检查的结果，同时保留非零退出状态。后续候选全量单测为 5,836 项通过、4 项跳过、0 项失败。[后续单测日志](/private/tmp/voo-beta13-candidate-gate.log) Chromium 局部复验覆盖手机编辑区、桌面缩放和侧栏、图片润饰、框架拖放、钢笔中点和紫色锚点，以及独立 FIG/VOO 冷重开。另有画笔撤销和评论面板等浏览器用例失败，线上预览和桌面下载包待完整验收。[发布候选 PR](https://github.com/umaxzhao/voo-design/pull/133)
+
 ## 2026-12-07 首次引导与钢笔预览
 
 `platform.onboarding-once` 将展示记录和配置完成分开，Chromium 验证首次弹出、刷新保持关闭和手动重开。`vectors.pen-overlay-color` 将绘制和编辑中显示的路径改为紫色，图层描边继续由文档保存。已覆盖平面画布 Chromium 和逻辑单测，实体笔与原生平台待验。[验收范围](audits/panel-control-audit.md#first-visit-guide-and-pen-overlay-colors)

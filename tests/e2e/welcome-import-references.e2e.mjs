@@ -59,7 +59,7 @@ await withEditorBrowser(async ({ page, origin }) => {
     const editor = window.__vooEditor;
     editor.setDoc({ ...editor.getDocument(), nodes: [createRectNode({ x: 0, y: 0, width: 100, height: 100 })] });
   });
-  await page.locator(".voo-ai-fab").click();
+  await page.keyboard.press("ControlOrMeta+Shift+A");
   const agent = page.locator(".agent-composer");
   await agent.locator("textarea").waitFor();
   await page.evaluate(async bytes => {

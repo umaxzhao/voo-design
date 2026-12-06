@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 const TRIGGERS =
   '[data-inspector-control="select"], [data-typography-field] button[aria-haspopup="dialog"]';
@@ -10,6 +11,7 @@ export async function verifyInspectorDropdownSurfaces({
   mark,
 }) {
   const panel = page.getByTestId("editor-properties-panel");
+  await setResponsiveAgentEnabled(page, false);
   const settle = () =>
     page.evaluate(
       () =>

@@ -7,6 +7,7 @@ import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
 import AddKindPicker from "./editor_properties/add_kind_picker.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
+import { EditorAiMenuSection } from "./editor_ai_taskbar_buttons.jsx";
 import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskbar_actions.js";
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -893,6 +894,14 @@ function EditorContextualTaskBar({
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
           <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
           <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />
+          {(onAutoEnhance || onPortraitRetouch) && (
+            <EditorAiMenuSection
+              onAutoEnhance={onAutoEnhance}
+              onPortraitRetouch={onPortraitRetouch}
+              portraitRetouchBusy={portraitRetouchBusy}
+              onDone={() => setMoreOpen(false)}
+            />
+          )}
         </> : null}
         {type === "frame" ? (
           <MoreMenuItem id="autoLayout" label={label("autoLayout")} icon={<IconLayers size={14} strokeWidth={1.5} />} onClick={() => {

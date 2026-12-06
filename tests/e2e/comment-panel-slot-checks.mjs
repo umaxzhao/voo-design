@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 /** A single shared inspector rail must survive resize, close and launcher-host remount. */
 export async function checkCommentPanelSlot(page) {
+  await setResponsiveAgentEnabled(page, false);
   const editor = page.getByTestId("design-editor");
   const rail = page.getByTestId("editor-properties-panel");
   const panel = page.getByTestId("editor-comments-panel");
