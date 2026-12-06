@@ -19,6 +19,7 @@ vi.mock("../../src/canvas/components/scrub_field.jsx", () => ({
 }));
 
 import LayerEffectsSection from "../../src/canvas/components/editor_properties/layer_effects_section.jsx";
+import { LayerEffectControls } from "../../src/canvas/components/editor_properties/adjustment_popover.jsx";
 import AffinityAdjustmentSection from "../../src/canvas/components/editor_properties/affinity_adjustment_section.jsx";
 import { createAdjustmentNode } from "../../src/canvas/editor/scene_model.js";
 
@@ -39,12 +40,23 @@ describe("effect and adjustment commit contracts", () => {
     const edit = vi.fn();
     const commitNow = vi.fn();
     const editAndCommit = vi.fn();
-    renderToStaticMarkup(
+    const stackHtml = renderToStaticMarkup(
       <LayerEffectsSection
         object={{ id: "shape", kind: "rect", layerBlur: 8 }}
         edit={edit}
         editAndCommit={editAndCommit}
         commitNow={commitNow}
+      />,
+    );
+    expect(stackHtml).toContain('data-testid="effect-stack-row-layerBlur"');
+
+    renderToStaticMarkup(
+      <LayerEffectControls
+        kind="layerBlur"
+        node={{ id: "shape", kind: "rect", layerBlur: 8 }}
+        edit={edit}
+        commitNow={commitNow}
+        t={t}
       />,
     );
 
@@ -61,16 +73,28 @@ describe("effect and adjustment commit contracts", () => {
   it("converts noise percentages while retaining the other noise fields", () => {
     const edit = vi.fn();
     const commitNow = vi.fn();
-    renderToStaticMarkup(
+    const node = {
+      id: "shape",
+      kind: "rect",
+      noise: { opacity: 0.15, density: 0.5, size: 2 },
+    };
+    const stackHtml = renderToStaticMarkup(
       <LayerEffectsSection
-        object={{
-          id: "shape",
-          kind: "rect",
-          noise: { opacity: 0.15, density: 0.5, size: 2 },
-        }}
+        object={node}
         edit={edit}
         editAndCommit={vi.fn()}
         commitNow={commitNow}
+      />,
+    );
+    expect(stackHtml).toContain('data-testid="effect-stack-row-noise"');
+
+    renderToStaticMarkup(
+      <LayerEffectControls
+        kind="noise"
+        node={node}
+        edit={edit}
+        commitNow={commitNow}
+        t={t}
       />,
     );
 
