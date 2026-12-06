@@ -453,7 +453,7 @@ export const EDITOR_MODULES = [
       "platform.native-responsive-toolbar", "platform.native-workspace-watch", "platform.native-titlebar", "platform.native-chrome",
       "platform.native-paints", "platform.native-portability", "platform.native-lifecycle", "platform.native-rendering",
       "platform.native-agent-entry", "platform.native-inspector", "platform.native-island-anchor", "platform.agent-section",
-      "platform.native-export-menu",
+      "platform.native-export-menu", "platform.macos-document-association",
       "platform.linux-window-chrome", "platform.mint-frame-parity",
       "platform.desktop-model-editions",
     ],

@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-06 macOS .voo 文件关联
+
+`platform.macos-document-association` 本机验证通过。Launch Services 的默认打开程序解析为 `/Applications/VOO Create.app`。通过系统默认入口分别冷启动和在同一应用进程中打开合成样本，应用成功加载两份文件并写入最近打开记录。安装包包含本地编辑器资源，原版本留有备份。确认的是本机 Apple Silicon Tauri 构建和常规 `.voo` 文档打开。损坏文档、多选批量打开、不同 macOS 版本和签名发行包待验。[本机证据与安装包 SHA-256](/private/tmp/voo-local-app-association.log)
+
 ## 2026-12-06 按需展开 Motion 时间线
 
 `canvas.motion-timeline` 局部验证通过。普通设计画布通过底部「更多」开启时间线，支持二维图层关键帧、拖动播放头和画布预览。候选 `55f4c3f1` 通过 Chromium 像素验证及保存、重开单测。全量单测的 81 项失败均出现在前一轮门禁，未部署。原生 App 与移动端待验。[复验记录与范围](audits/motion-timeline.md)

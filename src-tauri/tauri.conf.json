@@ -31,6 +31,24 @@
       "../build/icon.icns",
       "../build/icon.png",
       "../build/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "voo"
+        ],
+        "name": "VOO Design Document",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-voo",
+        "exportedType": {
+          "identifier": "run.voo.design.document",
+          "conformsTo": [
+            "public.data",
+            "public.content"
+          ]
+        }
+      }
     ]
   }
 }
