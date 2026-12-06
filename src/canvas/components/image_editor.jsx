@@ -137,6 +137,7 @@ const EditorCanvasInstanceProperties = lazy(
 );
 const EditorExportDialog = lazy(() => import("./editor_export_dialog.jsx"));
 const EditorHistoryPanel = lazy(() => import("./editor_history_panel.jsx"));
+const EditorMotionTimeline = lazy(() => import("./editor_motion_timeline.jsx"));
 
 /**
  * Persisted view-aid keys. The pointer/snapping modules read the same keys
@@ -269,6 +270,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   /** Whether this browser can run the matting model in-page. */
   const [localMattingSupported] = useState(() => isLocalMattingSupported());
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [motionOpen, setMotionOpen] = useState(false);
   // Grid presentation is shared across the workspace; annotations belong to the focused page.
   const [snapToGrid, setSnapToGrid] = useState(() => getSetting(SNAP_TO_GRID_SETTING) === true);
   const lastGridSizeRef = useRef(Number(getSetting(GRID_SIZE_SETTING)) || 8);
@@ -638,6 +640,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         layersPanelShown,
         propertiesOpen,
         historyOpen,
+        motionOpen,
       }),
     [
       swapPanels,
@@ -645,6 +648,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       layersPanelShown,
       propertiesOpen,
       historyOpen,
+      motionOpen,
     ],
   );
   const { returnCanvasId, navigationError, pendingNavigationRef,
@@ -3098,6 +3102,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           />
         ) : null}
 
+        {motionOpen && engine && doc && (
+          <Suspense fallback={null}>
+            <EditorMotionTimeline key={focusedId} engine={engine} doc={doc} selectedNode={selected} onClose={() => setMotionOpen(false)} />
+          </Suspense>
+        )}
         <div
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
@@ -3164,6 +3173,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
+              motionOpen={motionOpen}
+              onToggleMotion={engine ? () => setMotionOpen((current) => !current) : null}
               onToggleSnapping={toggleSnapping}
             >
               {rulersVisible ? (

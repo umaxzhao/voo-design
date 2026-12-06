@@ -2,6 +2,7 @@ import { wasmEngineEnabled, loadEditorWasmIndex } from '../../engine-wasm/editor
 import { validateDesignTokens } from "./design_tokens.js";
 import { createArtworkReadApi } from "./workspace-artwork-stamp.js";
 import { documentRenderListener } from "./render_notifications.js";
+import { evaluateMotionDocument } from "./scene-motion.js";
 import { releaseStagePictureCache, cancelStagePictureRefinement } from "./stage_picture_cache.js";
 import { TOOL } from "./editor_constants.js";
 import { previewDirtyRect } from "./preview_dirty_rect.js";
@@ -387,8 +388,21 @@ export function createEditor({
     return cachedSpatialIndex;
   }
 
+  let motionTime = null;
+  let motionSource;
+  let motionFrame;
+  function getPresentedDocument() {
+    const canonical = getDoc();
+    if (motionTime === null) return canonical;
+    if (motionSource !== canonical || !motionFrame) {
+      motionSource = canonical;
+      motionFrame = evaluateMotionDocument(canonical, motionTime);
+    }
+    return motionFrame;
+  }
+
   function render({ readback = false } = {}) {
-    const evaluatedDoc = getDoc();
+    const evaluatedDoc = getPresentedDocument();
     const videoIds = new Set();
     const model3dIds = new Set();
     for (const node of evaluatedDoc.nodes) {
@@ -451,7 +465,7 @@ export function createEditor({
       mixedLayerMode,
       // Shared-workspace chrome paints no artwork; pointer hit tests build the index lazily.
       spatialIndex: stagePaintingEnabled ? getSpatialIndex(evaluatedDoc) : null,
-      previewMotion: !!previewDirty,
+      previewMotion: motionTime !== null || !!previewDirty,
       dirtyRects: previewCanRepaint &&
         previewDpr === (draftRender ? 1 : window.devicePixelRatio || 1) &&
         previewStageSize === `${cachedStageWidth}:${cachedStageHeight}` &&
@@ -506,6 +520,15 @@ export function createEditor({
       return sourceWorkflowNodeId;
     },
     getDocument: getDoc,
+    getPresentedDocument,
+    getMotionPreviewTime: () => motionTime,
+    setMotionPreviewTime(seconds) {
+      const next = Number.isFinite(seconds) ? Math.max(0, seconds) : null;
+      if (next === motionTime) return;
+      motionTime = next;
+      motionFrame = null;
+      requestRender();
+    },
     getDocumentSession: () => documentSession,
     // `designSystemId` records which registry system the applied copy came from;
     // omit it to keep the current id, pass null to clear it.
@@ -537,6 +560,7 @@ export function createEditor({
     toScreenPoint: viewportTools.toScreenPoint,
     open(...args) {
       documentSession += 1;
+      api.setMotionPreviewTime(null);
       return ctrl.initController.open(...args);
     },
     setDoc,
@@ -651,13 +675,15 @@ export function createEditor({
     nodeAtPoint: (point, options = {}) =>
       ctrl.nodesController.nodeAtPoint(point, {
         zoom: viewportTools.getZoom(),
-        spatialIndex: getSpatialIndex(getDoc()),
+        spatialIndex: getSpatialIndex(getPresentedDocument()),
+        presentedDocument: getPresentedDocument(),
         ...options,
       }),
     nodesAtPoint: (point, options = {}) =>
       ctrl.nodesController.nodesAtPoint(point, {
         zoom: viewportTools.getZoom(),
-        spatialIndex: getSpatialIndex(getDoc()),
+        spatialIndex: getSpatialIndex(getPresentedDocument()),
+        presentedDocument: getPresentedDocument(),
         ...options,
       }),
     ...ctrl.toolsController,
@@ -874,7 +900,7 @@ export function createEditor({
       } finally { stagePaintingEnabled = wasPaintingEnabled; }
     },
     renderLayerPass(targetCanvas, nodeIds, surface = {}) {
-      const currentDoc = getDoc();
+      const currentDoc = getPresentedDocument();
       for (const node of currentDoc.nodes) {
         if (node.kind === NODE_KIND.MODEL_3D) model3dLayers.ensure(node);
       }
@@ -893,7 +919,7 @@ export function createEditor({
         maskTools: ctrl.maskTools,
         glAdjustments,
         bypassAdjustments,
-        docVersion,
+        docVersion: motionTime === null ? docVersion : `${docVersion}:${motionTime}`,
         renderVersion,
       });
     },
@@ -936,7 +962,7 @@ export function createEditor({
 
     // Node reads
     getEffectiveNode,
-    ...createArtworkReadApi({ getDocument: getDoc, getBitmap: node => cache.get(node),
+    ...createArtworkReadApi({ getDocument: getPresentedDocument, getBitmap: node => cache.get(node),
       getPaintBitmap: node => ctrl.paintTools.bitmapSourceOf(node),
       getMask: node => ctrl.maskTools.maskSourceOf(node) || cache.getMask(node),
       getBypass: () => bypassAdjustments }),

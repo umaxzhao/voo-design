@@ -88,6 +88,9 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_hooks/use_editor_canvas_navigation.js",
       "src/canvas/components/editor_hooks/use_editor_shared_camera.js", "src/canvas/components/editor_hooks/use_editor_page_chrome.js",
       "src/canvas/components/editor_panel_layout.js",
+      "src/canvas/components/editor_motion_timeline.jsx", "src/canvas/editor/scene-motion.js",
+      "src/canvas/components/editor_zoom.jsx", "src/canvas/editor/node-hit-test.js",
+      "tests/unit/scene_motion_timeline.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
       "src/canvas/components/editor_hooks/editor_camera_restore.js",
       "tests/unit/document_tab_camera_restore.test.js",
       "tests/unit/free-artwork-hit-regions.test.js", "src/canvas/editor/frame-canvas-labels.js", "tests/unit/frame-canvas-labels.test.js",
@@ -98,10 +101,12 @@ export const EDITOR_MODULES = [
     ],
     features: [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
+      "canvas.motion-timeline",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview",
+      "editor-motion-timeline",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
