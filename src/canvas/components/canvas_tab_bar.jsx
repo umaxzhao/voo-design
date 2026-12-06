@@ -18,6 +18,7 @@ import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
 import CanvasTabStrip from "./canvas_tab_strip.jsx";
 import { documentLabel } from "./canvas_tab_label.js";
+import { EDITOR_AUTOSAVE_SETTING, useEditorSetting } from "../use_editor_setting.js";
 import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
@@ -28,6 +29,8 @@ export default function CanvasTabBar() {
   const { t } = useI18n();
   const fileName = useDesignStore((state) => state.fileName);
   const isDirty = useDesignStore((state) => state.isDirty);
+  const autoSave = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
+  const showUnsavedIndicator = !autoSave;
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const documents = useDesignStore((state) => state.openDocuments);
   const activeId = useDesignStore((state) => state.activeDocumentId);
@@ -83,10 +86,13 @@ export default function CanvasTabBar() {
         activeId={activeId}
         fileName={fileName}
         isDirty={isDirty}
+        showUnsavedIndicator={showUnsavedIndicator}
         welcomeOpen={welcomeOpen}
         onSwitch={switchDocument}
         onClose={(id) =>
-          closeDocument(id, () => window.confirm(t("editor.exit.confirmBody")))
+          closeDocument(id, () =>
+            autoSave ? true : window.confirm(t("editor.exit.confirmBody")),
+          )
         }
         onNew={() => newVooProject()}
       />
@@ -111,7 +117,7 @@ export default function CanvasTabBar() {
           title={activeLabel}
         >
           <span className="min-w-0 truncate text-left">{activeLabel}</span>
-          {activeDocument && !welcomeOpen ? (
+          {activeDocument && !welcomeOpen && showUnsavedIndicator ? (
             isDirty ? (
               <span
                 role="img"
@@ -274,7 +280,7 @@ export default function CanvasTabBar() {
                     className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-left text-neutral-200 focus-visible:outline focus-visible:outline-[#a7ffd4]"
                   >
                     <span className="min-w-0 flex-1 truncate">{label}</span>
-                    {dirty ? (
+                    {showUnsavedIndicator && dirty ? (
                       <span
                         role="img"
                         aria-label={t("canvasTabs.unsaved")}
@@ -294,7 +300,9 @@ export default function CanvasTabBar() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeDocument(document.id, () =>
-                        window.confirm(t("editor.exit.confirmBody")),
+                        autoSave
+                          ? true
+                          : window.confirm(t("editor.exit.confirmBody")),
                       );
                       setMobileMenuOpen(false);
                     }}

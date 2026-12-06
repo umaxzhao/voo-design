@@ -421,9 +421,12 @@ export function useEditorApply({
     window.addEventListener("voo:editor-close", onTriggerClose);
     window.addEventListener("voo:editor-save-voo", onTriggerSaveVoo);
 
-    // Browser refresh / tab close protection: prompt the user if there are unsaved edits
+    // Browser refresh / tab close protection: prompt only in manual-save mode
+    // (or while an active async generation/apply operation is in flight).
     const onBeforeUnload = (e) => {
-      const isDirty = useDesignStore.getState().isDirty || dirtyIds.length > 0;
+      const isDirty =
+        !autoSaveDrafts &&
+        (useDesignStore.getState().isDirty || dirtyIds.length > 0);
       if (
         busy ||
         maskBusy ||
@@ -460,6 +463,7 @@ export function useEditorApply({
     setExportFormat,
     setHistoryOpen,
     dirtyIds,
+    autoSaveDrafts,
     autosave,
     busy,
     maskBusy,

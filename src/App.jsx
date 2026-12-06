@@ -26,6 +26,7 @@ import {
 import { useI18n } from "./canvas/use_i18n.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
+import { isEditorAutoSaveEnabled } from "./canvas/use_editor_setting.js";
 import {
   VOO_FILE_FORMAT,
   VOO_FILE_VERSION,
@@ -211,7 +212,9 @@ export default function App() {
           case "file:closeTab":
             closeActiveDocumentTab(
               useDesignStore,
-              () => window.confirm(t("editor.exit.confirmBody")),
+              () =>
+                isEditorAutoSaveEnabled() ||
+                window.confirm(t("editor.exit.confirmBody")),
             );
             break;
           case "edit:undo":
