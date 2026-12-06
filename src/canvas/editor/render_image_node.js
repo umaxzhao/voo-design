@@ -105,6 +105,7 @@ export function drawImageNode(
   const vectorFill =
     node.fill &&
     node.fill !== "transparent" &&
+    node.fill !== "none" &&
     !isImagePaint(node.fill) &&
     fillAlpha > 0 &&
     node.fillHidden !== true;
