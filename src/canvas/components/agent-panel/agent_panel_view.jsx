@@ -1,7 +1,7 @@
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, History, PanelLeft, Paperclip, Plus, X } from "lucide-react";
-import { VooBrandLogo } from "../../../app_title_bar.jsx";
+import { ArrowUp, ChevronDown, History, PanelLeft, Paperclip, Plus } from "lucide-react";
+import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
@@ -11,6 +11,8 @@ import AgentSelectionSuggestions, { appendSuggestion } from "./agent_selection_s
 import ReasoningEffortControl from "./reasoning_effort_control.jsx";
 import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
+import DesignBotAvatar from "./design_bot_avatar.jsx";
+import DesignBotMenu from "./design_bot_menu.jsx";
 
 /** Starter prompts shown on an empty conversation; each fills the composer. */
 const SUGGESTION_KEYS = [
@@ -47,9 +49,10 @@ HeaderButton.propTypes = {
   children: PropTypes.node.isRequired,
 };
 
-/** Presentation for the agent conversation and its single model-picker entry. */
+/** Presentation for the Design Bot conversation and its single model-picker entry. */
 export default function AgentPanelView({
-  t, activeTitle, historyOpen, setHistoryOpen, setModelMenuOpen,
+  t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
+  historyOpen, setHistoryOpen, setModelMenuOpen,
   startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
   reasoningEfforts, reasoningEffort, onSelectReasoningEffort,
   renamingSessionId, renameDraft, setRenamingSessionId, setRenameDraft,
@@ -63,21 +66,62 @@ export default function AgentPanelView({
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const modelTriggerRef = useRef(null);
+  const botTriggerRef = useRef(null);
+  const transcriptScrollRef = useRef(null);
   const closeModelMenu = useCallback(() => setModelMenuOpen(false), [setModelMenuOpen]);
+  const closeBotMenu = useCallback(() => setBotMenuOpen?.(false), [setBotMenuOpen]);
+  useEffect(() => {
+    const el = transcriptScrollRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
+  const resolvedBot = activeBot ?? getDesignBotById("general");
+  const stageBots = getDesignBots("stage");
+  const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
   return (
     <section
       aria-label={t("agent.panel.title")}
       className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-black text-neutral-100 shadow-panel"
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 px-4">
-        <h2 className="min-w-0 flex-1 truncate text-[12px] font-semibold text-neutral-100">
-          {activeTitle || t("agent.history.untitled")}
+      <header className="flex h-12 shrink-0 items-center gap-1.5 px-3">
+        <button
+          ref={botTriggerRef}
+          type="button"
+          onClick={() => {
+            setBotMenuOpen?.((open) => !open);
+            setHistoryOpen(false);
+            setModelMenuOpen(false);
+          }}
+          aria-label={t("agent.bot.switch")}
+          title={`${resolvedBot.bot.codename} · ${getDesignBotRole(resolvedBot, t)}`}
+          aria-haspopup="listbox"
+          aria-expanded={Boolean(botMenuOpen)}
+          aria-controls={botMenuOpen ? "design-bot-menu" : undefined}
+          data-testid="design-bot-trigger"
+          className={`flex shrink-0 items-center gap-2 rounded-xl px-2 py-1 text-left transition-colors hover:bg-white/[0.08] ${
+            botMenuOpen ? "bg-white/[0.08]" : ""
+          }`}
+        >
+          <DesignBotAvatar bot={resolvedBot} size={20} />
+          <span className="text-[12px] font-semibold text-neutral-100">
+            {resolvedBot.bot.codename}
+          </span>
+          <ChevronDown
+            size={13}
+            strokeWidth={1.5}
+            className="text-neutral-400"
+            aria-hidden="true"
+          />
+        </button>
+        <h2 className="min-w-0 flex-1 truncate text-[11px] text-neutral-400">
+          {activeTitle || ""}
         </h2>
         <HeaderButton
           label={t("agent.history.title")}
           onClick={() => {
             setHistoryOpen((value) => !value);
             setModelMenuOpen(false);
+            setBotMenuOpen?.(false);
           }}
           active={historyOpen}
           expanded={historyOpen}
@@ -88,29 +132,72 @@ export default function AgentPanelView({
           <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
         </HeaderButton>
         <HeaderButton label={t("agent.panel.collapse")} onClick={onClose}>
-          <PanelLeft size={16} strokeWidth={1.5} aria-hidden="true" />
+          <PanelLeft size={16} strokeWidth={1.5} className="agent-collapse-icon-desktop" aria-hidden="true" />
+          <ChevronDown size={16} strokeWidth={1.75} className="agent-collapse-icon-mobile hidden" aria-hidden="true" />
         </HeaderButton>
       </header>
+
+      {botMenuOpen && (
+        <DesignBotMenu
+          activeBotId={resolvedBot.id}
+          onSelect={(id) => handleSelectBot?.(id)}
+          onClose={closeBotMenu}
+          triggerRef={botTriggerRef}
+          t={t}
+        />
+      )}
 
       {historyOpen && <AgentSessionHistory {...{
         t, sessions, activeId, openSession, removeSession,
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
+      <div ref={transcriptScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
         {isEmpty ? (
-          <div className="flex flex-1 flex-col justify-center gap-6">
-            <div className="flex flex-col gap-4">
-              {/* Large animated badge, the same mark as the floating button. */}
-              <span className="voo-ai-fab flex size-14 items-center justify-center rounded-full bg-[#E5B2FF]">
-                <span className="voo-ai-fab-icon flex items-center justify-center">
-                  <VooBrandLogo className="size-7 text-black" />
-                </span>
+          <div className="flex flex-1 flex-col justify-center gap-5">
+            <div className="flex flex-col items-center gap-3 text-center">
+              <span
+                className="voo-ai-fab-icon flex size-16 items-center justify-center"
+                data-testid="design-bot-hero"
+                data-bot-id={resolvedBot.id}
+              >
+                <DesignBotAvatar bot={resolvedBot} size={62} animated />
               </span>
-              <h3 className="text-[15px] text-neutral-200">{t("agent.panel.emptyTitle")}</h3>
+              <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
+                {t(resolvedBot.bot.greetingKey)}
+              </h3>
+              <div
+                role="radiogroup"
+                aria-label={t("agent.bot.rosterTitle")}
+                data-testid="design-bot-lineup"
+                className="mt-1 flex items-center justify-center gap-1.5"
+              >
+                {stageBots.map((bot) => {
+                  const selected = bot.id === resolvedBot.id;
+                  return (
+                    <button
+                      key={bot.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
+                      title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
+                      data-testid={`design-bot-stage-${bot.id}`}
+                      onClick={() => handleSelectBot?.(bot.id)}
+                      className={`flex size-9 items-center justify-center rounded-xl transition-all ${
+                        selected
+                          ? "scale-110 bg-white/[0.12] ring-1 ring-white/25"
+                          : "opacity-65 hover:scale-105 hover:bg-white/[0.06] hover:opacity-100"
+                      }`}
+                    >
+                      <DesignBotAvatar bot={bot} size={selected ? 26 : 22} />
+                    </button>
+                  );
+                })}
+              </div>
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
-              {SUGGESTION_KEYS.map((key) => (
+              {suggestionKeys.map((key) => (
                 <li key={key}>
                   <button
                     type="button"
@@ -122,39 +209,51 @@ export default function AgentPanelView({
                 </li>
               ))}
             </ul>}
-            <p className="text-[12px] leading-relaxed text-neutral-500">{t("agent.panel.emptyHint")}</p>
           </div>
         ) : (
           <ol className="flex flex-col gap-4">
-            {transcript.map((item, index) =>
-              item.kind === "tool" ? (
-                <li key={item.call.id ?? index} className="max-w-[92%]">
-                  <ToolCallCard call={item.call} />
+            {transcript.map((item, index) => {
+              if (item.kind === "tool") {
+                return (
+                  <li key={item.call.id ?? index} className="max-w-[92%]">
+                    <ToolCallCard call={item.call} />
+                  </li>
+                );
+              }
+              if (item.role === "user") {
+                return (
+                  <li
+                    key={index}
+                    className="max-w-[85%] self-end rounded-2xl rounded-br-md bg-[#262626] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-100"
+                  >
+                    {item.contextBadge && (
+                      <div className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-mono text-neutral-300">
+                        {typeof item.contextBadge === "string" ? item.contextBadge : (
+                          <>
+                            <span>{item.contextBadge.label}</span>
+                            <AgentModelLabel modelId={item.contextBadge.modelId} size={10} />
+                          </>
+                        )}
+                      </div>
+                    )}
+                    <div>{item.content}</div>
+                  </li>
+                );
+              }
+              const msgBot = getDesignBotById(item.botId || resolvedBot.id);
+              return (
+                <li key={index} className="flex max-w-[92%] flex-col items-start gap-1 self-start">
+                  <div className="flex items-center gap-1.5 px-1 text-[11px] font-medium text-neutral-400">
+                    <DesignBotAvatar bot={msgBot} size={16} />
+                    <span>{msgBot.bot.codename}</span>
+                  </div>
+                  <div className="w-full rounded-2xl rounded-bl-md bg-[#141414] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-200">
+                    <div>{item.content}</div>
+                    <AssistantMessageCopy content={item.content} t={t} />
+                  </div>
                 </li>
-              ) : (
-                <li
-                  key={index}
-                  className={
-                    item.role === "user"
-                      ? "max-w-[85%] self-end rounded-2xl rounded-br-md bg-[#262626] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-100"
-                      : "max-w-[92%] self-start rounded-2xl rounded-bl-md bg-[#141414] px-3.5 py-2.5 text-[12px] leading-relaxed text-neutral-200"
-                  }
-                >
-                  {item.contextBadge && (
-                    <div className="mb-1.5 inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-mono text-neutral-300">
-                      {typeof item.contextBadge === "string" ? item.contextBadge : (
-                        <>
-                          <span>{item.contextBadge.label}</span>
-                          <AgentModelLabel modelId={item.contextBadge.modelId} size={10} />
-                        </>
-                      )}
-                    </div>
-                  )}
-                  <div>{item.content}</div>
-                  {item.role === "assistant" && <AssistantMessageCopy content={item.content} t={t} />}
-                </li>
-              ),
-            )}
+              );
+            })}
             {directions.length > 0 && (
               <li className="flex flex-wrap gap-1.5" aria-label={t("agent.authoring.directions")}>
                 {directions.map(direction => (
@@ -166,7 +265,7 @@ export default function AgentPanelView({
             )}
             {busy && (
               <li className="flex items-center gap-2 text-[12px] text-neutral-400">
-                <span className="size-1.5 shrink-0 animate-pulse rounded-full bg-[#E5B2FF]" aria-hidden="true" />
+                <DesignBotAvatar bot={resolvedBot} size={20} mood="thinking" />
                 {pipelineProgress ? t(`agent.authoring.${pipelineProgress.status === "cancelled" || pipelineProgress.status === "failed" ? pipelineProgress.status : pipelineProgress.stage}`) : streamingText || t("agent.panel.busy")}
               </li>
             )}
@@ -200,7 +299,7 @@ export default function AgentPanelView({
       {!busy && cancelled && (
         <p role="status" className="mx-4 mb-2 text-[12px] text-neutral-400">{t("agent.panel.cancelled")}</p>
       )}
-      {!busy && lastRequest && (
+      {!busy && lastRequest && (Boolean(error) || cancelled) && (
         <div className="mx-4 mb-2 flex gap-2 text-[12px]">
           <button type="button" className="rounded-lg px-3 py-2 text-neutral-300 hover:bg-white/10"
             onClick={() => send(lastRequest.text, lastRequest.context, undefined, lastRequest.generation, lastRequest.attachments)}>{t("agent.panel.retry")}</button>
@@ -249,6 +348,7 @@ export default function AgentPanelView({
               onClick={() => {
                 setModelMenuOpen((open) => !open);
                 setHistoryOpen(false);
+                setBotMenuOpen?.(false);
               }}
               ref={modelTriggerRef}
               title={currentModel}
@@ -297,6 +397,10 @@ AgentPanelView.propTypes = {
   references: PropTypes.object,
   t: PropTypes.func.isRequired,
   activeTitle: PropTypes.string,
+  activeBot: PropTypes.object,
+  botMenuOpen: PropTypes.bool,
+  setBotMenuOpen: PropTypes.func,
+  handleSelectBot: PropTypes.func,
   historyOpen: PropTypes.bool,
   setHistoryOpen: PropTypes.func.isRequired,
   setModelMenuOpen: PropTypes.func.isRequired,

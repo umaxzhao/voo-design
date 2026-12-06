@@ -137,6 +137,7 @@ export default function BoundedNumberInput({
     onScrub: (next) => {
       draftRef.current = String(next);
       setDraft(draftRef.current);
+      emitValue(next);
     },
     onScrubEnd: () => {
       const next = Number(draftRef.current);
@@ -154,6 +155,7 @@ export default function BoundedNumberInput({
       draftRef.current = String(base);
       setDraft(draftRef.current);
       committedValueRef.current = base;
+      emitValue(base);
       onScrubEnd?.();
     },
   });

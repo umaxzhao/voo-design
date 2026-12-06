@@ -208,7 +208,7 @@ export default function PropertiesPanelHeader({
   }
 
   return (
-    <div className="flex min-h-9 items-center justify-between px-2 py-2 select-none">
+    <div className="flex min-h-9 items-center justify-between border-b border-white/[0.06] px-2 py-2 select-none">
       <div className="flex items-center gap-1.5 min-w-0">
         {toolInfo ? (
           <div className="flex items-center gap-1 rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] font-mono text-neutral-100 truncate">

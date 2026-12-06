@@ -1,6 +1,6 @@
 import { useDesignStore } from "../../../store/design_store.js";
 import { openVooProject } from "../../store/open-project.js";
-import { loadDraftBytes } from "../../store/draft_store.js";
+import { loadDraftByName, loadDraftBytes } from "../../store/draft_store.js";
 import { getRecentFiles } from "../../store/recent_files.js";
 import { workspaceStorage } from "../../../services/workspace_storage.js";
 
@@ -26,8 +26,18 @@ async function openFile(file, name) {
 /** Prefer a newer autosave even when workspace and recent-file IDs differ. */
 async function openPathless(item) {
   const name = item.name || "Untitled.voo";
-  const recent = getRecentFiles().find((entry) => !entry.path && entry.name === name);
-  const draft = await loadDraftBytes(recent?.id ?? item.id);
+  const stripExt = (s) => String(s || "").trim().replace(/\.voo$/i, "").toLowerCase();
+  const recent =
+    getRecentFiles().find((entry) => !entry.path && entry.name === name) ||
+    getRecentFiles().find((entry) => !entry.path && stripExt(entry.name) === stripExt(name));
+  const primaryId = recent?.id ?? item.id;
+  let draft = await loadDraftBytes(primaryId);
+  if (!draft && item.id && item.id !== primaryId) {
+    draft = await loadDraftBytes(item.id);
+  }
+  if (!draft) {
+    draft = await loadDraftByName(name);
+  }
   // Recent timestamps include opens; compare against the workspace file's timestamp.
   const modifiedAt = item.updatedAt ?? 0;
   if (draft?.savedAt && draft.savedAt >= modifiedAt) {

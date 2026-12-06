@@ -15,11 +15,105 @@ export const VOO_LOCAL_ENGINE_DEFAULT_PORT = 1234;
 export const VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT = `http://${VOO_LOCAL_ENGINE_DEFAULT_HOST}:${VOO_LOCAL_ENGINE_DEFAULT_PORT}`;
 export const VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR = "/Volumes/TD/models";
 
+export const VOO_HF_HUB_ORIGIN = "https://huggingface.co";
+export const VOO_HF_MIRROR_ORIGIN = "https://hf-mirror.com";
+export const VOO_HF_ALLOWED_ENDPOINTS = Object.freeze([
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
+]);
+
+export function normalizeHfEndpoint(endpoint) {
+  if (typeof endpoint !== "string") return VOO_HF_HUB_ORIGIN;
+  const trimmed = endpoint.trim().replace(/\/+$/, "");
+  return VOO_HF_ALLOWED_ENDPOINTS.includes(trimmed)
+    ? trimmed
+    : VOO_HF_HUB_ORIGIN;
+}
+
+export function resolveHuggingFaceUrl(urlOrRepo, hfEndpoint = VOO_HF_HUB_ORIGIN) {
+  if (typeof urlOrRepo !== "string" || !urlOrRepo.trim()) return "";
+  const base = normalizeHfEndpoint(hfEndpoint);
+  const raw = urlOrRepo.trim();
+  if (/^https?:\/\/huggingface\.co(\/|$)/i.test(raw)) {
+    return raw.replace(/^https?:\/\/huggingface\.co/i, base);
+  }
+  if (/^https?:\/\//i.test(raw)) return raw;
+  return `${base}/${raw.replace(/^\/+/, "")}`;
+}
+
+export function resolveModelPublicDownloadUrl(
+  model,
+  hfEndpoint = VOO_HF_HUB_ORIGIN,
+) {
+  if (!model || typeof model !== "object") return "";
+  if (model.sourceUrl) {
+    return resolveHuggingFaceUrl(model.sourceUrl, hfEndpoint);
+  }
+  if (model.repo && Array.isArray(model.files) && model.files.length === 1) {
+    return resolveHuggingFaceUrl(
+      `${model.repo}/resolve/main/${model.files[0]}`,
+      hfEndpoint,
+    );
+  }
+  if (model.repo) {
+    return resolveHuggingFaceUrl(model.repo, hfEndpoint);
+  }
+  if (model.repoUrl) {
+    return resolveHuggingFaceUrl(model.repoUrl, hfEndpoint);
+  }
+  return "";
+}
+
 export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   ENDPOINT: "voo.localEngineEndpoint",
   TOKEN: "voo.localEngineToken",
   MODELS_ROOT: "voo.localEngineModelsRoot",
+  HF_ENDPOINT: "voo.localEngineHfEndpoint",
+  DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
+
+export function readLocalDefaultModels(storage = globalThis.localStorage) {
+  try {
+    const raw = storage?.getItem?.(VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function writeLocalDefaultModel(
+  capability,
+  modelId,
+  storage = globalThis.localStorage,
+) {
+  if (!capability || !modelId) return readLocalDefaultModels(storage);
+  const current = readLocalDefaultModels(storage);
+  const next = { ...current, [String(capability)]: String(modelId) };
+  try {
+    storage?.setItem?.(
+      VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY,
+      JSON.stringify(next),
+    );
+  } catch {
+    // ignore storage quota errors
+  }
+  return next;
+}
+
+export function resolveDefaultModelForCapability(capability, models = [], storedMap = {}) {
+  const capModels = (Array.isArray(models) ? models : []).filter(
+    (m) => m && m.capability === capability,
+  );
+  if (!capModels.length) return null;
+  const preferredId = storedMap?.[capability];
+  if (preferredId && capModels.some((m) => m.id === preferredId)) {
+    return preferredId;
+  }
+  const installed = capModels.find((m) => m.installed);
+  return installed?.id ?? capModels[0].id;
+}
 
 export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
   STATUS: "voo:local-engine-status",
@@ -32,21 +126,25 @@ export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
 });
 
 export const VOO_LOCAL_CAPABILITY_ID = Object.freeze({
+  LLM: "llm",
   MATTING: "matting",
   REPAIR: "repair",
   VECTORIZE: "vectorize",
   UPSCALE: "upscale",
   IMAGE: "image",
+  VIDEO: "video",
   THREE_D: "3d",
 });
 
 export const VOO_LOCAL_ENGINE_CAPABILITY_ORDER = Object.freeze([
+  VOO_LOCAL_CAPABILITY_ID.LLM,
+  VOO_LOCAL_CAPABILITY_ID.IMAGE,
+  VOO_LOCAL_CAPABILITY_ID.VIDEO,
+  VOO_LOCAL_CAPABILITY_ID.THREE_D,
   VOO_LOCAL_CAPABILITY_ID.MATTING,
   VOO_LOCAL_CAPABILITY_ID.REPAIR,
   VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
   VOO_LOCAL_CAPABILITY_ID.UPSCALE,
-  VOO_LOCAL_CAPABILITY_ID.IMAGE,
-  VOO_LOCAL_CAPABILITY_ID.THREE_D,
 ]);
 
 /**
@@ -221,6 +319,144 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     vendorGroup: "desktop-models",
   }),
   Object.freeze({
+    id: "flux2-klein-4b-q4",
+    aliases: Object.freeze(["flux2-klein", "flux-2-klein"]),
+    name: "FLUX.2 Klein 4B (Q4 · Fast)",
+    capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+    capabilities: Object.freeze(["image-generation", "image-edit"]),
+    tier: "managed",
+    runtime: "sd-server",
+    subdir: "sd-server/flux2-klein-4b-q4",
+    filename: "flux-2-klein-4b-Q4_K_M.gguf",
+    repo: "unsloth/FLUX.2-klein-4B-GGUF",
+    sourceUrl:
+      "https://huggingface.co/unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_K_M.gguf",
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "flux2-vae.safetensors",
+        sourceUrl:
+          "https://huggingface.co/black-forest-labs/FLUX.2-klein-4B/resolve/main/vae/diffusion_pytorch_model.safetensors",
+      }),
+      Object.freeze({
+        filename: "Qwen3-4B-Q4_K_M.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+      }),
+    ]),
+    expectedBytes: 5_270_000_000,
+    sha256: null,
+    peakMemoryGb: 8.0,
+    highMemory: false,
+    recommended: true,
+    license: "Apache-2.0",
+  }),
+  Object.freeze({
+    id: "flux1-schnell-q4",
+    aliases: Object.freeze(["flux-schnell"]),
+    name: "FLUX.1 [schnell] (Q4 · 4-Step)",
+    capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+    capabilities: Object.freeze(["image-generation"]),
+    tier: "managed",
+    runtime: "sd-server",
+    subdir: "sd-server/flux1-schnell-q4",
+    filename: "flux1-schnell-Q4_K_S.gguf",
+    repo: "city96/FLUX.1-schnell-gguf",
+    sourceUrl:
+      "https://huggingface.co/city96/FLUX.1-schnell-gguf/resolve/main/flux1-schnell-Q4_K_S.gguf",
+    expectedBytes: 6_790_000_000,
+    sha256: null,
+    peakMemoryGb: 10.0,
+    highMemory: false,
+    recommended: false,
+    license: "Apache-2.0",
+  }),
+  Object.freeze({
+    id: "flux1-dev-q4",
+    aliases: Object.freeze(["flux-dev"]),
+    name: "FLUX.1 [dev] (Q4 · High Quality)",
+    capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+    capabilities: Object.freeze(["image-generation", "image-edit"]),
+    tier: "managed",
+    runtime: "sd-server",
+    subdir: "sd-server/flux1-dev-q4",
+    filename: "flux1-dev-Q4_K_S.gguf",
+    repo: "city96/FLUX.1-dev-gguf",
+    sourceUrl:
+      "https://huggingface.co/city96/FLUX.1-dev-gguf/resolve/main/flux1-dev-Q4_K_S.gguf",
+    expectedBytes: 6_810_000_000,
+    sha256: null,
+    peakMemoryGb: 12.0,
+    highMemory: true,
+    recommended: false,
+    license: "FLUX.1-dev Non-Commercial",
+  }),
+  Object.freeze({
+    id: "qwen4-35b-a3b-iq4xs",
+    aliases: Object.freeze(["qwen4-35b-a3b", "qwen-4-35b-a3b"]),
+    name: "Qwen 4 35B A3B (IQ4_XS · Text/Image/Video)",
+    capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+    capabilities: Object.freeze(["llm", "chat", "agent", "vision", "video-understanding"]),
+    tier: "managed",
+    runtime: "llama-server",
+    subdir: "llama-server/qwen4-35b-a3b-iq4xs",
+    filename: "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    repo: "unsloth/Qwen4-35B-A3B-GGUF",
+    repoUrl: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+    sourceUrl:
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf",
+      }),
+      Object.freeze({
+        filename: "mmproj-F16.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf",
+      }),
+    ]),
+    expectedBytes: 32_935_794_000,
+    sha256: null,
+    peakMemoryGb: 24.0,
+    highMemory: true,
+    recommended: true,
+    license: "Apache-2.0",
+  }),
+  Object.freeze({
+    id: "qwen4-35b-a3b-q4km",
+    aliases: Object.freeze(["qwen4-35b-a3b-q4"]),
+    name: "Qwen 4 35B A3B (Q4_K_M · High Quality)",
+    capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+    capabilities: Object.freeze(["llm", "chat", "agent", "vision", "video-understanding"]),
+    tier: "managed",
+    runtime: "llama-server",
+    subdir: "llama-server/qwen4-35b-a3b-q4km",
+    filename: "Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+    repo: "unsloth/Qwen4-35B-A3B-GGUF",
+    repoUrl: "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF",
+    sourceUrl:
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00001-of-00002.gguf",
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-Q4_K_M/Qwen4-35B-A3B-UD-Q4_K_M-00002-of-00002.gguf",
+      }),
+      Object.freeze({
+        filename: "mmproj-F16.gguf",
+        sourceUrl:
+          "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/mmproj-F16.gguf",
+      }),
+    ]),
+    expectedBytes: 36_083_870_000,
+    sha256: null,
+    peakMemoryGb: 28.0,
+    highMemory: true,
+    recommended: false,
+    license: "Apache-2.0",
+  }),
+  Object.freeze({
     id: "qwen-image-2.1-q4",
     aliases: Object.freeze(["sd-server-qwen-image"]),
     name: "Qwen Image 2.1 (Q4 · sd-server)",
@@ -229,34 +465,133 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
     tier: "managed",
     runtime: "sd-server",
     subdir: "sd-server/qwen-image-2.1-q4",
-    filename: "qwen-image-2.1-q4.gguf",
+    filename: "qwen_image_2.1-Q4_K.gguf",
     repo: "leejet/Qwen-Image-2.1-GGUF",
-    sourceUrl: null,
-    expectedBytes: 11_100_000_000,
+    repoUrl: "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF",
+    sourceUrl:
+      "https://huggingface.co/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen_image_2.1-Q4_K.gguf",
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "qwen_image_2.1_vae_bf16.safetensors",
+        sourceUrl:
+          "https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/vae/qwen_image_2.1_vae_bf16.safetensors",
+      }),
+      Object.freeze({
+        filename: "Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+        sourceUrl:
+          "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3VL-8B-Instruct-Q4_K_M.gguf",
+      }),
+      Object.freeze({
+        filename: "mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+        sourceUrl:
+          "https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct-GGUF/resolve/main/mmproj-Qwen3VL-8B-Instruct-F16.gguf",
+      }),
+    ]),
+    expectedBytes: 17_200_000_000,
     sha256: null,
-    peakMemoryGb: 14.0,
+    peakMemoryGb: 18.0,
+    highMemory: true,
+    recommended: true,
+    license: "Qwen Research License",
+    configurableSource: false,
+  }),
+  Object.freeze({
+    id: "ltx-video-2b",
+    aliases: Object.freeze(["ltx-video"]),
+    name: "LTX-Video 2.1 (Fast · GGUF)",
+    capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
+    capabilities: Object.freeze(["video-generation"]),
+    tier: "managed",
+    runtime: "video-server",
+    subdir: "video/ltx-video-2b",
+    filename: "ltx-video-2b-v0.9-Q4_0.gguf",
+    repo: "city96/LTX-Video-gguf",
+    repoUrl: "https://huggingface.co/city96/LTX-Video-gguf",
+    sourceUrl:
+      "https://huggingface.co/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9-Q4_0.gguf",
+    expectedBytes: 4_800_000_000,
+    sha256: null,
+    peakMemoryGb: 8.0,
+    highMemory: false,
+    recommended: true,
+    license: "OpenRAIL-M",
+  }),
+  Object.freeze({
+    id: "wan22-ti2v-5b-q2",
+    aliases: Object.freeze(["wan-ti2v-5b"]),
+    name: "Wan 2.2 TI2V (5B Q2 · GGUF)",
+    capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
+    capabilities: Object.freeze(["video-generation"]),
+    tier: "managed",
+    runtime: "video-server",
+    subdir: "video/wan22-ti2v-5b-q2",
+    filename: "Wan2.2-TI2V-5B-Q2_K.gguf",
+    repo: "QuantStack/Wan2.2-TI2V-5B-GGUF",
+    repoUrl: "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF",
+    sourceUrl:
+      "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/main/Wan2.2-TI2V-5B-Q2_K.gguf",
+    companionFiles: Object.freeze([
+      Object.freeze({
+        filename: "wan2.2_vae.safetensors",
+        sourceUrl:
+          "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors",
+      }),
+      Object.freeze({
+        filename: "umt5-xxl-encoder-Q3_K_S.gguf",
+        sourceUrl:
+          "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q3_K_S.gguf",
+      }),
+    ]),
+    expectedBytes: 6_121_752_896,
+    sha256: null,
+    peakMemoryGb: 12.0,
+    highMemory: false,
+    recommended: true,
+    license: "Apache-2.0",
+  }),
+  Object.freeze({
+    id: "minimax-h3-pruned-q4",
+    aliases: Object.freeze(["minimax-h3"]),
+    name: "MiniMax H3 (Video + Audio)",
+    capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
+    capabilities: Object.freeze(["video-generation", "audio-generation"]),
+    tier: "managed",
+    runtime: "video-server",
+    subdir: "video/minimax-h3",
+    filename: "minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+    repo: "Comfy-Org/MiniMax-H3",
+    repoUrl: "https://huggingface.co/Comfy-Org/MiniMax-H3",
+    sourceUrl:
+      "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+    expectedBytes: 30_340_000_000,
+    sha256: null,
+    peakMemoryGb: 32.0,
     highMemory: true,
     recommended: false,
-    license: "Qwen Research License",
-    configurableSource: true,
+    license: "MiniMax-H3 Community License",
   }),
   Object.freeze({
     id: "unlimited-svg",
-    name: "Unlimited-SVG (Local Vector LLM)",
+    name: "Unlimited-SVG (Q8 · Local Vector LLM)",
     capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
     capabilities: Object.freeze(["vectorize"]),
     tier: "managed",
     runtime: "unlimited-svg",
     subdir: "unlimited-svg",
-    repo: "baidu/Unlimited-SVG",
+    repo: "markldn/Unlimited-SVG-GGUF",
+    repoUrl: "https://huggingface.co/baidu/Unlimited-SVG",
+    files: Object.freeze([
+      "Unlimited-SVG-Q8_0.gguf",
+      "mmproj-Unlimited-SVG-F16.gguf",
+    ]),
     sourceUrl: null,
-    expectedBytes: 8_000_000_000,
+    expectedBytes: 3_950_000_000,
     sha256: null,
-    peakMemoryGb: 12.0,
-    highMemory: true,
+    peakMemoryGb: 8.0,
+    highMemory: false,
     recommended: false,
-    license: "Apache-2.0",
-    configurableSource: true,
+    license: "MIT",
+    configurableSource: false,
   }),
 ]);
 
@@ -264,6 +599,286 @@ export const VOO_ALL_CATALOG_MODELS = Object.freeze([
   ...VOO_LIGHTWEIGHT_ASSETS,
   ...VOO_MANAGED_HEAVY_MODELS,
 ]);
+
+/**
+ * Managed native inference runtimes automatically provisioned by VOO Local Engine
+ * into isolated `<modelsRoot>/bin/<subDir>/` directories so Windows DLLs
+ * (e.g. ggml-base.dll, ggml-vulkan.dll) never conflict across engines.
+ */
+export const VOO_LOCAL_RUNTIMES = Object.freeze([
+  Object.freeze({
+    id: "llama-server",
+    name: "llama-server (Vulkan / Metal LLM & SVG)",
+    subDir: "llama",
+    binaryName: "llama-server",
+    version: "b13007",
+    capabilities: Object.freeze([
+      VOO_LOCAL_CAPABILITY_ID.LLM,
+      VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+    ]),
+    archives: Object.freeze({
+      "win32-x64": Object.freeze({
+        filename: "llama-b13007-bin-win-vulkan-x64.zip",
+        format: "zip",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-win-vulkan-x64.zip",
+        expectedBytes: 38_600_000,
+      }),
+      "darwin-arm64": Object.freeze({
+        filename: "llama-b13007-bin-macos-arm64.tar.gz",
+        format: "tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-macos-arm64.tar.gz",
+        expectedBytes: 28_000_000,
+      }),
+      "linux-x64": Object.freeze({
+        filename: "llama-b13007-bin-ubuntu-vulkan-x64.tar.gz",
+        format: "tar.gz",
+        url: "https://github.com/ggml-org/llama.cpp/releases/download/b13007/llama-b13007-bin-ubuntu-vulkan-x64.tar.gz",
+        expectedBytes: 38_000_000,
+      }),
+    }),
+  }),
+  Object.freeze({
+    id: "sd-server",
+    name: "sd-server (Vulkan / Metal Image Generation)",
+    subDir: "sd",
+    binaryName: "sd-server",
+    version: "master-1198-c7e2aaa",
+    capabilities: Object.freeze([VOO_LOCAL_CAPABILITY_ID.IMAGE]),
+    archives: Object.freeze({
+      "win32-x64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-win-vulkan-x64.zip",
+        expectedBytes: 32_500_000,
+      }),
+      "darwin-arm64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-Darwin-macOS-26.7.2-arm64.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Darwin-macOS-26.7.2-arm64.zip",
+        expectedBytes: 47_900_000,
+      }),
+      "linux-x64": Object.freeze({
+        filename: "sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+        format: "zip",
+        url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1198-c7e2aaa/sd-master-c7e2aaa-bin-Linux-Ubuntu-26.04-x86_64-vulkan.zip",
+        expectedBytes: 50_800_000,
+      }),
+    }),
+  }),
+]);
+
+export function getLocalRuntimeById(runtimeId) {
+  return VOO_LOCAL_RUNTIMES.find((r) => r.id === runtimeId) ?? null;
+}
+
+export function resolveRuntimeArchiveForPlatform(
+  runtimeId,
+  platform = "win32",
+  arch = "x64",
+  runtimeBaseUrl = "",
+) {
+  const runtime = getLocalRuntimeById(runtimeId);
+  if (!runtime) return null;
+  const key = `${platform}-${arch}`;
+  const archive = runtime.archives[key] ?? null;
+  if (!archive) return null;
+  const base =
+    typeof runtimeBaseUrl === "string" && /^https?:\/\//i.test(runtimeBaseUrl.trim())
+      ? runtimeBaseUrl.trim().replace(/\/+$/, "")
+      : "";
+  return {
+    ...archive,
+    runtimeId: runtime.id,
+    subDir: runtime.subDir,
+    binaryName: runtime.binaryName,
+    url: base ? `${base}/${archive.filename}` : archive.url,
+  };
+}
+
+export const VOO_HARDWARE_TIER = Object.freeze({
+  LOW: "low",
+  STANDARD: "standard",
+  PRO: "pro",
+});
+
+const BASIC_MODEL_IDS = Object.freeze([
+  "u2netp",
+  "lama-512-int8",
+  "realesr-general-x4v3",
+  "rustorizer",
+]);
+
+/**
+ * Classifies a host machine into `low` / `standard` / `pro` tiers for local AI
+ * model recommendations. Low-spec machines are steered toward cloud APIs and
+ * lightweight basic tools only; mid-tier machines get fast image/vector models;
+ * high-VRAM / 32GB+ Apple Silicon machines get the full multimodal local suite.
+ */
+export function classifyHardwareForLocalModels({
+  totalMemoryGb = 0,
+  gpuVramGb = 0,
+  gpuName = null,
+  platform = "",
+  arch = "",
+} = {}) {
+  const ram = Number.isFinite(Number(totalMemoryGb)) ? Math.max(0, Number(totalMemoryGb)) : 0;
+  const vram = Number.isFinite(Number(gpuVramGb)) ? Math.max(0, Number(gpuVramGb)) : 0;
+  const isAppleSilicon = platform === "darwin" && arch === "arm64";
+
+  let tier = VOO_HARDWARE_TIER.LOW;
+  if (vram >= 16 || (isAppleSilicon && ram >= 32)) {
+    tier = VOO_HARDWARE_TIER.PRO;
+  } else if (vram >= 8 || ram >= 16) {
+    tier = VOO_HARDWARE_TIER.STANDARD;
+  }
+
+  let recommendedModelIds;
+  if (tier === VOO_HARDWARE_TIER.PRO) {
+    recommendedModelIds = [
+      ...BASIC_MODEL_IDS,
+      "ben3-fp16",
+      "qwen-image-2.1-q4",
+      "flux2-klein-4b-q4",
+      "unlimited-svg",
+      "qwen4-35b-a3b-iq4xs",
+      ...(isAppleSilicon ? ["shape-small"] : []),
+    ];
+  } else if (tier === VOO_HARDWARE_TIER.STANDARD) {
+    recommendedModelIds = [
+      ...BASIC_MODEL_IDS,
+      "flux2-klein-4b-q4",
+      "unlimited-svg",
+    ];
+  } else {
+    recommendedModelIds = [...BASIC_MODEL_IDS];
+  }
+
+  return {
+    tier,
+    totalMemoryGb: ram,
+    gpuVramGb: vram,
+    gpuName: gpuName || null,
+    isAppleSilicon,
+    preferCloud: tier === VOO_HARDWARE_TIER.LOW,
+    basicOnly: tier === VOO_HARDWARE_TIER.LOW,
+    recommendedModelIds,
+  };
+}
+
+export function isModelRecommendedForHardware(model, hardwareProfile) {
+  if (!model || !hardwareProfile || !Array.isArray(hardwareProfile.recommendedModelIds)) {
+    return Boolean(model?.recommended);
+  }
+  return hardwareProfile.recommendedModelIds.includes(model.id);
+}
+
+/**
+ * Browser-safe fallback hardware estimate used when VOO Local Engine is not yet
+ * connected. Conservative by design (unknown / <= 8GB RAM -> `low`).
+ */
+export function detectBrowserHardwareEstimate() {
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const deviceMemory = Number(nav?.deviceMemory || 0);
+  const ua = String(nav?.userAgent || "");
+  const isMac = /Macintosh|Mac OS X/i.test(ua);
+  // Chrome caps navigator.deviceMemory at 8 GB even on larger machines.
+  // Without Local Engine telemetry, treat unknown/<=8GB conservatively as `low`
+  // so low-spec users are never pushed into downloading multi-GB local weights.
+  return classifyHardwareForLocalModels({
+    totalMemoryGb: deviceMemory > 0 ? deviceMemory : 0,
+    gpuVramGb: 0,
+    platform: isMac ? "darwin" : "",
+    arch: "",
+  });
+}
+
+function cleanGpuRendererName(raw) {
+  if (!raw || typeof raw !== "string") return "";
+  const angleMatch = raw.match(/ANGLE\s*\([^,]+,\s*([^,)]+)/i);
+  const cleaned = (angleMatch ? angleMatch[1] : raw)
+    .replace(/\bDirect3D\d*\b.*$/i, "")
+    .replace(/\bOpenGL\b.*$/i, "")
+    .replace(/\bMetal\b.*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return cleaned;
+}
+
+/**
+ * Async browser hardware probe using WebGPU adapter info + WebGL renderer
+ * fallback when VOO Local Engine is not running.
+ */
+export async function probeBrowserHardware() {
+  // Prefer native desktop bridge (Tauri / Electron) for exact host RAM & GPU.
+  try {
+    const desktopInfo =
+      typeof window !== "undefined" &&
+      typeof window.vooDesktop?.getHardwareInfo === "function"
+        ? await window.vooDesktop.getHardwareInfo()
+        : null;
+    if (desktopInfo && (desktopInfo.totalMemoryGb > 0 || desktopInfo.gpuName)) {
+      return classifyHardwareForLocalModels({
+        totalMemoryGb: Number(desktopInfo.totalMemoryGb || 0),
+        gpuVramGb: Number(desktopInfo.gpuVramGb || 0),
+        gpuName: desktopInfo.gpuName || null,
+        platform: desktopInfo.platform || "",
+        arch: desktopInfo.arch || "",
+      });
+    }
+  } catch {
+    // fall through to WebGPU / WebGL probe
+  }
+
+  const nav = typeof navigator !== "undefined" ? navigator : null;
+  const deviceMemory = Number(nav?.deviceMemory || 0);
+  const ua = String(nav?.userAgent || "");
+  const isMac = /Macintosh|Mac OS X/i.test(ua);
+
+  let gpuName = "";
+  let gpuVramGb = 0;
+
+  try {
+    if (nav?.gpu?.requestAdapter) {
+      const adapter = await nav.gpu.requestAdapter({ powerPreference: "high-performance" });
+      const info = adapter?.info;
+      const candidate = info?.description || info?.device || info?.architecture || "";
+      if (candidate) gpuName = cleanGpuRendererName(candidate);
+      const maxBuf = Number(adapter?.limits?.maxBufferSize || 0);
+      if (maxBuf >= 4 * 1024 ** 3) {
+        gpuVramGb = Math.max(gpuVramGb, Math.round(maxBuf / 1024 ** 3));
+      }
+    }
+  } catch {
+    // WebGPU unavailable or blocked
+  }
+
+  if (!gpuName && typeof document !== "undefined") {
+    try {
+      const canvas = document.createElement("canvas");
+      const gl = canvas.getContext("webgl2") || canvas.getContext("webgl");
+      if (gl) {
+        const ext = gl.getExtension("WEBGL_debug_renderer_info");
+        const renderer = ext
+          ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)
+          : gl.getParameter(gl.RENDERER);
+        if (typeof renderer === "string") {
+          gpuName = cleanGpuRendererName(renderer);
+        }
+      }
+    } catch {
+      // WebGL unavailable
+    }
+  }
+
+  const isAppleGpu = /Apple\s+(M\d|GPU)/i.test(gpuName);
+  return classifyHardwareForLocalModels({
+    totalMemoryGb: deviceMemory > 0 ? deviceMemory : 0,
+    gpuVramGb,
+    gpuName: gpuName || null,
+    platform: isMac || isAppleGpu ? "darwin" : "",
+    arch: isAppleGpu ? "arm64" : "",
+  });
+}
 
 export const VOO_ALLOWED_ASSET_FILENAMES = Object.freeze(
   new Set([
@@ -312,10 +927,13 @@ export function isAllowedEngineOrigin(origin, extraOrigins = []) {
   try {
     const parsed = new URL(trimmed);
     const { protocol, hostname } = parsed;
-    if (protocol === "file:") return true;
+    if (protocol === "file:" || protocol === "tauri:") return true;
     if (
       (protocol === "http:" || protocol === "https:") &&
-      (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "[::1]")
+      (hostname === "localhost" ||
+        hostname === "tauri.localhost" ||
+        hostname === "127.0.0.1" ||
+        hostname === "[::1]")
     ) {
       return true;
     }

@@ -100,6 +100,7 @@ export function createEngineRepairController({
     cache,
     removeIds,
     getPixelSelection: selectionController.getPixelSelection,
+    clearPixelSelection: selectionController.clearPixelSelection,
     layerFromSelection: selectionEffects.layerFromSelection,
     extractSelectionImageNode: selectionEffects.extractSelectionImageNode,
     deleteSelectionPixels: selectionEffects.deleteSelectionPixels,

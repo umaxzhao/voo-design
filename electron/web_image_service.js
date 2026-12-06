@@ -71,6 +71,7 @@ export function createWebImageService({
     provider,
     prompt,
     count = 1,
+    images: referenceImages = [],
     timeoutMs = 240000,
     jobId,
   } = {}) {
@@ -128,6 +129,7 @@ export function createWebImageService({
             payload: {
               prompt: String(prompt),
               count: imagesWanted,
+              ...(Array.isArray(referenceImages) && referenceImages.length ? { images: referenceImages } : {}),
               medium: "image",
               timeoutMs,
               settleMs: 3000,

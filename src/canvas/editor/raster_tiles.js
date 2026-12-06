@@ -7,7 +7,7 @@ const eligibleLists = new WeakMap();
 export function isTileDocument(nodes) {
   if (eligibleLists.has(nodes)) return eligibleLists.get(nodes);
   const eligible = nodes.every(n => isPlainRect(n) || (n.kind === 'text' &&
-    !n.parentId && !n.maskBase && !n.clipTo && !n.rotation && !n.shear && !n.flipH && !n.flipV &&
+    !n.parentId && !n.maskBase && !n.clipTo && !n.maskId && !n.rotation && !n.shear && !n.flipH && !n.flipV &&
     !n.layerBlur && !n.backgroundBlur && !n.noise && !n.textPath &&
     !n.warpMesh && !n.perspectiveCorners && !n.perspectiveQuad && !n.puppetPins?.length &&
     !n.baselineShift && n.direction !== 'vertical' &&

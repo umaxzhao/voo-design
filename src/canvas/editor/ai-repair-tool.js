@@ -1,6 +1,7 @@
 import { findNode, NODE_KIND } from "./scene_model.js";
 import { clipMaskToSelection } from "./pixel_selection.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { createCroppedLayerCanvas } from "./image_layer_crop.js";
 
 /** One cancellable AI edit, with source identity retained through download and inference. */
 export function createAiRepairTool({
@@ -30,21 +31,16 @@ export function createAiRepairTool({
     // Closing an editor or replacing its source must also stop expensive worker work.
     const watcher = setInterval(() => { if (!current()) controller.abort(); }, 50);
     try {
-      const width = bitmap.naturalWidth ?? bitmap.width;
-      const height = bitmap.naturalHeight ?? bitmap.height;
-      if (!width || !height) return false;
+      const prepared = createCroppedLayerCanvas(bitmap, node);
+      if (!prepared) return false;
+      const { canvas: sourceCanvas, width, height, isCropped } = prepared;
       const scaleX = width / (node.width || width);
       const scaleY = height / (node.height || height);
-      const sourceCanvas = document.createElement("canvas");
-      sourceCanvas.width = width;
-      sourceCanvas.height = height;
-      const sourceContext = sourceCanvas.getContext("2d");
       const maskCanvas = document.createElement("canvas");
       maskCanvas.width = width;
       maskCanvas.height = height;
       const maskContext = maskCanvas.getContext("2d");
-      if (!sourceContext || !maskContext) return false;
-      sourceContext.drawImage(bitmap, 0, 0);
+      if (!maskContext) return false;
       maskContext.lineWidth = Math.max(2, diameter * Math.max(scaleX, scaleY));
       maskContext.lineCap = "round";
       maskContext.lineJoin = "round";
@@ -91,7 +87,10 @@ export function createAiRepairTool({
       signal.throwIfAborted();
       const repaired = await localAiRepair.inpaintWithLocalAi(sourceCanvas, maskCanvas, { signal });
       if (!repaired || !current()) return false;
-      return await replaceNodeBitmap(nodeId, repaired, { shouldApply: current });
+      return await replaceNodeBitmap(nodeId, repaired, {
+        shouldApply: current,
+        resetCrop: isCropped,
+      });
     } catch (error) {
       if (error.name === "AbortError" || signal.aborted) return false;
       console.warn("AI Repair inference failed", error);

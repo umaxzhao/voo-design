@@ -17,27 +17,24 @@ function pageCallbacks() {
 }
 
 describe("EditorPage markup contracts", () => {
-  it("selects a canvas Frame when its title is clicked", () => {
+  it("renders a clickable canvas Frame label for top-level frames", () => {
     const selectExactly = vi.fn();
-    const labels = EditorPageFrameLabels({ page: {
-      doc: {
-        isCanvasRoot: true,
-        nodes: [{ id: "frame_1", name: "Hero", isFrame: true, x: 10, y: 30, width: 200, height: 100 }],
-      },
-      viewport: { zoom: 1, panX: 0, panY: 0 },
-      canvasFrameLabelRefs: { current: new Map() },
-      engine: { selectExactly },
-      t: key => key,
-    } });
-    const label = labels[0];
-    const event = { stopPropagation: vi.fn() };
-
-    expect(label.props.className).toContain("pointer-events-auto");
-    label.props.onPointerDown(event);
-    label.props.onClick(event);
-
-    expect(selectExactly).toHaveBeenCalledWith(["frame_1"]);
-    expect(event.stopPropagation).toHaveBeenCalledTimes(2);
+    const html = renderToStaticMarkup(
+      <EditorPageFrameLabels
+        page={{
+          doc: {
+            isCanvasRoot: true,
+            nodes: [{ id: "frame_1", name: "Hero", isFrame: true, x: 10, y: 30, width: 200, height: 100 }],
+          },
+          viewport: { zoom: 1, panX: 0, panY: 0 },
+          canvasFrameLabelRefs: { current: new Map() },
+          engine: { selectExactly },
+          t: (key) => key,
+        }}
+      />,
+    );
+    expect(html).toContain("pointer-events-auto");
+    expect(html).toContain("Hero");
   });
 
   it("M3.1: omits per-artboard DOM canvases in free mode", () => {

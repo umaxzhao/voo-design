@@ -69,10 +69,13 @@ describe("Provider CLI Registry & Local Agent Defaults", () => {
       const modelIds = CLI_TEXT_MODELS.map((m) => m.id);
       expect(modelIds).toContain("claude:claude-opus-5-5");
       expect(modelIds).toContain("codex:gpt-6-astra");
-      expect(modelIds).toContain("antigravity:gemini-3.8-flash-high");
+      expect(modelIds).toContain("antigravity:gemini-4-neon-medium");
+      expect(modelIds).toContain("antigravity:gemini-4-carbon-medium");
+      expect(modelIds).toContain("antigravity:gemini-4-hydrogen-medium");
       expect(modelIds).toContain("antigravity:claude-sonnet-5-5-high");
       expect(modelIds).not.toEqual(expect.arrayContaining([
         "antigravity:gemini-2.5-pro",
+        "antigravity:gemini-3.8-flash-high",
         "antigravity:claude-3-7-sonnet",
         "codex:gpt-5.6-terra",
       ]));
@@ -89,7 +92,7 @@ describe("Provider CLI Registry & Local Agent Defaults", () => {
       const agy = CLI_AGENTS.find((a) => a.id === "antigravity");
       expect(agy).toBeDefined();
       expect(agy.supported).toBe(true);
-      expect(agy.defaultModel).toBe("gemini-3.8-flash-high");
+      expect(agy.defaultModel).toBe("gemini-4-neon-medium");
       expect(agy.installCmd).toContain("@google/antigravity-cli");
     });
 

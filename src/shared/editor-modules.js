@@ -32,20 +32,8 @@ export const MODULE_MANIFEST = Object.freeze({
     id: EDITOR_MODULE.MATTING,
     version: "1.27.0",
     status: "ready",
-    sizeBytes: 40378315,
+    sizeBytes: 26874157,
     files: Object.freeze([
-      Object.freeze({
-        fileName: "ort-wasm-simd-threaded.wasm",
-        sizeBytes: 13479978,
-        sha256:
-          "d1ab1b94b16a65b29d710d0b587b29e7bed336827577623913479b8afe8113e6",
-      }),
-      Object.freeze({
-        fileName: "ort-wasm-simd-threaded.mjs",
-        sizeBytes: 24180,
-        sha256:
-          "0a1e718d99c41b22c21f2520ff4f9e883a6b5533856e398d21816ee8eb8185d3",
-      }),
       Object.freeze({
         fileName: "ort-wasm-simd-threaded.jsep.wasm",
         sizeBytes: 26827543,

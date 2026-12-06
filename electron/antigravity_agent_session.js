@@ -13,8 +13,11 @@ import {
 const STDERR_TAIL_CHARS = 2000;
 
 export const ANTIGRAVITY_MODEL_ALIASES = Object.freeze({
-  "gemini-2.5-flash": "gemini-3.8-flash-high",
-  "gemini-2.5-pro": "gemini-3.8-flash-high",
+  "gemini-2.5-flash": "gemini-4-neon-medium",
+  "gemini-2.5-pro": "gemini-4-neon-high",
+  "gemini-3.8-flash-high": "gemini-4-neon-high",
+  "gemini-3.8-flash-medium": "gemini-4-neon-medium",
+  "gemini-3.8-flash-low": "gemini-4-neon-low",
   "claude-3-7-sonnet": "claude-sonnet-5-5-high",
   "claude-sonnet-4-6": "claude-sonnet-5-5-high",
   "claude-opus-4-6-thinking": "claude-opus-5-5-high",

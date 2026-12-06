@@ -1,50 +1,50 @@
 <p align="center">
-  <img src="build/icon.png" width="128" height="128" alt="VOO Design App Icon" />
+  <img src="build/icon.png" width="128" height="128" alt="VOO Create App Icon" />
 </p>
 
-<h1 align="center">VOO Design</h1>
+<h1 align="center">VOO Create</h1>
 
-<p align="center"><strong>AI Agent Driven Design Editor</strong></p>
-
-![VOO Design editing a music interface, with the headline selected and the layer tree and text inspector visible](docs/screenshots/ui-editor.png)
+<p align="center"><strong>The free canvas powered by AI Bots</strong></p>
+<p align="center">Drop a Bot onto your canvas. Everything it makes stays editable by hand.</p>
 
 <p align="center">
-  <a href="https://voo.run/editor/">Open the editor</a> ·
-  <a href="https://github.com/umaxzhao/voo-design/releases/tag/v1.0.0-beta.2">Download desktop Beta</a> ·
-  <a href="#connect-your-agent">Connect your agent</a> ·
-  <a href="docs/examples/README.md">Explore the examples</a>
+  <a href="https://github.com/umaxzhao/voo-design/releases">Download app</a> ·
+  <a href="https://voo.run/editor/">Try online</a> ·
+  <a href="#connect-your-agent">Connect via MCP</a> ·
+  <a href="docs/examples/README.md">Explore examples</a> ·
+  <a href="https://voo.run/">Website</a>
 </p>
 
-**VOO Design** is an independent app. Claude Code and Codex can operate the same editable canvas through MCP.
+```bash
+npx -y voo-create install
+```
 
-Desktop Beta downloads cover Windows x64, Linux x64 and macOS Intel/Apple Silicon.
-Beta2 macOS packages (macOS 12+) are Developer ID signed and notarized on both architectures;
-Windows packages remain unsigned. See the release notes for checksums, verified scenarios
-and remaining manual installer, upgrade and service limitations.
+<p align="center">Or install into <strong>Claude Code</strong>, <strong>Codex</strong>, or <strong>Antigravity</strong> and type <code>/voo</code>.</p>
 
-## Design your way
+![VOO Create editor interface with mint-green frame, dark layer tree, properties panel, Solaris Horizon poster canvas, and bottom-right Design Bot dock](docs/screenshots/voo-editor-real.png)
 
-| Standalone app | Claude Code / Codex |
-| --- | --- |
-| Design directly in the desktop app or web editor, with an optional in-app Agent. | Connect the Claude Code plugin or Codex MCP connector to inspect, create and edit a live canvas. |
+## Hand off the canvas
 
-- **Vector, image and layout.** Combine paths, text, images, masks and Auto Layout in one document.
-- **Real edits, shared control.** Agent changes remain editable layers, with the same undo history as hands-on work.
-- **Keep your work.** Save portable `.voo` files and export images or handoff code.
+**Each Bot handles its own craft,** or build your own anytime.
 
-## Product tour
+| Bot | Role | What it does |
+| :--- | :--- | :--- |
+| **Voo** | Lead Bot | Handles layouts, posters, and UI out of the box. |
+| **Blue** | Scene Director | Breaks ideas into clear shots and storyboards. |
+| **Mono** | Studio Visuals | Runs local Flux renders and clean RMBG cutouts. |
+| **Milo** | Art Director | Sets color and tone so pages stay cohesive. |
+| **Pip** | Motion & Type | Tunes transitions and typography rhythm. |
+| **Hex** | UI & Grid | Builds clean components and aligns grids. |
+| **Mint** | Copywriter | Writes plain headlines and buttons without fluff. |
+| **Custom** | New Bot | Add your own prompt, model, and MCP tools anytime. |
 
-### Workspace
+### Why VOO Create
 
-Start a design, import work and return to recent projects.
+| Drop and go | Three modes: Lightweight · Agent · Local | Creator Community & Design Systems |
+| :--- | :--- | :--- |
+| Drop any Design Bot onto the canvas or select a region — every generated layer stays editable by hand with real-time draft autosave. | Use browser companions, connect Claude Code / Codex / OpenCode / Antigravity & 20+ AI providers, or run local Qwen / Flux / RMBG / Hunyuan3D models. | Publish and remix Design Inspirations, 1-click Agent Skills, Prompts, and 300+ Design Styles with a live Stitch-style Design Board. |
 
-![VOO Design workspace showing the four example projects](docs/screenshots/ui-workspace.png)
-
-### Guided setup
-
-Choose an agent or model provider during optional first-run setup.
-
-![VOO Design first-run guide with agent and model provider choices](docs/screenshots/ui-onboarding.png)
+Desktop releases cover macOS (Intel & Apple Silicon), Windows x64, and Linux x64. Beta2 macOS packages (macOS 12+) are Developer ID signed and notarized on both architectures; Windows packages remain unsigned. See the [release notes](https://github.com/umaxzhao/voo-design/releases) for checksums and details.
 
 ## Made with VOO
 
@@ -64,10 +64,16 @@ These are visual design examples with editable text, shapes and layer structure.
 
 ## Connect your agent
 
-Keep VOO open as the canvas host. The plugin connects your agent to that live document through MCP.
+Install the MCP connector and `/voo` Design Bot subagents into **Claude Code**, **Codex**, or **Antigravity**:
+
+```bash
+npx -y voo-create install
+```
+
+Keep VOO open (desktop app or `https://voo.run/editor/?mcp=1` for companion canvas mode) and type `/voo` in your editor to inspect, create, and edit the live canvas.
 
 <details>
-<summary>Claude Code plugin and Codex MCP setup</summary>
+<summary>Manual / portable connector setup (Claude Code plugin & Codex MCP)</summary>
 
 Build the portable connector into a new folder:
 
@@ -99,12 +105,22 @@ For the web editor, also run `npm run bridge`. Ask your agent to inspect the can
 
 ### Editing
 - **Vector and pixel layers**: rectangles, ellipses, paths drawn with the pen tool, text, images, groups and boolean operations.
-- **Selection tools**: marquee, lasso and magnetic lasso, with snapping, equal-gap distribution and alignment.
+- **Selection tools**: Figma-style marquee selection on empty canvas, lasso and magnetic lasso, with snapping, equal-gap distribution and alignment.
 - **Pixel tools**: brush, eraser, paint and mask editing, with undo and redo. Brush stamps can be imported from Photoshop `.abr` files.
 - **Transforms**: free transform, mesh transform and puppet warp.
-- **Non-destructive adjustments**: adjustment layers and blend modes.
-- **Text on path** and **auto layout**, including layout constraints resolved on import.
+- **Unified non-destructive effects**: collapsible Effects stack for adjustments, layer blur, background blur and noise with live-scrubbing numeric controls.
+- **Text on path**, **auto layout**, and **keyframe motion timeline**, including layout constraints resolved on import.
 - **Find and replace**, a **command palette**, **comments**, and a **history panel** with full undo/redo.
+- **Real-time draft persistence**: automatic local draft snapshots flushed on hide, close, and tab switch so unsaved work reopens reliably.
+
+### Design Systems & Community
+- **Auto Design System (default)**: crafts tailored color, typography, icon, and component tokens per brief, alongside a live **Design Board** preview and 300+ built-in Design Styles.
+- **Creator Community**: Instagram-style feed for publishing **Design Inspirations**, installable **Agent Skills**, and **Prompts** with likes, bookmarks, and comments.
+- **Custom Design Bots**: customize avatar shape, color, eyes, role, and persona instructions alongside the 7 built-in specialist Bots.
+
+### Local Engine & Remote Server
+- **VOO Local Engine**: unified local runtime for on-device LLM (`llama-server`), image generation (`sd-server`), matting, repair, upscaling, and 3D (`Hunyuan3D-Swift`).
+- **Remote Server sharing**: share your desktop machine's local models and live canvas collaboration over LAN, Tailscale, or Cloudflare Quick Tunnel from both Electron and Tauri desktop apps.
 
 ### Output
 - **Code export** — turn a document (or a selection) into a standalone HTML page with Tailwind classes, a single React component, or semantic HTML + CSS.
@@ -258,6 +274,6 @@ The editor is React on top of a document store, rendered through a Skia/CanvasKi
 
 ---
 
-[Documentation](docs/README.md) · [Contributing](docs/contributing.md) · [MIT License](LICENSE) · [Third-party notices](NOTICE)
+[Website](https://voo.run/) · [Documentation](docs/README.md) · [Contributing](docs/contributing.md) · [MIT License](LICENSE) · [Third-party notices](NOTICE) · [Contact](mailto:hello@voo.run)
 
 VOO-authored code is licensed under MIT. Bundled third-party material retains its respective licenses; see [NOTICE](NOTICE).

@@ -4,6 +4,7 @@ import EditorLayerThumbnail from "./editor_layer_thumbnail.jsx";
 import EditorLayerName from "./editor_layer_name.jsx";
 import EditorLayerLocks from "./editor_layer_locks.jsx";
 import EditorLayerSublists from "./editor_layer_sublists.jsx";
+import { layerIndentPx } from "./editor_layer_indent.js";
 import { layerPanelModelType } from "./editor_layers_contract.js";
 import { layerRowType } from "./editor_layers_contract.js";
 export default function EditorLayerRow({
@@ -113,9 +114,9 @@ export default function EditorLayerRow({
           } : undefined
         }) : undefined}
         className={`group/layer relative flex min-h-8 select-none items-center gap-1.5 rounded-lg py-1 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
-        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-700 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.08]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
+        overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{
-          paddingLeft: 8 + depth * 16,
+          paddingLeft: layerIndentPx(depth),
           paddingRight: 8
         }}
       >
@@ -123,7 +124,7 @@ export default function EditorLayerRow({
           aria-hidden="true"
           className="pointer-events-none absolute inset-y-0 border-l border-white/10"
           style={{
-            left: 8 + (depth - 1) * 16
+            left: layerIndentPx(depth - 1)
           }}
         />}
         {expandable ? <button
@@ -134,7 +135,7 @@ export default function EditorLayerRow({
           onClick={() => toggleGroupCollapse(object.id, activeCanvasId)}
           aria-label={collapsed ? t("editor.layer.expandGroup") : t("editor.layer.collapseGroup")}
           aria-expanded={!collapsed}
-          className="-mx-1.5 -my-1 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100"
+          className="-mx-1.5 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100"
         >
           {collapsed ? <IconChevronRight
             size={12}
@@ -142,29 +143,9 @@ export default function EditorLayerRow({
             size={12}
           />}
         </button> : <span
-          className="w-4 shrink-0"
+          className="w-3 shrink-0"
           aria-hidden="true"
         />}
-        <button
-          type="button"
-          data-no-drag
-          onClick={() => onToggle(index)}
-          aria-label={t(object.visible ? "editor.hide" : "editor.show")}
-          title={t(object.visible ? "editor.hide" : "editor.show")}
-          className="-mx-1.5 -my-1 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
-        >
-          {object.visible ? (
-            <IconEye
-              size={13}
-              className="opacity-0 transition-opacity group-hover/layer:opacity-100"
-            />
-          ) : (
-            <IconEyeOff
-              size={13}
-              className="text-neutral-500 opacity-80 group-hover/layer:opacity-100"
-            />
-          )}
-        </button>
         <EditorLayerThumbnail
           model={model}
           row={row}
@@ -173,6 +154,26 @@ export default function EditorLayerRow({
           model={model}
           row={row}
         />
+        <button
+          type="button"
+          data-no-drag
+          onClick={() => onToggle(index)}
+          aria-label={t(object.visible ? "editor.hide" : "editor.show")}
+          title={t(object.visible ? "editor.hide" : "editor.show")}
+          className="-mx-1 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
+        >
+          {object.visible ? (
+            <IconEye
+              size={13}
+              className={`transition-opacity ${rowSelected ? "opacity-100" : "opacity-0 group-hover/layer:opacity-100"}`}
+            />
+          ) : (
+            <IconEyeOff
+              size={13}
+              className="text-neutral-400 opacity-85 group-hover/layer:opacity-100"
+            />
+          )}
+        </button>
         {/* Lock buttons cluster: For group nodes, only show the master lock;
          For ordinary layers, master lock is visible on layer hover, and the 3 granular locks
          (transparency, pixels, position) fly out in an absolute floating toolbar without shifting the row layout. */}

@@ -15,4 +15,19 @@ describe("AiRepairDownloadDialog module", () => {
     expect(html).toContain("editor.cancel");
     expect(html).not.toContain('disabled=""');
   });
+
+  it("renders a lightweight status toast instead of a download modal while running", () => {
+    const html = renderToStaticMarkup(
+      <AiRepairDownloadDialog
+        state={{ phase: "running" }}
+        onCancel={() => {}}
+        onDownload={() => {}}
+      />,
+    );
+    expect(html).toContain('data-testid="ai-repair-running-toast"');
+    expect(html).toContain('role="status"');
+    expect(html).toContain("editor.aiRepair.running");
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain("editor.aiRepair.downloadTitle");
+  });
 });

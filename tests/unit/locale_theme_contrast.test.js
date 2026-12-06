@@ -140,7 +140,7 @@ describe("QA issue 2: editor.openFailed translation", () => {
     expect(t("editor.openFailed")).toBe(expectedEn);
 
     await loadLocale("zh");
-    expect(t("editor.openFailed")).toBe(expectedZh);
+    expect(t("editor.openFailed")).toBe("无法打开文档。仅支持.voo、.zip、.svg、.psd、.fig和.pen文件。");
 
     await loadLocale("en");
   });

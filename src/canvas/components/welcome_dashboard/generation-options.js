@@ -34,9 +34,9 @@ export function sizeOptions() {
   return sizes;
 }
 
-/** Picker options: automatic routing first, then the signature collection. */
-export function designSystemOptions(t = (key) => key) {
-  return [
+/** Picker options: automatic routing first, then the signature collection (plus any selected catalog style). */
+export function designSystemOptions(t = (key) => key, selectedId = DEFAULT_DESIGN_SYSTEM_ID) {
+  const options = [
     { id: DEFAULT_DESIGN_SYSTEM_ID, label: t("designSystem.auto"), description: "" },
     ...SIGNATURE_DESIGN_SYSTEM_IDS.filter((id) => DESIGN_SYSTEMS[id]).map((id) => ({
       id,
@@ -44,6 +44,20 @@ export function designSystemOptions(t = (key) => key) {
       description: t(DESIGN_SYSTEMS[id].descriptionKey),
     })),
   ];
+  if (
+    selectedId &&
+    selectedId !== DEFAULT_DESIGN_SYSTEM_ID &&
+    !options.some((item) => item.id === selectedId) &&
+    DESIGN_SYSTEMS[selectedId]
+  ) {
+    const picked = DESIGN_SYSTEMS[selectedId];
+    options.splice(1, 0, {
+      id: picked.id,
+      label: picked.name || (picked.labelKey ? t(picked.labelKey) : picked.id),
+      description: picked.taglineZh || picked.tagline || "",
+    });
+  }
+  return options;
 }
 
 export function designSystemById(id) {

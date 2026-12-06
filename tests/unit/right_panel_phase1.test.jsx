@@ -135,11 +135,17 @@ describe("phase-1 panel order", () => {
     expect(html).toContain("Card paint");
   });
 
-  it.each([undefined, []])("hides the entire export section until configured: %j", (exportPresets) => {
+  it.each([undefined, []])("shows the export section header with + button even when presets are empty: %j", (exportPresets) => {
     const html = render(base({ exportPresets }), { sections: ["export"] });
-    expect(html).not.toContain("editor.props.exportTitle");
-    expect(html).not.toContain("editor.props.addExportSettings");
-    expect(html).toContain('data-testid="properties-add-menu"');
+    expect(html).toContain("editor.props.exportTitle");
+    expect(html).toContain("editor.props.addExportSettings");
+    expect(html).not.toContain('data-testid="properties-add-menu"');
+  });
+
+  it("shows GLB export inside the unified Export section for 3D models", () => {
+    const html = render(base({ kind: "model3d", model: {} }), { sections: ["export"] });
+    expect(html).toContain("editor.props.exportTitle");
+    expect(html).toContain('data-testid="model3d-export-glb"');
   });
 
   it("renders export presets with format, scale and suffix", () => {

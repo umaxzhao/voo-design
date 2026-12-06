@@ -36,10 +36,24 @@ export function objectStrokeMask(alpha, width, height, points) {
   for (let i = 0; i < count; i++) if (selected[i]) result[i] = alpha[i];
   return result;
 }
+function createStrokeCanvas(width, height) {
+  if (typeof OffscreenCanvas !== "undefined") {
+    try {
+      return new OffscreenCanvas(width, height);
+    } catch {
+      // Fall through to HTMLCanvasElement
+    }
+  }
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  return canvas;
+}
+
 export async function matteUnderObjectStroke(blob, points) {
   const bitmap = await createImageBitmap(blob);
   try {
-    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const canvas = createStrokeCanvas(bitmap.width, bitmap.height);
     const context = canvas.getContext("2d", {
       willReadFrequently: true
     });
@@ -51,8 +65,14 @@ export async function matteUnderObjectStroke(blob, points) {
     const selected = objectStrokeMask(alpha, bitmap.width, bitmap.height, points);
     for (let i = 0; i < selected.length; i++) pixels.data[i * 4 + 3] = selected[i];
     context.putImageData(pixels, 0, 0);
-    return canvas.convertToBlob({
-      type: "image/png"
+    if (typeof canvas.convertToBlob === "function") {
+      return canvas.convertToBlob({ type: "image/png" });
+    }
+    return new Promise((resolve, reject) => {
+      canvas.toBlob(
+        (out) => (out ? resolve(out) : reject(new Error("objectSelectionBlobFailed"))),
+        "image/png",
+      );
     });
   } finally {
     bitmap.close();

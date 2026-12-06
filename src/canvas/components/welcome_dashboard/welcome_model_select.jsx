@@ -11,7 +11,7 @@ export default function WelcomeModelSelect({
   modelGroups = [],
   selectedModel,
   onSelectModel,
-  className = "min-w-0 max-w-48 shrink",
+  className = "min-w-0 max-w-64 shrink",
   triggerClassName = "!h-9 !w-auto !max-w-full !gap-1.5 !rounded-xl !bg-transparent !px-2 !text-xs !text-neutral-300 hover:!bg-white/[0.06]",
 }) {
   const { t } = useI18n();

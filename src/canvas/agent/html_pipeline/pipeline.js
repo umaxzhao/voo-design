@@ -1,13 +1,16 @@
 import { runAntiAiChecks } from './anti_ai_checks.js';
-import { configuredImageGenerator, generateDesignReference } from './images.js';
+import { configuredImageGenerator, generateDesignReference, resolveConfiguredImageGenerator } from './images.js';
 import { createDirections, pickDirection } from './directions.js';
 import { generateHtml } from './generate_html.js';
 import { CanvasStreamer } from './incremental.js';
 import { critiqueHtml, repairHtml } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
-import { STYLE_KITS } from '../design_quality/style_kits.js';
-export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
+import { STYLE_KITS, pickStyleKit } from '../design_quality/style_kits.js';
+import { supportsVision } from '../../../shared/providers.js';
+import { setAgentFocusNode } from '../../editor/chrome-agent-feedback.js';
+import { t } from '../../../shared/i18n.js';
+export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, skipDirections = false, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
   const progress = (stage, status) => onProgress?.({ stage, status });
   const trace = [];
   let stage = 'directions', streamer;
@@ -17,25 +20,83 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
   try {
     let references = visualReferences.filter((image) => typeof image?.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'));
     let generatedReference = null;
-    if (references.length === 0) {
+    const isTextOnlyModel = Boolean(config?.model) && !supportsVision(config?.model);
+    const needsReference = references.length === 0 && !isTextOnlyModel;
+    const presetKit = !designSystem && styleKitId && STYLE_KITS[styleKitId] ? STYLE_KITS[styleKitId] : null;
+    const canSkipDirections = Boolean(skipDirections) || (!chooseDirection && Boolean(designSystem || presetKit));
+
+    const isLocalModel =
+      config?.providerId === 'local' ||
+      String(config?.model || '').startsWith('local::') ||
+      String(config?.baseUrl || '').includes('127.0.0.1:1234') ||
+      String(config?.baseUrl || '').includes('localhost:1234');
+
+    const runReference = async () => {
+      if (!needsReference) return;
       stage = 'reference';
-      progress(stage, 'in_progress');
+      progress('reference', 'in_progress');
       try {
-        generatedReference = await (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal });
-        if (generatedReference?.dataUrl) references = [generatedReference];
-        progress(stage, 'completed');
+        const ref = await (config?.htmlReferenceGenerator ?? generateDesignReference)({ brief, frame, signal });
+        if (ref?.dataUrl) {
+          generatedReference = ref;
+          references = [ref];
+        }
+        progress('reference', 'completed');
       } catch (error) {
         if (signal?.aborted) throw error;
         trace.push({ stage: 'reference', errors: [error?.message ?? String(error)] });
-        progress(stage, 'failed');
+        progress('reference', 'failed');
       }
+    };
+
+    const buildFallbackDirection = () => {
+      const autoKit = presetKit || pickStyleKit(brief);
+      const ds = designSystem ?? fromStyleKit(autoKit);
+      return [{
+        id: ds.id || styleKitId || autoKit.id || 'preset-direction',
+        name: designSystem ? designSystem.name : autoKit.name,
+        mood: designSystem ? designSystem.colorMode : autoKit.mood,
+        layoutIdea: brief,
+        designSystem: ds,
+      }];
+    };
+
+    const runDirections = async () => {
+      if (canSkipDirections) {
+        return { value: buildFallbackDirection(), trace: [] };
+      }
+      stage = 'directions';
+      progress('directions', 'in_progress');
+      try {
+        const dirResult = await createDirections({ brief, streamStep, config, signal, single: !chooseDirection });
+        progress('directions', 'completed');
+        return dirResult;
+      } catch (dirErr) {
+        if (signal?.aborted) throw dirErr;
+        // Never abort the whole design turn if a text/local model returns
+        // non-conforming direction JSON — fall back to our deterministic kit.
+        progress('directions', 'completed');
+        return {
+          value: buildFallbackDirection(),
+          trace: [{ stage: 'directions', errors: [dirErr?.message ?? String(dirErr)] }],
+        };
+      }
+    };
+
+    // On cloud APIs, overlap reference generation and direction planning in parallel.
+    // On local single-GPU runtimes, serialize them so sd-server never evicts llama-server mid-request.
+    let result;
+    if (isLocalModel) {
+      await runReference();
+      result = await runDirections();
+    } else {
+      [, result] = await Promise.all([runReference(), runDirections()]);
     }
-    stage = 'directions';
-    progress(stage, 'in_progress');
-    const result = await createDirections({ brief, streamStep, config, signal }); trace.push(...result.trace);
-    progress(stage, 'completed');
+    trace.push(...result.trace);
     stage = 'selection'; progress(stage, 'in_progress');
-    const choice = chooseDirection ? await chooseDirection(result.value, { signal }) : 'auto';
+    const choice = !canSkipDirections && chooseDirection && result.value.length > 1
+      ? await chooseDirection(result.value, { signal })
+      : 'auto';
     signal?.throwIfAborted();
     let direction = pickDirection(result.value, choice);
     if (designSystem) {
@@ -57,17 +118,32 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     trace.push(...generated.trace);
     await streamer.flush(); progress(stage, 'completed');
     stage = 'critique'; progress(stage, 'in_progress');
-    let reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
+    let reviewed = { html: generated.html, repaired: false, trace: [] };
+    // On local single-GPU models or text-only cloud models (e.g. DeepSeek),
+    // skip the heavy multimodal critique round-trip and rely on fast deterministic checks + instant repair.
+    if (!isLocalModel && !isTextOnlyModel) {
+      try {
+        reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
+      } catch (critiqueErr) {
+        if (signal?.aborted) throw critiqueErr;
+        trace.push({ stage: 'critique', errors: [critiqueErr?.message ?? String(critiqueErr)] });
+      }
+    }
     let checks = runAntiAiChecks({ html: reviewed.html, frame });
     trace.push(...reviewed.trace);
     if (checks.hardFail) {
       trace.push({ stage: 'anti_ai_checks', ...checks });
       progress(stage, 'completed');
       stage = 'repair'; progress(stage, 'in_progress');
-      const repaired = await repairHtml({ brief, html: reviewed.html, issues: checks.issues, streamStep, config, signal });
-      reviewed = { ...repaired, repaired: true };
-      trace.push(...repaired.trace);
-      checks = runAntiAiChecks({ html: reviewed.html, frame });
+      try {
+        const repaired = await repairHtml({ brief, html: reviewed.html, issues: checks.issues, streamStep, config, signal });
+        reviewed = { ...repaired, repaired: true };
+        trace.push(...repaired.trace);
+        checks = runAntiAiChecks({ html: reviewed.html, frame });
+      } catch (repairErr) {
+        if (signal?.aborted) throw repairErr;
+        trace.push({ stage: 'repair', errors: [repairErr?.message ?? String(repairErr)] });
+      }
     }
     trace.push({ stage: 'anti_ai_checks', ...checks });
     await globalThis.__vooBenchSourceHtml?.(reviewed.html);
@@ -79,19 +155,22 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     }
     const imageSlots = [...streamer.previous.values()].filter(v => v.node.imagePrompt).slice(0, 4);
     imageAssetSlots = imageSlots.length;
-    // Image slots become independent editable raster layers when a provider is configured.
-    const imageGenerator = (!globalThis.__VOO_DESIGN_BENCH__ || globalThis.__VOO_DESIGN_BENCH_IMAGES__) && (config?.htmlImageGenerator ?? configuredImageGenerator());
+    // Image slots become independent editable raster layers via cloud provider or local Qwen Image 2.1 / FLUX.2.
+    const imageGenerator = (!globalThis.__VOO_DESIGN_BENCH__ || globalThis.__VOO_DESIGN_BENCH_IMAGES__)
+      && (config?.htmlImageGenerator ?? configuredImageGenerator() ?? await resolveConfiguredImageGenerator());
     if (imageGenerator && imageSlots.length > 0) {
       stage = 'images'; progress(stage, 'in_progress');
       const controller = new AbortController();
       const abort = () => controller.abort(); signal?.throwIfAborted(); signal?.addEventListener('abort', abort, { once: true });
-      const timeout = setTimeout(abort, 20000);
+      const timeoutMs = imageGenerator.isLocal ? Math.max(120000, imageSlots.length * 90000) : 20000;
+      const timeout = setTimeout(abort, timeoutMs);
       try {
         await Promise.race([Promise.all(imageSlots.map(async slot => {
           try {
             const fill = await imageGenerator({ prompt: slot.node.imagePrompt, frame: { width: slot.node.width, height: slot.node.height }, signal: controller.signal });
             if (!controller.signal.aborted && fill) {
               editor.updateNode(slot.id, fill);
+              setAgentFocusNode({ id: slot.id, ...slot.node }, t("agent.canvas.placingImage"), { editor });
               imageAssetsGenerated += 1;
             }
           } catch (error) {
@@ -102,12 +181,17 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       } finally { clearTimeout(timeout); controller.abort(); signal?.removeEventListener('abort', abort); }
       signal?.throwIfAborted(); progress(stage, 'completed');
     }
+    editor.clearSelection?.();
     const visualReferenceSource = generatedReference ? 'generated' : references.length ? 'provided' : 'none';
     return { html: reviewed.html, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, trace };
   } catch (error) { progress(stage, signal?.aborted ? 'cancelled' : 'failed'); throw error; }
-  finally { if (streamer) { try { await streamer.flush(); } finally { streamer.finish(); } } }
+  finally {
+    if (streamer) { try { await streamer.flush(); } finally { streamer.finish(); } }
+    editor.clearSelection?.();
+    editor.setSelection?.([]);
+  }
 }
-const CREATION_VERB = /\b(?:create|build|design|generate|make)\b|(?:生成|创建|设计|制作|搭建|构建|绘制|做|来一[张个套份])/i;
+const CREATION_VERB = /\b(?:create|build|design|generate|make|draw|sketch)\b|(?:生成|创建|设计|制作|搭建|构建|绘制|画|做|来一[张个套份])/i;
 const CREATION_NOUN = /\b(?:canvas|ui|layout|form|card|screen|page|website|dashboard|landing|app|interface|poster|modal|home|hero)\b|(?:页面|界面|落地页|首页|官网|网站|看板|仪表盘|大屏|应用|app|海报|移动端|幻灯片|演示文稿|演示|详情页|卡片|表单|导航页|作品集)/i;
 const EDIT_INTENT = /\b(?:edit|refine|fix|update|existing)\b|(?:修改|调整|修复|更新|编辑|修改一下|现有|已有)/i;
 

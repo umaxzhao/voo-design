@@ -140,11 +140,15 @@ export function createEngineLayersController({
         ? [pendingLasso.points]
         : null;
 
-    if (contours?.length && active.kind === NODE_KIND.IMAGE) {
-      const bitmap = cache.get(active);
-      if (!bitmap) return;
-      const width = bitmap.naturalWidth ?? bitmap.width;
-      const height = bitmap.naturalHeight ?? bitmap.height;
+    if (contours?.length) {
+      const bitmap = active.kind === NODE_KIND.IMAGE ? cache.get(active) : null;
+      if (active.kind === NODE_KIND.IMAGE && !bitmap) return;
+      const width = bitmap
+        ? (bitmap.naturalWidth ?? bitmap.width)
+        : Math.max(1, Math.round(active.width || 1));
+      const height = bitmap
+        ? (bitmap.naturalHeight ?? bitmap.height)
+        : Math.max(1, Math.round(active.height || 1));
       const scaleX = width / (active.width || width);
       const scaleY = height / (active.height || height);
 
@@ -215,68 +219,15 @@ export function createEngineLayersController({
       }
     }
 
-    let targetNode = active;
-    if (active.kind !== NODE_KIND.IMAGE) {
-      const canvasW = Math.max(1, Math.round(active.width || 100));
-      const canvasH = Math.max(1, Math.round(active.height || 100));
-      const offCanvas = document.createElement("canvas");
-      offCanvas.width = canvasW;
-      offCanvas.height = canvasH;
-      const offCtx = offCanvas.getContext("2d");
-      if (offCtx) {
-        offCtx.save();
-        offCtx.translate(-active.x, -active.y);
-        drawNode(
-          offCtx,
-          active,
-          (n) => cache.get(n),
-          maskTools.maskSourceOf,
-          null,
-          false,
-        );
-        offCtx.restore();
-      }
-      const rasterBlob = await new Promise((resolve) =>
-        offCanvas.toBlob(resolve, "image/png"),
-      );
-      if (!rasterBlob) return;
-      const rasterImageId = `img-${crypto.randomUUID()}`;
-      await putImage(rasterImageId, rasterBlob);
-      const rasterBitmap = await decodeBlob(rasterBlob);
-      if (rasterBitmap) {
-        cache.put({ imageId: rasterImageId }, rasterBitmap);
-      }
-      const convertedNode = {
-        ...createImageNode({
-          x: active.x,
-          y: active.y,
-          width: active.width,
-          height: active.height,
-          imageId: rasterImageId,
-        }),
-        id: active.id,
-        name: active.name || "Layer",
-        opacity: active.opacity ?? 1,
-        blendMode: active.blendMode ?? "normal",
-        visible: active.visible !== false,
-      };
-      commitEditorDocument(
-        "editor.mask.attach",
-        setDoc,
-        ops.updateNode(getDoc(), active.id, convertedNode),
-      );
-      targetNode = convertedNode;
-    }
-
-    if (targetNode.maskId) {
-      if (maskTools.api.getMaskEdit()?.nodeId === targetNode.id) {
+    if (active.maskId) {
+      if (maskTools.api.getMaskEdit()?.nodeId === active.id) {
         maskTools.api.endMaskEdit();
       } else {
-        maskTools.api.beginMaskEdit(targetNode.id);
+        maskTools.api.beginMaskEdit(active.id);
         setTool(TOOL.BRUSH);
       }
     } else {
-      await maskTools.api.createEmptyMask(targetNode.id);
+      await maskTools.api.createEmptyMask(active.id);
       setTool(TOOL.BRUSH);
     }
   }

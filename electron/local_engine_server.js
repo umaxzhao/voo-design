@@ -13,19 +13,25 @@
  *  - Backwards-compatible `/sdcpp/v1/*` adapter routes
  */
 
+import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
   HY3D_MODE,
 } from "../src/shared/hy3d_swift_contract.js";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_HF_ALLOWED_ENDPOINTS,
+  VOO_HF_HUB_ORIGIN,
   VOO_LIGHTWEIGHT_ASSETS,
   VOO_LOCAL_CAPABILITY_ID,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
@@ -34,10 +40,17 @@ import {
   VOO_LOCAL_ENGINE_DEFAULT_PORT,
   VOO_LOCAL_ENGINE_SERVICE,
   VOO_LOCAL_ENGINE_VERSION,
+  VOO_LOCAL_RUNTIMES,
+  classifyHardwareForLocalModels,
   getCatalogModelById,
+  getLocalRuntimeById,
   isAllowedEngineOrigin,
   isValidAssetFilename,
+  resolveHuggingFaceUrl,
+  resolveRuntimeArchiveForPlatform,
 } from "../src/shared/local_engine_contract.js";
+
+const execFileAsync = promisify(execFile);
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
@@ -134,25 +147,281 @@ function readJsonBody(req, maxBytes = MAX_JSON_BODY_BYTES) {
   });
 }
 
-function findSdServerBinary(env = process.env, explicitPath = "") {
+function findRuntimeBinary(baseName, env = process.env, explicitPath = "", modelsRoot = "", extraPaths = [], subDir = "") {
   const candidates = [];
   const custom = sanitizePath(explicitPath);
   if (custom) candidates.push(custom);
-  const envBin = sanitizePath(env.VOO_SD_SERVER_BIN);
-  if (envBin) candidates.push(envBin);
-  candidates.push(
-    "/Volumes/TD/env/bin/sd-server",
-    "/Volumes/TD/env/sd-server/sd-server",
-    "/opt/homebrew/bin/sd-server",
-    "/usr/local/bin/sd-server",
-  );
-  for (const dir of (env.PATH || "").split(path.delimiter).filter(Boolean)) {
-    candidates.push(path.join(dir, "sd-server"));
+  const exeNames =
+    process.platform === "win32"
+      ? [`${baseName}.exe`, baseName]
+      : [baseName, `${baseName}.exe`];
+  if (modelsRoot) {
+    if (subDir) {
+      for (const name of exeNames) {
+        candidates.push(path.join(modelsRoot, "bin", subDir, name));
+      }
+    }
+    for (const name of exeNames) {
+      candidates.push(path.join(modelsRoot, "bin", name));
+    }
+  }
+  for (const p of extraPaths) candidates.push(p);
+  const pathEnv = env.PATH || env.Path || "";
+  for (const dir of pathEnv.split(path.delimiter).filter(Boolean)) {
+    for (const name of exeNames) {
+      candidates.push(path.join(dir, name));
+    }
   }
   for (const candidate of candidates) {
     if (isFileSafe(candidate)) return candidate;
   }
   return null;
+}
+
+function findSdServerBinary(env = process.env, explicitPath = "", modelsRoot = "") {
+  return findRuntimeBinary(
+    "sd-server",
+    env,
+    explicitPath || sanitizePath(env.VOO_SD_SERVER_BIN),
+    modelsRoot,
+    [
+      "/Volumes/TD/env/bin/sd-server",
+      "/Volumes/TD/env/sd-server/sd-server",
+      "/opt/homebrew/bin/sd-server",
+      "/usr/local/bin/sd-server",
+      "C:\\Data\\voo_models\\bin\\sd\\sd-server.exe",
+      "C:\\Data\\voo_models\\bin\\sd-server.exe",
+    ],
+    "sd",
+  );
+}
+
+function findLlamaServerBinary(env = process.env, explicitPath = "", modelsRoot = "") {
+  return findRuntimeBinary(
+    "llama-server",
+    env,
+    explicitPath || sanitizePath(env.VOO_LLAMA_SERVER_BIN),
+    modelsRoot,
+    [
+      "/Volumes/TD/env/bin/llama-server",
+      "/opt/homebrew/bin/llama-server",
+      "/usr/local/bin/llama-server",
+      "C:\\Data\\voo_models\\bin\\llama\\llama-server.exe",
+      "C:\\Data\\voo_models\\bin\\llama-server.exe",
+    ],
+    "llama",
+  );
+}
+
+function findUnlimitedSvgFiles(modelsRoot) {
+  const dir = path.join(modelsRoot, "unlimited-svg");
+  if (!isDirSafe(dir)) return null;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir);
+  } catch {
+    return null;
+  }
+  const ggufs = entries.filter((name) => name.toLowerCase().endsWith(".gguf"));
+  const mmprojName =
+    ggufs.find((name) => name === "mmproj-Unlimited-SVG-F16.gguf") ||
+    ggufs.find((name) => name.toLowerCase().includes("mmproj"));
+  const modelName =
+    ggufs.find((name) => name === "Unlimited-SVG-Q8_0.gguf") ||
+    ggufs.find((name) => !name.toLowerCase().includes("mmproj"));
+  if (!modelName) return null;
+  return {
+    dir,
+    modelPath: path.join(dir, modelName),
+    mmprojPath: mmprojName ? path.join(dir, mmprojName) : null,
+  };
+}
+
+async function extractArchiveToDir(archivePath, destDir, format = "zip", binaryName = "") {
+  fs.mkdirSync(destDir, { recursive: true });
+  const stageDir = `${destDir}.stage-${Date.now()}`;
+  fs.mkdirSync(stageDir, { recursive: true });
+  try {
+    if (format === "tar.gz" || archivePath.toLowerCase().endsWith(".tar.gz")) {
+      await execFileAsync("tar", ["-xzf", archivePath, "-C", stageDir], {
+        windowsHide: true,
+        timeout: 180_000,
+      });
+    } else if (process.platform === "win32") {
+      await execFileAsync(
+        "powershell",
+        [
+          "-NoProfile",
+          "-Command",
+          `Expand-Archive -Path '${archivePath.replace(/'/g, "''")}' -DestinationPath '${stageDir.replace(/'/g, "''")}' -Force`,
+        ],
+        { windowsHide: true, timeout: 180_000 },
+      );
+    } else {
+      await execFileAsync("unzip", ["-oq", archivePath, "-d", stageDir], {
+        windowsHide: true,
+        timeout: 180_000,
+      });
+    }
+
+    // Flatten if the archive contains a single top-level directory (e.g. llama-b13007/)
+    let sourceRoot = stageDir;
+    const topEntries = fs.readdirSync(stageDir, { withFileTypes: true }).filter((e) => !e.name.startsWith("."));
+    if (topEntries.length === 1 && topEntries[0].isDirectory()) {
+      const nested = path.join(stageDir, topEntries[0].name);
+      const nestedBin = path.join(nested, "bin");
+      sourceRoot = isDirSafe(nestedBin) ? nestedBin : nested;
+    } else if (isDirSafe(path.join(stageDir, "bin"))) {
+      sourceRoot = path.join(stageDir, "bin");
+    }
+
+    for (const entry of fs.readdirSync(sourceRoot, { withFileTypes: true })) {
+      const src = path.join(sourceRoot, entry.name);
+      const dst = path.join(destDir, entry.name);
+      fs.rmSync(dst, { recursive: true, force: true });
+      fs.cpSync(src, dst, { recursive: true });
+    }
+
+    if (process.platform !== "win32" && binaryName) {
+      const binPath = path.join(destDir, binaryName);
+      if (isFileSafe(binPath)) {
+        try {
+          fs.chmodSync(binPath, 0o755);
+        } catch {
+          // ignore
+        }
+      }
+    }
+  } finally {
+    fs.rmSync(stageDir, { recursive: true, force: true });
+  }
+}
+
+function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
+  const imageModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "sd-server");
+  const ordered = [];
+  if (requestedModelId) {
+    const clean = String(requestedModelId).replace(/^local::/i, "");
+    const exact = imageModels.find(
+      (m) => m.id === clean || (Array.isArray(m.aliases) && m.aliases.includes(clean)),
+    );
+    if (exact) ordered.push(exact);
+  } else {
+    // Primary preference: Qwen Image 2.1 first, then FLUX.2 Klein 4B.
+    for (const preferredId of ["qwen-image-2.1-q4", "flux2-klein-4b-q4"]) {
+      const match = imageModels.find((m) => m.id === preferredId);
+      if (match && !ordered.includes(match)) ordered.push(match);
+    }
+  }
+  for (const m of imageModels) {
+    if (!ordered.includes(m)) ordered.push(m);
+  }
+  for (const entry of ordered) {
+    const dir = path.join(modelsRoot, entry.subdir || entry.id);
+    if (!isDirSafe(dir)) continue;
+    let files;
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    const vaeName = files.find((f) => /vae/i.test(f) && /\.(safetensors|gguf|ckpt)$/i.test(f));
+    const llmVisionName = files.find((f) => /^mmproj/i.test(f) && /\.gguf$/i.test(f));
+    const mainName =
+      (entry.filename && files.includes(entry.filename) ? entry.filename : null) ||
+      files.find(
+        (f) =>
+          f !== vaeName &&
+          f !== llmVisionName &&
+          !/^(qwen3|t5|mistral|gemma|umt5)/i.test(f) &&
+          /\.(gguf|safetensors)$/i.test(f),
+      );
+    const llmName = files.find(
+      (f) =>
+        f !== mainName &&
+        f !== vaeName &&
+        f !== llmVisionName &&
+        /^(qwen|t5|mistral|gemma)/i.test(f) &&
+        /\.gguf$/i.test(f),
+    );
+    if (!mainName) continue;
+    // If companionFiles are declared (e.g. Qwen Image 2.1 / FLUX.2 Klein), ensure required VAE + LLM exist.
+    if (Array.isArray(entry.companionFiles) && entry.companionFiles.length > 0 && (!vaeName || !llmName)) {
+      continue;
+    }
+    return {
+      modelId: entry.id,
+      dir,
+      mainPath: path.join(dir, mainName),
+      vaePath: vaeName ? path.join(dir, vaeName) : null,
+      llmPath: llmName ? path.join(dir, llmName) : null,
+      llmVisionPath: llmVisionName ? path.join(dir, llmVisionName) : null,
+      isDiffusionSplit: Boolean(vaeName && llmName),
+    };
+  }
+  return null;
+}
+
+function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
+  const llmModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "llama-server");
+  const ordered = [];
+  if (requestedModelId) {
+    const clean = String(requestedModelId).replace(/^local::/i, "");
+    const exact = llmModels.find(
+      (m) => m.id === clean || (Array.isArray(m.aliases) && m.aliases.includes(clean)),
+    );
+    if (exact) ordered.push(exact);
+  }
+  for (const m of llmModels) {
+    if (!ordered.includes(m)) ordered.push(m);
+  }
+  for (const entry of ordered) {
+    const dir = path.join(modelsRoot, entry.subdir || entry.id);
+    if (!isDirSafe(dir)) continue;
+    let files;
+    try {
+      files = fs.readdirSync(dir);
+    } catch {
+      continue;
+    }
+    const ggufs = files.filter((f) => f.toLowerCase().endsWith(".gguf"));
+    const mmproj = ggufs.find((f) => f.toLowerCase().includes("mmproj")) ?? null;
+    const modelCandidates = ggufs.filter((f) => !f.toLowerCase().includes("mmproj"));
+    const gguf =
+      (entry.filename && modelCandidates.includes(entry.filename) ? entry.filename : null) ||
+      modelCandidates.find((f) => /-00001-of-\d+\.gguf$/i.test(f)) ||
+      modelCandidates[0] ||
+      null;
+    if (gguf) {
+      return {
+        modelId: entry.id,
+        modelPath: path.join(dir, gguf),
+        mmprojPath: mmproj ? path.join(dir, mmproj) : null,
+      };
+    }
+  }
+  // Fallback: check companion Qwen3-4B GGUF if installed with FLUX.2 Klein 4B
+  const qwenCompanion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4", "Qwen3-4B-Q4_K_M.gguf");
+  if (isFileSafe(qwenCompanion)) {
+    return {
+      modelId: "qwen3-4b-q4",
+      modelPath: qwenCompanion,
+    };
+  }
+  return null;
+}
+
+function pickEphemeralPort() {
+  return new Promise((resolve, reject) => {
+    const probe = net.createServer();
+    probe.unref();
+    probe.on("error", reject);
+    probe.listen(0, "127.0.0.1", () => {
+      const addr = probe.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      probe.close(() => resolve(port));
+    });
+  });
 }
 
 function directorySizeBytes(dirPath, maxDepth = 2) {
@@ -244,6 +513,46 @@ export function createLocalEngineServer({
     effectiveHost === "::1"
       ? effectiveHost
       : VOO_LOCAL_ENGINE_DEFAULT_HOST;
+
+  // Cached host hardware profile (RAM + GPU VRAM) for hardware-aware model recommendations
+  const hostTotalMemoryGb = Math.round(os.totalmem() / 1024 ** 3);
+  let detectedGpu = {
+    gpuName: platform === "darwin" && arch === "arm64" ? "Apple Silicon Unified GPU" : null,
+    gpuVramGb:
+      platform === "darwin" && arch === "arm64"
+        ? Math.round(hostTotalMemoryGb * 0.75)
+        : 0,
+  };
+  if (platform === "win32" || platform === "linux") {
+    execFile(
+      "nvidia-smi",
+      ["--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+      { windowsHide: true, timeout: 2500 },
+      (err, stdout) => {
+        if (err || !stdout) return;
+        const firstLine = String(stdout).trim().split(/\r?\n/)[0] || "";
+        const parts = firstLine.split(",").map((s) => s.trim());
+        const name = parts[0] || null;
+        const vramMiB = Number(parts[1] || 0);
+        if (name && Number.isFinite(vramMiB) && vramMiB > 0) {
+          detectedGpu = {
+            gpuName: name,
+            gpuVramGb: Math.round(vramMiB / 1024),
+          };
+        }
+      },
+    );
+  }
+
+  function getHardwareSnapshot() {
+    return classifyHardwareForLocalModels({
+      totalMemoryGb: hostTotalMemoryGb,
+      gpuVramGb: detectedGpu.gpuVramGb,
+      gpuName: detectedGpu.gpuName,
+      platform,
+      arch,
+    });
+  }
 
   fs.mkdirSync(effectiveStateDir, { recursive: true });
   const configPath = path.join(effectiveStateDir, "config.json");
@@ -559,7 +868,13 @@ export function createLocalEngineServer({
   }
 
   function resolveModelDownloadPlan(model, options = {}) {
-    const hfBase = (env.HF_ENDPOINT || "https://huggingface.co").replace(/\/+$/, "");
+    const requestedHfEndpoint =
+      typeof options.hfEndpoint === "string"
+        ? options.hfEndpoint.trim().replace(/\/+$/, "")
+        : "";
+    const hfBase = VOO_HF_ALLOWED_ENDPOINTS.includes(requestedHfEndpoint)
+      ? requestedHfEndpoint
+      : (env.HF_ENDPOINT || VOO_HF_HUB_ORIGIN).replace(/\/+$/, "");
     const customUrl =
       allowCustomSourceUrls && typeof options.sourceUrl === "string" && options.sourceUrl.trim()
         ? options.sourceUrl.trim()
@@ -574,14 +889,27 @@ export function createLocalEngineServer({
         model.tier === "bundled" || model.runtime === "onnx-asset"
           ? path.join(storageConfig.modelsRoot, "assets")
           : path.join(storageConfig.modelsRoot, model.subdir || model.id);
-      return [
+      const steps = [
         {
           name: model.filename,
-          url: customUrl || model.sourceUrl,
+          url: customUrl || resolveHuggingFaceUrl(model.sourceUrl, hfBase),
           destPath: path.join(destDir, model.filename),
           sha256: customSha ?? model.sha256 ?? null,
         },
       ];
+      if (!customUrl && Array.isArray(model.companionFiles)) {
+        for (const cf of model.companionFiles) {
+          if (cf?.filename && cf?.sourceUrl) {
+            steps.push({
+              name: cf.filename,
+              url: resolveHuggingFaceUrl(cf.sourceUrl, hfBase),
+              destPath: path.join(destDir, cf.filename),
+              sha256: cf.sha256 ?? null,
+            });
+          }
+        }
+      }
+      return steps;
     }
 
     if (model.repo && Array.isArray(model.files) && model.files.length > 0) {
@@ -631,6 +959,20 @@ export function createLocalEngineServer({
         error: "source_url_not_configured",
         detail: `Model ${modelId} requires a configured download source or manual placement under ${path.join(storageConfig.modelsRoot, model.subdir || model.id)}.`,
       };
+    }
+
+    // Auto-provision the matching local inference runtime (sd-server / llama-server)
+    // in the background if missing, so users never have to install runtimes manually.
+    if (options.autoInstallRuntime !== false) {
+      const requiredRuntimeId =
+        model.runtime === "sd-server"
+          ? "sd-server"
+          : model.runtime === "llama-server" || model.runtime === "unlimited-svg"
+            ? "llama-server"
+            : null;
+      if (requiredRuntimeId && !getRuntimeBinaryPath(requiredRuntimeId)) {
+        startRuntimeInstall(requiredRuntimeId, options);
+      }
     }
 
     const controller = new AbortController();
@@ -784,6 +1126,583 @@ export function createLocalEngineServer({
     });
   }
 
+  const runtimeDownloads = new Map(); // runtimeId -> { status, percent, downloadedBytes, totalBytes, error, updatedAt }
+
+  function getRuntimeBinaryPath(runtimeId) {
+    if (runtimeId === "sd-server") {
+      return findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    }
+    if (runtimeId === "llama-server") {
+      return findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+    }
+    return null;
+  }
+
+  function getRuntimesSnapshot() {
+    const runtimeBaseUrl = env.VOO_RUNTIME_BASE_URL || "";
+    return VOO_LOCAL_RUNTIMES.map((rt) => {
+      const binaryPath = getRuntimeBinaryPath(rt.id);
+      const dl = runtimeDownloads.get(rt.id) ?? null;
+      const archive = resolveRuntimeArchiveForPlatform(rt.id, platform, arch, runtimeBaseUrl);
+      return {
+        id: rt.id,
+        name: rt.name,
+        version: rt.version,
+        capabilities: [...rt.capabilities],
+        installed: Boolean(binaryPath),
+        binaryPath,
+        supported: Boolean(archive),
+        archiveUrl: archive?.url ?? null,
+        expectedBytes: archive?.expectedBytes ?? null,
+        status:
+          dl?.status === "downloading" || dl?.status === "extracting"
+            ? dl.status
+            : binaryPath
+              ? "ready"
+              : archive
+                ? "downloadable"
+                : "unsupported",
+        percent: dl?.percent ?? (binaryPath ? 100 : 0),
+        error: dl?.error ?? null,
+      };
+    });
+  }
+
+  function startRuntimeInstall(runtimeId, options = {}) {
+    const rt = getLocalRuntimeById(runtimeId);
+    if (!rt) {
+      return { ok: false, statusCode: 404, error: "unknown_runtime" };
+    }
+    const existingBin = getRuntimeBinaryPath(runtimeId);
+    if (existingBin && !options.force) {
+      return {
+        ok: true,
+        alreadyInstalled: true,
+        runtimeId,
+        binaryPath: existingBin,
+        status: "ready",
+      };
+    }
+    const active = runtimeDownloads.get(runtimeId);
+    if (active && (active.status === "downloading" || active.status === "extracting")) {
+      return { ok: true, alreadyRunning: true, runtimeId, status: active.status, percent: active.percent };
+    }
+
+    const runtimeBaseUrl =
+      (typeof options.runtimeBaseUrl === "string" && options.runtimeBaseUrl.trim()) ||
+      env.VOO_RUNTIME_BASE_URL ||
+      "";
+    const archive = resolveRuntimeArchiveForPlatform(runtimeId, platform, arch, runtimeBaseUrl);
+    if (!archive) {
+      return {
+        ok: false,
+        statusCode: 400,
+        error: "unsupported_platform",
+        detail: `No prebuilt ${runtimeId} archive for ${platform}-${arch}.`,
+      };
+    }
+
+    const controller = new AbortController();
+    const state = {
+      status: "downloading",
+      percent: 0,
+      downloadedBytes: 0,
+      totalBytes: archive.expectedBytes || 0,
+      error: null,
+      controller,
+      updatedAt: Date.now(),
+    };
+    runtimeDownloads.set(runtimeId, state);
+
+    (async () => {
+      const dlDir = path.join(storageConfig.modelsRoot, "bin", "_downloads");
+      const archivePath = path.join(dlDir, archive.filename);
+      const destDir = path.join(storageConfig.modelsRoot, "bin", rt.subDir);
+      try {
+        await downloadSingleFileWithResume({
+          url: archive.url,
+          destPath: archivePath,
+          expectedSha256: null,
+          signal: controller.signal,
+          baseDownloaded: 0,
+          overallTotal: state.totalBytes,
+          onProgress: ({ downloadedBytes, totalBytes }) => {
+            state.downloadedBytes = downloadedBytes;
+            state.totalBytes = totalBytes || state.totalBytes;
+            state.percent =
+              state.totalBytes > 0
+                ? Math.min(95, Math.round((downloadedBytes / state.totalBytes) * 95))
+                : 0;
+            state.updatedAt = Date.now();
+          },
+        });
+        state.status = "extracting";
+        state.percent = 96;
+        state.updatedAt = Date.now();
+        await extractArchiveToDir(archivePath, destDir, archive.format, rt.binaryName);
+        fs.rmSync(archivePath, { force: true });
+        state.status = "ready";
+        state.percent = 100;
+        state.updatedAt = Date.now();
+      } catch (error) {
+        state.status = "failed";
+        state.error = error?.code || error?.message || "runtime_install_failed";
+        state.updatedAt = Date.now();
+      }
+    })();
+
+    return { ok: true, runtimeId, status: "downloading", percent: 0 };
+  }
+
+  let unlimitedSvgRuntime = {
+    child: null,
+    endpoint: null,
+    starting: null,
+  };
+
+  async function stopUnlimitedSvgRuntime() {
+    const child = unlimitedSvgRuntime.child;
+    unlimitedSvgRuntime = { child: null, endpoint: null, starting: null };
+    if (child && !child.killed) {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  let sdServerRuntime = {
+    child: null,
+    endpoint: null,
+    modelId: null,
+    starting: null,
+  };
+
+  async function stopSdServerRuntime() {
+    const child = sdServerRuntime.child;
+    sdServerRuntime = { child: null, endpoint: null, modelId: null, starting: null };
+    if (child && !child.killed) {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async function ensureSdServerUpstream(requestedModelId = "") {
+    const external = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+    if (external) return external.replace(/\/+$/, "");
+
+    const files = findInstalledSdModelFiles(storageConfig.modelsRoot, requestedModelId);
+    if (!files) {
+      const err = new Error(
+        "No local image model weights are installed in VOO Local Engine.",
+      );
+      err.statusCode = 503;
+      err.code = "localEngine.modelNotInstalled";
+      throw err;
+    }
+
+    if (
+      sdServerRuntime.endpoint &&
+      sdServerRuntime.child &&
+      !sdServerRuntime.child.killed &&
+      sdServerRuntime.modelId === files.modelId
+    ) {
+      touchLoadedModel({
+        modelId: files.modelId,
+        capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+        estimatedBytes: 6_000_000_000,
+        unload: () => {
+          void stopSdServerRuntime();
+        },
+      });
+      return sdServerRuntime.endpoint;
+    }
+
+    if (sdServerRuntime.starting) {
+      return sdServerRuntime.starting;
+    }
+
+    const startPromise = (async () => {
+      await stopSdServerRuntime();
+      const sdBinary = findSdServerBinary(
+        env,
+        storageConfig.sdServerBinaryPath,
+        storageConfig.modelsRoot,
+      );
+      if (!sdBinary) {
+        const err = new Error(
+          "sd-server runtime is not installed. Call POST /runtimes/sd-server/install to provision it automatically.",
+        );
+        err.statusCode = 503;
+        err.code = "localEngine.runtimeNotInstalled";
+        throw err;
+      }
+
+      touchLoadedModel({
+        modelId: files.modelId,
+        capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
+        estimatedBytes: 6_000_000_000,
+        unload: () => {
+          void stopSdServerRuntime();
+        },
+      });
+
+      const port = await pickEphemeralPort();
+      const endpoint = `http://127.0.0.1:${port}`;
+      const args = [
+        "--listen-ip",
+        "127.0.0.1",
+        "--listen-port",
+        String(port),
+      ];
+      if (files.isDiffusionSplit) {
+        args.push(
+          "--diffusion-model",
+          files.mainPath,
+          "--vae",
+          files.vaePath,
+          "--llm",
+          files.llmPath,
+        );
+        if (files.llmVisionPath) {
+          args.push("--llm_vision", files.llmVisionPath);
+        }
+        args.push(
+          "--flash-attn",
+          "off,diffusion=on",
+          "--vae-tiling",
+        );
+      } else {
+        args.push("-m", files.mainPath, "--vae-tiling");
+      }
+
+      const child = spawn(sdBinary, args, {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      sdServerRuntime.child = child;
+      sdServerRuntime.modelId = files.modelId;
+      child.once("exit", () => {
+        if (sdServerRuntime.child === child) {
+          sdServerRuntime = { child: null, endpoint: null, modelId: null, starting: null };
+        }
+      });
+
+      const deadline = Date.now() + 90_000;
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null || child.killed) {
+          const err = new Error("sd-server exited before becoming ready.");
+          err.statusCode = 503;
+          err.code = "localEngine.runtimeExited";
+          throw err;
+        }
+        try {
+          const probe = await fetchImpl(`${endpoint}/v1/models`, {
+            signal: AbortSignal.timeout(1500),
+          });
+          if (probe.ok) {
+            sdServerRuntime.endpoint = endpoint;
+            sdServerRuntime.starting = null;
+            return endpoint;
+          }
+        } catch {
+          // still booting
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+
+      await stopSdServerRuntime();
+      const err = new Error("Timed out waiting for sd-server to start.");
+      err.statusCode = 504;
+      err.code = "localEngine.runtimeTimeout";
+      throw err;
+    })();
+
+    sdServerRuntime.starting = startPromise;
+    try {
+      return await startPromise;
+    } catch (error) {
+      if (sdServerRuntime.starting === startPromise) {
+        sdServerRuntime.starting = null;
+      }
+      throw error;
+    }
+  }
+
+  let llamaLlmRuntime = {
+    child: null,
+    endpoint: null,
+    modelId: null,
+    starting: null,
+  };
+
+  async function stopLlamaLlmRuntime() {
+    const child = llamaLlmRuntime.child;
+    llamaLlmRuntime = { child: null, endpoint: null, modelId: null, starting: null };
+    if (child && !child.killed) {
+      try {
+        child.kill("SIGTERM");
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  async function ensureLlamaLlmUpstream(requestedModelId = "") {
+    const external = storageConfig.llamaServerEndpoint || env.VOO_LLAMA_SERVER_ENDPOINT || "";
+    if (external) return external.replace(/\/+$/, "");
+
+    const found = findInstalledLlmModelFile(storageConfig.modelsRoot, requestedModelId);
+    if (!found) {
+      const err = new Error("No local LLM GGUF weights are installed in VOO Local Engine.");
+      err.statusCode = 503;
+      err.code = "localEngine.modelNotInstalled";
+      throw err;
+    }
+
+    if (
+      llamaLlmRuntime.endpoint &&
+      llamaLlmRuntime.child &&
+      !llamaLlmRuntime.child.killed &&
+      llamaLlmRuntime.modelId === found.modelId
+    ) {
+      touchLoadedModel({
+        modelId: found.modelId,
+        capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+        estimatedBytes: 5_000_000_000,
+        unload: () => {
+          void stopLlamaLlmRuntime();
+        },
+      });
+      return llamaLlmRuntime.endpoint;
+    }
+
+    if (llamaLlmRuntime.starting) {
+      return llamaLlmRuntime.starting;
+    }
+
+    const startPromise = (async () => {
+      await stopLlamaLlmRuntime();
+      const llamaBinary = findLlamaServerBinary(
+        env,
+        storageConfig.llamaServerBinaryPath,
+        storageConfig.modelsRoot,
+      );
+      if (!llamaBinary) {
+        const err = new Error(
+          "llama-server runtime is not installed. Call POST /runtimes/llama-server/install to provision it automatically.",
+        );
+        err.statusCode = 503;
+        err.code = "localEngine.runtimeNotInstalled";
+        throw err;
+      }
+
+      touchLoadedModel({
+        modelId: found.modelId,
+        capability: VOO_LOCAL_CAPABILITY_ID.LLM,
+        estimatedBytes: 5_000_000_000,
+        unload: () => {
+          void stopLlamaLlmRuntime();
+        },
+      });
+
+      const port = await pickEphemeralPort();
+      const endpoint = `http://127.0.0.1:${port}`;
+      const args = [
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "-m",
+        found.modelPath,
+        "--fit",
+        "on",
+        "--ctx-size",
+        "32768",
+        "--flash-attn",
+        "on",
+        "--cache-type-k",
+        "q8_0",
+        "--cache-type-v",
+        "q8_0",
+        "--jinja",
+      ];
+      if (found.mmprojPath) {
+        args.push("--mmproj", found.mmprojPath);
+      }
+
+      const child = spawn(llamaBinary, args, {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      llamaLlmRuntime.child = child;
+      llamaLlmRuntime.modelId = found.modelId;
+      child.once("exit", () => {
+        if (llamaLlmRuntime.child === child) {
+          llamaLlmRuntime = { child: null, endpoint: null, modelId: null, starting: null };
+        }
+      });
+
+      const deadline = Date.now() + 120_000;
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null || child.killed) {
+          const err = new Error("llama-server exited before becoming ready.");
+          err.statusCode = 503;
+          err.code = "localEngine.runtimeExited";
+          throw err;
+        }
+        try {
+          const probe = await fetchImpl(`${endpoint}/health`, {
+            signal: AbortSignal.timeout(1500),
+          });
+          if (probe.ok) {
+            llamaLlmRuntime.endpoint = endpoint;
+            llamaLlmRuntime.starting = null;
+            return endpoint;
+          }
+        } catch {
+          // still booting
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+
+      await stopLlamaLlmRuntime();
+      const err = new Error("Timed out waiting for llama-server to start.");
+      err.statusCode = 504;
+      err.code = "localEngine.runtimeTimeout";
+      throw err;
+    })();
+
+    llamaLlmRuntime.starting = startPromise;
+    try {
+      return await startPromise;
+    } catch (error) {
+      if (llamaLlmRuntime.starting === startPromise) {
+        llamaLlmRuntime.starting = null;
+      }
+      throw error;
+    }
+  }
+
+  async function ensureUnlimitedSvgUpstream() {
+    const external = storageConfig.unlimitedSvgEndpoint || env.VOO_UNLIMITED_SVG_ENDPOINT || "";
+    if (external) return external.replace(/\/+$/, "");
+
+    if (unlimitedSvgRuntime.endpoint && unlimitedSvgRuntime.child && !unlimitedSvgRuntime.child.killed) {
+      touchLoadedModel({
+        modelId: "unlimited-svg",
+        capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+        estimatedBytes: 3_950_000_000,
+        unload: () => {
+          void stopUnlimitedSvgRuntime();
+        },
+      });
+      return unlimitedSvgRuntime.endpoint;
+    }
+
+    if (unlimitedSvgRuntime.starting) {
+      return unlimitedSvgRuntime.starting;
+    }
+
+    const startPromise = (async () => {
+      const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+      if (!llamaBinary) {
+        const err = new Error("llama-server binary not found for Unlimited-SVG.");
+        err.statusCode = 503;
+        err.code = "localEngine.runtimeUnavailable";
+        throw err;
+      }
+      const files = findUnlimitedSvgFiles(storageConfig.modelsRoot);
+      if (!files) {
+        const err = new Error("Unlimited-SVG GGUF weights are not installed in the local engine.");
+        err.statusCode = 503;
+        err.code = "localEngine.modelNotInstalled";
+        throw err;
+      }
+
+      touchLoadedModel({
+        modelId: "unlimited-svg",
+        capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
+        estimatedBytes: 3_950_000_000,
+        unload: () => {
+          void stopUnlimitedSvgRuntime();
+        },
+      });
+
+      const port = await pickEphemeralPort();
+      const endpoint = `http://127.0.0.1:${port}`;
+      const args = [
+        "--host",
+        "127.0.0.1",
+        "--port",
+        String(port),
+        "-m",
+        files.modelPath,
+        "-ngl",
+        "99",
+        "--ctx-size",
+        "32768",
+      ];
+      if (files.mmprojPath) {
+        args.push("--mmproj", files.mmprojPath);
+      }
+
+      const child = spawn(llamaBinary, args, {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      unlimitedSvgRuntime.child = child;
+      child.once("exit", () => {
+        if (unlimitedSvgRuntime.child === child) {
+          unlimitedSvgRuntime = { child: null, endpoint: null, starting: null };
+        }
+      });
+
+      const deadline = Date.now() + 30_000;
+      while (Date.now() < deadline) {
+        if (child.exitCode !== null || child.killed) {
+          const err = new Error("llama-server exited before becoming ready.");
+          err.statusCode = 503;
+          err.code = "localEngine.runtimeExited";
+          throw err;
+        }
+        try {
+          const probe = await fetchImpl(`${endpoint}/health`, {
+            signal: AbortSignal.timeout(1500),
+          });
+          if (probe.ok) {
+            unlimitedSvgRuntime.endpoint = endpoint;
+            unlimitedSvgRuntime.starting = null;
+            return endpoint;
+          }
+        } catch {
+          // still booting
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+      }
+
+      await stopUnlimitedSvgRuntime();
+      const err = new Error("Timed out waiting for llama-server to start.");
+      err.statusCode = 504;
+      err.code = "localEngine.runtimeTimeout";
+      throw err;
+    })();
+
+    unlimitedSvgRuntime.starting = startPromise;
+    try {
+      return await startPromise;
+    } catch (error) {
+      if (unlimitedSvgRuntime.starting === startPromise) {
+        unlimitedSvgRuntime.starting = null;
+      }
+      throw error;
+    }
+  }
+
   function sweepIdleModels(now = Date.now()) {
     if (activeJob || !(effectiveIdleUnloadMs > 0)) return 0;
     let unloaded = 0;
@@ -910,27 +1829,58 @@ export function createLocalEngineServer({
     }
 
     if (job.capability === VOO_LOCAL_CAPABILITY_ID.IMAGE) {
-      const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+      let sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
+      let autoSpawned = false;
       if (!sdEndpoint) {
-        job.status = "failed";
-        job.phase = "failed";
-        job.error = {
-          code: "localEngine.runtimeNotInstalled",
-          message:
-            "sd-server runtime or image weights are not configured. Install a local image model or configure sdServerEndpoint.",
-        };
-        job.completedAt = Date.now();
-        return;
+        try {
+          sdEndpoint = await ensureSdServerUpstream(job.model || "");
+          autoSpawned = true;
+        } catch (error) {
+          job.status = "failed";
+          job.phase = "failed";
+          job.error = {
+            code: error?.code || "localEngine.runtimeNotInstalled",
+            message:
+              error?.message ||
+              "sd-server runtime or image weights are not configured. Install a local image model or configure sdServerEndpoint.",
+          };
+          job.completedAt = Date.now();
+          return;
+        }
       }
       touchLoadedModel({
-        modelId: job.model || "sd-server",
+        modelId: job.model || sdServerRuntime.modelId || "sd-server",
         capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
         estimatedBytes: 11 * 1024 ** 3,
+        unload: autoSpawned
+          ? () => {
+              void stopSdServerRuntime();
+            }
+          : null,
       });
-      const resp = await fetchImpl(`${sdEndpoint.replace(/\/+$/, "")}/sdcpp/v1/img_gen`, {
+      const targetUrl = autoSpawned
+        ? `${sdEndpoint.replace(/\/+$/, "")}/v1/images/generations`
+        : `${sdEndpoint.replace(/\/+$/, "")}/sdcpp/v1/img_gen`;
+      const rawInput = job.input || {};
+      let forwardBody = rawInput;
+      if (autoSpawned) {
+        const w = Number.isFinite(Number(rawInput.width)) ? Math.round(Number(rawInput.width)) : 768;
+        const h = Number.isFinite(Number(rawInput.height)) ? Math.round(Number(rawInput.height)) : 768;
+        const n = Number.isFinite(Number(rawInput.batch_count ?? rawInput.n))
+          ? Math.max(1, Math.round(Number(rawInput.batch_count ?? rawInput.n)))
+          : 1;
+        forwardBody = {
+          prompt: String(rawInput.prompt || ""),
+          ...(rawInput.negative_prompt ? { negative_prompt: String(rawInput.negative_prompt) } : {}),
+          size: typeof rawInput.size === "string" && /^\d+x\d+$/i.test(rawInput.size) ? rawInput.size : `${w}x${h}`,
+          n,
+          response_format: "b64_json",
+        };
+      }
+      const resp = await fetchImpl(targetUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(job.input || {}),
+        body: JSON.stringify(forwardBody),
         signal: job.abortController.signal,
       });
       if (!resp.ok) {
@@ -940,10 +1890,14 @@ export function createLocalEngineServer({
         return;
       }
       const data = await resp.json();
+      const normalized =
+        autoSpawned && Array.isArray(data?.data) && !Array.isArray(data?.images)
+          ? { ...data, images: data.data }
+          : data;
       job.status = "completed";
       job.phase = "done";
       job.percent = 100;
-      job.result = data;
+      job.result = normalized;
       job.completedAt = Date.now();
       completedJobsCount += 1;
       return;
@@ -1064,7 +2018,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
 
     const models = VOO_ALL_CATALOG_MODELS.map((entry) => {
       const dl = downloads.get(entry.id) ?? null;
@@ -1089,7 +2044,7 @@ export function createLocalEngineServer({
         } else {
           resolvedPath = path.join(storageConfig.modelsRoot, "assets", entry.filename);
         }
-      } else if (entry.runtime === "sd-server") {
+      } else if (entry.runtime === "sd-server" || entry.runtime === "llama-server" || entry.runtime === "video-server") {
         const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
         installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
         sizeBytes = installed ? directorySizeBytes(dir) : 0;
@@ -1132,6 +2087,8 @@ export function createLocalEngineServer({
         sha256: entry.sha256 ?? null,
         path: resolvedPath,
         repo: entry.repo ?? null,
+        repoUrl: entry.repoUrl ?? null,
+        files: Array.isArray(entry.files) ? [...entry.files] : null,
         sourceUrl: entry.sourceUrl ?? null,
         peakMemoryGb: entry.peakMemoryGb ?? null,
         highMemory: Boolean(entry.highMemory),
@@ -1143,7 +2100,17 @@ export function createLocalEngineServer({
             ? Boolean(hy3dStatus.binaryFound && hy3dStatus.metallibFound)
             : entry.runtime === "sd-server"
               ? Boolean(sdBinary || sdEndpoint)
-              : true,
+              : entry.runtime === "llama-server"
+                ? Boolean(llamaBinary)
+                : entry.runtime === "video-server"
+                  ? Boolean(storageConfig.videoServerEndpoint || env.VOO_VIDEO_SERVER_ENDPOINT)
+                  : entry.runtime === "unlimited-svg"
+                    ? Boolean(
+                        llamaBinary ||
+                          storageConfig.unlimitedSvgEndpoint ||
+                          env.VOO_UNLIMITED_SVG_ENDPOINT,
+                      )
+                    : true,
         download: publicDownloadState(dl),
       };
     });
@@ -1162,7 +2129,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
 
     const capabilities = {};
     for (const capId of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
@@ -1174,6 +2142,9 @@ export function createLocalEngineServer({
       if (capId === VOO_LOCAL_CAPABILITY_ID.THREE_D) {
         backend = "hy3d-swift";
         status = hy3dStatus.ready ? "ready" : "downloadable";
+      } else if (capId === VOO_LOCAL_CAPABILITY_ID.LLM) {
+        backend = "llama-server";
+        status = llamaBinary && readyModels.length > 0 ? "ready" : "downloadable";
       } else if (capId === VOO_LOCAL_CAPABILITY_ID.IMAGE) {
         backend = "sd-server";
         const sdEndpoint = storageConfig.sdServerEndpoint || env.VOO_SD_SERVER_ENDPOINT || "";
@@ -1210,6 +2181,7 @@ export function createLocalEngineServer({
       version: VOO_LOCAL_ENGINE_VERSION,
       platform: `${platform}-${arch}`,
       modelsRoot: storageConfig.modelsRoot,
+      hardware: getHardwareSnapshot(),
       capabilities,
       runtimes: {
         hy3d: {
@@ -1228,6 +2200,16 @@ export function createLocalEngineServer({
           binaryPath: sdBinary,
           endpoint: storageConfig.sdServerEndpoint || null,
         },
+        llamaServer: {
+          found: Boolean(
+            llamaBinary ||
+              storageConfig.unlimitedSvgEndpoint ||
+              env.VOO_UNLIMITED_SVG_ENDPOINT,
+          ),
+          binaryPath: llamaBinary,
+          endpoint: storageConfig.unlimitedSvgEndpoint || env.VOO_UNLIMITED_SVG_ENDPOINT || null,
+        },
+        managed: getRuntimesSnapshot(),
       },
     };
   }
@@ -1237,7 +2219,8 @@ export function createLocalEngineServer({
       binaryPath: storageConfig.hy3dBinaryPath || undefined,
       weightsDir: effectiveHy3dWeightsDir(),
     });
-    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath);
+    const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
+    const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
     const mem = process.memoryUsage();
     return {
       ok: true,
@@ -1251,6 +2234,7 @@ export function createLocalEngineServer({
       pid: process.pid,
       uptimeSec: Math.round(process.uptime() * 10) / 10,
       modelsRoot: storageConfig.modelsRoot,
+      hardware: getHardwareSnapshot(),
       authRequired: true,
       requirePairCode: Boolean(requirePairCode),
       memory: {
@@ -1742,6 +2726,214 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (method === "GET" && pathname === "/runtimes") {
+        sendJson(res, 200, {
+          ok: true,
+          platform,
+          arch,
+          runtimes: getRuntimesSnapshot(),
+        });
+        return;
+      }
+
+      const installRuntimeMatch = /^\/runtimes\/([^/]+)\/install$/.exec(pathname);
+      if (method === "POST" && installRuntimeMatch) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const runtimeId = decodeURIComponent(installRuntimeMatch[1]);
+        const body = await readJsonBody(req);
+        const result = startRuntimeInstall(runtimeId, body);
+        sendJson(
+          res,
+          result.ok ? (result.alreadyInstalled ? 200 : 202) : result.statusCode || 400,
+          result,
+        );
+        return;
+      }
+
+      if (method === "POST" && pathname === "/v1/chat/completions") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const upstreamBody =
+          body && typeof body === "object" && body.chat_template_kwargs === undefined
+            ? { ...body, chat_template_kwargs: { enable_thinking: false } }
+            : body;
+        const upstream = await ensureLlamaLlmUpstream(body?.model || "");
+        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
+        const abortController = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) abortController.abort();
+        });
+        let upstreamResp = await fetchImpl(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(upstreamBody),
+          signal: abortController.signal,
+        });
+        if (upstreamResp.status === 500) {
+          const errText = await upstreamResp.text();
+          if (/Failed to parse tool call arguments as JSON/i.test(errText)) {
+            upstreamResp = await fetchImpl(targetUrl, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ...upstreamBody, temperature: 0.1 }),
+              signal: abortController.signal,
+            });
+          } else {
+            res.statusCode = 500;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(errText);
+            return;
+          }
+        }
+        const contentType =
+          upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
+        res.statusCode = upstreamResp.status;
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "no-cache");
+        if (!upstreamResp.body) {
+          res.end(await upstreamResp.text());
+          return;
+        }
+        const reader = upstreamResp.body.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) res.write(Buffer.from(value));
+          }
+        } finally {
+          reader.releaseLock();
+          res.end();
+        }
+        return;
+      }
+
+      if (method === "POST" && pathname === "/v1/images/generations") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const upstream = await ensureSdServerUpstream(body?.model || "");
+        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/images/generations`;
+        const abortController = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) abortController.abort();
+        });
+        const upstreamResp = await fetchImpl(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: abortController.signal,
+        });
+        const contentType =
+          upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
+        res.statusCode = upstreamResp.status;
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "no-cache");
+        res.end(await upstreamResp.text());
+        return;
+      }
+
+      if (method === "POST" && pathname === "/v1/unlimited-svg/chat/completions") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const upstream = await ensureUnlimitedSvgUpstream();
+        const targetUrl = `${upstream.replace(/\/+$/, "")}/v1/chat/completions`;
+        const abortController = new AbortController();
+        res.on("close", () => {
+          if (!res.writableEnded) abortController.abort();
+        });
+        const upstreamResp = await fetchImpl(targetUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: abortController.signal,
+        });
+        const contentType =
+          upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
+        res.statusCode = upstreamResp.status;
+        res.setHeader("Content-Type", contentType);
+        res.setHeader("Cache-Control", "no-cache");
+        if (!upstreamResp.body) {
+          res.end(await upstreamResp.text());
+          return;
+        }
+        const reader = upstreamResp.body.getReader();
+        try {
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            if (value) res.write(Buffer.from(value));
+          }
+        } finally {
+          reader.releaseLock();
+          res.end();
+        }
+        return;
+      }
+
+      if (pathname.startsWith("/remote-server/")) {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const mgr = getRemoteServerManager();
+        if (pathname === "/remote-server/status" && method === "GET") {
+          sendJson(res, 200, await mgr.getStatus());
+          return;
+        }
+        if (pathname === "/remote-server/transports" && method === "GET") {
+          sendJson(res, 200, { ok: true, transports: await mgr.detectTransports() });
+          return;
+        }
+        if (pathname === "/remote-server/start" && method === "POST") {
+          const body = await readJsonBody(req);
+          try {
+            sendJson(res, 200, await mgr.start(body || {}));
+          } catch (error) {
+            sendJson(res, 200, {
+              ok: false,
+              code: "remoteServer.startFailed",
+              detail: String(error?.message || error),
+            });
+          }
+          return;
+        }
+        if (pathname === "/remote-server/stop" && method === "POST") {
+          sendJson(res, 200, await mgr.stop());
+          return;
+        }
+        if (pathname === "/remote-server/regenerate-pair" && method === "POST") {
+          sendJson(res, 200, await mgr.regeneratePairCode());
+          return;
+        }
+        if (pathname === "/remote-server/collab-meta" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.setCollabMeta(body || {}));
+          return;
+        }
+        if (pathname === "/remote-server/pair" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.pairRemoteServer(body || {}));
+          return;
+        }
+        if (pathname === "/remote-server/request" && method === "POST") {
+          const body = await readJsonBody(req);
+          sendJson(res, 200, await mgr.proxyRemoteRequest(body || {}));
+          return;
+        }
+      }
+
       sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
     } catch (error) {
       sendJson(res, error?.statusCode || 500, {
@@ -1753,6 +2945,28 @@ export function createLocalEngineServer({
 
   let actualPort = effectivePort;
   let running = false;
+  let remoteServerManager = null;
+
+  function getRemoteServerManager() {
+    if (!remoteServerManager) {
+      remoteServerManager = createRemoteServerManager({
+        getLocalEngineManager: () => ({
+          getStatus: async () => ({
+            serving: running,
+            endpoint: `http://${safeHost}:${actualPort}`,
+            token: masterToken,
+            models: getModelsSnapshot(),
+          }),
+          ensureRunning: async () => ({
+            serving: running,
+            endpoint: `http://${safeHost}:${actualPort}`,
+            token: masterToken,
+          }),
+        }),
+      });
+    }
+    return remoteServerManager;
+  }
 
   return {
     async start() {
@@ -1801,6 +3015,16 @@ export function createLocalEngineServer({
         if (job.status === "queued" || job.status === "processing") {
           job.abortController.abort();
         }
+      }
+      await stopUnlimitedSvgRuntime();
+      await stopSdServerRuntime();
+      await stopLlamaLlmRuntime();
+      for (const state of runtimeDownloads.values()) {
+        if (state.status === "downloading") state.controller?.abort?.();
+      }
+      if (remoteServerManager) {
+        await remoteServerManager.dispose?.().catch(() => {});
+        remoteServerManager = null;
       }
       if (!injectedHy3dManager) {
         await hy3dManager.dispose?.();

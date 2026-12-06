@@ -27,7 +27,7 @@ export default function EditorCanvasPresets({
   const popoverRef = useRef(null);
   const isMobile =
     typeof window !== "undefined" &&
-    window.matchMedia("(max-width: 768px) and (hover: none) and (pointer: coarse)").matches;
+    window.matchMedia("(max-width: 640px) and (hover: none) and (pointer: coarse)").matches;
 
   const handleScaleModeChange = (mode) => {
     setScaleMode(mode);

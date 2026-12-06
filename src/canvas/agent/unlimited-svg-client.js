@@ -5,6 +5,7 @@ import { getSettingAsync } from "../../shared/settings.js";
 import { credentialArea } from "../../shared/providers/credential_store.js";
 import { resolveChatCompletionsUrl } from "../../shared/chat_completions_url.js";
 import { isUnlimitedSvgModel, localUnlimitedSvgEndpoint } from "../../shared/unlimited-svg-local.js";
+import { resolveLocalEngineUnlimitedSvgEndpoint } from "../../shared/voo_engine_client.js";
 import { AGENT_SETTING } from "./agent-settings.js";
 import { readSseJson } from "./chat_stream.js";
 import { abortable } from "./abortable.js";
@@ -12,6 +13,8 @@ import { abortable } from "./abortable.js";
 const INPUT_SIZE = 2048;
 
 async function modelEndpoint() {
+  const engineEndpoint = await resolveLocalEngineUnlimitedSvgEndpoint();
+  if (engineEndpoint) return engineEndpoint;
   const local = await localUnlimitedSvgEndpoint();
   if (local) return local;
   const catalog = await getSettingAsync(PROVIDER_MODELS_KEY);

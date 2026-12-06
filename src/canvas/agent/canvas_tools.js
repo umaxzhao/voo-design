@@ -12,6 +12,7 @@ import {
   placeImageInEditor,
   runImageJob,
 } from "./image_generation.js";
+import { resolveLocalEngineImageConfig } from "../../shared/voo_engine_client.js";
 import { generateImageWeb, webImageStatusLine } from "./web_image_gen.js";
 import {
   CANVAS_TOOL_GEOMETRY_SCHEMAS,
@@ -21,8 +22,11 @@ import {
   findEmptySpace,
 } from "./canvas_tools_geometry.js";
 import {
+  setAgentCursor,
   setAgentFocusNode,
+  updateAgentCursorStatus,
 } from "../editor/chrome_stage_overlays.js";
+import { t } from "../../shared/i18n.js";
 import {
   DESIGN_TOOL_EXECUTORS,
   DESIGN_TOOL_SCHEMAS,
@@ -37,6 +41,7 @@ import { DOCUMENT_TOOL_SCHEMAS, DOCUMENT_TOOL_EXECUTORS } from "./canvas_tools_d
 import { HANDOFF_TOOL_SCHEMAS, HANDOFF_TOOL_EXECUTORS } from "./canvas_tools_handoff.js";
 import { ASSET_TOOL_SCHEMAS, ASSET_TOOL_EXECUTORS } from "./canvas_tools_assets.js";
 import { COMMENT_TOOL_SCHEMAS, COMMENT_TOOL_EXECUTORS } from "./canvas_tools_comments.js";
+import { MODEL3D_TOOL_SCHEMAS, MODEL3D_TOOL_EXECUTORS } from "./canvas_tools_model3d.js";
 
 import { BUILD_LAYOUT_SCHEMA, buildLayoutForAgent } from "./canvas_tools_build_layout.js";
 import { STREAM_LAYOUT_SCHEMA, streamLayout } from "./canvas_tools_stream_layout.js";
@@ -237,7 +242,7 @@ export const CANVAS_TOOL_SCHEMAS = Object.freeze([
     function: {
       name: "generate_image_web",
       description:
-        "Generate images in the user's signed-in Chrome via ChatGPT or Gemini and place them on the canvas. Requires the VOO Design desktop app and the VOO Chrome extension.",
+        "Generate images in the user's signed-in Chrome via ChatGPT or Gemini and place them on the canvas. Requires the VOO Create desktop app and the VOO Chrome extension.",
       parameters: {
         type: "object",
         properties: {
@@ -399,6 +404,7 @@ export const CANVAS_TOOL_SCHEMAS = Object.freeze([
   ...HANDOFF_TOOL_SCHEMAS,
   ...ASSET_TOOL_SCHEMAS,
   ...COMMENT_TOOL_SCHEMAS,
+  ...MODEL3D_TOOL_SCHEMAS,
   LINT_TOOL_SCHEMA,
 ]);
 
@@ -472,15 +478,23 @@ function selectedReference(editor) {
 
 async function generateImage(args, { signal } = {}) {
   const editor = requireEditor();
-  const providerId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
-  const modelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
+  let providerId = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID);
+  let modelId = getSetting(AGENT_SETTING.IMAGE_MODEL_ID);
+  if (!providerId || !modelId) {
+    const localImage = await resolveLocalEngineImageConfig().catch(() => null);
+    if (localImage) {
+      providerId = localImage.providerId;
+      modelId = localImage.modelId;
+    }
+  }
   if (!providerId || !modelId) {
     throw Object.assign(new Error(TOOL_ERROR.NO_IMAGE_MODEL), { code: TOOL_ERROR.NO_IMAGE_MODEL });
   }
   const useSelection = args.useSelection ?? getSetting(AGENT_SETTING.USE_SELECTION_BY_DEFAULT) ?? AGENT_DEFAULTS.useSelectionByDefault;
   const reference = useSelection === false ? null : selectedReference(editor);
   const size = args.size || getSetting(AGENT_SETTING.DEFAULT_IMAGE_SIZE) || AGENT_DEFAULTS.defaultImageSize;
-  if (getSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE) !== false && !window.confirm(`Generate image: "${args.prompt}"?`)) {
+  const requiresConfirm = providerId !== "local" && getSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE) !== false;
+  if (requiresConfirm && !window.confirm(`Generate image: "${args.prompt}"?`)) {
     throw Object.assign(new Error(TOOL_ERROR.CANCELLED), { code: TOOL_ERROR.CANCELLED });
   }
   const { taskId, urls } = await runImageJob({
@@ -593,6 +607,15 @@ function sanitizeNode(node) {
     ...(node.fillVariableId ? { fillVariableId: node.fillVariableId } : {}),
     ...(node.strokeVariableId ? { strokeVariableId: node.strokeVariableId } : {}),
     ...(node.styleIds ? { styleIds: node.styleIds } : {}),
+    ...(node.kind === "model3d" && node.model
+      ? {
+          model: {
+            format: node.model.format || "glb",
+            ...(node.model.generator ? { generator: node.model.generator } : {}),
+            ...(node.model.formaScript ? { formaScript: node.model.formaScript } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -664,12 +687,12 @@ function mutateLayerLayout(args) {
   if (!mutateLayerGeometry(editor, node, patch)) {
     return { ok: false, layerId, reason: "locked", updated: {} };
   }
-  setAgentFocusNode(node, "AI: Updating layout");
+  setAgentFocusNode(node, t("agent.canvas.updatingLayout"));
 
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating layout", patch },
+        detail: { layerId, status: t("agent.canvas.updatingLayout"), patch },
       }),
     );
   }
@@ -686,7 +709,7 @@ function mutateLayerStyle(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Updating style");
+  setAgentFocusNode(node, t("agent.canvas.updatingStyle"));
 
   editor.updateNode?.(layerId, patch);
   editor.commitEditorDocument?.({ message: "AI: Mutate Layer Style" });
@@ -694,7 +717,7 @@ function mutateLayerStyle(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating style", patch },
+        detail: { layerId, status: t("agent.canvas.updatingStyle"), patch },
       }),
     );
   }
@@ -711,7 +734,7 @@ function mutateLayerText(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Updating text");
+  setAgentFocusNode(node, t("agent.canvas.updatingText"));
 
   if (node.kind !== "text") invalidArgs('Invalid argument "layerId": expected a text layer');
   const normalizedPatch = patch;
@@ -722,7 +745,7 @@ function mutateLayerText(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Updating text", patch: normalizedPatch },
+        detail: { layerId, status: t("agent.canvas.updatingText"), patch: normalizedPatch },
       }),
     );
   }
@@ -739,7 +762,7 @@ function mutateAutoLayout(args) {
     throw Object.assign(new Error(TOOL_ERROR.NODE_NOT_FOUND), { code: TOOL_ERROR.NODE_NOT_FOUND });
   }
 
-  setAgentFocusNode(node, "AI: Auto Layout");
+  setAgentFocusNode(node, t("agent.canvas.autoLayout"));
 
   if (node.kind !== "group") invalidArgs('Invalid argument "layerId": expected a frame or group layer');
   const patch = { autoLayout: resolveAgentAutoLayout(node, config) };
@@ -749,7 +772,7 @@ function mutateAutoLayout(args) {
   if (typeof window !== "undefined") {
     window.dispatchEvent(
       new CustomEvent("voo:agent-focus-node", {
-        detail: { layerId, status: "Auto Layout", config },
+        detail: { layerId, status: t("agent.canvas.autoLayout"), config },
       }),
     );
   }
@@ -776,7 +799,15 @@ function batchMutateLayers(args) {
     return { layerId, type, patch, node };
   });
   const updates = validated.map(({ layerId, type, patch, node }) => {
-    setAgentFocusNode(node, `AI: Batch ${type}`);
+    const batchStatus =
+      type === "layout"
+        ? t("agent.canvas.updatingLayout")
+        : type === "text"
+          ? t("agent.canvas.updatingText")
+          : type === "autoLayout"
+            ? t("agent.canvas.autoLayout")
+            : t("agent.canvas.updatingStyle");
+    setAgentFocusNode(node, batchStatus);
     return type === "autoLayout"
       ? { id: layerId, autoLayout: resolveAgentAutoLayout(node, patch.autoLayout) }
       : { id: layerId, ...patch };
@@ -1070,6 +1101,7 @@ export const EXECUTORS = Object.freeze({
   ...HANDOFF_TOOL_EXECUTORS,
   ...ASSET_TOOL_EXECUTORS,
   ...COMMENT_TOOL_EXECUTORS,
+  ...MODEL3D_TOOL_EXECUTORS,
   lint_design: lintDesignTool,
   create_path: (args) => createPath(args),
   create_frame: (args) => LAYOUT_TOOL_EXECUTORS.create_frame(args),
@@ -1111,13 +1143,102 @@ export async function ensureEditorReady(maxWaitMs = 2500) {
   return null;
 }
 
+const TOOL_CANVAS_STATUS_KEY = Object.freeze({
+  create_frame: "agent.canvas.creatingFrame",
+  create_shape: "agent.canvas.drawingShape",
+  create_path: "agent.canvas.drawingPath",
+  place_image: "agent.canvas.placingImage",
+  place_model3d: "agent.canvas.placingModel3d",
+  generate_image: "agent.canvas.generatingImage",
+  generate_image_web: "agent.canvas.generatingImage",
+  generate_vector: "agent.canvas.drawingPath",
+  mutate_layer_layout: "agent.canvas.updatingLayout",
+  mutate_layer_style: "agent.canvas.updatingStyle",
+  mutate_layer_text: "agent.canvas.updatingText",
+  mutate_auto_layout: "agent.canvas.autoLayout",
+  batch_mutate_layers: "agent.canvas.updatingStyle",
+  align_layers: "agent.canvas.arranging",
+  distribute_layers: "agent.canvas.arranging",
+  duplicate_layer: "agent.canvas.drawingShape",
+  group_layers: "agent.canvas.arranging",
+  boolean_combine: "agent.canvas.drawingPath",
+});
+
+function toolStatusLabel(name, args) {
+  if (name === "create_shape" && (args?.type === "text" || args?.kind === "text")) {
+    return t("agent.canvas.writingText");
+  }
+  const key = TOOL_CANVAS_STATUS_KEY[name];
+  return key ? t(key) : null;
+}
+
+function presentToolStart(name, args, editor) {
+  const status = toolStatusLabel(name, args);
+  if (!status || !editor) return;
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  const nodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+  const targetId = args?.layerId ?? args?.nodeId ?? args?.parentId ?? args?.layerIds?.[0];
+  const targetNode = targetId ? nodes.find((n) => n.id === targetId) : null;
+  if (targetNode && Number.isFinite(targetNode.x) && Number.isFinite(targetNode.y)) {
+    const w = Math.max(0, Number(targetNode.width) || 0);
+    const h = Math.max(0, Number(targetNode.height) || 0);
+    setAgentCursor({
+      x: targetNode.x + Math.min(w / 2, 40),
+      y: targetNode.y + Math.min(h / 2, 24),
+      status,
+      mood: "working",
+      editor,
+      durationMs: 6000,
+    });
+    return;
+  }
+  if (Number.isFinite(args?.x) && Number.isFinite(args?.y)) {
+    const w = Math.max(0, Number(args.width) || 0);
+    const h = Math.max(0, Number(args.height) || 0);
+    setAgentCursor({
+      x: args.x + Math.min(w / 2, 40),
+      y: args.y + Math.min(h / 2, 24),
+      status,
+      mood: "working",
+      editor,
+      durationMs: 6000,
+      drag: w > 0 && h > 0 ? { width: w, height: h, offsetX: Math.min(w / 2, 40), offsetY: Math.min(h / 2, 24) } : null,
+    });
+    return;
+  }
+  updateAgentCursorStatus(status, { mood: "working", editor, durationMs: 6000 });
+}
+
+const SELF_FOCUSING_TOOLS = new Set([
+  "mutate_layer_layout",
+  "mutate_layer_style",
+  "mutate_layer_text",
+  "mutate_auto_layout",
+  "batch_mutate_layers",
+]);
+
+function presentToolResult(name, args, result, editor) {
+  if (SELF_FOCUSING_TOOLS.has(name)) return;
+  const status = toolStatusLabel(name, args);
+  if (!status || !editor || !result || typeof result !== "object") return;
+  const resultId = result.layerId ?? result.id ?? result.nodeId ?? result.frameId ?? result.groupId ?? result.created?.[0]?.id;
+  if (!resultId) return;
+  const doc = editor.getDocument?.() ?? editor.getDoc?.();
+  const node = doc?.nodes?.find((n) => n.id === resultId);
+  if (node) setAgentFocusNode(node, status, { editor, mood: "working", durationMs: 3500 });
+}
+
 /** Runs a canvas tool by name; an unknown name is an error, not a silent no-op. */
 export async function executeCanvasTool(name, args, context = {}) {
   context.signal?.throwIfAborted();
   const executor = EXECUTORS[name];
   if (!executor) throw new Error(`unknown tool: ${name}`);
+  let editor = context.editor ?? (typeof window !== "undefined" ? window.__vooEditor : null);
   if (name !== "new_document" && name !== "voo_status") {
-    await ensureEditorReady();
+    editor = (await ensureEditorReady()) ?? editor;
   }
-  return executor(args, context);
+  presentToolStart(name, args, editor);
+  const result = await executor(args, context);
+  presentToolResult(name, args, result, editor);
+  return result;
 }

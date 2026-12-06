@@ -50,7 +50,7 @@ export default function EditorObject3dMenu({ onAdd }) {
           aria-haspopup="menu"
           aria-expanded={open}
           onClick={() => setOpen((current) => !current)}
-          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
             open
               ? "bg-white text-black font-medium"
               : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
@@ -60,7 +60,7 @@ export default function EditorObject3dMenu({ onAdd }) {
           <IconChevronDown
             size={9}
             className={`pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 ${
-              open ? "text-black/70" : "text-neutral-400"
+              open ? "text-black/70" : "text-white/30"
             }`}
           />
         </button>

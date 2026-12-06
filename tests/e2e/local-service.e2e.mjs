@@ -23,7 +23,7 @@ await withEditorBrowser(async ({ page, bridge }) => {
   const options = () => page.getByRole("option", { name: /Sonnet|GPT-6/ });
   await trigger.click();
   await page.getByTestId("settings-drawer").waitFor();
-  await page.getByTestId("settings-drawer").getByRole("tab", { name: "AI Assistant", exact: true }).click();
+  await page.getByTestId("settings-drawer").getByRole("tab", { name: "AI Bot", exact: true }).click();
   assert.equal(await page.getByTestId("agent-settings-tab-cli").count(), 0);
   assert.equal(await options().count(), 0, "No unreachable local models in web picker");
   await page.keyboard.press("Escape");

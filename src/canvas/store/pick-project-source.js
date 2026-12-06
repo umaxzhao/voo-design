@@ -54,7 +54,7 @@ export async function pickProjectSource({ fileOrPath = null } = {}) {
     const result = await window.electronAPI.openFileDialog({
       filters: [
         {
-          name: "VOO Design Document / PSD / Figma / SVG / Pen / Images",
+          name: "VOO Create Document / PSD / Figma / SVG / Pen / Images",
           extensions: ["voo", "zip", "json", "psd", "fig", "svg", "pen", ...BITMAP_SOURCE_EXTENSIONS],
         },
       ],
@@ -75,7 +75,7 @@ export async function pickProjectSource({ fileOrPath = null } = {}) {
         types: [
           {
             description:
-              "VOO Design Document / PSD / Figma / SVG / Pen / Images (*.voo, *.json, *.psd, *.fig, *.svg, *.pen, *.png, *.jpg, *.jpeg, *.webp, *.gif, *.bmp, *.avif, *.ico)",
+              "VOO Create Document / PSD / Figma / SVG / Pen / Images (*.voo, *.json, *.psd, *.fig, *.svg, *.pen, *.png, *.jpg, *.jpeg, *.webp, *.gif, *.bmp, *.avif, *.ico)",
             accept: {
               "application/json": [".voo", ".json", ".pen"],
               "image/vnd.adobe.photoshop": [".psd"],

@@ -46,7 +46,7 @@ export default function EditorLayersResize({ panelRef, swapped, t }) {
     const measure = () => {
       const root = panel.closest('[data-testid="design-editor"]');
       const bounds = parent.getBoundingClientRect();
-      const enabled = bounds.width >= 768 && !root?.classList.contains("editor-narrow") && window.innerWidth > 768;
+      const enabled = bounds.width > 640 && !root?.classList.contains("editor-narrow") && window.innerWidth > 640;
       const otherBounds = Array.from(parent.querySelectorAll('[data-testid="editor-properties-panel"], [data-testid="editor-history-panel"]'))
         .map(element => element.getBoundingClientRect()).find(rect => rect.width > 0 && rect.height > 0);
       const panelBounds = panel.getBoundingClientRect();

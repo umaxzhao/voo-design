@@ -1,4 +1,4 @@
-@media (max-width: 560px) and (hover: none) and (pointer: coarse) {
+@media (max-width: 640px) {
   .top-bar {
     padding-inline: 12px;
   }
@@ -7,10 +7,11 @@
     position: relative;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
-    height: 56px;
-    min-height: 56px;
+    align-items: center;
+    height: 42px;
+    min-height: 42px;
     flex-wrap: nowrap;
-    padding: 4px 8px;
+    padding: 2px 6px;
   }
 
   .app-title-bar .app-title-brand-row {
@@ -37,7 +38,9 @@
   .app-title-bar .app-title-tabs {
     grid-column: 2;
     grid-row: 1;
-    width: min(7.5rem, 32vw);
+    display: flex;
+    justify-content: center;
+    max-width: min(11rem, 42vw);
     min-width: 0;
     padding: 0;
     overflow: visible;
@@ -48,21 +51,26 @@
   }
 
   .app-title-tabs > .canvas-tab-bar-mobile {
-    display: block;
+    display: flex;
+    justify-content: center;
+    flex: 0 1 auto;
   }
 
   .canvas-tab-bar-mobile > button {
-    height: 2rem;
-    width: 100%;
-    gap: 0.125rem;
+    height: 1.75rem;
+    min-height: 1.75rem;
+    width: auto;
+    max-width: 100%;
+    gap: 0.375rem;
     justify-content: center;
-    padding-inline: 0.25rem;
-    font-size: 0.625rem;
+    border-radius: 9999px;
+    padding-inline: 0.75rem;
+    font-size: 0.75rem;
   }
 
   .canvas-tab-bar-mobile > button > span:first-child {
     flex: 0 1 auto;
-    max-width: calc(100% - 2rem);
+    max-width: calc(100% - 1.5rem);
   }
 
   .app-title-bar .app-title-actions {
@@ -88,10 +96,10 @@
 
   .app-title-bar .app-title-actions button {
     display: flex;
-    width: 3rem;
-    min-width: 3rem;
-    height: 3rem;
-    min-height: 3rem;
+    width: 2.25rem;
+    min-width: 2.25rem;
+    height: 2.25rem;
+    min-height: 2.25rem;
     justify-content: center;
     padding: 0;
     white-space: nowrap;
@@ -145,6 +153,16 @@
     left: 60px;
     top: 8px;
     width: min(280px, calc(100% - 68px));
+  }
+}
+
+@media (max-width: 380px) {
+  .app-title-bar .app-title-brand-row > button > span {
+    display: none;
+  }
+
+  .app-title-bar .app-title-tabs {
+    width: min(7rem, 30vw);
   }
 }
 

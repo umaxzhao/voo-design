@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { useUserStore } from "../../store/user_store.js";
 import { useI18n } from "../../use_i18n.js";
+import { TheSvgIcon } from "../thesvg_icon.jsx";
 
 export default function VooCloudLoginInline({ onSignedIn = null }) {
   const { t } = useI18n();
@@ -14,6 +15,7 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   const oauthProvidersState = useUserStore((state) => state.oauthProvidersState);
   const oauthProvidersList = useUserStore((state) => state.oauthProvidersList);
   const loginWithOAuth = useUserStore((state) => state.loginWithOAuth);
+  const cancelOAuth = useUserStore((state) => state.cancelOAuth);
   const authBusy = useUserStore((state) => state.authBusy);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -36,6 +38,8 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   useEffect(() => {
     if (isLoggedIn) onSignedIn?.();
   }, [isLoggedIn, onSignedIn]);
+
+  useEffect(() => () => cancelOAuth?.(), [cancelOAuth]);
 
   if (isLoggedIn) {
     return (
@@ -133,18 +137,27 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
         </button>
       </div>
       {oauthProvidersList?.length ? (
-        <div className="flex flex-wrap gap-1.5">
-          {oauthProvidersList.map((provider) => (
-            <button
-              key={provider.id ?? provider.name}
-              type="button"
-              disabled={authBusy}
-              onClick={() => void loginWithOAuth(provider.id ?? provider.name)}
-              className="h-7 rounded-lg bg-white/[0.06] px-2.5 text-[10px] text-neutral-200 transition-colors hover:bg-white/[0.12] disabled:opacity-40"
-            >
-              {provider.label ?? provider.name}
-            </button>
-          ))}
+        <div className="grid grid-cols-2 gap-2 pt-1">
+          {oauthProvidersList.map((provider) => {
+            const key = String(provider.id ?? provider.name ?? "").toLowerCase();
+            return (
+              <button
+                key={provider.id ?? provider.name}
+                type="button"
+                disabled={authBusy}
+                onClick={() => {
+                  setError("");
+                  void loginWithOAuth(provider.id ?? provider.name).catch((err) => {
+                    if (err?.code && err.code !== "cancelled") setError(err.code);
+                  });
+                }}
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-white/[0.08] px-3 text-xs font-medium text-neutral-100 transition-colors hover:bg-white/[0.14] disabled:opacity-40"
+              >
+                <TheSvgIcon brand={key} size={16} />
+                <span>{provider.label ?? provider.name}</span>
+              </button>
+            );
+          })}
         </div>
       ) : null}
     </form>

@@ -29,6 +29,58 @@ it('rejects a removed custom provider instead of using another provider key', as
   await expect(resolveAgentProvider('api:custom%3Amissing:model', providers)).rejects.toThrow('agentNotConfigured');
 });
 
+it('resolves built-in cloud providers and custom providers selected in providerId::modelId format', async () => {
+  setCredentialAreaFactory(area => ({
+    get: async key => {
+      if (area !== 'local') return {};
+      if (key === 'ciw.provider.deepseek.local') return { [key]: { apiKey: 'sk-deepseek' } };
+      if (key === 'ciw.provider.dashscope.local') return { [key]: { apiKey: 'sk-dash' } };
+      if (key === 'ciw.provider.302ai.local') return { [key]: { apiKey: 'sk-302' } };
+      if (key === 'ciw.provider.custom:gateway.local') return { [key]: { apiKey: 'sk-custom' } };
+      return {};
+    },
+  }));
+
+  const ds = await resolveAgentProvider('deepseek::deepseek-flash', providers);
+  expect(ds.streamStep).toBe(streamChatTurn);
+  expect(ds.config).toMatchObject({
+    apiKey: 'sk-deepseek',
+    baseUrl: 'https://api.deepseek.com',
+    model: 'deepseek-flash',
+  });
+
+  const qwen = await resolveAgentProvider('dashscope::qwen-max', providers);
+  expect(qwen.config).toMatchObject({
+    apiKey: 'sk-dash',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-max',
+  });
+
+  const ai302 = await resolveAgentProvider('302ai::deepseek-chat', providers);
+  expect(ai302.config).toMatchObject({
+    apiKey: 'sk-302',
+    baseUrl: 'https://api.302.ai/v1',
+    model: 'deepseek-chat',
+  });
+
+  const custom = await resolveAgentProvider('custom:gateway::org/model:latest', providers);
+  expect(custom.config).toMatchObject({
+    apiKey: 'sk-custom',
+    baseUrl: 'https://example.test/v1',
+    model: 'org/model:latest',
+  });
+});
+
+it('formats providerId::modelId display parts without a stray leading colon', async () => {
+  const { getModelDisplayParts } = await import('../../src/canvas/components/agent-panel/model_catalog.js');
+  expect(getModelDisplayParts('deepseek::deepseek-flash', [])).toEqual({
+    providerId: 'deepseek',
+    platformName: 'Deepseek',
+    modelName: 'deepseek-flash',
+    tier: '',
+  });
+});
+
 it('requires the design quality instructions', () => {
   for (const phrase of ['4/8/12/16/24/32/48/64', 'auto layout', 'capture_canvas', 'variables']) expect(SYSTEM_PROMPT).toContain(phrase);
 });

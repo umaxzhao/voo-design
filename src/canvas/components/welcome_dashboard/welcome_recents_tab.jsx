@@ -58,7 +58,7 @@ export function WelcomeRecentsTab({
         styleOptions={styleOptions()}
         onSelectStyle={setStyleId}
         designSystemId={designSystemId}
-        designSystemOptions={designSystemOptions(t)}
+        designSystemOptions={designSystemOptions(t, designSystemId)}
         onSelectDesignSystem={handleSelectDesignSystem}
         size={size}
         sizeOptions={sizeOptions()}

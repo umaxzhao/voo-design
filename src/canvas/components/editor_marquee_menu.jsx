@@ -7,11 +7,15 @@ import { toolFamilyIcon } from "./tool_family_icons.jsx";
 
 import EditorTooltip from "./editor_tooltip.jsx";
 
-const toolButtonClass = (active) =>
-  `relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+const toolButtonClass = (active, isAi = false) =>
+  `relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
     active
-      ? "bg-white text-black font-medium"
-      : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+      ? isAi
+        ? "bg-[#E5B2FF] text-black font-medium"
+        : "bg-white text-black font-medium"
+      : isAi
+        ? "text-[#E5B2FF] hover:bg-white/15"
+        : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
   }`;
 
 /**
@@ -26,12 +30,15 @@ export default function EditorMarqueeMenu({
 }) {
   const { t } = useI18n();
   const isLassoTool = tool === TOOL.LASSO;
-  const isActive = tool === TOOL.MARQUEE || isLassoTool;
+  const isRegionTool = tool === TOOL.REGION;
+  const isWandTool = tool === TOOL.WAND;
+  const isActive = tool === TOOL.MARQUEE || isLassoTool || isRegionTool || isWandTool;
 
   // Show the icon of the current family mode while one is active.
   const currentItem = marqueeItemForMode(
-    isLassoTool ? "lasso" : isActive ? marqueeMode : "rect",
+    isRegionTool ? "region" : isWandTool ? "wand" : isLassoTool ? "lasso" : isActive ? marqueeMode : "rect",
   );
+  const isAiTool = Boolean(currentItem?.isAi);
   const ActiveIcon = toolFamilyIcon(currentItem?.icon || "selectionRect");
 
   const handleMainClick = () => {
@@ -55,9 +62,9 @@ export default function EditorMarqueeMenu({
           onClick={handleMainClick}
           aria-label={label}
           aria-pressed={isActive}
-          className={toolButtonClass(isActive)}
+          className={toolButtonClass(isActive, isAiTool)}
         >
-          <ActiveIcon size={16} />
+          <ActiveIcon size={16} className={isAiTool && !isActive ? "text-[#E5B2FF]" : undefined} />
         </button>
       </EditorTooltip>
     </EditorFamilyMenu>

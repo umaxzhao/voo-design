@@ -15,6 +15,40 @@ import {
 } from "./editor_persist_events.js";
 import { normalizeImageCrop } from "./image_layer_crop.js";
 
+export function shouldEmbedCroppedMask(
+  bitmap,
+  sourceWidth,
+  sourceHeight,
+  crop,
+  node,
+  options = {},
+) {
+  if (!bitmap || !crop || sourceWidth <= 0 || sourceHeight <= 0) return false;
+  const isCroppedSubregion =
+    crop.x > 0 ||
+    crop.y > 0 ||
+    crop.width < sourceWidth ||
+    crop.height < sourceHeight;
+  if (!isCroppedSubregion) return false;
+  if (options?.cropped === true) return true;
+  if (bitmap.width === sourceWidth && bitmap.height === sourceHeight) {
+    return false;
+  }
+  const expectedCropW = Math.max(1, Math.round(crop.width));
+  const expectedCropH = Math.max(1, Math.round(crop.height));
+  const matchesCrop =
+    Math.abs(bitmap.width - expectedCropW) <= 1 &&
+    Math.abs(bitmap.height - expectedCropH) <= 1;
+  const expectedNodeW = Math.max(1, Math.round(node?.width || 0));
+  const expectedNodeH = Math.max(1, Math.round(node?.height || 0));
+  const matchesNode =
+    expectedNodeW > 0 &&
+    expectedNodeH > 0 &&
+    Math.abs(bitmap.width - expectedNodeW) <= 1 &&
+    Math.abs(bitmap.height - expectedNodeH) <= 1;
+  return matchesCrop || matchesNode;
+}
+
 export function createMaskLifecycle({
   getDoc,
   setDoc,
@@ -37,8 +71,19 @@ export function createMaskLifecycle({
    */
   const maskCanvases = new Map();
 
+  function isMaskableNode(node) {
+    return Boolean(
+      node &&
+        node.kind !== NODE_KIND.REGION &&
+        node.kind !== NODE_KIND.ADJUSTMENT &&
+        node.kind !== NODE_KIND.GROUP &&
+        node.kind !== NODE_KIND.VIDEO &&
+        node.kind !== NODE_KIND.MODEL_3D,
+    );
+  }
+
   function maskCanvasOf(node) {
-    if (!node || node.kind !== NODE_KIND.IMAGE) return null;
+    if (!isMaskableNode(node)) return null;
     const entry = maskCanvases.get(node.id);
     if (entry && entry.maskId === (node.maskId ?? null)) return entry.canvas;
     const canvas = document.createElement("canvas");
@@ -50,12 +95,16 @@ export function createMaskLifecycle({
       canvas.getContext("2d").drawImage(bitmap, 0, 0);
     } else {
       // No matte yet: start from a fully opaque canvas at the bitmap's
-      // natural size, so the first eraser or lasso touch has coverage to
-      // remove.
-      const bitmap = cache.get(node);
-      if (!bitmap) return null;
-      canvas.width = bitmap.naturalWidth ?? bitmap.width;
-      canvas.height = bitmap.naturalHeight ?? bitmap.height;
+      // natural size (for images) or the node's box size (for vector/text),
+      // so the first brush or eraser touch has coverage to remove.
+      const bitmap = node.kind === NODE_KIND.IMAGE ? cache.get(node) : null;
+      if (node.kind === NODE_KIND.IMAGE && !bitmap) return null;
+      canvas.width = bitmap
+        ? (bitmap.naturalWidth ?? bitmap.width)
+        : Math.max(1, Math.round(node.width || 1));
+      canvas.height = bitmap
+        ? (bitmap.naturalHeight ?? bitmap.height)
+        : Math.max(1, Math.round(node.height || 1));
       const maskCtx = canvas.getContext("2d");
       maskCtx.fillStyle = "#ffffff";
       maskCtx.fillRect(0, 0, canvas.width, canvas.height);
@@ -133,9 +182,9 @@ export function createMaskLifecycle({
    * (the background-removal trip takes minutes) cannot be overwritten by a
    * stale stroke finishing afterwards.
    */
-  async function applyMask(id, blob) {
+  async function applyMask(id, blob, options = {}) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+    if (!isMaskableNode(node)) return false;
     if (isDisposed()) return false;
     await (maskQueues.get(id) ?? Promise.resolve());
     dropMaskCanvas(id);
@@ -150,9 +199,14 @@ export function createMaskLifecycle({
         const sourceHeight = sourceBitmap.naturalHeight ?? sourceBitmap.height;
         const crop = normalizeImageCrop(node, sourceWidth, sourceHeight);
         if (
-          (bitmap.width !== sourceWidth || bitmap.height !== sourceHeight) &&
-          bitmap.width === crop.width &&
-          bitmap.height === crop.height
+          shouldEmbedCroppedMask(
+            bitmap,
+            sourceWidth,
+            sourceHeight,
+            crop,
+            node,
+            options,
+          )
         ) {
           const canvas =
             typeof OffscreenCanvas === "function"
@@ -162,7 +216,7 @@ export function createMaskLifecycle({
           canvas.height = sourceHeight;
           const ctx = canvas.getContext("2d");
           if (ctx) {
-            ctx.drawImage(bitmap, crop.x, crop.y);
+            ctx.drawImage(bitmap, crop.x, crop.y, crop.width, crop.height);
             const fullBlob = canvas.convertToBlob
               ? await canvas.convertToBlob({ type: "image/png" })
               : await new Promise((resolve) =>
@@ -184,7 +238,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId }),
+      ops.updateNode(getDoc(), id, { maskId, maskBox: null }),
     );
     return true;
   }
@@ -197,7 +251,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId: null }),
+      ops.updateNode(getDoc(), id, { maskId: null, maskBox: null }),
     );
   }
 
@@ -218,7 +272,7 @@ export function createMaskLifecycle({
   async function transformMask(id, kind) {
     await (maskQueues.get(id) ?? Promise.resolve());
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE || !node.maskId) return null;
+    if (!isMaskableNode(node) || !node.maskId) return null;
     if (isDisposed()) return null;
     const canvas = maskCanvasOf(node);
     if (!canvas) return null;
@@ -261,7 +315,7 @@ export function createMaskLifecycle({
    */
   async function createEmptyMask(id) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+    if (!isMaskableNode(node)) return false;
     if (node.maskId) {
       beginMaskEdit(id);
       return true;
@@ -286,7 +340,7 @@ export function createMaskLifecycle({
     commitEditorDocument(
       "editor.mask.change",
       setDoc,
-      ops.updateNode(getDoc(), id, { maskId }),
+      ops.updateNode(getDoc(), id, { maskId, maskBox: null }),
     );
     beginMaskEdit(id);
     return true;

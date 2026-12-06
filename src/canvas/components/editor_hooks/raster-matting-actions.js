@@ -51,7 +51,8 @@ const removeBackground = async (modelReady = false) => {
     try {
       const { MATTE_REFINE_TOO_LARGE } =
         await import("../../editor/local_matting.js");
-      let image = engine.exportNodePng(selected.id);
+      const exported = engine.exportNodePng(selected.id);
+      let image = exported;
       if (!image && selected.dataUrl) image = selected.dataUrl;
       if (!image && selected.src) image = selected.src;
       if (!image) throw new Error("bitmapMissing");
@@ -59,7 +60,9 @@ const removeBackground = async (modelReady = false) => {
       if (!isCurrent()) return false;
       const { blob, refinement } = await matteFor(image, setMaskProgress, isCurrent);
       if (!isCurrent()) return false;
-      const applied = await engine.applyMask(selected.id, blob);
+      const applied = await engine.applyMask(selected.id, blob, {
+        cropped: Boolean(exported && selected.crop),
+      });
       if (!applied) throw new Error("maskDiscarded");
       reportRefinementSkipped(engine, refinement, MATTE_REFINE_TOO_LARGE);
       return true;
@@ -152,7 +155,8 @@ const runSelectionCutout = async (
     setMaskError(false);
     setMaskProgress(null);
     try {
-      const source = engine.exportNodePng(node.id) ?? node.dataUrl ?? node.src;
+      const exported = engine.exportNodePng(node.id);
+      const source = exported ?? node.dataUrl ?? node.src;
       if (!source) throw new Error("bitmapMissing");
       const bitmap = await createImageBitmap(dataUrlToBlob(source));
       try {
@@ -170,7 +174,9 @@ const runSelectionCutout = async (
         );
         onDone?.();
         if (!isCurrent()) return false;
-      const applied = await engine.applyMask(node.id, matte);
+      const applied = await engine.applyMask(node.id, matte, {
+        cropped: Boolean(exported && node.crop),
+      });
         if (!applied) throw new Error("maskDiscarded");
         reportRefinementSkipped(engine, refinement, MATTE_REFINE_TOO_LARGE);
       } finally {

@@ -19,9 +19,15 @@ function fillValue(node) {
   return typeof value === "string" && value !== "transparent" ? value : null;
 }
 
+function stripInternalMetadata(value) {
+  return String(value).replace(/\s*\/\*[^*]*\*\//g, "").trim();
+}
+
 function backgroundFor(node) {
   const value = fillValue(node);
-  return value ? colorValue(value) : "transparent";
+  if (!value) return "transparent";
+  if (isGradientFill(value)) return stripInternalMetadata(value);
+  return colorValue(value) ?? "transparent";
 }
 
 /** Plain CSS for the selected layer (absolute positioning, appearance, text). */
@@ -46,7 +52,7 @@ export function inspectCss(node) {
   if (node.opacity != null && node.opacity !== 1) {
     lines.push(`opacity: ${Number(node.opacity)};`);
   }
-  if (node.blendMode && node.blendMode !== "normal") {
+  if (node.blendMode && node.blendMode !== "normal" && node.blendMode !== "source-over") {
     lines.push(`mix-blend-mode: ${node.blendMode};`);
   }
   if (node.kind === "text") {

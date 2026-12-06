@@ -7,6 +7,9 @@ import { SETTINGS_INPUT_CLASS } from "./settings_section.jsx";
 export const ACTION_CLASS =
   "min-h-9 rounded-lg bg-white/10 px-3.5 py-2 text-xs text-neutral-100 outline-none transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-40";
 
+const COMPACT_ACTION_CLASS =
+  "inline-flex h-7 items-center rounded-lg px-2.5 text-[11px] font-medium outline-none transition-opacity hover:opacity-85 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:opacity-40";
+
 /** Inline name field shared by Rename; the draft resets whenever it remounts. */
 function RenameRow({ initialName, onSubmit, onCancel }) {
   const { t } = useI18n();
@@ -48,25 +51,47 @@ export default function DesignSystemActions({
   onRename,
   onDeleteToggle,
   onDelete,
+  boardColors = null,
 }) {
   const { t } = useI18n();
   if (renaming) {
     return <RenameRow initialName={name} onSubmit={onRename} onCancel={() => onRenameToggle(false)} />;
   }
+  const compact = Boolean(boardColors);
+  const btnClass = compact ? COMPACT_ACTION_CLASS : ACTION_CLASS;
+  const primaryStyle = compact
+    ? { backgroundColor: boardColors.primary, color: boardColors.primaryText }
+    : undefined;
+  const secondaryStyle = compact
+    ? { backgroundColor: boardColors.surfaceMuted, color: boardColors.text }
+    : undefined;
+
   return (
-    <div className="flex flex-wrap gap-2" data-testid="design-system-actions">
-      <button type="button" disabled={!canUse} onClick={onUse} className={ACTION_CLASS}>{t("designSystems.use")}</button>
-      <button type="button" onClick={onDuplicate} className={ACTION_CLASS}>{t("designSystems.duplicate")}</button>
+    <div className="flex flex-wrap items-center gap-1.5" data-testid="design-system-actions">
+      <button type="button" onClick={onDuplicate} className={btnClass} style={secondaryStyle}>
+        {t("designSystems.duplicate")}
+      </button>
+      <button type="button" disabled={!canUse} onClick={onUse} className={btnClass} style={primaryStyle}>
+        {t("designSystems.use")}
+      </button>
       {!system.builtIn && (
-        <button type="button" onClick={() => onRenameToggle(true)} className={ACTION_CLASS}>{t("designSystems.rename")}</button>
+        <button type="button" onClick={() => onRenameToggle(true)} className={btnClass} style={secondaryStyle}>
+          {t("designSystems.rename")}
+        </button>
       )}
       {!system.builtIn && !confirmingDelete && (
-        <button type="button" onClick={() => onDeleteToggle(true)} className={ACTION_CLASS}>{t("designSystems.delete")}</button>
+        <button type="button" onClick={() => onDeleteToggle(true)} className={btnClass} style={secondaryStyle}>
+          {t("designSystems.delete")}
+        </button>
       )}
       {!system.builtIn && confirmingDelete && (
         <>
-          <button type="button" onClick={onDelete} className={ACTION_CLASS}>{t("designSystems.confirmDelete")}</button>
-          <button type="button" onClick={() => onDeleteToggle(false)} className={ACTION_CLASS}>{t("designSystems.cancel")}</button>
+          <button type="button" onClick={onDelete} className={btnClass} style={primaryStyle}>
+            {t("designSystems.confirmDelete")}
+          </button>
+          <button type="button" onClick={() => onDeleteToggle(false)} className={btnClass} style={secondaryStyle}>
+            {t("designSystems.cancel")}
+          </button>
         </>
       )}
     </div>
@@ -85,4 +110,10 @@ DesignSystemActions.propTypes = {
   onRename: PropTypes.func.isRequired,
   onDeleteToggle: PropTypes.func.isRequired,
   onDelete: PropTypes.func.isRequired,
+  boardColors: PropTypes.shape({
+    primary: PropTypes.string,
+    primaryText: PropTypes.string,
+    surfaceMuted: PropTypes.string,
+    text: PropTypes.string,
+  }),
 };

@@ -27,7 +27,14 @@ import {
   statusValue,
 } from "../../src/shared/providers/local_backend_lifecycle.js";
 import { modelSupportsRoute } from "../../src/shared/model-routes.js";
-import { getCatalogModelById } from "../../src/shared/local_engine_contract.js";
+import {
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
+  classifyHardwareForLocalModels,
+  getCatalogModelById,
+  isModelRecommendedForHardware,
+  resolveModelPublicDownloadUrl,
+} from "../../src/shared/local_engine_contract.js";
 import {
   LOCAL_BACKENDS,
   LOCAL_BACKEND_KIND,
@@ -141,7 +148,7 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     const modelsRoot = path.join(stateDir, "models");
     const sdModelDir = path.join(modelsRoot, "sd-server", "qwen-image-2.1-q4");
     fs.mkdirSync(sdModelDir, { recursive: true });
-    fs.writeFileSync(path.join(sdModelDir, "qwen-image-2.1-q4.gguf"), "GGUF_MOCK");
+    fs.writeFileSync(path.join(sdModelDir, "qwen_image_2.1-Q4_K.gguf"), "GGUF_MOCK");
     cleanups.push(async () => fs.rmSync(stateDir, { recursive: true, force: true }));
 
     const server = createLocalEngineServer({
@@ -220,5 +227,88 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
     expect(modelSupportsRoute("image-generation", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("repaint", "local", realesrModel)).toBe(false);
     expect(modelSupportsRoute("outpaint", "local", realesrModel)).toBe(false);
+  });
+
+  it("exposes Qwen 4 35B A3B multimodal LLM models and resolves direct Hugging Face Hub and HF-Mirror public download links", () => {
+    const qwen4 = getCatalogModelById("qwen4-35b-a3b-iq4xs");
+    const ltxVideo = getCatalogModelById("ltx-video-2b");
+    const minimaxH3 = getCatalogModelById("minimax-h3-pruned-q4");
+    const qwenImg = getCatalogModelById("qwen-image-2.1-q4");
+    const flux2 = getCatalogModelById("flux2-klein-4b-q4");
+    const svg = getCatalogModelById("unlimited-svg");
+
+    expect(qwen4?.capability).toBe("llm");
+    expect(qwen4?.capabilities).toContain("vision");
+    expect(qwen4?.capabilities).toContain("video-understanding");
+    expect(qwen4?.companionFiles?.some((f) => f.filename === "mmproj-F16.gguf")).toBe(true);
+    expect(ltxVideo?.capability).toBe("video");
+    expect(minimaxH3?.capability).toBe("video");
+    expect(resolveModelPublicDownloadUrl(ltxVideo, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9-Q4_0.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(minimaxH3, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+    );
+    expect(resolveModelPublicDownloadUrl(qwen4, VOO_HF_HUB_ORIGIN)).toBe(
+      "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(qwen4, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(qwenImg, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/leejet/Qwen-Image-2.1-GGUF/resolve/main/qwen_image_2.1-Q4_K.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(flux2, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/unsloth/FLUX.2-klein-4B-GGUF/resolve/main/flux-2-klein-4b-Q4_K_M.gguf",
+    );
+    expect(resolveModelPublicDownloadUrl(svg, VOO_HF_MIRROR_ORIGIN)).toBe(
+      "https://hf-mirror.com/markldn/Unlimited-SVG-GGUF",
+    );
+
+    const html = renderToStaticMarkup(<SettingsLocalEngine />);
+    expect(html).toContain('data-testid="local-engine-hf-hub"');
+    expect(html).toContain('data-testid="local-engine-hf-mirror"');
+    expect(html).toContain('data-testid="local-engine-model-qwen4-35b-a3b-iq4xs"');
+    expect(html).toContain('data-testid="local-engine-link-qwen4-35b-a3b-iq4xs"');
+    expect(html).toContain('data-testid="local-engine-download-qwen4-35b-a3b-iq4xs"');
+    expect(html).toContain(
+      'href="https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"',
+    );
+    expect(html).toContain('data-testid="local-engine-hardware-banner"');
+  });
+
+  it("classifies hardware into low / standard / pro tiers and avoids recommending heavy local models on low-spec devices", () => {
+    const qwen4 = getCatalogModelById("qwen4-35b-a3b-iq4xs");
+    const flux2 = getCatalogModelById("flux2-klein-4b-q4");
+    const u2netp = getCatalogModelById("u2netp");
+
+    // Low-spec laptop (8GB RAM, no discrete GPU): basic tools only, prefer cloud
+    const low = classifyHardwareForLocalModels({ totalMemoryGb: 8, gpuVramGb: 0 });
+    expect(low.tier).toBe("low");
+    expect(low.preferCloud).toBe(true);
+    expect(low.basicOnly).toBe(true);
+    expect(isModelRecommendedForHardware(u2netp, low)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, low)).toBe(false);
+    expect(isModelRecommendedForHardware(qwen4, low)).toBe(false);
+
+    // Mid-tier (16GB RAM / 8GB VRAM): basic + fast local image, NOT 35B LLM
+    const std = classifyHardwareForLocalModels({ totalMemoryGb: 16, gpuVramGb: 8 });
+    expect(std.tier).toBe("standard");
+    expect(isModelRecommendedForHardware(u2netp, std)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, std)).toBe(true);
+    expect(isModelRecommendedForHardware(qwen4, std)).toBe(false);
+
+    // High-end (RTX 3090 24GB VRAM): full local suite including Qwen 4 35B A3B
+    const pro = classifyHardwareForLocalModels({
+      totalMemoryGb: 96,
+      gpuVramGb: 24,
+      gpuName: "NVIDIA GeForce RTX 3090",
+      platform: "win32",
+      arch: "x64",
+    });
+    expect(pro.tier).toBe("pro");
+    expect(pro.preferCloud).toBe(false);
+    expect(isModelRecommendedForHardware(qwen4, pro)).toBe(true);
+    expect(isModelRecommendedForHardware(flux2, pro)).toBe(true);
   });
 });

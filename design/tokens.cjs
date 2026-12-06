@@ -45,9 +45,9 @@ const SURFACE = {
  * belongs to the node card, which is canvas content rather than an overlay.
  */
 const SHADOW = {
-  pop: "0 8px 24px rgba(0, 0, 0, 0.5)", // tooltips, hints, capsule buttons
-  menu: "0 14px 36px rgba(0, 0, 0, 0.55)", // dropdowns, selects, option menus
-  panel: "0 24px 64px rgba(0, 0, 0, 0.6)", // drawers, modals, large panels
+  pop: "none", // flat UI — no drop shadows on tooltips, hints, capsule buttons
+  menu: "none", // flat UI — no drop shadows on dropdowns, selects, option menus
+  panel: "none", // flat UI — no drop shadows on drawers, modals, panels
 };
 
 /**
@@ -156,6 +156,12 @@ const BRAND_COLORS = new Set([
   "#10A37F", // OpenAI / Codex
   "#38BDF8", // Antigravity
   "#F8CF00", // Tripo
+  "#9B5CFF", // VOO Design Bot — Voo
+  "#0F8BFF", // VOO Design Bot — Blue
+  "#F5B82E", // VOO Design Bot — Milo (warm sunlit gold)
+  "#FF2E88", // VOO Design Bot — Pip
+  "#FF6B00", // VOO Design Bot — Hex
+  "#0FA990", // VOO Design Bot — Mint
 ]);
 
 /**

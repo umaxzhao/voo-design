@@ -32,6 +32,7 @@ const STORAGE_KEYS = [
   "agent.maxSteps",
   "agent.styleNote",
   "agent.mcpServers",
+  "agent.skills",
   "ciw.currentWorkflowId",
   "ciw.providerModels",
   "ciw.locale",
@@ -62,6 +63,8 @@ const STORAGE_KEYS = [
   "voo.workspace.type",
   "voo.workspace.name",
   "voo.workspace.lastScannedAt",
+  "voo.onboarding.mode",
+  "voo.lightweight.webPlatform",
   // Canvas view aids: the ruler overlay, its guides, and whether dragging
   // snaps to the document grid. Read synchronously by the pointer handlers.
   "voo.editor.showRulers",
@@ -77,6 +80,17 @@ const STORAGE_KEYS = [
   "voo.editor.autoSaveDrafts",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
+  // Default design system for new generations ("auto" = crafted per brief).
+  "voo.designSystems.default",
+  // Selected video / 3D / text / LLM generation provider & model IDs.
+  "agent.video.providerId",
+  "agent.video.modelId",
+  "agent.model3d.providerId",
+  "agent.model3d.modelId",
+  "agent.text.providerId",
+  "agent.text.modelId",
+  "agent.llm.providerId",
+  "agent.llm.modelId",
 ];
 
 const cache = new Map();

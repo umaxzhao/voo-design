@@ -4,6 +4,7 @@ import * as ops from "./doc_ops.js";
 import { createImageNode, findNode, NODE_KIND } from "./scene_model.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 
 /** The topmost paint layer, or null when the document has none yet. */
 export function findPaintLayer(doc) {
@@ -30,6 +31,14 @@ export function dabRect(point, diameter) {
  * and document pixels the same size. Null when nothing overlaps the page.
  */
 export function clampRectToDoc(rect, doc) {
+  if (doc?.isCanvasRoot) {
+    const left = Math.floor(rect.x);
+    const top = Math.floor(rect.y);
+    const right = Math.ceil(rect.x + rect.width);
+    const bottom = Math.ceil(rect.y + rect.height);
+    if (right <= left || bottom <= top) return null;
+    return { x: left, y: top, width: right - left, height: bottom - top };
+  }
   const left = Math.max(0, Math.floor(rect.x));
   const top = Math.max(0, Math.floor(rect.y));
   const right = Math.min(doc.width, Math.ceil(rect.x + rect.width));
@@ -245,11 +254,10 @@ export function isPaintOpaqueAt(paintCanvasOf, node, point) {
   if (node?.paint !== true) return true;
   const canvas = paintCanvasOf(node);
   if (!canvas) return true;
-  const scaleX = canvas.width / node.width;
-  const scaleY = canvas.height / node.height;
-  const local = toNodeLocal(node, point);
-  const x = Math.floor(local.x * scaleX);
-  const y = Math.floor(local.y * scaleY);
+  const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+  const at = mapping.toCanvas(toNodeLocal(node, point));
+  const x = Math.floor(at.x);
+  const y = Math.floor(at.y);
   if (x < 0 || y < 0 || x >= canvas.width || y >= canvas.height) return false;
   const { data } = canvas.getContext("2d").getImageData(x, y, 1, 1);
   return data[3] > 0;

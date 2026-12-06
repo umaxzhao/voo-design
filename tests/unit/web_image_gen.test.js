@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import * as webImage from "../../src/canvas/agent/web_image_gen.js";
 import {
   DESKTOP_REQUIRED_MESSAGE,
   generateImageWeb,
@@ -6,6 +7,11 @@ import {
 } from "../../src/canvas/agent/web_image_gen.js";
 
 describe("generateImageWeb", () => {
+  it("selects the desktop transport without requiring Chrome runtime in the renderer", async () => {
+    const bridge = { webImageGenerate: vi.fn() };
+    expect(await webImage.resolveWebImageBridge(bridge)).toBe(bridge);
+  });
+
   it("tells the browser build that the desktop app is required", async () => {
     const result = await generateImageWeb(
       { provider: "chatgpt", prompt: "a chair" },
@@ -51,6 +57,26 @@ describe("generateImageWeb", () => {
     expect(webImageStatusLine("chatgpt", "login_required")).toBe(
       "Please sign in to ChatGPT in the Chrome window",
     );
+  });
+
+  it("forwards selected canvas reference images through the web bridge", async () => {
+    const webImageGenerate = vi.fn(async () => ({
+      ok: true,
+      images: [{ dataUrl: "data:image/png;base64,out", width: 8, height: 8 }],
+    }));
+    const refUrl = "data:image/png;base64,ref1";
+    const result = await generateImageWeb(
+      { provider: "gemini", prompt: "redraw in watercolor style", count: 1, images: [refUrl] },
+      { jobId: "job-ref", bridge: { webImageGenerate } },
+    );
+    expect(webImageGenerate).toHaveBeenCalledWith({
+      provider: "gemini",
+      prompt: "redraw in watercolor style",
+      count: 1,
+      images: [refUrl],
+      jobId: "job-ref",
+    });
+    expect(result.ok).toBe(true);
   });
 });
 

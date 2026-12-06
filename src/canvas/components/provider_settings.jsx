@@ -21,6 +21,8 @@ import CustomProviderForm from "./custom_provider_form.jsx";
 import {
   ALL_PROVIDERS,
   DEFAULT_ESSENTIAL_PROVIDERS,
+  PROVIDER_CATEGORY,
+  PROVIDER_CATEGORY_TABS,
   USER_ADDED_PROVIDERS_KEY,
   getStoredUserAddedProviders,
 } from "./provider_definitions.js";
@@ -33,7 +35,7 @@ export default function ProviderSettings({ activeProviderId = null }) {
 
   const provider = useProviderConfigs();
   const verifications = useAllProviderVerifications();
-  const [expandedAll, setExpandedAll] = useState(false);
+  const [category, setCategory] = useState(PROVIDER_CATEGORY.RECOMMENDED);
   const [customFormMode, setCustomFormMode] = useState(null);
   const [userAddedIds, setUserAddedIds] = useState(getStoredUserAddedProviders);
   const [customProviders, setCustomProviders] = useState(
@@ -63,6 +65,7 @@ export default function ProviderSettings({ activeProviderId = null }) {
       ...sortedBuiltIns,
       ...customProviders.map((cp) => ({
         id: cp.id,
+        category: PROVIDER_CATEGORY.CUSTOM,
         label: cp.name || cp.label,
         defaultBaseUrl: cp.defaultBaseUrl,
         isCustom: true,
@@ -70,26 +73,44 @@ export default function ProviderSettings({ activeProviderId = null }) {
     ];
   }, [customProviders, orderList]);
 
-  const configuredIds = Object.keys(provider.configs).filter((id) =>
-    Boolean(provider.configs[id]?.configured || provider.configs[id]),
+  const configuredIds = useMemo(
+    () =>
+      Object.keys(provider.configs).filter((id) =>
+        Boolean(provider.configs[id]?.configured || provider.configs[id]),
+      ),
+    [provider.configs],
   );
 
-  const combinedIds = Array.from(
-    new Set([
+  const recommendedProviders = useMemo(() => {
+    const combinedIds = new Set([
+      ...configuredIds,
       ...DEFAULT_ESSENTIAL_PROVIDERS,
       ...userAddedIds,
-      ...configuredIds,
       ...(activeProviderId ? [activeProviderId] : []),
-    ]),
-  );
+    ]);
+    const list = withDefaultProviderFirst(
+      allProvidersList.filter((p) => combinedIds.has(p.id)),
+    );
+    return [...list].sort((a, b) => {
+      const aConf = configuredIds.includes(a.id) ? 0 : 1;
+      const bConf = configuredIds.includes(b.id) ? 0 : 1;
+      return aConf - bConf;
+    });
+  }, [activeProviderId, allProvidersList, configuredIds, userAddedIds]);
 
-  const visibleProviders = withDefaultProviderFirst(
-    allProvidersList.filter((p) => combinedIds.includes(p.id)),
-  );
+  const displayedProviders = useMemo(() => {
+    if (category === PROVIDER_CATEGORY.RECOMMENDED) return recommendedProviders;
+    const filtered = allProvidersList.filter((p) => p.category === category);
+    return [...filtered].sort((a, b) => {
+      const aConf = configuredIds.includes(a.id) ? 0 : 1;
+      const bConf = configuredIds.includes(b.id) ? 0 : 1;
+      return aConf - bConf;
+    });
+  }, [allProvidersList, category, configuredIds, recommendedProviders]);
 
   const defaultInitialId =
     activeProviderId ||
-    (visibleProviders.length > 0 ? visibleProviders[0].id : null);
+    (recommendedProviders.length > 0 ? recommendedProviders[0].id : null);
   const [activeId, setActiveId] = useState(defaultInitialId);
 
   useEffect(() => {
@@ -110,8 +131,21 @@ export default function ProviderSettings({ activeProviderId = null }) {
 
   const active =
     (activeId ? allProvidersList.find((p) => p.id === activeId) : null) ||
-    visibleProviders[0] ||
+    displayedProviders[0] ||
+    recommendedProviders[0] ||
     null;
+
+  const handleSelectCategory = (nextCategory) => {
+    setCategory(nextCategory);
+    setCustomFormMode(null);
+    const nextList =
+      nextCategory === PROVIDER_CATEGORY.RECOMMENDED
+        ? recommendedProviders
+        : allProvidersList.filter((p) => p.category === nextCategory);
+    if (nextList.length > 0 && !nextList.some((p) => p.id === activeId)) {
+      setActiveId(nextList[0].id);
+    }
+  };
 
   const handleSelectProvider = (providerId) => {
     setCustomFormMode(null);
@@ -129,6 +163,7 @@ export default function ProviderSettings({ activeProviderId = null }) {
   };
 
   const handleStartAddCustom = () => {
+    setCategory(PROVIDER_CATEGORY.CUSTOM);
     setCustomFormMode({ mode: "create" });
   };
 
@@ -166,123 +201,128 @@ export default function ProviderSettings({ activeProviderId = null }) {
       return next;
     });
     if (activeId === providerId) {
-      const remaining = visibleProviders.filter((p) => p.id !== providerId);
+      const remaining = recommendedProviders.filter((p) => p.id !== providerId);
       setActiveId(remaining.length > 0 ? remaining[0].id : null);
     }
   };
 
-  const displayedProviders = expandedAll ? allProvidersList : visibleProviders;
-
   return (
-    <div className="flex flex-col gap-3">
-      {/* Header with Add Provider (+) */}
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-neutral-300">
-          {t("settings.tabApiModel")}
-        </span>
+    <div className="flex flex-col gap-3.5">
+      {/* Category filter strip + Add Custom button */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          role="tablist"
+          aria-label={t("settings.tabApiModel")}
+          className="flex flex-wrap items-center gap-1"
+        >
+          {PROVIDER_CATEGORY_TABS.map((cat) => {
+            const activeCat = category === cat.id;
+            const customCount =
+              cat.id === PROVIDER_CATEGORY.CUSTOM ? customProviders.length : 0;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                role="tab"
+                aria-selected={activeCat}
+                data-testid={`provider-category-${cat.id}`}
+                onClick={() => handleSelectCategory(cat.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                  activeCat
+                    ? "bg-white/[0.12] font-medium text-neutral-100"
+                    : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+                }`}
+              >
+                {t(cat.labelKey)}
+                {customCount > 0 ? ` (${customCount})` : ""}
+              </button>
+            );
+          })}
+        </div>
+
         <button
           type="button"
-          data-testid="add-provider-btn"
-          aria-expanded={expandedAll}
-          onClick={() => setExpandedAll((prev) => !prev)}
-          className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-medium transition-colors ${
-            expandedAll
+          data-testid="add-custom-provider-tile"
+          onClick={handleStartAddCustom}
+          className={`flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+            customFormMode?.mode === "create"
               ? "bg-white/[0.12] text-neutral-100"
-              : "text-neutral-400 hover:bg-white/[0.04] hover:text-neutral-200"
+              : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08] hover:text-neutral-100"
           }`}
-          title={t("settings.addProvider")}
-          aria-label={t("settings.addProvider")}
         >
-          <IconAdd size={13} strokeWidth={1.5} className="shrink-0" />
-          <span>{t("settings.addProvider")}</span>
+          <IconAdd size={12} strokeWidth={1.5} className="shrink-0" />
+          <span>{t("settings.addCustomProvider")}</span>
         </button>
       </div>
 
-      <div
-        role="tablist"
-        aria-label={t("settings.tabApiModel")}
-        className="grid grid-cols-1 sm:grid-cols-3 gap-2 w-full"
-      >
-        {displayedProviders.map((tab) => {
-          const isSelected =
-            customFormMode?.mode === "edit"
-              ? tab.id === customFormMode.provider?.id
-              : !customFormMode && tab.id === active?.id;
-          const isConfigured = Boolean(
-            provider.configs[tab.id]?.configured || provider.configs[tab.id],
-          );
-          const verification = verifications.get(tab.id);
-          const { statusText, dotClass, statusClass, isError } =
-            getProviderStatusInfo(t, {
+      {/* Provider selector grid */}
+      {displayedProviders.length > 0 ? (
+        <div
+          role="listbox"
+          aria-label={t("settings.tabApiModel")}
+          className="grid w-full grid-cols-2 gap-1.5 sm:grid-cols-3"
+        >
+          {displayedProviders.map((tab) => {
+            const isSelected =
+              customFormMode?.mode === "edit"
+                ? tab.id === customFormMode.provider?.id
+                : !customFormMode && tab.id === active?.id;
+            const isConfigured = configuredIds.includes(tab.id);
+            const verification = verifications.get(tab.id);
+            const { statusText, dotClass, isError } = getProviderStatusInfo(t, {
               configured: isConfigured,
               verification,
             });
+            const label = tab.labelKey ? t(tab.labelKey) : tab.label;
 
-          const label = tab.labelKey ? t(tab.labelKey) : tab.label;
-
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              data-testid={`provider-tile-${tab.id}`}
-              onClick={() => handleSelectProvider(tab.id)}
-              className={`group relative flex min-h-10 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 w-full min-w-0 ${
-                isSelected
-                  ? "bg-white/[0.12] text-neutral-100 font-medium"
-                  : isConfigured
-                    ? "bg-white/[0.08] text-neutral-200 hover:bg-white/[0.12]"
-                    : "bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200"
-              }`}
-            >
-              <ProviderLogo providerId={tab.id} size={15} />
-              <div className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[11px] font-medium text-neutral-200">
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                data-testid={`provider-tile-${tab.id}`}
+                onClick={() => handleSelectProvider(tab.id)}
+                title={isError ? statusText : label}
+                className={`group flex h-10 w-full min-w-0 items-center gap-2 rounded-xl px-2.5 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                  isSelected
+                    ? "bg-white/[0.12] font-medium text-neutral-100"
+                    : isConfigured
+                      ? "bg-white/[0.06] text-neutral-200 hover:bg-white/[0.1]"
+                      : "bg-white/[0.03] text-neutral-400 hover:bg-white/[0.07] hover:text-neutral-200"
+                }`}
+              >
+                <ProviderLogo providerId={tab.id} size={15} />
+                <span className="min-w-0 flex-1 truncate text-[11px]">
                   {label}
                 </span>
-                <span
-                  className={`truncate text-[11px] ${statusClass}`}
-                  title={isError ? statusText : undefined}
-                >
-                  {statusText}
-                </span>
-              </div>
-              {isConfigured && (
-                <span
-                  aria-hidden="true"
-                  className={`absolute top-2 right-2 size-1.5 rounded-full ${dotClass}`}
-                />
-              )}
-            </button>
-          );
-        })}
-
-        {/* Custom Provider Entry Tile */}
-        <button
-          type="button"
-          role="tab"
-          aria-selected={customFormMode?.mode === "create"}
-          data-testid="add-custom-provider-tile"
-          onClick={handleStartAddCustom}
-          className={`group relative flex min-h-10 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 w-full min-w-0 ${
-            customFormMode?.mode === "create"
-              ? "bg-white/[0.12] text-neutral-100 font-medium"
-              : "bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200"
-          }`}
-        >
-          <div className="flex size-5 shrink-0 items-center justify-center text-neutral-400 group-hover:text-neutral-200">
+                {isConfigured && (
+                  <span
+                    aria-hidden="true"
+                    className={`size-1.5 shrink-0 rounded-full ${dotClass}`}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ) : !customFormMode ? (
+        <div className="flex flex-col items-center justify-center gap-3 rounded-2xl bg-neutral-900 px-4 py-8 text-center">
+          <p className="text-xs text-neutral-400">
+            {t("settings.providers.emptyCustom")}
+          </p>
+          <button
+            type="button"
+            onClick={handleStartAddCustom}
+            className="flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-medium text-black transition-colors hover:bg-neutral-200"
+          >
             <IconAdd size={13} strokeWidth={1.5} />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col">
-            <span className="truncate text-[11px] font-medium text-neutral-300">
-              {t("settings.addCustomProvider")}
-            </span>
-          </div>
-        </button>
-      </div>
+            <span>{t("settings.addCustomProvider")}</span>
+          </button>
+        </div>
+      ) : null}
 
-      {/* When Custom Form Mode Active: Show Inline Creation/Edit Form */}
+      {/* Selected Provider Detail Card or Custom Form */}
       {customFormMode ? (
         <CustomProviderForm
           key={customFormMode.provider?.id || "new-custom"}
@@ -290,9 +330,9 @@ export default function ProviderSettings({ activeProviderId = null }) {
           onSave={handleSaveCustom}
           onCancel={handleCancelCustom}
         />
-      ) : active ? (
-        <div className="flex flex-col gap-4">
-          <div className="rounded-2xl bg-neutral-900 p-4 sm:p-5">
+      ) : active && displayedProviders.length > 0 ? (
+        <div className="flex flex-col gap-3">
+          <div className="rounded-2xl bg-neutral-900 p-4">
             <ProviderCard
               key={active.id}
               flush
@@ -308,30 +348,15 @@ export default function ProviderSettings({ activeProviderId = null }) {
             />
           </div>
 
-          <div className="rounded-2xl bg-neutral-900 p-4 sm:p-5">
+          <div className="rounded-2xl bg-neutral-900 p-4">
             <ProviderModelList
               key={`${active.id}-models`}
               providerId={active.id}
-              configured={Boolean(provider.configs[active.id])}
+              configured={configuredIds.includes(active.id)}
             />
           </div>
         </div>
-      ) : (
-        /* Empty State */
-        <div className="flex flex-col items-center justify-center py-10 px-4 text-center rounded-2xl bg-white/[0.02]">
-          <h3 className="text-xs font-medium text-neutral-300 mb-3">
-            {t("settings.emptyProvidersTitle")}
-          </h3>
-          <button
-            type="button"
-            onClick={handleStartAddCustom}
-            className="flex items-center gap-1.5 rounded-xl bg-white px-3.5 py-1.5 text-xs font-medium text-black transition-transform hover:scale-105 active:scale-95"
-          >
-            <IconAdd size={13} strokeWidth={1.5} />
-            <span>{t("settings.addCustomProvider")}</span>
-          </button>
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }

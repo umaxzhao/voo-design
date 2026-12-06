@@ -4,7 +4,7 @@
  */
 
 import { antigravityModelStatus } from "./antigravity_models.js";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -93,9 +93,58 @@ const CLI_SEARCH_ABSOLUTE = [
 
 const CLI_BINARY_CACHE_TTL_MS = 2000;
 const cliBinaryCache = new Map();
+let cachedLoginShellDirs = null;
 
 export function clearCliBinaryCache() {
   cliBinaryCache.clear();
+  cachedLoginShellDirs = null;
+}
+
+/** Reads custom npm global bin dirs from env or `~/.npmrc` (`prefix=...`). */
+function npmPrefixBinDirs(env, userHome) {
+  const dirs = [];
+  const envPrefix = env.NPM_CONFIG_PREFIX || env.npm_config_prefix;
+  if (typeof envPrefix === "string" && envPrefix.trim()) {
+    dirs.push(path.join(envPrefix.trim(), "bin"));
+  }
+  try {
+    const npmrc = path.join(userHome, ".npmrc");
+    if (fs.existsSync(npmrc)) {
+      const content = fs.readFileSync(npmrc, "utf8");
+      const match = content.match(/^\s*prefix\s*=\s*(.+?)\s*$/m);
+      if (match?.[1]) {
+        const raw = match[1].replace(/^["']|["']$/g, "").replace(/^~(?=\/|$)/, userHome);
+        if (raw) dirs.push(path.join(raw, "bin"));
+      }
+    }
+  } catch {
+    // Ignore unreadable ~/.npmrc
+  }
+  return dirs;
+}
+
+/**
+ * macOS/Linux GUI apps (Electron) do not inherit user shell PATH customizations
+ * from ~/.zshenv or ~/.zprofile. Probe the login shell PATH once and memoize it.
+ */
+function loginShellPathDirs(env) {
+  if (process.platform === "win32") return [];
+  if (cachedLoginShellDirs !== null) return cachedLoginShellDirs;
+  const shell = env.SHELL || (process.platform === "darwin" ? "/bin/zsh" : "/bin/sh");
+  try {
+    const raw = execFileSync(shell, ["-lc", 'printf "%s" "$PATH"'], {
+      encoding: "utf8",
+      timeout: 1500,
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    cachedLoginShellDirs = raw
+      .split(path.delimiter)
+      .map((dir) => dir.trim())
+      .filter(Boolean);
+  } catch {
+    cachedLoginShellDirs = [];
+  }
+  return cachedLoginShellDirs;
 }
 
 function cliBinaryCacheKey(names, options, env) {
@@ -126,11 +175,16 @@ export function findCliBinary(names = [], options = {}) {
 
   const isWin = process.platform === "win32";
   const userHome = env.HOME || os.homedir();
+  const shellDirs = opts.env ? [] : loginShellPathDirs(env);
   const searchDirs = [
-    ...(opts.searchDirs || []),
-    ...CLI_SEARCH_ABSOLUTE,
-    ...CLI_SEARCH_SUBDIRS.map((sub) => path.join(userHome, sub)),
-    ...(env.PATH ? env.PATH.split(path.delimiter) : []),
+    ...new Set([
+      ...(opts.searchDirs || []),
+      ...CLI_SEARCH_ABSOLUTE,
+      ...CLI_SEARCH_SUBDIRS.map((sub) => path.join(userHome, sub)),
+      ...npmPrefixBinDirs(env, userHome),
+      ...(env.PATH ? env.PATH.split(path.delimiter) : []),
+      ...shellDirs,
+    ]),
   ];
 
   let found = null;

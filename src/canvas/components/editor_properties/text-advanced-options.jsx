@@ -1,9 +1,9 @@
-/** Less frequent text properties stay in one disclosure, with explicit labels. */
+/** Less frequent text properties stay in one compact disclosure. */
 import PropTypes from "prop-types";
 import { Baseline, Pilcrow, Spline } from "lucide-react";
 import FlatSelect from "../flat_select.jsx";
 import { useI18n } from "../../use_i18n.js";
-import { TextField, TextMetricField, TextOptionsDisclosure, TextToggleButton } from "./text-typography-controls.jsx";
+import { TextField, TextMetricField, TextOptionsDisclosure, TextSegmentedGroup, TextToggleButton } from "./text-typography-controls.jsx";
 
 export default function TextAdvancedOptions({ object, edit, editAndCommit, commitNow, mixedBaselineShift }) {
   const { t } = useI18n();
@@ -14,31 +14,33 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
       title={t("editor.props.moreTextOptions")}
       defaultOpen={Boolean(object.textPath)}
     >
-      <TextField label={t("editor.props.textDirection")}>
-        <div className="flex gap-1">
-          {["horizontal", "vertical"].map((value) => (
-            <TextToggleButton
-              key={value}
-              active={(object.direction ?? "horizontal") === value}
-              onClick={() => editAndCommit({ direction: value })}
-              label={t(`editor.props.direction.${value}`)}
-            >
-              {t(`editor.props.direction.${value}`)}
-            </TextToggleButton>
-          ))}
-        </div>
-      </TextField>
-      <TextField label={t("editor.props.textCase")}>
-        <FlatSelect
-          value={object.textCase ?? "original"}
-          onChange={(value) => editAndCommit({ textCase: value })}
-          label={t("editor.props.textCase")}
-          options={["original", "upper", "lower", "title"].map((value) => ({ value, label: t(`editor.props.textCase.${value}`) }))}
-          triggerClassName="!h-8 !w-full !rounded-xl !bg-neutral-800 !px-2 !text-[11px] !font-mono !text-neutral-100 max-md:!h-12 hover:!bg-neutral-800/80"
-          widthClass="w-40"
-        />
-      </TextField>
-      <div className="grid grid-cols-2 gap-2 max-md:grid-cols-1">
+      <div className="grid grid-cols-2 gap-1.5 max-sm:grid-cols-1">
+        <TextField label={t("editor.props.textDirection")}>
+          <TextSegmentedGroup>
+            {["horizontal", "vertical"].map((value) => (
+              <TextToggleButton
+                key={value}
+                active={(object.direction ?? "horizontal") === value}
+                onClick={() => editAndCommit({ direction: value })}
+                label={t(`editor.props.direction.${value}`)}
+              >
+                {t(`editor.props.direction.${value}`)}
+              </TextToggleButton>
+            ))}
+          </TextSegmentedGroup>
+        </TextField>
+        <TextField label={t("editor.props.textCase")}>
+          <FlatSelect
+            value={object.textCase ?? "original"}
+            onChange={(value) => editAndCommit({ textCase: value })}
+            label={t("editor.props.textCase")}
+            options={["original", "upper", "lower", "title"].map((value) => ({ value, label: t(`editor.props.textCase.${value}`) }))}
+            triggerClassName="!h-7 !w-full !rounded-xl !bg-neutral-800 !px-2.5 !text-[11px] !font-mono !text-neutral-100 max-sm:!h-11 hover:!bg-neutral-800/80 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            widthClass="w-full"
+          />
+        </TextField>
+      </div>
+      <div className="grid grid-cols-2 gap-1.5 max-sm:grid-cols-1">
         <TextMetricField
           {...metricProps}
           label={t("editor.props.paragraphSpacing")}
@@ -62,7 +64,7 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
         />
       </div>
       {object.textPath ? (
-        <div className="space-y-2">
+        <div className="space-y-1.5">
           <TextMetricField
             {...metricProps}
             label={t("editor.props.pathTextOffset")}
@@ -74,7 +76,7 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
             onChange={(value) => edit({ textPath: { ...object.textPath, startOffset: Math.round(value) } })}
           />
           <TextField label={t("editor.props.pathText")}>
-            <div className="flex gap-1">
+            <TextSegmentedGroup>
               <TextToggleButton
                 active={(object.textPath.side ?? "top") === "top"}
                 label={t("editor.props.pathTextSideTop")}
@@ -90,7 +92,7 @@ export default function TextAdvancedOptions({ object, edit, editAndCommit, commi
                 label={t("editor.props.pathTextReverse")}
                 onClick={() => editAndCommit({ textPath: { ...object.textPath, reverse: !object.textPath.reverse } })}
               >{t("editor.props.pathTextReverseShort")}</TextToggleButton>
-            </div>
+            </TextSegmentedGroup>
           </TextField>
         </div>
       ) : null}

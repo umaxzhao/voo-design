@@ -143,7 +143,7 @@ describe("mobile interaction experience polish", () => {
     expect(tabBar).toContain("e.stopPropagation()");
 
     const swatch = readFileSync("src/canvas/components/editor_properties/colour_swatch.jsx", "utf8");
-    expect(swatch).toContain("const isMobile = window.innerWidth <= 768");
+    expect(swatch).toContain("const isMobile = window.innerWidth <= 640");
     expect(swatch).toContain("[@media(pointer:coarse)]:h-8");
 
     const inspectorCss = readFileSync("src/canvas/components/editor_mobile_inspector.css", "utf8");

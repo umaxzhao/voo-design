@@ -2,6 +2,7 @@ import { acquireAuthoring, createAuthoringTimeline } from "../authoring-timeline
 import { createLayoutNode } from "../canvas_tools_build_layout.js";
 import { HtmlRenderer } from "./render_html.js";
 import { htmlToNodes } from "./html_to_nodes.js";
+import { validateAndRepairNodes } from "./node_integrity.js";
 export class CanvasStreamer {
   constructor({ editor, frame, signal, renderer = new HtmlRenderer(), convert = htmlToNodes, create = createLayoutNode, authoring, targetFrameId, commitName = "AI: Generate page" }) {
     Object.assign(this, { editor, frame, signal, renderer, convert, create });
@@ -20,6 +21,11 @@ export class CanvasStreamer {
         const original = this.editor[key];
         if (typeof original === "function") { this.editor[key] = () => {}; this.restores.push(() => { this.editor[key] = original; }); }
       }
+      // On an empty document, match the document canvas dimensions to the generated artboard so PNG export never clips.
+      const existingDoc = this.editor.getDocument?.() ?? this.editor.getDoc?.();
+      if (existingDoc && (!existingDoc.nodes || existingDoc.nodes.length === 0) && this.frame?.width > 0 && this.frame?.height > 0 && typeof this.editor.setDoc === "function") {
+        this.editor.setDoc({ ...existingDoc, width: this.frame.width, height: this.frame.height }, { commit: false });
+      }
       this.frameId = this.targetFrameId ?? this.create(this.editor, { type: "frame", name: "Generated page", x: this.frame.x || 0, y: this.frame.y || 0, width: this.frame.width, height: this.frame.height, fill: "#FFFFFF", htmlKey: "__html_frame__" });
     } catch (error) {
       this.finish({ commit: false });
@@ -35,7 +41,31 @@ export class CanvasStreamer {
       const next = this.pending; this.pending = null;
       const doc = await this.renderer.render(next, this.frame, this.signal);
       this.authoring.assertCurrent();
-      const nodes = this.convert(doc, this.frame);
+      // Auto-expand tall multi-section pages when HTML content naturally grows beyond the initial viewport height.
+      const scrollH = Math.ceil(Number(doc?.body?.scrollHeight) || 0);
+      const effectiveHeight =
+        this.frame?.height > 0 && scrollH > this.frame.height + 16 && scrollH <= 4800
+          ? scrollH
+          : this.frame.height;
+      const effectiveFrame = effectiveHeight !== this.frame.height ? { ...this.frame, height: effectiveHeight } : this.frame;
+      if (effectiveHeight !== this.frame.height && this.frameId) {
+        this.editor.updateNode?.(this.frameId, { height: effectiveHeight });
+        const curDoc = this.editor.getDocument?.() ?? this.editor.getDoc?.();
+        if (curDoc && curDoc.height < effectiveHeight && typeof this.editor.setDoc === "function") {
+          this.editor.setDoc({ ...curDoc, height: effectiveHeight }, { commit: false });
+        }
+      }
+      const rawNodes = this.convert(doc, effectiveFrame);
+      const { nodes } = validateAndRepairNodes(rawNodes, effectiveFrame);
+      // Sync root artboard background with <body> or full-bleed root wrapper fill (so dark designs never fall back to #FFFFFF) and clip overflow cleanly.
+      const fw = effectiveFrame?.width || 0;
+      const fh = effectiveFrame?.height || 0;
+      const backdropNode =
+        nodes.find((n) => n.key === "body" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0) ||
+        nodes.find((n) => n.type !== "text" && n.fill && n.fill !== "transparent" && (n.fillOpacity ?? 1) > 0 && fw > 0 && fh > 0 && n.width >= fw - 4 && n.height >= fh - 4);
+      if (backdropNode && this.frameId) {
+        this.editor.updateNode?.(this.frameId, { fill: backdropNode.fill, fillOpacity: backdropNode.fillOpacity ?? 1, clipContent: true });
+      }
       const steps = this.applySteps(nodes);
       this.authoring.begin(nodes.length);
       try {

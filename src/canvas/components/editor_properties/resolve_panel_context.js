@@ -22,7 +22,7 @@ export const PROPERTY_SECTIONS = Object.freeze({
   instance: [...base, 'component', ...paint],
   // An image is a rectangle with an image fill, so it gets the rectangle panel.
   image: [...base, 'radius', ...paint],
-  adjustment: ['adjustments', 'layer', 'export'],
+  adjustment: ['layer', 'effects', 'export'],
   brush: ['transform', 'layer', 'effects', 'export'],
   media: ['transform', 'layer', 'media', 'export'],
 });

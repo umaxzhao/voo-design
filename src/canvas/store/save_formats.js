@@ -26,9 +26,9 @@ export const SAVE_FORMATS = Object.freeze({
   voo: {
     extension: ".voo",
     mime: "application/octet-stream",
-    electronFilter: { name: "VOO Design Document", extensions: ["voo"] },
+    electronFilter: { name: "VOO Create Document", extensions: ["voo"] },
     pickerType: {
-      description: "VOO Design Document (*.voo)",
+      description: "VOO Create Document (*.voo)",
       accept: { "application/json": [".voo"] },
     },
   },

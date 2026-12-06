@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Plus, X } from "lucide-react";
 import WelcomePromptSettings from "./welcome_prompt_settings.jsx";
+import WelcomePromptTypes from "./welcome_prompt_types.jsx";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 import { DEFAULT_DESIGN_SYSTEM_ID } from "./generation-options.js";
 import WelcomeModelSelect from "./welcome_model_select.jsx";
@@ -56,6 +57,13 @@ export function WelcomePromptComposer({
   const panelRef = useRef(null);
   const settingsTriggerRef = useRef(null);
   const activePreset = AI_GEN_TYPES.find(preset => preset.id === activePill) ?? AI_GEN_TYPES[0];
+  const activeDesignSystem =
+    designSystemId && designSystemId !== DEFAULT_DESIGN_SYSTEM_ID
+      ? designSystemOptions.find((opt) => opt.value === designSystemId) ?? {
+          value: designSystemId,
+          label: designSystemId,
+        }
+      : null;
   const currentSize = size;
   useEffect(() => {
     if (!advancedOpen) return undefined;
@@ -84,7 +92,7 @@ export function WelcomePromptComposer({
     const place = () => {
       const rect = formRef.current?.getBoundingClientRect();
       if (!rect) return;
-      const isMobile = window.matchMedia("(max-width: 768px) and (hover: none) and (pointer: coarse)").matches;
+      const isMobile = window.matchMedia("(max-width: 640px) and (hover: none) and (pointer: coarse)").matches;
       const panelGutter = isMobile ? 16 : 8;
       const panelWidth = Math.min(isMobile ? window.innerWidth - 32 : 320, window.innerWidth - panelGutter * 2);
       const panelHeight = panelRef.current?.offsetHeight ?? (isMobile ? 320 : 260);
@@ -102,6 +110,7 @@ export function WelcomePromptComposer({
     };
   }, [advancedOpen]);
   return <div ref={rootRef} data-advanced-open={advancedOpen ? "true" : "false"} className="welcome-prompt-root relative w-full">
+    <WelcomePromptTypes t={t} activePill={activePill} onSelectPill={onSelectPill} />
     <form ref={formRef} onSubmit={onSubmit} className={`prompt-composer relative mt-0 min-w-0 rounded-2xl p-4 transition-colors ${advancedOpen ? "z-[300]" : ""}`}>
       <textarea value={promptText} onChange={event => setPromptText(event.target.value)} onKeyDown={event => {
         if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent?.isComposing) {
@@ -110,15 +119,37 @@ export function WelcomePromptComposer({
         }
       }} placeholder={t(activePreset.placeholder ?? "welcome.prompt.placeholder")} rows={4} aria-label={t(activePreset.placeholder ?? "welcome.prompt.placeholder")} className="min-h-24 w-full resize-y bg-transparent text-[12px] leading-6 text-neutral-100 placeholder-neutral-400 focus:outline-none" />
 
-      {attachments?.length > 0 && <ul className="mt-1 flex flex-wrap gap-1.5" aria-label={t("welcome.prompt.attachments")}>
-        {attachments.map(attachment => <li key={attachment.id ?? `${attachment.kind}:${attachment.name}`} className="flex max-w-48 items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300">
-          {attachment.kind === "image" && attachment.dataUrl ? <img src={attachment.dataUrl} alt="" className="size-10 rounded-lg object-cover" /> : <span className="size-4 rounded-lg bg-white/10" aria-hidden="true" />}
-          <span className="truncate">{attachment.name}</span>
-          <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-500 transition-colors hover:text-white">
-            <X size={11} />
-          </button>
-        </li>)}
-      </ul>}
+      {(activeDesignSystem || attachments?.length > 0) && (
+        <div className="mt-1 flex flex-wrap items-center gap-1.5">
+          {activeDesignSystem && (
+            <span
+              data-testid="welcome-active-design-style-chip"
+              className="inline-flex max-w-64 items-center gap-1.5 rounded-lg bg-[#a7ffd4]/12 px-2.5 py-1 text-[11px] font-medium text-[#a7ffd4]"
+            >
+              <span className="truncate">{activeDesignSystem.label}</span>
+              <button
+                type="button"
+                onClick={() => onSelectDesignSystem?.(DEFAULT_DESIGN_SYSTEM_ID)}
+                aria-label={t("common.close")}
+                className="text-[#a7ffd4]/70 transition-colors hover:text-[#a7ffd4]"
+              >
+                <X size={11} />
+              </button>
+            </span>
+          )}
+          {attachments?.length > 0 && (
+            <ul className="flex flex-wrap gap-1.5" aria-label={t("welcome.prompt.attachments")}>
+              {attachments.map(attachment => <li key={attachment.id ?? `${attachment.kind}:${attachment.name}`} className="flex max-w-48 items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300">
+                {attachment.kind === "image" && attachment.dataUrl ? <img src={attachment.dataUrl} alt="" className="size-10 rounded-lg object-cover" /> : <span className="size-4 rounded-lg bg-white/10" aria-hidden="true" />}
+                <span className="truncate">{attachment.name}</span>
+                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-500 transition-colors hover:text-white">
+                  <X size={11} />
+                </button>
+              </li>)}
+            </ul>
+          )}
+        </div>
+      )}
 
       <div className="welcome-prompt-controls-row mt-3 flex items-center gap-2">
         <button type="button" onClick={() => onAddAttachments?.()} className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.08] text-neutral-400 transition-colors hover:bg-white/[0.14] hover:text-white" title={t("welcome.prompt.addAttachment")} aria-label={t("welcome.prompt.addAttachment")}>

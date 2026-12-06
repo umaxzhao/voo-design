@@ -7,9 +7,11 @@ import { useI18n } from "../../use_i18n.js";
 import { NODE_KIND } from "../../editor/scene_model.js";
 import { SectionAddButton, StaticSection } from "./property_section.jsx";
 import FillPaintRow from "./fill_paint_row.jsx";
+import ImageContextActions from "./image_context_actions.jsx";
 import { fillPaintsOf, fillStackPatch, paintPatch, hasFillContent } from "./fill-paints.js";
 export function FillSection({
   object,
+  engine = null,
   edit,
   editAndCommit,
   commitNow,
@@ -60,8 +62,10 @@ export function FillSection({
     visible: true,
     blendMode: "source-over"
   }]));
-  return <StaticSection title={t("editor.props.fillLabel")} storageKey="fill" extra={<SectionAddButton label={t("editor.props.addFill")} onClick={addFill} />}>
-    {bindings?.variableName || bindings?.styleName ? <div className="flex flex-wrap items-center gap-1.5">
+  const visiblePaints = paints.filter((paint, index) => hasFillContent(paint, index, object));
+  const hasBindings = Boolean(bindings?.variableName || bindings?.styleName);
+  return <StaticSection title={t("editor.props.fillLabel")} storageKey="fill" emptyState={visiblePaints.length === 0 && !hasBindings && !object.maskBase} extra={<SectionAddButton label={t("editor.props.addFill")} onClick={addFill} />}>
+    {hasBindings ? <div className="flex flex-wrap items-center gap-1.5">
       {[{
         id: "variable",
         name: bindings.variableName,
@@ -72,7 +76,7 @@ export function FillSection({
         detach: bindings.onDetachStyle
       }].filter(item => item.name).map(item => <button key={item.id} type="button" onClick={item.detach} className="flex max-w-full items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] text-neutral-300" title={item.name}><span className="truncate">{item.name}</span><X size={10} strokeWidth={1.5} aria-hidden="true" /></button>)}
     </div> : null}
-    {paints.filter((paint, index) => hasFillContent(paint, index, object)).map(paint => {
+    {visiblePaints.map(paint => {
       const index = paints.indexOf(paint);
       return <FillPaintRow key={paint.id} object={{
         ...object,
@@ -83,24 +87,14 @@ export function FillSection({
         fillBlendMode: paint.blendMode,
         imageId: paint.imageId ?? object.imageId,
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
-      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
+      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} imageTools={object.kind === NODE_KIND.IMAGE && index === 0 ? <ImageContextActions embedded object={object} engine={engine} editAndCommit={editAndCommit} bitmap={getBitmap?.(object) ?? null} /> : null} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}
-    {object.kind === NODE_KIND.IMAGE ? <label className="flex min-h-7 items-center gap-2 rounded-xl bg-neutral-800 px-2.5">
-      <span className="shrink-0 text-[9px] text-neutral-400">{t("editor.props.altText")}</span>
-      <input key={object.id} defaultValue={object.alt ?? ""} onBlur={event => {
-        const alt = event.target.value.trim();
-        if (alt !== (object.alt ?? "")) editAndCommit({
-          alt
-        });
-      }} onKeyDown={event => {
-        if (event.key === "Enter") event.currentTarget.blur();
-      }} placeholder={t("editor.props.altTextPlaceholder")} aria-label={t("editor.props.altText")} className="min-w-0 flex-1 bg-transparent text-[10px] text-neutral-100 outline-none placeholder:text-neutral-400" />
-    </label> : null}
     {object.maskBase ? <span className="text-[11px] text-neutral-400">{t("editor.props.mask")} · {object.maskType ?? "alpha"}</span> : null}
   </StaticSection>;
 }
 FillSection.propTypes = {
   object: PropTypes.object.isRequired,
+  engine: PropTypes.object,
   edit: PropTypes.func.isRequired,
   editAndCommit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,

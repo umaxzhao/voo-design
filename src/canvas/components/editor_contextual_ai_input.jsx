@@ -1,8 +1,8 @@
 import PropTypes from "prop-types";
 import { memo, useCallback, useMemo, useState } from "react";
-import { IconArrowUp, IconClose } from "../icons.jsx";
+import { Box, Film, Loader2, Type } from "lucide-react";
+import { IconArrowUp, IconFrame, IconImage, IconLayers } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
-import { useDesignStore } from "../../store/design_store.js";
 
 /**
  * Extracts normalized node context for Agent dispatch.
@@ -78,16 +78,39 @@ export function extractNodeContext(node) {
 export { dispatchToAgent } from "./dispatch_to_agent.js";
 import { dispatchToAgent } from "./dispatch_to_agent.js";
 
+function TargetChipIcon({ layerType, selectedCount }) {
+  if (selectedCount > 1) return <IconLayers size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "image") return <IconImage size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "frame") return <IconFrame size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "text") return <Type size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "video") return <Film size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "model3d") return <Box size={13} strokeWidth={1.75} className="shrink-0" />;
+  return <IconLayers size={13} strokeWidth={1.75} className="shrink-0" />;
+}
+
+TargetChipIcon.propTypes = {
+  layerType: PropTypes.string,
+  selectedCount: PropTypes.number,
+};
+
 /**
- * Pen App styled contextual inline prompt input field.
+ * Floating pill prompt bar anchored above the contextual AI taskbar.
+ * Shows the selected canvas object chip on the left, the prompt input in the
+ * center, a circular dark submit button on the right, and a small downward
+ * caret pointing at the active tool button.
  */
 function EditorContextualAiInput({
   selectedNode = null,
+  selectedCount = 1,
+  caretLeft = null,
   placeholder: customPlaceholder = null,
   onDispatch = null,
   onClose = null,
   autoFocus = true,
   busy = false,
+  keepOpenOnSubmit = false,
+  allowEmptySubmit = false,
+  status = null,
   className = "",
   inputTestId = "editor-contextual-ai-input",
   submitTestId = "editor-contextual-ai-submit",
@@ -120,6 +143,13 @@ function EditorContextualAiInput({
     return `Ask AI to edit @${name}...`;
   }, [customPlaceholder, context]);
 
+  const targetLabel = useMemo(() => {
+    if (selectedCount > 1) {
+      return context?.name ? `${context.name} +${selectedCount - 1}` : `${selectedCount}`;
+    }
+    return context?.name || null;
+  }, [context, selectedCount]);
+
   const handleSubmit = useCallback(
     (e) => {
       if (e?.preventDefault) {
@@ -127,11 +157,11 @@ function EditorContextualAiInput({
       }
       if (busy) return;
       const trimmed = prompt.trim();
-      if (!trimmed) return;
+      if (!trimmed && !allowEmptySubmit) return;
 
       if (onDispatch) {
         onDispatch(trimmed, context);
-      } else {
+      } else if (trimmed) {
         dispatchToAgent({
           prompt: trimmed,
           intent: trimmed,
@@ -139,10 +169,12 @@ function EditorContextualAiInput({
           autoSend: true,
         });
       }
-      setPrompt("");
-      onClose?.();
+      if (!keepOpenOnSubmit) {
+        setPrompt("");
+        onClose?.();
+      }
     },
-    [busy, prompt, context, onDispatch, onClose]
+    [busy, prompt, allowEmptySubmit, context, onDispatch, onClose, keepOpenOnSubmit]
   );
 
   const handleKeyDown = useCallback(
@@ -160,59 +192,92 @@ function EditorContextualAiInput({
     [handleSubmit, onClose]
   );
 
-  const canSubmit = !busy && prompt.trim().length > 0;
+  const canSubmit = !busy && (allowEmptySubmit || prompt.trim().length > 0);
+  const caretStyle = typeof caretLeft === "number"
+    ? { left: `${caretLeft}px` }
+    : { left: "50%" };
 
   return (
-    <form
-      onSubmit={handleSubmit}
-      data-testid="editor-contextual-ai-form"
-      className={`flex items-center gap-1.5 ${className}`}
-    >
-      <div className="relative flex items-center" data-testid="editor-contextual-ai-wrapper">
-        <input
-          type="text"
-          autoFocus={autoFocus}
-          disabled={busy}
-          data-testid={inputTestId}
-          value={prompt}
-          onChange={(e) => setPrompt(e.target.value)}
-          onKeyDown={handleKeyDown}
-          placeholder={placeholder}
-          className="h-6 w-36 sm:w-48 focus:w-56 rounded-full bg-white/[0.06] hover:bg-white/[0.08] focus:bg-white/[0.1] px-2.5 text-[10px] text-neutral-100 placeholder-neutral-400 focus:outline-none transition-all font-sans"
-        />
-      </div>
-
-      <button
-        type="submit"
-        data-testid={submitTestId}
-        aria-label={t("contextualAi.send") || "Send to AI Agent"}
-        disabled={!canSubmit}
-        className="flex size-5 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black hover:bg-[#eed0ff] disabled:opacity-30 disabled:hover:bg-[#E5B2FF] transition-colors"
-      >
-        <IconArrowUp size={11} strokeWidth={1.5} />
-      </button>
-
-      {onClose ? (
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label={t("common.close") || "Close AI input"}
-          className="flex size-5 shrink-0 items-center justify-center rounded-full text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+    <div className={`relative flex flex-col items-center gap-1.5 ${className}`}>
+      {status ? (
+        <div
+          role={status.error ? "alert" : "status"}
+          data-testid="editor-contextual-ai-status"
+          className={`max-w-[min(440px,calc(100vw-32px))] truncate rounded-full bg-neutral-900/95 px-3 py-1 text-[11px] backdrop-blur-md ${
+            status.error ? "text-rose-400" : "text-neutral-200"
+          }`}
         >
-          <IconClose size={11} />
-        </button>
+          {status.text}
+        </div>
       ) : null}
-    </form>
+
+      <form
+        onSubmit={handleSubmit}
+        data-testid="editor-contextual-ai-form"
+        className="relative flex h-10 w-[min(460px,calc(100vw-24px))] items-center gap-2 rounded-full bg-neutral-200 pl-1.5 pr-1.5 text-black"
+      >
+        {targetLabel ? (
+          <span
+            data-testid="editor-contextual-ai-target"
+            title={targetLabel}
+            className="inline-flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-full bg-[#E5B2FF] px-2.5 text-[12px] font-medium text-black"
+          >
+            <TargetChipIcon layerType={context?.layerType} selectedCount={selectedCount} />
+            <span className="truncate">{targetLabel}</span>
+          </span>
+        ) : null}
+
+        <div className="relative flex min-w-0 flex-1 items-center" data-testid="editor-contextual-ai-wrapper">
+          <input
+            type="text"
+            autoFocus={autoFocus}
+            disabled={busy}
+            data-testid={inputTestId}
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={placeholder}
+            className="h-7 w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans"
+          />
+        </div>
+
+        <button
+          type="submit"
+          data-testid={submitTestId}
+          aria-label={t("contextualAi.send") || "Send to AI Agent"}
+          disabled={!canSubmit}
+          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white transition-colors hover:bg-neutral-800 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+        >
+          {busy ? (
+            <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
+          ) : (
+            <IconArrowUp size={14} strokeWidth={1.75} />
+          )}
+        </button>
+
+        <span
+          aria-hidden="true"
+          data-testid="editor-contextual-ai-caret"
+          style={caretStyle}
+          className="pointer-events-none absolute -bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-neutral-200"
+        />
+      </form>
+    </div>
   );
 }
 
 EditorContextualAiInput.propTypes = {
   selectedNode: PropTypes.object,
+  selectedCount: PropTypes.number,
+  caretLeft: PropTypes.number,
   placeholder: PropTypes.string,
   onDispatch: PropTypes.func,
   onClose: PropTypes.func,
   autoFocus: PropTypes.bool,
   busy: PropTypes.bool,
+  keepOpenOnSubmit: PropTypes.bool,
+  allowEmptySubmit: PropTypes.bool,
+  status: PropTypes.shape({ text: PropTypes.string, error: PropTypes.bool }),
   className: PropTypes.string,
   inputTestId: PropTypes.string,
   submitTestId: PropTypes.string,

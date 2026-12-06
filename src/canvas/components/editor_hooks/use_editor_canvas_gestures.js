@@ -20,13 +20,14 @@ export function isDrawingTool(tool) {
 }
 
 export function useEditorCanvasGestures({
-  multi, visible, freeStageRef, spaceRef, panGestureRef, enginesRef,
+  multi, visible, freeStageRef, freeMarqueeRef, spaceRef, panGestureRef, enginesRef,
   layoutById, cameraZoom, tool, focusedId, focusEditorPage,
   handleFocusCanvas, setCanvasBackgroundSelected, nodeIds: propNodeIds,
 }) {
   const storeNodeIds = useDesignStore((state) => state.editingNodeIds);
   const nodeIds = propNodeIds ?? storeNodeIds ?? [];
   const drawingGestureRef = useRef(null);
+  const marqueeGestureRef = useRef(null);
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const panEditorCamera = useDesignStore((state) => state.panEditorCamera);
   const setEditorArtboardLayout = useDesignStore((state) => state.setEditorArtboardLayout);
@@ -58,17 +59,76 @@ export function useEditorCanvasGestures({
     };
   }, [multi, visible, welcomeOpen, freeStageRef, spaceRef]);
 
-  // Free-stage pointer gestures: Space / middle-button drag pans, and clicking
-  // the empty canvas deselects the focused page. Left-button drag on the empty
-  // canvas (not over any artboard) also pans the free view — a view-only camera
-  // offset that never writes back to workflow node positions.
+  const updateFreeMarqueeBox = useCallback(
+    (rect) => {
+      const el = freeMarqueeRef?.current;
+      if (!el) return;
+      if (!rect) {
+        el.style.display = "none";
+        return;
+      }
+      el.style.display = "block";
+      el.style.left = `${rect.left}px`;
+      el.style.top = `${rect.top}px`;
+      el.style.width = `${rect.width}px`;
+      el.style.height = `${rect.height}px`;
+    },
+    [freeMarqueeRef],
+  );
+
+  const applyFreeMarqueeSelection = useCallback(
+    (gesture, clientX, clientY) => {
+      const map = enginesRef.current;
+      if (!map || typeof map.get !== "function") return false;
+      const orderedIds = [];
+      if (focusedId) orderedIds.push(focusedId);
+      for (const id of nodeIds) {
+        if (!orderedIds.includes(id)) orderedIds.push(id);
+      }
+      if (typeof map.keys === "function") {
+        for (const id of map.keys()) {
+          if (!orderedIds.includes(id)) orderedIds.push(id);
+        }
+      }
+      let anySelected = false;
+      for (const pageId of orderedIds) {
+        const eng = map.get(pageId)?.engine;
+        if (!eng?.toDocPoint || !eng?.selectWithin) continue;
+        const p1 = eng.toDocPoint(gesture.startClientX, gesture.startClientY);
+        const p2 = eng.toDocPoint(clientX, clientY);
+        if (!p1 || !p2) continue;
+        const docRect = {
+          x: Math.min(p1.x, p2.x),
+          y: Math.min(p1.y, p2.y),
+          width: Math.abs(p2.x - p1.x),
+          height: Math.abs(p2.y - p1.y),
+        };
+        const baseIds =
+          gesture.additive && pageId === gesture.basePageId ? gesture.baseIds : null;
+        eng.selectWithin(docRect, { add: baseIds });
+        const selectedIds = eng.getSelectedIds?.() ?? [];
+        if (selectedIds.length > 0) {
+          anySelected = true;
+          if (pageId !== focusedId) {
+            focusEditorPage(pageId, { preserveCamera: true });
+          }
+          break;
+        }
+      }
+      return anySelected;
+    },
+    [enginesRef, focusedId, focusEditorPage, nodeIds],
+  );
+
+  // Free-stage pointer gestures: Space / middle-button / Hand tool pans;
+  // left-button drag in Select tool draws a Figma-style marquee selection box.
   const onFreePointerDown = useCallback((event) => {
     const isPanTrigger = event.button === 1 || spaceRef.current || tool === TOOL.HAND;
     const isLeftClick = event.button === 0;
 
     if (!isPanTrigger && !isLeftClick) return;
 
-    // Never pan when interacting with UI panels, menus, dialogs, form controls
+    // Never pan or marquee when interacting with UI panels, menus, dialogs, form controls
     if (
       event.target.closest?.(
         '[role="dialog"], [role="menu"], [data-testid="editor-top-bar"], [data-testid="editor-toolbar"], [data-testid="editor-layers-panel"], [data-testid="editor-properties-panel"], [data-testid="agent-panel"], button, input, textarea, select',
@@ -114,9 +174,30 @@ export function useEditorCanvasGestures({
       return;
     }
 
-    // Middle-button drag, space+drag, or drag on empty canvas: start panning camera
+    // Select tool left-drag on empty canvas: marquee box selection (never camera pan)
+    if (!isPanTrigger && isLeftClick && tool === TOOL.SELECT) {
+      event.preventDefault();
+      try { freeStageRef.current?.setPointerCapture?.(event.pointerId); } catch {}
+      const stageRect = freeStageRef.current?.getBoundingClientRect?.() ?? { left: 0, top: 0 };
+      marqueeGestureRef.current = {
+        pointerId: event.pointerId,
+        startClientX: event.clientX,
+        startClientY: event.clientY,
+        stageLeft: stageRect.left,
+        stageTop: stageRect.top,
+        additive: Boolean(event.shiftKey),
+        basePageId: targetId,
+        baseIds: targetEngine?.getSelectedIds?.() ?? [],
+        moved: false,
+      };
+      return;
+    }
+
+    if (!isPanTrigger) return;
+
+    // Middle-button drag, space+drag, or Hand tool: start panning camera
     event.preventDefault();
-    if (isPanTrigger) event.stopPropagation();
+    event.stopPropagation();
 
     try { freeStageRef.current?.setPointerCapture?.(event.pointerId); } catch {}
     const stage = freeStageRef.current;
@@ -152,6 +233,24 @@ export function useEditorCanvasGestures({
         return;
       }
 
+      const marquee = marqueeGestureRef.current;
+      if (marquee && marquee.pointerId === event.pointerId) {
+        const dist = Math.hypot(
+          event.clientX - marquee.startClientX,
+          event.clientY - marquee.startClientY,
+        );
+        if (!marquee.moved && dist < 3) return;
+        marquee.moved = true;
+        updateFreeMarqueeBox({
+          left: Math.min(marquee.startClientX, event.clientX) - marquee.stageLeft,
+          top: Math.min(marquee.startClientY, event.clientY) - marquee.stageTop,
+          width: Math.abs(event.clientX - marquee.startClientX),
+          height: Math.abs(event.clientY - marquee.startClientY),
+        });
+        applyFreeMarqueeSelection(marquee, event.clientX, event.clientY);
+        return;
+      }
+
       const gesture = panGestureRef.current;
       if (!gesture || gesture.pointerId !== event.pointerId) return;
       const dx = event.clientX - gesture.lastX;
@@ -172,7 +271,7 @@ export function useEditorCanvasGestures({
 
       panEditorCamera(dx, dy);
     },
-    [handleCollabCursorMove, panEditorCamera, panGestureRef, spaceRef],
+    [applyFreeMarqueeSelection, handleCollabCursorMove, panEditorCamera, panGestureRef, spaceRef, updateFreeMarqueeBox],
   );
   const onFreePointerUp = useCallback(
     (event) => {
@@ -190,6 +289,26 @@ export function useEditorCanvasGestures({
         } else {
           drawing.engine.select(drawing.id);
           drawing.engine.commit?.("editor.pointer.draw");
+        }
+        return;
+      }
+
+      const marquee = marqueeGestureRef.current;
+      if (marquee && marquee.pointerId === event.pointerId) {
+        marqueeGestureRef.current = null;
+        updateFreeMarqueeBox(null);
+        try { freeStageRef.current?.releasePointerCapture?.(event.pointerId); } catch {}
+        if (marquee.moved) {
+          const selected = applyFreeMarqueeSelection(marquee, event.clientX, event.clientY);
+          if (selected) setCanvasBackgroundSelected(false);
+        } else if (!marquee.additive) {
+          setCanvasBackgroundSelected(true);
+          enginesRef.current.get(focusedId)?.engine?.select?.(null);
+          if (multi && nodeIds.length > 1) {
+            focusEditorPage(null);
+          } else if (nodeIds.length > 0 && !focusedId) {
+            focusEditorPage(nodeIds[0]);
+          }
         }
         return;
       }
@@ -216,7 +335,7 @@ export function useEditorCanvasGestures({
         }
       }
     },
-    [enginesRef, focusedId, focusEditorPage, freeStageRef, multi, nodeIds, panGestureRef, setCanvasBackgroundSelected, spaceRef],
+    [applyFreeMarqueeSelection, enginesRef, focusedId, focusEditorPage, freeStageRef, multi, nodeIds, panGestureRef, setCanvasBackgroundSelected, spaceRef, updateFreeMarqueeBox],
   );
 
   // Space-drag on a title keeps the camera pan gesture available.

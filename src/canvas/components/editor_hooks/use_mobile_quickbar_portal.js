@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
-const MOBILE_QUERY = "(max-width: 768px)";
+const MOBILE_QUERY = "(max-width: 640px)";
 const usePortalMeasureEffect = typeof window === "undefined" ? useEffect : useLayoutEffect;
 const mobileSnapshot = () => window.matchMedia(MOBILE_QUERY).matches;
 const serverSnapshot = () => false;

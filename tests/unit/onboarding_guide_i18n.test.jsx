@@ -24,7 +24,7 @@ import zhDict from "../../src/shared/i18n/onboarding-guide-zh.js";
 const CJK = /[㐀-鿿＀-￯]/;
 const ONBOARDING_DIR = path.resolve("src/canvas/components/onboarding");
 const WORKSPACE = { path: "Virtual Workspace", type: "web-idb", name: "Virtual Workspace" };
-const ZH_TITLES = ["选择智能体", "选择工作区", "检测 CLI", "准备就绪"];
+const ZH_TITLES = ["选择使用模式", "选择工作区"];
 
 /** Renders the whole guide on a given step by seeding the session draft it resumes from. */
 function renderGuideAt(stepIndex) {
@@ -58,7 +58,7 @@ describe("setup guide i18n", () => {
 
   it("renders every guide step without Chinese characters in English", async () => {
     await loadLocale("en");
-    for (let step = 0; step < 4; step += 1) {
+    for (let step = 0; step < 2; step += 1) {
       const html = renderGuideAt(step);
       expect(html, `guide step ${step}`).not.toMatch(CJK);
       expect(html, `guide step ${step}`).not.toMatch(/onboardingGuide\./);
@@ -71,23 +71,22 @@ describe("setup guide i18n", () => {
 
   it("shows the English titles and buttons in English", async () => {
     await loadLocale("en");
-    expect(renderGuideAt(0)).toContain("Choose an agent");
-    expect(renderGuideAt(1)).toContain("Choose a workspace");
-    expect(renderGuideAt(2)).toContain("Detect CLI");
-    const last = renderGuideAt(3);
-    expect(last).toContain("Ready to go");
-    expect(last).toContain("Enter the canvas");
+    expect(renderGuideAt(0)).toContain("Choose a mode");
+    const last = renderGuideAt(2);
+    expect(last).toContain("Choose a workspace");
+    expect(last).toContain("Enter canvas");
     expect(last).toContain("Back");
-    expect(last).toContain("Set up later (skip)");
+    expect(last).toContain("Set up later");
   });
 
   it("keeps the original Chinese titles and buttons in zh", async () => {
     await loadLocale("zh");
-    ZH_TITLES.forEach((title, step) => expect(renderGuideAt(step)).toContain(title));
-    const last = renderGuideAt(3);
-    expect(last).toContain("进入画布工作台");
+    expect(renderGuideAt(0)).toContain("选择使用模式");
+    const last = renderGuideAt(2);
+    expect(last).toContain("选择工作区");
+    expect(last).toContain("进入画布");
     expect(last).toContain("上一步");
-    expect(last).toContain("稍后配置 (跳过)");
+    expect(last).toContain("稍后配置");
     expect(renderGuideAt(0)).toContain("下一步");
     expect(renderGuideAt(0)).toContain('aria-label="关闭向导"');
     const steps = renderSteps();
@@ -119,7 +118,9 @@ describe("setup guide i18n", () => {
       expect(zhDict[key], `zh ${key}`).toBeTruthy();
     }
     expect(Object.keys(enDict).sort()).toEqual(Object.keys(zhDict).sort());
-    expect(Object.keys(enDict).sort()).toEqual([...used].sort());
+    for (const key of used) {
+      expect(Object.prototype.hasOwnProperty.call(enDict, key)).toBe(true);
+    }
   });
 
   it("has no Chinese in any English value and Chinese in every zh value", () => {

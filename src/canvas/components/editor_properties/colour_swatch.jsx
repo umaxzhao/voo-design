@@ -32,7 +32,9 @@ export function Swatch({
   allowMedia = false,
   onPaintChange = null,
   imageScaleMode = "fill",
-  imagePaint = null
+  imagePaint = null,
+  imageTools = null,
+  triggerRef = null
 }) {
   const [open, setOpen] = useState(false);
   const owner = useId();
@@ -55,7 +57,7 @@ export function Swatch({
       const panel = button.closest("aside")?.getBoundingClientRect();
       const gap = 12;
       let left;
-      const isMobile = window.innerWidth <= 768;
+      const isMobile = window.innerWidth <= 640;
       if (isMobile) {
         left = Math.max(8, Math.floor((window.innerWidth - box.width) / 2));
       } else if (panel && panel.left >= box.width + gap + 8) {
@@ -119,7 +121,10 @@ export function Swatch({
     };
   }, [open, owner]);
   return <div className="relative block shrink-0">
-      <button ref={buttonRef} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} onKeyDown={event => {
+      <button ref={node => {
+      buttonRef.current = node;
+      if (triggerRef) triggerRef.current = node;
+    }} type="button" aria-label={ariaLabel} title={ariaLabel} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(o => !o)} onKeyDown={event => {
       if (event.key === "ArrowDown") {
         event.preventDefault();
         setOpen(true);
@@ -134,7 +139,7 @@ export function Swatch({
       left: -9999,
       top: 0
     }}>
-              <PopoverScopeContext.Provider value={owner}><FigmaColorPicker dialogLabel={ariaLabel} color={value || (isImage ? "transparent" : "#FFFFFF")} imageUrl={previewImage} allowMedia={allowMedia} onPaintChange={onPaintChange} imageScaleMode={imageScaleMode} imagePaint={imagePaint} initialType={fillTypeOf(value) === "texture" ? "texture" : isImage ? "image" : undefined} onChange={nextColor => onPick(nextColor)} onClose={() => {
+              <PopoverScopeContext.Provider value={owner}><FigmaColorPicker dialogLabel={ariaLabel} color={value || (isImage ? "transparent" : "#FFFFFF")} imageUrl={previewImage} allowMedia={allowMedia} onPaintChange={onPaintChange} imageScaleMode={imageScaleMode} imagePaint={imagePaint} imageTools={imageTools} initialType={fillTypeOf(value) === "texture" ? "texture" : isImage ? "image" : undefined} onChange={nextColor => onPick(nextColor)} onClose={() => {
           setOpen(false);
           buttonRef.current?.focus();
         }} opacity={opacity} onOpacityChange={onOpacityChange} onOpacityCommit={onOpacityCommit} blendMode={blendMode} onBlendModeChange={onBlendModeChange} /></PopoverScopeContext.Provider>
@@ -148,6 +153,8 @@ Swatch.propTypes = {
   onPaintChange: PropTypes.func,
   imageScaleMode: PropTypes.string,
   imagePaint: PropTypes.object,
+  imageTools: PropTypes.node,
+  triggerRef: PropTypes.object,
   ariaLabel: PropTypes.string.isRequired,
   previewImage: PropTypes.string,
   isImage: PropTypes.bool,

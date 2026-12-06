@@ -395,4 +395,4 @@ export function drawGuides(ctx, guides, viewport, dpr = 1) {
   }
 }
 
-export { setAgentCursor, getAgentCursor, clearAgentCursor, setAgentFocusNode, getAgentFocusNode, clearAgentFocusNode, drawAgentFocusOverlay, drawAgentCursorOverlay } from "./chrome-agent-feedback.js";
+export { setAgentCursor, getAgentCursor, clearAgentCursor, updateAgentCursorStatus, computeInitialAgentCursorPoint, setAgentFocusNode, getAgentFocusNode, clearAgentFocusNode, drawAgentFocusOverlay, drawAgentCursorOverlay } from "./chrome-agent-feedback.js";

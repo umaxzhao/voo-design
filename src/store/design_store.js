@@ -6,6 +6,9 @@ import { create } from "zustand";
 import { createDocument, CANVAS_TYPE } from "../canvas/editor/scene_doc_factory.js";
 import { promoteFixedPageToFrame } from "../canvas/editor/page_to_canvas_root.js";
 import { addRecentFile } from "../canvas/store/recent_files.js";
+import { saveDraftBytes } from "../canvas/store/draft_store.js";
+import { encodeVooBinary } from "../canvas/store/voo_binary.js";
+import { VOO_FILE_FORMAT, VOO_FILE_VERSION } from "../../electron/voo_format.js";
 import { guessCategory } from "../services/workspace_storage.js";
 import { saveCrashDraft } from "../shared/crash_recovery.js";
 import { createShareActions } from "../canvas/store/share_actions.js";
@@ -163,6 +166,7 @@ export const useDesignStore = create((set, get) => {
   // Agent Panel & Hybrid Architecture State
   agentPanelOpen: false,
   browserDrawerOpen: false,
+  mobileToolsOpen: false,
   pendingAgentIntent: null,
   // One-shot handoff from the welcome composer: prompt + frame + style + model +
   // references. The agent panel claims it exactly once (see pending_agent_intent).
@@ -794,12 +798,22 @@ export const useDesignStore = create((set, get) => {
     };
     const fileName = label.endsWith(".voo") ? label : `${label}.voo`;
     try {
-      addRecentFile({
+      const entry = addRecentFile({
         name: fileName,
         path: null,
         isDraft: true,
         category: guessCategory(fileName),
       });
+      if (entry?.id) {
+        const initialVoo = {
+          format: VOO_FILE_FORMAT,
+          version: VOO_FILE_VERSION,
+          kind: "design",
+          document: pageDoc,
+          assets: {},
+        };
+        void saveDraftBytes(entry.id, encodeVooBinary(initialVoo), entry.name);
+      }
     } catch {
       // non-critical fallback
     }

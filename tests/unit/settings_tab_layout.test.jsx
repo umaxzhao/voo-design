@@ -33,7 +33,9 @@ vi.mock("../../src/canvas/use_i18n.js", async () => {
 vi.mock("react-dom", async (original) => ({ ...(await original()), createPortal: (node) => node }));
 
 import AgentSettings from "../../src/canvas/components/agent_settings.jsx";
+import SettingsMcpSkills from "../../src/canvas/components/settings_mcp_skills.jsx";
 import SettingsDesignSystems from "../../src/canvas/components/settings_design_systems.jsx";
+import { parseSkillMarkdown, formatEnabledSkillsPrompt } from "../../src/shared/agent_skills.js";
 import SettingsTabStrip, { nextTabIndex } from "../../src/canvas/components/settings_tab_strip.jsx";
 import { loadLocale } from "../../src/shared/i18n.js";
 import en from "../../src/shared/i18n/en.js";
@@ -62,13 +64,23 @@ function findByType(node, type) {
   return findByType(node.props?.children, type);
 }
 
-/** Presses a key on the agent tablist and returns the markup rendered afterwards. */
-function pressOnAgentTabs(key) {
+function renderMcpSkills() {
+  harness.tracking = true;
+  harness.calls = 0;
+  try {
+    return renderToStaticMarkup(<SettingsMcpSkills />);
+  } finally {
+    harness.tracking = false;
+  }
+}
+
+/** Presses a key on the MCP & Skills tablist and returns the markup rendered afterwards. */
+function pressOnMcpSkillsTabs(key) {
   harness.tracking = true;
   harness.calls = 0;
   let list;
   try {
-    const strip = findByType(AgentSettings({}), SettingsTabStrip);
+    const strip = findByType(SettingsMcpSkills({}), SettingsTabStrip);
     list = SettingsTabStrip(strip.props);
   } finally {
     harness.tracking = false;
@@ -76,72 +88,80 @@ function pressOnAgentTabs(key) {
   const prevented = vi.fn();
   list.props.onKeyDown({ key, preventDefault: prevented, currentTarget: { querySelectorAll: () => [] } });
   expect(prevented).toHaveBeenCalled();
-  return renderAgent();
+  return renderMcpSkills();
 }
 
 describe("settings tab layout", () => {
   beforeAll(() => loadLocale("en"));
 
   describe("Agent settings", () => {
-    it("hides Local CLI in a browser without a service", () => {
-      harness.native = false;
-      try { expect(renderAgent()).not.toContain('data-testid="agent-settings-tab-cli"'); }
-      finally { harness.native = true; }
-    });
-    it("renders a tablist with four tabs in order and Assistant selected by default", () => {
+    it("renders Bot & Assistant preferences directly without an embedded MCP tab", () => {
       harness.tab = undefined;
       const html = renderAgent();
-      expect(count(html, 'role="tablist"')).toBe(1);
-      const tabs = tabButtons(html);
-      expect(tabs.map((tab) => tab.match(/data-testid="([^"]+)"/)[1])).toEqual([
-        "agent-settings-tab-assistant",
-        "agent-settings-tab-models",
-        "agent-settings-tab-mcp",
-        "agent-settings-tab-cli",
-      ]);
-      expect(selectedTabs(html)).toHaveLength(1);
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-assistant");
-      // Roving tabindex: only the selected tab is in the tab order.
-      expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
-      expect(tabs.filter((tab) => tab.includes('tabindex="-1"'))).toHaveLength(3);
-    });
-
-    it("shows the confirm-before-image row on Assistant and no MCP form or other panels", () => {
-      harness.tab = undefined;
-      const html = renderAgent();
-      expect(count(html, 'role="tabpanel"')).toBe(1);
       expect(html).toContain(en["settings.assistant.confirmBeforeImage"]);
       expect(html).toContain(en["settings.assistant.maxSteps"]);
       expect(html).not.toContain("agent-mcp-form-toggle");
       expect(html).not.toContain(en["agent.mcp.title"]);
-      expect(html).not.toContain(en["settings.assistant.imageModel"]);
-      expect(html).not.toContain(en["titlebar.cliWizard"] ?? "Local CLI setup wizard");
+      expect(html).not.toContain('data-testid="agent-settings-tab-mcp"');
     });
 
-    it("moves the selection with ArrowRight and ArrowLeft and renders only that panel", () => {
+    it("renders standalone MCP & Skills tab with MCP selected by default and keyboard switching to Skills", () => {
       harness.tab = undefined;
-      let html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-models");
-      expect(count(html, 'role="tabpanel"')).toBe(1);
-      expect(html).toContain(en["settings.assistant.imageModel"]);
-      expect(html).not.toContain(en["settings.assistant.confirmBeforeImage"]);
-
-      html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-mcp");
+      let html = renderMcpSkills();
+      expect(count(html, 'role="tablist"')).toBe(1);
+      const tabs = tabButtons(html);
+      expect(tabs.map((tab) => tab.match(/data-testid="([^"]+)"/)[1])).toEqual([
+        "mcp-skills-tab-mcp",
+        "mcp-skills-tab-skills",
+      ]);
+      expect(selectedTabs(html)[0]).toContain("mcp-skills-tab-mcp");
       expect(html).toContain('data-testid="agent-mcp-form-toggle"');
-      expect(html).toContain('aria-expanded="false"');
-      expect(html).not.toContain("<form");
-      expect(html).not.toContain(en["settings.assistant.imageModel"]);
+      expect(html).not.toContain('data-testid="agent-skills-form-toggle"');
 
-      html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-cli");
-      expect(html).toContain("Local CLI setup wizard");
-      expect(html).not.toContain("agent-mcp-form-toggle");
+      html = pressOnMcpSkillsTabs("ArrowRight");
+      expect(selectedTabs(html)[0]).toContain("mcp-skills-tab-skills");
+      expect(html).toContain('data-testid="agent-skills-presets"');
+      for (const presetId of [
+        "preset-frontend-design",
+        "preset-emil-design-eng",
+        "preset-vercel-guidelines",
+        "preset-shadcn",
+        "preset-apple-design",
+        "preset-improve-animations",
+        "preset-anti-ui-slop",
+        "preset-taste-skill",
+        "preset-stageshow",
+        "preset-better-ui",
+        "preset-design-review",
+        "preset-adapt",
+        "preset-libraries-dev",
+        "preset-beautiful-shadows",
+      ]) {
+        expect(html).toContain(`data-testid="agent-skill-preset-${presetId}"`);
+        expect(html).toContain(`data-testid="agent-skill-preset-link-${presetId}"`);
+      }
+      expect(html).toContain('data-testid="agent-skills-form-toggle"');
+      expect(html).toContain('data-testid="agent-skills-import-btn"');
+      expect(html).not.toContain('data-testid="agent-mcp-form-toggle"');
 
-      html = pressOnAgentTabs("ArrowRight");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-assistant");
-      html = pressOnAgentTabs("ArrowLeft");
-      expect(selectedTabs(html)[0]).toContain("agent-settings-tab-cli");
+      html = pressOnMcpSkillsTabs("ArrowLeft");
+      expect(selectedTabs(html)[0]).toContain("mcp-skills-tab-mcp");
+    });
+
+    it("parses SKILL.md frontmatter and formats enabled skills for the agent prompt", () => {
+      const parsed = parseSkillMarkdown("---\nname: Poster Grid\ndescription: Swiss grid rules\n---\nAlways use 12 columns.");
+      expect(parsed).toEqual({
+        name: "Poster Grid",
+        description: "Swiss grid rules",
+        content: "Always use 12 columns.",
+      });
+      const prompt = formatEnabledSkillsPrompt([
+        { id: "s1", ...parsed, enabled: true },
+        { id: "s2", name: "Disabled", description: "", content: "Skip me", enabled: false },
+      ]);
+      expect(prompt).toContain("Poster Grid");
+      expect(prompt).toContain("Always use 12 columns.");
+      expect(prompt).not.toContain("Skip me");
     });
 
     it("has non-empty en and zh labels for every new tab key", () => {
@@ -158,16 +178,13 @@ describe("settings tab layout", () => {
       expect(count(html, 'role="tablist"')).toBe(1);
       const tabs = tabButtons(html);
       expect(tabs.length).toBeGreaterThanOrEqual(5);
-      for (const id of ["stripe", "linear", "vercel", "anthropic", "notion", "figma"]) {
-        expect(html).toContain(`data-testid="design-system-item-${id}"`);
-      }
+      expect(html).toContain('data-testid="design-system-item-gd-anthropic"');
+      expect(html).toContain('data-testid="design-system-search"');
+      expect(html).toContain('data-testid="design-system-cat-ai"');
       expect(selectedTabs(html)).toHaveLength(1);
       expect(tabs.filter((tab) => tab.includes('tabindex="0"'))).toHaveLength(1);
       expect(count(html, 'role="tabpanel"')).toBe(1);
-      // Only the selected system's editor renders.
-      expect(count(html, 'data-testid="design-token-panel"')).toBe(1);
-      expect(count(html, "Use for this document")).toBe(1);
-      expect(html).toContain("Edit design system");
+      expect(count(html, 'data-testid="design-system-auto-board"')).toBe(1);
     });
   });
 

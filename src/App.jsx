@@ -1,7 +1,12 @@
-import React, { useEffect, useState, Suspense, lazy } from "react";
+import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
+import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
 const ImageEditor = lazy(() => import("./canvas/components/image_editor.jsx"));
-import AppTitleBar, { VooBrandLogo } from "./app_title_bar.jsx";
+import AppTitleBar from "./app_title_bar.jsx";
+import DesignBotDock from "./canvas/components/agent-panel/design_bot_dock.jsx";
+import DesignBotAvatar from "./canvas/components/agent-panel/design_bot_avatar.jsx";
+import MobileEditSheet from "./canvas/components/mobile_edit_sheet.jsx";
+import { useActiveDesignBot } from "./canvas/components/agent-panel/use_active_design_bot.js";
 const WelcomeDashboard = lazy(() => import("./canvas/components/welcome_dashboard.jsx"));
 import PageSwitcher from "./canvas/components/page_switcher.jsx";
 import ImageSizeNotice from "./canvas/components/image_size_notice.jsx";
@@ -12,20 +17,33 @@ const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/brow
 import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
 import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
-import { isEmbedPage, isHarnessPage } from "./shared/embed_mode.js";
+import {
+  isEmbedPage,
+  isHarnessPage,
+  isMcpCompanionPage,
+  shouldHideInAppAiPage,
+} from "./shared/embed_mode.js";
 import { useI18n } from "./canvas/use_i18n.js";
+import { isAgentEnabled, useAgentEnabled } from "./canvas/use_editor_setting.js";
 import { useDesignStore } from "./store/design_store.js";
 import { closeActiveDocumentTab } from "./canvas/store/document_tab_close.js";
+import { isEditorAutoSaveEnabled } from "./canvas/use_editor_setting.js";
 import {
   VOO_FILE_FORMAT,
   VOO_FILE_VERSION,
 } from "../electron/voo_format.js";
 import { exportFormatForMenuAction } from "./shared/editor_menu_actions.js";
+import {
+  bootstrapRemoteServerFromLocation,
+  getActiveRemoteServer,
+} from "./shared/remote_server_client.js";
 
 const isEmbed = isEmbedPage();
 // The harness panel keeps the product chrome (title bar + mint frame) and only
 // wants the side effects of an embedded session.
 const isHarnessPanel = isHarnessPage();
+const isMcpCompanion = isMcpCompanionPage();
+const hideInAppAi = shouldHideInAppAiPage();
 
 export default function App() {
   const activeDocumentId = useDesignStore(s => s.activeDocumentId);
@@ -33,13 +51,79 @@ export default function App() {
   const documentLoading = useDesignStore((s) => s.documentLoading);
   // The AI panel state is managed in design_store for hybrid agent coordination
   const agentOpen = useDesignStore((s) => s.agentPanelOpen);
+  const agentGenerating = useDesignStore((s) => s.agentGenerating);
+  const pendingAgentIntent = useDesignStore((s) => s.pendingAgentIntent);
+  const [activeBot] = useActiveDesignBot();
   const setAgentOpen = useDesignStore((s) => s.setAgentPanelOpen);
   const browserDrawerOpen = useDesignStore((s) => s.browserDrawerOpen);
   const setBrowserDrawerOpen = useDesignStore((s) => s.setBrowserDrawerOpen);
-  // Workspace/agent configuration remains available through voo:open-onboarding.
-  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const mobileToolsOpen = useDesignStore((s) => s.mobileToolsOpen);
+  const setMobileToolsOpen = useDesignStore((s) => s.setMobileToolsOpen);
+  const [isMobileViewport, setIsMobileViewport] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 768px)").matches
+      : false,
+  );
+  const [mobileCanvasPct, setMobileCanvasPct] = useState(64);
+  const workspaceRef = useRef(null);
+  const splitDragRef = useRef(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return undefined;
+    const mq = window.matchMedia("(max-width: 768px)");
+    const sync = () => setIsMobileViewport(mq.matches);
+    sync();
+    mq.addEventListener?.("change", sync);
+    return () => mq.removeEventListener?.("change", sync);
+  }, []);
+  const agentEnabled = useAgentEnabled();
+  const hideAgentUi = hideInAppAi || !agentEnabled;
+  const mobileSplit = isMobileViewport && !welcomeOpen && !browserDrawerOpen && !hideAgentUi;
+  const mobileBotSplit = mobileSplit && !mobileToolsOpen;
+  const mobileEditSplit = mobileSplit && mobileToolsOpen;
+  const effectiveAgentOpen = hideAgentUi
+    ? false
+    : mobileBotSplit
+      ? true
+      : mobileEditSplit
+        ? false
+        : agentOpen;
+  const handleSplitPointerDown = (event) => {
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    splitDragRef.current = { startY: event.clientY, moved: false };
+    event.currentTarget.setPointerCapture?.(event.pointerId);
+  };
+  const handleSplitPointerMove = (event) => {
+    if (!splitDragRef.current) return;
+    if (Math.abs(event.clientY - splitDragRef.current.startY) > 6) {
+      splitDragRef.current.moved = true;
+    }
+    const rect = workspaceRef.current?.getBoundingClientRect();
+    if (!rect || rect.height <= 0) return;
+    const pct = Math.round(((event.clientY - rect.top) / rect.height) * 100);
+    setMobileCanvasPct(Math.max(25, Math.min(75, pct)));
+  };
+  const handleSplitPointerUp = (event) => {
+    const drag = splitDragRef.current;
+    splitDragRef.current = null;
+    event.currentTarget.releasePointerCapture?.(event.pointerId);
+    if (drag && !drag.moved) {
+      // Tap cycles compact-bot (64%) -> expanded-bot (42%) -> canvas-focus (76%).
+      setMobileCanvasPct((prev) => (prev >= 56 && prev < 70 ? 42 : prev < 56 ? 76 : 64));
+    }
+  };
+  // Temporarily open the 3-mode onboarding guide on every launch for testing.
+  const [onboardingOpen, setOnboardingOpen] = useState(
+    () => !isEmbed && !isMcpCompanion && !globalThis.navigator?.webdriver,
+  );
   const [firstRunReopened, setFirstRunReopened] = useState(false);
-  const [firstRunOpen, setFirstRunOpen] = useState(() => !isEmbed && shouldShowFirstRun());
+  const [firstRunOpen, setFirstRunOpen] = useState(
+    () =>
+      !isEmbed &&
+      !isMcpCompanion &&
+      new URLSearchParams(globalThis.location?.search ?? "").get("firstRun") === "1" &&
+      shouldShowFirstRun(),
+  );
   const { t } = useI18n();
   // Defer the heavy editor on the first welcome screen. Once opened, keep it
   // mounted behind the welcome overlay so history and pending edits survive.
@@ -52,7 +136,7 @@ export default function App() {
   // When embedded in an IDE webview/iframe or the harness side panel, auto-open
   // an untitled project if none exists.
   useEffect(() => {
-    if (isEmbed || isHarnessPanel) {
+    if (isEmbed || isHarnessPanel || isMcpCompanion) {
       const store = useDesignStore.getState();
       if (store.welcomeOpen && !store.activeDocumentId) {
         store.newVooProject({ label: "Untitled" });
@@ -77,12 +161,32 @@ export default function App() {
       await autoJoinFromLocation();
     };
     void checkAndJoinRoom();
+    void (async () => {
+      const paired = await bootstrapRemoteServerFromLocation();
+      const target = paired?.ok ? paired.server : null;
+      const active = target || getActiveRemoteServer();
+      if (!active) return;
+      // Auto-join host's live collab canvas when opened via a shared remote link
+      // (or when the browser is served directly from the host's origin).
+      const sameOrigin =
+        typeof window !== "undefined" &&
+        window.location?.origin &&
+        active.url === window.location.origin;
+      if (target || sameOrigin) {
+        const { joinRemoteServerCollab } = await import("./canvas/collab/use_remote_collab.js");
+        await joinRemoteServerCollab({ serverUrl: active.url, token: active.token });
+      }
+    })();
   }, []);
 
   // Listen for Electron native menu actions and Agent panel trigger events
   useEffect(() => {
-    const handleOpenAgent = () => setAgentOpen(true);
-    const handleToggleAgent = () => setAgentOpen(!useDesignStore.getState().agentPanelOpen);
+    const handleOpenAgent = () => {
+      if (isAgentEnabled()) setAgentOpen(true);
+    };
+    const handleToggleAgent = () => {
+      if (isAgentEnabled()) setAgentOpen(!useDesignStore.getState().agentPanelOpen);
+    };
     const handleOpenFirstRun = () => {
       if (firstRunOpen) return;
       setFirstRunReopened(true); setFirstRunOpen(true);
@@ -121,7 +225,9 @@ export default function App() {
           case "file:closeTab":
             closeActiveDocumentTab(
               useDesignStore,
-              () => window.confirm(t("editor.exit.confirmBody")),
+              () =>
+                isEditorAutoSaveEnabled() ||
+                window.confirm(t("editor.exit.confirmBody")),
             );
             break;
           case "edit:undo":
@@ -173,10 +279,14 @@ export default function App() {
       {!isEmbed && <AppTitleBar />}
       {!isEmbed && <ReleaseUI />}
       <div
+        ref={workspaceRef}
         className="relative flex min-h-0 flex-1"
         data-testid="editor-workspace-layout"
-        data-agent-open={agentOpen && !welcomeOpen && !browserDrawerOpen ? "true" : "false"}
+        data-agent-open={effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen ? "true" : "false"}
         data-browser-open={browserDrawerOpen ? "true" : "false"}
+        data-mobile-bot-split={mobileBotSplit ? "true" : "false"}
+        data-mobile-tools-open={mobileEditSplit ? "true" : "false"}
+        style={mobileSplit ? { "--mobile-canvas-pct": `${mobileCanvasPct}%` } : undefined}
       >
         {/* The borderless rounded shell wraps the workspace below the title bar. */}
         <div className="editor-shell relative min-h-0 min-w-0 flex-1" data-testid="editor-shell">
@@ -191,7 +301,7 @@ export default function App() {
                   <ImageEditor
                     key={activeDocumentId}
                     visible={!welcomeOpen}
-                    agentVisible={agentOpen && !welcomeOpen}
+                    agentVisible={effectiveAgentOpen && !welcomeOpen}
                   />
                 </Suspense>
               ) : null}
@@ -202,34 +312,101 @@ export default function App() {
                   </Suspense>
                 </div>
               )}
+              {!hideAgentUi && isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
+                mobileToolsOpen ? (
+                  <DesignBotDock
+                    activeBot={activeBot}
+                    agentGenerating={agentGenerating}
+                    onOpenPanel={() => setMobileToolsOpen(false)}
+                    onBotClick={() => setMobileToolsOpen(false)}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="mobile-tools-toggle"
+                    aria-pressed={false}
+                    aria-label={t("titlebar.mobileTools")}
+                    title={t("titlebar.mobileTools")}
+                    onClick={() => setMobileToolsOpen(true)}
+                    className="absolute bottom-3 right-3 z-[60] flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900/95 text-neutral-100 shadow-menu backdrop-blur-md outline-none transition-colors hover:bg-neutral-800 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                  >
+                    <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
+                  </button>
+                )
+              )}
             </div>
           </div>
         </div>
+        {mobileSplit && (
+          <button
+            type="button"
+            data-testid="mobile-split-handle"
+            aria-label={t("titlebar.mobileSplitResize")}
+            onPointerDown={handleSplitPointerDown}
+            onPointerMove={handleSplitPointerMove}
+            onPointerUp={handleSplitPointerUp}
+            onPointerCancel={handleSplitPointerUp}
+            className="mobile-split-handle hidden"
+          >
+            <span aria-hidden="true" className="h-1 w-9 rounded-full bg-white/25" />
+          </button>
+        )}
         <Suspense fallback={browserDrawerOpen ? <aside className="voo-browser-drawer" aria-hidden="true" /> : null}>
           <BrowserDrawer open={browserDrawerOpen} onClose={() => setBrowserDrawerOpen(false)} />
         </Suspense>
-        {/* The assistant sits outside the green frame, beside it. It is for the
-            editor only: the workbench (welcome) page does not show it. */}
-        {agentOpen && !welcomeOpen && !browserDrawerOpen && (
-          <aside className="flex w-[376px] shrink-0 flex-col py-3 pr-3">
-            <Suspense fallback={null}>
-              <CanvasAgentPanel onClose={() => setAgentOpen(false)} />
-            </Suspense>
+        {/* The assistant sits outside the green frame, beside it (or below it on mobile Bot-first split). */}
+        {!hideAgentUi &&
+          (effectiveAgentOpen || agentGenerating || Boolean(pendingAgentIntent)) &&
+          !welcomeOpen &&
+          !browserDrawerOpen && (
+            <aside
+              aria-hidden={!effectiveAgentOpen || undefined}
+              className={
+                effectiveAgentOpen
+                  ? "relative flex w-[376px] shrink-0 flex-col py-3 pr-3"
+                  : "hidden"
+              }
+            >
+              {mobileBotSplit && (
+                <button
+                  type="button"
+                  data-testid="mobile-bot-perch"
+                  aria-label={t("agent.bot.switch")}
+                  title={activeBot?.bot?.codename || "Voo"}
+                  onClick={() => {
+                    const trigger = workspaceRef.current?.querySelector('[data-testid="design-bot-trigger"]');
+                    trigger?.click();
+                  }}
+                  className="mobile-bot-perch hidden"
+                >
+                  <DesignBotAvatar bot={activeBot} size={52} animated />
+                </button>
+              )}
+              <Suspense fallback={null}>
+                <CanvasAgentPanel
+                  onClose={() => {
+                    if (isMobileViewport) {
+                      setMobileToolsOpen(true);
+                    } else {
+                      setAgentOpen(false);
+                    }
+                  }}
+                />
+              </Suspense>
+            </aside>
+          )}
+        {mobileEditSplit && (
+          <aside className="relative flex w-full shrink-0 flex-col">
+            <MobileEditSheet />
           </aside>
         )}
-        {!welcomeOpen && !browserDrawerOpen && <PageSwitcher />}
-        {!agentOpen && !welcomeOpen && !browserDrawerOpen && (
-          <button
-            type="button"
-            onClick={() => setAgentOpen(true)}
-            aria-label={t("agent.panel.open")}
-            title={t("agent.panel.open")}
-            className="voo-ai-fab absolute bottom-4 right-4 z-[60] flex size-11 items-center justify-center rounded-full bg-[#E5B2FF] text-black shadow-panel"
-          >
-            <span className="voo-ai-fab-icon flex items-center justify-center">
-              <VooBrandLogo className="size-6 text-black" />
-            </span>
-          </button>
+        {!welcomeOpen && !browserDrawerOpen && !mobileSplit && <PageSwitcher />}
+        {!hideAgentUi && !isMobileViewport && !effectiveAgentOpen && !welcomeOpen && !browserDrawerOpen && (
+          <DesignBotDock
+            activeBot={activeBot}
+            agentGenerating={agentGenerating}
+            onOpenPanel={() => setAgentOpen(true)}
+          />
         )}
       </div>
       {/* Covers everything while a document opens, so partial frames never show. */}

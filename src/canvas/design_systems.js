@@ -1,5 +1,8 @@
 import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
+import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
+import { STRINGERS_STYLES } from "./stringers_styles_index.js";
+import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
 /** Artifact design systems. These tokens style generated canvases, not VOO chrome. */
 const SPACING = Object.freeze({
@@ -27,10 +30,18 @@ function defineSystem(
   const resolvedFonts = options.fontsLabel ? { ...fonts, label: options.fontsLabel } : fonts;
   return Object.freeze({
     id,
+    ...(options.name ? { name: options.name } : {}),
+    ...(options.nameZh ? { nameZh: options.nameZh } : {}),
+    ...(options.tagline ? { tagline: options.tagline } : {}),
+    ...(options.taglineZh ? { taglineZh: options.taglineZh } : {}),
+    ...(options.fits ? { fits: options.fits } : {}),
+    ...(options.mode ? { mode: options.mode } : {}),
+    ...(Array.isArray(options.appTypes) ? { appTypes: Object.freeze([...options.appTypes]) } : {}),
     labelKey,
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
+    cardUrl: options.cardUrl ?? null,
     sourceName: options.sourceName ?? null,
     sourceUrl: options.sourceUrl ?? null,
     // Extra art-direction lines appended to the generated brief, per locale.
@@ -80,7 +91,61 @@ const DEFAULT_TYPE = Object.freeze({
   mobile: { display: 36, title: 28, body: 16, caption: 14 },
 });
 
+function buildCatalogDesignSystems(styles, defaultSourceName) {
+  return Object.fromEntries(
+    styles.map((style) => [
+      style.id,
+      defineSystem(
+        style.id,
+        null,
+        null,
+        style.colors,
+        { heading: style.font || "Inter", body: style.font || "Inter" },
+        DEFAULT_TYPE,
+        [style.id, style.name, ...(style.nameZh ? [style.nameZh] : []), ...(style.appTypes ?? [])],
+        {
+          name: style.name,
+          nameZh: style.nameZh,
+          tagline: style.tagline,
+          taglineZh: style.taglineZh,
+          fits: style.fits,
+          mode: style.mode,
+          appTypes: style.appTypes,
+          coverImage: style.coverImage,
+          cardUrl: style.cardUrl,
+          sourceName: style.sourceName || defaultSourceName,
+          sourceUrl: style.sourceUrl,
+          brief: {
+            zh: [
+              ...(style.taglineZh ? [`风格定位：${style.taglineZh}。`] : []),
+              ...(style.fits ? [`适用场景：${style.fits}。`] : []),
+              `完整设计规范来源：${style.sourceUrl}`,
+            ],
+            en: [
+              ...(style.tagline ? [`Direction: ${style.tagline}.`] : []),
+              ...(style.fits ? [`Best suited for: ${style.fits}.`] : []),
+              `Full reference: ${style.sourceUrl}`,
+            ],
+          },
+        },
+      ),
+    ]),
+  );
+}
+
+export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(GETDESIGN_MD_SYSTEMS, "getdesign.md"),
+);
+export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
+export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
+export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
+  ...STRINGERS_DESIGN_SYSTEMS,
+  ...SCREENBENCH_DESIGN_SYSTEMS,
+});
+
 export const DESIGN_SYSTEMS = Object.freeze({
+  ...GETDESIGN_MD_DESIGN_SYSTEMS,
+  ...CATALOG_DESIGN_SYSTEMS,
   ...createDiscoverDesignSystems(defineSystem),
   studio: defineSystem(
     "studio",

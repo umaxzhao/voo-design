@@ -105,19 +105,19 @@ describe("DesignSystemCards", () => {
     expect(html).toMatch(new RegExp(`aria-selected="true"[^>]*data-testid="design-system-item-${systems[1].id}"`));
   });
 
-  it("badges the applied system as in use and tells built-in from custom", () => {
+  it("badges the applied system as in use and custom systems without repeating a built-in badge", () => {
     const systems = manySystems();
     const html = render({ ...props(systems), appliedId: systems[0].id });
     expect(html.match(/designSystems\.inUse/g)).toHaveLength(1);
-    expect(html).toContain("designSystems.builtIn");
+    expect(html).not.toContain("designSystems.builtIn");
     expect(render(props(systems, systems.at(-1).id))).toContain("designSystems.custom");
   });
 
-  it("hides the cover from assistive tech and paints it with the system's own token colours", () => {
+  it("renders compact name and palette swatches without cover thumbnails", () => {
     const systems = manySystems();
     const html = render(props(systems));
-    expect(html).toContain('data-testid="design-system-cover"');
-    expect(html.match(/<div aria-hidden="true"[^>]*design-system-cover/g)).toHaveLength(COLLAPSED_COUNT);
+    expect(html).not.toContain('data-testid="design-system-cover"');
+    expect(html).toContain('data-testid="design-system-swatches"');
     const builtIn = systems[0];
     const colors = coverColors(builtIn);
     expect(colors.length).toBeGreaterThan(0);
@@ -125,31 +125,13 @@ describe("DesignSystemCards", () => {
     expect(new Set(colors.map((c) => c.toLowerCase())).size).toBe(colors.length);
     const firstCard = html.split('role="tab"')[1];
     for (const color of colors) expect(firstCard).toContain(`background-color:${color}`);
-    // Different systems must not share one fixed cover.
     expect(coverColors(systems[1])).not.toEqual(colors);
   });
 
-  it("uses DesignMD page covers for the curated presets", () => {
-    const presets = listDesignSystems().slice(0, COLLAPSED_COUNT);
-    const html = render(props(presets));
-
-    expect(presets.map((system) => system.id)).toEqual([
-      "stripe",
-      "linear",
-      "vercel",
-      "anthropic",
-      "notion",
-      "figma",
-    ]);
-    expect(html.match(/loading="lazy"/g)).toHaveLength(COLLAPSED_COUNT);
-    expect(presets.every((system) => system.sourceUrl && system.sourceName && system.coverImage)).toBe(true);
-  });
-
-  it("falls back to the neutral swatch when a system has no colours", () => {
+  it("omits swatch strip cleanly when a system has no colours", () => {
     const bare = { ...customSystem(9), designTokens: { colors: {} } };
     expect(coverColors(bare)).toEqual([]);
     const html = render(props([bare]));
-    expect(html).toContain("bg-white/[0.08]");
     expect(html).not.toContain("design-system-cover-swatch");
   });
 });

@@ -16,6 +16,7 @@ export default function CanvasTabStrip({
   activeId,
   fileName,
   isDirty,
+  showUnsavedIndicator = true,
   welcomeOpen,
   onSwitch,
   onClose,
@@ -79,7 +80,7 @@ export default function CanvasTabStrip({
               >
                 {label}
               </button>
-              {dirty ? (
+              {showUnsavedIndicator && dirty ? (
                 <span
                   role="img"
                   aria-label={t("canvasTabs.unsaved")}

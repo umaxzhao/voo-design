@@ -193,6 +193,8 @@ const runObjectStroke = async ({
     points,
     intent,
     size,
+    mode: strokeMode,
+    baseSelection: strokeBaseSelection,
     modelReady = false,
   }) => {
     if (!isCurrent()) return false;
@@ -202,7 +204,15 @@ const runObjectStroke = async ({
     if (!engine || !node) return;
     if (intent !== "remove" && !modelReady) {
       const resume = () =>
-        runObjectStroke({ nodeId, points, intent, size, modelReady: true });
+        runObjectStroke({
+          nodeId,
+          points,
+          intent,
+          size,
+          mode: strokeMode,
+          baseSelection: strokeBaseSelection,
+          modelReady: true,
+        });
       if (!(await ensureMattingModel(resume))) return;
     }
     setLassoBusy(true);
@@ -248,9 +258,10 @@ const runObjectStroke = async ({
           return;
         }
         const mode =
-          pendingObjectStroke.mode ?? engine.getSelectionMode?.() ?? "replace";
+          strokeMode ?? pendingObjectStroke?.mode ?? engine.getSelectionMode?.() ?? "replace";
         const baseSelection =
-          pendingObjectStroke.baseSelection ??
+          strokeBaseSelection ??
+          pendingObjectStroke?.baseSelection ??
           (mode === "replace" ? null : engine.getPixelSelection?.());
         if (mode !== "replace" && baseSelection) {
           if (!isCurrent()) return false;

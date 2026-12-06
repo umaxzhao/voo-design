@@ -9,6 +9,7 @@ import { isPlainRectList } from "./render_plain_rects.js";
 
 import { resolveCornerRadii } from "./scene_model_core.js";
 import { isGroupNode, isHiddenByGroup } from "./scene_model.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { cachedElementFor as elementFor } from "./skia-rect-scene-cache.js";
 import { toSkiaBlendMode, strokeOf } from "./skia_adapter_paint.js";
 import { isBoxOffscreen } from "./viewport_culling.js";
@@ -42,9 +43,9 @@ function requiresNodeFallback(node) {
   const cached = fallbackNodes.get(node);
   if (cached !== undefined) return cached;
   const fallback = Boolean(containerOpacity(node) !== 1 ||
-  // The scene adapter cannot express painted alpha/luminance mask chains
-  // or per-paint blends. Use the compositor that preserves their pixels.
-  node.maskBase || node.clipTo || Array.isArray(node.fills) ||
+  // The scene adapter cannot express painted alpha/luminance mask chains,
+  // per-node pixel layer masks, live mesh/perspective/puppet deformations, or per-paint blends.
+  node.maskBase || node.clipTo || node.maskId || node.warpMesh || node.perspectiveCorners || node.perspectiveQuad || (node.puppetPins?.length ?? 0) > 0 || Array.isArray(node.fills) ||
   // The adapter cannot express native glyph outlines as editable Skia text.
   importedTextCache(node) || activePsdTextCoverage(node) ||
   // Mesh fills use Skia image paints. Glyph and stroke image paints have
@@ -64,7 +65,7 @@ export function requiresCanvas2dMediaFallback(doc) {
   const cached = fallbackDocuments.get(doc);
   if (cached !== undefined) return cached;
   const nodes = doc.nodes ?? [];
-  const clippingFrames = new Set(nodes.filter(node => node.isFrame && node.clipContent !== false).map(node => node.id));
+  const clippingFrames = new Set(nodes.filter(node => isFrameSelectionBoundary(node) && node.clipContent !== false).map(node => node.id));
   // Scene documents and nodes are immutable; one edit only rechecks touched nodes.
   const fallback = Boolean(doc.timeline || nodes.some(node => clippingFrames.has(node.parentId) || requiresNodeFallback(node)));
   fallbackDocuments.set(doc, fallback);
@@ -147,7 +148,7 @@ export function documentToScene(doc, {
   // through the folder rather than through their own `visible` flag. Both
   // rules are the ones drawNode applies, so the two renderers agree about
   // what is on screen.
-  ).filter(node => (!isGroupNode(node) || node.isFrame) && !isHiddenByGroup(doc, node)).filter(node => {
+  ).filter(node => (!isGroupNode(node) || isFrameSelectionBoundary(node)) && !isHiddenByGroup(doc, node)).filter(node => {
     if (!visibleRect) return true;
     const nodeBox = {
       x: (node.x ?? 0) + offsetX,

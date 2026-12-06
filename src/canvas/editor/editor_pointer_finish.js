@@ -5,7 +5,10 @@
 import { commitEditorAction } from "../undo-action-contracts.js";
 import { absolutePathEndpoints } from "./shape_geometry.js";
 import { TOOL } from "./editor_constants.js";
-import { reparentMovedRoots } from "./reparent-moved-roots.js";
+import {
+  adoptEnclosedSiblingsIntoFrame,
+  reparentMovedRoots,
+} from "./reparent-moved-roots.js";
 import { rollbackMoveGesture } from "./move-gesture-transaction.js";
 import { isPointerHandoff } from "./pointer-gesture-handoff.js";
 import { rollbackDrawingGesture } from "./drawing-gesture-transaction.js";
@@ -349,6 +352,16 @@ export function createPointerFinishDispatcher({ api, setLastBrushPoint }) {
           api.select(null);
         }
       } else {
+        if (node.isFrame || node.frame) {
+          const currentDoc = api.getDocument();
+          const adoptedDoc = adoptEnclosedSiblingsIntoFrame(
+            currentDoc,
+            finished.id,
+          );
+          if (adoptedDoc !== currentDoc) {
+            api.setDoc(adoptedDoc, { commit: false });
+          }
+        }
         api.select(finished.id);
         commitEditorAction("editor.pointer.draw", () => api.commit());
       }

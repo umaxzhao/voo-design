@@ -177,13 +177,13 @@ describe("Workspace Platform Badge Dynamic Resolution", () => {
     it("falls back gracefully when translation keys are missing", () => {
       globalThis.vooDesktop = { platform: "linux" };
       const missingKeyTranslate = (key) => key;
-      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[Linux 原生]");
+      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[Linux原生]");
 
       globalThis.vooDesktop = { platform: "win32" };
-      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[Windows 原生]");
+      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[Windows原生]");
 
       globalThis.vooDesktop = { platform: "darwin" };
-      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[macOS 原生]");
+      expect(getWorkspacePlatformBadge("electron", missingKeyTranslate)).toBe("[macOS原生]");
     });
 
     it("getPlatformBadge alias works identically to getWorkspacePlatformBadge", () => {
@@ -223,23 +223,23 @@ describe("Workspace Platform Badge Dynamic Resolution", () => {
       globalThis.vooDesktop = { platform: "linux" };
       const html = renderToStaticMarkup(React.createElement(WorkspaceSettingsSection));
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[Linux 原生]");
-      expect(html).not.toContain("[macOS 原生]");
+      expect(html).toContain("[Linux原生]");
+      expect(html).not.toContain("[macOS原生]");
     });
 
     it("renders Windows native badge on Windows host", () => {
       globalThis.vooDesktop = { platform: "win32" };
       const html = renderToStaticMarkup(React.createElement(WorkspaceSettingsSection));
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[Windows 原生]");
-      expect(html).not.toContain("[macOS 原生]");
+      expect(html).toContain("[Windows原生]");
+      expect(html).not.toContain("[macOS原生]");
     });
 
     it("renders macOS native badge on macOS host", () => {
       globalThis.vooDesktop = { platform: "darwin" };
       const html = renderToStaticMarkup(React.createElement(WorkspaceSettingsSection));
       expect(html).toContain('data-testid="workspace-platform-badge"');
-      expect(html).toContain("[macOS 原生]");
+      expect(html).toContain("[macOS原生]");
     });
 
     it("renders English badges when locale is set to en", async () => {

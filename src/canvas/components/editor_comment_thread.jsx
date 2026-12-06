@@ -2,6 +2,8 @@ import PropTypes from "prop-types";
 import { Check, RotateCcw, Trash2, X } from "lucide-react";
 import { label, authorName, formatWhen, CommentAvatar, PostButton } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
+import CommentBotMentionBar from "./comment_bot_mention_bar.jsx";
+import { insertBotMention } from "./comment_bot_dispatch.js";
 
 export default function EditorCommentThread({ model, t }) {
   const { selected, draft, popoverStyle, closeThread, replyBody, setReplyBody, submitReply, handleResolve, handleDelete } = model;
@@ -84,6 +86,12 @@ export default function EditorCommentThread({ model, t }) {
                 }
               }}
               className="w-full resize-none rounded-xl bg-[#222222] px-2 py-1.5 text-[11px] leading-relaxed text-neutral-200 outline-none placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            />
+            <CommentBotMentionBar
+              t={t}
+              onPick={(mentionLabel) =>
+                setReplyBody((current) => insertBotMention(current, mentionLabel))
+              }
             />
             <div className="mt-1.5 flex items-center justify-between gap-2">
               <div className="flex items-center gap-0.5">

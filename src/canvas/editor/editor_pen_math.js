@@ -130,9 +130,26 @@ export function projectOntoPath(points, local) {
  * so the two halves trace the original curve exactly. Missing handles
  * collapse to their anchor, so straight segments split the same way.
  */
+function hasNonZeroHandle(handle) {
+  return Boolean(
+    handle && (Math.abs(handle[0]) > 1e-6 || Math.abs(handle[1]) > 1e-6),
+  );
+}
+
 export function splitSegment(points, i, t) {
   const p0 = points[i];
   const p3 = points[i + 1];
+  if (!hasNonZeroHandle(p0.out) && !hasNonZeroHandle(p3.in)) {
+    const qx = p0.x + (p3.x - p0.x) * t;
+    const qy = p0.y + (p3.y - p0.y) * t;
+    const { out: _dropOut, ...leftClean } = p0;
+    const { in: _dropIn, ...rightClean } = p3;
+    return {
+      left: leftClean,
+      mid: { x: qx, y: qy },
+      right: rightClean,
+    };
+  }
   const p1 = p0.out ? [p0.x + p0.out[0], p0.y + p0.out[1]] : [p0.x, p0.y];
   const p2 = p3.in ? [p3.x + p3.in[0], p3.y + p3.in[1]] : [p3.x, p3.y];
   const lerp = (a, b) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];

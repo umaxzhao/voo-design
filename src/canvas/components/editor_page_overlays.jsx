@@ -4,6 +4,7 @@ import EditorResizeHandles from "./editor_resize_handles.jsx";
 import EditorTextOverlay from "./editor_text_overlay.jsx";
 import EditorOutpaintOverlay from "./editor_outpaint_overlay.jsx";
 import EditorRegionLabel from "./editor_region_label.jsx";
+import EditorModel3dOrbitOverlay from "./editor_model3d_orbit_overlay.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { effectivePage } from "../editor/scene_model.js";
 import { docToScreenRect } from "../editor/scene_renderer.js";
@@ -93,6 +94,18 @@ export default function EditorPageOverlays({ page }) {
             onRepaint={onRepaint}
             cutoutBusy={cutoutBusy}
             repaintBusy={repaintBusy}
+          />
+        ) : null}
+
+        {selected?.kind === "model3d" &&
+        tool === TOOL.SELECT &&
+        !outpaintNode &&
+        !editingTextNode ? (
+          <EditorModel3dOrbitOverlay
+            key={selected.id}
+            node={selected}
+            viewport={viewport}
+            engine={engine}
           />
         ) : null}
       </>

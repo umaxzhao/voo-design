@@ -22,6 +22,7 @@ import {
   dragGradientEndpoint,
   dragGradientLine,
   dragGradientStop,
+  gradientFillPatch,
 } from "./editor_pointer_gradient.js";
 
 export function createPointerMoveDispatcher({
@@ -89,7 +90,7 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "gradientEndpoint": {
@@ -99,8 +100,12 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
           event.shiftKey,
+          {
+            zoom: api.getViewport()?.zoom || 1,
+            edgeSnap: !event.altKey,
+          },
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "gradientLine": {
@@ -110,7 +115,7 @@ export function createPointerMoveDispatcher({
           gesture,
           api.toDocPoint(event.clientX, event.clientY),
         );
-        api.updateNode(gesture.id, { fill: nextFill }, { commit: false });
+        api.updateNode(gesture.id, gradientFillPatch(gesture, nextFill), { commit: false });
         break;
       }
       case "text":
@@ -356,22 +361,19 @@ export function createPointerMoveDispatcher({
           }
           const doc = api.getDocument();
           const visibleDoc = doc;
-          const moved = gesture.origins.flatMap((origin) => {
-            const savedNode = doc.nodes.find((each) => each.id === origin.id);
-            const visibleNode = visibleDoc.nodes.find(
-              (each) => each.id === origin.id,
-            );
-            return savedNode && visibleNode
-              ? [
-                  {
-                    node: visibleNode,
-                    savedNode,
-                    x: origin.x + total.dx,
-                    y: origin.y + total.dy,
-                  },
-                ]
-              : [];
-          });
+          const byId = new Map(doc.nodes.map((each) => [each.id, each]));
+          const moved = [];
+          for (let i = 0; i < gesture.origins.length; i += 1) {
+            const origin = gesture.origins[i];
+            const node = byId.get(origin.id);
+            if (!node) continue;
+            moved.push({
+              node,
+              savedNode: node,
+              x: origin.x + total.dx,
+              y: origin.y + total.dy,
+            });
+          }
           if (moved.length === 0) break;
 
           const boxes = moved.map((entry) =>

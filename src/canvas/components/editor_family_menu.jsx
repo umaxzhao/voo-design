@@ -22,6 +22,7 @@ export function familyMenuItems(family, context) {
     key: item.id,
     labelKey: item.labelKey,
     Icon: toolFamilyIcon(item.icon),
+    isAi: Boolean(item.isAi),
     active: Boolean(family.isActiveItem(item, context)),
     onChoose: () => family.applyItem(item, context),
   }));
@@ -184,7 +185,7 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
         ref={chevronRef}
         type="button"
         data-testid={`editor-${menuId}-menu-trigger`}
-        className="editor-toolbar-menu-trigger absolute bottom-0 left-1/2 z-10 flex h-3.5 w-3.5 -translate-x-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+        className="editor-toolbar-menu-trigger absolute -bottom-1 left-1/2 z-10 flex h-3 w-3 -translate-x-1/2 items-center justify-center rounded-full text-white/30 transition-colors hover:text-white/75 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
         aria-label={menuLabel}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -193,7 +194,7 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
         onClick={toggleMenu}
       >
         <IconChevronDown
-          size={10}
+          size={9}
           className={`pointer-events-none ${open ? "text-white" : ""}`}
         />
       </button>
@@ -225,7 +226,11 @@ export default function EditorFamilyMenu({ menuId, items, children }) {
                   >
                     <Icon
                       size={14}
-                      className="shrink-0 text-neutral-400 group-hover:text-white"
+                      className={
+                        item.isAi
+                          ? "shrink-0 text-[#E5B2FF]"
+                          : "shrink-0 text-neutral-400 group-hover:text-white"
+                      }
                     />
                     <span className="truncate leading-none">{t(item.labelKey)}</span>
                   </button>
@@ -246,6 +251,7 @@ EditorFamilyMenu.propTypes = {
       key: PropTypes.string.isRequired,
       labelKey: PropTypes.string.isRequired,
       Icon: PropTypes.elementType.isRequired,
+      isAi: PropTypes.bool,
       active: PropTypes.bool,
       disabled: PropTypes.bool,
       onChoose: PropTypes.func.isRequired,

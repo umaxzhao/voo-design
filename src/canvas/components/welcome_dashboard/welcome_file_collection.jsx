@@ -189,7 +189,7 @@ export function WelcomeFileCollection({
     // Grid View
     if (mode === "grid") {
       return (
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(220px,1fr))]">
           {items.map((item) => {
             const isMenuOpen = activeMenuId === item.id;
             const isTrash = activeTab === "trash";
@@ -300,7 +300,7 @@ export function WelcomeFileCollection({
                     <span>{t("welcome.edited")}{formatRelativeTime(t, item.updatedAt)}</span>
                     {item.isDraft && (
                       <span className="text-[10px] text-neutral-400 bg-neutral-800/80 px-1.5 py-0.5 rounded-md">
-                        Draft
+                        {t("welcome.sidebar.drafts")}
                       </span>
                     )}
                   </div>
@@ -382,7 +382,7 @@ export function WelcomeFileCollection({
 
                   {item.isDraft && (
                     <span className="text-[10px] text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded-md font-mono">
-                      Draft
+                      {t("welcome.sidebar.drafts")}
                     </span>
                   )}
                 </div>

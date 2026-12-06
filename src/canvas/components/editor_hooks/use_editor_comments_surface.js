@@ -5,6 +5,18 @@ import { loadIdentity } from "../../collab/identity.js";
 import { docToScreen, screenToDoc } from "../../editor/rulers_geometry.js";
 import { registerCommentEscapeLayer } from "../comment_escape_layers.js";
 import { clampSize } from "../comment_view_helpers.jsx";
+import { dispatchCommentToBot } from "../comment_bot_dispatch.js";
+import { useDesignStore } from "../../../store/design_store.js";
+
+function resolveActiveEditor(engine) {
+  if (engine) return engine;
+  try {
+    const pageId = useDesignStore?.getState?.()?.editingNodeId;
+    return pageId ? window.__vooEditors?.[pageId] ?? null : null;
+  } catch {
+    return null;
+  }
+}
 
 const PLACE_DRAG_SLOP_PX = 3;
 const POPOVER_WIDTH = 264;
@@ -12,7 +24,7 @@ const POPOVER_WIDTH = 264;
 /** Own comment placement, seen state and Escape layering for one mounted surface. */
 export function useEditorCommentsSurface({ open = false, addMode = false, comments = [],
   zoom = 1, offsetX = 0, offsetY = 0, onClose = null, onToggleAddMode = null,
-  onCreate = null, onReply = null, onResolve = null, onDelete = null }) {
+  onCreate = null, onReply = null, onResolve = null, onDelete = null, engine = null, t = null }) {
   const rootRef = useRef(null);
   const gestureRef = useRef(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -222,16 +234,31 @@ export function useEditorCommentsSurface({ open = false, addMode = false, commen
     const body = draft.body.trim();
     if (!body) return;
     onCreate?.(draft.x, draft.y, body, author);
+    dispatchCommentToBot({
+      body,
+      x: draft.x,
+      y: draft.y,
+      editor: resolveActiveEditor(engine),
+      t,
+    });
     setDraft(null);
-  }, [author, draft, onCreate]);
+  }, [author, draft, engine, onCreate, t]);
 
   const submitReply = useCallback(() => {
     if (!selected) return;
     const body = replyBody.trim();
     if (!body) return;
     onReply?.(selected.id, body, author);
+    dispatchCommentToBot({
+      body,
+      x: selected.x,
+      y: selected.y,
+      threadId: selected.id,
+      editor: resolveActiveEditor(engine),
+      t,
+    });
     setReplyBody("");
-  }, [author, onReply, replyBody, selected]);
+  }, [author, engine, onReply, replyBody, selected, t]);
 
   const handleDelete = useCallback(
     (id) => {

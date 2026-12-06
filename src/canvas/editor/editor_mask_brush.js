@@ -5,6 +5,7 @@
 
 import { findNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 import {
   DEFAULT_MASK_BRUSH_SIZE,
   MASK_BRUSH_MAX,
@@ -49,7 +50,16 @@ export function createMaskBrush({
    */
   function beginMaskEdit(id, { implicit = false } = {}) {
     const node = findNode(getDoc(), id);
-    if (!node || node.kind !== "image") return false;
+    if (
+      !node ||
+      node.kind === "region" ||
+      node.kind === "adjustment" ||
+      node.kind === "group" ||
+      node.kind === "video" ||
+      node.kind === "model3d"
+    ) {
+      return false;
+    }
     // Re-arming the node already being edited keeps the brush settings.
     if (maskEdit?.nodeId === id) {
       if (maskEdit.implicit !== implicit) maskEdit = { ...maskEdit, implicit };
@@ -92,16 +102,26 @@ export function createMaskBrush({
     const canvas = maskCanvasOf(node);
     if (!canvas) return;
 
-    const scaleX = canvas.width / node.width;
-    const scaleY = canvas.height / node.height;
-    // Doc points go through the node's local frame first, so a stroke on a
-    // rotated or sheared node hits the matte texels it visually covers. For
-    // an untransformed node `toNodeLocal` is just the x/y offset.
-    const local = toNodeLocal(node, point);
-    const at = {
-      x: local.x * scaleX,
-      y: local.y * scaleY,
-    };
+    const maskNode = node.maskBox
+      ? {
+          ...node,
+          width: node.maskBox.width,
+          height: node.maskBox.height,
+        }
+      : node;
+    const mapping = imageCropCanvasTransform(
+      maskNode,
+      canvas.width,
+      canvas.height,
+    );
+    // Doc points go through the node's local frame first, then into the
+    // cropped source window (or stationary maskBox) so a stroke on a cropped,
+    // rotated, sheared, or anchor-edited node hits the matte texels it visually covers.
+    const localPt = toNodeLocal(node, point);
+    const shiftedLocal = node.maskBox
+      ? { x: localPt.x - node.maskBox.dx, y: localPt.y - node.maskBox.dy }
+      : localPt;
+    const at = mapping.toCanvas(shiftedLocal);
     const from = maskEdit.last ?? at;
 
     const maskCtx = canvas.getContext("2d");
@@ -111,7 +131,7 @@ export function createMaskBrush({
     maskCtx.strokeStyle = "#ffffff";
     maskCtx.lineCap = "round";
     maskCtx.lineJoin = "round";
-    maskCtx.lineWidth = maskEdit.size * ((scaleX + scaleY) / 2);
+    maskCtx.lineWidth = maskEdit.size * mapping.scale;
     maskCtx.beginPath();
     maskCtx.moveTo(from.x, from.y);
     maskCtx.lineTo(at.x, at.y);

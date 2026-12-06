@@ -34,6 +34,16 @@ import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
 import { getCodexReasoningSettings, setStoredCodexReasoningEffort } from "../../shared/codex-reasoning.js";
 import { useReasoningEffort } from "./agent-panel/use_reasoning_effort.js";
 import { useSessionRename } from "./agent-panel/use_session_rename.js";
+import { useActiveDesignBot } from "./agent-panel/use_active_design_bot.js";
+import { formatDesignBotPrompt } from "../../shared/agent_persona.js";
+import {
+  clearAgentCursor,
+  clearAgentFocusNode,
+  computeInitialAgentCursorPoint,
+  setAgentCursor,
+  setAgentFocusNode,
+  updateAgentCursorStatus,
+} from "../editor/chrome-agent-feedback.js";
 import { workspaceStorage, guessCategory } from "../../services/workspace_storage.js";
 import { addRecentFile, getRecentFiles } from "../store/recent_files.js";
 import { buildProjectVooFile } from "../store/project_io.js";
@@ -74,7 +84,9 @@ async function persistGenerationIfHasLayers(generationIntent) {
 
 /** Chat panel beside the editor frame: text in, canvas changes out, saved history. */
 export default function CanvasAgentPanel({ onClose }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const [activeBot, selectBot] = useActiveDesignBot();
+  const [botMenuOpen, setBotMenuOpen] = useState(false);
   const references = usePromptAttachments(t);
   const { attachments, clearAttachments } = references;
   const [sessions, setSessions] = useState(() => loadStoredSessions());
@@ -142,6 +154,7 @@ export default function CanvasAgentPanel({ onClose }) {
     setError(null);
     setHistoryOpen(false);
     setModelMenuOpen(false);
+    setBotMenuOpen(false);
   };
   const startNewSession = () => {
     if (turnRef.current) return;
@@ -155,11 +168,16 @@ export default function CanvasAgentPanel({ onClose }) {
     setError(null);
     setHistoryOpen(false);
     setModelMenuOpen(false);
+    setBotMenuOpen(false);
   };
   const handleSelectModel = (modelId) => {
     setSetting(AGENT_SETTING.MODEL, modelId);
     setSelectedModel(modelId);
     setModelMenuOpen(false);
+  };
+  const handleSelectBot = (botId) => {
+    selectBot(botId);
+    setBotMenuOpen(false);
   };
   const removeSession = (sessionId) => {
     if (turnRef.current) return;
@@ -218,8 +236,50 @@ export default function CanvasAgentPanel({ onClose }) {
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
+      const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
       useDesignStore.setState({ agentGenerating: true });
+      const liveEditor = typeof window !== "undefined" ? window.__vooEditor : null;
+      if (liveEditor) {
+        const wa = targetContext?.workArea;
+        const hasWorkRect =
+          wa &&
+          Number.isFinite(wa.x) &&
+          Number.isFinite(wa.y) &&
+          Number.isFinite(wa.width) &&
+          wa.width > 0 &&
+          Number.isFinite(wa.height) &&
+          wa.height > 0;
+        const startPoint = hasWorkRect
+          ? { x: wa.x + wa.width / 2, y: wa.y + Math.min(wa.height / 2, 48) }
+          : wa && Number.isFinite(wa.x) && Number.isFinite(wa.y)
+            ? { x: wa.x, y: wa.y }
+            : computeInitialAgentCursorPoint(liveEditor);
+        if (hasWorkRect) {
+          setAgentFocusNode({
+            x: wa.x,
+            y: wa.y,
+            width: wa.width,
+            height: wa.height,
+            bot: activeBot,
+            status: t("agent.canvas.thinking"),
+            editor: liveEditor,
+            owner: presenceOwner,
+            durationMs: 30000,
+          });
+        }
+        setAgentCursor({
+          x: startPoint.x,
+          y: startPoint.y,
+          bot: activeBot,
+          status: t("agent.canvas.thinking"),
+          mood: "thinking",
+          editor: liveEditor,
+          owner: presenceOwner,
+          durationMs: 30000,
+          travelMs: wa ? 140 : 360,
+        });
+      }
       setInput("");
       if (overrideText === undefined) clearAttachments();
       setError(null); setConfigError(false); setCancelled(false);
@@ -249,6 +309,7 @@ export default function CanvasAgentPanel({ onClose }) {
           signal: controller.signal, ...provider,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
+          personaPrompt: formatDesignBotPrompt(activeBot, locale, t),
           styleId: generationIntent?.styleId ?? null,
           sceneKind: generationIntent?.kind ?? null,
           designSystem: generationIntent?.designSystemContract ?? null,
@@ -262,7 +323,19 @@ export default function CanvasAgentPanel({ onClose }) {
           tools: [...CANVAS_TOOL_SCHEMAS, ...external.tools],
           executeTool: (name, args, context) => name.startsWith("mcp__") ? external.execute(name, args, context) : executeCanvasTool(name, args, context),
           onText: (text) => { if (!controller.signal.aborted) setStreamingText(text); },
-          onProgress: setPipelineProgress,
+          onProgress: (progress) => {
+            setPipelineProgress(progress);
+            if (!controller.signal.aborted && progress?.stage && progress?.status === "in_progress") {
+              const stageKey = `agent.authoring.${progress.stage}`;
+              const label = t(stageKey);
+              updateAgentCursorStatus(label === stageKey ? t("agent.canvas.working") : label, {
+                mood: progress.stage === "generation" || progress.stage === "repair" || progress.stage === "images" ? "working" : "thinking",
+                bot: activeBot,
+                owner: presenceOwner,
+                durationMs: 30000,
+              });
+            }
+          },
           chooseDirection: variantCount > 1
             ? (choices, { variantIndex = 0 } = {}) => Promise.resolve(choices[variantIndex % choices.length]?.id ?? "auto")
             : (choices, { signal } = {}) => new Promise((resolve, reject) => {
@@ -278,7 +351,7 @@ export default function CanvasAgentPanel({ onClose }) {
         });
         controller.signal.throwIfAborted();
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
-        const replyItem = { kind: "text", role: "assistant", content: reply };
+        const replyItem = { kind: "text", role: "assistant", content: reply, botId: activeBot.id };
         historyRef.current = [
           ...historyRef.current,
           { role: "user", content: promptWithContext },
@@ -306,9 +379,19 @@ export default function CanvasAgentPanel({ onClose }) {
               ? t("agent.panel.notConfigured")
               : errorText({ code, message: caught?.message }),
           );
+          if (!useDesignStore.getState().agentPanelOpen) {
+            useDesignStore.getState().setAgentPanelOpen(true);
+          }
         }
       } finally {
         turnRef.current = null;
+        if (controller.signal.aborted) {
+          clearAgentCursor();
+          clearAgentFocusNode();
+        } else {
+          clearAgentCursor(presenceOwner);
+          clearAgentFocusNode(presenceOwner);
+        }
         useDesignStore.setState({ agentGenerating: false });
         if (controller.signal.aborted) {
           setCancelled(true);
@@ -322,7 +405,7 @@ export default function CanvasAgentPanel({ onClose }) {
         setDirections([]);
       }
     },
-    [busy, input, activeId, activeContext, selectedModel, t, attachments, clearAttachments, references.isReading],
+    [busy, input, activeId, activeContext, selectedModel, activeBot, locale, t, attachments, clearAttachments, references.isReading],
   );
   const keepCandidate = useCallback(async (candidate) => {
     const others = candidates
@@ -347,9 +430,9 @@ export default function CanvasAgentPanel({ onClose }) {
         setActiveContext(null);
         send(generation.prompt, null, undefined, generation);
       });
-      consumePendingAgentIntent(useDesignStore, (prompt, context) => {
+      consumePendingAgentIntent(useDesignStore, (prompt, context, intentAttachments) => {
         if (context) setActiveContext(context);
-        send(prompt, context);
+        send(prompt, context, undefined, undefined, intentAttachments);
       });
     };
     const unsubscribe = useDesignStore.subscribe(consume);
@@ -359,9 +442,9 @@ export default function CanvasAgentPanel({ onClose }) {
   // Listen for Pen-style contextual island prompts and panel open events
   useEffect(() => {
     const handleAgentPrompt = (event) => {
-      const { prompt, context } = event.detail || {};
+      const { prompt, context, attachments: eventAttachments } = event.detail || {};
       if (context) setActiveContext(context);
-      if (prompt && prompt.trim()) send(prompt, context);
+      if (prompt && prompt.trim()) send(prompt, context, undefined, undefined, eventAttachments);
     };
     const handleOpenPanel = (event) => {
       const { context } = event.detail || {};
@@ -387,7 +470,8 @@ export default function CanvasAgentPanel({ onClose }) {
   const modelGroups = useModelGroups();
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
-    t, activeTitle, historyOpen, setHistoryOpen, setModelMenuOpen,
+    t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
+    historyOpen, setHistoryOpen, setModelMenuOpen,
     startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
     handleSelectModel, sessions, activeId, openSession, removeSession,
     renamingSessionId: sessionRename.sessionId, renameDraft: sessionRename.draft,

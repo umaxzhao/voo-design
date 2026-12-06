@@ -56,22 +56,16 @@ describe("top tool-options bar is gone", () => {
   });
 });
 
-describe("image controls live in the panel", () => {
-  it("shows crop, replace and fit / fill in the image actions of an image selection", () => {
+describe("image controls live inside the Fill popover", () => {
+  it("keeps image tools out of the outer panel for an image selection", () => {
     const html = renderToStaticMarkup(<EditorProperties tool={TOOL.SELECT} object={image} engine={engine} />);
-    expect(html).toContain('data-testid="image-context-actions"');
-    expect(html).toContain("editor.frequencySeparation.action");
-    expect(html).toContain("editor.image.fitFill");
+    expect(html).not.toContain('data-testid="image-context-actions"');
+    expect(html).not.toContain("editor.image.tools");
     expect(html).not.toContain("editor.taskbar.crop");
     expect(html).not.toContain("editor.taskbar.replace");
     expect(html).not.toContain('type="file"');
-  });
-
-  it("renders the image tools as an always-open section", () => {
-    const html = renderToStaticMarkup(<EditorProperties tool={TOOL.SELECT} object={image} engine={engine} />);
-    expect(html).toContain('data-testid="image-context-actions"');
-    expect(html).toContain("editor.image.tools");
-    expect(html).not.toMatch(/<details[^>]*data-testid="image-context-actions"/);
+    expect(html).toContain("editor.props.fillLabel");
+    expect(html).not.toContain("editor.props.altText");
   });
 
   it("does not show the image actions for non-image layers", () => {
@@ -99,19 +93,19 @@ describe("brush options live in the right panel", () => {
 });
 
 describe("core sections are always visible; advanced extras hide behind one add menu", () => {
-  it("renders core shape sections while unconfigured export stays behind Add", () => {
+  it("renders core shape sections including Export without the generic Add menu", () => {
     const html = renderSections(rect, { sections: ["alignment", "transform", "constraints", "layer", "fill", "stroke", "effects", "export"] });
     for (const shown of [
       "editor.constraints.title",
       "editor.props.effects",
       "editor.props.addEffect",
       "editor.props.appearance",
+      "editor.props.exportTitle",
+      "editor.props.addExportSettings",
     ]) {
       expect(html, shown).toContain(shown);
     }
     for (const hidden of [
-      "editor.props.exportTitle",
-      "editor.props.addExportSettings",
       "editor-live-filter-section",
       "editor-modifiers-section",
       "editor-style-section",
@@ -120,7 +114,7 @@ describe("core sections are always visible; advanced extras hide behind one add 
     ]) {
       expect(html, hidden).not.toContain(hidden);
     }
-    expect(html.match(/data-testid="properties-add-menu"/g)).toHaveLength(1);
+    expect(html).not.toContain('data-testid="properties-add-menu"');
   });
 
   it("keeps the Effects header even with an empty stack", () => {

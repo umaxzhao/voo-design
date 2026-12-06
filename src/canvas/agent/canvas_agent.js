@@ -3,6 +3,13 @@
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS } from "./canvas_tools.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline.js';
+import {
+  DESIGN_ARCHETYPE,
+  formatDesignPrejudgmentPrompt,
+  normalizeAgentFrameNesting,
+  prejudgeDesignBrief,
+  selectToolsForTurn,
+} from './design_prejudgment.js';
 import { getActiveDesignSystem, setActiveDesignSystem } from './design_system/store.js';
 import { fromStyleKit } from './design_system/from_style_kit.js';
 import { streamChatTurn } from "./chat_stream.js";
@@ -12,6 +19,9 @@ import { closeCodexSession } from "../components/agent-panel/codex_transport.js"
 import { abortable } from "./abortable.js";
 import { isCliAgentModel } from "./cli_agent_step.js";
 import { supportsVision } from "../../shared/providers.js";
+import { getSetting } from "../../shared/settings.js";
+import { t } from "../../shared/i18n.js";
+import { AGENT_SKILLS_KEY, formatEnabledSkillsPrompt, resolveAgentSkills } from "../../shared/agent_skills.js";
 
 export const AGENT_ERROR = Object.freeze({
   STEP_LIMIT: "agentStepLimit",
@@ -24,13 +34,13 @@ Workflow:
 0. Plan: for any task needing more than ~3 edits, call update_plan with short steps first, mark exactly one step in_progress while you work, and mark steps done as you finish them.
 1. Inspect first: inspect_layer_tree / describe_selection / find_layers (by name or kind) before editing; list_styles and list_variables before creating new ones.
 You may return multiple tool calls in a single step; all will execute. Use build_layout to efficiently create many layers or a whole tree in one call.
-2. Structure: create_frame for containers (optionally with horizontal/vertical auto layout, gap, padding); create_shape for rect/ellipse/text; create_path for vector art (SVG d); place_image for raster at exact geometry when provided by the user. For one poster or composed page, create one top-level Frame and nest its artwork and editable text layers under that Frame.
+2. Structure: create_frame for containers (optionally with horizontal/vertical auto layout, gap, padding); create_shape for rect/ellipse/text; create_path for vector art (SVG d); place_image for raster at exact geometry when provided by the user; place_model3d for .glb 3D models (when using Forma MCP, export .glb then call place_model3d with filePath and formaScript, or pass replaceLayerId to iteratively update an existing model3d layer). For one poster or composed page, create one top-level Frame and nest its artwork and editable text layers under that Frame.
 3. Arrange: align_layers and distribute_layers instead of hand-computing coordinates. For responsive UI, use frame Auto Layout direction, wrap, per-side padding, item/line gaps, alignment, distribution and fixed/hug sizing; set child layoutWidth/layoutHeight to fixed/hug/fill and layoutPosition to flow/absolute. Use no Auto Layout for free-form posters. Use mutate_auto_layout for frames; mutate_layer_layout/style/text or batch_mutate_layers for edits; group_layers/ungroup_layers, reorder_layer, rename_layer (name every layer meaningfully).
 4. Reuse: create_component then create_instance; set_instance_override, reset_instance_overrides, swap_instance for variants. Design tokens: create_variable_collection, add_variable_mode, create_variable, set_variable_value, set_active_mode, bind_variable; styles via create_style/apply_style; set_text_range_style for rich text; get_path_nodes/edit_path_nodes for vector edits.
 5. Scene ops: boolean_combine merges shapes (union/subtract/intersect/exclude); set_constraints (left/right/center/scale, top/bottom/center/scale) so children follow frame resizes; export_layers rasterizes layers to base64 PNG for verification or handoff.
-6. Verify: After multi-step edits check inspect_layer_tree or capture_canvas (PNG returned to you), and call inspect_layout for a machine-readable problem list (clipped/overflow/overlap/contrast). If a step went wrong, use undo (and redo) rather than piling on fixes.
-Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. After multi-step writes, require capture_canvas, review alignment, clipping and hierarchy, then fix and capture again. On tool failure inspect the error, correct arguments and retry once; report unresolved failures.
-7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons, never emoji as icons. Artwork: use generate_vector for original logo/illustration, vectorize_image to trace flat raster marks, edit_image for background removal/replacement and stock_image for photography. For external MCP clients without vector generation, use build_layout path nodes with SVG d data to create editable vectors inside the composed Frame. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
+6. Verify & finish cleanly: After multi-step edits check inspect_layer_tree or at most one capture_canvas pass (plus inspect_layout for clipped/overflow/overlap/contrast). Set clipsContent: true on cards, cover art containers, and frames holding decorative shapes or images so artwork stays cleanly inside bounds. NEVER create throwaway "Probe" or scratch test frames; if any temporary helper layer is ever created, delete it before finishing. Once the requested elements are visible and aligned, stop and reply concisely — do not keep micro-tweaking until hitting the step limit. If a step went wrong, use undo (and redo) rather than piling on fixes.
+Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. Prefer building the full component/card in 1-2 build_layout calls rather than dozens of one-off mutations. On tool failure inspect the error, correct arguments and retry once; report unresolved failures.
+7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: use generate_vector or vectorize_image (unlimited-svg / rustorizer) for crisp editable vector emblems and illustrations, upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
 
 const READ_ONLY_TOOLS = new Set([
@@ -82,21 +92,45 @@ function suppressPerCallCommits(editor) {
  */
 export async function runAgentTurn({
   config, history, userText, tools, executeTool, signal, onText, onToolEvent,
-  maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", styleId = null, sceneKind = null,
+  maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
 }) {
-  const base = styleNote.trim() ? `${SYSTEM_PROMPT}\n\nStyle notes from the user: ${styleNote.trim()}` : SYSTEM_PROMPT;
+  const promptParts = [SYSTEM_PROMPT];
+  if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
+  if (styleNote && styleNote.trim()) promptParts.push(`Style notes from the user: ${styleNote.trim()}`);
+  const base = promptParts.join("\n\n");
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
   const editor = activeEditor();
+  const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
+  const prejudgment = prejudgeDesignBrief(userText, initialDoc);
   // One signal per turn: CLI transports key their session on it and the HTML
   // pipeline aborts through it, so it must exist before the pipeline branch.
   const turnSignal = signal ?? new AbortController().signal;
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
-    const doc = editor.getDocument?.() ?? editor.getDoc?.();
-    const baseFrame = frame ?? { width: doc.width || 1440, height: doc.height || 1000, x: 0, y: 0 };
-    const brief = styleNote ? `${userText}\nStyle notes: ${styleNote}` : userText;
+    const doc = initialDoc;
+    const posMatch = String(userText ?? "").match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
+    const existingNodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+    const maxRight = existingNodes.reduce((acc, n) => {
+      if (!n || n.parentId) return acc;
+      const right = (Number(n.x) || 0) + (Number(n.width) || 0);
+      return Number.isFinite(right) ? Math.max(acc, right) : acc;
+    }, 0);
+    const defaultWidth = prejudgment.width;
+    const defaultHeight = prejudgment.height;
+    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : prejudgment.x);
+    const defaultY = posMatch ? Number(posMatch[2]) : prejudgment.y;
+    const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
+    const briefParts = [userText];
+    const enabledSkillsBrief = formatEnabledSkillsPrompt(
+      resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+      { userText, archetype: prejudgment.archetype },
+    );
+    if (enabledSkillsBrief) briefParts.push(enabledSkillsBrief);
+    if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
+    if (styleNote) briefParts.push(`Style notes: ${styleNote}`);
+    const brief = briefParts.join("\n");
     // Variants: the same brief, the same pipeline, N different art directions,
     // laid out side by side so the user can compare them in place.
     const count = Math.max(1, Math.min(4, Math.round(Number(variantCount) || 1)));
@@ -114,6 +148,7 @@ export async function runAgentTurn({
         frame: variantFrame,
         styleKitId: styleId,
         designSystem,
+        skipDirections: prejudgment.archetype === DESIGN_ARCHETYPE.CARD,
         editor, streamStep, config, signal: turnSignal,
         onProgress,
         visualReferences: sharedVisualReferences,
@@ -133,14 +168,33 @@ export async function runAgentTurn({
       onVariant?.(variant);
     }
     if (count === 1) {
-      return `Created page with ${results[0].nodeCount} editable layers (${results[0].directionId}).`;
+      const first = results[0];
+      if (first.imageAssetsGenerated > 0) {
+        const key = "agent.htmlPipeline.createdWithImages";
+        const msg = t(key, { layers: first.nodeCount, images: first.imageAssetsGenerated });
+        return msg === key
+          ? `Created editable page on canvas (${first.nodeCount} layers, ${first.imageAssetsGenerated} generated images).`
+          : msg;
+      }
+      const key = "agent.htmlPipeline.created";
+      const msg = t(key, { layers: first.nodeCount });
+      return msg === key ? `Created editable page on canvas (${first.nodeCount} layers).` : msg;
     }
-    return `Created ${variants.length} variants side by side (frames ${variants
-      .map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`)
-      .join(", ")}). Compare them, keep the best one and delete the others.`;
+    const framesText = variants.map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`).join(", ");
+    const vKey = "agent.htmlPipeline.createdVariants";
+    const vMsg = t(vKey, { count: variants.length, frames: framesText });
+    return vMsg === vKey
+      ? `Created ${variants.length} variants side by side (frames ${framesText}). Compare them, keep the best one and delete the others.`
+      : vMsg;
   }
+  const preExistingIds = new Set(
+    (Array.isArray(initialDoc?.nodes) ? initialDoc.nodes : [])
+      .map((node) => node?.id)
+      .filter(Boolean),
+  );
   const before = documentFingerprint(editor);
   const modelSupportsVision = supportsVision(config?.model);
+  const isKnownTextOnlyModel = Boolean(config?.model) && !modelSupportsVision;
   const explicitKit = styleId ? STYLE_KITS[styleId] : null;
   const kit = explicitKit && explicitKit.id ? explicitKit : pickStyleKit(userText);
   let activeDesignSystem = null;
@@ -151,8 +205,15 @@ export async function runAgentTurn({
     // A prompt fallback must not mutate the document or create an undo entry.
   }
   const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const skillsContext = formatEnabledSkillsPrompt(
+    resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+    { userText, archetype: prejudgment.archetype },
+  );
+  const prejudgmentContext = qualityOff
+    ? ""
+    : formatDesignPrejudgmentPrompt(prejudgment, { supportsVision: modelSupportsVision });
   const designPrompt = qualityOff ? base : `${base}\n\n${buildDesignQualityPrompt({ userText, kit, designSystem: activeDesignSystem, sceneKind })}`;
-  const system = designPrompt + documentContext;
+  const system = designPrompt + prejudgmentContext + documentContext + skillsContext;
   const referenceImages = visualReferences.filter((image) => typeof image?.dataUrl === "string" && image.dataUrl.startsWith("data:image/"));
   const userContent = referenceImages.length && modelSupportsVision
     ? [
@@ -169,8 +230,8 @@ export async function runAgentTurn({
   let retryNudged = false, failurePending = false, canvasCreated = false;
   let creationNudged = false, lintReport = null, lintNudged = false;
   const creationTools = new Set([
-    "build_layout", "create_frame", "create_shape", "create_path", "place_image",
-    "generate_image", "generate_image_web", "generate_vector", "vectorize_image",
+    "build_layout", "create_frame", "create_shape", "create_path", "place_image", "place_model3d",
+    "generate_image", "generate_image_web", "generate_vector", "vectorize_image", "upscale_image",
     "edit_image", "stock_image", "create_icon", "create_instance", "create_nodes", "edit_html",
   ]);
   // Only creation briefs require new content; inspection and token-only tasks remain valid.
@@ -199,6 +260,7 @@ export async function runAgentTurn({
     : null;
   const toolContext = llm ? { signal: turnSignal, llm } : { signal: turnSignal };
 
+  const turnTools = selectToolsForTurn(tools, userText);
   const runSteps = async () => {
     for (let step = 0; step < maxSteps; step += 1) {
       if (turnSignal.aborted) {
@@ -207,7 +269,7 @@ export async function runAgentTurn({
       const { text, toolCalls } = await abortable(() => streamStep({
         config,
         messages,
-        tools,
+        tools: turnTools,
         signal: turnSignal,
         onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
       }), turnSignal);
@@ -227,18 +289,28 @@ export async function runAgentTurn({
         const generatedDesignNeedsVerification =
           needsCanvasContent && canvasCreated && writesSinceCapture > 0;
         if (
+          !isKnownTextOnlyModel &&
           canCapture &&
           (generatedDesignNeedsVerification || writesSinceCapture >= 2) &&
           !verificationNudged
         ) {
           verificationNudged = true;
-          messages.push({ role: "assistant", content: text || null }, { role: "user", content: "Before finishing, call capture_canvas to verify the generated design. Review the image and fix visible problems." });
+          messages.push({ role: "assistant", content: text || null }, { role: "user", content: "Before finishing, call capture_canvas once to verify the generated design. Review the image and fix only critical visible problems, then finish." });
           continue;
+        }
+        // For text-only models (e.g. DeepSeek, local LLMs), run the zero-token
+        // deterministic layout linter directly instead of wasting a capture_canvas turn.
+        if (isKnownTextOnlyModel && !lintReport && mutated && editor) {
+          try {
+            const doc = editor.getDocument?.() ?? editor.getDoc?.();
+            if (doc) lintReport = lintDesign(doc);
+          } catch {
+            lintReport = null;
+          }
         }
         // Bounded automatic quality gate: a low deterministic layout score gets
         // exactly one repair pass, and only for a design with real content.
         if (
-          canCapture &&
           lintReport &&
           !lintNudged &&
           (lintReport.metrics?.nodeCount ?? 0) >= 3 &&
@@ -252,7 +324,7 @@ export async function runAgentTurn({
             .join("; ");
           messages.push({ role: "assistant", content: text || null }, {
             role: "user",
-            content: `Automated layout check scored ${lintReport.score}/100. Fix the highest-impact problems (${issues || "overflow, clipping, contrast"}), then call capture_canvas once to verify. Do not start over.`,
+            content: `Automated layout check scored ${lintReport.score}/100. Fix the highest-impact problems (${issues || "overflow, clipping, contrast"}), then finish concisely. Do not start over.`,
           });
           continue;
         }
@@ -292,7 +364,7 @@ export async function runAgentTurn({
           failurePending = false;
           if (creationTools.has(call.name)) canvasCreated = true;
           if (call.name === "capture_canvas") writesSinceCapture = 0;
-          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; verificationNudged = false; }
+          else if (!READ_ONLY_TOOLS.has(call.name)) { writesSinceCapture += 1; }
           const { dataUrl, ...rest } = result && typeof result === "object" ? result : {};
           const hasImage = typeof dataUrl === "string" && dataUrl.startsWith("data:image");
           let lintSummary = null;
@@ -369,6 +441,13 @@ export async function runAgentTurn({
     wasCancelled = e instanceof DOMException && e.name === "AbortError" || (turnSignal?.aborted === true);
     throw e;
   } finally {
+    if (mutated && editor) {
+      try {
+        normalizeAgentFrameNesting(editor, preExistingIds);
+      } catch {
+        // never fail cleanup
+      }
+    }
     // A step limit happens outside the transport; release a native CLI still
     // parked awaiting the final tool receipt. Cleanup must preserve the cause.
     try { await closeCodexSession(turnSignal); } catch (cleanupError) { console.warn("[agent] Session cleanup failed", cleanupError); }

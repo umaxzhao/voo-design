@@ -22,10 +22,12 @@ vi.mock("react", async (importOriginal) => {
 });
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import OnboardingGuide from "../../src/canvas/components/onboarding/OnboardingGuide.jsx";
-import StepAgentSelect from "../../src/canvas/components/onboarding/step_agent_select.jsx";
-import StepLocalDetect from "../../src/canvas/components/onboarding/step_local_detect.jsx";
-import StepReady from "../../src/canvas/components/onboarding/step_ready.jsx";
-import { resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
+import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
+import StepAgentModeConfig from "../../src/canvas/components/onboarding/step_agent_mode_config.jsx";
+import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
+import StepWorkspace from "../../src/canvas/components/onboarding/step_workspace.jsx";
+import AgentModelsSettings from "../../src/canvas/components/agent_models_settings.jsx";
+import { ONBOARDING_MODE, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 function elements(node) {
   if (!node || typeof node !== "object") return [];
@@ -47,25 +49,37 @@ describe("onboarding guide agent selection flow", () => {
   });
   afterEach(() => { hooks.active = false; });
 
-  it("defaults to Claude Code and carries a picked card to detection and the summary", () => {
-    expect(find(StepAgentSelect).props.selectedAgent).toBe("claude");
+  it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
+    expect(find(StepModeSelect).props.compact).toBeFalsy();
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
 
-    find(StepAgentSelect).props.onSelectAgent("codex");
+    find(StepAgentModeConfig).props.onSelectAgent("codex");
     draw();
-    expect(find(StepAgentSelect).props.selectedAgent).toBe("codex");
+    expect(find(StepAgentModeConfig).props.selectedAgent).toBe("codex");
 
-    next(); // agent select -> workspace
-    next(); // workspace -> detect
-    expect(find(StepLocalDetect).props.selectedAgent).toBe("codex");
+    next(); // step 1 -> step 2 (model settings in Agent mode)
+    expect(find(AgentModelsSettings)).toBeTruthy();
 
-    next(); // detect -> ready
-    expect(find(StepReady).props.selectedAgent).toBe("codex");
+    next(); // step 2 -> step 3 (workspace)
+    expect(find(StepWorkspace)).toBeTruthy();
+
+    // Lightweight mode skips the model settings step (2 steps total)
+    hooks.values = [];
+    hooks.refs = [];
+    draw();
+    find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.LIGHTWEIGHT);
+    draw();
+    expect(find(StepLightweightConfig)).toBeTruthy();
+    next();
+    expect(find(StepWorkspace)).toBeTruthy();
   });
 
   it("keeps one frame size on every step", () => {
     const frame = () => elements(tree).find((el) => /h-\[min\(656px,90dvh\)\]/.test(el.props?.className ?? "")).props.className;
     const sizes = new Set([frame()]);
-    for (let i = 0; i < 3; i += 1) { next(); sizes.add(frame()); }
+    next();
+    sizes.add(frame());
     expect(sizes.size).toBe(1);
   });
 });

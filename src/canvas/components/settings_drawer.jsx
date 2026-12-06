@@ -1,18 +1,24 @@
 import PropTypes from "prop-types";
-import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
-import ProviderSettings from "./provider_settings.jsx";
+import SettingsAiModels from "./settings_ai_models.jsx";
 import AgentSettings from "./agent_settings.jsx";
 import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
 import SettingsDesignSystems from "./settings_design_systems.jsx";
+import SettingsMcpSkills from "./settings_mcp_skills.jsx";
+import SettingsRemoteServer from "./settings_remote_server.jsx";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
 
-const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
+function normalizeInitialTab(tabId) {
+  if (tabId === "local-models") return "providers";
+  if (tabId === "mcp" || tabId === "skills") return "mcp-skills";
+  return TABS.some((tab) => tab.id === tabId) ? tabId : "general";
+}
 
 export default function SettingsDrawer({
   open = false,
@@ -20,8 +26,9 @@ export default function SettingsDrawer({
   initialTab = "general",
 }) {
   const { t } = useI18n();
-  const [activeTab, setActiveTab] = useState(
-    TABS.some((tab) => tab.id === initialTab) ? initialTab : "general"
+  const [activeTab, setActiveTab] = useState(() => normalizeInitialTab(initialTab));
+  const [aiModelsSection, setAiModelsSection] = useState(
+    initialTab === "local-models" ? "local" : null,
   );
   const dialogRef = useRef(null);
   const mainRef = useRef(null);
@@ -31,8 +38,9 @@ export default function SettingsDrawer({
 
   // Sync initialTab when modal opens
   useEffect(() => {
-    if (open && initialTab && TABS.some((tab) => tab.id === initialTab)) {
-      setActiveTab(initialTab);
+    if (open && initialTab) {
+      setActiveTab(normalizeInitialTab(initialTab));
+      setAiModelsSection(initialTab === "local-models" ? "local" : null);
     }
   }, [open, initialTab]);
 
@@ -72,27 +80,22 @@ export default function SettingsDrawer({
         aria-modal="true"
         aria-label={title}
         data-testid="settings-drawer"
-        className="flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-neutral-950 text-neutral-200 shadow-panel"
+        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161616] text-neutral-200 shadow-panel"
       >
-        <header className="flex shrink-0 items-center justify-between gap-4 px-5 py-3.5 md:px-6">
-          <h1 className="text-[11px] font-medium uppercase tracking-[0.14em] text-neutral-400">
-            {title}
-          </h1>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={t("common.close")}
-            title={t("settings.closeHint")}
-            className="flex size-9 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            <IconClose size={15} />
-          </button>
-        </header>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label={t("common.close")}
+          title={t("settings.closeHint")}
+          className="absolute right-4 top-4 z-10 flex size-8 items-center justify-center rounded-lg bg-white/[0.04] text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+        >
+          <IconClose size={15} />
+        </button>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
             aria-label={t("settings.categories")}
-            className="grid shrink-0 grid-cols-2 gap-1 p-2.5 md:flex md:w-56 md:flex-col md:bg-neutral-900 md:p-3"
+            className="mx-2.5 mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-2xl bg-[#121212] p-2 pr-12 md:my-3 md:ml-3 md:mr-0 md:flex md:w-56 md:flex-col md:rounded-2xl md:bg-[#121212] md:p-2.5"
           >
             <div role="tablist" aria-label={t("settings.categories")} className="contents">
               {TABS.map((tab) => {
@@ -118,7 +121,7 @@ export default function SettingsDrawer({
                       setActiveTab(next.id);
                       document.getElementById(`${tabsId}-${next.id}`)?.focus();
                     }}
-                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-lg px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.1] font-medium text-neutral-100" : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
+                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-xl border px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "border-white/20 bg-white/[0.1] font-medium text-neutral-100" : "border-transparent text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
                   >
                     <Icon size={15} className="shrink-0" />
                     <span className="truncate">{tabLabel(tab)}</span>
@@ -133,10 +136,10 @@ export default function SettingsDrawer({
             role="tabpanel"
             id={`${tabsId}-panel`}
             aria-labelledby={`${tabsId}-${activeTab}`}
-            className="ui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6"
+            className="no-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-7 md:py-6"
           >
-            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5">
-              <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
                 <h2 className="text-[15px] font-medium text-neutral-100">{activeLabel}</h2>
                 {activeTab === "providers" && (service.native || service.available) && (
                   <button
@@ -148,20 +151,16 @@ export default function SettingsDrawer({
                   </button>
                 )}
               </div>
-              {activeTab === "providers" && <ProviderSettings />}
-              {activeTab === "local-models" && (
-                <Suspense fallback={<p role="status" className="text-xs text-neutral-400">{t("common.loading")}</p>}>
-                  <SettingsLocalModels />
-                </Suspense>
+              {activeTab === "providers" && (
+                <SettingsAiModels initialSection={aiModelsSection} />
               )}
-              {activeTab === "assistant" && (
-                <AgentSettings
-                  onOpenProviders={() => setActiveTab("providers")}
-                  onOpenWizard={openWizard}
-                />
-              )}
+              {activeTab === "remote-server" && <SettingsRemoteServer />}
+              {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
               {activeTab === "design-systems" && <SettingsDesignSystems />}
+              {activeTab === "mcp-skills" && (
+                <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
+              )}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
             </div>
           </main>

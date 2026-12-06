@@ -5,6 +5,7 @@
 
 import { findNode, NODE_KIND } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 
 /** Inverts the alpha of a canvas in place. */
 export function invertInPlace(ctx, width, height) {
@@ -82,17 +83,14 @@ export function createMaskOps({
       return false;
     }
 
-    const scaleX = canvas.width / node.width;
-    const scaleY = canvas.height / node.height;
+    const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
     const path = new Path2D();
     points.forEach(([x, y], index) => {
-      // Same local-frame mapping as the mask brush, so the polygon cuts the
-      // shape the user traced even when the node is rotated or sheared.
-      const local = toNodeLocal(node, { x, y });
-      const maskX = local.x * scaleX;
-      const maskY = local.y * scaleY;
-      if (index === 0) path.moveTo(maskX, maskY);
-      else path.lineTo(maskX, maskY);
+      // Same local-frame + crop mapping as the mask brush, so the polygon cuts
+      // the shape the user traced even when cropped, rotated or sheared.
+      const at = mapping.toCanvas(toNodeLocal(node, { x, y }));
+      if (index === 0) path.moveTo(at.x, at.y);
+      else path.lineTo(at.x, at.y);
     });
     path.closePath();
 

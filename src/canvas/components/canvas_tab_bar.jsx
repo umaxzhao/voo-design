@@ -18,6 +18,7 @@ import { useI18n } from "../use_i18n.js";
 import { useDesignStore } from "../../store/design_store.js";
 import CanvasTabStrip from "./canvas_tab_strip.jsx";
 import { documentLabel } from "./canvas_tab_label.js";
+import { EDITOR_AUTOSAVE_SETTING, useEditorSetting } from "../use_editor_setting.js";
 import {
   WELCOME_FOLDERS_EVENT,
   WELCOME_MENU_ACTION_EVENT,
@@ -28,6 +29,8 @@ export default function CanvasTabBar() {
   const { t } = useI18n();
   const fileName = useDesignStore((state) => state.fileName);
   const isDirty = useDesignStore((state) => state.isDirty);
+  const autoSave = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
+  const showUnsavedIndicator = !autoSave;
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const documents = useDesignStore((state) => state.openDocuments);
   const activeId = useDesignStore((state) => state.activeDocumentId);
@@ -83,10 +86,13 @@ export default function CanvasTabBar() {
         activeId={activeId}
         fileName={fileName}
         isDirty={isDirty}
+        showUnsavedIndicator={showUnsavedIndicator}
         welcomeOpen={welcomeOpen}
         onSwitch={switchDocument}
         onClose={(id) =>
-          closeDocument(id, () => window.confirm(t("editor.exit.confirmBody")))
+          closeDocument(id, () =>
+            autoSave ? true : window.confirm(t("editor.exit.confirmBody")),
+          )
         }
         onNew={() => newVooProject()}
       />
@@ -103,23 +109,33 @@ export default function CanvasTabBar() {
           aria-controls="mobile-project-switcher-options"
           aria-label={t("canvasTabs.label")}
           onClick={() => setMobileMenuOpen((open) => !open)}
-          className={`flex h-8 max-w-full min-w-0 items-center gap-1 rounded-lg px-1.5 text-[11px] font-medium transition-colors ${
+          className={`flex h-7 max-w-full min-w-0 items-center gap-1.5 rounded-full px-3 text-[12px] font-medium transition-colors ${
             activeDocument && !welcomeOpen
               ? "bg-neutral-800/75 text-white"
               : "bg-neutral-800/50 text-white/85"
           }`}
           title={activeLabel}
         >
-          <span className="min-w-0 flex-1 truncate text-left">{activeLabel}</span>
-          {activeDocument && isDirty ? (
-            <span
-              role="img"
-              aria-label={t("canvasTabs.unsaved")}
-              className="size-1.5 shrink-0 rounded-full bg-amber-400"
-            />
+          <span className="min-w-0 truncate text-left">{activeLabel}</span>
+          {activeDocument && !welcomeOpen && showUnsavedIndicator ? (
+            isDirty ? (
+              <span
+                role="img"
+                aria-label={t("canvasTabs.unsaved")}
+                title={t("canvasTabs.unsaved")}
+                className="size-1.5 shrink-0 rounded-full bg-amber-400"
+              />
+            ) : (
+              <span
+                role="img"
+                aria-label={t("common.saved")}
+                title={t("common.saved")}
+                className="size-1.5 shrink-0 rounded-full bg-[#a7ffd4]/75"
+              />
+            )
           ) : null}
           <ChevronDown
-            size={13}
+            size={12}
             className="shrink-0 text-white/60"
             aria-hidden="true"
           />
@@ -264,7 +280,7 @@ export default function CanvasTabBar() {
                     className="flex min-h-10 min-w-0 flex-1 items-center gap-2 rounded-lg px-2.5 text-left text-neutral-200 focus-visible:outline focus-visible:outline-[#a7ffd4]"
                   >
                     <span className="min-w-0 flex-1 truncate">{label}</span>
-                    {dirty ? (
+                    {showUnsavedIndicator && dirty ? (
                       <span
                         role="img"
                         aria-label={t("canvasTabs.unsaved")}
@@ -284,7 +300,9 @@ export default function CanvasTabBar() {
                     onClick={(e) => {
                       e.stopPropagation();
                       closeDocument(document.id, () =>
-                        window.confirm(t("editor.exit.confirmBody")),
+                        autoSave
+                          ? true
+                          : window.confirm(t("editor.exit.confirmBody")),
                       );
                       setMobileMenuOpen(false);
                     }}

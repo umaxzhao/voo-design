@@ -23,6 +23,7 @@ import {
   calculateArrowEndpoints,
 } from "./shape_snapping.js";
 import { commitEditorAction } from "../undo-action-contracts.js";
+import { adoptEnclosedSiblingsIntoFrame } from "./reparent-moved-roots.js";
 import {
   drawingRollbackState,
   rollbackDrawingGesture,
@@ -304,6 +305,13 @@ export function createShapesPointerGestures({
         api.select(null);
       }
     } else {
+      if (node.isFrame || node.frame) {
+        const currentDoc = api.getDocument();
+        const adoptedDoc = adoptEnclosedSiblingsIntoFrame(currentDoc, finished.id);
+        if (adoptedDoc !== currentDoc) {
+          api.setDoc(adoptedDoc, { commit: false });
+        }
+      }
       api.select(finished.id);
       commitEditorAction("editor.pointer.draw", () => api.commit());
       api.setTool?.(TOOL.SELECT);

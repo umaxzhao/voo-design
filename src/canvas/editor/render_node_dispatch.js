@@ -4,6 +4,7 @@ import {
   DEFAULT_BLEND_MODE,
   NODE_KIND,
 } from "./scene_model.js";
+import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { isCustomBlendMode } from "./blend_math.js";
 import {
   paintShadowBehind,
@@ -15,7 +16,8 @@ import {
   drawSatinOverlay,
   drawStrokeOverlay,
 } from "./node_effects.js";
-import { drawImageNode } from "./render_image_node.js";
+import { drawDeformedSurface, drawImageNode } from "./render_image_node.js";
+import { readNodeTransform } from "./scene_state_contract.js";
 import { drawVideoNode } from "./render_video_node.js";
 import { drawModel3dNode } from "./render_model3d_node.js";
 import { isImagePaint, drawRectNode, drawEllipseNode } from "./render_basic_shapes.js";
@@ -133,14 +135,17 @@ export function drawNode(
       case NODE_KIND.GROUP:
         // A frame nested inside another frame is a group node, but unlike a
         // plain folder it paints its own fill, stroke and radius.
-        if (node.isFrame) drawRectNode(targetCtx, node);
+        if (isFrameSelectionBoundary(node)) drawRectNode(targetCtx, node);
+        break;
+      case "frame":
+        drawRectNode(targetCtx, node);
         break;
       default:
         break;
     }
   };
 
-  const paintBody = (targetCtx = ctx) => {
+  const paintRawBody = (targetCtx = ctx) => {
     const paints = Array.isArray(node.fills) ? node.fills : null;
     if (!paints) {
       targetCtx.save();
@@ -168,6 +173,77 @@ export function drawNode(
     // Additional strokes (Figma-style stroke list): the primary stroke above
     // stays the legacy field, extras are painted over it.
     for (const strokeNode of additionalStrokePaints(node)) paintOne(targetCtx, strokeNode);
+  };
+
+  const layerMask =
+    node.maskId && node.kind !== NODE_KIND.IMAGE ? maskOf?.(node) : null;
+  const deformTransform =
+    node.kind !== NODE_KIND.IMAGE
+      ? readNodeTransform(node, { ignoreIdentity: true })
+      : null;
+  const hasDeform = Boolean(deformTransform && deformTransform.kind !== "none");
+
+  const paintBody = (targetCtx = ctx) => {
+    if ((!layerMask && !hasDeform) || !(node.width > 0) || !(node.height > 0)) {
+      paintRawBody(targetCtx);
+      return;
+    }
+    const pad = hasDeform ? 0 : Math.ceil((node.strokeWidth || 0) / 2);
+    const scale = Math.max(1, Math.min(4, deviceScaleOf(targetCtx) || 1));
+    const boxW = node.width + pad * 2;
+    const boxH = node.height + pad * 2;
+    const offCanvas = document.createElement("canvas");
+    offCanvas.width = Math.max(1, Math.ceil(boxW * scale));
+    offCanvas.height = Math.max(1, Math.ceil(boxH * scale));
+    const offCtx = offCanvas.getContext("2d");
+    if (!offCtx) {
+      paintRawBody(targetCtx);
+      return;
+    }
+    offCtx.save();
+    offCtx.scale(scale, scale);
+    offCtx.translate(-(node.x - pad), -(node.y - pad));
+    paintRawBody(offCtx);
+    if (layerMask) {
+      const mDx = node.maskBox?.dx ?? 0;
+      const mDy = node.maskBox?.dy ?? 0;
+      const mX = node.x + mDx;
+      const mY = node.y + mDy;
+      const mW = node.maskBox?.width ?? node.width;
+      const mH = node.maskBox?.height ?? node.height;
+      const boxMatchesNode =
+        mDx === 0 && mDy === 0 && mW === node.width && mH === node.height;
+      offCtx.globalCompositeOperation = "destination-in";
+      offCtx.globalAlpha = 1;
+      if (boxMatchesNode) {
+        offCtx.drawImage(layerMask, node.x, node.y, node.width, node.height);
+      } else {
+        const maskPass = document.createElement("canvas");
+        maskPass.width = offCanvas.width;
+        maskPass.height = offCanvas.height;
+        const maskPassCtx = maskPass.getContext("2d");
+        if (maskPassCtx) {
+          maskPassCtx.save();
+          maskPassCtx.scale(scale, scale);
+          maskPassCtx.translate(-(node.x - pad), -(node.y - pad));
+          // Keep areas outside the stationary mask box opaque so dragging
+          // vector anchors outward does not hit an invisible clip wall.
+          maskPassCtx.fillStyle = "#ffffff";
+          maskPassCtx.fillRect(node.x - pad, node.y - pad, boxW, boxH);
+          maskPassCtx.clearRect(mX, mY, mW, mH);
+          maskPassCtx.drawImage(layerMask, mX, mY, mW, mH);
+          maskPassCtx.restore();
+          offCtx.drawImage(maskPass, node.x - pad, node.y - pad, boxW, boxH);
+        } else {
+          offCtx.drawImage(layerMask, mX, mY, mW, mH);
+        }
+      }
+    }
+    offCtx.restore();
+    if (hasDeform && drawDeformedSurface(targetCtx, offCanvas, node)) {
+      return;
+    }
+    targetCtx.drawImage(offCanvas, node.x - pad, node.y - pad, boxW, boxH);
   };
 
   ctx.save();

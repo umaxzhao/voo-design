@@ -14,23 +14,32 @@ export function createEditorPanelActions(set) {
     setAgentPanelOpen: openAgent,
     setAgentOpen: openAgent,
     setBrowserDrawerOpen: open => updatePanel("browser", open),
+    setMobileToolsOpen: open => set({ mobileToolsOpen: Boolean(open) }),
     dispatchAgentIntent: ({ prompt = "", action = "custom", node = null } = {}) => {
       updatePanel("agent", true, {
+        mobileToolsOpen: false,
         pendingAgentIntent: { prompt: (prompt || "").trim(), action, node, timestamp: Date.now() },
       });
     },
     dispatchToAgent: payload => {
-      updatePanel("agent", true, {
-        pendingAgentIntent: {
-          prompt: (payload?.prompt || payload?.intent || "").trim(),
-          action: payload?.tool || payload?.intent || "custom",
-          node: payload?.context || null,
-          timestamp: Date.now(),
-        },
-      });
+      const intent = {
+        prompt: (payload?.prompt || payload?.intent || "").trim(),
+        action: payload?.tool || payload?.intent || "custom",
+        node: payload?.context || null,
+        ...(Array.isArray(payload?.attachments) && payload.attachments.length
+          ? { attachments: payload.attachments }
+          : {}),
+        headless: Boolean(payload?.headless),
+        timestamp: Date.now(),
+      };
+      if (payload?.headless) {
+        set({ pendingAgentIntent: intent });
+        return;
+      }
+      updatePanel("agent", true, { mobileToolsOpen: false, pendingAgentIntent: intent });
     },
     clearPendingAgentIntent: () => set({ pendingAgentIntent: null }),
-    setPendingGeneration: pendingGeneration => updatePanel("agent", pendingGeneration, { pendingGeneration }),
+    setPendingGeneration: pendingGeneration => updatePanel("agent", pendingGeneration, { mobileToolsOpen: false, pendingGeneration }),
     clearPendingGeneration: () => set({ pendingGeneration: null }),
   };
 }

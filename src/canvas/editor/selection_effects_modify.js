@@ -10,6 +10,7 @@ import {
 import { blurMask, contoursToMask } from "./pixel_selection.js";
 import { putImage } from "../store/db.js";
 import { decodeImageSource } from "./bitmap_cache.js";
+import { createCroppedLayerCanvas } from "./image_layer_crop.js";
 import * as ops from "./doc_ops.js";
 
 export function createSelectionModifyEffects({
@@ -50,14 +51,9 @@ export function createSelectionModifyEffects({
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 
-    const width = bitmap.naturalWidth ?? bitmap.width;
-    const height = bitmap.naturalHeight ?? bitmap.height;
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return false;
-    ctx.drawImage(bitmap, 0, 0);
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return false;
+    const { canvas, ctx, width, height, isCropped } = prepared;
 
     const scaleX = width / (node.width || width);
     const scaleY = height / (node.height || height);
@@ -201,7 +197,7 @@ export function createSelectionModifyEffects({
     const replaced = await replaceNodeBitmap(
       current.nodeId,
       finalCanvas.toDataURL("image/png"),
-      { maskId: nextMaskId, patch: patchBounds },
+      { maskId: nextMaskId, patch: patchBounds, resetCrop: isCropped },
     );
     if (replaced) {
       setPixelSelection(null);
@@ -230,18 +226,11 @@ export function createSelectionModifyEffects({
     if (!node || node.kind !== NODE_KIND.IMAGE) return null;
     const bitmap = cache.get(node);
     if (!bitmap) return null;
-    const width = bitmap.naturalWidth ?? bitmap.width;
-    const height = bitmap.naturalHeight ?? bitmap.height;
-    if (!(width > 0) || !(height > 0)) return null;
+    const prepared = createCroppedLayerCanvas(bitmap, node);
+    if (!prepared) return null;
+    const { canvas, ctx, width, height } = prepared;
     const scaleX = width / (node.width || width);
     const scaleY = height / (node.height || height);
-
-    // Copy the layer, then keep only the selection's pixels with smooth anti-aliased edge falloff.
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    ctx.drawImage(bitmap, 0, 0);
     const featherRadius = current.feather > 0 ? current.feather : 0.6;
     const alphaMap = blurMask(
       contoursToMask(contours, node, width, height),

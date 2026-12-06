@@ -46,7 +46,7 @@ export function handleModifierShortcut(event, context) {
         }
         if (engine.getPixelSelection?.()) {
           event.preventDefault();
-          void engine.cutSelectionPixels?.();
+          void engine.cut?.();
           return true;
         }
         if (engine.getSelected() || engine.getSelectedIds?.()?.length) {
@@ -111,7 +111,7 @@ export function handleModifierShortcut(event, context) {
         if (hasTextSelection) return true;
         if (engine.getPixelSelection?.()) {
           event.preventDefault();
-          void engine.copySelectionPixels?.();
+          void engine.copy?.();
           return true;
         }
         if (engine.getSelected() || engine.getSelectedIds?.()?.length) {

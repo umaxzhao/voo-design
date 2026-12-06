@@ -80,15 +80,21 @@ describe("title bar hit targets", () => {
     },
   );
 
-  it("names the unsaved indicator only on dirty tabs", () => {
-    const html = renderToStaticMarkup(<CanvasTabBar />);
-    const tag = openingTag(html, 'aria-label="canvasTabs.unsaved"');
-    expect(tag).toContain('role="img"');
-    const indicators = html.match(/<span[^>]*role="img"[^>]*aria-label="canvasTabs\.unsaved"[^>]*>/g) ?? [];
-    expect(indicators).toHaveLength(2); // One desktop indicator and one active mobile indicator.
-    state.isDirty = false;
+  it("names the unsaved indicator only on dirty tabs when auto-save is disabled", async () => {
+    const { setSetting } = await import("../../src/shared/settings.js");
+    setSetting("voo.editor.autoSaveDrafts", false);
     try {
-      expect(renderToStaticMarkup(<CanvasTabBar />)).not.toContain('aria-label="canvasTabs.unsaved"');
-    } finally { state.isDirty = true; }
+      const html = renderToStaticMarkup(<CanvasTabBar />);
+      const tag = openingTag(html, 'aria-label="canvasTabs.unsaved"');
+      expect(tag).toContain('role="img"');
+      const indicators = html.match(/<span[^>]*role="img"[^>]*aria-label="canvasTabs\.unsaved"[^>]*>/g) ?? [];
+      expect(indicators).toHaveLength(2); // One desktop indicator and one active mobile indicator.
+      state.isDirty = false;
+      try {
+        expect(renderToStaticMarkup(<CanvasTabBar />)).not.toContain('aria-label="canvasTabs.unsaved"');
+      } finally { state.isDirty = true; }
+    } finally {
+      setSetting("voo.editor.autoSaveDrafts", true);
+    }
   });
 });

@@ -67,7 +67,8 @@ export function createPenSubtools({
       return pt;
     });
     edit.bend.moved = true;
-    setDoc(ops.updateNode(getDoc(), node.id, { ...node, points: next }), {
+    const rebased = rebasePenNodeBounds(node, next);
+    setDoc(ops.updateNode(getDoc(), node.id, rebased), {
       commit: false,
     });
     requestRender();
@@ -86,7 +87,7 @@ export function createPenSubtools({
     if (moved) {
       const node = findNode(getDoc(), nodeId);
       if (node) {
-        const rebased = expandPenNodeBounds(node);
+        const rebased = rebasePenNodeBounds(node, node.points);
         setDoc(ops.updateNode(getDoc(), node.id, rebased), { commit: false });
       }
       commitEditorDocument("editor.pen.change", setDoc, getDoc(), {

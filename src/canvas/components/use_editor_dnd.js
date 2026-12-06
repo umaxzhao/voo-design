@@ -1,7 +1,100 @@
 import { useEffect, useState } from "react";
 import { isEditorImageFile } from "./editor_import_files.js";
 import { TOOL } from "../editor/editor_constants.js";
+import { NODE_KIND } from "../editor/scene_model.js";
+import { fillStackPatch } from "./editor_properties/fill-paints.js";
 import { importEditorImageBatch, importEditorImageSource } from "./editor_image_batch.js";
+
+/**
+ * Shapes that can receive a pasted raster image directly as an image fill
+ * (Figma parity: rectangles, ellipses, polygons, stars, and closed vector paths).
+ */
+export function isImageFillTargetShape(node) {
+  if (!node || node.locked) return false;
+  if (node.kind === NODE_KIND.RECT || node.kind === NODE_KIND.ELLIPSE) {
+    return true;
+  }
+  if (node.kind === NODE_KIND.PATH) {
+    return Boolean(node.closed || node.poly);
+  }
+  if (node.kind === NODE_KIND.PEN) {
+    return Boolean(node.closed);
+  }
+  return false;
+}
+
+export function getSelectedImageFillTargets(engine) {
+  if (!engine) return [];
+  const doc = engine.getDocument?.() ?? null;
+  const nodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+  if (nodes.length === 0) return [];
+  const rawIds =
+    engine.getSelectedIds?.() ??
+    (engine.getSelectedId?.() ? [engine.getSelectedId()] : []);
+  if (!Array.isArray(rawIds) || rawIds.length === 0) return [];
+  const idSet = new Set(rawIds);
+  return nodes.filter((node) => idSet.has(node.id) && isImageFillTargetShape(node));
+}
+
+function readBlobAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(reader.error || new Error("Failed to read image"));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function pasteImageIntoSelectedShapes(engine, source) {
+  if (!engine || !source) return false;
+  if (source.kind !== "file" && source.kind !== "url") return false;
+  const targets = getSelectedImageFillTargets(engine);
+  if (targets.length === 0) return false;
+
+  let imageUrl = "";
+  if (source.kind === "url") {
+    if (typeof source.data !== "string" || /\.svg(\?|$)/i.test(source.data)) {
+      return false;
+    }
+    imageUrl = source.data;
+  } else {
+    if (isSvgFile(source.data)) return false;
+    imageUrl = await readBlobAsDataUrl(source.data);
+  }
+  if (!imageUrl) return false;
+
+  const updates = targets.map((node) => {
+    const paint = {
+      id:
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `img-fill-${Date.now()}-${node.id}`,
+      fill: imageUrl,
+      imageScaleMode: "fill",
+      opacity: 1,
+      visible: true,
+      blendMode: "source-over",
+    };
+    return {
+      id: node.id,
+      ...fillStackPatch([paint]),
+      imageScaleMode: "fill",
+      imageId: null,
+    };
+  });
+
+  if (typeof engine.updateNodes === "function") {
+    engine.updateNodes(updates, { commit: true, name: "Paste image fill" });
+  } else if (typeof engine.updateNode === "function") {
+    for (const { id, ...patch } of updates) {
+      engine.updateNode(id, patch, { commit: true, name: "Paste image fill" });
+    }
+  } else {
+    return false;
+  }
+  engine.requestRender?.();
+  return true;
+}
 
 const WEB_IMAGE_TYPES = [
   "image/png",
@@ -189,9 +282,14 @@ export function useEditorDnd({
         event.stopPropagation();
         event.stopImmediatePropagation();
 
-        const insertAction = () => importEditorImageSource(engine, source.data, {
-          svg: source.kind === "svg",
-        });
+        const insertAction = async () => {
+          if (await pasteImageIntoSelectedShapes(engine, source)) {
+            return;
+          }
+          await importEditorImageSource(engine, source.data, {
+            svg: source.kind === "svg",
+          });
+        };
 
         void insertAction()
           .then(() => {

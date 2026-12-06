@@ -134,7 +134,12 @@ export function useEditorSharedCamera({
     const syncTransform = (cam) => {
       const el = artboardLayerRef.current;
       if (!cam) return;
-      if (freeGridRef.current) freeGridRef.current.style.backgroundPosition = `${cam.panX || 0}px ${cam.panY || 0}px`;
+      if (freeGridRef.current) {
+        const z = Number.isFinite(cam.zoom) ? cam.zoom : 1;
+        freeGridRef.current.style.backgroundPosition = `${cam.panX || 0}px ${cam.panY || 0}px`;
+        freeGridRef.current.style.backgroundSize = `${20 * z}px ${20 * z}px`;
+        freeGridRef.current.style.opacity = z >= 0.5 && z <= 1 ? "1" : "0";
+      }
       if (!el) return;
       el.style.transform = `translate3d(${cam.panX || 0}px, ${cam.panY || 0}px, 0)`;
     };

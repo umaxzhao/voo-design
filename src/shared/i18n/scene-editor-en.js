@@ -350,6 +350,8 @@ export default {
   "editor.media.importing": "Importing media",
   "editor.media.importFailed": "Media import failed",
   "editor.unlimitedSvg.action": "Vectorize image with Unlimited-SVG",
+  "editor.vectorize.fast": "Fast vectorize",
+  "editor.vectorize.ai": "AI vectorize",
   "editor.unlimitedSvg.cancel": "Cancel Unlimited-SVG conversion",
   "editor.unlimitedSvg.working": "Unlimited-SVG is converting the image…",
   "editor.unlimitedSvg.done": "Editable vector layers added",

@@ -180,7 +180,7 @@ export function generateCss(renderTree) {
     "* /",
   );
   return [
-    "/* VOO Design — exported CSS. Layout mirrors the document at 1:1. */",
+    "/* VOO Create — exported CSS. Layout mirrors the document at 1:1. */",
     ".voo-root,.voo-root *{box-sizing:border-box}",
     ...rules,
     "",

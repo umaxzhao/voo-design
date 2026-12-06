@@ -1,5 +1,67 @@
 export const MCP_SERVERS_KEY = 'agent.mcpServers';
 
+export const MCP_SERVER_PRESETS = Object.freeze([
+  Object.freeze({
+    id: 'figma',
+    labelKey: 'agent.mcp.preset.figma',
+    descKey: 'agent.mcp.preset.figmaDesc',
+    category: 'design',
+    type: 'http',
+    url: 'https://mcp.figma.com/mcp',
+    headers: {},
+  }),
+  Object.freeze({
+    id: 'tripo',
+    labelKey: 'agent.mcp.preset.tripo',
+    descKey: 'agent.mcp.preset.tripoDesc',
+    category: '3d',
+    type: 'stdio',
+    command: 'uvx',
+    args: ['tripo-mcp'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'blender',
+    labelKey: 'agent.mcp.preset.blender',
+    descKey: 'agent.mcp.preset.blenderDesc',
+    category: '3d',
+    type: 'stdio',
+    command: 'uvx',
+    args: ['blender-mcp'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'forma',
+    labelKey: 'agent.mcp.preset.forma',
+    descKey: 'agent.mcp.preset.formaDesc',
+    category: '3d',
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', 'forma-3d-mcp'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'playwright',
+    labelKey: 'agent.mcp.preset.playwright',
+    descKey: 'agent.mcp.preset.playwrightDesc',
+    category: 'web',
+    type: 'stdio',
+    command: 'npx',
+    args: ['-y', '@playwright/mcp@latest'],
+    env: {},
+  }),
+  Object.freeze({
+    id: 'claude-code',
+    labelKey: 'agent.mcp.preset.claudeCode',
+    descKey: 'agent.mcp.preset.claudeCodeDesc',
+    category: 'dev',
+    type: 'stdio',
+    command: 'claude',
+    args: ['mcp', 'serve'],
+    env: {},
+  }),
+]);
+
 export function validateMcpServers(servers) {
   if (!Array.isArray(servers)) throw new Error('agent.mcp.invalid');
   const ids = new Set(['voo']);

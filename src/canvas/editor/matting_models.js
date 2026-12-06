@@ -82,6 +82,10 @@ export async function currentMattingModel() {
   const desktop = globalThis.window?.electronAPI;
   const id = await getSettingAsync(MATTING_MODEL_KEY).catch(() => null);
   if (id === BUNDLED_MATTING_MODEL.id || MATTING_MODELS.some(model => model.id === id)) return resolveMattingModel(id);
+  const ben3 = MATTING_MODELS.find(model => model.id === "ben3");
+  if (desktop?.isModelBundled && ben3 && await desktop.isModelBundled(ben3.filename)) {
+    return ben3;
+  }
   if (desktop?.isModelBundled && await desktop.isModelBundled(BUNDLED_MATTING_MODEL.filename)) {
     return BUNDLED_MATTING_MODEL;
   }

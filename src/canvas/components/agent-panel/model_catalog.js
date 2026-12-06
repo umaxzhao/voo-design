@@ -7,6 +7,7 @@
  * compatibility with existing tests and callers.
  */
 import { CLAUDE_MODELS, CODEX_MODELS } from "../../../shared/agent-defaults.js";
+import { ANTIGRAVITY_TEXT_MODELS } from "../../../shared/providers.js";
 import { getDiscoveredModels } from "./model_discovery.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
 
@@ -31,39 +32,37 @@ export const CLI_MODEL_GROUPS = [
   {
     cliId: "antigravity",
     name: "Antigravity",
-    models: [
-      {
-        id: "antigravity:gemini-3.8-flash-high",
-        label: "Gemini 3.8 Flash (High)",
-      },
-      {
-        id: "antigravity:gemini-3.8-flash-medium",
-        label: "Gemini 3.8 Flash (Medium)",
-      },
-      {
-        id: "antigravity:gemini-3.8-flash-low",
-        label: "Gemini 3.8 Flash (Low)",
-      },
-      {
-        id: "antigravity:claude-sonnet-5-5-high",
-        label: "Claude Sonnet 5.5 (High)",
-      },
-      {
-        id: "antigravity:claude-opus-5-5-high",
-        label: "Claude Opus 5.5 (High)",
-      },
-      { id: "antigravity:gpt-oss-120b-medium", label: "GPT-OSS 120B (Medium)" },
-    ],
+    models: ANTIGRAVITY_TEXT_MODELS.map((model) => ({
+      id: `antigravity:${model.id}`,
+      label: model.label,
+    })),
   },
 ];
 
-/** CLI groups plus the user's custom API providers (same order as the panel menu). */
+/** Built-in VOO Local Engine multimodal LLM group (no cloud API key required). */
+export const LOCAL_ENGINE_MODEL_GROUP = {
+  cliId: "local",
+  name: "VOO Local Engine",
+  models: [
+    {
+      id: "local::qwen4-35b-a3b-iq4xs",
+      label: "Qwen 4 35B A3B (Local)",
+    },
+    {
+      id: "local::qwen4-35b-a3b-q4km",
+      label: "Qwen 4 35B A3B Q4_K_M (Local)",
+    },
+  ],
+};
+
+/** CLI groups plus VOO Local Engine and the user's custom API providers. */
 export function availableModelGroups(customGroups = customModelGroups()) {
   return [
     ...CLI_MODEL_GROUPS.map((group) => ({
       ...group,
       models: getDiscoveredModels(group.cliId) ?? group.models,
     })),
+    LOCAL_ENGINE_MODEL_GROUP,
     ...customGroups,
   ];
 }
@@ -77,7 +76,7 @@ function platformProviderId(cliId) {
 
 function splitModelLabel(label) {
   const compact = String(label ?? "").replace(/^(?:Claude|Gemini)\s+/i, "");
-  const tier = compact.match(/\s+\((High|Medium|Low|Thinking)\)$/i);
+  const tier = compact.match(/\s+\((XHigh|High|Medium|Low|Thinking)\)$/i);
   return {
     modelName: tier ? compact.slice(0, tier.index) : compact,
     tier: tier?.[1] ?? "",
@@ -101,6 +100,28 @@ export function getModelDisplayParts(modelId, groups = availableModelGroups()) {
         platformName: group.name,
         ...splitModelLabel(model.label),
       };
+  }
+  if (String(modelId).startsWith("api:")) {
+    const [, encodedProvider, ...rest] = String(modelId).split(":");
+    const providerId = encodedProvider ? decodeURIComponent(encodedProvider) : null;
+    const rawModel = rest.length ? decodeURIComponent(rest.join(":")) : "";
+    return {
+      providerId: providerId ? platformProviderId(providerId) : null,
+      platformName: providerId,
+      ...splitModelLabel(rawModel || modelId),
+    };
+  }
+  const doubleColon = String(modelId).indexOf("::");
+  if (doubleColon > 0) {
+    const platformId = String(modelId).slice(0, doubleColon);
+    const rawModel = String(modelId).slice(doubleColon + 2);
+    const platformName =
+      platformId.charAt(0).toUpperCase() + platformId.slice(1);
+    return {
+      providerId: platformProviderId(platformId),
+      platformName,
+      ...splitModelLabel(rawModel),
+    };
   }
   const parts = String(modelId).split(":");
   if (parts.length >= 2) {

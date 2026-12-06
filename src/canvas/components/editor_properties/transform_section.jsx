@@ -35,6 +35,46 @@ const COORD_LIMIT = 99999;
  * the top of the component that actually uses it instead of above the shell's
  * early returns.
  */
+/** Figma-style rotate-90° icon: rounded diamond below a clockwise curved arrow. */
+function RotateObjectIcon({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      fill="none"
+      aria-hidden="true"
+      data-rotate-object-icon="true"
+    >
+      <path
+        d="M 4.5 5.4 A 4.2 4.2 0 0 1 11.4 4.7"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+      />
+      <path
+        d="M 11.7 2.4 L 11.7 5.2 L 8.9 5.2"
+        stroke="currentColor"
+        strokeWidth="1.35"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <rect
+        x="5.4"
+        y="8"
+        width="5.2"
+        height="5.2"
+        rx="1.1"
+        transform="rotate(45 8 10.6)"
+        stroke="currentColor"
+        strokeWidth="1.35"
+      />
+    </svg>
+  );
+}
+
+RotateObjectIcon.propTypes = { size: PropTypes.number };
+
 export default function TransformSection({
   object,
   engine = null,
@@ -243,7 +283,7 @@ export default function TransformSection({
                   aria-label={t("editor.props.rotate90")}
                   className="flex h-7 w-7 items-center justify-center rounded-lg bg-neutral-800 text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 disabled:pointer-events-none disabled:opacity-40"
                 >
-                  <IconRotateCw size={14} />
+                  <RotateObjectIcon size={15} />
                 </button>
               </EditorTooltip>
               <EditorTooltip title={t("editor.props.flipH")} side="top">

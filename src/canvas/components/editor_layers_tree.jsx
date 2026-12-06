@@ -109,7 +109,7 @@ export default function EditorLayersTree({
       id="layer-row-canvas-background"
       aria-selected={isBackgroundSelected}
       tabIndex={-1}
-      className={`group/layer flex items-center gap-2.5 rounded-xl px-3 py-2 transition-all cursor-pointer ${isBackgroundSelected ? "bg-neutral-700 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.08]"}`}
+      className={`group/layer flex items-center gap-2.5 rounded-xl px-3 py-2 transition-all cursor-pointer ${isBackgroundSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"}`}
       onClick={onSelectBackground}
       onKeyDown={e => {
         if (e.key === "Enter" || e.key === " ") {

@@ -1,8 +1,28 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Box,
+  Cpu,
+  ExternalLink,
+  Film,
+  Image as ImageIcon,
+  Maximize2,
+  MessageSquare,
+  PenTool,
+  Scissors,
+  Wand2,
+} from "lucide-react";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_HF_HUB_ORIGIN,
+  VOO_HF_MIRROR_ORIGIN,
+  VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR,
+  VOO_LOCAL_ENGINE_SETTING_KEY,
+  detectBrowserHardwareEstimate,
+  isModelRecommendedForHardware,
+  normalizeHfEndpoint,
+  resolveModelPublicDownloadUrl,
 } from "../../shared/local_engine_contract.js";
 import {
   cancelVooEngineModelInstall,
@@ -35,6 +55,70 @@ function formatSize(bytes) {
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+const CAPABILITY_ICONS = {
+  llm: MessageSquare,
+  matting: Scissors,
+  repair: Wand2,
+  vectorize: PenTool,
+  upscale: Maximize2,
+  image: ImageIcon,
+  video: Film,
+  "3d": Box,
+};
+
+function readStoredHfEndpoint() {
+  try {
+    return normalizeHfEndpoint(
+      globalThis.localStorage?.getItem(VOO_LOCAL_ENGINE_SETTING_KEY.HF_ENDPOINT),
+    );
+  } catch {
+    return VOO_HF_HUB_ORIGIN;
+  }
+}
+
+function LocalModelIcon({ model }) {
+  const id = String(model?.id || "").toLowerCase();
+  if (id.startsWith("gemma")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium text-neutral-100"
+      >
+        G4
+      </span>
+    );
+  }
+  if (id.startsWith("flux")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium tracking-tight text-neutral-100"
+      >
+        FX
+      </span>
+    );
+  }
+  if (id.startsWith("qwen")) {
+    return (
+      <span
+        aria-hidden="true"
+        className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] font-mono text-[10px] font-medium text-neutral-100"
+      >
+        QW
+      </span>
+    );
+  }
+  const Icon = CAPABILITY_ICONS[model?.capability] ?? Cpu;
+  return (
+    <span
+      aria-hidden="true"
+      className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-neutral-300"
+    >
+      <Icon size={15} strokeWidth={1.5} />
+    </span>
+  );
+}
+
 function defaultModelList() {
   return VOO_ALL_CATALOG_MODELS.map((m) => ({
     ...m,
@@ -53,13 +137,33 @@ export default function SettingsLocalEngine() {
     connected: false,
     source: null,
     health: null,
+    hardware: null,
     runtimes: null,
     models: defaultModelList(),
   });
+  const hardwareProfile = useMemo(
+    () => state.hardware ?? state.health?.hardware ?? detectBrowserHardwareEstimate(),
+    [state.hardware, state.health],
+  );
   const [busy, setBusy] = useState("load");
   const [notice, setNotice] = useState("");
+  const [activeCategory, setActiveCategory] = useState("all");
+  const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
   const pollTimerRef = useRef(null);
+
+  const pickHfEndpoint = (next) => {
+    const normalized = normalizeHfEndpoint(next);
+    setHfEndpoint(normalized);
+    try {
+      globalThis.localStorage?.setItem(
+        VOO_LOCAL_ENGINE_SETTING_KEY.HF_ENDPOINT,
+        normalized,
+      );
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const hasDesktopBridge =
     typeof window !== "undefined" && Boolean(window.vooDesktop?.localEngine);
@@ -76,6 +180,7 @@ export default function SettingsLocalEngine() {
           connected: Boolean(result.connected),
           source: result.source || null,
           health: result.health || null,
+          hardware: result.hardware || null,
           runtimes: result.runtimes || null,
           models: result.models?.length ? result.models : defaultModelList(),
         });
@@ -89,7 +194,7 @@ export default function SettingsLocalEngine() {
   );
 
   useEffect(() => {
-    void refresh();
+    void refresh({ ensureDesktopRunning: hasDesktopBridge });
     return () => {
       if (pollTimerRef.current) clearInterval(pollTimerRef.current);
     };
@@ -179,7 +284,31 @@ export default function SettingsLocalEngine() {
     setBusy(`install:${modelId}`);
     setNotice("");
     try {
-      const res = await installVooEngineModel(modelId, { endpoint });
+      let targetEndpoint = endpoint;
+      if (!state.connected && hasDesktopBridge) {
+        const discovered = await discoverVooLocalEngine({
+          endpoint,
+          ensureDesktopRunning: true,
+        });
+        if (!discovered.connected) {
+          setNotice(t("localEngine.panel.installFailed"));
+          return;
+        }
+        targetEndpoint = discovered.endpoint || endpoint;
+        setEndpoint(targetEndpoint);
+        setState({
+          connected: true,
+          source: discovered.source || null,
+          health: discovered.health || null,
+          hardware: discovered.hardware || null,
+          runtimes: discovered.runtimes || null,
+          models: discovered.models?.length ? discovered.models : defaultModelList(),
+        });
+      }
+      const res = await installVooEngineModel(modelId, {
+        endpoint: targetEndpoint,
+        hfEndpoint,
+      });
       if (res?.ok) {
         setProgressByModel((prev) => ({
           ...prev,
@@ -222,8 +351,29 @@ export default function SettingsLocalEngine() {
     }
   }
 
-  const lightweightModels = state.models.filter((m) => m.tier === "bundled");
-  const heavyModels = state.models.filter((m) => m.tier !== "bundled");
+  const groupedCategories = useMemo(() => {
+    const known = new Set(VOO_LOCAL_ENGINE_CAPABILITY_ORDER);
+    const byCap = new Map();
+    for (const cap of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
+      byCap.set(cap, []);
+    }
+    for (const model of state.models) {
+      const cap = known.has(model.capability) ? model.capability : "other";
+      if (!byCap.has(cap)) byCap.set(cap, []);
+      byCap.get(cap).push(model);
+    }
+    const groups = [];
+    for (const [id, models] of byCap.entries()) {
+      if (models.length === 0) continue;
+      groups.push({ id, models });
+    }
+    return groups;
+  }, [state.models]);
+
+  const visibleGroups =
+    activeCategory === "all"
+      ? groupedCategories
+      : groupedCategories.filter((group) => group.id === activeCategory);
 
   const statusLabel =
     busy === "load"
@@ -242,7 +392,8 @@ export default function SettingsLocalEngine() {
       hint={t("localEngine.panel.hint")}
       testId="voo-local-engine-settings"
     >
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3.5">
+        {/* Compact service status banner with inline refresh/start action */}
         <div
           data-testid="local-engine-status-banner"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2.5 text-xs"
@@ -254,53 +405,52 @@ export default function SettingsLocalEngine() {
               <IconAlertTriangle size={14} className="shrink-0 text-amber-400" />
             )}
             <div className="min-w-0">
-              <div className="truncate font-medium text-neutral-100">{statusLabel}</div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="truncate font-medium text-neutral-100">
+                  {statusLabel}
+                </span>
+                {state.health?.platform ? (
+                  <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-300">
+                    {state.health.platform}
+                  </span>
+                ) : null}
+              </div>
               <div className="truncate text-[11px] text-neutral-400">
-                {t("localEngine.panel.sharedHint")}
+                {state.runtimes?.hy3d?.binaryFound
+                  ? t("localEngine.panel.hy3dReady")
+                  : t("localEngine.panel.sharedHint")}
               </div>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {state.health?.platform ? (
-              <span className="rounded-md bg-white/[0.06] px-2 py-0.5 font-mono text-[10px] text-neutral-300">
-                {state.health.platform}
-              </span>
-            ) : null}
-            <span className="font-mono text-[11px] text-neutral-400">
-              {state.runtimes?.hy3d?.binaryFound
-                ? t("localEngine.panel.hy3dReady")
-                : t("localEngine.panel.hy3dMissing")}
-            </span>
-          </div>
-        </div>
 
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            size="lg"
-            variant="primary"
-            data-testid="local-engine-connect-btn"
-            disabled={Boolean(busy)}
-            onClick={() => void handleStartOrReconnect()}
-          >
-            <IconRefresh size={13} className="mr-1.5 inline" />
-            {!state.connected && hasDesktopBridge
-              ? t("localEngine.panel.start")
-              : state.connected
-                ? t("localEngine.panel.refresh")
-                : t("localEngine.panel.reconnect")}
-          </Button>
-          {hasDesktopBridge && state.connected && state.source === "managed" ? (
+          <div className="flex items-center gap-1.5">
             <Button
               type="button"
-              size="lg"
-              variant="ghost"
+              size="sm"
+              variant="primary"
+              data-testid="local-engine-connect-btn"
               disabled={Boolean(busy)}
-              onClick={() => void handleStop()}
+              onClick={() => void handleStartOrReconnect()}
             >
-              {t("localEngine.panel.stop")}
+              <IconRefresh size={12} className="mr-1 inline" />
+              {!state.connected && hasDesktopBridge
+                ? t("localEngine.panel.start")
+                : state.connected
+                  ? t("localEngine.panel.refresh")
+                  : t("localEngine.panel.reconnect")}
             </Button>
-          ) : null}
+            {hasDesktopBridge && state.connected && state.source === "managed" ? (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={Boolean(busy)}
+                onClick={() => void handleStop()}
+              >
+                {t("localEngine.panel.stop")}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {!state.connected && !hasDesktopBridge ? (
@@ -312,7 +462,7 @@ export default function SettingsLocalEngine() {
           </p>
         ) : null}
 
-        <form className="flex flex-col gap-3" onSubmit={handleSaveStorage}>
+        <form className="flex flex-col gap-2" onSubmit={handleSaveStorage}>
           <SettingsField label={t("localEngine.panel.storageLabel")}>
             <div className="flex items-center gap-2">
               <input
@@ -347,147 +497,293 @@ export default function SettingsLocalEngine() {
                 {t("localEngine.panel.saveStorage")}
               </Button>
             </div>
-            <p className="mt-1 text-[11px] text-neutral-500">
-              {t("localEngine.panel.storageHint")}
-            </p>
           </SettingsField>
         </form>
 
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
-            {t("localEngine.panel.lightweightTitle")}
-          </h3>
+        {/* Download source selector (Hugging Face Hub / HF-Mirror) */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <span className="text-[11px] text-neutral-400">
+            {t("localEngine.panel.downloadSource")}
+          </span>
           <div
-            data-testid="local-engine-lightweight-list"
-            className="flex flex-col divide-y divide-white/[0.06] rounded-xl bg-white/[0.02] px-3"
+            role="radiogroup"
+            aria-label={t("localEngine.panel.downloadSource")}
+            className="inline-flex items-center gap-1 rounded-lg bg-white/[0.04] p-0.5"
           >
-            {lightweightModels.map((model) => (
-              <div
-                key={model.id}
-                data-testid={`local-engine-model-${model.id}`}
-                className="flex flex-wrap items-center justify-between gap-2 py-2"
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs text-neutral-200">
-                    <span className="truncate">{model.name}</span>
-                    <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
-                      {model.capability}
-                    </span>
-                  </div>
-                  <div className="text-[11px] text-neutral-500">
-                    {formatSize(model.sizeBytes || model.expectedBytes)} ·{" "}
-                    {model.installed
-                      ? t("localEngine.panel.ready")
-                      : t("localEngine.panel.downloadable")}
-                  </div>
-                </div>
-                {model.installed ? (
-                  <span className="rounded-md bg-[#a7ffd4]/15 px-2 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
-                    {t("localEngine.panel.ready")}
-                  </span>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={Boolean(busy) || !state.connected}
-                    onClick={() => void handleInstall(model.id)}
-                  >
-                    <IconDownload size={12} className="mr-1 inline" />
-                    {t("localEngine.panel.download")}
-                  </Button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <h3 className="text-[11px] font-medium uppercase tracking-wider text-neutral-400">
-            {t("localEngine.panel.heavyTitle")}
-          </h3>
-          <div
-            data-testid="local-engine-heavy-list"
-            className="flex flex-col divide-y divide-white/[0.06] rounded-xl bg-white/[0.02] px-3"
-          >
-            {heavyModels.map((model) => {
-              const live = progressByModel[model.id] || model.download;
-              const isDownloading = live?.status === "downloading";
-              const pct = live?.percent ?? 0;
+            {[
+              {
+                id: "hub",
+                value: VOO_HF_HUB_ORIGIN,
+                label: t("localEngine.panel.downloadSourceHub"),
+              },
+              {
+                id: "mirror",
+                value: VOO_HF_MIRROR_ORIGIN,
+                label: t("localEngine.panel.downloadSourceMirror"),
+              },
+            ].map((opt) => {
+              const active = hfEndpoint === opt.value;
               return (
-                <div
-                  key={model.id}
-                  data-testid={`local-engine-model-${model.id}`}
-                  className="flex flex-col gap-1.5 py-2.5"
+                <button
+                  key={opt.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  data-testid={`local-engine-hf-${opt.id}`}
+                  onClick={() => pickHfEndpoint(opt.value)}
+                  className={`rounded-md px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                    active
+                      ? "bg-white/[0.12] font-medium text-neutral-100"
+                      : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+                  }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-200">
-                        <span className="truncate">{model.name}</span>
-                        <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
-                          {model.capability}
-                        </span>
-                        {model.recommended ? (
-                          <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
-                            {t("localEngine.panel.recommended")}
-                          </span>
-                        ) : null}
-                        {model.highMemory ? (
-                          <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
-                            {t("localEngine.panel.highMemory")}
-                          </span>
-                        ) : null}
-                      </div>
-                      <div className="mt-0.5 text-[11px] text-neutral-400">
-                        {isDownloading
-                          ? t("localEngine.panel.downloading", { percent: pct })
-                          : model.installed
-                            ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
-                            : model.configurableSource
-                              ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                              : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
-                      </div>
-                    </div>
-
-                    <div className="flex items-center gap-1.5">
-                      {isDownloading ? (
-                        <Button
-                          type="button"
-                          onClick={() => void handleCancelInstall(model.id)}
-                        >
-                          {t("localEngine.panel.cancel")}
-                        </Button>
-                      ) : model.installed ? (
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          disabled={Boolean(busy) || !state.connected}
-                          onClick={() => void handleRemove(model.id)}
-                        >
-                          {t("localEngine.panel.remove")}
-                        </Button>
-                      ) : !model.configurableSource ? (
-                        <Button
-                          type="button"
-                          disabled={Boolean(busy) || !state.connected}
-                          onClick={() => void handleInstall(model.id)}
-                        >
-                          <IconDownload size={12} className="mr-1 inline" />
-                          {t("localEngine.panel.download")}
-                        </Button>
-                      ) : null}
-                    </div>
-                  </div>
-                  {isDownloading ? (
-                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
-                      <div
-                        className="h-full rounded-full bg-[#a7ffd4] transition-all"
-                        style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
-                      />
-                    </div>
-                  ) : null}
-                </div>
+                  {opt.label}
+                </button>
               );
             })}
           </div>
+        </div>
+
+        {/* Hardware-aware recommendation strip */}
+        <div
+          data-testid="local-engine-hardware-banner"
+          data-hardware-tier={hardwareProfile.tier}
+          className="flex flex-col gap-1 rounded-xl bg-white/[0.03] px-3 py-2.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11px] font-medium text-neutral-200">
+              {t("localEngine.hardware.title")}
+            </span>
+            <span
+              className={`rounded-md px-2 py-0.5 font-mono text-[10px] ${
+                hardwareProfile.tier === "pro"
+                  ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
+                  : hardwareProfile.tier === "standard"
+                    ? "bg-white/[0.08] text-neutral-200"
+                    : "bg-amber-500/15 text-amber-300"
+              }`}
+            >
+              {t(`localEngine.hardware.tier.${hardwareProfile.tier}`)}
+            </span>
+          </div>
+          <p className="text-[11px] text-neutral-400">
+            {t(`localEngine.hardware.desc.${hardwareProfile.tier}`)}
+          </p>
+        </div>
+
+        {/* Capability category filter strip */}
+        <div
+          role="tablist"
+          aria-label={t("localEngine.panel.title")}
+          className="flex flex-wrap items-center gap-1 pt-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeCategory === "all"}
+            data-testid="local-engine-cat-all"
+            onClick={() => setActiveCategory("all")}
+            className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+              activeCategory === "all"
+                ? "bg-white/[0.12] font-medium text-neutral-100"
+                : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+            }`}
+          >
+            {t("localEngine.panel.catAll")}
+          </button>
+          {groupedCategories.map((group) => {
+            const selected = activeCategory === group.id;
+            return (
+              <button
+                key={group.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                data-testid={`local-engine-cat-${group.id}`}
+                onClick={() => setActiveCategory(group.id)}
+                className={`rounded-lg px-2.5 py-1 text-[11px] outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                  selected
+                    ? "bg-white/[0.12] font-medium text-neutral-100"
+                    : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
+                }`}
+              >
+                {t(`localEngine.panel.cat.${group.id}`)}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Categorized model groups with clear purpose descriptions */}
+        <div className="flex flex-col gap-3">
+          {visibleGroups.map((group) => (
+            <div
+              key={group.id}
+              data-testid={`local-engine-group-${group.id}`}
+              className="flex flex-col gap-1.5"
+            >
+              <div className="flex flex-wrap items-baseline justify-between gap-2 px-0.5">
+                <h3 className="text-xs font-medium text-neutral-200">
+                  {t(`localEngine.panel.cat.${group.id}`)}
+                </h3>
+                <span className="text-[11px] text-neutral-400">
+                  {t(`localEngine.panel.cat.${group.id}Desc`)}
+                </span>
+              </div>
+
+              <div className="flex flex-col divide-y divide-white/[0.06] rounded-xl bg-white/[0.03] px-3">
+                {group.models.map((model) => {
+                  const live = progressByModel[model.id] || model.download;
+                  const isDownloading = live?.status === "downloading";
+                  const pct = live?.percent ?? 0;
+                  const isBundled = model.tier === "bundled";
+                  return (
+                    <div
+                      key={model.id}
+                      data-testid={`local-engine-model-${model.id}`}
+                      className="flex flex-col gap-1.5 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <LocalModelIcon model={model} />
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-100">
+                              <span className="truncate">{model.name}</span>
+                              {isModelRecommendedForHardware(model, hardwareProfile) ? (
+                                <span className="rounded-md bg-[#a7ffd4]/15 px-1.5 py-0.5 font-mono text-[10px] text-[#a7ffd4]">
+                                  {t("localEngine.panel.recommended")}
+                                </span>
+                              ) : null}
+                              {model.highMemory ? (
+                                <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                                  {t("localEngine.panel.highMemory")}
+                                </span>
+                              ) : null}
+                            </div>
+                            <div className="mt-0.5 text-[11px] text-neutral-400">
+                              {isDownloading
+                                ? t("localEngine.panel.downloading", { percent: pct })
+                                : model.installed
+                                  ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
+                                  : model.configurableSource
+                                    ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
+                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5">
+                          {(() => {
+                            const publicDownloadUrl =
+                              resolveModelPublicDownloadUrl(model, hfEndpoint);
+                            if (!publicDownloadUrl) return null;
+                            const sourceName =
+                              hfEndpoint === VOO_HF_MIRROR_ORIGIN
+                                ? t("localEngine.panel.downloadSourceMirror")
+                                : t("localEngine.panel.downloadSourceHub");
+                            const linkTitle = t(
+                              "localEngine.panel.openPublicDownload",
+                              { source: sourceName },
+                            );
+                            return (
+                              <a
+                                href={publicDownloadUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                title={linkTitle}
+                                aria-label={linkTitle}
+                                data-testid={`local-engine-link-${model.id}`}
+                                className="flex size-7 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+                              >
+                                <ExternalLink
+                                  size={12}
+                                  strokeWidth={1.6}
+                                  aria-hidden="true"
+                                />
+                              </a>
+                            );
+                          })()}
+                          {isDownloading ? (
+                            <Button
+                              type="button"
+                              onClick={() => void handleCancelInstall(model.id)}
+                            >
+                              {t("localEngine.panel.cancel")}
+                            </Button>
+                          ) : model.installed ? (
+                            isBundled ? (
+                              <span className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400">
+                                {t("localEngine.panel.ready")}
+                              </span>
+                            ) : (
+                              <>
+                                <span
+                                  data-testid={`local-engine-downloaded-${model.id}`}
+                                  className="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[10px] text-emerald-400"
+                                >
+                                  {t("localEngine.panel.downloaded")}
+                                </span>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  data-testid={`local-engine-delete-${model.id}`}
+                                  disabled={Boolean(busy) || (!state.connected && !hasDesktopBridge)}
+                                  onClick={() => void handleRemove(model.id)}
+                                >
+                                  {t("localEngine.panel.delete")}
+                                </Button>
+                              </>
+                            )
+                          ) : !model.configurableSource ? (() => {
+                            const directUrl = resolveModelPublicDownloadUrl(
+                              model,
+                              hfEndpoint,
+                            );
+                            const canEngineInstall =
+                              state.connected || hasDesktopBridge;
+                            if (!canEngineInstall && directUrl) {
+                              return (
+                                <a
+                                  href={directUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  data-testid={`local-engine-download-${model.id}`}
+                                  className="inline-flex min-h-8 items-center rounded-lg bg-white/[0.08] px-3 py-1.5 text-xs font-medium text-neutral-100 outline-none transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                                >
+                                  <IconDownload size={12} className="mr-1 inline" />
+                                  {t("localEngine.panel.download")}
+                                </a>
+                              );
+                            }
+                            return (
+                              <Button
+                                type="button"
+                                data-testid={`local-engine-download-${model.id}`}
+                                disabled={Boolean(busy) || !canEngineInstall}
+                                title={!canEngineInstall ? t("localEngine.panel.statusDisconnected") : undefined}
+                                onClick={() => void handleInstall(model.id)}
+                              >
+                                <IconDownload size={12} className="mr-1 inline" />
+                                {t("localEngine.panel.download")}
+                              </Button>
+                            );
+                          })() : null}
+                        </div>
+                      </div>
+
+                      {isDownloading ? (
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.08]">
+                          <div
+                            className="h-full rounded-full bg-[#a7ffd4] transition-all"
+                            style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </div>
 
         {notice ? (

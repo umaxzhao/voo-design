@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-const NARROW_VIEWPORT_QUERY = "(max-width: 768px)";
+const NARROW_VIEWPORT_QUERY = "(max-width: 640px)";
 
 export function subscribeToNarrowViewport(onChange, media = window.matchMedia(NARROW_VIEWPORT_QUERY)) {
   const update = (event) => onChange(event.matches);

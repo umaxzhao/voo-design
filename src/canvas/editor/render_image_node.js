@@ -105,11 +105,37 @@ export function drawImageNode(
   const vectorFill =
     node.fill &&
     node.fill !== "transparent" &&
+    node.fill !== "none" &&
     !isImagePaint(node.fill) &&
     fillAlpha > 0 &&
     node.fillHidden !== true;
 
   if (vectorFill) {
+    if (matte && node.width > 0 && node.height > 0 && typeof document !== "undefined") {
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = Math.max(1, Math.ceil(node.width));
+      offCanvas.height = Math.max(1, Math.ceil(node.height));
+      const offCtx = offCanvas.getContext("2d");
+      if (offCtx) {
+        offCtx.translate(-node.x, -node.y);
+        offCtx.fillStyle = resolvePaintStyle(
+          offCtx,
+          node.fill,
+          node.x,
+          node.y,
+          node.width,
+          node.height,
+          fillAlpha,
+        );
+        fillRoundRect(offCtx, node.x, node.y, node.width, node.height, radii);
+        drawImageStroke(offCtx, node, baseAlpha);
+        offCtx.globalCompositeOperation = "destination-in";
+        offCtx.globalAlpha = 1;
+        offCtx.drawImage(matte, node.x, node.y, node.width, node.height);
+        ctx.drawImage(offCanvas, node.x, node.y, node.width, node.height);
+        return;
+      }
+    }
     ctx.fillStyle = resolvePaintStyle(
       ctx,
       node.fill,
@@ -334,4 +360,61 @@ export function drawImageNode(
   }
 
   drawImageStroke(ctx, node, baseAlpha);
+}
+
+/**
+ * Renders any pre-painted surface (vector, shape, text, or masked offscreen canvas)
+ * through the node's live mesh warp, perspective quad, or puppet warp transform.
+ * Returns true if a non-identity deformation was rendered.
+ */
+export function drawDeformedSurface(ctx, source, node) {
+  const transform = readNodeTransform(node, { ignoreIdentity: true });
+  if (
+    transform.kind === "warp" &&
+    transform.mesh &&
+    Array.isArray(transform.mesh.points)
+  ) {
+    if (
+      transform.mesh.type === "bicubic" ||
+      (transform.mesh.cols === 3 &&
+        transform.mesh.rows === 3 &&
+        transform.mesh.points.length === 16 &&
+        transform.mesh.isCurve !== false)
+    ) {
+      const divs = Math.min(
+        48,
+        Math.max(12, Math.round(12 * warpOutputScale(ctx))),
+      );
+      const mesh = cachedSubdivision("bicubic", node, ctx, () =>
+        subdivideBicubicWarpPatch(warpMeshPointsInDoc(node), divs),
+      );
+      renderWarpMesh(ctx, source, node.width, node.height, mesh, divs, divs);
+    } else {
+      const cols = transform.mesh.cols || 3;
+      const rows = transform.mesh.rows || 3;
+      renderWarpMesh(
+        ctx,
+        source,
+        node.width,
+        node.height,
+        warpMeshPointsInDoc(node),
+        cols,
+        rows,
+        transform.mesh.activeCells,
+      );
+    }
+    return true;
+  }
+  if (
+    transform.kind === "perspective" &&
+    transform.corners &&
+    transform.corners.length === 4
+  ) {
+    const mesh = cachedSubdivision("perspective", node, ctx, () =>
+      subdividePerspectiveQuad(perspectiveCornersInDoc(node), 6),
+    );
+    renderWarpMesh(ctx, source, node.width, node.height, mesh, 6, 6);
+    return true;
+  }
+  return false;
 }

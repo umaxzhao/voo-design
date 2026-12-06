@@ -45,7 +45,6 @@ describe("Modifiers group", () => {
     const html = renderSections();
     expect(html).not.toContain('data-testid="editor-modifiers-section"');
     expect(html).not.toContain('data-testid="editor-modifiers-empty"');
-    expect(html).toContain('data-testid="properties-add-menu"');
     expect(html).not.toContain('editor-repeat-array-section');
     expect(html).not.toContain('editor.props.repeatArray');
     expect(html).not.toContain('editor-linear-array-enable');

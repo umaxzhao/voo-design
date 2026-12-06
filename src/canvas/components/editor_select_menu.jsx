@@ -17,7 +17,7 @@ import { moveEditorMenuFocus } from "./editor_menu_navigation.js";
 import { useHoverMenu } from "./use_hover_menu.js";
 
 const toolButtonClass = (active) =>
-  `flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+  `flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
     active
       ? "bg-white text-black font-medium"
       : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
@@ -37,9 +37,8 @@ export function PuppetIcon({ size = 16 }) {
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      <line x1="12" x2="12" y1="17" y2="21" />
-      <path d="M5 9L9 5l17 17-4 4-10-10" />
-      <path d="M9 5l2-2a2 2 0 0 1 2.83 0L19 8a2 2 0 0 1 0 2.83l-2 2" />
+      <path d="M12 17v5" />
+      <path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z" />
     </svg>
   );
 }
@@ -251,7 +250,7 @@ export default function EditorSelectMenu({ tool, onTool }) {
         ref={chevronRef}
         type="button"
         data-testid="editor-select-menu-trigger"
-        className="editor-toolbar-menu-trigger absolute bottom-0 left-1/2 z-10 flex h-3.5 w-3.5 -translate-x-1/2 items-center justify-center rounded-full text-neutral-400 transition-colors hover:text-neutral-100 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
+        className="editor-toolbar-menu-trigger absolute -bottom-1 left-1/2 z-10 flex h-3 w-3 -translate-x-1/2 items-center justify-center rounded-full text-white/30 transition-colors hover:text-white/75 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900"
         aria-label={menuLabel}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -260,7 +259,7 @@ export default function EditorSelectMenu({ tool, onTool }) {
         onClick={toggleMenu}
       >
         <IconChevronDown
-          size={10}
+          size={9}
           className={`pointer-events-none ${open ? "text-white" : ""}`}
         />
       </button>

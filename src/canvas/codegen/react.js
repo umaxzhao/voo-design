@@ -65,7 +65,7 @@ export function generateReact(renderTree) {
   const body = renderDescriptor(renderTree.root, REACT_DIALECT, 2);
   return [
     "/**",
-    " * Generated from VOO Design.",
+    " * Generated from VOO Create.",
     " * Tailwind CSS is required for the utility classes in this component.",
     " */",
     `export default function ${component}() {`,

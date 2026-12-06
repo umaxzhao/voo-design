@@ -2,11 +2,14 @@ import PropTypes from "prop-types";
 import { PROVIDER_ID } from "../../shared/providers.js";
 import { assetUrl } from "../asset_url.js";
 import { IconApi, ICON_STROKE_WIDTH } from "../icons.jsx";
+import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 
 // Use sourced provider marks; never substitute a hand-drawn lookalike.
 const PROVIDER_MARKS = Object.freeze({
   "claude-cli": "claude",
   cli: "openai",
+  opencode: "opencode",
+  "opencode-cli": "opencode",
   "antigravity-cli": "antigravity",
   "deepseek-harness": "deepseek",
   "deepseek-harness-models": "deepseek",
@@ -46,7 +49,8 @@ export function hasProviderLogo(providerId) {
     providerId === "credits" ||
     providerId === "voo" ||
     providerId === "voo_credits" ||
-    Object.hasOwn(PROVIDER_MARKS, providerId)
+    Object.hasOwn(PROVIDER_MARKS, providerId) ||
+    Boolean(resolveTheSvgUrl(providerId))
   );
 }
 
@@ -56,29 +60,42 @@ export function ProviderLogo({ providerId, size = 16, className = "" }) {
     providerId === "credits" ||
     providerId === "voo" ||
     providerId === "voo_credits";
-  const mark = PROVIDER_MARKS[providerId];
-  if (!mark && !isCredits) {
+  if (isCredits) {
     return (
-      <IconApi
-        aria-hidden="true"
-        size={size}
-        strokeWidth={ICON_STROKE_WIDTH}
-        className={`shrink-0 text-neutral-400 ${className}`}
+      <img
+        src={assetUrl("voo-mark.svg")}
+        alt=""
+        width={size}
+        height={size}
+        className={`shrink-0 object-contain brightness-0 invert ${className}`}
       />
     );
   }
 
-  return (
+  const mark = PROVIDER_MARKS[providerId];
+  const fallback = mark ? (
     <img
-      src={assetUrl(
-        isCredits
-          ? "voo-mark.svg"
-          : `brand-icons/${mark}.svg`,
-      )}
+      src={assetUrl(`brand-icons/${mark}.svg`)}
       alt=""
       width={size}
       height={size}
       className={`shrink-0 object-contain brightness-0 invert ${className}`}
+    />
+  ) : (
+    <IconApi
+      aria-hidden="true"
+      size={size}
+      strokeWidth={ICON_STROKE_WIDTH}
+      className={`shrink-0 text-neutral-400 ${className}`}
+    />
+  );
+
+  return (
+    <TheSvgIcon
+      brand={providerId}
+      size={size}
+      className={className}
+      fallback={fallback}
     />
   );
 }

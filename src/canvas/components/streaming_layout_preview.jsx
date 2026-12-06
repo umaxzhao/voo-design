@@ -6,7 +6,8 @@ import {
   streamingCursorScreenPoint,
   streamingCursorTarget,
 } from "../editor/streaming_cursor_target.js";
-import { IconCursor } from "../icons.jsx";
+import DesignBotAvatar from "./agent-panel/design_bot_avatar.jsx";
+import { getActiveDesignBot } from "../../shared/agent_persona.js";
 
 const PREVIEW_MAX_EDGE = 2048;
 const PREVIEW_INTERVAL_MS = 100;
@@ -18,6 +19,9 @@ export default function StreamingLayoutPreview({
   height,
   t,
 }) {
+  const activeBot = getActiveDesignBot();
+  const botColor = activeBot?.bot?.color || "var(--voo-accent-purple, #9B5CFF)";
+  const botName = activeBot?.bot?.codename || activeBot?.name || "Voo";
   const [ready, setReady] = useState(false);
   const canvasRef = useRef(null);
   const canvasWrapRef = useRef(null);
@@ -173,12 +177,23 @@ export default function StreamingLayoutPreview({
     <div
       ref={canvasWrapRef}
       data-testid="streaming-layout-frame-preview"
-      className="relative h-full w-full overflow-hidden bg-neutral-900/40"
+      className="relative h-full w-full overflow-hidden bg-neutral-900"
     >
-      {!ready && <div data-testid="streaming-layout-skeleton" role="status" aria-label={t("agent.panel.busy")}
-        className="absolute inset-x-0 top-6 flex justify-center text-[12px] text-neutral-300">
-        {t("agent.authoring.generation")}
-      </div>}
+      {!ready && (
+        <div
+          data-testid="streaming-layout-skeleton"
+          role="status"
+          aria-label={t("agent.panel.busy")}
+          className="absolute inset-0 overflow-hidden bg-neutral-950"
+        >
+          {/* Minimal Google Stitch-style breathing liquid aurora + silky diagonal sheen (no duplicate pill; live Bot cursor carries status) */}
+          <div className="voo-stitch-blob-mint pointer-events-none absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full motion-safe:animate-pulse" />
+          <div className="voo-stitch-blob-violet pointer-events-none absolute -bottom-1/4 -right-1/4 h-[85%] w-[85%] rounded-full" />
+          <div className="voo-stitch-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2" />
+          <div className="pointer-events-none absolute inset-0 border border-white/[0.06]" />
+          <span className="sr-only">{t("agent.authoring.generation")}</span>
+        </div>
+      )}
       <canvas
         ref={canvasRef}
         data-testid="streaming-layout-preview"
@@ -192,11 +207,29 @@ export default function StreamingLayoutPreview({
         aria-hidden="true"
         className="pointer-events-none absolute z-30 opacity-0 transition-[left,top,opacity] duration-300 ease-out motion-reduce:transition-none"
       >
-        <IconCursor size={18} strokeWidth={1.5} className="text-[#E5B2FF]" />
-        <span className="ml-4 mt-1 flex items-center gap-1.5 w-max rounded-lg bg-neutral-950/95 px-2.5 py-1 text-[11px] font-medium text-[#E5B2FF] shadow-panel">
-          <span className="inline-block size-1.5 rounded-full bg-[#E5B2FF] motion-safe:animate-pulse" />
-          <span>{t("agent.title")}</span>
-        </span>
+        <svg
+          width="14"
+          height="17"
+          viewBox="0 0 14 17"
+          fill="none"
+          aria-hidden="true"
+          className="block"
+        >
+          <path
+            d="M1 1L1 15.5L5.4 11.6L12.4 10.4Z"
+            fill={botColor}
+            stroke="#111113"
+            strokeWidth="1.5"
+            strokeLinejoin="round"
+          />
+        </svg>
+        <div className="ml-3.5 -mt-1 flex w-max items-center gap-1">
+          <DesignBotAvatar bot={activeBot} size={28} mood="thinking" />
+          <span className="flex h-[26px] items-center gap-1.5 rounded-full bg-neutral-900/95 px-2.5 text-[11px] font-medium text-neutral-100">
+            <span style={{ color: botColor }}>{botName}</span>
+            <span>{t("agent.authoring.generation")}</span>
+          </span>
+        </div>
       </div>
     </div>
   );

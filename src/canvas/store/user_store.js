@@ -54,6 +54,7 @@ function saveSet(key, set) {
 export const useUserStore = create((set, get, api) => {
   if (api) api.getInitialState = get;
   let latestCreditsRefresh = 0;
+  let activeOAuthController = null;
   return {
     user: loadSavedUser(),
     likes: loadSavedSet(LIKES_STORAGE_KEY),
@@ -294,10 +295,27 @@ export const useUserStore = create((set, get, api) => {
       }
     },
 
+    cancelOAuth: () => {
+      if (activeOAuthController) {
+        activeOAuthController.abort();
+        activeOAuthController = null;
+      }
+      set({ authBusy: false, oauthBusyProvider: null });
+    },
+
     loginWithOAuth: async (provider) => {
+      if (activeOAuthController) {
+        activeOAuthController.abort();
+      }
+      const controller =
+        typeof AbortController === "function" ? new AbortController() : null;
+      activeOAuthController = controller;
       set({ authBusy: true, oauthBusyProvider: provider, authError: "" });
       try {
-        const serverUser = await startOAuth(provider);
+        const serverUser = await startOAuth(provider, {
+          signal: controller?.signal,
+        });
+        if (activeOAuthController === controller) activeOAuthController = null;
         const local = serverUserToLocal(serverUser);
         saveUser(local);
         set({
@@ -312,11 +330,15 @@ export const useUserStore = create((set, get, api) => {
         }
         return local;
       } catch (error) {
-        set({
-          authBusy: false,
-          oauthBusyProvider: null,
-          authError: error?.code || "oauthFailed",
-        });
+        if (activeOAuthController === controller) {
+          activeOAuthController = null;
+          set({
+            authBusy: false,
+            oauthBusyProvider: null,
+            authError:
+              error?.code === "cancelled" ? "" : error?.code || "oauthFailed",
+          });
+        }
         throw error;
       }
     },

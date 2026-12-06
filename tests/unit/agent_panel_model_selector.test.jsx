@@ -50,12 +50,15 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
       const agyGroup = CLI_MODEL_GROUPS.find((g) => g.cliId === "antigravity");
       expect(agyGroup).toBeDefined();
       const ids = agyGroup.models.map((m) => m.id);
-      expect(ids).toContain("antigravity:gemini-3.8-flash-high");
+      expect(ids).toContain("antigravity:gemini-4-neon-medium");
+      expect(ids).toContain("antigravity:gemini-4-neon-high");
+      expect(ids).toContain("antigravity:gemini-4-carbon-medium");
+      expect(ids).toContain("antigravity:gemini-4-hydrogen-medium");
       expect(ids).toContain("antigravity:claude-sonnet-5-5-high");
       expect(ids).toContain("antigravity:claude-opus-5-5-high");
-      expect(ids).toContain("antigravity:gpt-oss-120b-medium");
       expect(ids).not.toContain("antigravity:claude-sonnet-4-6");
       expect(ids).not.toContain("antigravity:gemini-2.5-pro");
+      expect(ids).not.toContain("antigravity:gemini-3.8-flash-high");
     });
   });
 
@@ -71,8 +74,8 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
     });
 
     it("formats known Antigravity models cleanly", () => {
-      const label = getModelDisplayLabel("antigravity:gemini-3.8-flash-high");
-      expect(label).toBe("3.8 FlashHigh");
+      const label = getModelDisplayLabel("antigravity:gemini-4-neon-high");
+      expect(label).toBe("4 NeonHigh");
     });
 
     it("gracefully falls back for unknown prefixes", () => {
@@ -82,11 +85,11 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
 
     it("separates platform icon metadata from adjacent model and tier text", () => {
       expect(
-        getModelDisplayParts("antigravity:gemini-3.8-flash-medium"),
+        getModelDisplayParts("antigravity:gemini-4-neon-medium"),
       ).toMatchObject({
         providerId: "antigravity-cli",
         platformName: "Antigravity",
-        modelName: "3.8 Flash",
+        modelName: "4 Neon",
         tier: "Medium",
       });
     });
@@ -102,9 +105,9 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
       setSetting(AGENT_SETTING.MODEL, "codex:gpt-6-astra");
       expect(getSetting(AGENT_SETTING.MODEL)).toBe("codex:gpt-6-astra");
 
-      setSetting(AGENT_SETTING.MODEL, "antigravity:gemini-3.8-flash-high");
+      setSetting(AGENT_SETTING.MODEL, "antigravity:gemini-4-neon-medium");
       expect(getSetting(AGENT_SETTING.MODEL)).toBe(
-        "antigravity:gemini-3.8-flash-high",
+        "antigravity:gemini-4-neon-medium",
       );
     });
 
@@ -123,13 +126,13 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
     });
 
     it("renders with chosen model when setting is changed", () => {
-      setSetting(AGENT_SETTING.MODEL, "antigravity:gemini-3.8-flash-high");
+      setSetting(AGENT_SETTING.MODEL, "antigravity:gemini-4-neon-high");
       const html = renderToStaticMarkup(
         <CanvasAgentPanel onClose={() => {}} />,
       );
 
-      expect(html).toContain("3.8 FlashHigh");
-      expect(html).toContain("brand-icons/antigravity.svg");
+      expect(html).toContain("4 NeonHigh");
+      expect(html).toMatch(/brand-icons\/antigravity\.svg|thesvg\.org\/icons\/antigravity|<svg /);
     });
   });
 });

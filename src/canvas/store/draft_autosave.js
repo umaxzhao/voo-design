@@ -10,6 +10,7 @@ import { buildVooFile } from "./project_io.js";
 import { encodeVooBinary } from "./voo_binary.js";
 import { findDraftEntry } from "./draft-entry.js";
 export { findDraftEntry } from "./draft-entry.js";
+import { addRecentFile } from "./recent_files.js";
 import { saveDraftBytes } from "./draft_store.js";
 
 /** Quiet period after the last change before a draft copy is written. */
@@ -38,10 +39,17 @@ function collectPages(store, enginesRef, snapshotsRef) {
  * false when there is nothing to write (saved document, no recent entry) or
  * the write failed. Never throws.
  */
-export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef }) {
+export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef, skipCover = false }) {
   try {
     if (!store || store.filePath || !(store.nodes || []).length) return false;
-    const entry = findDraftEntry(store.fileName);
+    const fallbackName = store.fileName || "Untitled.voo";
+    const entry =
+      findDraftEntry(fallbackName) ||
+      addRecentFile({
+        name: fallbackName,
+        path: null,
+        isDraft: true,
+      });
     if (!entry) return false;
     const pages = collectPages(store, enginesRef, snapshotsRef);
     const focusedId = store.editingNodeId;
@@ -55,11 +63,13 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef }) {
       editingNodeId: focusedId,
     };
     const vooFile = await buildVooFile({ document, kind: "design", version: 2 });
-    try {
-      const { createProjectCover } = await import("../previews/project_cover.js");
-      vooFile.preview = await createProjectCover(vooFile, { preferEmbedded: false });
-    } catch (error) {
-      console.warn("[VOO] Draft cover unavailable; retaining document snapshot:", error);
+    if (!skipCover) {
+      try {
+        const { createProjectCover } = await import("../previews/project_cover.js");
+        vooFile.preview = await createProjectCover(vooFile, { preferEmbedded: false });
+      } catch (error) {
+        console.warn("[VOO] Draft cover unavailable; retaining document snapshot:", error);
+      }
     }
     return await saveDraftBytes(entry.id, encodeVooBinary(vooFile), entry.name);
   } catch (err) {
@@ -70,7 +80,8 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef }) {
 
 /**
  * Debounced scheduler: every notify() restarts the timer, so the write runs
- * once, DRAFT_AUTOSAVE_DELAY_MS after the last change.
+ * once, delayMs after the last change. flush() commits immediately without
+ * dropping pending edits on tab switch, pagehide, or app close.
  */
 export function createDraftAutosaver({
   write,
@@ -88,8 +99,16 @@ export function createDraftAutosaver({
       cancel();
       timer = setTimer(() => {
         timer = null;
-        void write();
+        void write({ skipCover: false });
       }, delayMs);
+    },
+    flush(force = false) {
+      const hadPending = timer !== null;
+      cancel();
+      if (hadPending || force) {
+        return Promise.resolve(write({ skipCover: true }));
+      }
+      return Promise.resolve(false);
     },
     cancel,
   };

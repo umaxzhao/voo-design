@@ -10,6 +10,7 @@ import {
 } from "../icons.jsx";
 import { describeNode } from "../editor/scene_model_serialization.js";
 import { sourceLayerRows } from "./editor-instance-layer-model.js";
+import { layerIndentPx } from "./editor_layer_indent.js";
 
 function SourceNodeIcon({ kind }) {
   const Icon =
@@ -101,7 +102,7 @@ export default function EditorInstanceChildRows({
               ? "bg-[#2a2a2a] text-white"
               : "text-neutral-400 hover:bg-[#222222] hover:text-neutral-200"
           }`}
-          style={{ paddingLeft: 8 + (depth + 1 + sourceDepth) * 14 }}
+          style={{ paddingLeft: layerIndentPx(depth + 1 + sourceDepth) }}
         >
           <span className="shrink-0 text-neutral-400">
             <SourceNodeIcon kind={node.kind} />

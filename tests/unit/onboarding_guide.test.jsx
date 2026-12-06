@@ -117,7 +117,7 @@ describe("Onboarding Guide & Local CLI Setup", () => {
     expect(html).toContain('data-testid="onboarding-close-btn"');
     expect(html).toContain('data-testid="onboarding-next-btn"');
     expect(html).toContain('data-testid="onboarding-skip-btn"');
-    expect(html).toContain("稍后配置 (跳过)");
+    expect(html).toContain("稍后配置");
   });
 
   it("does not render OnboardingGuide when open is false", () => {

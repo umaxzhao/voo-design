@@ -176,15 +176,15 @@ describe("deepseek connector inline rendering", () => {
       expect(html).not.toContain("firstRun.");
     }
     if (locale === "zh") {
-      expect(missingPlugin).toContain("VOO 插件");
+      expect(missingPlugin).toContain("VOO插件");
       expect(missingPlugin).toMatch(/data-testid="deepseek-app-status" data-installed="true"[^>]*>已安装</);
       expect(missingPlugin).toMatch(/data-testid="deepseek-plugin-status" data-installed="false"[^>]*>未安装</);
       expect(missingPlugin).toContain("待安装插件");
-      expect(missingPlugin).toContain("VOO 插件尚未安装");
-      expect(missingPlugin).toContain("安装 VOO 插件");
+      expect(missingPlugin).toContain("VOO插件尚未安装");
+      expect(missingPlugin).toContain("安装VOO插件");
       expect(missingPlugin).toContain("重新检测");
-      expect(ready).toContain("打开我的 VOO 画布");
-      expect(missingApp).toContain("下载 DeepSeek Harness");
+      expect(ready).toContain("打开我的VOO画布");
+      expect(missingApp).toContain("下载DeepSeek Harness");
     } else {
       expect(missingPlugin).toContain("VOO plugin");
       expect(missingPlugin).toContain("Installed");

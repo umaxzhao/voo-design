@@ -15,7 +15,7 @@ describe("electron-builder commercial packaging config", () => {
 
   it("covers mac, win, and linux targets", () => {
     expect(build.appId).toBe("run.voo.design");
-    expect(build.productName).toBe("VOO Design");
+    expect(build.productName).toBe("VOO Create");
     expect(build.directories.output).toBe("release");
     expect(build.mac.target).toEqual(expect.arrayContaining(["dmg", "zip"]));
     expect(build.mac.icon).toBe("build/icon.icns");

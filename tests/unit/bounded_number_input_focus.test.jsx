@@ -206,4 +206,14 @@ describe("BoundedNumberInput — scrub field container focus (P3 latency fix)", 
     );
     expect(html).toMatch(/value="20"/);
   });
+
+  it("emits live values on every scrub move and reverts on scrub cancel", async () => {
+    const { readFileSync } = await import("node:fs");
+    const src = readFileSync(
+      new URL("../../src/canvas/components/bounded_number_input.jsx", import.meta.url),
+      "utf8",
+    );
+    expect(src).toMatch(/onScrub:\s*\(next\)\s*=>\s*\{[\s\S]*?emitValue\(next\);/);
+    expect(src).toMatch(/onScrubCancel:\s*\(base\)\s*=>\s*\{[\s\S]*?emitValue\(base\);/);
+  });
 });

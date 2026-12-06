@@ -12,7 +12,32 @@ function AiRepairDownloadDialog({ state, onDownload, onCancel }) {
   const failed = state.phase === "failed" || state.phase === "runFailed";
   const dialogRef = useRef(null);
   const titleId = useId();
-  useModalFocus({ open: true, dialogRef, onClose: onCancel });
+  useModalFocus({ open: !running, dialogRef, onClose: onCancel });
+
+  if (running) {
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="ai-repair-running-toast"
+        className="pointer-events-auto absolute top-20 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2.5 rounded-full bg-neutral-900/95 px-3.5 py-1.5 text-[11px] text-neutral-100 shadow-pop backdrop-blur-md"
+      >
+        <span
+          aria-hidden="true"
+          className="h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-white/25 border-t-[#E5B2FF]"
+        />
+        <span>{t(`${copy}.running`)}</span>
+        <button
+          type="button"
+          onClick={onCancel}
+          className="rounded-full px-2 py-0.5 text-[10px] text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+        >
+          {t("editor.cancel")}
+        </button>
+      </div>
+    );
+  }
+
   const detail = downloading
     ? t(`${copy}.downloading`, { percent: state.progress ?? 0 })
     : running

@@ -44,12 +44,35 @@ export async function critiqueHtml({ editor, frameId, brief, html, frame, stream
   const repair = await repairHtml({ brief, html, issues: [...review.value.issues, ...checks.issues], streamStep, config, signal });
   return { html: repair.html, trace: [...review.trace, ...repair.trace], repaired: true };
 }
+const DECORATIVE_GLYPH_RE = /\p{Extended_Pictographic}|[\u2605\u2606\u2726\u2727]/gu;
+
+export function stripDecorativeEmojiAndStars(html) {
+  return String(html || '').replace(/(>[^<]+<)/g, (segment) =>
+    segment.replace(DECORATIVE_GLYPH_RE, ''),
+  );
+}
+
 export async function repairHtml({ brief, html, issues, streamStep, config, signal }) {
-  const repair = await callJson({ streamStep, config, signal, system: UI_RULES + ' Return {patches:[{id,html}]} for ONE targeted repair. Strip decorative emoji, stars and icons flagged by the deterministic checks; retain functional monochrome icons only. Each html is a single full replacement element preserving its data-voo-id. No overlapping targets. Retain all other content and styling.', user: JSON.stringify({ brief, html, issues }), validate: value => {
-    const result = validatePatches(value);
-    if (!result.ok) return result;
-    try { splicePatches(html, value.patches); return result; }
-    catch (error) { return { ok: false, errors: [error.message] }; }
-  } });
-  return { html: splicePatches(html, repair.value.patches), trace: repair.trace, repaired: true };
+  const hardIssues = (Array.isArray(issues) ? issues : []).filter((i) => i?.hard);
+  const onlyEmojiHardFail =
+    hardIssues.length > 0 &&
+    hardIssues.every((i) => i.problem === 'Decorative emoji or stars') &&
+    (Array.isArray(issues) ? issues.length === hardIssues.length : true);
+  if (onlyEmojiHardFail) {
+    return { html: stripDecorativeEmojiAndStars(html), trace: [], repaired: true };
+  }
+  try {
+    const repair = await callJson({ streamStep, config, signal, system: UI_RULES + ' Return {patches:[{id,html}]} for ONE targeted repair. Strip decorative emoji, stars and icons flagged by the deterministic checks; retain functional monochrome icons only. Each html is a single full replacement element preserving its data-voo-id. No overlapping targets. Retain all other content and styling.', user: JSON.stringify({ brief, html, issues }), validate: value => {
+      const result = validatePatches(value);
+      if (!result.ok) return result;
+      try { splicePatches(html, value.patches); return result; }
+      catch (error) { return { ok: false, errors: [error.message] }; }
+    } });
+    return { html: stripDecorativeEmojiAndStars(splicePatches(html, repair.value.patches)), trace: repair.trace, repaired: true };
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const sanitized = stripDecorativeEmojiAndStars(html);
+    if (sanitized !== html) return { html: sanitized, trace: [{ stage: 'repair', errors: [error?.message ?? String(error)] }], repaired: true };
+    throw error;
+  }
 }

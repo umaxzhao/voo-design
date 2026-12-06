@@ -21,7 +21,7 @@ describe("worktree integration retains accepted product contracts", () => {
       designSystemId="auto" designSystemOptions={[]} onSelectDesignSystem={noop}
     />);
     expect(html).toContain('aria-label="welcome.prompt.settingsLabel"');
-    expect(html).not.toContain('role="radiogroup"');
+    expect(html).toContain('data-advanced-open="false"');
     expect(html).not.toContain('role="dialog"');
   });
 

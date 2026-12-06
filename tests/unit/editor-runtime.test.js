@@ -11,9 +11,9 @@ describe("deployed editor runtime gate", () => {
   it("accepts actual module/wasm content types and checks a scoped missing module", async () => {
     const fetchImpl = vi.fn(async url => responseFor(url));
     const checks = await verifyEditorRuntime("https://example.test/editor/", { fetchImpl });
-    expect(checks).toHaveLength(6);
-    expect(fetchImpl).toHaveBeenCalledTimes(7);
-    expect(fetchImpl.mock.calls.every(([url, options]) => url.pathname.startsWith("/editor/ort/") && options.method === "HEAD")).toBe(true);
+    expect(checks).toHaveLength(3);
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl.mock.calls.every(([url, options]) => (url.pathname.startsWith("/editor/ort/") || url.pathname === "/editor/canvaskit.wasm") && options.method === "HEAD")).toBe(true);
   });
 
   it.each([".mjs", ".wasm"])("blocks publication when %s files are served as generic binaries", async extension => {

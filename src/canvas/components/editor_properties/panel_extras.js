@@ -24,7 +24,7 @@ export function resolveExtras(context) {
   const single = selectionCount <= 1;
   const fills = !isWarpTool && (has("fill") || has("stroke"));
   const eligible = {
-    effects: !isWarpTool && has("effects") && object.kind !== "adjustment" && object.kind !== "region" && !isMedia,
+    effects: !isWarpTool && has("effects") && object.kind !== "region" && !isMedia,
     modifiers: !isWarpTool && single && Boolean(object?.id) && !object.isFrame && object.kind !== "frame" && object.kind !== "adjustment",
     variables: !isWarpTool && has("fill") && Boolean(colorVariableActions) && supportsColour(object) && object.kind !== "image" && selectionCount === 1,
     styles: fills && Boolean(styleActions) && object.kind !== "adjustment" && !isMedia && selectionCount === 1,

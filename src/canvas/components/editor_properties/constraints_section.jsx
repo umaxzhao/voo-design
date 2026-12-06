@@ -74,9 +74,35 @@ export default function ConstraintsSection({ object, editAndCommit }) {
           {pin("right", "horizontal", "right", h === "right" || h === "leftRight", "right-0 top-[18px] h-6 w-[18px]", "h-[18px] w-[2px]")}
           {pin("top", "vertical", "top", v === "top" || v === "topBottom", "left-[18px] top-0 h-[18px] w-6", "h-[2px] w-[18px]")}
           {pin("bottom", "vertical", "bottom", v === "bottom" || v === "topBottom", "bottom-0 left-[18px] h-[18px] w-6", "h-[2px] w-[18px]")}
-          {/* Split the centre into adjacent targets; crossing strokes cannot own the same point. */}
-          {pin("center-vertical", "vertical", "center", v === "center", "left-[18px] top-[18px] h-6 w-3", "h-[18px] w-[2px]", "centerVertical")}
-          {pin("center-horizontal", "horizontal", "center", h === "center", "left-[30px] top-[18px] h-6 w-3", "h-[2px] w-[10px]", "centerHorizontal")}
+          {/* Centered crosshair (+) visually crosses at (30, 30); split transparent hit targets keep each axis independently clickable. */}
+          <span
+            aria-hidden="true"
+            data-testid="editor-constraints-crosshair-vertical"
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-[18px] w-[2px] -translate-x-1/2 -translate-y-1/2 rounded-md transition-colors ${v === "center" ? "bg-[#a7ffd4]" : "bg-[#525252]"}`}
+          />
+          <span
+            aria-hidden="true"
+            data-testid="editor-constraints-crosshair-horizontal"
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-[2px] w-[18px] -translate-x-1/2 -translate-y-1/2 rounded-md transition-colors ${h === "center" ? "bg-[#a7ffd4]" : "bg-[#525252]"}`}
+          />
+          <button
+            type="button"
+            data-testid="editor-constraints-center-vertical"
+            aria-label={t("editor.constraints.centerVertical")}
+            aria-pressed={v === "center"}
+            title={t("editor.constraints.centerVertical")}
+            onClick={() => change({ vertical: "center" })}
+            className="absolute left-[24px] top-[18px] h-3 w-3 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
+          />
+          <button
+            type="button"
+            data-testid="editor-constraints-center-horizontal"
+            aria-label={t("editor.constraints.centerHorizontal")}
+            aria-pressed={h === "center"}
+            title={t("editor.constraints.centerHorizontal")}
+            onClick={() => change({ horizontal: "center" })}
+            className="absolute left-[18px] top-[30px] h-3 w-6 rounded-md focus-visible:outline focus-visible:outline-1 focus-visible:outline-mint"
+          />
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           {selectRow(

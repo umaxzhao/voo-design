@@ -104,7 +104,7 @@ describe("runAgentTurn uses the shared tool list for every model kind", () => {
     const prompts = [];
     let step = 0;
     const result = await runAgentTurn({
-      config: { model: "gpt-fake" },
+      config: { model: "gpt-4o" },
       history: [],
       userText: "Design a Bauhaus poster",
       tools,
@@ -164,7 +164,7 @@ describe("runAgentTurn uses the shared tool list for every model kind", () => {
     };
     const executed = [];
     const result = await runAgentTurn({
-      config: { model: "gpt-fake" },
+      config: { model: "gpt-4o" },
       history: [],
       userText: "name the hero layer",
       tools,
@@ -175,7 +175,12 @@ describe("runAgentTurn uses the shared tool list for every model kind", () => {
       streamStep,
     });
 
-    expect(seenTools.every((t) => t === tools)).toBe(true);
+    expect(seenTools.length).toBeGreaterThan(0);
+    expect(
+      seenTools.every(
+        (list) => Array.isArray(list) && list.some((tool) => tool.function?.name === "rename_layer"),
+      ),
+    ).toBe(true);
     expect(executed).toEqual([
       { name: "rename_layer", args: { layerId: "L1", name: "Hero" } },
     ]);

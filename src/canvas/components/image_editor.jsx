@@ -64,6 +64,7 @@ const SvgEditModal = lazy(() => import("./SvgEditModal.jsx"));
 const EditorIconPickerModal = lazy(() => import("./editor_icon_picker_modal.jsx"));
 const ImageTo3dModal = lazy(() => import("./image_to_3d_modal.jsx"));
 const Model3dPreviewModal = lazy(() => import("./model3d_preview_modal.jsx"));
+import { useDirectImageTo3d } from "./use_direct_image_to_3d.js";
 import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js";
 import useIsNarrow from "../use_is_narrow.js";
 import { useEditorWidth } from "./editor_hooks/use_editor_width.js";
@@ -75,6 +76,7 @@ import {
   clampZoom,
 } from "../editor/editor_constants.js";
 import { marqueeItemForMode } from "../editor/tool_families.js";
+import { requestOpenEffectPopover } from "./editor_properties/layer_effects_section.jsx";
 import { executeEditorCommand } from "../editor/command_table.js";
 import { useEditorShortcuts } from "../use_editor_shortcuts.js";
 import { EDITOR_MEDIA_ACCEPT } from "./editor_import_files.js";
@@ -135,6 +137,7 @@ const EditorCanvasInstanceProperties = lazy(
 );
 const EditorExportDialog = lazy(() => import("./editor_export_dialog.jsx"));
 const EditorHistoryPanel = lazy(() => import("./editor_history_panel.jsx"));
+const EditorMotionTimeline = lazy(() => import("./editor_motion_timeline.jsx"));
 
 /**
  * Persisted view-aid keys. The pointer/snapping modules read the same keys
@@ -267,6 +270,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   /** Whether this browser can run the matting model in-page. */
   const [localMattingSupported] = useState(() => isLocalMattingSupported());
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [motionOpen, setMotionOpen] = useState(false);
   // Grid presentation is shared across the workspace; annotations belong to the focused page.
   const [snapToGrid, setSnapToGrid] = useState(() => getSetting(SNAP_TO_GRID_SETTING) === true);
   const lastGridSizeRef = useRef(Number(getSetting(GRID_SIZE_SETTING)) || 8);
@@ -276,7 +280,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   );
   const { editorWidth, editorRootRef } = useEditorWidth();
   // Docked assistants reduce the canvas independently of the window viewport.
-  const isNarrow = narrowViewport || (editorWidth > 0 && editorWidth <= 768);
+  // Two layout modes only: PC/tablet (> 640px) and mobile (<= 640px).
+  const isNarrow = narrowViewport;
   const [exitPrompt, setExitPrompt] = useState(false);
   /** Right-click menu position, or null when closed. */
   const [contextMenu, setContextMenu] = useState(null);
@@ -284,6 +289,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [comparing, setComparing] = useState(false);
   /** Export popover state: open flag, chosen format and quality. */
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportProgress, setExportProgress] = useState(null);
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
   const [exportQuality, setExportQuality] = useState(0.92);
@@ -499,6 +505,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     isNarrow, engine, multi, setEditorCamera, freeStageRef, editorRootRef,
     panGestureRef, spaceRef, undo: presentationHistory.undo, redo: presentationHistory.redo,
   });
+  const toggleMobileLayersExpanded = useCallback(() => {
+    setMobileLayersExpanded((value) => {
+      const next = !value;
+      if (next) setMobilePropertiesExpanded(false);
+      return next;
+    });
+  }, [setMobileLayersExpanded, setMobilePropertiesExpanded]);
+  const toggleMobilePropertiesExpanded = useCallback(() => {
+    setMobilePropertiesExpanded((value) => {
+      const next = !value;
+      if (next) setMobileLayersExpanded(false);
+      return next;
+    });
+  }, [setMobileLayersExpanded, setMobilePropertiesExpanded]);
   /** The selected (blue) Puppet Warp pin, read straight from the engine. */
   const puppetPinId = engine?.getSelectedPuppetPin?.() ?? null;
   const puppetRotation = puppetPinId
@@ -621,6 +641,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         layersPanelShown,
         propertiesOpen,
         historyOpen,
+        motionOpen,
       }),
     [
       swapPanels,
@@ -628,6 +649,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       layersPanelShown,
       propertiesOpen,
       historyOpen,
+      motionOpen,
     ],
   );
   const { returnCanvasId, navigationError, pendingNavigationRef,
@@ -652,6 +674,18 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     (node) => engine?.getNodeMask(node) ?? null,
     [engine],
   );
+  const openImageTo3dSettings = useCallback(() => setImageTo3dOpen(true), []);
+  const {
+    runDirectImageTo3d,
+    imageTo3dBusy,
+    imageTo3dProgress,
+    cancelDirectImageTo3d,
+  } = useDirectImageTo3d({
+    engine,
+    selected,
+    getBitmap: getNodeBitmap,
+    onOpenSettingsModal: openImageTo3dSettings,
+  });
 
   const handleOpenSvgEdit = useCallback(
     (targetNode = null) => {
@@ -906,7 +940,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       setSavedNotice,
       setExitPrompt,
       setExportOpen,
+      setExportProgress,
       setExportFormat,
+      setExportRange,
       setHistoryOpen: switchHistory,
       resolveCanvas,
       onExportWarnings: (warnings) => setExportNotice(warnings || true),
@@ -1154,10 +1190,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     openFindReplace, setExportOpen, setShortcutsOpen,
   });
 
+  const freeMarqueeRef = useRef(null);
   const { onFreePointerDown, onFreePointerMove, onFreePointerUp,
     onTitlePointerDown, onTitlePointerMove, onTitlePointerUp, onArtboardBodyPointerDown,
   } = useEditorCanvasGestures({
-    multi, visible, freeStageRef, spaceRef, panGestureRef, enginesRef,
+    multi, visible, freeStageRef, freeMarqueeRef, spaceRef, panGestureRef, enginesRef,
     layoutById, cameraZoom, tool, focusedId, focusEditorPage,
     handleFocusCanvas, setCanvasBackgroundSelected, nodeIds,
   });
@@ -1384,7 +1421,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               data-testid="editor-free-grid"
               className="pointer-events-none absolute inset-0 transition-opacity duration-200"
               style={{
-                opacity: cameraZoom >= 1 && cameraZoom <= 1.5 ? 1 : 0,
+                opacity: cameraZoom >= 0.5 && cameraZoom <= 1 ? 1 : 0,
                 backgroundImage:
                   "radial-gradient(rgba(255, 255, 255, 0.14) 1.2px, transparent 1.2px)",
                 backgroundSize: `${20 * cameraZoom}px ${20 * cameraZoom}px`,
@@ -1404,6 +1441,13 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               data-testid="workspace-chrome-canvas"
               aria-hidden="true"
               className="pointer-events-none absolute inset-0 z-20 h-full w-full"
+            />
+            <div
+              ref={freeMarqueeRef}
+              data-testid="free-stage-marquee"
+              aria-hidden="true"
+              style={{ display: "none" }}
+              className="pointer-events-none absolute z-30 bg-[#a7ffd4]/12 ring-1 ring-[#a7ffd4]/70"
             />
             <div
               ref={artboardLayerRef}
@@ -1504,7 +1548,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                     splitLayersBusy={splitLayersBusy}
                     onVectorize={vectorizeLocal}
                     vectorizeBusy={vectorizingLocal}
-                    onImageTo3d={() => setImageTo3dOpen(true)}
+                    onImageTo3d={() => void runDirectImageTo3d()}
+                    onImageTo3dSettings={openImageTo3dSettings}
+                    imageTo3dBusy={imageTo3dBusy}
                     onBodyPointerDown={(event) =>
                       onArtboardBodyPointerDown(nodeId, event)
                     }
@@ -1579,7 +1625,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           },
                         });
                         pageEngine?.commit?.();
-                      } else if (target && target.kind === "image") {
+                      } else if (target && target.kind !== "region") {
                         const starter = starterAdjustment(kind);
                         pageEngine?.updateNode(target.id, {
                           adjustments: {
@@ -1588,6 +1634,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           },
                         });
                         pageEngine?.commit?.();
+                        requestOpenEffectPopover({ kind, isEffect: false });
                       } else {
                         const starter = starterAdjustment(kind);
                         const name = t(adjustmentLabelKey(kind));
@@ -1596,6 +1643,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           { [kind]: starter },
                           name,
                         );
+                        requestOpenEffectPopover({ kind, isEffect: false });
                       }
                     }}
                     onApplyPreset={(preset) => {
@@ -1682,7 +1730,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 splitLayersBusy={splitLayersBusy}
                 onVectorize={vectorizeLocal}
                 vectorizeBusy={vectorizingLocal}
-                onImageTo3d={() => setImageTo3dOpen(true)}
+                onImageTo3d={() => void runDirectImageTo3d()}
+                onImageTo3dSettings={openImageTo3dSettings}
+                imageTo3dBusy={imageTo3dBusy}
                 onAddPoint={(region) => {
                   if (engine && region) {
                     const host = regionHost(engine.getDocument(), region);
@@ -1743,7 +1793,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       effects: { ...(target.effects ?? {}), [kind]: starter },
                     });
                     pageEngine?.commit?.();
-                  } else if (target && target.kind === "image") {
+                  } else if (target && target.kind !== "region") {
                     const starter = starterAdjustment(kind);
                     pageEngine?.updateNode(target.id, {
                       adjustments: {
@@ -1752,6 +1802,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       },
                     });
                     pageEngine?.commit?.();
+                    requestOpenEffectPopover({ kind, isEffect: false });
                   } else {
                     const starter = starterAdjustment(kind);
                     const name = t(adjustmentLabelKey(kind));
@@ -1760,6 +1811,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       { [kind]: starter },
                       name,
                     );
+                    requestOpenEffectPopover({ kind, isEffect: false });
                   }
                 }}
                 onApplyPreset={(preset) => {
@@ -1965,7 +2017,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <Suspense fallback={null}>
             <EditorExportDialog
               doc={exportDocument}
-              exportName={exportTargetName(pageTitle(), exportFormat === "fig" ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
+              exportName={exportTargetName(pageTitle(), (["fig", "mp4", "webm"].includes(exportFormat) || (exportFormat === "zip" && exportRange === "slices")) ? "frame" : exportRange, exportDocument?.nodes, selectedIds)}
               format={exportFormat}
               quality={exportQuality}
               scale={exportScale}
@@ -1981,6 +2033,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               exportRange={exportRange}
               onExportRange={exportFormat === "fig" ? null : setExportRange}
               busy={busy}
+              exportProgress={exportProgress}
               onFormat={setExportFormat}
               onQuality={setExportQuality}
               onScale={setExportScale}
@@ -2022,7 +2075,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               swapSide={inspectorSwap}
               onToggleSide={toggleSwapPanels}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             >
               <Suspense fallback={null}>
                 <EditorCanvasInstanceProperties
@@ -2069,12 +2122,13 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             </PropertiesPanelShell>
           ) : (
             <EditorProperties
+              resolveCanvas={resolveCanvas}
               engine={nestedEngine}
               object={nestedNode}
               docSize={nestedDoc}
               tool={TOOL.SELECT}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onMutate={(patch) =>
                 nestedEngine.updateNode(nestedNode.id, patch, { commit: false })
               }
@@ -2087,7 +2141,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={inspectorSwap}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobilePropertiesExpanded}
-            onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobilePropertiesExpanded}
           >
             <Suspense fallback={null}>
               <EditorCanvasInstanceProperties
@@ -2144,6 +2198,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           </PropertiesPanelShell>
         ) : !commentsOpen && propertiesOpen ? (
           <EditorProperties
+            resolveCanvas={resolveCanvas}
             isMainComponent={(instanceCounts.get(doc?.canvasId) ?? 0) > 0}
             engine={engine}
             object={propertyObject}
@@ -2186,7 +2241,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               splitLayersBusy,
               onVectorize: vectorizeLocal,
               vectorizeBusy: vectorizingLocal,
-              onImageTo3d: () => setImageTo3dOpen(true),
+              onImageTo3d: () => void runDirectImageTo3d(),
+              onImageTo3dSettings: openImageTo3dSettings,
+              imageTo3dBusy,
             }}
             parentLayout={parentLayout}
             parentIsFrame={parentIsFrame}
@@ -2236,6 +2293,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 );
                 if (node?.id) {
                   engine.selectExactly?.([node.id]);
+                  engine.commit?.("editor.pointer.draw");
                   engine.setTool?.(TOOL.SELECT);
                 }
               },
@@ -2456,7 +2514,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 if (selected?.id) (engine?.updateNodeCoalesced ?? engine?.updateNode)?.(selected.id, { arrowEnd: val });
                 engine?.setArrowEnd?.(val);
               },
-              strokeWidth: selected?.strokeWidth ?? (engine?.getStrokeWidth?.() ?? 1),
+              strokeWidth: selected?.strokeWidth ?? (engine?.getStrokeWidth?.() ?? 0),
               onStrokeWidth: (val) => {
                 if (selected?.id) (engine?.updateNodeCoalesced ?? engine?.updateNode)?.(selected.id, { strokeWidth: val });
                 engine?.setStrokeWidth?.(val);
@@ -2573,7 +2631,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={sidePanelSwap}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobilePropertiesExpanded}
-            onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobilePropertiesExpanded}
             onLayout={
               engine?.layoutSelection && (selected || selectedIds.length >= 1)
                 ? (layout, argument) =>
@@ -2760,7 +2818,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             swapSide={swapPanels}
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobileLayersExpanded}
-            onMobileToggleExpanded={() => setMobileLayersExpanded((value) => !value)}
+            onMobileToggleExpanded={toggleMobileLayersExpanded}
             onSelect={(index) => {
               setCanvasBackgroundSelected(false);
               setSelectedInstanceChild(null);
@@ -2880,8 +2938,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onEndMaskEdit={() => engine?.endMaskEdit()}
             onAddAdjustmentLayer={(kind) => {
               const starter = starterAdjustment(kind);
-              const name = t(adjustmentLabelKey(kind));
-              engine?.addAdjustmentLayer(kind, { [kind]: starter }, name);
+              const selected = engine?.getSelected?.();
+              if (selected && selected.kind !== "region") {
+                engine?.updateNode(selected.id, {
+                  adjustments: {
+                    ...(selected.adjustments ?? {}),
+                    [kind]: starter,
+                  },
+                });
+                engine?.commit?.();
+              } else {
+                const name = t(adjustmentLabelKey(kind));
+                engine?.addAdjustmentLayer(kind, { [kind]: starter }, name);
+              }
+              requestOpenEffectPopover({ kind, isEffect: false });
             }}
             onAddLayer={() => {
               const name = t("editor.layer.defaultName", {
@@ -2906,7 +2976,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               swapSide={sidePanelSwap}
               onToggleSide={toggleSwapPanels}
               mobileExpanded={mobilePropertiesExpanded}
-              onMobileToggleExpanded={() => setMobilePropertiesExpanded((value) => !value)}
+              onMobileToggleExpanded={toggleMobilePropertiesExpanded}
               onUndo={presentationHistory.undo}
               onRedo={presentationHistory.redo}
               documentId={useDesignStore.getState().filePath || useDesignStore.getState().fileName || "untitled-doc"}
@@ -2942,7 +3012,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onTool={runTool}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
-            onImageTo3d={() => setImageTo3dOpen(true)}
+            onImageTo3d={() => void runDirectImageTo3d()}
             selectedNode={engine?.getSelected()}
             selectedNodes={engine?.getSelectedNodes?.() ?? []}
             snapping={snappingEnabled}
@@ -3038,6 +3108,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           />
         ) : null}
 
+        {motionOpen && engine && doc && (
+          <Suspense fallback={null}>
+            <EditorMotionTimeline key={focusedId} engine={engine} doc={doc} selectedNode={selected} onClose={() => setMotionOpen(false)} />
+          </Suspense>
+        )}
         <div
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
@@ -3104,6 +3179,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
+              motionOpen={motionOpen}
+              onToggleMotion={engine ? () => setMotionOpen((current) => !current) : null}
               onToggleSnapping={toggleSnapping}
             >
               {rulersVisible ? (
@@ -3226,6 +3303,29 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           onApplyDoc={applyFindReplaceDoc}
         />
         </DeferredEditorSurface>
+
+        {imageTo3dBusy ? (
+          <div
+            role="status"
+            data-testid="hy3d-direct-progress"
+            className="pointer-events-auto fixed bottom-16 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-full border border-white/10 bg-neutral-900/95 px-3 py-1.5 text-[11px] text-neutral-200 shadow-pop backdrop-blur-md"
+          >
+            <span className="size-1.5 animate-pulse rounded-full bg-[#E5B2FF]" aria-hidden="true" />
+            <span>
+              {t("hy3d.action")}
+              {Number.isFinite(imageTo3dProgress?.percent)
+                ? ` ${Math.round(imageTo3dProgress.percent)}%`
+                : "…"}
+            </span>
+            <button
+              type="button"
+              onClick={() => void cancelDirectImageTo3d()}
+              className="rounded-md px-1.5 py-0.5 text-[10px] text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+            >
+              {t("common.cancel")}
+            </button>
+          </div>
+        ) : null}
 
         <DeferredEditorSurface open={imageTo3dOpen} onClose={() => setImageTo3dOpen(false)}>
         <ImageTo3dModal

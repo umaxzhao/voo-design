@@ -14,7 +14,7 @@ import en from "../../src/shared/i18n/design-systems-en.js";
 import zh from "../../src/shared/i18n/design-systems-zh.js";
 
 const noop = () => {};
-const studio = BUILT_IN_DESIGN_SYSTEMS.find((system) => system.id === "studio");
+const studio = BUILT_IN_DESIGN_SYSTEMS[0];
 
 function renderFields(tokens = studio.designTokens) {
   return renderToStaticMarkup(
@@ -68,7 +68,7 @@ describe("design token labels", () => {
     for (const label of ["画布", "弱化表面", "主操作悬停", "圆角", "水平内边距"]) expect(html).toContain(label);
     expect(html).toContain('aria-label="弱化表面"');
     expect(html).not.toContain(">surfaceMuted<");
-    expect(tokenPathLabel(["typeScale", "2"], t)).toBe("字号 3");
+    expect(tokenPathLabel(["typeScale", "2"], t)).toBe("字号3");
   });
 
   it("falls back to a humanised label for user-added keys", async () => {
@@ -109,8 +109,8 @@ describe("preset design brief locale", () => {
   it("follows the UI locale when a preset is read", async () => {
     await loadLocale("en");
     expect(studio.designMd).not.toMatch(CJK);
-    expect(studio.designMd).toContain("studio");
+    expect(studio.designMd).toContain(studio.id);
     await loadLocale("zh");
-    expect(studio.designMd).toBe(buildDesignSystemBrief(DESIGN_SYSTEMS.studio));
+    expect(studio.designMd).toBe(buildDesignSystemBrief(DESIGN_SYSTEMS[studio.id]));
   });
 });

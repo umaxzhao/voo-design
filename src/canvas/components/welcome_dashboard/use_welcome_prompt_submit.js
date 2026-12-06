@@ -37,15 +37,24 @@ export function useWelcomePromptSubmit({
     setSubmitting(true);
     setConfigNotice("");
     try {
-      const { buildGenerationIntent } = userPrompt
+      const { buildGenerationIntent, designSystemById } = userPrompt
         ? await import("./generation_intent.js")
         : {};
+      let designMdOverride = null;
+      if (userPrompt && designSystemById) {
+        const picked = designSystemById(designSystemId);
+        if (picked?.cardUrl) {
+          const { loadStringersCardMd } = await import("../../editor/stringers_card_loader.js");
+          designMdOverride = await loadStringersCardMd(picked);
+        }
+      }
       const intent = userPrompt
         ? buildGenerationIntent({
             preset: activePreset,
             prompt: userPrompt,
             styleId,
             designSystemId,
+            designMdOverride,
             modelId,
             size,
             attachments,

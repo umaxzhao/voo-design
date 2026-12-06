@@ -111,7 +111,10 @@ it.each([undefined, true, false])('shares references across actual agent variant
     .filter(request => request.messages[0].content.includes('Reconstruct the visual references'));
   expect(htmlRequests).toHaveLength(3);
   for (const request of htmlRequests) {
-    if (confirmation !== false) expect(request.messages[1].content).toBe('Create a landing page');
+    if (confirmation !== false) {
+      expect(typeof request.messages[1].content).toBe('string');
+      expect(request.messages[1].content).toContain('Create a landing page');
+    }
     else expect(request.messages[1].content).toContainEqual({ type: 'image_url', image_url: { url: reference.dataUrl } });
   }
   expect(fetch).not.toHaveBeenCalled();

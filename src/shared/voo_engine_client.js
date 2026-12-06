@@ -19,6 +19,12 @@ import {
   VOO_LOCAL_ENGINE_SERVICE,
   isValidAssetFilename,
 } from "./local_engine_contract.js";
+import {
+  getActiveRemoteEngineEndpoint,
+  getActiveRemoteServer,
+  getActiveRemoteServerToken,
+  isPairedRemoteServerUrl,
+} from "./remote_server_client.js";
 
 export const VOO_ENGINE_DEFAULT_ENDPOINT = VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT;
 export const VOO_ENGINE_LABEL = "VOO Local Engine";
@@ -26,12 +32,21 @@ export const VOO_ENGINE_LABEL = "VOO Local Engine";
 const TOKEN_BY_ENDPOINT = new Map();
 let connectedEngineEndpoint = null;
 
+function resolveEffectiveEndpoint(endpoint) {
+  if (endpoint && endpoint !== VOO_ENGINE_DEFAULT_ENDPOINT) {
+    return normaliseEndpoint(endpoint);
+  }
+  const remoteEndpoint = getActiveRemoteEngineEndpoint();
+  if (remoteEndpoint) return normaliseEndpoint(remoteEndpoint);
+  return normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+}
+
 function endpointUrl(endpoint, pathname) {
-  return `${normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)}${pathname}`;
+  return `${resolveEffectiveEndpoint(endpoint)}${pathname}`;
 }
 
 export function getConnectedVooEngineEndpoint() {
-  return connectedEngineEndpoint;
+  return getActiveRemoteEngineEndpoint() || connectedEngineEndpoint;
 }
 
 export function setConnectedVooEngineEndpoint(endpoint) {
@@ -40,7 +55,11 @@ export function setConnectedVooEngineEndpoint(endpoint) {
 }
 
 export function getVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) {
-  return TOKEN_BY_ENDPOINT.get(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT)) ?? null;
+  const base = resolveEffectiveEndpoint(endpoint);
+  if (isPairedRemoteServerUrl(base)) {
+    return getActiveRemoteServerToken(base);
+  }
+  return TOKEN_BY_ENDPOINT.get(base) ?? null;
 }
 
 export function setVooEngineAuthToken(endpoint, token) {
@@ -53,13 +72,22 @@ export function clearVooEngineAuthToken(endpoint = VOO_ENGINE_DEFAULT_ENDPOINT) 
   TOKEN_BY_ENDPOINT.delete(normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT));
 }
 
-export function vooEngineAssetUrl(filename, endpoint = connectedEngineEndpoint) {
+export function vooEngineAssetUrl(filename, endpoint = getConnectedVooEngineEndpoint()) {
   if (!endpoint || !isValidAssetFilename(filename)) return null;
-  return endpointUrl(endpoint, `/assets/${encodeURIComponent(filename)}`);
+  const url = endpointUrl(endpoint, `/assets/${encodeURIComponent(filename)}`);
+  if (isPairedRemoteServerUrl(url)) {
+    const token = getActiveRemoteServerToken(url);
+    if (token) return `${url}?token=${encodeURIComponent(token)}`;
+  }
+  return url;
 }
 
 async function authHeaders(endpoint, { token, fetch: fetchImpl, pairCode } = {}) {
-  const base = normaliseEndpoint(endpoint || VOO_ENGINE_DEFAULT_ENDPOINT);
+  const base = resolveEffectiveEndpoint(endpoint);
+  if (isPairedRemoteServerUrl(base)) {
+    const remoteToken = token || getActiveRemoteServerToken(base);
+    return remoteToken ? { Authorization: `Bearer ${remoteToken}` } : {};
+  }
   let activeToken = token || getVooEngineAuthToken(base);
   if (!activeToken && typeof window !== "undefined" && window.vooDesktop?.localEngine?.status) {
     try {
@@ -131,6 +159,67 @@ export async function discoverVooLocalEngine({
   timeoutMs = 2500,
   fetch: fetchImpl,
 } = {}) {
+  // When paired to an active Remote VOO Server, all model discovery & inference
+  // route to that remote server instead of the local machine.
+  const activeRemote = getActiveRemoteServer();
+  const remoteEndpoint = activeRemote ? getActiveRemoteEngineEndpoint() : null;
+  const usingRemote = Boolean(
+    remoteEndpoint &&
+      (endpoint === VOO_ENGINE_DEFAULT_ENDPOINT ||
+        normaliseEndpoint(endpoint) === normaliseEndpoint(remoteEndpoint)),
+  );
+
+  if (usingRemote && remoteEndpoint) {
+    try {
+      const base = normaliseEndpoint(remoteEndpoint);
+      const health = await fetchVooEngineHealth(base, {
+        timeoutMs: Math.max(timeoutMs, 5000),
+        fetch: fetchImpl,
+      });
+      if (!health?.ok || health?.service !== VOO_LOCAL_ENGINE_SERVICE) {
+        return {
+          connected: false,
+          source: "remote",
+          remoteServer: activeRemote,
+          endpoint: base,
+          health: null,
+          capabilities: null,
+          runtimes: null,
+          modelsRoot: null,
+          models: [],
+        };
+      }
+      const [capRes, modRes] = await Promise.all([
+        fetchVooEngineCapabilities(base, { timeoutMs: 5000, fetch: fetchImpl }).catch(() => null),
+        fetchVooEngineModels(base, { timeoutMs: 5000, fetch: fetchImpl }).catch(() => null),
+      ]);
+      return {
+        connected: true,
+        source: "remote",
+        remoteServer: activeRemote,
+        endpoint: base,
+        health,
+        hardware: capRes?.hardware ?? health?.hardware ?? null,
+        capabilities: capRes?.capabilities ?? null,
+        runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
+        modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
+        models: modRes?.models ?? [],
+      };
+    } catch {
+      return {
+        connected: false,
+        source: "remote",
+        remoteServer: activeRemote,
+        endpoint: normaliseEndpoint(remoteEndpoint),
+        health: null,
+        capabilities: null,
+        runtimes: null,
+        modelsRoot: null,
+        models: [],
+      };
+    }
+  }
+
   const desktopBridge =
     typeof window !== "undefined" ? window.vooDesktop?.localEngine : null;
 
@@ -147,6 +236,7 @@ export async function discoverVooLocalEngine({
         source: status.mode || "desktop",
         endpoint: ep,
         health: status.health,
+        hardware: status.hardware ?? status.health?.hardware ?? null,
         capabilities: status.capabilities,
         runtimes: status.runtimes,
         modelsRoot: status.modelsRoot,
@@ -189,6 +279,7 @@ export async function discoverVooLocalEngine({
       source: "web",
       endpoint: base,
       health,
+      hardware: capRes?.hardware ?? health?.hardware ?? null,
       capabilities: capRes?.capabilities ?? null,
       runtimes: capRes?.runtimes ?? health?.runtimes ?? null,
       modelsRoot: modRes?.modelsRoot ?? health?.modelsRoot ?? null,
@@ -229,6 +320,124 @@ export async function fetchVooEngineModels(
   });
 }
 
+/**
+ * Resolves the unified Local Engine Unlimited-SVG endpoint when the engine is
+ * connected and the `unlimited-svg` model + runtime are ready.
+ */
+export async function resolveLocalEngineUnlimitedSvgEndpoint({ fetch: fetchImpl } = {}) {
+  const endpoint = getConnectedVooEngineEndpoint();
+  if (!endpoint) return null;
+  try {
+    const modelsRes = await fetchVooEngineModels(endpoint, { timeoutMs: 2000, fetch: fetchImpl });
+    const entry = modelsRes?.models?.find((m) => m.id === "unlimited-svg");
+    if (!entry?.installed || !entry?.runtimeReady) return null;
+    const headers = await authHeaders(endpoint, { fetch: fetchImpl });
+    const auth = headers.Authorization || "";
+    const apiKey = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";
+    return {
+      url: endpointUrl(endpoint, "/v1/unlimited-svg/chat/completions"),
+      apiKey,
+      model: "Unlimited-SVG",
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolves an OpenAI-compatible chat config pointing at VOO Local Engine's
+ * `/v1/chat/completions` endpoint (auto-spawning `llama-server` with the
+ * installed local multimodal LLM such as Qwen 4 35B A3B).
+ */
+export async function resolveLocalEngineChatConfig(
+  modelId = "qwen4-35b-a3b-iq4xs",
+  { fetch: fetchImpl } = {},
+) {
+  let endpoint = getConnectedVooEngineEndpoint();
+  if (!endpoint) {
+    const discovered = await discoverVooLocalEngine({
+      timeoutMs: 2500,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    if (discovered?.connected && discovered?.endpoint) {
+      endpoint = discovered.endpoint;
+    }
+  }
+  if (!endpoint) {
+    throw Object.assign(new Error("agentNotConfigured"), {
+      code: "agentNotConfigured",
+    });
+  }
+  const headers = await authHeaders(endpoint, { fetch: fetchImpl });
+  const auth = headers.Authorization || "";
+  const apiKey = auth.startsWith("Bearer ") ? auth.slice("Bearer ".length) : "";
+  return {
+    baseUrl: endpointUrl(endpoint, "/v1"),
+    apiKey: apiKey || "voo-local",
+    model: modelId || "qwen4-35b-a3b-iq4xs",
+    protocol: "openai",
+  };
+}
+
+/**
+ * Resolve the active local image generation provider & model (preferring
+ * Qwen Image 2.1 when installed, then FLUX.2 Klein 4B) so VOO Bot canvas
+ * tools (`generate_image`, `edit_image`) work out-of-the-box with zero cloud
+ * API keys whenever VOO Local Engine is running.
+ */
+export async function resolveLocalEngineImageConfig({ fetch: fetchImpl } = {}) {
+  let endpoint = getConnectedVooEngineEndpoint();
+  let capabilities = null;
+  if (!endpoint) {
+    const discovered = await discoverVooLocalEngine({
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    if (discovered?.connected && discovered?.endpoint) {
+      endpoint = discovered.endpoint;
+      capabilities = discovered.capabilities || null;
+    }
+  }
+  if (!endpoint) return null;
+  if (!capabilities) {
+    capabilities = await localRequest(endpointUrl(endpoint, "/capabilities"), {
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+  }
+  const readyIds = Array.isArray(capabilities?.capabilities?.image?.readyModels)
+    ? capabilities.capabilities.image.readyModels.filter((id) => typeof id === "string" && id.trim())
+    : [];
+  let candidateIds = [...readyIds];
+  if (candidateIds.length === 0) {
+    const models = Array.isArray(capabilities?.models) ? capabilities.models : [];
+    candidateIds = models
+      .filter((m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"))
+      .map((m) => m.id)
+      .filter(Boolean);
+  }
+  if (candidateIds.length === 0) {
+    const modelsResp = await localRequest(endpointUrl(endpoint, "/models"), {
+      timeoutMs: 2000,
+      fetch: fetchImpl,
+    }).catch(() => null);
+    const list = Array.isArray(modelsResp?.models) ? modelsResp.models : [];
+    candidateIds = list
+      .filter((m) => m?.installed && (m.capability === "image" || m.runtime === "sd-server"))
+      .map((m) => m.id)
+      .filter(Boolean);
+  }
+  if (candidateIds.length === 0) return null;
+  const preferredId =
+    candidateIds.find((id) => id === "qwen-image-2.1-q4") ||
+    candidateIds.find((id) => id === "flux2-klein-4b-q4") ||
+    candidateIds[0];
+  return {
+    providerId: "local",
+    modelId: preferredId,
+  };
+}
+
 export async function setVooEngineStorageDir(
   modelsRoot,
   { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, fetch: fetchImpl } = {},
@@ -250,7 +459,14 @@ export async function setVooEngineStorageDir(
 
 export async function installVooEngineModel(
   modelId,
-  { endpoint = VOO_ENGINE_DEFAULT_ENDPOINT, token, sourceUrl, expectedSha256, fetch: fetchImpl } = {},
+  {
+    endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+    token,
+    sourceUrl,
+    expectedSha256,
+    hfEndpoint,
+    fetch: fetchImpl,
+  } = {},
 ) {
   const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
   return localRequest(
@@ -260,6 +476,43 @@ export async function installVooEngineModel(
       json: {
         ...(sourceUrl ? { sourceUrl } : {}),
         ...(expectedSha256 ? { expectedSha256 } : {}),
+        ...(hfEndpoint ? { hfEndpoint } : {}),
+      },
+      headers,
+      timeoutMs: 15000,
+      fetch: fetchImpl,
+    },
+  );
+}
+
+export async function fetchVooEngineRuntimes(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/runtimes"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+export async function installVooEngineRuntime(
+  runtimeId,
+  {
+    endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+    token,
+    runtimeBaseUrl,
+    force = false,
+    fetch: fetchImpl,
+  } = {},
+) {
+  const headers = await authHeaders(endpoint, { token, fetch: fetchImpl });
+  return localRequest(
+    endpointUrl(endpoint, `/runtimes/${encodeURIComponent(runtimeId)}/install`),
+    {
+      method: "POST",
+      json: {
+        ...(runtimeBaseUrl ? { runtimeBaseUrl } : {}),
+        ...(force ? { force: true } : {}),
       },
       headers,
       timeoutMs: 15000,

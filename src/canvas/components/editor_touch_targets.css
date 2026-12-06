@@ -3,25 +3,15 @@
 /* Physical display insets remain relevant when a mouse or trackpad is connected. */
 .app-root-frame {
   box-sizing: border-box;
-  /* viewport-fit=cover: keep the frame clear of the notch and home indicator. */
+  /* viewport-fit=cover: keep the frame clear of the notch and home indicator without extra gap. */
   padding:
-    calc(4px + env(safe-area-inset-top, 0px))
-    calc(
-      4px + max(
-        env(safe-area-inset-left, 0px),
-        env(safe-area-inset-right, 0px)
-      )
-    )
-    calc(4px + env(safe-area-inset-bottom, 0px))
-    calc(
-      4px + max(
-        env(safe-area-inset-left, 0px),
-        env(safe-area-inset-right, 0px)
-      )
-    );
+    env(safe-area-inset-top, 0px)
+    max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px))
+    env(safe-area-inset-bottom, 0px)
+    max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
 }
 
-@media (width < 768px) {
+@media (width <= 640px) {
   [data-editor-context-surface] [role="menuitem"] {
     min-height: 48px;
   }
@@ -29,7 +19,7 @@
 
 /* A narrow mouse window keeps separate tool and menu actions. Give each
    its own space in the existing horizontally scrollable toolbar. */
-@media (width < 768px) and (pointer: fine) {
+@media (width <= 640px) and (pointer: fine) {
   [data-testid="design-editor"] .editor-toolbar-family {
     width: max-content;
     height: 48px;

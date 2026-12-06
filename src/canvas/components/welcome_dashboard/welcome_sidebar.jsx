@@ -79,7 +79,7 @@ export function WelcomeSidebar({
   };
 
   return (
-    <aside id="welcome-sidebar" data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between lg:w-60 max-h-[34dvh] overflow-y-auto lg:max-h-none lg:overflow-visible">
+    <aside id="welcome-sidebar" data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between sm:w-60 max-h-[34dvh] overflow-y-auto sm:max-h-none sm:overflow-visible">
       <div className="welcome-sidebar-content space-y-4">
 
         {/* Search lives in the sidebar, top-left, not in each page header */}
@@ -168,7 +168,7 @@ export function WelcomeSidebar({
           </button>
         </div>
 
-        <div role="separator" aria-orientation="horizontal" className="mx-2.5 h-2" />
+        <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {/* Section: Project folders, created in the workspace (Figma-style sidebar) */}
         <div className="welcome-sidebar-folders space-y-0.5">
@@ -255,7 +255,7 @@ export function WelcomeSidebar({
           ))}
         </div>
 
-        <div role="separator" aria-orientation="horizontal" className="mx-2.5 h-2" />
+        <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {folderMenu && createPortal(
           <div
@@ -304,23 +304,6 @@ export function WelcomeSidebar({
               <rect x="3" y="14" width="7" height="7" rx="1" />
             </svg>
             <span>{t("welcome.nav.designSystems")}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => selectTab("shortcuts")}
-            className={`w-full flex items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer ${
-              activeTab === "shortcuts"
-                ? "bg-neutral-800/90 text-white"
-                : "text-neutral-400 hover:bg-neutral-800/50 hover:text-neutral-200"
-            }`}
-          >
-            <svg className="size-3.5 text-neutral-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
-              <circle cx="12" cy="12" r="10" />
-              <line x1="12" y1="16" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12.01" y2="8" />
-            </svg>
-            <span>{t("welcome.nav.shortcuts")}</span>
           </button>
         </div>
       </div>

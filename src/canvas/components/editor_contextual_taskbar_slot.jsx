@@ -36,6 +36,8 @@ export default function EditorContextualTaskBarSlot({
   onVectorize,
   vectorizeBusy,
   onImageTo3d,
+  onImageTo3dSettings,
+  imageTo3dBusy,
 }) {
   const floatingRect = useContextualTaskbarRect(engine, floating && focused);
   if (!doc || !focused) return null;
@@ -85,6 +87,8 @@ export default function EditorContextualTaskBarSlot({
       onVectorize={onVectorize}
       vectorizeBusy={vectorizeBusy}
       onImageTo3d={onImageTo3d}
+      onImageTo3dSettings={onImageTo3dSettings}
+      imageTo3dBusy={imageTo3dBusy}
       onAddAdjustmentLayer={onAddAdjustmentLayer}
       onApplyPreset={onApplyPreset}
       getBitmap={getBitmap}
@@ -127,4 +131,6 @@ EditorContextualTaskBarSlot.propTypes = {
   onVectorize: PropTypes.func,
   vectorizeBusy: PropTypes.bool,
   onImageTo3d: PropTypes.func,
+  onImageTo3dSettings: PropTypes.func,
+  imageTo3dBusy: PropTypes.bool,
 };

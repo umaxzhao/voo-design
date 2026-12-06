@@ -67,26 +67,26 @@ describe("layer name button hit area", () => {
   });
 });
 
-// The AI button and agent avatars were a mint/purple palette cycle. They are now a solid purple fill.
+// The AI button and agent welcome stage now render the active Design Bot avatar.
 describe("AI floating button and agent avatars", () => {
-  it("drops the palette cycle and keeps only the icon spin", () => {
+  it("drops the palette cycle and uses gentle Design Bot micro-animations", () => {
     const css = read("src/index.css");
     expect(css).not.toMatch(/voo-ai-fab-palette/);
     expect(css).not.toMatch(/\.voo-ai-fab\s*\{[^}]*\banimation:/);
-    expect(css).toMatch(/\.voo-ai-fab-icon\s*\{[^}]*voo-ai-fab-spin/);
+    expect(css).toMatch(/\.voo-bot-float\s*\{[^}]*voo-bot-float/);
+    expect(css).toMatch(/\.voo-bot-eyes-blink\s*\{[^}]*voo-bot-blink/);
   });
 
-  it("fills the App floating button and the single agent welcome avatar with purple", () => {
-    const app = read("src/App.jsx");
-    const fab = app.match(/className="voo-ai-fab(?: [^"]*)?"/)?.[0] ?? "";
-    expect(fab).toMatch(PURPLE);
+  it("renders the active Design Bot avatar in the floating dock button and agent welcome stage", () => {
+    const dock = read("src/canvas/components/agent-panel/design_bot_dock.jsx");
+    const fab = dock.match(/className=\{`voo-ai-fab[^`]*`\}/)?.[0] ?? "";
+    expect(fab).toBeTruthy();
     expect(fab).not.toContain(MINT);
+    expect(dock).toContain("<DesignBotAvatar");
 
-    const avatars = (read("src/canvas/components/agent-panel/agent_panel_view.jsx") || read("src/canvas/components/canvas_agent_panel.jsx")).match(/className="voo-ai-fab(?: [^"]*)?"/g) ?? [];
-    expect(avatars).toHaveLength(1);
-    for (const cls of avatars) {
-      expect(cls).toMatch(PURPLE);
-      expect(cls).not.toContain(MINT);
-    }
+    const panel = read("src/canvas/components/agent-panel/agent_panel_view.jsx");
+    expect(panel).toContain('data-testid="design-bot-hero"');
+    expect(panel).toContain("<DesignBotAvatar");
+    expect(panel).not.toContain(MINT);
   });
 });

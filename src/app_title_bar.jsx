@@ -4,7 +4,7 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import "./canvas/components/editor_mobile_layout.css";
 import "./welcome_settings.css";
 import CanvasTabBar from "./canvas/components/canvas_tab_bar.jsx";
-import { Bolt, Download, FolderOpen, Globe, MoreHorizontal } from "lucide-react";
+import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizontal } from "lucide-react";
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
@@ -18,15 +18,38 @@ import { useWindowControls } from "./canvas/use_window_controls.js";
 import DesktopWindowControls from "./canvas/components/desktop_window_controls.jsx";
 
 /** Brand name shown in the title bar. A product name, not translatable copy. */
-export const APP_DISPLAY_NAME = "VOO Design";
+export const APP_DISPLAY_NAME = "VOO Create";
 
 /** Space kept clear of the native macOS traffic lights (close/minimise/zoom). */
-const MAC_TRAFFIC_LIGHT_INSET_PX = 96;
+const MAC_TRAFFIC_LIGHT_INSET_PX = 74;
 
 export { VooBrandLogo };
 
 export default function AppTitleBar() {
-  const isMac = window.electronAPI?.platform === "darwin";
+  const isTauri = typeof window !== "undefined" && Boolean(window.__TAURI_INTERNALS__);
+  const isTauriMac =
+    isTauri && /Mac/i.test(navigator?.platform || navigator?.userAgent || "");
+  const isMac = window.electronAPI?.platform === "darwin" || isTauriMac;
+
+  const isInteractiveTitleTarget = (target) =>
+    Boolean(
+      target?.closest?.(
+        "button, input, textarea, select, a, [role='button'], [role='tab'], [role='menuitem']",
+      ),
+    );
+
+  const handleTitleBarMouseDown = (event) => {
+    if (!isTauri || event.button !== 0) return;
+    if (isInteractiveTitleTarget(event.target)) return;
+    event.preventDefault();
+    void window.__TAURI_INTERNALS__?.invoke("plugin:window|start_dragging");
+  };
+
+  const handleTitleBarDoubleClick = (event) => {
+    if (!isTauri) return;
+    if (isInteractiveTitleTarget(event.target)) return;
+    void window.__TAURI_INTERNALS__?.invoke("plugin:window|toggle_maximize");
+  };
   const windowControls = useWindowControls();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
   const welcomeActionsReady = useDesignStore((state) => state.welcomeActionsReady);
@@ -34,6 +57,8 @@ export default function AppTitleBar() {
   const setWelcomeOpen = useDesignStore((state) => state.setWelcomeOpen);
   const browserDrawerOpen = useDesignStore((state) => state.browserDrawerOpen);
   const setBrowserDrawerOpen = useDesignStore((state) => state.setBrowserDrawerOpen);
+  const mobileToolsOpen = useDesignStore((state) => state.mobileToolsOpen);
+  const setMobileToolsOpen = useDesignStore((state) => state.setMobileToolsOpen);
   const { t } = useI18n();
 
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -105,6 +130,9 @@ export default function AppTitleBar() {
     <>
       <header
         data-testid="editor-top-bar"
+        data-tauri-drag-region={isTauri ? "" : undefined}
+        onMouseDown={handleTitleBarMouseDown}
+        onDoubleClick={handleTitleBarDoubleClick}
         className="app-title-bar relative z-[60] flex h-[40px] shrink-0 items-center justify-between px-4 text-xs font-medium tracking-wide select-none"
         style={{
           ...(isMac ? { paddingLeft: MAC_TRAFFIC_LIGHT_INSET_PX } : {}),
@@ -127,13 +155,13 @@ export default function AppTitleBar() {
             }
           >
             <VooBrandLogo className="size-5 text-black" />
-            <span className="text-[12px] font-medium text-black tracking-tight">
+            <span className="font-mono text-[12px] font-medium text-black tracking-tight">
               {APP_DISPLAY_NAME}
             </span>
           </button>
 
           {
-            <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-3">
+            <div className="app-title-tabs flex min-w-0 flex-1 items-center pl-0.5">
               <CanvasTabBar />
             </div>
           }
@@ -187,7 +215,7 @@ export default function AppTitleBar() {
               {welcomeOpen ? t("welcome.header.new") : t("editor.export")}
             </span>
           </button>
-          {/* Embedded Web Browser Action */}
+          {/* Embedded Web Browser Action (desktop only; hidden on mobile) */}
           <button
             type="button"
             data-testid="titlebar-browser-button"
@@ -195,7 +223,7 @@ export default function AppTitleBar() {
             aria-label={t("titlebar.browser")}
             title={t("titlebar.browser")}
             onClick={() => setBrowserDrawerOpen(!browserDrawerOpen)}
-            className={`flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
+            className={`app-title-desktop-action flex size-7 cursor-pointer items-center justify-center rounded-lg transition-colors ${
               browserDrawerOpen
                 ? "bg-[#b2ffd6] text-black"
                 : "text-white/60 hover:bg-white/10 hover:text-white"
@@ -290,7 +318,7 @@ export default function AppTitleBar() {
           aria-label={t("welcome.settings.open")}
           title={t("titlebar.settingsTitle")}
           onClick={() => setSettingsOpen(true)}
-          className="welcome-settings-button fixed bottom-3 left-6 z-[60] flex min-h-12 min-w-12 cursor-pointer items-center gap-2 rounded-xl bg-black px-3 text-xs font-medium text-neutral-400 transition-colors hover:bg-neutral-800 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint"
+          className="welcome-settings-button fixed bottom-3 left-2.5 z-[60] flex min-h-12 min-w-12 cursor-pointer items-center gap-2.5 rounded-xl bg-black px-2.5 text-xs font-medium text-neutral-400 transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-mint"
         >
           <Bolt size={14} aria-hidden="true" />
           <span>{t("welcome.settings.open")}</span>

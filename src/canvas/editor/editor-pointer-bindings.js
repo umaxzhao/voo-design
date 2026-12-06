@@ -50,7 +50,7 @@ export function createPointerKeyboard({ stage, shared, getGesture, getLastPointe
   const updateModifiers = (event, down) => {
     const gesture = getGesture(), pointer = getLastPointerEvent();
     if (!pointer || !["Shift", "Alt", "Meta", "Control"].includes(event.key)) return;
-    if (!gesture && event.key !== "Alt") return;
+    if (!gesture && !["Alt", "Meta", "Control"].includes(event.key)) return;
     // Native PointerEvent coordinates and pressure are inherited DOM properties.
     const move = {
       clientX: pointer.clientX,

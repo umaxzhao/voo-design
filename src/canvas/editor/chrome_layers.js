@@ -99,7 +99,7 @@ export function drawClippingChain(
     const member = containerPaintNode(original, isolatedContainers);
     if (member.maskBase || member.id === hiddenNodeId || member.visible === false) continue;
     if (
-      (isGroupNode(member) && !member.isFrame) ||
+      (isGroupNode(member) && !isFrameSelectionBoundary(member)) ||
       isHiddenByGroup(doc, member) ||
       isInsideBooleanGroup(doc, member)
     )

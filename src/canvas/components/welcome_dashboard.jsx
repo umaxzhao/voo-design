@@ -2,7 +2,7 @@ import React, { useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, setSetting } from "../../shared/settings.js";
+import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { openAgentModelSettings } from "./agent-panel/model-settings.js";
@@ -11,6 +11,10 @@ import {
   DEFAULT_DESIGN_SYSTEM_ID,
   DEFAULT_STYLE_ID,
 } from "./welcome_dashboard/generation-options.js";
+import {
+  DEFAULT_DESIGN_SYSTEM_SETTING,
+  saveDefaultDesignSystemId,
+} from "../editor/design_system_registry.js";
 import CommunityTemplatesView from "./community_templates_view.jsx";
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
@@ -31,11 +35,13 @@ import { WelcomeOpenNotice } from "./welcome_dashboard/welcome_open_notice.jsx";
 import { WelcomeFileCollection } from "./welcome_dashboard/welcome_file_collection.jsx";
 import {
   WelcomeDropOverlay,
-  WelcomeShortcutsTab,
   WelcomeRenameModal,
   WelcomeEmptyTrashModal,
 } from "./welcome_dashboard/welcome_dialogs_and_shortcuts.jsx";
-import { prepareCommunityTemplate } from "./community-template-selection.js";
+import {
+  prepareCommunityDesignStyle,
+  prepareCommunityTemplate,
+} from "./community-template-selection.js";
 import { WELCOME_FOLDERS_EVENT } from "./welcome_dashboard/welcome_events.js";
 
 export { AI_GEN_TYPES, CATEGORY_PILLS };
@@ -58,7 +64,15 @@ export default function WelcomeDashboard() {
   const [promptText, setPromptText] = useState("");
   const [modelId, setModelId] = useState(() => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
   const [styleId, setStyleId] = useState(DEFAULT_STYLE_ID);
-  const [designSystemId, setDesignSystemId] = useState(DEFAULT_DESIGN_SYSTEM_ID);
+  const [designSystemId, setDesignSystemId] = useState(
+    () => getSetting(DEFAULT_DESIGN_SYSTEM_SETTING) || DEFAULT_DESIGN_SYSTEM_ID,
+  );
+  useEffect(
+    () => onSettingChange(DEFAULT_DESIGN_SYSTEM_SETTING, (next) => {
+      setDesignSystemId(typeof next === "string" && next.trim() ? next.trim() : DEFAULT_DESIGN_SYSTEM_ID);
+    }),
+    [],
+  );
   const [size, setSize] = useState(null);
   const references = usePromptAttachments(t);
   const { attachments, attachmentError, addFiles: handleAttachmentsSelected } = references;
@@ -118,6 +132,12 @@ export default function WelcomeDashboard() {
   }, [mobileSearchOpen]);
 
   useEffect(() => {
+    return onSettingChange(AGENT_SETTING.MODEL, () => {
+      setModelId(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+    });
+  }, []);
+
+  useEffect(() => {
     window.dispatchEvent(
       new CustomEvent(WELCOME_FOLDERS_EVENT, { detail: folders }),
     );
@@ -125,10 +145,9 @@ export default function WelcomeDashboard() {
 
   const handleSelectOnlineTemplate = async (template) => {
     const selection = prepareCommunityTemplate(template, locale);
-    if (selection.type === "design") return handleUseTemplate(selection.template);
-    setPromptText(selection.prompt);
-    setActiveFolder(null);
-    setActiveTab("recents");
+    const canvasTemplate =
+      selection.type === "design" ? selection.template : selection.canvasTemplate;
+    return handleUseTemplate(canvasTemplate);
   };
 
   const handleSelectPill = (pillId) => setActivePill(pillId);
@@ -227,7 +246,7 @@ export default function WelcomeDashboard() {
       data-active-folder={activeFolder || ""}
       data-mobile-search-open={mobileSearchOpen ? "true" : "false"}
       data-sidebar-expanded={sidebarExpanded ? "true" : "false"}
-      className="welcome-dashboard relative flex flex-col lg:flex-row h-full w-full select-none bg-black text-neutral-100 overflow-hidden rounded-3xl"
+      className="welcome-dashboard relative flex flex-col sm:flex-row h-full w-full select-none bg-black text-neutral-100 overflow-hidden rounded-3xl"
       onDragOver={(e) => {
         if (!e.dataTransfer?.types?.includes("Files")) return;
         e.preventDefault();
@@ -277,19 +296,17 @@ export default function WelcomeDashboard() {
 
       {/* Main Workspace */}
       <main className="welcome-main flex-1 flex flex-col min-w-0 min-h-0 bg-neutral-950 overflow-y-auto">
-        {activeTab !== "recents" && (
+        {activeTab === "trash" && fileList.length > 0 && (
           <header className="flex h-14 shrink-0 items-center justify-between px-8 bg-neutral-950/60 backdrop-blur-md sticky top-0 z-20 gap-4">
             <div className="ml-auto flex items-center gap-2.5 shrink-0">
-              {activeTab === "trash" && fileList.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setConfirmEmptyTrashOpen(true)}
-                  className="flex items-center gap-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
-                >
-                  <Trash2 size={13} />
-                  <span>{t("welcome.actions.emptyTrash")}</span>
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => setConfirmEmptyTrashOpen(true)}
+                className="flex items-center gap-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-200 transition-colors cursor-pointer"
+              >
+                <Trash2 size={13} />
+                <span>{t("welcome.actions.emptyTrash")}</span>
+              </button>
             </div>
           </header>
         )}
@@ -365,12 +382,17 @@ export default function WelcomeDashboard() {
         {/* =================== TAB 5: COMMUNITY TEMPLATES & DESIGN SYSTEMS =================== */}
         {activeTab === "design-systems" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
-            <CommunityTemplatesView onUseTemplate={handleSelectOnlineTemplate} />
+            <CommunityTemplatesView
+              onUseTemplate={handleSelectOnlineTemplate}
+              onSelectDesignStyle={(style) => {
+                handleSelectDesignSystem(style.id);
+                void saveDefaultDesignSystemId(style.id);
+                return handleUseTemplate(prepareCommunityDesignStyle(style, locale));
+              }}
+            />
           </div>
         )}
 
-        {/* =================== TAB 6: SHORTCUTS & USER GUIDE =================== */}
-        {activeTab === "shortcuts" && <WelcomeShortcutsTab t={t} />}
       </main>
 
       <WelcomeRenameModal

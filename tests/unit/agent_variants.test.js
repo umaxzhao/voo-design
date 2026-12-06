@@ -81,7 +81,7 @@ describe("agent variants", () => {
       frame: { x: 0, y: 0, width: 1440, height: 900 },
     });
     expect(runHtmlPipeline).toHaveBeenCalledTimes(1);
-    expect(reply).toContain("Created page with 3 editable layers");
+    expect(reply).toContain("Created editable page on canvas (3 layers)");
   });
 
   it("reuses one generated visual reference across all variants", async () => {

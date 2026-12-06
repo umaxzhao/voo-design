@@ -23,6 +23,7 @@ import {
   docToScreenRect,
 } from "./scene_renderer.js";
 import { TOOL } from "./editor_constants.js";
+import { imageEdgeHandleAtLocal } from "./image_edge_crop.js";
 
 export function visibleSelectedNode(api) {
   const selected =
@@ -121,24 +122,46 @@ export function createPointerHitTester({
    */
   const nodeHandleUnder = (node, event) => {
     let points;
+    let targetNode = node;
+    const viewport = api.getViewport();
     if (node?.kind === NODE_KIND.REGION) {
       const outline = ops.regionOutlineInDoc(api.getDocument(), node);
       if (!outline) return null;
       points = handlePoints(outline.box).map((point) => ({
         handle: point.handle,
-        ...docToScreenPoint(point, api.getViewport()),
+        ...docToScreenPoint(point, viewport),
       }));
     } else {
-      const viewport = api.getViewport();
-      const targetNode = api.getEffectiveNode
-        ? api.getEffectiveNode(node)
-        : node;
+      targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
       points = selectionHandlePoints(targetNode).map((point) => ({
         handle: point.handle,
         ...docToScreenPoint(point, viewport),
       }));
     }
-    return handleFromPoints(points, screenPoint(event), HANDLE_GRAB_RADIUS);
+    let grabRadius = HANDLE_GRAB_RADIUS;
+    if (node?.kind !== NODE_KIND.REGION && targetNode && nodeRectContains(targetNode, event)) {
+      const zoom = viewport?.zoom || 1;
+      const minScreenDim = Math.min(
+        Math.abs(targetNode.width || 0) * zoom,
+        Math.abs(targetNode.height || 0) * zoom,
+      );
+      if (minScreenDim < 24) return null;
+      grabRadius = Math.min(HANDLE_GRAB_RADIUS, Math.max(3, minScreenDim * 0.22));
+    }
+    const corner = handleFromPoints(points, screenPoint(event), grabRadius);
+    if (corner) return corner;
+    if (
+      targetNode?.kind === NODE_KIND.IMAGE &&
+      !targetNode.locked &&
+      !targetNode.lockPosition &&
+      (event?.metaKey || event?.ctrlKey)
+    ) {
+      const docPt = api.toDocPoint(event.clientX, event.clientY);
+      const localPt = toNodeLocal(targetNode, docPt);
+      const edgeTolerance = (HANDLE_GRAB_RADIUS + 4) / (viewport?.zoom || 1);
+      return imageEdgeHandleAtLocal(targetNode, localPt, edgeTolerance);
+    }
+    return null;
   };
 
   /**
@@ -150,6 +173,13 @@ export function createPointerHitTester({
     const targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
     const viewport = api.getViewport();
     const cursorPt = screenPoint(event);
+
+    // Inside bounds is drag/select, never rotation (top grip or corner rings).
+    const docPt = api.toDocPoint(event.clientX, event.clientY);
+    const local = toNodeLocal(targetNode, docPt);
+    if (local.x >= 0 && local.x <= targetNode.width && local.y >= 0 && local.y <= targetNode.height) {
+      return null;
+    }
 
     // 1. Top rotation grip (never on a Frame)
     if (!isFrame) {
@@ -163,13 +193,6 @@ export function createPointerHitTester({
           return "n";
         }
       }
-    }
-
-    // Inside bounds is drag/select, not corner rotation
-    const docPt = api.toDocPoint(event.clientX, event.clientY);
-    const local = toNodeLocal(targetNode, docPt);
-    if (local.x >= 0 && local.x <= targetNode.width && local.y >= 0 && local.y <= targetNode.height) {
-      return null;
     }
 
     // Invisible corner rings must not capture a visible neighboring layer's

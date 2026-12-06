@@ -9,7 +9,7 @@ describe("pending agent intent", () => {
     expect(consumePendingAgentIntent(store, send)).toBe(true);
     expect(consumePendingAgentIntent(store, send)).toBe(false);
     expect(send).toHaveBeenCalledOnce();
-    expect(send).toHaveBeenCalledWith("Generate UI", node);
+    expect(send).toHaveBeenCalledWith("Generate UI", node, undefined);
     state.pendingAgentIntent = { prompt: "  " };
     expect(consumePendingAgentIntent(store, send)).toBe(false);
   });

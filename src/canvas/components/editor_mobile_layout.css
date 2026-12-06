@@ -10,56 +10,72 @@
   display: none;
 }
 
-@media (max-width: 768px) {
-  /* The rounded window corners are clipped from the frame background, so the
-     page behind them must be mint too — otherwise each corner looks chipped. */
+@media (max-width: 640px) {
+  /* Keep top bar outside the mint frame (matching desktop); mint frame fills edge-to-edge below top bar. */
   body:has(.app-root-frame:not([data-embed="true"])) {
-    background: #b2ffd6;
+    background: #000;
   }
 
-  .app-root-frame {
+  .app-root-frame:not([data-embed="true"]) {
+    position: relative;
     overflow: hidden;
-    border-radius: 24px;
-    --mobile-frame-inset-radius: calc(24px - 4px);
-    --mobile-content-radius: calc(24px - 4px - 2px);
-    /* Both edges mint (the desktop rule): the old asymmetric gradient left the
-       right side black and made the frame look lopsided. */
-    background: linear-gradient(
-      90deg,
-      #b2ffd6 0 6px,
-      #000 6px calc(100% - 6px),
-      #b2ffd6 calc(100% - 6px) 100%
-    ) !important;
+    padding:
+      env(safe-area-inset-top, 0px)
+      env(safe-area-inset-right, 0px)
+      env(safe-area-inset-bottom, 0px)
+      env(safe-area-inset-left, 0px);
+    border: none;
+    border-radius: 0;
+    background: #000 !important;
+  }
+
+  /* Fill the top-left exterior corner behind the rounded mint frame so it continues the top bar's mint edge cleanly. */
+  .app-root-frame:not([data-embed="true"])::before {
+    content: "";
+    position: absolute;
+    top: calc(42px + env(safe-area-inset-top, 0px));
+    left: env(safe-area-inset-left, 0px);
+    z-index: 0;
+    width: 22px;
+    height: 22px;
+    background: #b2ffd6;
+    pointer-events: none;
   }
 
   .app-root-frame > .app-title-bar {
-    border-radius: var(--mobile-frame-inset-radius)
-      var(--mobile-frame-inset-radius) 0 0;
+    position: relative;
+    z-index: 2;
+    border-radius: 0;
     background: linear-gradient(
       90deg,
-      rgb(178 255 214) 0%,
-      rgb(178 255 214) 32%,
-      rgb(0 0 0) 72%
+      #b2ffd6 0%,
+      #b2ffd6 28%,
+      #000 66%
     ) !important;
   }
 
-  .app-root-frame > .relative.flex.min-h-0.flex-1 {
+  .app-root-frame:not([data-embed="true"]) > [data-testid="editor-workspace-layout"] {
+    position: relative;
+    z-index: 1;
     margin: 0;
     overflow: hidden;
-    border-radius: 0 0 var(--mobile-frame-inset-radius)
-      var(--mobile-frame-inset-radius);
+    border: 2px solid #b2ffd6;
+    border-radius: 16px;
+    background: #000 !important;
   }
 
   .app-root-frame .editor-shell {
-    border-radius: var(--mobile-frame-inset-radius);
+    border: none !important;
+    border-radius: 0 !important;
+    background: #000 !important;
   }
 
   .app-root-frame .editor-shell-inner {
-    border-radius: var(--mobile-content-radius);
+    border-radius: 0 !important;
   }
 
   .app-root-frame .editor-welcome-overlay {
-    border-radius: var(--mobile-content-radius);
+    border-radius: 0;
   }
 
   .app-title-actions > .app-title-desktop-action,
@@ -69,6 +85,171 @@
 
   .app-title-actions > .app-title-mobile-more {
     display: block;
+  }
+
+  .agent-collapse-icon-desktop {
+    display: none;
+  }
+
+  .agent-collapse-icon-mobile {
+    display: block;
+  }
+
+  /* Mobile Split-Screen (both Bot mode and Edit mode): top pure canvas (~56-64%), bottom dark sheet. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"] {
+    flex-direction: column;
+    background: #000;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > .editor-shell,
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    > .editor-shell {
+    flex: 0 0 var(--mobile-canvas-pct, 64%);
+    min-height: 24%;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > [data-testid="mobile-split-handle"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    > [data-testid="mobile-split-handle"] {
+    display: flex;
+    height: 18px;
+    width: 100%;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    cursor: row-resize;
+    touch-action: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside,
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    > aside {
+    position: relative;
+    inset: auto;
+    z-index: 65;
+    overflow: visible;
+    flex: 1 1 0%;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    padding: 0 6px calc(4px + env(safe-area-inset-bottom));
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="mobile-bot-perch"] {
+    position: absolute;
+    top: -36px;
+    left: 14px;
+    z-index: 70;
+    display: flex;
+    width: 56px;
+    height: 56px;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section {
+    height: 100%;
+    min-height: 0;
+    border: 1px solid rgb(255 255 255 / 10%);
+    border-radius: 16px;
+  }
+
+  /* Leave breathing room for the perched Bot on the top-left edge and compact the panel body. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    > header {
+    height: 36px;
+    padding-left: 72px;
+    padding-right: 8px;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-trigger"]
+    > svg:first-child {
+    display: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-hero"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="design-bot-lineup"] {
+    display: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 6px;
+    scrollbar-width: none;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul
+    > li {
+    flex-shrink: 0;
+  }
+
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    > aside
+    > section
+    ul
+    button {
+    width: auto;
+    padding: 6px 10px;
+    font-size: 11px;
+  }
+
+  /* Keep desktop floating overlays off the mobile canvas in both Bot mode and native Mobile Edit Sheet mode. */
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-bottom-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-layers-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-properties-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-history-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="editor-contextual-taskbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    [data-testid="page-switcher"],
+  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
+    .voo-ai-fab,
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-bottom-toolbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-layers-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-properties-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-history-panel"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="editor-contextual-taskbar"],
+  [data-testid="editor-workspace-layout"][data-mobile-tools-open="true"]
+    [data-testid="page-switcher"] {
+    display: none !important;
   }
 
   .app-title-mobile-more > div[role="menu"] > button {
@@ -81,11 +262,11 @@
     padding: 0 0.75rem;
   }
 
-  .relative.flex[data-agent-open="true"] {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) {
     --editor-mobile-panel-gap: 0.375rem;
   }
 
-  .relative.flex[data-agent-open="true"] > aside {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) > aside {
     position: absolute;
     z-index: 70;
     right: var(--editor-mobile-panel-gap);
@@ -93,12 +274,12 @@
     left: var(--editor-mobile-panel-gap);
     width: auto;
     /* Leave usable conversation space above the pinned selection-aware composer. */
-    height: min(70%, 28rem);
+    height: min(78%, 36rem);
     min-height: 0;
     padding: 0 0 env(safe-area-inset-bottom);
   }
 
-  .relative.flex[data-agent-open="true"] > aside > section {
+  .relative.flex[data-agent-open="true"]:not([data-mobile-bot-split="true"]) > aside > section {
     height: 100%;
     min-height: 0;
     border: 1px solid rgb(255 255 255 / 10%);
@@ -246,7 +427,7 @@
   }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 640px) {
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]
     [data-testid="editor-layers-panel"],
   [data-testid="design-editor"].editor-narrow[data-properties-open="true"]

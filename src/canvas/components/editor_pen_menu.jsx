@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { IconPen, IconSparkle, IconEdit } from "../icons.jsx";
+import { IconPen, IconCurvaturePen, IconEdit } from "../icons.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_FAMILIES } from "../editor/tool_families.js";
 import EditorFamilyMenu, { familyMenuItems } from "./editor_family_menu.jsx";
@@ -10,7 +10,7 @@ import EditorTooltip from "./editor_tooltip.jsx";
 const PEN_TOOLS = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN];
 
 const toolButtonClass = (active) =>
-  `relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+  `relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
     active
       ? "bg-white text-black font-medium"
       : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
@@ -22,7 +22,7 @@ export default function EditorPenMenu({ tool, onTool }) {
 
   const ActiveIcon =
     tool === TOOL.CURVATURE_PEN
-      ? IconSparkle
+      ? IconCurvaturePen
       : tool === TOOL.FREE_PEN
         ? IconEdit
         : IconPen;

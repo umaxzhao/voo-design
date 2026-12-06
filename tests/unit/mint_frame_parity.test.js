@@ -53,10 +53,10 @@ describe("mint frame parity with the hosted editor", () => {
     expect(light).not.toContain("radial-gradient");
   });
 
-  it("leaves the narrow layout on the hosted editor's gradient instead of changing it", () => {
+  it("keeps the narrow mobile frame border flush inside the black root", () => {
     const css = read("src/canvas/components/editor_mobile_layout.css");
-    const narrow = rule(css.slice(css.indexOf("@media (max-width: 768px)")), ".app-root-frame");
-    expect(narrow).toContain("linear-gradient( 90deg, #b2ffd6 0 6px");
-    expect(narrow).not.toContain("background: #000 !important");
+    const narrow = rule(css.slice(css.indexOf("@media (max-width: 640px)")), '.app-root-frame:not([data-embed="true"])');
+    expect(narrow).toContain("background: #000 !important");
+    expect(css).toContain("border: 2px solid #b2ffd6");
   });
 });

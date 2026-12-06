@@ -7,7 +7,15 @@
  * login / image filters that differ.
  */
 
-import { queryFirst, setComposerText, waitFor } from "../dom-utils.js";
+import {
+  dataUrlToFile,
+  dropFilesOnto,
+  pasteFilesInto,
+  queryFirst,
+  setComposerText,
+  setFilesOnInput,
+  waitFor,
+} from "../dom-utils.js";
 import { codedError } from "../errors.js";
 import { imagePrompt, collectGeneratedImages } from "../result_collection.js";
 import { findSendButton, isEnabled } from "../send-control.js";
@@ -99,6 +107,27 @@ export class PlatformAdapter {
     await verifiedSubmit(this, button, { waitFor });
   }
 
+  async attachReferenceImages(composer, images, sleep) {
+    if (!Array.isArray(images) || images.length === 0) return;
+    const files = images
+      .filter((item) => typeof item === "string" && item.startsWith("data:image/"))
+      .slice(0, 4)
+      .map((dataUrl, index) => dataUrlToFile(dataUrl, `voo-reference-${index + 1}`));
+    if (files.length === 0) return;
+
+    const fileInput = queryFirst(
+      this.selectors.fileInput ?? ['input[type="file"]'],
+    );
+    if (fileInput) {
+      setFilesOnInput(fileInput, files);
+    } else {
+      composer?.focus?.();
+      pasteFilesInto(composer, files);
+      dropFilesOnto(composer, files);
+    }
+    await sleep(400);
+  }
+
   /**
    * Writes the prompt, proves the send landed, and returns settled images.
    * Login is polled first so the Chrome tab can stay open while the user
@@ -107,6 +136,7 @@ export class PlatformAdapter {
   async submit({
     prompt,
     count = 1,
+    images = [],
     timeoutMs = 240000,
     settleMs = 3000,
     loginWaitMs = 5 * 60 * 1000,
@@ -128,6 +158,7 @@ export class PlatformAdapter {
     const composer = this.getComposer();
     if (!composer) throw codedError("composerMissing");
     onProgress({ stage: "submitting" });
+    await this.attachReferenceImages(composer, images, sleep);
     await setComposerText(composer, imagePrompt(prompt));
     const known = this.snapshotSources();
     const baselineTurns = this.getAssistantTurns().length;

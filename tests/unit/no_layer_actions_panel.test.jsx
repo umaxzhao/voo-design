@@ -35,12 +35,11 @@ describe("layer actions are absent from the right properties panel", () => {
     expect(markup).not.toContain('data-testid="editor-taskbar-layer-actions"');
   });
 
-  it("keeps common selection actions in the bottom selection bar", () => {
+  it("keeps contextual AI quick actions in the bottom selection bar", () => {
     const markup = renderToStaticMarkup(
       <Quickbar selected={selections[0]} engine={{}} />,
     );
-    for (const id of ["duplicate", "lock", "hide", "delete", "bringForward", "sendBackward"]) {
-      expect(markup).toContain(`data-testid="editor-taskbar-${id}"`);
-    }
+    expect(markup).toContain('data-testid="editor-contextual-taskbar"');
+    expect(markup).toContain('data-testid="editor-taskbar-ai-edit-shape"');
   });
 });

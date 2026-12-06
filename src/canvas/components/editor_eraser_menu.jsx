@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { IconEraser, IconMask } from "../icons.jsx";
+import { IconAiAutoMask, IconEraser } from "../icons.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_SHORTCUTS } from "../editor/editor_shortcuts.js";
 import { useI18n } from "../use_i18n.js";
@@ -31,7 +31,8 @@ export default function EditorEraserMenu({
     {
       key: "removeBackground",
       labelKey: "editor.taskbar.removeBackground",
-      Icon: IconMask,
+      Icon: IconAiAutoMask,
+      isAi: true,
       active: false,
       disabled: removeBackgroundBusy,
       onChoose: onRemoveBackground,
@@ -46,7 +47,7 @@ export default function EditorEraserMenu({
           onClick={() => onTool(TOOL.ERASER)}
           aria-label={label}
           aria-pressed={isActive}
-          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-lg p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
+          className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full p-0 transition-all focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900 ${
             isActive
               ? "bg-white text-black font-medium"
               : "text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"

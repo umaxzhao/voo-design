@@ -24,7 +24,9 @@ import { Switch } from "./ui/switch.jsx";
 import { useEditorTheme } from "../use_editor_theme.js";
 import {
   EDITOR_AUTOSAVE_SETTING,
+  setAgentEnabled,
   updateEditorSetting,
+  useAgentEnabled,
   useEditorSetting,
 } from "../use_editor_setting.js";
 
@@ -32,18 +34,18 @@ export function getWorkspacePlatformBadge(type, t = defaultTranslate) {
   if (type === "electron") {
     if (isLinuxPlatform()) {
       const val = t("settings.workspace.badgeDesktopLinux");
-      return val && val !== "settings.workspace.badgeDesktopLinux" ? val : "[Linux 原生]";
+      return val && val !== "settings.workspace.badgeDesktopLinux" ? val : "[Linux原生]";
     }
     if (isWindowsPlatform()) {
       const val = t("settings.workspace.badgeDesktopWin");
-      return val && val !== "settings.workspace.badgeDesktopWin" ? val : "[Windows 原生]";
+      return val && val !== "settings.workspace.badgeDesktopWin" ? val : "[Windows原生]";
     }
     const valMac = t("settings.workspace.badgeDesktopMac");
     if (valMac && valMac !== "settings.workspace.badgeDesktopMac") {
       return valMac;
     }
     const val = t("settings.workspace.badgeDesktop");
-    return val && val !== "settings.workspace.badgeDesktop" ? val : "[macOS 原生]";
+    return val && val !== "settings.workspace.badgeDesktop" ? val : "[macOS原生]";
   }
   if (type === "web-fsa") {
     const val = t("settings.workspace.badgeFsa");
@@ -286,6 +288,9 @@ function EditingSettingsSection() {
         <div className="pt-2">
           <AutoSaveRow />
         </div>
+        <div className="pt-2">
+          <AgentToggleRow />
+        </div>
       </div>
     </SettingsSection>
   );
@@ -324,7 +329,7 @@ export function AppearanceSettingsSection() {
 
 function AutoSaveRow() {
   const { t } = useI18n();
-  const enabled = useEditorSetting(EDITOR_AUTOSAVE_SETTING, false) === true;
+  const enabled = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
   const label = t("settings.appearance.autoSaveDrafts");
   return (
     <SettingsRow
@@ -341,13 +346,32 @@ function AutoSaveRow() {
   );
 }
 
+function AgentToggleRow() {
+  const { t } = useI18n();
+  const enabled = useAgentEnabled();
+  const label = t("settings.canvas.enableAgent");
+  return (
+    <SettingsRow
+      label={label}
+      hint={t("settings.canvas.enableAgentHint")}
+    >
+      <Switch
+        testId="settings-enable-agent"
+        checked={enabled}
+        onChange={(next) => setAgentEnabled(next)}
+        label={label}
+      />
+    </SettingsRow>
+  );
+}
+
 export default function SettingsGeneral() {
   return (
     <div className="flex flex-col gap-4">
+      <ProfileSection />
       <AppearanceSettingsSection />
       <EditingSettingsSection />
       <WorkspaceSettingsSection />
-      <ProfileSection />
     </div>
   );
 }

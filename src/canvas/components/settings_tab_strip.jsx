@@ -6,6 +6,13 @@ const TILE_BASE =
 const TILE_SELECTED = "bg-white/[0.12] text-neutral-100 font-medium";
 const TILE_IDLE = "bg-white/[0.04] text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-200";
 const DEFAULT_TILE_LAYOUT = "flex min-h-10 items-center gap-2.5 px-2.5 py-2";
+
+const SEGMENT_BASE =
+  "w-full min-w-0 rounded-lg text-center outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+const SEGMENT_SELECTED = "bg-white/[0.12] text-neutral-100 font-medium";
+const SEGMENT_IDLE = "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200";
+const DEFAULT_SEGMENT_LAYOUT = "flex min-h-9 items-center justify-center gap-2 px-3 py-1.5";
+
 const DEFAULT_COLUMNS = "grid-cols-1 sm:grid-cols-3";
 
 export const tabDomId = (idPrefix, id) => `${idPrefix}-tab-${id}`;
@@ -33,8 +40,19 @@ export default function SettingsTabStrip({
   label,
   idPrefix,
   columnsClass = DEFAULT_COLUMNS,
-  tileLayoutClass = DEFAULT_TILE_LAYOUT,
+  tileLayoutClass,
+  variant = "tiles",
 }) {
+  const isSegmented = variant === "segmented";
+  const resolvedLayout =
+    tileLayoutClass ?? (isSegmented ? DEFAULT_SEGMENT_LAYOUT : DEFAULT_TILE_LAYOUT);
+  const baseClass = isSegmented ? SEGMENT_BASE : TILE_BASE;
+  const selectedClass = isSegmented ? SEGMENT_SELECTED : TILE_SELECTED;
+  const idleClass = isSegmented ? SEGMENT_IDLE : TILE_IDLE;
+  const containerClass = isSegmented
+    ? `grid gap-1 rounded-xl bg-white/[0.04] p-1 w-full ${columnsClass}`
+    : `grid gap-2 w-full ${columnsClass}`;
+
   const handleKeyDown = (event) => {
     const index = tabs.findIndex((tab) => tab.id === selectedId);
     const target = nextTabIndex(event.key, Math.max(index, 0), tabs.length);
@@ -51,7 +69,7 @@ export default function SettingsTabStrip({
       role="tablist"
       aria-label={label}
       onKeyDown={handleKeyDown}
-      className={`grid gap-2 w-full ${columnsClass}`}
+      className={containerClass}
     >
       {tabs.map((tab) => {
         const isSelected = tab.id === selectedId;
@@ -66,9 +84,13 @@ export default function SettingsTabStrip({
             tabIndex={isSelected ? 0 : -1}
             data-testid={tab.testId}
             onClick={() => onSelect(tab.id)}
-            className={`${TILE_BASE} ${tileLayoutClass} ${isSelected ? TILE_SELECTED : TILE_IDLE}`}
+            className={`${baseClass} ${resolvedLayout} ${isSelected ? selectedClass : idleClass}`}
           >
-            {tab.content ?? <span className="truncate text-[11px]">{tab.label}</span>}
+            {tab.content ?? (
+              <span className={`truncate ${isSegmented ? "text-xs" : "text-[11px]"}`}>
+                {tab.label}
+              </span>
+            )}
           </button>
         );
       })}
@@ -91,6 +113,7 @@ SettingsTabStrip.propTypes = {
   idPrefix: PropTypes.string.isRequired,
   columnsClass: PropTypes.string,
   tileLayoutClass: PropTypes.string,
+  variant: PropTypes.oneOf(["tiles", "segmented"]),
 };
 
 /** The single panel under the strip; only the selected tab's content is ever mounted inside it. */

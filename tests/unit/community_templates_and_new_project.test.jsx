@@ -41,6 +41,11 @@ import WelcomeDashboard, {
 } from "../../src/canvas/components/welcome_dashboard.jsx";
 import CommunityTemplatesView from "../../src/canvas/components/community_templates_view.jsx";
 import {
+  addTemplateComment,
+  deleteTemplateComment,
+  getTemplateComments,
+} from "../../src/canvas/components/community_template_comments.js";
+import {
   COMMUNITY_TEMPLATES,
   COMMUNITY_CATEGORIES,
 } from "../../src/canvas/components/community_templates_data.js";
@@ -93,10 +98,10 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).toContain("1440 × 900 px");
     expect(html.match(/data-testid="use-template"/g)).toHaveLength(COMMUNITY_TEMPLATES.length);
     expect(html).toContain("预览: 数据看板");
-    expect(html).not.toContain("Alex Rivera");
-    expect(html).not.toContain("lucide-heart");
+    expect(html).toContain('data-testid="template-like-trigger"');
+    expect(html).toContain('data-testid="template-save-trigger"');
+    expect(html).toContain('data-testid="community-new-post"');
     expect(html).not.toContain("<select");
-    expect(html).not.toContain("lucide-sparkles");
     expect(html).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 
@@ -129,10 +134,11 @@ describe("Community Templates and New Project Workbench Experience", () => {
   it("renders English template cards without Chinese copy", async () => {
     await loadLocale("en");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
-    // Every card description comes from the `en` value: no Chinese may leak.
+    // No Chinese copy may leak into the English community templates view.
     expect(html).not.toMatch(/[\u4e00-\u9fff]/);
+    // Preview tiles remain blank when a template has no preview image.
     for (const template of COMMUNITY_TEMPLATES) {
-      expect(html, template.id).toContain(template.description.en);
+      expect(html, template.id).not.toContain(template.description.en);
     }
     // The three newer templates resolve through their English dictionary titles.
     for (const id of ["axiom-product-landing", "void-os-observability", "bloom-mobile-launch"]) {
@@ -141,11 +147,11 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).not.toContain("AXIOM — Avant-garde Product Landing");
   });
 
-  it("renders Chinese template cards with Chinese copy and localized titles", async () => {
+  it("renders Chinese template cards with localized titles and blank previews", async () => {
     await loadLocale("zh");
     const html = renderToStaticMarkup(<CommunityTemplatesView />);
     for (const template of COMMUNITY_TEMPLATES) {
-      expect(html, template.id).toContain(template.description.zh);
+      expect(html, template.id).not.toContain(template.description.zh);
       expect(html, template.id).toContain(t(`welcome.community.template.${template.id}`));
     }
     // No untranslated English data titles may leak when a Chinese title exists.
@@ -230,7 +236,7 @@ describe("Community Templates and New Project Workbench Experience", () => {
   it("keeps welcome dashboard content usable on phones while preserving desktop breakpoints", () => {
     const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
     expect(html).toContain("w-full shrink-0 flex-col");
-    expect(html).toContain("lg:w-60");
+    expect(html).toMatch(/(?:sm|md|lg):w-(?:56|60)/);
     expect(html).toContain("p-4 lg:p-8");
     expect(html).toContain("grid grid-cols-1 sm:grid-cols-3");
     expect(html).toContain("whitespace-nowrap");
@@ -245,13 +251,13 @@ describe("Community Templates and New Project Workbench Experience", () => {
     // Root: column on phones so the main column keeps height; row from lg up (desktop unchanged).
     const root = /<div\b[^>]*\bclass="[^"]*\bwelcome-dashboard\b[^"]*"/.exec(html);
     if (!root) throw new Error("welcome dashboard root is missing");
-    expect(root[0]).toContain("flex-col lg:flex-row");
+    expect(root[0]).toContain("flex-col sm:flex-row");
 
-    // Sidebar: capped height on phones so main content stays visible; uncapped on lg.
+    // Sidebar: capped height on phones so main content stays visible; uncapped on larger screens.
     const aside = /<aside\b[^>]*>/.exec(html);
     if (!aside) throw new Error("welcome sidebar is missing");
     expect(aside[0]).toContain("max-h-[34dvh]");
-    expect(aside[0]).toContain("lg:max-h-none");
+    expect(aside[0]).toMatch(/(?:sm|lg):max-h-none/);
 
     // Main: may shrink in the column layout so its own overflow-y-auto scrolls.
     const main = /<main\b[^>]*>/.exec(html);
@@ -265,19 +271,18 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(html).toContain('aria-label="生成设置"');
     expect(html).toContain('aria-haspopup="dialog"');
     expect(html).toContain('data-advanced-open="false"');
-    expect(html).not.toContain('role="radiogroup"');
-    expect(html).not.toContain('role="radio"');
     expect(html).not.toContain('role="dialog"');
     for (const label of ["风格", "设计系统", "候选数量", "画布尺寸"]) {
       expect(html).not.toContain(`aria-label="${label}"`);
     }
+    expect(html).toContain('role="radiogroup" aria-label="生成类型"');
+    expect(html.match(/role="radio"/g)).toHaveLength(8);
     const advancedHtml = renderToStaticMarkup(React.createElement(WelcomePromptSettings, {
       t, panelRef: { current: null }, activePill: "mobile", onSelectPill: () => {}, designSystemId: "auto",
       styleOptions: [], designSystemOptions: [], candidates: 1,
       currentSize: { width: 393, height: 852 }, sizeOptions: [],
     }));
-    expect(advancedHtml).toContain('role="radiogroup" aria-label="生成类型"');
-    expect(advancedHtml.match(/role="radio"/g)).toHaveLength(8);
+    expect(advancedHtml).toContain('role="dialog"');
   });
 
   it("AI_GEN_TYPES defines tailored dimensions, categories, and placeholders for AI generation", () => {
@@ -313,5 +318,32 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(dashboard.width).toBe(1440);
     expect(dashboard.height).toBe(960);
     expect(dashboard.placeholder).toBe("welcome.prompt.dashboardPlaceholder");
+  });
+
+  it("keeps template preview tiles blank without Chinese description text and supports template comments", () => {
+    const html = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
+    // Preview tiles must stay blank rather than rendering Chinese description paragraphs before images load.
+    expect(html).not.toContain("企业级暗黑风格数据看板");
+    expect(html).not.toContain("专为iPhone 16 Pro打造");
+    // Comment trigger button is rendered on every template card.
+    expect(html.match(/data-testid="template-comment-trigger"/g)).toHaveLength(
+      COMMUNITY_TEMPLATES.length,
+    );
+
+    const added = addTemplateComment("saas-analytics-dashboard", {
+      author: "Alice",
+      text: "Great layout rhythm!",
+    });
+    expect(added).toHaveLength(1);
+    expect(added[0]).toMatchObject({ author: "Alice", text: "Great layout rhythm!" });
+    expect(getTemplateComments("saas-analytics-dashboard")).toHaveLength(1);
+
+    // Comment count shows up on the card trigger after persisting.
+    const updatedHtml = renderToStaticMarkup(<CommunityTemplatesView onUseTemplate={() => {}} />);
+    expect(updatedHtml).toContain(">1<");
+
+    const remaining = deleteTemplateComment("saas-analytics-dashboard", added[0].id);
+    expect(remaining).toHaveLength(0);
+    expect(getTemplateComments("saas-analytics-dashboard")).toHaveLength(0);
   });
 });

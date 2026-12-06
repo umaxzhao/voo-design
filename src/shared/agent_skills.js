@@ -1,0 +1,722 @@
+export const AGENT_SKILLS_KEY = "agent.skills";
+
+export const DESIGN_SKILL_PRESETS = Object.freeze([
+  Object.freeze({
+    id: "preset-frontend-design",
+    icon: "anthropic",
+    iconUrl: "https://github.com/anthropics.png?size=160",
+    accent: "coral",
+    name: "Frontend Design",
+    author: "Anthropic",
+    sourceUrl: "https://ui-skills.com/skills/anthropics/frontend-design",
+    descriptionKey: "agent.skills.preset.frontendDesign",
+    description: "Distinctive editorial UI direction, expressive typography, and cohesive craft.",
+    content: [
+      "- Commit to a bold, intentional visual direction before placing elements; never default to generic SaaS card templates.",
+      "- Pair expressive display typography with crisp body copy and clear optical hierarchy.",
+      "- Use a cohesive 2-3 token palette (dominant surface, secondary ink, one sharp accent) with generous negative space.",
+      "- Treat every frame as a crafted composition with deliberate rhythm and focal balance.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-emil-design-eng",
+    icon: "emil",
+    iconUrl: "https://github.com/emilkowalski.png?size=160",
+    accent: "indigo",
+    name: "Emil Design Engineering",
+    author: "emilkowalski",
+    sourceUrl: "https://ui-skills.com/skills/emilkowalski/emil-design-eng",
+    descriptionKey: "agent.skills.preset.emilDesignEng",
+    description: "Design engineering craft: optical alignment, micro-details, and tactile UI polish.",
+    content: [
+      "- Obsess over optical alignment, consistent inner/outer corner radii (outer = inner + padding), and crisp 1px hairline separation.",
+      "- Make interactive states feel immediate and tactile: clear hover, active press, and focus feedback without layout shift.",
+      "- Keep copy concise, labels scannable, and visual noise minimal so every pixel earns its place.",
+      "- Prefer subtle tonal contrast and crisp spacing over heavy decorative chrome.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-vercel-guidelines",
+    icon: "vercel",
+    iconUrl: "https://github.com/vercel-labs.png?size=160",
+    accent: "zinc",
+    name: "Vercel Web Design Guidelines",
+    author: "vercel-labs",
+    sourceUrl: "https://ui-skills.com/skills/vercel-labs/web-design-guidelines",
+    descriptionKey: "agent.skills.preset.vercelGuidelines",
+    description: "High-precision web interface standards: typography, contrast, keyboard & motion hygiene.",
+    content: [
+      "- Use tabular numerals for metrics/tables, crisp typographic hierarchy, and clean hairline borders.",
+      "- Ensure full keyboard accessibility, visible focus rings, and WCAG AA contrast on all text and interactive controls.",
+      "- Avoid layout shift: reserve explicit dimensions for media, badges, and dynamic states.",
+      "- Keep interfaces fast, restrained, and legible across desktop and mobile viewports.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-shadcn",
+    icon: "shadcn",
+    iconUrl: "https://github.com/shadcn-ui.png?size=160",
+    accent: "slate",
+    name: "shadcn/ui",
+    author: "shadcn-ui",
+    sourceUrl: "https://ui-skills.com/skills/shadcn-ui/shadcn",
+    descriptionKey: "agent.skills.preset.shadcn",
+    description: "Composable neutral UI primitives, semantic tokens, and clean component anatomy.",
+    content: [
+      "- Structure components around clean semantic tokens (background, foreground, muted, border, ring, primary).",
+      "- Keep controls compact and consistent (h-8 / h-9 inputs and buttons, uniform 6-8px radii, subtle 1px borders).",
+      "- Compose complex surfaces from clean primitives: Card, Dialog, Popover, Tabs, Badge, and Command patterns.",
+      "- Maintain restrained neutral surfaces with a single high-contrast primary action.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-apple-design",
+    icon: "apple",
+    iconUrl: "https://github.com/emilkowalski.png?size=160",
+    accent: "sky",
+    name: "Apple Design",
+    author: "emilkowalski",
+    sourceUrl: "https://ui-skills.com/skills/emilkowalski/apple-design",
+    descriptionKey: "agent.skills.preset.appleDesign",
+    description: "Apple HIG clarity, deference, 44pt targets, continuous corners, and SF hierarchy.",
+    content: [
+      "- Prioritize clarity, deference, and subtle depth so content leads while chrome stays quiet.",
+      "- Use Apple-grade typographic hierarchy, generous breathing room, and continuous rounded corners.",
+      "- Keep touch targets at least 44x44px with clear grouped surfaces and effortless scannability.",
+      "- Rely on tonal separation and spacing rhythm instead of heavy borders or cluttered dividers.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-improve-animations",
+    icon: "motion",
+    iconUrl: "https://github.com/emilkowalski.png?size=160",
+    accent: "amber",
+    name: "Improve Animations",
+    author: "emilkowalski",
+    sourceUrl: "https://ui-skills.com/skills/emilkowalski/improve-animations",
+    descriptionKey: "agent.skills.preset.improveAnimations",
+    description: "Purposeful spring physics, fast easing curves, and zero-jank UI transitions.",
+    content: [
+      "- Keep UI transitions snappy (150-250ms) with strong ease-out or critically damped spring curves; never sluggish.",
+      "- Animate only GPU-friendly properties (transform, opacity) and respect prefers-reduced-motion.",
+      "- Ensure motion clarifies spatial continuity (where elements enter from and return to) rather than decorating.",
+      "- Avoid bouncing or looping animations on static utility controls.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-anti-ui-slop",
+    icon: "shield",
+    accent: "rose",
+    name: "Anti UI Slop",
+    author: "uizze.com",
+    sourceUrl: "https://uizze.com",
+    descriptionKey: "agent.skills.preset.antiUiSlop",
+    description: "Eliminate generic AI-generated clichés: purple gradients, bloated cards, and fake metrics.",
+    content: [
+      "- Ban generic AI UI clichés: random purple-blue gradients, redundant sparkle icons, oversized hero badges, and padded empty cards.",
+      "- Replace filler copy and fake dashboards with real, domain-specific content and purposeful hierarchy.",
+      "- Strip decorative borders, redundant wrappers, and unnecessary shadows until only essential structure remains.",
+      "- Check every section: if removing a box or badge makes the layout cleaner, remove it.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-taste-skill",
+    icon: "taste",
+    iconUrl: "https://github.com/leonxlnx.png?size=160",
+    accent: "emerald",
+    name: "Taste Skill",
+    author: "Leonxlnx",
+    sourceUrl: "https://ui-skills.com/skills/leonxlnx/taste-skill",
+    descriptionKey: "agent.skills.preset.tasteSkill",
+    description: "Elevated visual taste: proportion, restraint, editorial balance, and refined color.",
+    content: [
+      "- Prioritize proportion, negative space, and visual restraint over feature density.",
+      "- Use tight, intentional type pairings and consistent vertical rhythm across every section.",
+      "- Calibrate neutral tones carefully (avoid harsh pure white on pure black unless deliberate); keep accents sparse.",
+      "- Audit every frame at 50% zoom to verify strong silhouette, grouping, and focal clarity.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-stageshow",
+    icon: "stage",
+    iconUrl: "https://github.com/benjitaylor.png?size=160",
+    accent: "violet",
+    name: "Stageshow",
+    author: "benjitaylor",
+    sourceUrl: "https://ui-skills.com/skills/benjitaylor/stageshow",
+    descriptionKey: "agent.skills.preset.stageshow",
+    description: "Product showcase & presentation craft: dramatic framing, storytelling, and demo polish.",
+    content: [
+      "- Frame product showcases and slides with one clear hero message per frame and generous surrounding margin.",
+      "- Use strong visual contrast between the showcased artifact and its backdrop stage.",
+      "- Sequence narrative beats cleanly: problem, product moment, detail zoom, and clear callout.",
+      "- Avoid cramped bullet walls; let large visuals and concise 1-line captions carry the story.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-better-ui",
+    icon: "betterui",
+    iconUrl: "https://github.com/jakubkrehel.png?size=160",
+    accent: "blue",
+    name: "Better UI",
+    author: "jakubkrehel",
+    sourceUrl: "https://ui-skills.com/skills/jakubkrehel/better-ui",
+    descriptionKey: "agent.skills.preset.betterUi",
+    description: "Practical UI craftsmanship: cleaner spacing, sharper hierarchy, and frictionless flows.",
+    content: [
+      "- Group related controls tightly (4-8px) and separate distinct sections generously (16-24px).",
+      "- Establish a clear primary, secondary, and tertiary action hierarchy; never put two competing primary buttons side by side.",
+      "- Align labels, inputs, and icons on a consistent baseline with predictable hit areas.",
+      "- Design clear empty, loading, and error states alongside the happy path.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-design-review",
+    icon: "review",
+    iconUrl: "https://github.com/superfuture.png?size=160",
+    accent: "cyan",
+    name: "Design Review",
+    author: "superfuture",
+    sourceUrl: "https://ui-skills.com/skills/superfuture/design-review",
+    descriptionKey: "agent.skills.preset.designReview",
+    description: "Systematic visual & UX critique: alignment, contrast, hierarchy, and edge cases.",
+    content: [
+      "- Audit layouts systematically across 5 axes: visual hierarchy, spacing consistency, typography legibility, contrast/a11y, and interactive clarity.",
+      "- Flag clipped text, misaligned baselines, inconsistent radii, orphan controls, and low-contrast labels.",
+      "- Propose concrete, minimal fixes (exact spacing, type scale, or grouping adjustments) rather than vague feedback.",
+      "- Verify both desktop and narrow mobile proportions.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-adapt",
+    icon: "adapt",
+    iconUrl: "https://github.com/pbakaus.png?size=160",
+    accent: "lime",
+    name: "Adapt",
+    author: "pbakaus",
+    sourceUrl: "https://ui-skills.com/skills/pbakaus/adapt",
+    descriptionKey: "agent.skills.preset.adapt",
+    description: "Adaptive responsive design across desktop, tablet, and mobile viewports.",
+    content: [
+      "- Design fluidly across desktop, tablet, and mobile without simply shrinking desktop chrome onto small screens.",
+      "- Respect safe areas, thumb reach zones, and 44px minimum touch targets on mobile layouts.",
+      "- Reflow multi-column panels into purposeful single-column or split-sheet patterns on narrow viewports.",
+      "- Preserve feature parity while hiding secondary complexity behind clean progressive disclosure.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-libraries-dev",
+    icon: "library",
+    accent: "teal",
+    name: "libraries.dev",
+    author: "libraries.dev",
+    sourceUrl: "https://libraries.dev/skill",
+    descriptionKey: "agent.skills.preset.librariesDev",
+    description: "Modern component library & design-system token architecture best practices.",
+    content: [
+      "- Organize reusable UI elements with clear variant matrices (size, tone, state) and consistent token naming.",
+      "- Keep component APIs and layer structures minimal, composable, and predictable for engineering handoff.",
+      "- Prefer standard semantic tokens over one-off hardcoded hex values and ad-hoc spacing.",
+      "- Document spacing, radius, and typography scales consistently across frames.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-beautiful-shadows",
+    icon: "shadows",
+    accent: "orange",
+    name: "Beautiful Shadows",
+    author: "Community",
+    sourceUrl: "https://www.joshwcomeau.com/shadow-palette/",
+    descriptionKey: "agent.skills.preset.beautifulShadows",
+    description: "Realistic multi-layered elevation shadows with matched tint and crisp light direction.",
+    content: [
+      "- Build elevation with 2-3 layered shadows (tight contact shadow + soft ambient spread) instead of one muddy blurred box shadow.",
+      "- Tint shadows subtly toward the surface hue rather than using harsh pure black at high opacity.",
+      "- Keep one consistent overhead light source across the entire canvas so elevation hierarchy feels physically coherent.",
+      "- On dark surfaces, pair subtle top hairline highlights with low-opacity ambient depth rather than heavy glow.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-impeccable",
+    icon: "review",
+    iconUrl: "https://github.com/pbakaus.png?size=160",
+    accent: "violet",
+    name: "Impeccable",
+    author: "pbakaus",
+    sourceUrl: "https://ui-skills.com/skills/pbakaus/impeccable",
+    descriptionKey: "agent.skills.preset.impeccable",
+    description: "Impeccable visual craft: disciplined spacing, pixel-accurate alignment, and zero-clutter polish.",
+    content: [
+      "- Audit every pixel for precision: consistent 8px spacing scale, aligned baselines, and zero awkward gaps or cramped edges.",
+      "- Eliminate visual clutter ruthlessly; every border, badge, and shadow must serve clear functional hierarchy.",
+      "- Calibrate contrast, line-height, and letter-spacing so typography reads effortlessly at a glance.",
+      "- Refine micro-details (border opacity, icon stroke weight, padding symmetry) until the frame feels handcrafted.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-ui-ux-pro-max",
+    icon: "taste",
+    iconUrl: "https://github.com/nextlevelbuilder.png?size=160",
+    accent: "cyan",
+    name: "UI/UX Pro Max",
+    author: "nextlevelbuilder",
+    sourceUrl: "https://ui-skills.com/skills/nextlevelbuilder/ui-ux-pro-max",
+    descriptionKey: "agent.skills.preset.uiUxProMax",
+    description: "End-to-end UX clarity, information architecture, scannable hierarchy, and responsive craft.",
+    content: [
+      "- Structure every screen around clear user goals, scannable information architecture, and effortless visual flow.",
+      "- Pair strong focal entry points with progressive disclosure so dense data stays calm and legible.",
+      "- Enforce accessible contrast (WCAG AA+), generous tap/click targets, and clear feedback states.",
+      "- Use realistic domain data, authentic product copy, and cohesive color systems tailored to the industry.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-refero-design",
+    icon: "library",
+    accent: "indigo",
+    name: "Refero Design",
+    author: "Refero",
+    sourceUrl: "https://refero.design/",
+    descriptionKey: "agent.skills.preset.referoDesign",
+    description: "Real-world flagship product UI patterns inspired by best-in-class web and iOS apps.",
+    content: [
+      "- Draw from proven real-world flagship product anatomy (Linear, Stripe, Apple, Raycast, Arc) rather than synthetic wireframes.",
+      "- Use authentic navigation density, crisp toolbar proportions, and realistic content rhythm.",
+      "- Balance visual polish with functional utility: clean sidebars, structured cards, tabular metrics, and restrained accent usage.",
+      "- Ensure every screen looks like a real shipped product ready for production engineering.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-google-stitch",
+    icon: "stage",
+    accent: "emerald",
+    name: "Google Stitch Skills",
+    author: "google-labs-code",
+    sourceUrl: "https://github.com/google-labs-code/stitch-skills",
+    descriptionKey: "agent.skills.preset.googleStitch",
+    description: "Google Labs Stitch workflow: prompt enhancement, DESIGN.md token contracts, and production-ready UI anatomy.",
+    content: [
+      "- Enhance brief intent before drafting: commit to a concrete atmosphere/vibe, explicit layout architecture, and complete component states.",
+      "- Enforce DESIGN.md semantic token discipline: define background, elevated surface, primary ink, muted ink, hairline border, and single accent tokens upfront and reuse them consistently across every section.",
+      "- Structure every screen from clean, composable flex/grid containers that map 1:1 to production React/HTML components with zero overlapping or clipped text.",
+      "- Keep copy authentic, scannable, and domain-specific; pair crisp UI chrome with dedicated photographic/illustration slots rather than crude inline vectors.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-swiss-grid",
+    icon: "grid",
+    accent: "slate",
+    name: "Swiss International Grid",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.swissGrid",
+    description: "Strict mathematical grid, asymmetric tension, crisp grotesque type scale, and hairline rules.",
+    content: [
+      "- Anchor every element to an explicit 8px/12-column mathematical grid with decisive asymmetric balance.",
+      "- Let dramatic typographic scale contrast (display vs micro metadata) carry hierarchy instead of decorative boxes.",
+      "- Use crisp 1px hairlines and generous negative space; limit color to neutral monochrome plus at most one bold Swiss signal accent.",
+      "- Eliminate shadows, gradients, and rounded-pill bloat; every pixel must justify its structural role.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-linear-dark",
+    icon: "ui",
+    accent: "indigo",
+    name: "Linear Dark Precision",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.linearDark",
+    description: "Monochrome obsidian dark surfaces, 1px hairline separation, tabular numbers, and calm focus.",
+    content: [
+      "- Layer dark UI strictly through luminance steps (#09090B canvas, #111114 surface, #18181C elevated) rather than heavy drop shadows.",
+      "- Separate containers with ultra-subtle 1px translucent hairlines (rgba(255,255,255,0.08)) and crisp inner contrast.",
+      "- Use tabular numerals for metrics/timecodes/counters and keep body/label copy restrained and scannable.",
+      "- Restrict saturated accent color to the single primary action or active indicator so the interface feels calm and fast.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-editorial-type",
+    icon: "type",
+    accent: "amber",
+    name: "Editorial Typography",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.editorialType",
+    description: "Magazine-grade display/body scale contrast, optical leading, and balanced 45-65ch reading rhythm.",
+    content: [
+      "- Pair an authoritative display headline (tight tracking -0.03em, line-height 1.05-1.15) with calm, readable body copy (1.5-1.65 leading).",
+      "- Keep paragraph measure within 45-65 characters; never stretch body text across a full 1440px viewport.",
+      "- Use deliberate typographic hierarchy (kicker, display title, deck, body, caption) with clear weight and opacity contrast.",
+      "- Treat whitespace around headlines as an active framing device rather than empty space to fill.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-bento-layout",
+    icon: "stage",
+    accent: "cyan",
+    name: "Bento Grid Composition",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.bentoLayout",
+    description: "Modular multi-span Bento cards with one focal hero tile, unified radii, and tight visual rhythm.",
+    content: [
+      "- Organize feature showcases into an intentional Bento grid (e.g. 2x2 hero tile + 1x1 supporting tiles) instead of uniform 3-column lists.",
+      "- Give every tile a single clear visual artifact (real metric, mini UI preview, or crisp diagram) and 1 short caption.",
+      "- Maintain identical outer gap, unified corner radius, and consistent inner padding across all tiles.",
+      "- Enable clipsContent on every tile so illustrations, charts, and media crop cleanly to the card radius.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-data-viz",
+    icon: "review",
+    accent: "emerald",
+    name: "Data & Dashboard Clarity",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.dataViz",
+    description: "High data-ink ratio, tabular KPI hierarchy, semantic status colors, and zero chart clutter.",
+    content: [
+      "- Maximize data-ink ratio: remove heavy chart borders, 3D effects, and redundant gridlines; let numbers and trend lines breathe.",
+      "- Format every KPI with tabular numerals, explicit unit/delta badge, and a clear comparison timeframe.",
+      "- Reserve green/amber/red strictly for semantic status (positive/warning/error) and keep neutral chrome quiet.",
+      "- Group related metrics into scannable horizontal bands with consistent left alignment.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-brand-poster",
+    icon: "palette",
+    accent: "rose",
+    name: "Key Visual & Poster Craft",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.brandPoster",
+    description: "3-second focal readability, bold figure-ground contrast, and decisive visual framing for posters & covers.",
+    content: [
+      "- Design for 3-second readability: establish one unmistakable hero subject, one bold headline, and minimal secondary metadata.",
+      "- Separate foreground typography from artwork with clean negative space or intentional scrims so text contrast stays effortless.",
+      "- Use clipsContent: true on cover and poster frames so cropped geometric or photographic artwork stays razor-clean at the edges.",
+      "- Commit to a cohesive 2-3 color palette with intentional tension instead of scattering unrelated accent colors.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-canvas-design",
+    icon: "palette",
+    iconUrl: "https://github.com/anthropics.png?size=160",
+    accent: "coral",
+    name: "Canvas Design",
+    author: "anthropics",
+    sourceUrl: "https://ui-skills.com/skills/anthropics/canvas-design",
+    descriptionKey: "agent.skills.preset.canvasDesign",
+    description: "Original visual composition and art direction on digital canvases: form, space, and color balance.",
+    content: [
+      "- Treat the canvas as an intentional visual composition governed by form, negative space, figure-ground tension, and disciplined proportion.",
+      "- Establish a clear visual philosophy before drawing: commit to geometric rhythm, material texture, and a restrained color palette.",
+      "- Keep text minimal, razor-sharp, and integrated into the composition rather than pasted on top as generic UI boxes.",
+      "- Balance focal weight and breathing room so every artboard reads like a gallery-grade visual piece.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-baseline-ui",
+    icon: "wand",
+    iconUrl: "https://github.com/ibelick.png?size=160",
+    accent: "zinc",
+    name: "Baseline UI",
+    author: "ibelick",
+    sourceUrl: "https://ui-skills.com/skills/ibelick/baseline-ui",
+    descriptionKey: "agent.skills.preset.baselineUi",
+    description: "Quickly deslop interfaces by fixing spacing, visual hierarchy, typography, and layout polish.",
+    content: [
+      "- Audit and normalize inconsistent spacing, padding, and border radii onto a disciplined 4px/8px baseline scale.",
+      "- Sharpen visual hierarchy by reducing competing accents, clarifying primary vs secondary text opacity, and aligning baselines.",
+      "- Strip redundant wrappers, double borders, and arbitrary shadows until the interface reads cleanly at a glance.",
+      "- Verify crisp alignment across sibling cards, toolbars, and form controls with zero cramped or orphaned elements.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-extract-taste",
+    icon: "taste",
+    iconUrl: "https://github.com/ibelick.png?size=160",
+    accent: "emerald",
+    name: "Extract Taste",
+    author: "ibelick",
+    sourceUrl: "https://ui-skills.com/skills/ibelick/extract-taste",
+    descriptionKey: "agent.skills.preset.extractTaste",
+    description: "Distill a reference product or visual into palette, typography, scale, and signature craft details.",
+    content: [
+      "- Deconstruct reference visuals into concrete design decisions: surface hierarchy, ink contrast, accent restraint, type pairing, and corner geometry.",
+      "- Capture the signature visual moment (hairline treatment, grid tension, density rhythm) instead of copying generic chrome.",
+      "- Translate extracted taste into reusable tokens and consistent framing across every generated section.",
+      "- Maintain cohesive tonal discipline so every new screen feels authored by the same design system.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-create-design-md",
+    icon: "doc",
+    iconUrl: "https://github.com/ibelick.png?size=160",
+    accent: "slate",
+    name: "Create DESIGN.md",
+    author: "ibelick",
+    sourceUrl: "https://ui-skills.com/skills/ibelick/create-design-md",
+    descriptionKey: "agent.skills.preset.createDesignMd",
+    description: "Evidence-based DESIGN.md token contracts covering surfaces, typography, spacing, and component rules.",
+    content: [
+      "- Define an explicit token contract upfront: background, elevated surface, hairline border, primary/secondary ink, and single accent.",
+      "- Lock typographic roles (display, heading, body, caption, mono/tabular) with explicit sizes, weights, and line-heights.",
+      "- Specify reusable layout primitives (spacing scale, corner radii, control heights) and enforce them uniformly across frames.",
+      "- Eliminate ad-hoc one-off hex colors or arbitrary spacing values outside the documented system.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-fixing-accessibility",
+    icon: "a11y",
+    iconUrl: "https://github.com/ibelick.png?size=160",
+    accent: "sky",
+    name: "Fixing Accessibility",
+    author: "ibelick",
+    sourceUrl: "https://ui-skills.com/skills/ibelick/fixing-accessibility",
+    descriptionKey: "agent.skills.preset.fixingAccessibility",
+    description: "Audit and fix UI accessibility: WCAG contrast, focus rings, keyboard flow, and readable hit targets.",
+    content: [
+      "- Enforce WCAG AA contrast (4.5:1 for normal text, 3:1 for large text and UI controls) across dark and light surfaces.",
+      "- Design visible, high-contrast focus states and logical keyboard tab order for every interactive control.",
+      "- Keep touch and click targets comfortably sized (>= 36-44px) with clear labels rather than ambiguous icon-only actions.",
+      "- Never rely on color alone to convey status; pair semantic hues with clear labels or iconography.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-choreograph",
+    icon: "motion",
+    iconUrl: "https://github.com/emilkowalski.png?size=160",
+    accent: "amber",
+    name: "Choreograph",
+    author: "emilkowalski",
+    sourceUrl: "https://ui-skills.com/skills/emilkowalski/choreograph",
+    descriptionKey: "agent.skills.preset.choreograph",
+    description: "Coordinate multi-element motion choreography: entrance order, stagger overlap, and spatial continuity.",
+    content: [
+      "- Sequence related UI elements with deliberate entrance order (container first, primary content next, secondary chrome last).",
+      "- Keep stagger offsets tight (20-40ms) and overlapping so transitions feel fluid and unified rather than slow.",
+      "- Anchor motion to spatial origin (menus emerge from triggers, panels slide along logical axes) for effortless orientation.",
+      "- Restrain choreography on frequent utility interactions so power users are never slowed down.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-charts",
+    icon: "charts",
+    iconUrl: "https://github.com/flornkm.png?size=160",
+    accent: "teal",
+    name: "Charts",
+    author: "flornkm",
+    sourceUrl: "https://ui-skills.com/skills/flornkm/charts",
+    descriptionKey: "agent.skills.preset.charts",
+    description: "Custom legible SVG charts and responsive data visualizations with crisp axes and hierarchy.",
+    content: [
+      "- Design custom, clean SVG data visualizations (line, area, bar, sparkline, ring) tailored to the exact data story.",
+      "- Use restrained gridlines, crisp axis ticks, tabular numerals, and direct series labeling so charts stay legible at every width.",
+      "- Limit chart palettes to 1-3 harmonious series colors plus subtle muted baselines for instant comparison.",
+      "- Pair every visualization with a clear title, unit, timeframe, and highlighted key takeaway.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-build-design",
+    icon: "betterui",
+    iconUrl: "https://github.com/jakubkrehel.png?size=160",
+    accent: "blue",
+    name: "Build Design",
+    author: "jakubkrehel",
+    sourceUrl: "https://ui-skills.com/skills/jakubkrehel/build-design",
+    descriptionKey: "agent.skills.preset.buildDesign",
+    description: "Translate visual references or specs faithfully into structured UI using consistent tokens and hierarchy.",
+    content: [
+      "- Reproduce reference proportions, alignment, typography scale, and spacing rhythm with high fidelity instead of approximating.",
+      "- Map visual elements cleanly onto semantic tokens and reusable auto-layout containers for maintainable structure.",
+      "- Preserve subtle craft details—hairline borders, optical icon alignment, badge padding, and typographic contrast.",
+      "- Double-check every nested frame for clean clipping, zero overlapping text, and balanced padding.",
+    ].join("\n"),
+  }),
+]);
+
+export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
+  "preset-frontend-design",
+  "preset-impeccable",
+  "preset-taste-skill",
+  "preset-ui-ux-pro-max",
+  "preset-emil-design-eng",
+  "preset-vercel-guidelines",
+  "preset-better-ui",
+  "preset-refero-design",
+  "preset-google-stitch",
+]);
+
+export function getDefaultInstalledAgentSkills() {
+  return DEFAULT_INSTALLED_SKILL_IDS
+    .map((id) => DESIGN_SKILL_PRESETS.find((preset) => preset.id === id))
+    .filter(Boolean)
+    .map((preset) => ({
+      id: preset.id,
+      name: preset.name,
+      description: preset.description,
+      content: preset.content,
+      enabled: true,
+    }));
+}
+
+export function resolveAgentSkills(stored) {
+  if (stored === undefined || stored === null) {
+    return getDefaultInstalledAgentSkills();
+  }
+  try {
+    return Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills();
+  } catch {
+    return getDefaultInstalledAgentSkills();
+  }
+}
+
+const MAX_SKILL_NAME = 60;
+const MAX_SKILL_DESC = 160;
+const MAX_SKILL_CONTENT = 12000;
+
+/** Parses optional YAML frontmatter (`name`, `description`) from a SKILL.md file. */
+export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
+  const text = String(raw ?? "").replace(/\r\n/g, "\n").trim();
+  if (!text) throw new Error("agent.skills.invalid");
+  let name = String(fallbackName || "Untitled Skill").replace(/\.(md|markdown|skill)$/i, "").trim();
+  let description = "";
+  let content = text;
+
+  const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
+  if (fmMatch) {
+    const [, frontmatter, body] = fmMatch;
+    const nameMatch = frontmatter.match(/^\s*name\s*:\s*(.+?)\s*$/m);
+    const descMatch = frontmatter.match(/^\s*description\s*:\s*(.+?)\s*$/m);
+    if (nameMatch?.[1]) name = nameMatch[1].replace(/^["']|["']$/g, "").trim();
+    if (descMatch?.[1]) description = descMatch[1].replace(/^["']|["']$/g, "").trim();
+    content = body.trim();
+  }
+
+  return {
+    name: (name || "Untitled Skill").slice(0, MAX_SKILL_NAME),
+    description: description.slice(0, MAX_SKILL_DESC),
+    content: (content || text).slice(0, MAX_SKILL_CONTENT),
+  };
+}
+
+export function validateAgentSkills(skills) {
+  if (!Array.isArray(skills)) throw new Error("agent.skills.invalid");
+  const ids = new Set();
+  return skills.map((skill) => {
+    if (!skill || typeof skill !== "object") throw new Error("agent.skills.invalid");
+    const id = String(skill.id ?? "").trim();
+    const name = String(skill.name ?? "").trim();
+    const content = String(skill.content ?? "").trim();
+    if (!id || ids.has(id) || !name || !content) throw new Error("agent.skills.invalid");
+    ids.add(id);
+    return {
+      id,
+      name: name.slice(0, MAX_SKILL_NAME),
+      description: String(skill.description ?? "").trim().slice(0, MAX_SKILL_DESC),
+      content: content.slice(0, MAX_SKILL_CONTENT),
+      enabled: skill.enabled !== false,
+    };
+  });
+}
+
+const SKILL_MATCH_RULES = Object.freeze({
+  "preset-apple-design": /\b(?:apple|ios|macos|iphone|ipad|swiftui|hig)\b|(?:苹果|手机|移动端|小程序)/i,
+  "preset-adapt": /\b(?:mobile|responsive|tablet|ios|android|adapt)\b|(?:手机|移动端|响应式|自适应|平板)/i,
+  "preset-shadcn": /\b(?:shadcn|radix|saas|form|modal|dialog|table|card|admin)\b|(?:后台|表单|弹窗|组件|卡片|管理)/i,
+  "preset-linear-dark": /\b(?:linear|dark|obsidian|midnight|player|music|developer|tool|card)\b|(?:深色|暗色|暗黑|播放器|卡片|开发者)/i,
+  "preset-swiss-grid": /\b(?:swiss|grid|minimal|poster|typography|brutalist|bauhaus)\b|(?:瑞士|网格|极简|海报|排版)/i,
+  "preset-editorial-type": /\b(?:editorial|magazine|article|blog|typography|landing|hero|book)\b|(?:杂志|编辑|排版|文章|官网|首页)/i,
+  "preset-bento-layout": /\b(?:bento|feature|showcase|landing|homepage|overview)\b|(?:便当|网格|特性|展示|官网|首页)/i,
+  "preset-data-viz": /\b(?:dashboard|analytics|kpi|chart|metric|data|finance|trading|report)\b|(?:看板|仪表盘|数据|图表|报表|统计|大屏)/i,
+  "preset-brand-poster": /\b(?:poster|cover|flyer|banner|key visual|album|event|social)\b|(?:海报|封面|主视觉|配图|专辑|活动|小红书)/i,
+  "preset-improve-animations": /\b(?:motion|animation|transition|spring|micro-interaction|hover)\b|(?:动效|动画|过渡|微交互)/i,
+  "preset-design-review": /\b(?:review|audit|critique|fix|improve|polish|refactor)\b|(?:走查|评审|优化|改版|挑刺|修复)/i,
+  "preset-stageshow": /\b(?:deck|slide|pitch|keynote|presentation|showcase|launch)\b|(?:幻灯片|演示|汇报|发布会|路演)/i,
+  "preset-beautiful-shadows": /\b(?:shadow|depth|elevation|glass|card|floating)\b|(?:阴影|质感|层次|悬浮|卡片)/i,
+  "preset-libraries-dev": /\b(?:design system|component library|token|variant|kit)\b|(?:设计系统|组件库|变体|规范)/i,
+  "preset-vercel-guidelines": /\b(?:vercel|next|web|landing|docs|developer)\b|(?:官网|文档|开发者|网页)/i,
+  "preset-frontend-design": /\b(?:page|website|landing|hero|poster|editorial)\b|(?:页面|官网|首页|落地页|海报)/i,
+  "preset-emil-design-eng": /\b(?:ui|card|popover|menu|control|widget|player|app)\b|(?:界面|卡片|组件|播放器|菜单|交互)/i,
+  "preset-better-ui": /\b(?:ui|button|form|card|modal|settings|list)\b|(?:界面|按钮|表单|卡片|设置|列表)/i,
+  "preset-refero-design": /\b(?:app|saas|dashboard|product|workspace|web app)\b|(?:产品|应用|工作台|后台|界面)/i,
+  "preset-google-stitch": /\b(?:page|screen|app|website|dashboard|card)\b|(?:页面|界面|应用|网站|看板|卡片)/i,
+  "preset-ui-ux-pro-max": /\b(?:ux|flow|onboarding|checkout|pricing|page)\b|(?:体验|流程|引导|定价|页面)/i,
+  "preset-canvas-design": /\b(?:canvas|poster|art|cover|visual|composition|illustration|graphic)\b|(?:画布|海报|视觉|构图|封面|艺术)/i,
+  "preset-baseline-ui": /\b(?:clean|deslop|polish|spacing|hierarchy|ui|fix|refine)\b|(?:打磨|优化|排版|间距|层级|清理|界面)/i,
+  "preset-extract-taste": /\b(?:reference|style|taste|brand|clone|mimic|inspired|extract)\b|(?:参考|风格|审美|提取|还原|复刻)/i,
+  "preset-create-design-md": /\b(?:design\.md|token|system|guideline|spec|palette|theme)\b|(?:规范|设计系统|主题|色板|文档)/i,
+  "preset-fixing-accessibility": /\b(?:a11y|accessibility|contrast|wcag|aria|focus|keyboard)\b|(?:无障碍|对比度|可读性|键盘|焦点)/i,
+  "preset-choreograph": /\b(?:choreograph|stagger|sequence|transition|motion|animation)\b|(?:编排|动效|入场|过渡|连贯)/i,
+  "preset-charts": /\b(?:chart|graph|plot|sparkline|analytics|dashboard|metric|kpi)\b|(?:图表|折线|柱状|仪表盘|数据|趋势)/i,
+  "preset-build-design": /\b(?:figma|screenshot|mockup|recreate|rebuild|reference|build)\b|(?:还原|截图|参考图|复刻|设计稿)/i,
+  "preset-taste-skill": /.*/,
+  "preset-impeccable": /.*/,
+  "preset-anti-ui-slop": /.*/,
+});
+
+const ARCHETYPE_BOOSTS = Object.freeze({
+  card: ["preset-linear-dark", "preset-emil-design-eng", "preset-baseline-ui", "preset-shadcn", "preset-better-ui", "preset-taste-skill"],
+  mobile: ["preset-apple-design", "preset-adapt", "preset-emil-design-eng", "preset-fixing-accessibility", "preset-taste-skill"],
+  poster: ["preset-canvas-design", "preset-brand-poster", "preset-editorial-type", "preset-swiss-grid", "preset-taste-skill"],
+  slide: ["preset-stageshow", "preset-editorial-type", "preset-swiss-grid", "preset-taste-skill"],
+  page: ["preset-frontend-design", "preset-bento-layout", "preset-vercel-guidelines", "preset-refero-design", "preset-baseline-ui", "preset-taste-skill"],
+});
+
+/**
+ * Selects only the most relevant enabled skills for the current user brief
+ * (0 ms, 0 extra tokens) so installing many skills never bloats prompts or
+ * causes conflicting style guidelines.
+ */
+export function selectRelevantSkills(
+  skills = [],
+  { userText = "", archetype = null, maxSkills = 3 } = {},
+) {
+  const active = (Array.isArray(skills) ? skills : []).filter(
+    (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
+  );
+  if (!active.length) return [];
+  const text = String(userText ?? "").trim();
+  if (!text || active.length <= maxSkills) return active;
+
+  const lower = text.toLowerCase();
+  const boosted = new Set(ARCHETYPE_BOOSTS[archetype] ?? []);
+
+  const scored = active.map((skill, index) => {
+    let score = 0;
+    const isCustom = !String(skill.id || "").startsWith("preset-");
+    // User-imported / custom SKILL.md always gets strong priority
+    if (isCustom) score += 60;
+    // Explicit mention of the skill name in the prompt guarantees selection
+    if (skill.name && lower.includes(skill.name.toLowerCase())) score += 100;
+    const rule = SKILL_MATCH_RULES[skill.id];
+    if (rule) {
+      if (rule.source === ".*") score += 10;
+      else if (rule.test(text)) score += 35;
+    }
+    if (boosted.has(skill.id)) score += 20;
+    return { skill, score, index };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.slice(0, Math.max(1, maxSkills)).map((entry) => entry.skill);
+}
+
+/** Builds a concise system-prompt block for enabled custom skills. */
+export function formatEnabledSkillsPrompt(
+  skills = [],
+  { userText = "", archetype = null, maxSkills = 3 } = {},
+) {
+  const chosen = userText
+    ? selectRelevantSkills(skills, { userText, archetype, maxSkills })
+    : (Array.isArray(skills) ? skills : []).filter(
+        (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
+      );
+  if (!chosen.length) return "";
+  const lines = chosen.map(
+    (skill) =>
+      `### Skill: ${skill.name}${skill.description ? ` — ${skill.description}` : ""}\n${skill.content.trim()}`,
+  );
+  return `\n\nActive design skills (auto-selected for this task):\n${lines.join("\n\n")}`;
+}

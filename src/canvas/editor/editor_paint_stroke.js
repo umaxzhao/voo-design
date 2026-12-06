@@ -2,6 +2,7 @@
 
 import { findNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { imageCropCanvasTransform } from "./image_layer_crop.js";
 import { stampQuadraticSegment } from "./scene_renderer.js";
 import {
   resolvePressureOpacity,
@@ -190,6 +191,7 @@ export function createPaintStroke({
     // brand-new paint layer, which selects itself on creation.
     // A brush dab that reaches past the layer's box grows the layer to fit.
     if ((paintEdit.mode === "paint" || paintEdit.mode === "smudge") && node.paint === true) {
+      paintCanvasOf(node);
       const oldNode = node;
       const oldSnapshot = paintEdit.retouchSnapshot;
       node = expandPaintLayer(layerContext, node, dabRect(point, diameterDoc), paintEdit.mode === "smudge");
@@ -207,15 +209,12 @@ export function createPaintStroke({
     paintEdit.targetNode = node;
     paintEdit.paintCtx = canvas.getContext("2d");
 
-    // Doc points go through the node's local frame first, so a stroke on a
-    // rotated, sheared or scaled node hits the texels it visually covers.
-    const scaleX = canvas.width / node.width;
-    const scaleY = canvas.height / node.height;
-    const scale = (scaleX + scaleY) / 2;
-    const toCanvas = (docPoint) => {
-      const local = toNodeLocal(node, docPoint);
-      return { x: local.x * scaleX, y: local.y * scaleY };
-    };
+    // Doc points go through the node's local frame first, then into the
+    // cropped source window so a stroke on a cropped, rotated, sheared or
+    // scaled node hits the exact texels it visually covers.
+    const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+    const { scale } = mapping;
+    const toCanvas = (docPoint) => mapping.toCanvas(toNodeLocal(node, docPoint));
     const diameter = Math.max(1, diameterDoc * scale);
 
     if (!paintEdit.last && !paintEdit.pending) {
@@ -302,15 +301,13 @@ export function createPaintStroke({
       const node = findNode(getDoc(), nodeId);
       const canvas = node ? paintCanvasOf(node) : null;
       if (canvas) {
-        const scaleX = canvas.width / node.width;
-        const scaleY = canvas.height / node.height;
-        const scale = (scaleX + scaleY) / 2;
-        const local = toNodeLocal(node, paintEdit.pending);
+        const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+        const at = mapping.toCanvas(toNodeLocal(node, paintEdit.pending));
         stamp(
           canvas,
-          local.x * scaleX,
-          local.y * scaleY,
-          Math.max(1, paintEdit.pendingDiameter * scale),
+          at.x,
+          at.y,
+          Math.max(1, paintEdit.pendingDiameter * mapping.scale),
           1,
           paintEdit,
           getPixelSelection,
@@ -326,13 +323,9 @@ export function createPaintStroke({
       const node = findNode(getDoc(), nodeId);
       const canvas = node ? paintCanvasOf(node) : null;
       if (canvas) {
-        const scaleX = canvas.width / node.width;
-        const scaleY = canvas.height / node.height;
-        const scale = (scaleX + scaleY) / 2;
-        const toCanvas = (docPoint) => {
-          const local = toNodeLocal(node, docPoint);
-          return { x: local.x * scaleX, y: local.y * scaleY };
-        };
+        const mapping = imageCropCanvasTransform(node, canvas.width, canvas.height);
+        const { scale } = mapping;
+        const toCanvas = (docPoint) => mapping.toCanvas(toNodeLocal(node, docPoint));
         const diameter = Math.max(1, paintEdit.lastDiameter * scale);
         const coverage = strokeCoverage(diameter, paintEdit.hardness);
         const spacing = stampSpacing(diameter / 2);
