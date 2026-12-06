@@ -9,16 +9,15 @@ import {
   SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
-import { useI18n } from "../use_i18n.js";
 
 const COLOR_ROLES = [
-  ["canvas", "designSystems.board.roleCanvas", "#141414"],
-  ["surface", "designSystems.board.roleSurface", "#1e1e1e"],
-  ["surfaceMuted", "designSystems.board.roleMuted", "#262626"],
-  ["action", "designSystems.board.rolePrimary", "#ffffff"],
-  ["text", "designSystems.board.roleText", "#f5f5f5"],
-  ["textMuted", "designSystems.board.roleTextMuted", "#8c8c8c"],
-  ["divider", "designSystems.board.roleDivider", "#333333"],
+  ["canvas", "Canvas", "#141414"],
+  ["surface", "Surface", "#1e1e1e"],
+  ["surfaceMuted", "Muted", "#262626"],
+  ["action", "Accent", "#ffffff"],
+  ["text", "Text", "#f5f5f5"],
+  ["textMuted", "Subtle", "#8c8c8c"],
+  ["divider", "Divider", "#333333"],
 ];
 
 const ICON_SIZES = [
@@ -37,13 +36,10 @@ function clampPx(val, fallback, min, max) {
 }
 
 /**
- * Google Stitch–style visual Design Board for the selected design system.
- * Renders live palette swatches, typography scale, icon styles & sizes,
- * spacing/radius rhythm, and interactive-looking component specimens directly
- * from the active tokens.
+ * Minimal Google Stitch–style visual Design Board for the selected design system.
+ * Displays English specimen labels with flat surfaces and no nested borders.
  */
 export default function DesignSystemBoard({ name, tagline = "", mode = "", tokens }) {
-  const { t } = useI18n();
   const c = tokens?.colors ?? {};
   const canvas = c.canvas || c.background || "#141414";
   const surface = c.surface || c.card || "#1d1d1f";
@@ -60,7 +56,6 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
   const displayPx = typeScale[typeScale.length - 1] ?? 40;
   const headingPx = typeScale[Math.max(0, typeScale.length - 3)] ?? 20;
   const bodyPx = typeScale[Math.min(1, typeScale.length - 1)] ?? 14;
-  const captionPx = typeScale[0] ?? 12;
 
   const radius = tokens?.radius ?? {};
   const controlR = clampPx(radius.control ?? tokens?.components?.button?.radius, 8, 0, 24);
@@ -73,25 +68,24 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
     .filter((v) => Number(v) > 0)
     .slice(0, 6);
 
-  const swatches = COLOR_ROLES.map(([key, labelKey, fallback]) => ({
+  const swatches = COLOR_ROLES.map(([key, label, fallback]) => ({
     key,
-    label: t(labelKey),
+    label,
     color: c[key] || (key === "action" ? primary : fallback),
   }));
 
   return (
     <div
       data-testid="design-system-board"
-      className="flex flex-col gap-4 overflow-hidden rounded-2xl p-4"
+      className="flex flex-col gap-5 overflow-hidden rounded-2xl p-5"
       style={{
         backgroundColor: canvas,
         color: text,
-        border: `1px solid ${divider}`,
       }}
     >
       {/* Header */}
       <div
-        className="flex flex-wrap items-baseline justify-between gap-2 pb-3"
+        className="flex flex-wrap items-baseline justify-between gap-2 pb-3.5"
         style={{ borderBottom: `1px solid ${divider}` }}
       >
         <div className="min-w-0">
@@ -105,7 +99,6 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
                 style={{
                   backgroundColor: surfaceMuted,
                   color: textMuted,
-                  border: `1px solid ${divider}`,
                 }}
               >
                 {mode}
@@ -113,65 +106,61 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
             ) : null}
           </div>
           {tagline ? (
-            <p className="mt-0.5 truncate text-xs" style={{ color: textMuted }}>
+            <p className="mt-1 truncate text-xs" style={{ color: textMuted }}>
               {tagline}
             </p>
           ) : null}
         </div>
         <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: textMuted }}>
-          {t("designSystems.board.badge")}
+          DESIGN BOARD
         </span>
       </div>
 
-      {/* 1. Color Palette */}
-      <div className="flex flex-col gap-2" data-testid="design-board-palette">
+      {/* 1. Color Palette — borderless swatch strip */}
+      <div className="flex flex-col gap-2.5" data-testid="design-board-palette">
         <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: textMuted }}>
-          {t("designSystems.board.palette")}
+          COLOR PALETTE
         </span>
-        <div className="grid grid-cols-4 gap-2 sm:grid-cols-7">
-          {swatches.map((swatch) => (
-            <div
-              key={swatch.key}
-              className="flex flex-col gap-1 overflow-hidden p-1.5"
-              style={{
-                backgroundColor: surface,
-                borderRadius: `${Math.min(cardR, 12)}px`,
-                border: `1px solid ${divider}`,
-              }}
-            >
-              <div
-                className="h-8 w-full"
-                style={{
-                  backgroundColor: swatch.color,
-                  borderRadius: `${Math.min(controlR, 8)}px`,
-                  border: `1px solid ${divider}`,
-                }}
-              />
-              <span className="truncate text-[10px] font-medium" style={{ color: text }}>
-                {swatch.label}
-              </span>
-              <span className="truncate font-mono text-[9px] uppercase" style={{ color: textMuted }}>
-                {swatch.color}
-              </span>
-            </div>
-          ))}
+        <div className="grid grid-cols-4 gap-2.5 sm:grid-cols-7">
+          {swatches.map((swatch) => {
+            const sameAsCanvas = swatch.color.toLowerCase() === canvas.toLowerCase();
+            return (
+              <div key={swatch.key} className="flex flex-col gap-1.5">
+                <div
+                  className="h-9 w-full"
+                  style={{
+                    backgroundColor: swatch.color,
+                    borderRadius: `${Math.min(controlR, 10)}px`,
+                    boxShadow: sameAsCanvas ? `inset 0 0 0 1px ${divider}` : "none",
+                  }}
+                />
+                <div className="flex flex-col">
+                  <span className="truncate text-[10px] font-medium leading-tight" style={{ color: text }}>
+                    {swatch.label}
+                  </span>
+                  <span className="truncate font-mono text-[9px] uppercase" style={{ color: textMuted }}>
+                    {swatch.color}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* 2. Typography + Icons side-by-side */}
+      {/* 2. Typography + Icons — flat surface blocks, no borders */}
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {/* Typography Specimen */}
         <div
           data-testid="design-board-typography"
-          className="flex flex-col justify-between gap-2.5 p-3.5"
+          className="flex flex-col justify-between gap-3 p-4"
           style={{
             backgroundColor: surface,
             borderRadius: `${cardR}px`,
-            border: `1px solid ${divider}`,
           }}
         >
           <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: textMuted }}>
-            {t("designSystems.board.typography")}
+            TYPOGRAPHY
           </span>
           <div className="flex flex-col gap-2">
             <div className="flex items-baseline justify-between gap-2">
@@ -179,7 +168,7 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
                 className="truncate font-semibold leading-none tracking-tight"
                 style={{ fontSize: `${clampPx(displayPx, 28, 20, 30)}px`, color: text }}
               >
-                Aa {t("designSystems.board.sampleDisplay")}
+                Aa Display
               </span>
               <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: textMuted }}>
                 {displayPx}px
@@ -190,7 +179,7 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
                 className="truncate font-medium leading-snug"
                 style={{ fontSize: `${clampPx(headingPx, 17, 14, 20)}px`, color: text }}
               >
-                {t("designSystems.board.sampleHeading")}
+                Section heading rhythm
               </span>
               <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: textMuted }}>
                 {headingPx}px
@@ -201,17 +190,14 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
                 className="line-clamp-2 leading-relaxed"
                 style={{ fontSize: `${clampPx(bodyPx, 12, 11, 14)}px`, color: textMuted }}
               >
-                {t("designSystems.board.sampleBody")}
+                Balanced body copy with clear contrast and generous whitespace.
               </span>
               <span className="shrink-0 font-mono text-[10px] tabular-nums" style={{ color: textMuted }}>
                 {bodyPx}px
               </span>
             </div>
           </div>
-          <div
-            className="flex flex-wrap items-center gap-1.5 pt-2 font-mono text-[10px] tabular-nums"
-            style={{ borderTop: `1px solid ${divider}`, color: textMuted }}
-          >
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px] tabular-nums" style={{ color: textMuted }}>
             {typeScale.slice(0, 6).map((px, i) => (
               <span
                 key={`${px}-${i}`}
@@ -227,32 +213,29 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
         {/* Icons Style & Size Scale */}
         <div
           data-testid="design-board-icons"
-          className="flex flex-col justify-between gap-2.5 p-3.5"
+          className="flex flex-col justify-between gap-3 p-4"
           style={{
             backgroundColor: surface,
             borderRadius: `${cardR}px`,
-            border: `1px solid ${divider}`,
           }}
         >
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider" style={{ color: textMuted }}>
-              {t("designSystems.board.icons")}
+              ICONS
             </span>
             <span className="font-mono text-[10px]" style={{ color: textMuted }}>
               stroke 1.5px
             </span>
           </div>
 
-          {/* Icon sizes 14 / 16 / 20 / 24 */}
           <div className="grid grid-cols-4 gap-2">
             {ICON_SIZES.map(({ size, label, Icon }) => (
               <div
                 key={size}
-                className="flex flex-col items-center justify-center gap-1.5 py-2"
+                className="flex flex-col items-center justify-center gap-1.5 py-2.5"
                 style={{
                   backgroundColor: surfaceMuted,
                   borderRadius: `${controlR}px`,
-                  border: `1px solid ${divider}`,
                 }}
               >
                 <Icon size={size} strokeWidth={1.5} style={{ color: text }} aria-hidden="true" />
@@ -263,12 +246,8 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
             ))}
           </div>
 
-          {/* Icon style glyphs in ink & primary accent */}
-          <div
-            className="flex items-center justify-between gap-2 pt-2"
-            style={{ borderTop: `1px solid ${divider}` }}
-          >
-            <div className="flex items-center gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
               {SAMPLE_ICONS.map((Glyph, idx) => (
                 <span
                   key={idx}
@@ -290,14 +269,13 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
         </div>
       </div>
 
-      {/* 3. Components & Spacing Preview */}
+      {/* 3. Components & Spacing Preview — borderless flat bar */}
       <div
         data-testid="design-board-components"
-        className="flex flex-wrap items-center justify-between gap-3 p-3.5"
+        className="flex flex-wrap items-center justify-between gap-3 p-4"
         style={{
           backgroundColor: surface,
           borderRadius: `${cardR}px`,
-          border: `1px solid ${divider}`,
         }}
       >
         <div className="flex flex-wrap items-center gap-2">
@@ -310,7 +288,7 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
               borderRadius: `${controlR}px`,
             }}
           >
-            <span>{t("designSystems.board.primaryAction")}</span>
+            <span>Primary</span>
             <ArrowRight size={13} strokeWidth={1.7} aria-hidden="true" />
           </span>
           <span
@@ -320,10 +298,9 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
               backgroundColor: surfaceMuted,
               color: text,
               borderRadius: `${controlR}px`,
-              border: `1px solid ${divider}`,
             }}
           >
-            {t("designSystems.board.secondaryAction")}
+            Secondary
           </span>
           <span
             className="inline-flex min-w-36 items-center px-3 text-xs"
@@ -332,10 +309,9 @@ export default function DesignSystemBoard({ name, tagline = "", mode = "", token
               backgroundColor: canvas,
               color: textMuted,
               borderRadius: `${controlR}px`,
-              border: `1px solid ${divider}`,
             }}
           >
-            {t("designSystems.board.sampleInput")}
+            Input preview
           </span>
         </div>
 

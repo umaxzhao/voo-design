@@ -287,7 +287,7 @@ export default function SettingsDesignSystems() {
         />
         <DesignSystemBoard
           name={selectedName}
-          tagline={locale === "zh" ? selected.taglineZh || selected.tagline : selected.tagline || selected.taglineZh}
+          tagline={selected.tagline || selected.taglineZh || ""}
           mode={selected.mode || ""}
           tokens={state.tokens}
         />
