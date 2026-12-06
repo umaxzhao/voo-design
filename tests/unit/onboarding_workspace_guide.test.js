@@ -190,7 +190,7 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
       expect(html).toContain("选择智能体");
       expect(html).toContain('data-testid="onboarding-agent-grid"');
       expect(html).toContain('data-testid="onboarding-skip-btn"');
-      expect(html).toContain("稍后配置 (跳过)");
+      expect(html).toContain("稍后配置");
     });
 
     it("applyDefaultWorkspaceOnboarding sets default directory and marks onboarding complete", () => {

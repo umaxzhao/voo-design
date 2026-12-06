@@ -72,7 +72,13 @@ describe("3-mode onboarding setup", () => {
     expect(localHtml).toContain("硬件推荐");
     expect(localHtml).toContain("onboarding-detect-hardware-btn");
     expect(localHtml).toContain("onboarding-local-recommended-grid");
+    expect(localHtml).toContain("onboarding-local-group-llm");
+    expect(localHtml).toContain("onboarding-local-model-qwen4-35b-a3b-iq4xs");
     expect(localHtml).toContain("onboarding-local-model-u2netp");
+    expect(localHtml).toContain("onboarding-local-model-ben3-fp16");
+    expect(localHtml.indexOf("onboarding-local-model-u2netp")).toBeLessThan(
+      localHtml.indexOf("onboarding-local-model-ben3-fp16"),
+    );
     expect(localHtml).toContain("onboarding-local-model-lama-512-int8");
     expect(localHtml).toContain("管理全部模型");
   });

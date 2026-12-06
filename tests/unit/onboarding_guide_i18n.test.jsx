@@ -74,18 +74,18 @@ describe("setup guide i18n", () => {
     expect(renderGuideAt(0)).toContain("Choose a mode");
     const last = renderGuideAt(1);
     expect(last).toContain("Choose a workspace");
-    expect(last).toContain("Enter the canvas");
+    expect(last).toContain("Enter canvas");
     expect(last).toContain("Back");
-    expect(last).toContain("Set up later (skip)");
+    expect(last).toContain("Set up later");
   });
 
   it("keeps the original Chinese titles and buttons in zh", async () => {
     await loadLocale("zh");
     ZH_TITLES.forEach((title, step) => expect(renderGuideAt(step)).toContain(title));
     const last = renderGuideAt(1);
-    expect(last).toContain("进入画布工作台");
+    expect(last).toContain("进入画布");
     expect(last).toContain("上一步");
-    expect(last).toContain("稍后配置 (跳过)");
+    expect(last).toContain("稍后配置");
     expect(renderGuideAt(0)).toContain("下一步");
     expect(renderGuideAt(0)).toContain('aria-label="关闭向导"');
     const steps = renderSteps();

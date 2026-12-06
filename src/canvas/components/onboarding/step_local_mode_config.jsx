@@ -16,10 +16,10 @@ import {
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import {
+  VOO_ALL_CATALOG_MODELS,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
   detectBrowserHardwareEstimate,
-  getCatalogModelById,
   probeBrowserHardware,
   readLocalDefaultModels,
   resolveDefaultModelForCapability,
@@ -110,30 +110,63 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
     };
   }, [refreshEngine]);
 
-  const recommendedModels = useMemo(() => {
-    const ids = Array.isArray(hardware?.recommendedModelIds)
+  const { allModels, recommendedModels } = useMemo(() => {
+    const recIds = Array.isArray(hardware?.recommendedModelIds)
       ? hardware.recommendedModelIds
       : [];
+    const recOrder = new Map(recIds.map((id, idx) => [id, idx]));
     const byId = new Map(engineModels.map((item) => [item.id, item]));
-    return ids
-      .map((id) => {
-        const catalog = getCatalogModelById(id);
-        const live = byId.get(id);
-        if (!catalog && !live) return null;
-        return {
-          id,
-          name: catalog?.name || live?.name || id,
-          capability: catalog?.capability || live?.capability || "llm",
-          expectedBytes: live?.sizeBytes || catalog?.expectedBytes || 0,
-          installed: Boolean(live?.installed || live?.status === "installed"),
-        };
-      })
-      .filter(Boolean);
+    const seen = new Set();
+    const list = [];
+
+    const pushModel = (catalog, live) => {
+      const id = catalog?.id || live?.id;
+      if (!id || seen.has(id)) return;
+      seen.add(id);
+      const isRec = recOrder.has(id);
+      const peakMemoryGb = Number(catalog?.peakMemoryGb || 0);
+      const availableGb = Math.max(
+        Number(hardware?.totalMemoryGb || 0),
+        Number(hardware?.gpuVramGb || 0),
+      );
+      const exceedsHardware =
+        !isRec &&
+        peakMemoryGb > 0 &&
+        (availableGb === 0
+          ? Boolean(catalog?.highMemory) || peakMemoryGb >= 16
+          : availableGb < peakMemoryGb);
+
+      list.push({
+        id,
+        name: catalog?.name || live?.name || id,
+        capability: catalog?.capability || live?.capability || "llm",
+        expectedBytes: live?.sizeBytes || catalog?.expectedBytes || 0,
+        peakMemoryGb,
+        installed: Boolean(live?.installed || live?.status === "installed"),
+        recommended: isRec,
+        recommendedRank: isRec ? recOrder.get(id) : Number.MAX_SAFE_INTEGER,
+        exceedsHardware,
+      });
+    };
+
+    for (const catalog of VOO_ALL_CATALOG_MODELS) {
+      pushModel(catalog, byId.get(catalog.id));
+    }
+    for (const live of engineModels) {
+      pushModel(null, live);
+    }
+
+    return {
+      allModels: list,
+      recommendedModels: list
+        .filter((m) => m.recommended)
+        .sort((a, b) => a.recommendedRank - b.recommendedRank),
+    };
   }, [hardware, engineModels]);
 
   const groupedCapabilities = useMemo(() => {
     const buckets = new Map();
-    for (const model of recommendedModels) {
+    for (const model of allModels) {
       const cap = model.capability || "llm";
       if (!buckets.has(cap)) buckets.set(cap, []);
       buckets.get(cap).push(model);
@@ -145,7 +178,13 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
       ),
     ];
     return orderedCaps.map((capability) => {
-      const models = buckets.get(capability) || [];
+      const models = (buckets.get(capability) || []).slice().sort((a, b) => {
+        if (a.recommended !== b.recommended) return a.recommended ? -1 : 1;
+        if (a.recommendedRank !== b.recommendedRank) {
+          return a.recommendedRank - b.recommendedRank;
+        }
+        return 0;
+      });
       const activeDefaultId = resolveDefaultModelForCapability(
         capability,
         models,
@@ -153,7 +192,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
       );
       return { capability, models, activeDefaultId };
     });
-  }, [recommendedModels, defaultModels]);
+  }, [allModels, defaultModels]);
 
   const handleSetDefault = useCallback((capability, modelId) => {
     const next = writeLocalDefaultModel(capability, modelId);
@@ -344,6 +383,21 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                           {sizeLabel ? (
                             <span className="shrink-0 text-[10px] text-neutral-400">
                               {sizeLabel}
+                            </span>
+                          ) : null}
+                          {model.recommended ? (
+                            <span
+                              data-testid={`onboarding-local-recommended-badge-${model.id}`}
+                              className="inline-flex shrink-0 items-center rounded-md bg-white/[0.08] px-1.5 py-0.5 text-[10px] font-medium text-neutral-200"
+                            >
+                              {t("onboardingGuide.localMode.recommendedBadge")}
+                            </span>
+                          ) : null}
+                          {model.exceedsHardware && model.peakMemoryGb > 0 ? (
+                            <span className="inline-flex shrink-0 items-center rounded-md bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-400">
+                              {t("onboardingGuide.localMode.highSpecHint", {
+                                gb: Math.round(model.peakMemoryGb),
+                              })}
                             </span>
                           ) : null}
                           {isDefault ? (
