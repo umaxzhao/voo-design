@@ -34,12 +34,11 @@ export default {
   "onboardingGuide.agentMode.openModelSettings": "模型设置",
 
   "onboardingGuide.localMode.perfTitle": "硬件推荐",
-  "onboardingGuide.localMode.recommendedSummary": "已按当前设备筛选{count}个推荐模型，点击卡片即可下载",
+  "onboardingGuide.localMode.recommendedSummary": "已按当前设备筛选{count}个推荐模型，缺少的模型可直接下载",
   "onboardingGuide.localMode.downloadAll": "一键下载推荐",
   "onboardingGuide.localMode.download": "下载",
   "onboardingGuide.localMode.downloading": "下载中{pct}%",
   "onboardingGuide.localMode.installed": "已安装",
-  "onboardingGuide.localMode.engineOffline": "待启动引擎",
   "onboardingGuide.localMode.openLocalModels": "管理全部模型",
 
   "onboardingGuide.workspace.native": "本地磁盘",

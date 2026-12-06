@@ -219,10 +219,10 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
         </div>
       </div>
 
-      {/* Hardware-recommended local models card grid */}
+      {/* Hardware-recommended local models list with explicit download buttons */}
       <div
         data-testid="onboarding-local-recommended-grid"
-        className="grid grid-cols-2 gap-2 sm:grid-cols-3"
+        className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
       >
         {recommendedModels.map((model) => {
           const Icon = CAPABILITY_ICONS[model.capability] ?? Cpu;
@@ -231,65 +231,55 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
           const pct = downloading[model.id] ?? 0;
           const sizeLabel = formatBytes(model.expectedBytes);
           return (
-            <button
+            <div
               key={model.id}
-              type="button"
-              disabled={model.installed || isDownloading}
               data-testid={`onboarding-local-model-${model.id}`}
-              onClick={() => void startDownload(model.id)}
-              className={`relative flex min-h-[112px] min-w-0 flex-col items-center justify-center gap-1.5 rounded-2xl p-3 text-center transition-colors disabled:cursor-default ${
-                model.installed
-                  ? "bg-white/[0.1]"
-                  : "bg-white/[0.04] hover:bg-white/[0.07]"
-              }`}
+              className="flex items-center justify-between gap-3 px-4 py-2.5"
             >
-              {model.installed ? (
+              <div className="flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
                 >
-                  <IconCheck size={10} strokeWidth={3} />
+                  {isQwen ? (
+                    <TheSvgIcon brand="qwen" size={18} />
+                  ) : (
+                    <Icon size={15} strokeWidth={1.5} />
+                  )}
                 </span>
-              ) : null}
-              <span
-                aria-hidden="true"
-                className="flex size-7 items-center justify-center text-neutral-100"
-              >
-                {isQwen ? (
-                  <TheSvgIcon brand="qwen" size={22} />
-                ) : (
-                  <Icon size={20} strokeWidth={1.5} />
-                )}
-              </span>
-              <span className="line-clamp-2 max-w-full text-[11px] font-medium leading-snug text-neutral-100">
-                {model.name}
-              </span>
-              <span
-                className={`text-[10px] ${
-                  model.installed
-                    ? "text-[#a7ffd4]"
-                    : isDownloading
-                      ? "text-neutral-200"
-                      : "text-neutral-400"
-                }`}
-              >
-                {model.installed
-                  ? t("onboardingGuide.localMode.installed")
-                  : isDownloading
-                    ? t("onboardingGuide.localMode.downloading", { pct })
-                    : sizeLabel
-                      ? `${sizeLabel} · ${t(
-                          engineConnected
-                            ? "onboardingGuide.localMode.download"
-                            : "onboardingGuide.localMode.engineOffline",
-                        )}`
-                      : t(
-                          engineConnected
-                            ? "onboardingGuide.localMode.download"
-                            : "onboardingGuide.localMode.engineOffline",
-                        )}
-              </span>
-            </button>
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate text-xs font-medium text-neutral-100">
+                    {model.name}
+                  </span>
+                  {sizeLabel ? (
+                    <span className="text-[10px] text-neutral-400">
+                      {sizeLabel}
+                    </span>
+                  ) : null}
+                </div>
+              </div>
+
+              {model.installed ? (
+                <span className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-emerald-500/10 px-2.5 text-[11px] font-medium text-emerald-400">
+                  <IconCheck size={11} strokeWidth={2.5} aria-hidden="true" />
+                  <span>{t("onboardingGuide.localMode.installed")}</span>
+                </span>
+              ) : isDownloading ? (
+                <span className="inline-flex h-7 shrink-0 items-center rounded-lg bg-white/[0.08] px-2.5 text-[11px] tabular-nums text-neutral-200">
+                  {t("onboardingGuide.localMode.downloading", { pct })}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  data-testid={`onboarding-local-download-${model.id}`}
+                  onClick={() => void startDownload(model.id)}
+                  className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white px-2.5 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
+                >
+                  <Download size={11} strokeWidth={1.8} aria-hidden="true" />
+                  <span>{t("onboardingGuide.localMode.download")}</span>
+                </button>
+              )}
+            </div>
           );
         })}
       </div>

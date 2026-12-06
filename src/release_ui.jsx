@@ -47,7 +47,7 @@ export default function ReleaseUI() {
     {open && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60" onClick={() => setOpen(false)}>
       <section role="dialog" aria-modal="true" aria-labelledby="about-title" className="max-h-[80vh] w-[720px] max-w-[95vw] overflow-auto rounded-xl bg-neutral-900 p-6 text-white shadow-panel" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between"><h2 id="about-title">{t('release.about')}</h2><button autoFocus onClick={() => setOpen(false)}>{t('release.close')}</button></div>
-        <p className="my-4">VOO Design {version} · MIT</p>
+        <p className="my-4">VOO Create {version} · MIT</p>
         {failed ? <p>{t('release.loadFailed')}</p> : !legal ? <p>{t('release.loading')}</p> : legal.map((text, i) => <details key={i} className="my-3"><summary>{['MIT License', t('release.eula'), t('release.notices')][i]}</summary><pre className="mt-2 whitespace-pre-wrap break-words text-xs">{text}</pre></details>)}
       </section>
     </div>}

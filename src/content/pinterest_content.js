@@ -19,7 +19,7 @@ function createButton() {
   const btn = document.createElement("button");
   btn.type = "button";
   btn.setAttribute(BTN_ATTR, "1");
-  btn.setAttribute("aria-label", "Send image to VOO Design");
+  btn.setAttribute("aria-label", "Send image to VOO Create");
   btn.textContent = "To VOO";
   Object.assign(btn.style, {
     position: "fixed",

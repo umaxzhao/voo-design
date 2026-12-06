@@ -29,7 +29,7 @@ export class AppErrorBoundary extends React.Component {
 
   handleCopy = async () => {
     const report = formatReport({
-      app: { name: "VOO Design" },
+      app: { name: "VOO Create" },
       error: this.state.error,
       message: this.state.error?.message || "",
       source: "react-boundary",

@@ -492,7 +492,7 @@ fn main() {
             write_file_bytes,
         ])
         .build(tauri::generate_context!())
-        .expect("error while building VOO Design Tauri app")
+        .expect("error while building VOO Create Tauri app")
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
                 if let Some(engine) = app_handle.try_state::<ManagedEngine>() {

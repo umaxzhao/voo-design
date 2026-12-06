@@ -242,7 +242,7 @@ export const CANVAS_TOOL_SCHEMAS = Object.freeze([
     function: {
       name: "generate_image_web",
       description:
-        "Generate images in the user's signed-in Chrome via ChatGPT or Gemini and place them on the canvas. Requires the VOO Design desktop app and the VOO Chrome extension.",
+        "Generate images in the user's signed-in Chrome via ChatGPT or Gemini and place them on the canvas. Requires the VOO Create desktop app and the VOO Chrome extension.",
       parameters: {
         type: "object",
         properties: {

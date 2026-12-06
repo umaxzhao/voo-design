@@ -1,6 +1,6 @@
 {
   "name": "voo-design",
-  "productName": "VOO Design",
+  "productName": "VOO Create",
   "version": "1.0.0-beta.12",
   "license": "MIT",
   "description": "Professional Vector, Motion & 3D Design Editor",
@@ -82,8 +82,8 @@
   },
   "build": {
     "appId": "run.voo.design",
-    "productName": "VOO Design",
-    "copyright": "Copyright © VOO Design contributors",
+    "productName": "VOO Create",
+    "copyright": "Copyright © VOO Create contributors",
     "directories": {
       "output": "release",
       "buildResources": "build"
@@ -181,7 +181,7 @@
       "icon": "build/icon.png",
       "category": "Graphics",
       "synopsis": "Professional vector, motion & design editor",
-      "description": "VOO Design — local Figma-class UI editor with Affinity-style image tools and a Pencil-class design agent.",
+      "description": "VOO Create — local Figma-class UI editor with Affinity-style image tools and a Pencil-class design agent.",
       "target": [
         "AppImage",
         "deb"

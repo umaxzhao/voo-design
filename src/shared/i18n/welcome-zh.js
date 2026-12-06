@@ -170,7 +170,7 @@ export default {
   "welcome.shortcuts.title": "常用快捷键速查表",
   "welcome.shortcuts.habit": "（Photoshop / Figma 习惯）",
   "welcome.voo.title": "关于 .voo 工程文件格式",
-  "welcome.voo.body.before": "VOO Design 采用自包含的",
+  "welcome.voo.body.before": "VOO Create 采用自包含的",
   "welcome.voo.body.after": "工程格式，内嵌当前工程的所有画板结构、矢量贝塞尔节点、图层蒙版以及引用的图片素材。文件可自由拷贝至任意设备无缝双向打开。",
   "welcome.time.today": "今天",
   "welcome.time.justNow": "刚刚",

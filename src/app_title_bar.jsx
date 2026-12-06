@@ -18,7 +18,7 @@ import { useWindowControls } from "./canvas/use_window_controls.js";
 import DesktopWindowControls from "./canvas/components/desktop_window_controls.jsx";
 
 /** Brand name shown in the title bar. A product name, not translatable copy. */
-export const APP_DISPLAY_NAME = "VOO Design";
+export const APP_DISPLAY_NAME = "VOO Create";
 
 /** Space kept clear of the native macOS traffic lights (close/minimise/zoom). */
 const MAC_TRAFFIC_LIGHT_INSET_PX = 74;

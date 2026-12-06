@@ -34,12 +34,11 @@ export default {
   "onboardingGuide.agentMode.openModelSettings": "Model settings",
 
   "onboardingGuide.localMode.perfTitle": "Device match",
-  "onboardingGuide.localMode.recommendedSummary": "{count} recommended models for your hardware — click to download",
+  "onboardingGuide.localMode.recommendedSummary": "{count} recommended models for your hardware — download any missing ones below",
   "onboardingGuide.localMode.downloadAll": "Download all",
   "onboardingGuide.localMode.download": "Download",
   "onboardingGuide.localMode.downloading": "Downloading {pct}%",
   "onboardingGuide.localMode.installed": "Installed",
-  "onboardingGuide.localMode.engineOffline": "Engine offline",
   "onboardingGuide.localMode.openLocalModels": "All models",
 
   "onboardingGuide.workspace.native": "Local disk",

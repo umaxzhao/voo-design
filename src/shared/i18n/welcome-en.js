@@ -170,7 +170,7 @@ export default {
   "welcome.shortcuts.title": "Common shortcuts",
   "welcome.shortcuts.habit": "(Photoshop / Figma habits)",
   "welcome.voo.title": "About the .voo project format",
-  "welcome.voo.body.before": "VOO Design uses a self-contained",
+  "welcome.voo.body.before": "VOO Create uses a self-contained",
   "welcome.voo.body.after": "project format that embeds all artboards, vector Bezier nodes, layer masks and referenced images. Files can be copied to any device and opened there.",
   "welcome.time.today": "Today",
   "welcome.time.justNow": "Just now",

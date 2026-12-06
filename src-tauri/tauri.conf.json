@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "VOO Design",
+  "productName": "VOO Create",
   "version": "1.0.0-beta.12",
   "identifier": "run.voo.design.tauri",
   "build": {
@@ -10,7 +10,7 @@
   "app": {
     "windows": [
       {
-        "title": "VOO Design",
+        "title": "VOO Create",
         "width": 1440,
         "height": 900,
         "minWidth": 960,
