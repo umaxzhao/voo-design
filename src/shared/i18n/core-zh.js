@@ -71,6 +71,7 @@ export default {
   "firstRun.provider.deepseekHarnessHint": "需先运行 DeepSeek Harness 桌面应用（本地模型桥）。",
   "firstRun.provider.installedAgentsLabel": "已安装智能体",
   "firstRun.provider.moreUninstalledCli": "更多未安装的CLI与本地智能体",
+  "firstRun.provider.moreApiProviders": "更多AI供应商",
   "firstRun.provider.apiLabel": "API 服务商",
   "agent.connection.deepseekHarness": "DeepSeek Harness",
   "firstRun.agentStatus.checking": "检测中…",

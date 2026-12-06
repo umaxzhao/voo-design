@@ -71,6 +71,7 @@ export default {
   "firstRun.provider.deepseekHarnessHint": "Needs the DeepSeek Harness desktop app running (local model bridge).",
   "firstRun.provider.installedAgentsLabel": "Installed Agents",
   "firstRun.provider.moreUninstalledCli": "More uninstalled CLI & local agents",
+  "firstRun.provider.moreApiProviders": "More AI providers",
   "firstRun.provider.apiLabel": "API Providers",
   "agent.connection.deepseekHarness": "DeepSeek Harness",
   "firstRun.agentStatus.checking": "Checking…",

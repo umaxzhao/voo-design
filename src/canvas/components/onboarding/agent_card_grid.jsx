@@ -1,6 +1,6 @@
 import { useState } from "react";
 import PropTypes from "prop-types";
-import { ChevronDown, Terminal } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { IconApi, IconCheck, ICON_STROKE_WIDTH } from "../../icons.jsx";
 import { getVisibleCliAgents } from "../../../shared/cli-agents.js";
@@ -180,6 +180,7 @@ export default function AgentCardGrid({
   cloudProviders = [], compact = false, layout = "grid",
 }) {
   const [showMoreCli, setShowMoreCli] = useState(false);
+  const [showMoreProviders, setShowMoreProviders] = useState(false);
   const customStatus = customAgentStatus(customConfigured);
   const allVisibleCli = showCliAgents ? getVisibleCliAgents() : [];
   const agents = showCliAgents
@@ -275,7 +276,7 @@ export default function AgentCardGrid({
                   data-testid="onboarding-toggle-more-cli"
                   aria-expanded={showMoreCli}
                   onClick={() => setShowMoreCli((open) => !open)}
-                  className={`flex w-full items-center justify-between gap-2 bg-black/25 px-4 py-2 text-left text-[11px] text-neutral-400 transition-colors hover:bg-black/35 hover:text-neutral-200 ${FOCUS_CLASS}`}
+                  className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[11px] text-neutral-400 transition-colors hover:bg-white/[0.04] hover:text-neutral-200 ${FOCUS_CLASS}`}
                 >
                   <span>
                     {t("firstRun.provider.moreUninstalledCli")} ({moreUninstalledAgents.length})
@@ -288,21 +289,16 @@ export default function AgentCardGrid({
                   />
                 </button>
                 {showMoreCli ? (
-                  <div className="divide-y divide-white/[0.05] bg-black/20">
+                  <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
                     {moreUninstalledAgents.map((agent) => {
                       const status = agent.discoverOnly
                         ? AGENT_STATUS.NOT_INSTALLED
                         : cliAgentStatus(agent, detection);
-                      const iconNode = agent.discoverOnly ? (
-                        <Terminal size={15} strokeWidth={1.5} />
-                      ) : (
-                        <ProviderLogo providerId={agent.providerId} size={iconSize} />
-                      );
                       return (
                         <AgentCard
                           key={agent.id}
                           id={agent.id}
-                          icon={iconNode}
+                          icon={<ProviderLogo providerId={agent.providerId || agent.id} size={iconSize} />}
                           name={agentLabel(agent)}
                           subtitle={agent.installCmd || undefined}
                           status={status}
@@ -324,11 +320,18 @@ export default function AgentCardGrid({
           </div>
         </div>
       ) : null}
-      {hasApiProviders && (
+      {hasApiProviders && (() => {
+        const primaryCloud = isList
+          ? cloudProviders.filter((p) => !p.secondary || p.configured || selected === p.id)
+          : cloudProviders;
+        const secondaryCloud = isList
+          ? cloudProviders.filter((p) => p.secondary && !p.configured && selected !== p.id)
+          : [];
+        return (
         <div role="group" aria-label={apiLabel} className="flex flex-col gap-1.5">
           <span className="text-[11px] font-medium text-neutral-400">{apiLabel}</span>
           <div className={groupContainerClass}>
-            {cloudProviders.map((provider) => {
+            {primaryCloud.map((provider) => {
               const status = customAgentStatus(provider.configured);
               return (
                 <AgentCard
@@ -360,9 +363,53 @@ export default function AgentCardGrid({
                 layout={layout}
               />
             )}
+            {isList && secondaryCloud.length > 0 ? (
+              <div>
+                <button
+                  type="button"
+                  data-testid="onboarding-toggle-more-providers"
+                  aria-expanded={showMoreProviders}
+                  onClick={() => setShowMoreProviders((open) => !open)}
+                  className={`flex w-full items-center justify-between gap-2 px-4 py-2.5 text-left text-[11px] text-neutral-400 transition-colors hover:bg-white/[0.04] hover:text-neutral-200 ${FOCUS_CLASS}`}
+                >
+                  <span>
+                    {t("firstRun.provider.moreApiProviders")} ({secondaryCloud.length})
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-transform ${showMoreProviders ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {showMoreProviders ? (
+                  <div className="divide-y divide-white/[0.06] border-t border-white/[0.06]">
+                    {secondaryCloud.map((provider) => {
+                      const status = customAgentStatus(provider.configured);
+                      return (
+                        <AgentCard
+                          key={provider.id}
+                          id={provider.id}
+                          icon={<ProviderLogo providerId={provider.logoId ?? provider.id} size={iconSize} />}
+                          name={t(provider.labelKey)}
+                          status={status}
+                          statusText={t(AGENT_STATUS_KEY[status])}
+                          selected={selected === provider.id}
+                          onSelect={() => onSelect(provider.id)}
+                          testIds={testIds}
+                          compact={compact}
+                          layout="list"
+                        />
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
-      )}
+        );
+      })()}
     </div>
   );
 }
