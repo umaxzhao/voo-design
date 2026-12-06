@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const openVooProject = vi.fn();
 const readFileBytes = vi.fn();
 const loadDraftBytes = vi.fn();
+const loadDraftByName = vi.fn();
 const setFileName = vi.fn();
 
 vi.mock("../../src/canvas/store/project_io.js", () => ({
@@ -18,6 +19,7 @@ vi.mock("../../src/services/workspace_storage.js", () => ({
 vi.mock("../../src/canvas/store/draft_store.js", async (importOriginal) => ({
   ...(await importOriginal()),
   loadDraftBytes: (...a) => loadDraftBytes(...a),
+  loadDraftByName: (...a) => loadDraftByName(...a),
 }));
 vi.mock("../../src/store/design_store.js", () => ({
   useDesignStore: { getState: () => ({ setFileName }) },
@@ -58,9 +60,20 @@ describe("openRecentItem", () => {
   it("reports draftMissing and never opens the file picker when no copy exists", async () => {
     readFileBytes.mockRejectedValue(new Error("not found"));
     loadDraftBytes.mockResolvedValue(null);
+    loadDraftByName.mockResolvedValue(null);
     const result = await openRecentItem({ id: "voo_doc_1", name: "Gone.voo", path: null });
     expect(result).toEqual({ ok: false, key: DRAFT_MISSING_KEY, reason: "" });
     expect(openVooProject).not.toHaveBeenCalled();
+  });
+
+  it("recovers a draft by name when the recent entry id changed", async () => {
+    readFileBytes.mockRejectedValue(new Error("not found"));
+    loadDraftBytes.mockResolvedValue(null);
+    loadDraftByName.mockResolvedValue({ bytes: BYTES, name: "Recovered.voo", savedAt: 500 });
+    openVooProject.mockResolvedValue({ success: true });
+    const result = await openRecentItem({ id: "new_recent_id", name: "Recovered.voo", path: null });
+    expect(result).toEqual({ ok: true });
+    expect(loadDraftByName).toHaveBeenCalledWith("Recovered.voo");
   });
 
   it("opens the stored draft copy when the workspace has no such file", async () => {
@@ -144,6 +157,18 @@ describe("createDraftAutosaver", () => {
     saver.cancel();
     timers.forEach((t) => t.fn?.());
     expect(write).not.toHaveBeenCalled();
+  });
+
+  it("flush commits a pending write immediately with skipCover:true", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValue(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer });
+    saver.notify();
+    await saver.flush();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ skipCover: true });
+    timers.forEach((t) => t.fn?.());
+    expect(write).toHaveBeenCalledTimes(1);
   });
 });
 

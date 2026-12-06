@@ -39,6 +39,7 @@ export default {
   "welcome.workspace.badgeVirtual": "[虚拟工作区]",
   "welcome.nav.recents": "最近",
   "welcome.nav.drafts": "草稿",
+  "welcome.sidebar.drafts": "草稿",
   "welcome.nav.starred": "已加星标",
   "welcome.nav.trash": "废纸篓",
   "welcome.nav.designSystems": "社区模板",

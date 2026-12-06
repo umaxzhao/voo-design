@@ -39,6 +39,7 @@ export default {
   "welcome.workspace.badgeVirtual": "[Virtual Workspace]",
   "welcome.nav.recents": "Recents",
   "welcome.nav.drafts": "Drafts",
+  "welcome.sidebar.drafts": "Drafts",
   "welcome.nav.starred": "Starred",
   "welcome.nav.trash": "Trash",
   "welcome.nav.designSystems": "Community Templates",
