@@ -6,6 +6,7 @@ import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline
 import {
   DESIGN_ARCHETYPE,
   formatDesignPrejudgmentPrompt,
+  normalizeAgentFrameNesting,
   prejudgeDesignBrief,
   selectToolsForTurn,
 } from './design_prejudgment.js';
@@ -172,6 +173,11 @@ export async function runAgentTurn({
       .map((variant) => `${variant.index + 1}:${variant.frameId ?? "?"}`)
       .join(", ")}). Compare them, keep the best one and delete the others.`;
   }
+  const preExistingIds = new Set(
+    (Array.isArray(initialDoc?.nodes) ? initialDoc.nodes : [])
+      .map((node) => node?.id)
+      .filter(Boolean),
+  );
   const before = documentFingerprint(editor);
   const modelSupportsVision = supportsVision(config?.model);
   const isKnownTextOnlyModel = Boolean(config?.model) && !modelSupportsVision;
@@ -421,6 +427,13 @@ export async function runAgentTurn({
     wasCancelled = e instanceof DOMException && e.name === "AbortError" || (turnSignal?.aborted === true);
     throw e;
   } finally {
+    if (mutated && editor) {
+      try {
+        normalizeAgentFrameNesting(editor, preExistingIds);
+      } catch {
+        // never fail cleanup
+      }
+    }
     // A step limit happens outside the transport; release a native CLI still
     // parked awaiting the final tool receipt. Cleanup must preserve the cause.
     try { await closeCodexSession(turnSignal); } catch (cleanupError) { console.warn("[agent] Session cleanup failed", cleanupError); }

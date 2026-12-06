@@ -229,12 +229,38 @@ function applyAutoLayout(editor, layerId, config) {
   return config;
 }
 
+function findEnclosingFrame(doc, { x, y, width, height, excludeId = null }) {
+  const nodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
+  const cx = x + width / 2;
+  const cy = y + height / 2;
+  const area = Math.max(0, width * height);
+  let best = null;
+  let bestArea = Infinity;
+  for (const candidate of nodes) {
+    if (!candidate || candidate.id === excludeId || !isGroupLike(candidate)) continue;
+    const cw = Number(candidate.width) || 0;
+    const ch = Number(candidate.height) || 0;
+    const candArea = cw * ch;
+    if (candArea <= area) continue;
+    const left = Number(candidate.x) || 0;
+    const top = Number(candidate.y) || 0;
+    if (cx >= left && cx <= left + cw && cy >= top && cy <= top + ch) {
+      if (candArea < bestArea) {
+        best = candidate;
+        bestArea = candArea;
+      }
+    }
+  }
+  return best;
+}
+
 export function createFrame(args = {}, hostEditor) {
   const editor = hostEditor ?? requireEditor();
-  const { x, y, width, height, name, fill } = args;
+  const { x, y, width, height, name, fill, parentId } = args;
   if (![x, y, width, height].every((value) => Number.isFinite(value))) invalidArgs();
   if (name !== undefined && typeof name !== "string") invalidArgs();
   if (fill !== undefined && typeof fill !== "string") invalidArgs();
+  if (parentId !== undefined && parentId !== null && typeof parentId !== "string") invalidArgs();
 
   const layout = args.layout ?? "none";
   if (!FRAME_LAYOUTS.includes(layout)) invalidArgs();
@@ -243,12 +269,26 @@ export function createFrame(args = {}, hostEditor) {
   if (gap !== undefined && !Number.isFinite(gap)) invalidArgs();
   if (padding !== undefined && !Number.isFinite(padding)) invalidArgs();
 
+  const docBefore = editor.getDocument?.() ?? editor.getDoc?.() ?? null;
+  let resolvedParentId = null;
+  if (typeof parentId === "string" && parentId.trim()) {
+    const parentNode = docBefore?.nodes?.find((n) => n?.id === parentId.trim());
+    if (!parentNode) nodeNotFound();
+    resolvedParentId = parentNode.id;
+  } else if (parentId !== null) {
+    // Auto-nest sub-frames drawn inside an existing larger frame so they don't
+    // float on the canvas as stray top-level `# Frame` headers.
+    const enclosing = findEnclosingFrame(docBefore, { x, y, width, height });
+    if (enclosing?.id) resolvedParentId = enclosing.id;
+  }
+
   const { node, rect } = createFrameNode(editor, x, y);
   if (!node?.id) nodeNotFound();
 
   const patch = { x, y, width, height };
   if (name !== undefined) patch.name = name;
   if (fill !== undefined) patch.fill = fill;
+  if (resolvedParentId) patch.parentId = resolvedParentId;
   if (rect) {
     patch.isFrame = true;
     patch.frame = true;
@@ -264,7 +304,7 @@ export function createFrame(args = {}, hostEditor) {
     applyAutoLayout(editor, node.id, config);
   }
 
-  return { ok: true, layerId: node.id };
+  return { ok: true, layerId: node.id, ...(resolvedParentId ? { parentId: resolvedParentId } : {}) };
 }
 
 function isGroupLike(node) {
@@ -459,6 +499,7 @@ export const CANVAS_TOOL_LAYOUT_SCHEMAS = Object.freeze([
           height: { type: "number", description: "Frame height." },
           name: { type: "string", description: "Optional layer name." },
           fill: { type: "string", description: "Optional fill colour." },
+          parentId: { type: "string", description: "Optional parent frame ID to nest this frame inside. Pass null to force a top-level frame." },
           layout: {
             type: "string",
             enum: [...FRAME_LAYOUTS],

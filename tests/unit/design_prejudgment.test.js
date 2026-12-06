@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   DESIGN_ARCHETYPE,
   formatDesignPrejudgmentPrompt,
+  normalizeAgentFrameNesting,
   prejudgeDesignBrief,
   selectToolsForTurn,
 } from "../../src/canvas/agent/design_prejudgment.js";
+import { executeCanvasTool } from "../../src/canvas/agent/canvas_tools.js";
 import { shouldUseHtmlPipeline } from "../../src/canvas/agent/html_pipeline/pipeline.js";
 import {
   DESIGN_SKILL_PRESETS,
@@ -167,5 +169,64 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
     );
     expect(model3dTools).toContain("place_model3d");
     expect(model3dTools).toContain("export_code");
+  });
+
+  it("auto-nests create_frame sub-frames inside an enclosing main frame", async () => {
+    const nodes = [
+      { id: "card-1", kind: "group", isFrame: true, name: "Music Player Card", x: 100, y: 100, width: 360, height: 460, parentId: null },
+    ];
+    let seq = 1;
+    const editor = {
+      getDocument: () => ({ nodes }),
+      addRectAt: ({ x, y }) => {
+        const node = { id: `sub-${seq++}`, kind: "rect", x, y, width: 100, height: 100, parentId: null };
+        nodes.push(node);
+        return node;
+      },
+      updateNode: (id, patch) => {
+        const target = nodes.find((n) => n.id === id);
+        if (target) Object.assign(target, patch);
+      },
+      commitEditorDocument: () => {},
+    };
+
+    const prevWin = globalThis.window;
+    globalThis.window = { __vooEditor: editor };
+    try {
+      const res = await executeCanvasTool("create_frame", { x: 120, y: 120, width: 320, height: 240, name: "Cover" }, { editor });
+      expect(res.ok).toBe(true);
+      expect(res.parentId).toBe("card-1");
+      expect(nodes.find((n) => n.id === res.layerId)?.parentId).toBe("card-1");
+
+      // Explicit parentId: null keeps it top-level
+      const topRes = await executeCanvasTool("create_frame", { x: 120, y: 120, width: 200, height: 200, name: "Overlay", parentId: null }, { editor });
+      expect(topRes.parentId).toBeUndefined();
+      expect(nodes.find((n) => n.id === topRes.layerId)?.parentId).toBeNull();
+    } finally {
+      globalThis.window = prevWin;
+    }
+  });
+
+  it("removes stray Probe frames and nests orphan inner frames under the main root frame", () => {
+    let doc = {
+      nodes: [
+        { id: "existing-1", kind: "group", isFrame: true, name: "Existing", x: 0, y: 0, width: 100, height: 100, parentId: null },
+        { id: "main-card", kind: "group", isFrame: true, name: "Music Player Card", x: 400, y: 100, width: 360, height: 460, parentId: null },
+        { id: "orphan-cover", kind: "group", isFrame: true, name: "Cover", x: 420, y: 120, width: 320, height: 260, parentId: null },
+        { id: "probe-1", kind: "group", isFrame: true, name: "Probe", x: 500, y: 80, width: 48, height: 48, parentId: null },
+        { id: "probe-child", kind: "path", name: "Play Glyph", x: 510, y: 90, width: 16, height: 16, parentId: "probe-1" },
+      ],
+    };
+    const editor = {
+      getDocument: () => doc,
+      setDoc: (next) => { doc = next; },
+    };
+
+    const summary = normalizeAgentFrameNesting(editor, new Set(["existing-1"]));
+    expect(summary).toEqual({ nested: 1, removed: 2 });
+    expect(doc.nodes.find((n) => n.id === "probe-1")).toBeUndefined();
+    expect(doc.nodes.find((n) => n.id === "probe-child")).toBeUndefined();
+    expect(doc.nodes.find((n) => n.id === "orphan-cover")?.parentId).toBe("main-card");
+    expect(doc.nodes.find((n) => n.id === "main-card")?.parentId).toBeNull();
   });
 });

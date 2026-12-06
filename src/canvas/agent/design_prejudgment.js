@@ -187,3 +187,108 @@ export function selectToolsForTurn(tools = [], userText = "") {
   if (excluded.size === 0) return tools;
   return tools.filter((tool) => !excluded.has(tool?.function?.name));
 }
+
+const STRAY_HELPER_FRAME_RE = /^(?:probe|scratch|temp|tmp|debug|test[\s_-]?frame)\b/i;
+
+function isFrameNode(node) {
+  return Boolean(
+    node &&
+      (node.kind === "group" ||
+        node.type === "group" ||
+        node.isFrame === true ||
+        node.frame === true ||
+        node.containerType === "frame"),
+  );
+}
+
+/**
+ * Post-turn structural hygiene for newly created frames:
+ *  1. Removes stray throwaway helper frames (`Probe`, `Scratch`, `Temp`) created
+ *     during the turn when a real design frame was also produced.
+ *  2. Auto-nests any smaller newly-created top-level frame whose center lies
+ *     inside a larger newly-created root frame, preventing floating sibling
+ *     `# Frame` headers on the canvas.
+ */
+export function normalizeAgentFrameNesting(editor, preExistingIds = new Set()) {
+  const doc = editor?.getDocument?.() ?? editor?.getDoc?.();
+  if (!doc || !Array.isArray(doc.nodes) || doc.nodes.length === 0) return { nested: 0, removed: 0 };
+
+  const createdTopFrames = doc.nodes.filter(
+    (node) =>
+      node &&
+      !preExistingIds.has(node.id) &&
+      !node.parentId &&
+      isFrameNode(node),
+  );
+  if (createdTopFrames.length <= 1) return { nested: 0, removed: 0 };
+
+  const realFrames = createdTopFrames.filter(
+    (node) => !STRAY_HELPER_FRAME_RE.test(String(node.name ?? "").trim()),
+  );
+  const removeIds = new Set();
+  if (realFrames.length > 0) {
+    for (const node of createdTopFrames) {
+      if (STRAY_HELPER_FRAME_RE.test(String(node.name ?? "").trim())) {
+        removeIds.add(node.id);
+      }
+    }
+    // Also collect descendants of removed helper frames
+    if (removeIds.size > 0) {
+      let grew = true;
+      while (grew) {
+        grew = false;
+        for (const node of doc.nodes) {
+          if (node?.parentId && removeIds.has(node.parentId) && !removeIds.has(node.id)) {
+            removeIds.add(node.id);
+            grew = true;
+          }
+        }
+      }
+    }
+  }
+
+  const remainingTop = createdTopFrames.filter((node) => !removeIds.has(node.id));
+  const reparentMap = new Map();
+  for (const child of remainingTop) {
+    const cw = Number(child.width) || 0;
+    const ch = Number(child.height) || 0;
+    const childArea = cw * ch;
+    const cx = (Number(child.x) || 0) + cw / 2;
+    const cy = (Number(child.y) || 0) + ch / 2;
+    let bestParent = null;
+    let bestArea = Infinity;
+    for (const parent of remainingTop) {
+      if (parent.id === child.id) continue;
+      const pw = Number(parent.width) || 0;
+      const ph = Number(parent.height) || 0;
+      const parentArea = pw * ph;
+      if (parentArea <= childArea) continue;
+      const px = Number(parent.x) || 0;
+      const py = Number(parent.y) || 0;
+      if (cx >= px && cx <= px + pw && cy >= py && cy <= py + ph && parentArea < bestArea) {
+        bestParent = parent;
+        bestArea = parentArea;
+      }
+    }
+    if (bestParent) {
+      reparentMap.set(child.id, bestParent.id);
+    }
+  }
+
+  if (removeIds.size === 0 && reparentMap.size === 0) return { nested: 0, removed: 0 };
+
+  const nextNodes = doc.nodes
+    .filter((node) => !removeIds.has(node.id))
+    .map((node) =>
+      reparentMap.has(node.id) ? { ...node, parentId: reparentMap.get(node.id) } : node,
+    );
+
+  if (typeof editor.setDoc === "function") {
+    editor.setDoc({ ...doc, nodes: nextNodes });
+  } else if (typeof editor.updateNodes === "function" && removeIds.size === 0) {
+    editor.updateNodes(
+      [...reparentMap.entries()].map(([id, parentId]) => ({ id, parentId })),
+    );
+  }
+  return { nested: reparentMap.size, removed: removeIds.size };
+}
