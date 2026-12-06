@@ -37,6 +37,7 @@ import {
   WelcomeDropOverlay,
   WelcomeRenameModal,
   WelcomeEmptyTrashModal,
+  WelcomeShortcutsTab,
 } from "./welcome_dashboard/welcome_dialogs_and_shortcuts.jsx";
 import {
   prepareCommunityDesignStyle,
@@ -380,6 +381,8 @@ export default function WelcomeDashboard() {
         )}
 
         {/* =================== TAB 5: COMMUNITY TEMPLATES & DESIGN SYSTEMS =================== */}
+        {activeTab === "shortcuts" && <WelcomeShortcutsTab t={t} />}
+
         {activeTab === "design-systems" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
             <CommunityTemplatesView

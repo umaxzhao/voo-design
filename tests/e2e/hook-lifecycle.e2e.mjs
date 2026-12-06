@@ -82,7 +82,9 @@ await withEditorBrowser(async ({ page }) => {
   await settings.getByTestId("design-system-item-gd-anthropic").click();
   const useLabel = await page.evaluate(async () => (await import("/src/shared/i18n.js")).t("designSystems.use"));
   await settings.getByRole("button", { name: useLabel, exact: true }).waitFor();
-  assert.equal(await settings.getByRole("button", { name: useLabel, exact: true }).isDisabled(), true);
+  const beforeReady = await page.evaluate(() => window.__hookMainEngine.getDocument().designSystemId ?? null);
+  await settings.getByRole("button", { name: useLabel, exact: true }).click();
+  assert.equal(await page.evaluate(() => window.__hookMainEngine.getDocument().designSystemId ?? null), beforeReady);
   await page.evaluate(async () => {
     const { EDITOR_ENGINE_CHANGE_EVENT, setEditorEngineReady } = await import("/src/canvas/editor-engine-events.js");
     setEditorEngineReady(window.__hookMainEngine, true);
@@ -95,11 +97,13 @@ await withEditorBrowser(async ({ page }) => {
     .replace("design-system-item-", "");
   assert.ok(selectedSystem);
   await settings.getByRole("button", { name: useLabel, exact: true }).click();
+  await page.waitForFunction(id => window.__hookMainEngine.getDocument().designSystemId === id, selectedSystem);
   assert.deepEqual(await page.evaluate(() => ({ actual: window.__hookMainEngine.getDocument().designSystemId,
     preview: window.__hookEngine.engine.getDocument().designSystemId ?? null })), { actual: selectedSystem, preview: null });
   checks.push("design-system settings react to delayed engine readiness and apply to the focused page rather than a stale global preview");
 
   const markdown = settings.getByRole("textbox", { name: "designMd", exact: true });
+  await settings.getByTestId("design-system-toggle-editor").click();
   await markdown.fill("Dirty draft must survive registry and language changes");
   await page.evaluate(async () => {
     const { setLocale } = await import("/src/shared/i18n.js");
@@ -116,6 +120,7 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await galleryToggle.getAttribute("aria-expanded"), "true");
   const localizedSystem = "gd-linear";
   await settings.getByTestId(`design-system-item-${localizedSystem}`).click();
+  if (!(await markdown.isVisible())) await settings.getByTestId("design-system-toggle-editor").click();
   const chinese = await markdown.inputValue();
   await page.evaluate(async () => (await import("/src/shared/i18n.js")).setLocale("en"));
   await settled();

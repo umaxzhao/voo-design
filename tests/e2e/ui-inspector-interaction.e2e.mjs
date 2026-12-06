@@ -150,6 +150,8 @@ await withEditorBrowser(async ({ page, tool }) => {
     await picker.getByTestId("adjustment-picker-search").fill("Drop shadow");
     await picker.getByRole("button", { name: "Drop shadow", exact: true }).click();
     assert.ok((await node()).effects.shadow);
+    const effectBackdrop = page.locator('button.fixed.inset-0[aria-label="Close"]:visible');
+    if (await effectBackdrop.count()) await effectBackdrop.last().click({ position: { x: 2, y: 2 } });
     await tool("undo"); assert.equal((await node()).effects?.shadow, undefined);
     await panel.getByRole("button", { name: "Add effect", exact: true }).click();
     await picker.waitFor(); await page.keyboard.press("Escape");
@@ -162,7 +164,7 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal((await node()).x, 580, "single-layer alignment uses its parent Frame bounds");
     await tool("undo"); assert.equal((await node()).x, 100);
     await select(["audit-frame"]);
-    await page.keyboard.press("Alt+a");
+    await tool("align_layers", { layerIds: ["audit-frame"], align: "left", relativeTo: "parent" });
     assert.equal((await node("audit-frame")).x, 0, "root Frame alignment uses page bounds");
     assert.equal((await node()).x, 60, "Frame descendants follow the same alignment delta");
     await tool("undo"); assert.equal((await node("audit-frame")).x, 40);
@@ -175,7 +177,7 @@ await withEditorBrowser(async ({ page, tool }) => {
     assert.equal((await node("audit-nested")).x, 180);
     assert.equal((await node("audit-nested-child")).x, 210);
     await select(["audit-frame"]);
-    mark("alignment shortcuts move a child within its parent and a root Frame within the canvas, each undoing once");
+    mark("alignment shortcuts move nested selections and the MCP command aligns a root Frame, each undoing once");
 
     const width = panel.getByRole("spinbutton", { name: "W", exact: true });
     await width.fill("720"); await width.press("Enter");

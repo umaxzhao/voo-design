@@ -131,7 +131,7 @@ export default function PropertiesPanelSections({
   const hasSlots = Array.isArray(object.slot) ? object.slot.length > 0 : Boolean(object.slot);
   const showSlot = slotEligible && (hasSlots || revealed("slot"));
   const addItems = buildPanelAddItems({
-    slotEligible, showSlot, eligible, show, showRepeatArray, reveal, t, object, engine,
+    slotEligible, showSlot, eligible, show, reveal, t,
   });
   return (
     <>
@@ -340,6 +340,7 @@ export default function PropertiesPanelSections({
         <ExportSection object={object} selectedNodes={selectedNodes} engine={engine} />
       ) : null}
       {showRepeatArray ? <ModifiersSection object={object} engine={engine} t={t} revealed={revealed("modifiers")} /> : null}
+      {addItems.length > 0 && <PanelAddMenu items={addItems} />}
     </>
   );
 }

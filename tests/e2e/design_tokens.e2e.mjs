@@ -47,8 +47,8 @@ await withEditorBrowser(async ({ page }) => {
   // Reopen the tab to check that persisted values replace invalid drafts.
   await page.getByRole('tab', { name: /Shortcuts|快捷键速查/ }).click();
   await page.getByRole('tab', { name: /Design Systems|设计系统/ }).click();
-  await page.getByTestId('design-system-more').click();
-  await page.getByTestId('design-system-list').getByRole('tab').filter({ hasText: /copy/i }).click();
+  await page.getByTestId("design-system-cat-custom").click();
+  await page.getByTestId(`design-system-item-${stored.designSystemId}`).click();
   await openEditor();
   await page.waitForFunction(() => document.querySelector('textarea[aria-label="designMd"]')?.value.includes('Editorial system'));
   assert.ok((await page.getByLabel('designMd', { exact: true }).inputValue()).includes('Editorial system'));

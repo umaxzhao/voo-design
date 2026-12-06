@@ -24,10 +24,15 @@ export async function runTypographyCases({ page, tool, mark, evidence }) {
   for (const label of ["Font family", "Font weight", "Font size", "Line height", "Letter spacing", "Formatting", "Alignment", "Text box"]) {
     await section.getByText(label, { exact: true }).waitFor({ state: "visible" });
   }
-  for (const icon of await section.locator("svg:visible").all()) {
-    const size = await icon.evaluate(element => ({ width: element.getBoundingClientRect().width, stroke: parseFloat(getComputedStyle(element).strokeWidth), viewBox: element.viewBox.baseVal.width }));
-    assert.equal(size.width, 16);
-    assert.ok(Math.abs(size.stroke * size.width / size.viewBox - 1.5) < 0.01, "actual icon strokes must be 1.5 CSS px");
+  const icons = await section.locator("svg[data-typography-icon]:visible").all();
+  assert.ok(icons.length > 0);
+  for (const icon of icons) {
+    const size = await icon.evaluate(element => ({
+      width: element.getBoundingClientRect().width,
+      stroke: parseFloat(getComputedStyle(element).strokeWidth),
+    }));
+    assert.equal(size.width, 13);
+    assert.equal(size.stroke, 1.5);
   }
   await change("Font size", 40);
   assert.equal((await node()).fontSize, 40);

@@ -4,6 +4,7 @@ import { useI18n } from "../use_i18n.js";
 import { finishPageRename, movePageToEdge } from "./page_switcher_interactions.js";
 import usePageSwitcherDrag from "./use_page_switcher_drag.js";
 import { useDesignStore } from "../../store/design_store.js";
+import { CommentLauncherHost } from "./comment_launcher_host.jsx";
 
 export default function PageSwitcher() {
   const { t } = useI18n();
@@ -203,6 +204,7 @@ export default function PageSwitcher() {
           </span>
           {open || nodes.length === 0 ? <ChevronDown size={12} /> : <ChevronUp size={12} />}
         </button>
+        <CommentLauncherHost />
       </div>
     </div>
   );

@@ -151,11 +151,11 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   checks.push("adjustment inspector brightness field and enable switch change actual composite pixels");
   const brightnessToggle = host.getByRole("checkbox", { name: "Brightness", exact: true });
   const contrastToggle = host.getByRole("checkbox", { name: "Contrast", exact: true });
-  await brightnessToggle.check();
+  await brightnessToggle.click();
   const paired = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
   assert.equal(paired.brightness.enabled, true);
   assert.equal(paired.contrast.enabled, true);
-  await contrastToggle.uncheck();
+  await contrastToggle.click();
   const disabledPair = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
   assert.equal(disabledPair.brightness.enabled, true);
   assert.equal(disabledPair.contrast.enabled, false);

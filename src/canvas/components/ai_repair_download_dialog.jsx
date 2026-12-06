@@ -20,6 +20,11 @@ function AiRepairDownloadDialog({ state, onDownload, onCancel }) {
         role="status"
         aria-live="polite"
         data-testid="ai-repair-running-toast"
+        onKeyDown={(event) => {
+          if (event.key !== "Escape") return;
+          event.stopPropagation();
+          onCancel();
+        }}
         className="pointer-events-auto absolute top-20 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2.5 rounded-full bg-neutral-900/95 px-3.5 py-1.5 text-[11px] text-neutral-100 shadow-pop backdrop-blur-md"
       >
         <span

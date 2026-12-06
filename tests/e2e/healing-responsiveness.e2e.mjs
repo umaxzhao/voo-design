@@ -60,7 +60,7 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
     await page.mouse.move(points[1].x, points[1].y, { steps: 4 });
     await page.mouse.up();
   };
-  // The cancel dialog opens before async model loading creates or reuses a worker.
+  // The running status opens before async model loading creates or reuses a worker.
   const strokeDuringInference = () => Promise.all([
     page.waitForEvent("console", message => message.type() === "debug" && message.text() === "repair fixture started inference"),
     stroke(),
@@ -74,7 +74,7 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
     }, 16);
   });
   await stroke();
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByTestId("ai-repair-running-toast");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).waitFor();
   await page.waitForFunction(({id, original}) => window.__vooEditor.getNode(id).imageId !== original, { id:nodeId, original });
   await dialog.waitFor({ state: "detached" });

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 import { checkContextSubmenus } from "./context-submenu-checks.mjs";
+import { setResponsiveAgentEnabled } from "./ui-responsive-editor-helpers.mjs";
 
 await withEditorBrowser(async ({ page, errors }) => {
   await checkContextSubmenus(page);
@@ -35,10 +36,9 @@ await withEditorBrowser(async ({ page, errors }) => {
     before,
     "Welcome return preserves document",
   );
-  await page.setViewportSize({ width: 900, height: 1000 });
+  await setResponsiveAgentEnabled(page, false);
+  await page.setViewportSize({ width: 640, height: 1000 });
   await page.evaluate(async () => {
-    const { useDesignStore } = await import("/src/store/design_store.js");
-    useDesignStore.setState({ agentPanelOpen: true });
     const e = window.__vooEditor;
     e.setTool("select");
     e.selectExactly([e.getDocument().nodes.find((n) => n.isFrame).id]);
@@ -82,15 +82,14 @@ await withEditorBrowser(async ({ page, errors }) => {
     );
   };
   await assertNavigationClear();
-  await layers.getByRole("button", { name: /Expand layers/i }).click();
-  await properties.getByRole("button", { name: /Expand properties/i }).click();
+  const layersToggle = layers.locator(".editor-mobile-panel-toggle");
+  const propertiesToggle = properties.locator(".editor-mobile-panel-toggle");
+  if (await layersToggle.getAttribute("aria-expanded") === "false") await layersToggle.click();
   await assertNavigationClear();
-  const l = await layers.boundingBox(),
-    p = await properties.boundingBox();
-  assert.ok(
-    l.x + l.width <= p.x || p.x + p.width <= l.x,
-    "Inspector and layers must not overlap",
-  );
+  await layersToggle.click();
+  await propertiesToggle.click();
+  await properties.waitFor();
+  assert.equal(await layers.isVisible(), false, "The expanded inspector must have its own space");
   const toolbar = await page.getByTestId("editor-toolbar").boundingBox(),
     root = await editor.boundingBox();
   assert.ok(
@@ -122,8 +121,9 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.getByRole("menuitem", { name: /Search files/i }).click();
   await page.locator(".welcome-mobile-search").waitFor({ state: "visible" });
   await page.screenshot({ path: "/tmp/voo-impeccable-fixed-welcome.png" });
+  await page.getByTestId("mobile-project-switcher").click();
+  await page.getByRole("menuitem", { name: /Shortcuts.*Guide/i }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.getByRole("button", { name: /Shortcuts.*Guide/i }).click();
   const guide = page
     .getByText("Project folders", { exact: true })
     .locator("..")

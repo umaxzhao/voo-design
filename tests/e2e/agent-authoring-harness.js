@@ -41,13 +41,16 @@ export async function authoringPixels() {
 }
 
 export function cursorPixels() {
+  const cursor = getAgentCursor(window.__vooEditor.getDocument());
+  if (!cursor?.accent) return 0;
+  const accent = cursor.accent.slice(1).match(/../g).map(value => Number.parseInt(value, 16));
   const canvas = document.createElement("canvas"); canvas.width = 700; canvas.height = 500;
   const context = canvas.getContext("2d");
-  drawAgentCursorOverlay(context, getAgentCursor(window.__vooEditor.getDocument()), { zoom: 1, panX: 0, panY: 0 });
+  drawAgentCursorOverlay(context, cursor, { zoom: 1, panX: 0, panY: 0 });
   const pixels = context.getImageData(0, 0, 700, 500).data;
-  let purple = 0;
+  let matching = 0;
   for (let index = 0; index < pixels.length; index += 4) {
-    if (pixels[index] === 229 && pixels[index + 1] === 178 && pixels[index + 2] === 255 && pixels[index + 3] > 100) purple++;
+    if (accent.every((channel, offset) => pixels[index + offset] === channel) && pixels[index + 3] > 100) matching++;
   }
-  return purple;
+  return matching;
 }

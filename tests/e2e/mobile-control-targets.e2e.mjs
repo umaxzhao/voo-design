@@ -1,13 +1,14 @@
 import { editorArtifactPath } from "./editor-test-artifacts.mjs";
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
-import { seedResponsiveDocument, settlePanels } from "./ui-responsive-editor-helpers.mjs";
+import { seedResponsiveDocument, setResponsiveAgentEnabled, settlePanels } from "./ui-responsive-editor-helpers.mjs";
 
 // Precision canvas handles/pins have their own tests and equivalent inspector
 // fields. This gate owns the ordinary navigation and command targets only.
 for (const hasTouch of [false, true]) {
   await withEditorBrowser(async ({ page }) => {
     await seedResponsiveDocument(page);
+    await setResponsiveAgentEnabled(page, false);
     for (const width of [320, 390, 768]) {
       await page.setViewportSize({ width, height: 900 });
       await settlePanels(page);
