@@ -3,7 +3,6 @@ import { useMemo } from "react";
 import AdjustmentControls from "./adjustment_controls.jsx";
 import AdjustmentSlider from "./adjustment_slider.jsx";
 import { createDefaultAdjustments } from "../../editor/scene_model.js";
-import { adjustmentLabelKey } from "../../editor/adjustment_catalog.js";
 
 const ADJUSTMENT_PRESETS = {
   contrast: [
@@ -88,45 +87,6 @@ export default function AffinityAdjustmentSection({
     });
   };
 
-  const resetAll = () => {
-    const defaults = createDefaultAdjustments();
-    if (kind === "contrast" || kind === "brightness") {
-      editAndCommit({
-        adjustments: {
-          ...adjustments,
-          contrast: defaults.contrast,
-          brightness: defaults.brightness,
-        },
-      });
-    } else if (kind === "temperature" || kind === "tint") {
-      editAndCommit({
-        adjustments: {
-          ...adjustments,
-          temperature: defaults.temperature,
-          tint: defaults.tint,
-        },
-      });
-    } else if (kind === "highlights" || kind === "shadows") {
-      editAndCommit({
-        adjustments: {
-          ...adjustments,
-          highlights: defaults.highlights,
-          shadows: defaults.shadows,
-        },
-      });
-    } else if (kind === "vibrance" || kind === "saturation") {
-      editAndCommit({
-        adjustments: {
-          ...adjustments,
-          vibrance: defaults.vibrance,
-          saturation: defaults.saturation,
-        },
-      });
-    } else {
-      resetCategory(kind);
-    }
-  };
-
   const applyPreset = (presetPatch) => {
     editAndCommit({
       adjustments: {
@@ -141,19 +101,6 @@ export default function AffinityAdjustmentSection({
     });
   };
 
-  // Determine if active category is enabled
-  const isEnabled = adjustments[kind]?.enabled !== false;
-  const toggleEnabled = (checked) => {
-    const next = { ...adjustments, [kind]: { ...adjustments[kind], enabled: checked } };
-    const paired = kind === "contrast" ? "brightness" : kind === "brightness" ? "contrast" : null;
-    // Both values share one snapshot; a second edit would restore the first
-    // category from the stale render props and create a second undo boundary.
-    if (paired && adjustments[paired]) next[paired] = { ...adjustments[paired], enabled: checked };
-    editAndCommit({ adjustments: next });
-  };
-
-  const titleKey = adjustmentLabelKey(kind);
-  const localizedTitle = t(titleKey) || kind;
   const presets = ADJUSTMENT_PRESETS[kind] || null;
 
   // Check if paired controls should be shown (Affinity style)
@@ -167,41 +114,7 @@ export default function AffinityAdjustmentSection({
       data-testid="affinity-adjustment-section"
       className="flex flex-col gap-3 rounded-2xl bg-white/[0.03] p-3"
     >
-      {/* 1. Affinity-Style Header Card */}
-      <div className="flex items-center justify-between pb-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="flex flex-col min-w-0">
-            <span className="text-xs font-medium text-neutral-100 tracking-tight truncate">
-              {localizedTitle}
-            </span>
-            <span className="text-[9px] font-mono text-neutral-400 uppercase tracking-wider">
-              {t("editor.adjustment.layer")}
-            </span>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 cursor-pointer text-[10px] font-mono text-neutral-300">
-            <input
-              type="checkbox"
-              checked={isEnabled}
-              onChange={(e) => toggleEnabled(e.target.checked)}
-              className="flat-check"
-            />
-            <span>{isEnabled ? t("editor.adjustment.active") : t("editor.adjustment.bypass")}</span>
-          </label>
-          <button
-            type="button"
-            onClick={resetAll}
-            className="text-[10px] font-mono text-neutral-400 hover:text-white transition-colors cursor-pointer px-1.5 py-0.5 rounded-md hover:bg-white/10"
-            title={t("editor.adjustment.reset")}
-          >
-            {t("editor.props.reset")}
-          </button>
-        </div>
-      </div>
-
-      {/* 2. Quick Presets Bar (Affinity-Grade) */}
+      {/* Quick Presets Bar */}
       {presets && (
         <div className="flex flex-col gap-1">
           <span className="text-[9px] font-mono text-neutral-400 uppercase tracking-wider">
