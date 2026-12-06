@@ -1,5 +1,4 @@
 import PropTypes from "prop-types";
-import { Cpu, Feather, Sparkles } from "lucide-react";
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { ONBOARDING_MODE } from "./onboarding_state.js";
@@ -7,22 +6,115 @@ import { ONBOARDING_MODE } from "./onboarding_state.js";
 const FOCUS_CLASS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
+function LightweightModeIcon({ size = 40 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 42 42"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <mask id="voo-mode-lightweight-stroke" fill="white">
+        <path d="M21.5 6L38.3875 35.25H4.6125L21.5 6Z" />
+      </mask>
+      <path
+        d="M21.5 6L38.3875 35.25H4.6125L21.5 6Z"
+        strokeWidth="2.4"
+        stroke="currentColor"
+        mask="url(#voo-mode-lightweight-stroke)"
+      />
+      <path
+        d="M21.5 13.5V24M21.5 24L10 32M21.5 24L33 32"
+        stroke="currentColor"
+        strokeWidth="1.2"
+      />
+    </svg>
+  );
+}
+
+LightweightModeIcon.propTypes = { size: PropTypes.number };
+
+function AgentModeIcon({ size = 40 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="50 0 42 42"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <mask id="voo-mode-agent-stroke" fill="white">
+        <path d="M71 4L85.7224 12.5V29.5L71 38L56.2776 29.5V12.5L71 4Z" />
+      </mask>
+      <path
+        d="M71 4L85.7224 12.5V29.5L71 38L56.2776 29.5V12.5L71 4Z"
+        strokeWidth="2.4"
+        stroke="currentColor"
+        mask="url(#voo-mode-agent-stroke)"
+      />
+      <circle cx="71" cy="13" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="77.9282" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="77.9282" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="71" cy="29" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="64.0718" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <circle cx="64.0718" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+AgentModeIcon.propTypes = { size: PropTypes.number };
+
+function LocalModeIcon({ size = 40 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="100 0 42 42"
+      fill="none"
+      xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
+    >
+      <mask id="voo-mode-local-stroke" fill="white">
+        <path d="M121 4L135.722 12.5V29.5L121 38L106.278 29.5V12.5L121 4Z" />
+      </mask>
+      <path
+        d="M121 4L135.722 12.5V29.5L121 38L106.278 29.5V12.5L121 4Z"
+        strokeWidth="2.4"
+        stroke="currentColor"
+        mask="url(#voo-mode-local-stroke)"
+      />
+      <circle cx="121" cy="21" r="4.5" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M118 11L121 14L124 11" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M127.983 13.4847L126.879 17.6059L131 18.7102" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M131 23.2898L126.879 24.3941L127.983 28.5153" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M118 31L121 28L124 31" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M111 23.2898L115.121 24.3941L114.017 28.5153" stroke="currentColor" strokeWidth="1.2" />
+      <path d="M114.017 13.4847L115.121 17.6059L111 18.7102" stroke="currentColor" strokeWidth="1.2" />
+    </svg>
+  );
+}
+
+LocalModeIcon.propTypes = { size: PropTypes.number };
+
 const MODE_OPTIONS = [
   {
     id: ONBOARDING_MODE.LIGHTWEIGHT,
-    icon: Feather,
+    icon: LightweightModeIcon,
     titleKey: "onboardingGuide.mode.lightweight.title",
     descKey: "onboardingGuide.mode.lightweight.desc",
   },
   {
     id: ONBOARDING_MODE.AGENT,
-    icon: Sparkles,
+    icon: AgentModeIcon,
     titleKey: "onboardingGuide.mode.agent.title",
     descKey: "onboardingGuide.mode.agent.desc",
   },
   {
     id: ONBOARDING_MODE.LOCAL,
-    icon: Cpu,
+    icon: LocalModeIcon,
     titleKey: "onboardingGuide.mode.local.title",
     descKey: "onboardingGuide.mode.local.desc",
   },
@@ -60,7 +152,7 @@ export default function StepModeSelect({
                   : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
               }`}
             >
-              <Icon size={13} strokeWidth={1.5} className="shrink-0" aria-hidden="true" />
+              <Icon size={16} />
               <span className="truncate">{t(option.titleKey)}</span>
             </button>
           );
@@ -87,7 +179,7 @@ export default function StepModeSelect({
             aria-checked={active}
             data-testid={`onboarding-mode-option-${option.id}`}
             onClick={() => onSelectMode(option.id)}
-            className={`relative flex min-h-[136px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center transition-colors ${FOCUS_CLASS} ${
+            className={`relative flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center transition-colors ${FOCUS_CLASS} ${
               active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
             }`}
           >
@@ -101,9 +193,9 @@ export default function StepModeSelect({
             ) : null}
             <span
               aria-hidden="true"
-              className="flex size-7 items-center justify-center text-neutral-100"
+              className="flex size-10 items-center justify-center text-neutral-100"
             >
-              <Icon size={22} strokeWidth={1.5} />
+              <Icon size={40} />
             </span>
             <span className="max-w-full text-xs font-medium text-neutral-100">
               {t(option.titleKey)}
