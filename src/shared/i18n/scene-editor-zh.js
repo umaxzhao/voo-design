@@ -65,6 +65,7 @@ export default {
   "editor.exportGroup.artwork": "图片与设计文件",
   "editor.exportGroup.video": "视频",
   "editor.exportGroup.web": "网页",
+  "editor.exportMoreFormats": "更多格式…",
   "editor.exportHtmlProject": "HTML 项目（ZIP）",
   "editor.exportVideoSilent": "导出画布动画，无音轨。",
   "editor.exportError.EXPORT_HTML_ASSET": "有图片或视频无法打包进 HTML 项目，请检查素材来源。",

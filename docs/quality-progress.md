@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-06 属性面板 SVG 导出
+
+`inspector.selection-vector-export` 已在 Chromium 验证。右侧导出格式下拉可选 SVG，下载保留矢量矩形及预设后缀。「更多格式…」打开现有完整导出面板并保留图层预设。macOS 保存路径与取消有单测，原生保存对话框和移动端待验。[验收与版本证据](audits/panel-control-audit.md#inspector-svg-and-full-export-entry)
+
 ## 2026-12-06 macOS .voo 文件关联
 
 `platform.macos-document-association` 本机验证通过。Launch Services 的默认打开程序解析为 `/Applications/VOO Create.app`。通过系统默认入口分别冷启动和在同一应用进程中打开合成样本，应用成功加载两份文件并写入最近打开记录。安装包包含本地编辑器资源，原版本留有备份。确认的是本机 Apple Silicon Tauri 构建和常规 `.voo` 文档打开。损坏文档、多选批量打开、不同 macOS 版本和签名发行包待验。[本机证据与安装包 SHA-256](/private/tmp/voo-local-app-association.log)

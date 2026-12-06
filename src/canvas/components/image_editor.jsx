@@ -942,6 +942,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       setExportOpen,
       setExportProgress,
       setExportFormat,
+      setExportRange,
       setHistoryOpen: switchHistory,
       resolveCanvas,
       onExportWarnings: (warnings) => setExportNotice(warnings || true),
@@ -2121,6 +2122,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             </PropertiesPanelShell>
           ) : (
             <EditorProperties
+              resolveCanvas={resolveCanvas}
               engine={nestedEngine}
               object={nestedNode}
               docSize={nestedDoc}
@@ -2196,6 +2198,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           </PropertiesPanelShell>
         ) : !commentsOpen && propertiesOpen ? (
           <EditorProperties
+            resolveCanvas={resolveCanvas}
             isMainComponent={(instanceCounts.get(doc?.canvasId) ?? 0) > 0}
             engine={engine}
             object={propertyObject}

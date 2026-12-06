@@ -37,6 +37,13 @@ export async function saveMediaExport({
     const payload = blob ? await blobToDataUrl(blob) : dataUrl;
     signal?.throwIfAborted();
     await bridge.writeImageFile(path, payload);
+  } else if (bridge?.isTauri && bridge.platform === "darwin" && bridge.saveFileDialog && bridge.writeFileBytes) {
+    path = await bridge.saveFileDialog({ defaultPath: filename, title });
+    signal?.throwIfAborted();
+    if (!path) return null;
+    const bytes = await (blob ?? dataUrlToBlob(dataUrl)).arrayBuffer();
+    signal?.throwIfAborted();
+    await bridge.writeFileBytes(path, new Uint8Array(bytes));
   } else {
     // Chromium ignores `download` for some oversized data URLs, which makes the
     // save dialog title fall back to the data:image/png;base64 payload. A Blob

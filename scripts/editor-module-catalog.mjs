@@ -366,6 +366,7 @@ export const EDITOR_MODULES = [
       "src/shared/i18n/extended-zh.js", "src/canvas/icons.jsx",
       "src/canvas/components/editor_pen_subbar.jsx", "src/canvas/components/editor_properties/stroke_style_icons.jsx",
       "src/canvas/components/editor_export_dialog.jsx", "tests/unit/export_dialog.test.jsx",
+      "tests/e2e/inspector-export-formats.e2e.mjs",
       "src/index.css", "src/theme-light.css", "src/canvas/components/ui/*", "design/*", "eslint-rules/design-system.cjs", "scripts/check-design.mjs",
     ],
     related: [
@@ -375,12 +376,12 @@ export const EDITOR_MODULES = [
       "inspector.numeric-scrub", "inspector.section-dividers", "inspector.control-hierarchy", "inspector.typography-clarity", "inspector.export-opt-in", "inspector.unified-fill",
       "inspector.impeccable-polish", "inspector.context-submenus", "inspector.field-commit", "inspector.menu-focus", "inspector.responsive",
       "inspector.locale-lifecycle", "inspector.mobile-targets", "inspector.comments-panel-slot", "inspector.global-overlay-stacking",
-      "inspector.export-dialog-overlay",
+      "inspector.export-dialog-overlay", "inspector.selection-vector-export",
     ],
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "design_tokens", "export-preview-bounds",
+      "design_tokens", "export-preview-bounds", "inspector-export-formats",
     ],
     remaining: [
       "Not every inspector control/value/input method is individually certified by the current representative scenarios.",

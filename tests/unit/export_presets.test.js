@@ -23,6 +23,12 @@ describe("export preset normalization", () => {
     expect(html).toContain('aria-label="editor.props.addExportSettings"');
   });
 
+  it("preserves SVG presets and drops raster compression quality", () => {
+    expect(normalizeExportPresets([
+      { id: "vector", type: "image/svg+xml", scale: 2, suffix: "vector", quality: "0.6" },
+    ])).toEqual([{ id: "vector", type: "image/svg+xml", scale: 2, suffix: "vector" }]);
+  });
+
   it("sanitizes unknown formats/scales and caps the row count", () => {
     const rows = normalizeExportPresets([
       { id: "a", type: "image/gif", scale: 9, suffix: "x" },

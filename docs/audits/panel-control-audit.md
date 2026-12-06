@@ -540,3 +540,12 @@ are hash-verified in
 This does not certify the entire dirty workspace or the private generic UI
 audit/baseline collection. Native packages, physical devices, WebKit/IME, paid
 services, live multi-peer networking and hardware performance remain unverified.
+
+
+## Inspector SVG and full export entry
+
+`inspector.selection-vector-export` restores SVG in the configured layer Export dropdown. SVG uses the shared selection exporter, retains the preset suffix, and omits raster scale and quality controls. More formats opens the existing export panel already set to the selected layers when a selection is available. This action does not change any preset. Presets are still opt-in. On macOS Tauri the shared media writer uses the native path picker and byte writer, including cancellation.
+
+The parent `d519ad9f` was reproduced with only PNG, JPEG, and WebP. Chromium clicked the existing inspector dropdown, downloaded `Export rectangle-vector.svg`, verified a red vector rectangle in the file, and verified opening More formats retains the preset. Unit checks cover SVG preset normalization and Tauri save/cancel. Evidence: `/private/tmp/voo-inspector-export-baseline.log`, `/private/tmp/voo-inspector-export-browser.log`, and `/private/tmp/voo-inspector-export-units.log`. Native picker interaction, mobile layout and every layer/effect combination require separate evidence.
+
+The existing inspector-controls suite stopped at the same brightness/contrast assertion on both baseline and candidate. The focused export regression also verifies the exact 80 × 60 PNG dimensions and the original @1x filename. The signed local bundle was replaced while the previous session remained open. Install evidence: `/private/tmp/voo-inspector-install.log`.

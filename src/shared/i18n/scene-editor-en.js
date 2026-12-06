@@ -67,6 +67,7 @@ export default {
   "editor.exportGroup.artwork": "Images and design files",
   "editor.exportGroup.video": "Video",
   "editor.exportGroup.web": "Web",
+  "editor.exportMoreFormats": "More formats…",
   "editor.exportHtmlProject": "HTML project (ZIP)",
   "editor.exportVideoSilent": "Exports the page animation without audio.",
   "editor.exportError.EXPORT_HTML_ASSET": "An image or video could not be included in the HTML project. Check that its source is available.",

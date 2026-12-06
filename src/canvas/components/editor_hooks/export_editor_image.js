@@ -104,6 +104,7 @@ export async function exportEditorImage({
   quality,
   scale,
   name,
+  suffix = "",
   title,
   signal,
   onProgress,
@@ -363,9 +364,10 @@ export async function exportEditorImage({
   if (!dataUrl || dataUrl.length <= "data:,".length)
     throw new Error("EXPORT_TOO_LARGE");
   signal?.throwIfAborted();
+  const baseName = exportTargetName(name, range, editorDocument.nodes, selectedIds);
   return saveMediaExport({
     dataUrl,
-    name: exportFilename(exportTargetName(name, range, editorDocument.nodes, selectedIds), format, scale),
+    name: exportFilename(suffix ? `${baseName}-${suffix}` : baseName, format, scale),
     format, title, signal,
   });
 }

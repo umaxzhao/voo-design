@@ -68,6 +68,7 @@ export function useEditorApply({
   setExitPrompt,
   setExportOpen,
   setExportFormat,
+  setExportRange,
   setHistoryOpen,
   resolveCanvas,
   onExportWarnings,
@@ -396,6 +397,7 @@ export function useEditorApply({
     const onTriggerHistory = () => setHistoryOpen((open) => !open);
     const onTriggerExport = (event) => {
       const format = event?.detail?.format;
+      if (event?.detail?.range === "selection") setExportRange?.(selectedIds.length ? "selection" : "frame");
       if (typeof format === "string" && format) setExportFormat?.(format);
       setExportOpen(true);
     };
@@ -459,6 +461,8 @@ export function useEditorApply({
     newVooDocument,
     setExportOpen,
     setExportFormat,
+    setExportRange,
+    selectedIds.length,
     setHistoryOpen,
     dirtyIds,
     autoSaveDrafts,
