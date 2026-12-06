@@ -114,7 +114,6 @@ export function htmlToNodes(doc, frame = {}) {
         inferredBlockGap = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
       }
     }
-    const layout = isFlexOrGrid || inferredVerticalBlock;
     const overlay = ['absolute', 'fixed'].includes(css.position);
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
       layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : 'hug',
@@ -134,19 +133,26 @@ export function htmlToNodes(doc, frame = {}) {
       const style = css[`border${side}Style`] ?? css.borderStyle;
       return { width: style === 'none' || style === 'hidden' ? 0 : width, paint: parseColor(css[`border${side}Color`] || css.borderColor) };
     });
+    const isInteractivePill =
+      !isFlexOrGrid &&
+      (el.tagName === 'BUTTON' || el.tagName === 'A') &&
+      Boolean(background || sides.some((s) => s.width && s.paint)) &&
+      r.width > 0 && r.height > 0;
+    const layout = isFlexOrGrid || inferredVerticalBlock || isInteractivePill;
     const uniform = sides.every(s => s.width === sides[0].width && s.paint?.color === sides[0].paint?.color && s.paint?.alpha === sides[0].paint?.alpha);
     if (r.width > 0 && r.height > 0 && (layout || background || sides.some(s => s.width && s.paint) || imagePrompt)) {
       const border = uniform ? sides[0] : { width: 0 };
       const node = { ...base, key, htmlKey: key, type: layout ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
       if (layout) {
-        const vertical = inferredVerticalBlock || css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column');
+        const vertical = inferredVerticalBlock || (!isInteractivePill && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
         const align = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start' }[value] || value || 'start');
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: inferredVerticalBlock ? inferredBlockGap : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
-          crossGap: inferredVerticalBlock ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
+          gap: inferredVerticalBlock ? inferredBlockGap : isInteractivePill ? 8 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          crossGap: inferredVerticalBlock || isInteractivePill ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
-          alignItems: align(css.alignItems), justifyContent: align(css.justifyContent),
-          wrap: !inferredVerticalBlock && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
+          alignItems: isInteractivePill ? 'center' : align(css.alignItems),
+          justifyContent: isInteractivePill ? 'center' : align(css.justifyContent),
+          wrap: !inferredVerticalBlock && !isInteractivePill && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
       if (css.boxShadow && css.boxShadow !== 'none') {

@@ -185,7 +185,11 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     const visualReferenceSource = generatedReference ? 'generated' : references.length ? 'provided' : 'none';
     return { html: reviewed.html, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, trace };
   } catch (error) { progress(stage, signal?.aborted ? 'cancelled' : 'failed'); throw error; }
-  finally { if (streamer) { try { await streamer.flush(); } finally { streamer.finish(); } } }
+  finally {
+    if (streamer) { try { await streamer.flush(); } finally { streamer.finish(); } }
+    editor.clearSelection?.();
+    editor.setSelection?.([]);
+  }
 }
 const CREATION_VERB = /\b(?:create|build|design|generate|make|draw|sketch)\b|(?:生成|创建|设计|制作|搭建|构建|绘制|画|做|来一[张个套份])/i;
 const CREATION_NOUN = /\b(?:canvas|ui|layout|form|card|screen|page|website|dashboard|landing|app|interface|poster|modal|home|hero)\b|(?:页面|界面|落地页|首页|官网|网站|看板|仪表盘|大屏|应用|app|海报|移动端|幻灯片|演示文稿|演示|详情页|卡片|表单|导航页|作品集)/i;
