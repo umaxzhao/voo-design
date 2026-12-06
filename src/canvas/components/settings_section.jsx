@@ -10,19 +10,25 @@ export const SETTINGS_INPUT_CLASS =
 export const SETTINGS_LABEL_CLASS = "flex min-w-0 flex-col gap-1.5 text-xs text-neutral-400";
 
 export default function SettingsSection({ title, hint, testId, flush = false, children }) {
+  if (flush) {
+    return (
+      <section data-testid={testId} className="flex flex-col gap-3">
+        <div className="text-[11px] font-medium text-neutral-300">
+          <InfoHint label={title} text={hint} />
+        </div>
+        {children}
+      </section>
+    );
+  }
   return (
     <section
       data-testid={testId}
-      className={
-        flush
-          ? "flex flex-col gap-3.5"
-          : "flex flex-col gap-3.5 rounded-2xl bg-neutral-900 p-4 sm:p-5"
-      }
+      className="overflow-hidden rounded-2xl bg-white/[0.04]"
     >
-      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-400">
+      <div className="bg-white/[0.02] px-4 py-2 text-[11px] font-medium text-neutral-300">
         <InfoHint label={title} text={hint} />
       </div>
-      {children}
+      <div className="flex flex-col gap-3 px-4 py-3.5">{children}</div>
     </section>
   );
 }
@@ -49,7 +55,7 @@ export function SettingsDisclosure({
   const contentId = useId();
   const isExpanded = expanded ?? internalExpanded;
   return (
-    <section className={flush ? "flex flex-col" : "rounded-2xl bg-neutral-950"}>
+    <section className={flush ? "flex flex-col" : "rounded-2xl bg-white/[0.04]"}>
       <button
         type="button"
         data-testid={testId}

@@ -165,6 +165,32 @@ export function IconHelp({
   );
 }
 
+/** AI Bot: a round orb with two eyes. */
+export function IconBotOrb({
+  size = 15,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="9" />
+      <line x1="9" y1="10" x2="9" y2="13" />
+      <line x1="15" y1="10" x2="15" y2="13" />
+    </svg>
+  );
+}
+
 /** Swap panels / toggle axis icon. */
 export function IconSwap({
   size = 16,

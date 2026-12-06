@@ -80,7 +80,7 @@ export default function SettingsDrawer({
         aria-modal="true"
         aria-label={title}
         data-testid="settings-drawer"
-        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-neutral-950 text-neutral-200 shadow-panel"
+        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-[#161616] text-neutral-200 shadow-panel"
       >
         <button
           type="button"
@@ -95,7 +95,7 @@ export default function SettingsDrawer({
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           <nav
             aria-label={t("settings.categories")}
-            className="mx-2.5 mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-2xl bg-neutral-900 p-2 pr-12 md:my-3 md:ml-3 md:mr-0 md:flex md:w-56 md:flex-col md:rounded-2xl md:bg-neutral-900 md:p-2.5"
+            className="mx-2.5 mt-2.5 grid shrink-0 grid-cols-2 gap-1 rounded-2xl bg-[#121212] p-2 pr-12 md:my-3 md:ml-3 md:mr-0 md:flex md:w-56 md:flex-col md:rounded-2xl md:bg-[#121212] md:p-2.5"
           >
             <div role="tablist" aria-label={t("settings.categories")} className="contents">
               {TABS.map((tab) => {
@@ -121,7 +121,7 @@ export default function SettingsDrawer({
                       setActiveTab(next.id);
                       document.getElementById(`${tabsId}-${next.id}`)?.focus();
                     }}
-                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-xl px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "bg-white/[0.1] font-medium text-neutral-100" : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
+                    className={`flex h-10 min-w-0 items-center justify-start gap-2.5 rounded-xl border px-3 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${active ? "border-white/20 bg-white/[0.1] font-medium text-neutral-100" : "border-transparent text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-200"}`}
                   >
                     <Icon size={15} className="shrink-0" />
                     <span className="truncate">{tabLabel(tab)}</span>
@@ -136,9 +136,9 @@ export default function SettingsDrawer({
             role="tabpanel"
             id={`${tabsId}-panel`}
             aria-labelledby={`${tabsId}-${activeTab}`}
-            className="ui-scroll min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-8 md:py-6"
+            className="no-scrollbar min-h-0 min-w-0 flex-1 overflow-y-auto px-4 py-5 sm:px-6 md:px-7 md:py-6"
           >
-            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-5">
+            <div className="mx-auto flex w-full max-w-[680px] flex-col gap-3.5">
               <div className="flex flex-wrap items-center justify-between gap-3 pr-10">
                 <h2 className="text-[15px] font-medium text-neutral-100">{activeLabel}</h2>
                 {activeTab === "providers" && (service.native || service.available) && (
