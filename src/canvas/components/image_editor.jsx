@@ -1414,7 +1414,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               data-testid="editor-free-grid"
               className="pointer-events-none absolute inset-0 transition-opacity duration-200"
               style={{
-                opacity: cameraZoom >= 1 && cameraZoom <= 1.5 ? 1 : 0,
+                opacity: cameraZoom >= 0.5 && cameraZoom <= 1 ? 1 : 0,
                 backgroundImage:
                   "radial-gradient(rgba(255, 255, 255, 0.14) 1.2px, transparent 1.2px)",
                 backgroundSize: `${20 * cameraZoom}px ${20 * cameraZoom}px`,
