@@ -182,9 +182,17 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
     { id: "dark", label: t("designSystems.modeDark") },
   ];
 
-  const handleUse = (style) => {
+  const [applyError, setApplyError] = useState(false);
+
+  const handleUse = async (style) => {
     setActiveStyle(null);
-    onSelectDesignStyle?.(style);
+    setApplyError(false);
+    try {
+      await onSelectDesignStyle?.(style);
+    } catch (error) {
+      console.error("[VOO] Failed to apply design style to canvas:", error);
+      setApplyError(true);
+    }
   };
 
   return (
@@ -234,6 +242,11 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </div>
       </div>
 
+      {applyError ? (
+        <p role="alert" className="text-xs text-rose-400">
+          {t("welcome.community.applyFailed")}
+        </p>
+      ) : null}
       {filtered.length === 0 ? (
         <div className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
           {t("designSystems.noMatch")}
@@ -245,24 +258,38 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               const title = displayName(style, locale);
               const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
               return (
-                <button
+                <article
                   key={style.id}
-                  type="button"
-                  data-testid={`community-style-card-${style.id}`}
-                  onClick={() => setActiveStyle(style)}
-                  className="group flex flex-col gap-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-2xl"
+                  className="group flex flex-col gap-2.5 text-left"
                 >
-                  <PhoneStage style={style} />
-                  <div className="flex flex-col gap-0.5 px-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-xs font-medium text-neutral-100">{title}</span>
-                      {style.sourceName && (
-                        <span className="shrink-0 text-[10px] text-neutral-400">{style.sourceName}</span>
-                      )}
+                  <button
+                    type="button"
+                    data-testid={`community-style-card-${style.id}`}
+                    onClick={() => setActiveStyle(style)}
+                    className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                  >
+                    <PhoneStage style={style} />
+                  </button>
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate text-xs font-medium text-neutral-100">{title}</span>
+                        {style.sourceName && (
+                          <span className="shrink-0 text-[10px] text-neutral-400">{style.sourceName}</span>
+                        )}
+                      </div>
+                      {subtitle && <span className="block truncate text-[11px] text-neutral-400">{subtitle}</span>}
                     </div>
-                    {subtitle && <span className="truncate text-[11px] text-neutral-400">{subtitle}</span>}
+                    <button
+                      type="button"
+                      data-testid={`community-style-use-${style.id}`}
+                      onClick={() => void handleUse(style)}
+                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
+                    >
+                      {t("welcome.community.useTemplate")}
+                    </button>
                   </div>
-                </button>
+                </article>
               );
             })}
           </div>

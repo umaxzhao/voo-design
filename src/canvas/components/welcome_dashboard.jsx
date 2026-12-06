@@ -11,7 +11,10 @@ import {
   DEFAULT_DESIGN_SYSTEM_ID,
   DEFAULT_STYLE_ID,
 } from "./welcome_dashboard/generation-options.js";
-import { DEFAULT_DESIGN_SYSTEM_SETTING } from "../editor/design_system_registry.js";
+import {
+  DEFAULT_DESIGN_SYSTEM_SETTING,
+  saveDefaultDesignSystemId,
+} from "../editor/design_system_registry.js";
 import CommunityTemplatesView from "./community_templates_view.jsx";
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
@@ -383,6 +386,7 @@ export default function WelcomeDashboard() {
               onUseTemplate={handleSelectOnlineTemplate}
               onSelectDesignStyle={(style) => {
                 handleSelectDesignSystem(style.id);
+                void saveDefaultDesignSystemId(style.id);
                 return handleUseTemplate(prepareCommunityDesignStyle(style, locale));
               }}
             />

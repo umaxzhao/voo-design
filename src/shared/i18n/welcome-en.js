@@ -72,7 +72,7 @@ export default {
   "welcome.community.web": "E-Commerce & Web",
   "welcome.community.useTemplate": "Use",
   "welcome.community.preview": "Preview",
-  "welcome.community.tabTemplates": "Designs",
+  "welcome.community.tabTemplates": "Inspiration",
   "welcome.community.tabSkills": "Skills",
   "welcome.community.tabPrompts": "Prompts",
   "welcome.community.skillSearchPlaceholder": "Search skills…",
