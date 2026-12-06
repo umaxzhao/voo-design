@@ -27,7 +27,28 @@ const SIZE_PROP = {
   bottom: 'bottom', left: 'left', 'border': 'border-width',
 };
 
-/** Offline JIT compiler for Tailwind arbitrary values (bg-[#0B0D0C], text-[56px], border-white/10, etc.). */
+const BLUR_SCALE = {
+  none: '0px', sm: '4px', '': '8px', md: '12px', lg: '16px', xl: '24px', '2xl': '40px', '3xl': '64px',
+};
+
+const NAMED_PALETTE = {
+  neutral: { 50: '#fafafa', 100: '#f5f5f5', 200: '#e5e5e5', 300: '#d4d4d4', 400: '#a3a3a3', 500: '#737373', 600: '#525252', 700: '#404040', 800: '#262626', 900: '#171717', 950: '#0a0a0a' },
+  zinc: { 50: '#fafafa', 100: '#f4f4f5', 200: '#e4e4e7', 300: '#d4d4d8', 400: '#a1a1aa', 500: '#71717a', 600: '#52525b', 700: '#3f3f46', 800: '#27272a', 900: '#18181b', 950: '#09090b' },
+  slate: { 50: '#f8fafc', 100: '#f1f5f9', 200: '#e2e8f0', 300: '#cbd5e1', 400: '#94a3b8', 500: '#64748b', 600: '#475569', 700: '#334155', 800: '#1e293b', 900: '#0f172a', 950: '#020617' },
+  emerald: { 300: '#6ee7b7', 400: '#34d399', 500: '#10b981', 600: '#059669', 900: '#064e3b', 950: '#022c22' },
+  teal: { 300: '#5eead4', 400: '#2dd4bf', 500: '#14b8a6', 600: '#0d9488' },
+  cyan: { 300: '#67e8f9', 400: '#22d3ee', 500: '#06b6d4', 600: '#0891b2' },
+  sky: { 300: '#7dd3fc', 400: '#38bdf8', 500: '#0ea5e9', 600: '#0284c7' },
+  indigo: { 300: '#a5b4fc', 400: '#818cf8', 500: '#6366f1', 600: '#4f46e5' },
+  violet: { 300: '#c4b5fd', 400: '#a78bfa', 500: '#8b5cf6', 600: '#7c3aed' },
+  purple: { 300: '#d8b4fe', 400: '#c084fc', 500: '#a855f7', 600: '#9333ea' },
+  fuchsia: { 300: '#f0abfc', 400: '#e879f9', 500: '#d946ef', 600: '#c026d3' },
+  pink: { 300: '#f9a8d4', 400: '#f472b6', 500: '#ec4899', 600: '#db2777' },
+  rose: { 300: '#fda4af', 400: '#fb7185', 500: '#f43f5e', 600: '#e11d48' },
+  amber: { 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
+};
+
+/** Offline JIT compiler for Tailwind arbitrary values, opacities, blurs and named palettes. */
 export function compileArbitraryTailwind(html) {
   const rules = [];
   const seen = new Set();
@@ -38,6 +59,25 @@ export function compileArbitraryTailwind(html) {
       const token = rawToken.replace(/^[a-z0-9-]+:/, '');
       const sel = `.${escapeCssIdent(rawToken)}`;
 
+      // 0a. Opacity utility: opacity-10, opacity-25, opacity-80
+      const opMatch = token.match(/^opacity-(\d{1,3})$/);
+      if (opMatch) {
+        const alpha = Math.max(0, Math.min(100, Number(opMatch[1]))) / 100;
+        rules.push(`${sel}{opacity:${alpha}}`);
+        continue;
+      }
+
+      // 0b. Blur utility: blur-sm, blur-3xl, blur-[64px]
+      const blurMatch = token.match(/^blur(?:-([a-z0-9]+|\[[^\]]+\]))?$/);
+      if (blurMatch) {
+        const key = blurMatch[1] ?? '';
+        const blurVal = key.startsWith('[') ? key.slice(1, -1) : BLUR_SCALE[key];
+        if (blurVal) {
+          rules.push(`${sel}{filter:blur(${blurVal})}`);
+          continue;
+        }
+      }
+
       // 1. White/black with opacity slash: bg-white/5, border-white/10, text-white/70
       const wbMatch = token.match(/^(bg|text|border)-(white|black)\/(\d{1,3})$/);
       if (wbMatch) {
@@ -46,6 +86,18 @@ export function compileArbitraryTailwind(html) {
         const rgb = base === 'white' ? '255,255,255' : '0,0,0';
         rules.push(`${sel}{${COLOR_PROP[prefix]}:rgba(${rgb},${alpha})}`);
         continue;
+      }
+
+      // 1b. Named palette with optional /opacity: bg-emerald-400/10, text-cyan-400, border-neutral-800/60
+      const palMatch = token.match(/^(bg|text|border)-([a-z]+)-(\d{2,3})(?:\/(\d{1,3}))?$/);
+      if (palMatch) {
+        const [, prefix, hue, shade, pct] = palMatch;
+        const hex = NAMED_PALETTE[hue]?.[Number(shade)];
+        if (hex) {
+          const cssVal = pct ? hexToRgba(hex, Math.max(0, Math.min(100, Number(pct))) / 100) || hex : hex;
+          rules.push(`${sel}{${COLOR_PROP[prefix]}:${cssVal}}`);
+          continue;
+        }
       }
 
       // 2. Arbitrary bracket token with optional /opacity: bg-[#0B0D0C], bg-[#B2FFD6]/10, text-[56px], grid-cols-[240px_1fr]
