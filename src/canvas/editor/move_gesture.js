@@ -12,15 +12,17 @@ export function moveGestureIds(api, doc, base) {
   // Every selected subtree and clipping follower is an atomic move unit.
   // Falling back to roots when a descendant is locked would shear the artwork.
   const ids = expanded ?? baseIds;
+  const byId = new Map(doc.nodes.map((entry) => [entry.id, entry]));
   return ids.some((id) => {
-    const node = doc.nodes.find((entry) => entry.id === id);
+    const node = byId.get(id);
     return node?.locked === true || node?.lockPosition === true;
   }) ? [] : ids;
 }
 
 export function captureMoveGestureFrame(doc, ids) {
+  const byId = new Map(doc.nodes.map((entry) => [entry.id, entry]));
   const origins = ids.flatMap((id) => {
-    const node = doc.nodes.find((entry) => entry.id === id);
+    const node = byId.get(id);
     return node ? [{ id, x: node.x, y: node.y }] : [];
   });
   return { origins };

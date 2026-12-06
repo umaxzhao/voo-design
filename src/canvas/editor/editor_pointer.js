@@ -275,6 +275,17 @@ export function attachPointerHandlers({
   let moveRafId = 0;
   let pendingMoveEvent = null;
   let pendingGesture = null;
+  let hoverRafId = 0;
+  let pendingHoverEvent = null;
+
+  const flushPendingHover = () => {
+    hoverRafId = 0;
+    const evt = pendingHoverEvent;
+    pendingHoverEvent = null;
+    if (evt && !gesture) {
+      hover.updateHoverCursor(evt);
+    }
+  };
 
   const flushPendingMove = () => {
     if (moveRafId) {
@@ -310,7 +321,10 @@ export function attachPointerHandlers({
         if (api.getPenDraft?.() || api.getEdit?.()) {
           api.penHover?.(api.toDocPoint(event.clientX, event.clientY));
         }
-        hover.updateHoverCursor(event);
+        pendingHoverEvent = event;
+        if (!hoverRafId) {
+          hoverRafId = requestAnimationFrame(flushPendingHover);
+        }
       }
       return;
     }
