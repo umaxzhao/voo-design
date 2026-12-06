@@ -177,7 +177,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                   />
                 ) : (
                   <>
-                <AgentCardGrid t={t} label={t("firstRun.provider.label")} selected={provider} detection={detection} compact
+                <AgentCardGrid t={t} label={t("firstRun.provider.label")} selected={provider} detection={detection} layout="list"
                   showCliAgents={!isNarrow && detection.showLocal}
                   cloudProviders={cloudCards}
                   customConfigured={customGroups.some(group => group.models.length > 0)}

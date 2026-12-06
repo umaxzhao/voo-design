@@ -57,7 +57,7 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
       <div
         role="radiogroup"
         aria-label={t("onboardingGuide.lightweight.platformLabel")}
-        className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+        className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
       >
         {PLATFORM_OPTIONS.map((option) => {
           const active = platform === option.id;
@@ -69,36 +69,38 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
               aria-checked={active}
               data-testid={`onboarding-lightweight-platform-${option.id}`}
               onClick={() => onSelectPlatform(option.id)}
-              className={`relative flex min-h-[54px] min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
-                active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
+              className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
+                active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
               }`}
             >
-              <span
-                aria-hidden="true"
-                className="flex size-5 shrink-0 items-center justify-center text-neutral-100"
-              >
-                {option.brand ? (
-                  <TheSvgIcon brand={option.brand} size={18} />
-                ) : (
-                  <Layers size={16} strokeWidth={1.5} />
-                )}
-              </span>
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[11px] font-medium text-neutral-100">
-                  {t(option.titleKey)}
-                </span>
-                <span className="truncate text-[10px] text-neutral-400">
-                  {t(option.descKey)}
-                </span>
-              </span>
-              {active ? (
+              <span className="flex min-w-0 items-center gap-2.5">
                 <span
                   aria-hidden="true"
-                  className="flex size-4 shrink-0 items-center justify-center rounded-full bg-white text-black"
+                  className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
                 >
-                  <IconCheck size={10} strokeWidth={3} />
+                  {option.brand ? (
+                    <TheSvgIcon brand={option.brand} size={18} />
+                  ) : (
+                    <Layers size={15} strokeWidth={1.5} />
+                  )}
                 </span>
-              ) : null}
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-xs font-medium text-neutral-100">
+                    {t(option.titleKey)}
+                  </span>
+                  <span className="truncate text-[10px] text-neutral-400">
+                    {t(option.descKey)}
+                  </span>
+                </span>
+              </span>
+              <span
+                aria-hidden="true"
+                className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+                  active ? "bg-white text-black" : "bg-white/[0.08]"
+                }`}
+              >
+                {active ? <IconCheck size={10} strokeWidth={3} /> : null}
+              </span>
             </button>
           );
         })}

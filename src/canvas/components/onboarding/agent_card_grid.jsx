@@ -29,8 +29,66 @@ const DEFAULT_TEST_IDS = Object.freeze({
   status: "first-run-agent-status",
 });
 
-function AgentCard({ id, icon, name, status, statusText, selected, onSelect, testIds, compact = false }) {
+function AgentCard({
+  id,
+  icon,
+  name,
+  status,
+  statusText,
+  selected,
+  onSelect,
+  testIds,
+  compact = false,
+  layout = "grid",
+}) {
   const settled = status !== AGENT_STATUS.CHECKING;
+  if (layout === "list") {
+    return (
+      <button
+        type="button"
+        aria-pressed={selected}
+        data-testid={`${testIds.card}-${id}`}
+        onClick={onSelect}
+        className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
+          selected ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
+          >
+            {icon}
+          </span>
+          <span className="truncate text-xs font-medium text-neutral-100">
+            {name}
+          </span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2.5">
+          <span
+            data-testid={`${testIds.status}-${id}`}
+            data-status={status}
+            className={`text-[11px] ${
+              status === AGENT_STATUS.CONNECTED ? "text-[#a7ffd4]" : "text-neutral-400"
+            } ${settled ? "" : "animate-pulse"}`}
+          >
+            {status === AGENT_STATUS.CONNECTED ? (
+              <span className="mr-1 inline-block size-1.5 rounded-full bg-[#a7ffd4]" aria-hidden="true" />
+            ) : null}
+            {statusText}
+          </span>
+          <span
+            aria-hidden="true"
+            className={`flex size-4 shrink-0 items-center justify-center rounded-full ${
+              selected ? "bg-white text-black" : "bg-white/[0.08]"
+            }`}
+          >
+            {selected ? <IconCheck size={10} strokeWidth={3} /> : null}
+          </span>
+        </span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -74,6 +132,7 @@ AgentCard.propTypes = {
   onSelect: PropTypes.func.isRequired,
   testIds: PropTypes.shape({ card: PropTypes.string.isRequired, status: PropTypes.string.isRequired }).isRequired,
   compact: PropTypes.bool,
+  layout: PropTypes.oneOf(["grid", "list"]),
 };
 
 /**
@@ -85,7 +144,7 @@ AgentCard.propTypes = {
 export default function AgentCardGrid({
   t, label, selected, detection, customConfigured = false, onSelect,
   agentIds, showCustom = true, showCliAgents = true, testIds = DEFAULT_TEST_IDS,
-  cloudProviders = [], compact = false,
+  cloudProviders = [], compact = false, layout = "grid",
 }) {
   const customStatus = customAgentStatus(customConfigured);
   const agents = showCliAgents
@@ -93,11 +152,15 @@ export default function AgentCardGrid({
     : [];
   const hasApiProviders = cloudProviders.length > 0 || showCustom;
   const apiLabel = t("firstRun.provider.apiLabel");
-  const iconSize = compact ? 18 : 28;
+  const isList = layout === "list";
+  const iconSize = isList ? 18 : compact ? 18 : 28;
+  const groupContainerClass = isList
+    ? "divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
+    : CARD_GRID_CLASS;
   return (
     <div data-testid={testIds.grid ?? DEFAULT_TEST_IDS.grid} className="flex flex-col gap-2.5">
       {agents.length > 0 ? (
-        <div role="group" aria-label={label} className={CARD_GRID_CLASS}>
+        <div role="group" aria-label={label} className={groupContainerClass}>
           {agents.map((agent) => {
             const status = cliAgentStatus(agent, detection);
             return (
@@ -112,6 +175,7 @@ export default function AgentCardGrid({
                 onSelect={() => onSelect(agent.id)}
                 testIds={testIds}
                 compact={compact}
+                layout={layout}
               />
             );
           })}
@@ -120,7 +184,7 @@ export default function AgentCardGrid({
       {hasApiProviders && (
         <div role="group" aria-label={apiLabel} className="flex flex-col gap-1.5">
           <span className="text-[11px] font-medium text-neutral-400">{apiLabel}</span>
-          <div className={CARD_GRID_CLASS}>
+          <div className={groupContainerClass}>
             {cloudProviders.map((provider) => {
               const status = customAgentStatus(provider.configured);
               return (
@@ -135,13 +199,14 @@ export default function AgentCardGrid({
                   onSelect={() => onSelect(provider.id)}
                   testIds={testIds}
                   compact={compact}
+                  layout={layout}
                 />
               );
             })}
             {showCustom && (
               <AgentCard
                 id="custom"
-                icon={<IconApi size={compact ? 18 : 26} strokeWidth={ICON_STROKE_WIDTH} />}
+                icon={<IconApi size={isList || compact ? 16 : 26} strokeWidth={ICON_STROKE_WIDTH} />}
                 name={t("firstRun.provider.custom")}
                 status={customStatus}
                 statusText={t(AGENT_STATUS_KEY[customStatus])}
@@ -149,6 +214,7 @@ export default function AgentCardGrid({
                 onSelect={() => onSelect("custom")}
                 testIds={testIds}
                 compact={compact}
+                layout={layout}
               />
             )}
           </div>
@@ -175,4 +241,5 @@ AgentCardGrid.propTypes = {
   })),
   testIds: PropTypes.shape({ grid: PropTypes.string, card: PropTypes.string.isRequired, status: PropTypes.string.isRequired }),
   compact: PropTypes.bool,
+  layout: PropTypes.oneOf(["grid", "list"]),
 };

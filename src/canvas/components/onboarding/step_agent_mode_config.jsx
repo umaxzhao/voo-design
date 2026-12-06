@@ -65,7 +65,7 @@ export default function StepAgentModeConfig({
         cloudProviders={cloudCards}
         customConfigured={customGroups.some((group) => group.models.length > 0)}
         testIds={GUIDE_TEST_IDS}
-        compact
+        layout="list"
         onSelect={(id) => {
           onSelectAgent(id);
           if (id === VOO_CLOUD_PROVIDER.id) return;
