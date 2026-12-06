@@ -147,7 +147,6 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
             {name === "provider" ? (
               <div className="flex flex-col gap-3">
                 <StepModeSelect
-                  compact
                   selectedMode={mode}
                   onSelectMode={(nextMode) => {
                     setMode(nextMode);
@@ -178,7 +177,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                   />
                 ) : (
                   <>
-                <AgentCardGrid t={t} label={t("firstRun.provider.label")} selected={provider} detection={detection}
+                <AgentCardGrid t={t} label={t("firstRun.provider.label")} selected={provider} detection={detection} compact
                   showCliAgents={!isNarrow && detection.showLocal}
                   cloudProviders={cloudCards}
                   customConfigured={customGroups.some(group => group.models.length > 0)}

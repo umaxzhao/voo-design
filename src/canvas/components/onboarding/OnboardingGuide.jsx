@@ -365,7 +365,6 @@ export default function OnboardingGuide({ open, onClose, steps = ONBOARDING_STEP
             {currentStep === GUIDE_STEP.MODE_SELECT && (
               <div className="flex flex-col gap-3">
                 <StepModeSelect
-                  compact
                   selectedMode={selectedMode}
                   onSelectMode={(mode) => {
                     setSelectedMode(mode);

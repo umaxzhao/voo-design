@@ -69,34 +69,36 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
               aria-checked={active}
               data-testid={`onboarding-lightweight-platform-${option.id}`}
               onClick={() => onSelectPlatform(option.id)}
-              className={`relative flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center transition-colors ${FOCUS_CLASS} ${
+              className={`relative flex min-h-[54px] min-w-0 items-center gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
                 active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
               }`}
             >
+              <span
+                aria-hidden="true"
+                className="flex size-5 shrink-0 items-center justify-center text-neutral-100"
+              >
+                {option.brand ? (
+                  <TheSvgIcon brand={option.brand} size={18} />
+                ) : (
+                  <Layers size={16} strokeWidth={1.5} />
+                )}
+              </span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate text-[11px] font-medium text-neutral-100">
+                  {t(option.titleKey)}
+                </span>
+                <span className="truncate text-[10px] text-neutral-400">
+                  {t(option.descKey)}
+                </span>
+              </span>
               {active ? (
                 <span
                   aria-hidden="true"
-                  className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black"
+                  className="flex size-4 shrink-0 items-center justify-center rounded-full bg-white text-black"
                 >
                   <IconCheck size={10} strokeWidth={3} />
                 </span>
               ) : null}
-              <span
-                aria-hidden="true"
-                className="flex size-7 items-center justify-center text-neutral-100"
-              >
-                {option.brand ? (
-                  <TheSvgIcon brand={option.brand} size={26} />
-                ) : (
-                  <Layers size={22} strokeWidth={1.5} />
-                )}
-              </span>
-              <span className="max-w-full text-xs font-medium text-neutral-100">
-                {t(option.titleKey)}
-              </span>
-              <span className="max-w-full text-[11px] text-neutral-400">
-                {t(option.descKey)}
-              </span>
             </button>
           );
         })}

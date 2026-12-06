@@ -50,7 +50,7 @@ describe("onboarding guide agent selection flow", () => {
 
   it("shows mode switcher + active mode config on step 1 and workspace on step 2", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
-    expect(find(StepModeSelect).props.compact).toBe(true);
+    expect(find(StepModeSelect).props.compact).toBeFalsy();
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
 
     find(StepAgentModeConfig).props.onSelectAgent("codex");
