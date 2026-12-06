@@ -8,6 +8,9 @@ export const THESVG_BASE_URL = "https://thesvg.org/icons";
 export const LOCAL_BRAND_ICON_MAP = Object.freeze({
   gemini: "brand-icons/gemini.svg",
   "google-gemini": "brand-icons/gemini.svg",
+  "gemini-cli": "brand-icons/gemini.svg",
+  opencode: "brand-icons/opencode.svg",
+  "opencode-cli": "brand-icons/opencode.svg",
 });
 
 /**
@@ -31,6 +34,8 @@ export const THESVG_BRAND_MAP = Object.freeze({
   "google-antigravity": { slug: "google-antigravity", variant: "default" },
   cursor: { slug: "cursor", variant: "dark" },
   windsurf: { slug: "windsurf", variant: "dark" },
+  ollama: { slug: "ollama", variant: "dark" },
+  "ollama-cli": { slug: "ollama", variant: "dark" },
   deepseek: { slug: "deepseek", variant: "default" },
   "deepseek-harness": { slug: "deepseek", variant: "default" },
   "deepseek-harness-models": { slug: "deepseek", variant: "default" },

@@ -20,6 +20,9 @@ describe("thesvg.org brand icon integration", () => {
     expect(resolveTheSvgUrl("playwright")).toBe(`${THESVG_BASE_URL}/playwright/default.svg`);
     expect(resolveTheSvgUrl("claude-code")).toBe(`${THESVG_BASE_URL}/claude/default.svg`);
     expect(resolveTheSvgUrl("gemini")).toMatch(/brand-icons\/gemini\.svg$/);
+    expect(resolveTheSvgUrl("opencode")).toMatch(/brand-icons\/opencode\.svg$/);
+    expect(resolveTheSvgUrl("opencode-cli")).toMatch(/brand-icons\/opencode\.svg$/);
+    expect(resolveTheSvgUrl("ollama")).toBe(`${THESVG_BASE_URL}/ollama/dark.svg`);
     expect(resolveTheSvgUrl("antigravity")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
     expect(resolveTheSvgUrl("antigravity-cli")).toBe(`${THESVG_BASE_URL}/google-antigravity/default.svg`);
     expect(resolveTheSvgUrl("deepseek")).toBe(`${THESVG_BASE_URL}/deepseek/default.svg`);

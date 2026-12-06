@@ -8,6 +8,8 @@ import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 const PROVIDER_MARKS = Object.freeze({
   "claude-cli": "claude",
   cli: "openai",
+  opencode: "opencode",
+  "opencode-cli": "opencode",
   "antigravity-cli": "antigravity",
   "deepseek-harness": "deepseek",
   "deepseek-harness-models": "deepseek",
