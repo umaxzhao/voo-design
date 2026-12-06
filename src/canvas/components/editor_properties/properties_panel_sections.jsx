@@ -3,7 +3,6 @@ import { useState } from "react";
 import { resolvePanelForContext } from "./resolve_panel_context.js";
 import PropTypes from "prop-types";
 import TypeSpecificSections from "./type_specific_sections.jsx";
-import AffinityAdjustmentSection from "./affinity_adjustment_section.jsx";
 import AlignSection from "./align_section.jsx";
 import ColourSection from "./colour_section.jsx";
 import ShapeSection from "./shape_section.jsx";
@@ -33,7 +32,6 @@ import { buildPanelAddItems } from "./panel-add-items.js";
 import {
   isRegionNode,
   supportsColour,
-  normalizeAdjustments,
 } from "../../editor/scene_model.js";
 import { TOOL } from "../../editor/editor_constants.js";
 /** Stable empty list so the context value does not change identity per render. */
@@ -257,17 +255,6 @@ export default function PropertiesPanelSections({
           commitNow={commitNow}
         />
       ) : null}
-      {object.kind === "adjustment" ? (
-        <AffinityAdjustmentSection
-          object={object}
-          adjustments={normalizeAdjustments(object.adjustments)}
-          edit={edit}
-          editAndCommit={editAndCommit}
-          commitNow={commitNow}
-          bitmap={getBitmap?.(object) ?? null}
-          t={t}
-        />
-      ) : null}
       {!isWarpTool && object.kind === "text" ? (
         <TextSection
           object={object}
@@ -278,7 +265,7 @@ export default function PropertiesPanelSections({
         />
       ) : null}
       {/* 4. Layer (混合, 不透明度) - Figma: Layer comes right before Fill/Stroke */}
-      {!isWarpTool && object.kind !== "adjustment" && object.kind !== "region" && object.kind !== "audio" ? (
+      {!isWarpTool && object.kind !== "region" && object.kind !== "audio" ? (
         <AppearanceSection
           object={object}
           selectedNodes={selectedNodes}

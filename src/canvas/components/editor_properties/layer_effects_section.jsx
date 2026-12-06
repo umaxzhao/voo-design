@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   SectionAddButton,
@@ -98,6 +98,22 @@ function EffectStackRow({
   );
 }
 
+const OPEN_EFFECT_POPOVER_EVENT = "voo:open-effect-popover";
+let pendingEffectPopover = null;
+
+/** Requests LayerEffectsSection to open the floating sub-panel for a newly added effect. */
+export function requestOpenEffectPopover(detail) {
+  if (!detail?.kind) return;
+  pendingEffectPopover = {
+    kind: detail.kind,
+    isEffect: Boolean(detail.isEffect),
+    isLayerEffect: Boolean(detail.isLayerEffect),
+  };
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent(OPEN_EFFECT_POPOVER_EVENT, { detail: pendingEffectPopover }));
+  }
+}
+
 /**
  * The one stack of everything applied to a layer: tone adjustments, pixel
  * filters, layer-style effects, blur, and noise. Every entry shares the same
@@ -122,8 +138,27 @@ export default function LayerEffectsSection({
 }) {
   const { t } = useI18n();
   // Popover state: { kind, isEffect?, isLayerEffect? }
-  const [popover, setPopover] = useState(null);
+  const [popover, setPopover] = useState(() => {
+    const initial = pendingEffectPopover;
+    pendingEffectPopover = null;
+    return initial;
+  });
   const [localPickerOpen, setLocalPickerOpen] = useState(false);
+
+  useEffect(() => {
+    const onOpen = (event) => {
+      const detail = event?.detail;
+      if (!detail?.kind) return;
+      pendingEffectPopover = null;
+      setPopover({
+        kind: detail.kind,
+        isEffect: Boolean(detail.isEffect),
+        isLayerEffect: Boolean(detail.isLayerEffect),
+      });
+    };
+    window.addEventListener(OPEN_EFFECT_POPOVER_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_EFFECT_POPOVER_EVENT, onOpen);
+  }, []);
   // Stash last non-zero blur/noise values when toggled hidden via the Eye icon.
   const [hiddenLayerEffects, setHiddenLayerEffects] = useState({});
   const hiddenRef = useRef(hiddenLayerEffects);

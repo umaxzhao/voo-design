@@ -76,6 +76,7 @@ import {
   clampZoom,
 } from "../editor/editor_constants.js";
 import { marqueeItemForMode } from "../editor/tool_families.js";
+import { requestOpenEffectPopover } from "./editor_properties/layer_effects_section.jsx";
 import { executeEditorCommand } from "../editor/command_table.js";
 import { useEditorShortcuts } from "../use_editor_shortcuts.js";
 import { EDITOR_MEDIA_ACCEPT } from "./editor_import_files.js";
@@ -1617,7 +1618,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           },
                         });
                         pageEngine?.commit?.();
-                      } else if (target && target.kind === "image") {
+                      } else if (target && target.kind !== "region") {
                         const starter = starterAdjustment(kind);
                         pageEngine?.updateNode(target.id, {
                           adjustments: {
@@ -1626,6 +1627,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           },
                         });
                         pageEngine?.commit?.();
+                        requestOpenEffectPopover({ kind, isEffect: false });
                       } else {
                         const starter = starterAdjustment(kind);
                         const name = t(adjustmentLabelKey(kind));
@@ -1634,6 +1636,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                           { [kind]: starter },
                           name,
                         );
+                        requestOpenEffectPopover({ kind, isEffect: false });
                       }
                     }}
                     onApplyPreset={(preset) => {
@@ -1783,7 +1786,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       effects: { ...(target.effects ?? {}), [kind]: starter },
                     });
                     pageEngine?.commit?.();
-                  } else if (target && target.kind === "image") {
+                  } else if (target && target.kind !== "region") {
                     const starter = starterAdjustment(kind);
                     pageEngine?.updateNode(target.id, {
                       adjustments: {
@@ -1792,6 +1795,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       },
                     });
                     pageEngine?.commit?.();
+                    requestOpenEffectPopover({ kind, isEffect: false });
                   } else {
                     const starter = starterAdjustment(kind);
                     const name = t(adjustmentLabelKey(kind));
@@ -1800,6 +1804,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                       { [kind]: starter },
                       name,
                     );
+                    requestOpenEffectPopover({ kind, isEffect: false });
                   }
                 }}
                 onApplyPreset={(preset) => {
@@ -2923,8 +2928,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onEndMaskEdit={() => engine?.endMaskEdit()}
             onAddAdjustmentLayer={(kind) => {
               const starter = starterAdjustment(kind);
-              const name = t(adjustmentLabelKey(kind));
-              engine?.addAdjustmentLayer(kind, { [kind]: starter }, name);
+              const selected = engine?.getSelected?.();
+              if (selected && selected.kind !== "region") {
+                engine?.updateNode(selected.id, {
+                  adjustments: {
+                    ...(selected.adjustments ?? {}),
+                    [kind]: starter,
+                  },
+                });
+                engine?.commit?.();
+              } else {
+                const name = t(adjustmentLabelKey(kind));
+                engine?.addAdjustmentLayer(kind, { [kind]: starter }, name);
+              }
+              requestOpenEffectPopover({ kind, isEffect: false });
             }}
             onAddLayer={() => {
               const name = t("editor.layer.defaultName", {
