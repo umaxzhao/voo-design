@@ -212,7 +212,7 @@ export function htmlToNodes(doc, frame = {}) {
       nodes.push({ ...base, key: `${key}/text:${index}`, htmlKey: `${key}/text:${index}`, type: 'text', parentKey: layout ? key : parentKey, layoutPosition: layout ? 'auto' : base.layoutPosition,
         x: (multiline ? blockRect.x + number(blockCss.borderLeftWidth) + number(blockCss.paddingLeft) : rect.x) + (frame.x || 0),
         y: top + (frame.y || 0),
-        width: multiline ? boxWidth : rect.width, height, boxWidth,
+        width: multiline ? boxWidth : fontSize >= 28 ? Math.ceil(rect.width + fontSize * 0.12) : rect.width, height, boxWidth,
         text: css.whiteSpace?.startsWith('pre') ? text : text.replace(/\s+/g, ' ').trim(),
         fontFamily: css.fontFamily, fontSize, fontWeight: css.fontWeight || '400', fill: textClip && gradient ? gradient : parseColor(css.color)?.color || 'transparent', fillOpacity: textClip && gradient ? 1 : parseColor(css.color)?.alpha ?? 0,
         letterSpacing: number(css.letterSpacing), lineHeight: lineHeight / fontSize,
