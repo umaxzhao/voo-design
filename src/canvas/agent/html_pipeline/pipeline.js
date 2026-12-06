@@ -102,11 +102,14 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     await streamer.flush(); progress(stage, 'completed');
     stage = 'critique'; progress(stage, 'in_progress');
     let reviewed = { html: generated.html, repaired: false, trace: [] };
-    try {
-      reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
-    } catch (critiqueErr) {
-      if (signal?.aborted) throw critiqueErr;
-      trace.push({ stage: 'critique', errors: [critiqueErr?.message ?? String(critiqueErr)] });
+    // On local single-GPU models, skip the heavy multimodal critique round-trip (~150-200s) and rely on fast deterministic checks + instant repair.
+    if (!isLocalModel) {
+      try {
+        reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
+      } catch (critiqueErr) {
+        if (signal?.aborted) throw critiqueErr;
+        trace.push({ stage: 'critique', errors: [critiqueErr?.message ?? String(critiqueErr)] });
+      }
     }
     let checks = runAntiAiChecks({ html: reviewed.html, frame });
     trace.push(...reviewed.trace);
@@ -160,6 +163,7 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       } finally { clearTimeout(timeout); controller.abort(); signal?.removeEventListener('abort', abort); }
       signal?.throwIfAborted(); progress(stage, 'completed');
     }
+    editor.clearSelection?.();
     const visualReferenceSource = generatedReference ? 'generated' : references.length ? 'provided' : 'none';
     return { html: reviewed.html, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, trace };
   } catch (error) { progress(stage, signal?.aborted ? 'cancelled' : 'failed'); throw error; }

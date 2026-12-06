@@ -185,21 +185,12 @@ export default function StreamingLayoutPreview({
           aria-label={t("agent.panel.busy")}
           className="absolute inset-0 overflow-hidden bg-neutral-950"
         >
-          {/* Minimal Google Stitch-style breathing liquid aurora + silky diagonal light sheen */}
-          <div className="voo-stitch-blob-mint pointer-events-none absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full" />
+          {/* Minimal Google Stitch-style breathing liquid aurora + silky diagonal sheen (no duplicate pill; live Bot cursor carries status) */}
+          <div className="voo-stitch-blob-mint pointer-events-none absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full motion-safe:animate-pulse" />
           <div className="voo-stitch-blob-violet pointer-events-none absolute -bottom-1/4 -right-1/4 h-[85%] w-[85%] rounded-full" />
           <div className="voo-stitch-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2" />
           <div className="pointer-events-none absolute inset-0 border border-white/[0.06]" />
-
-          {/* Whisper-quiet centered status capsule */}
-          <div className="absolute inset-0 flex items-center justify-center">
-            <div className="flex items-center gap-2 rounded-full border border-white/[0.08] bg-neutral-900/75 px-3.5 py-1.5 backdrop-blur-md motion-safe:animate-pulse">
-              <DesignBotAvatar bot={activeBot} size={20} mood="thinking" />
-              <span className="text-[12px] font-medium tracking-[-0.01em] text-neutral-200">
-                {t("agent.authoring.generation")}
-              </span>
-            </div>
-          </div>
+          <span className="sr-only">{t("agent.authoring.generation")}</span>
         </div>
       )}
       <canvas

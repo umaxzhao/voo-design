@@ -48,7 +48,32 @@ const NAMED_PALETTE = {
   amber: { 300: '#fcd34d', 400: '#fbbf24', 500: '#f59e0b', 600: '#d97706' },
 };
 
-/** Offline JIT compiler for Tailwind arbitrary values, opacities, blurs and named palettes. */
+const GRADIENT_DIRS = {
+  r: 'to right', l: 'to left', t: 'to top', b: 'to bottom',
+  tr: 'to top right', tl: 'to top left', br: 'to bottom right', bl: 'to bottom left',
+};
+
+function resolveColorToken(raw, pct) {
+  if (!raw) return null;
+  if (raw === 'transparent') return 'transparent';
+  if (raw === 'white') return pct ? `rgba(255,255,255,${Math.max(0, Math.min(100, Number(pct))) / 100})` : '#ffffff';
+  if (raw === 'black') return pct ? `rgba(0,0,0,${Math.max(0, Math.min(100, Number(pct))) / 100})` : '#000000';
+  if (raw.startsWith('[') && raw.endsWith(']')) {
+    const inner = raw.slice(1, -1).replace(/_/g, ' ');
+    if (pct && inner.startsWith('#')) {
+      return hexToRgba(inner, Math.max(0, Math.min(100, Number(pct))) / 100) || inner;
+    }
+    return inner;
+  }
+  const m = raw.match(/^([a-z]+)-(\d{2,3})$/);
+  if (m) {
+    const hex = NAMED_PALETTE[m[1]]?.[Number(m[2])];
+    if (hex) return pct ? hexToRgba(hex, Math.max(0, Math.min(100, Number(pct))) / 100) || hex : hex;
+  }
+  return null;
+}
+
+/** Offline JIT compiler for Tailwind arbitrary values, gradients, opacities, blurs and named palettes. */
 export function compileArbitraryTailwind(html) {
   const rules = [];
   const seen = new Set();
@@ -76,6 +101,31 @@ export function compileArbitraryTailwind(html) {
           rules.push(`${sel}{filter:blur(${blurVal})}`);
           continue;
         }
+      }
+
+      // 0c. Gradient direction & stops: bg-gradient-to-r, from-[#00F0FF], via-purple-500/40, to-[#FF00AA]
+      const gDirMatch = token.match(/^bg-gradient-to-(r|l|t|b|tr|tl|br|bl)$/);
+      if (gDirMatch) {
+        const dir = GRADIENT_DIRS[gDirMatch[1]];
+        rules.push(`${sel}{background-image:linear-gradient(${dir},var(--tw-gradient-from,transparent),var(--tw-gradient-via,var(--tw-gradient-to,transparent)),var(--tw-gradient-to,transparent))}`);
+        continue;
+      }
+      const gStopMatch = token.match(/^(from|via|to)-(\[[^\]]+\]|transparent|white|black|[a-z]+-\d{2,3})(?:\/(\d{1,3}))?$/);
+      if (gStopMatch) {
+        const [, stop, colorRaw, pct] = gStopMatch;
+        const resolved = resolveColorToken(colorRaw, pct);
+        if (resolved) {
+          rules.push(`${sel}{--tw-gradient-${stop}:${resolved}}`);
+          continue;
+        }
+      }
+      if (token === 'bg-clip-text') {
+        rules.push(`${sel}{-webkit-background-clip:text;background-clip:text}`);
+        continue;
+      }
+      if (token === 'text-transparent') {
+        rules.push(`${sel}{color:transparent}`);
+        continue;
       }
 
       // 1. White/black with opacity slash: bg-white/5, border-white/10, text-white/70

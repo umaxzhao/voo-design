@@ -91,7 +91,7 @@ export async function resolveConfiguredImageGenerator() {
     signal.throwIfAborted();
     const src = await fetchImageDataUrl(urls[0], signal);
     signal.throwIfAborted();
-    return { kind: 'image', src, imageId: null, fill: 'none' };
+    return { kind: 'image', src, imageId: null, fill: 'none', opacity: 1, fillOpacity: 1 };
   };
   gen.isLocal = target.isLocal;
   return gen;
@@ -120,7 +120,7 @@ export function configuredImageGenerator() {
     signal.throwIfAborted();
     const src = await fetchImageDataUrl(urls[0], signal);
     signal.throwIfAborted();
-    return { kind: 'image', src, imageId: null, fill: 'none' };
+    return { kind: 'image', src, imageId: null, fill: 'none', opacity: 1, fillOpacity: 1 };
   };
   gen.isLocal = isLocal;
   return gen;
