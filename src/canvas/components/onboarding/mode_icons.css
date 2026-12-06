@@ -1,0 +1,87 @@
+@keyframes voo-mode-prism-float {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-2px);
+  }
+}
+
+@keyframes voo-mode-prism-rays {
+  0% {
+    stroke-dashoffset: 36;
+    opacity: 0.45;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes voo-mode-agent-orbit {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes voo-mode-local-core {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.16);
+    opacity: 0.78;
+  }
+}
+
+@keyframes voo-mode-local-fins {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.92;
+  }
+  50% {
+    transform: scale(0.91);
+    opacity: 1;
+  }
+}
+
+.voo-mode-prism-active {
+  animation: voo-mode-prism-float 2.6s ease-in-out infinite;
+}
+
+.voo-mode-prism-rays-active {
+  stroke-dasharray: 36;
+  animation: voo-mode-prism-rays 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.voo-mode-agent-rosette-active {
+  transform-box: view-box;
+  transform-origin: 71px 21px;
+  animation: voo-mode-agent-orbit 12s linear infinite;
+}
+
+.voo-mode-local-core-active {
+  transform-box: view-box;
+  transform-origin: 121px 21px;
+  animation: voo-mode-local-core 2.2s ease-in-out infinite;
+}
+
+.voo-mode-local-fins-active {
+  transform-box: view-box;
+  transform-origin: 121px 21px;
+  animation: voo-mode-local-fins 2.2s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .voo-mode-prism-active,
+  .voo-mode-prism-rays-active,
+  .voo-mode-agent-rosette-active,
+  .voo-mode-local-core-active,
+  .voo-mode-local-fins-active {
+    animation: none;
+  }
+}

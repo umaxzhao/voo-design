@@ -2,11 +2,12 @@ import PropTypes from "prop-types";
 import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { ONBOARDING_MODE } from "./onboarding_state.js";
+import "./mode_icons.css";
 
 const FOCUS_CLASS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
-function LightweightModeIcon({ size = 40 }) {
+function LightweightModeIcon({ size = 40, active = false }) {
   return (
     <svg
       width={size}
@@ -14,6 +15,7 @@ function LightweightModeIcon({ size = 40 }) {
       viewBox="0 0 42 42"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      className={active ? "voo-mode-prism-active" : undefined}
       aria-hidden="true"
     >
       <mask id="voo-mode-lightweight-stroke" fill="white">
@@ -29,14 +31,15 @@ function LightweightModeIcon({ size = 40 }) {
         d="M21.5 13.5V24M21.5 24L10 32M21.5 24L33 32"
         stroke="currentColor"
         strokeWidth="1.2"
+        className={active ? "voo-mode-prism-rays-active" : undefined}
       />
     </svg>
   );
 }
 
-LightweightModeIcon.propTypes = { size: PropTypes.number };
+LightweightModeIcon.propTypes = { size: PropTypes.number, active: PropTypes.bool };
 
-function AgentModeIcon({ size = 40 }) {
+function AgentModeIcon({ size = 40, active = false }) {
   return (
     <svg
       width={size}
@@ -55,19 +58,21 @@ function AgentModeIcon({ size = 40 }) {
         stroke="currentColor"
         mask="url(#voo-mode-agent-stroke)"
       />
-      <circle cx="71" cy="13" r="5.5" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="77.9282" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="77.9282" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="71" cy="29" r="5.5" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="64.0718" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
-      <circle cx="64.0718" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      <g className={active ? "voo-mode-agent-rosette-active" : undefined}>
+        <circle cx="71" cy="13" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="77.9282" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="77.9282" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="71" cy="29" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="64.0718" cy="25" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+        <circle cx="64.0718" cy="17" r="5.5" stroke="currentColor" strokeWidth="1.2" />
+      </g>
     </svg>
   );
 }
 
-AgentModeIcon.propTypes = { size: PropTypes.number };
+AgentModeIcon.propTypes = { size: PropTypes.number, active: PropTypes.bool };
 
-function LocalModeIcon({ size = 40 }) {
+function LocalModeIcon({ size = 40, active = false }) {
   return (
     <svg
       width={size}
@@ -86,18 +91,27 @@ function LocalModeIcon({ size = 40 }) {
         stroke="currentColor"
         mask="url(#voo-mode-local-stroke)"
       />
-      <circle cx="121" cy="21" r="4.5" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M118 11L121 14L124 11" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M127.983 13.4847L126.879 17.6059L131 18.7102" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M131 23.2898L126.879 24.3941L127.983 28.5153" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M118 31L121 28L124 31" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M111 23.2898L115.121 24.3941L114.017 28.5153" stroke="currentColor" strokeWidth="1.2" />
-      <path d="M114.017 13.4847L115.121 17.6059L111 18.7102" stroke="currentColor" strokeWidth="1.2" />
+      <circle
+        cx="121"
+        cy="21"
+        r="4.5"
+        stroke="currentColor"
+        strokeWidth="1.2"
+        className={active ? "voo-mode-local-core-active" : undefined}
+      />
+      <g className={active ? "voo-mode-local-fins-active" : undefined}>
+        <path d="M118 11L121 14L124 11" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M127.983 13.4847L126.879 17.6059L131 18.7102" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M131 23.2898L126.879 24.3941L127.983 28.5153" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M118 31L121 28L124 31" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M111 23.2898L115.121 24.3941L114.017 28.5153" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M114.017 13.4847L115.121 17.6059L111 18.7102" stroke="currentColor" strokeWidth="1.2" />
+      </g>
     </svg>
   );
 }
 
-LocalModeIcon.propTypes = { size: PropTypes.number };
+LocalModeIcon.propTypes = { size: PropTypes.number, active: PropTypes.bool };
 
 const MODE_OPTIONS = [
   {
@@ -152,7 +166,7 @@ export default function StepModeSelect({
                   : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
               }`}
             >
-              <Icon size={16} />
+              <Icon size={16} active={active} />
               <span className="truncate">{t(option.titleKey)}</span>
             </button>
           );
@@ -193,9 +207,11 @@ export default function StepModeSelect({
             ) : null}
             <span
               aria-hidden="true"
-              className="flex size-10 items-center justify-center text-neutral-100"
+              className={`flex size-10 items-center justify-center transition-colors ${
+                active ? "text-[#a7ffd4]" : "text-neutral-200"
+              }`}
             >
-              <Icon size={40} />
+              <Icon size={40} active={active} />
             </span>
             <span className="max-w-full text-xs font-medium text-neutral-100">
               {t(option.titleKey)}
