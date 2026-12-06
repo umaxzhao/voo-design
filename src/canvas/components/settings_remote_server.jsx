@@ -238,7 +238,7 @@ export default function SettingsRemoteServer() {
         </div>
 
         {desktopBridge ? (
-          <div className="flex flex-col gap-3.5 rounded-2xl bg-neutral-900 p-4">
+          <div className="flex flex-col gap-3.5 rounded-2xl bg-white/[0.04] p-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <Laptop size={16} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-neutral-400" />
@@ -436,7 +436,7 @@ export default function SettingsRemoteServer() {
             )}
           </div>
         ) : (
-          <div className="rounded-2xl bg-neutral-900 p-4 text-xs text-neutral-400">
+          <div className="rounded-2xl bg-white/[0.04] p-4 text-xs text-neutral-300">
             {t("settings.remoteServer.desktopOnly")}
           </div>
         )}
@@ -466,7 +466,7 @@ export default function SettingsRemoteServer() {
         {addingServer && (
           <form
             onSubmit={handlePairSubmit}
-            className="flex flex-col gap-3 rounded-2xl bg-neutral-900 p-4"
+            className="flex flex-col gap-3 rounded-2xl bg-white/[0.04] p-4"
           >
             <SettingsField label={t("settings.remoteServer.serverUrlLabel")}>
               <input
@@ -532,7 +532,7 @@ export default function SettingsRemoteServer() {
               return (
                 <div
                   key={server.id}
-                  className="flex items-center justify-between gap-3 rounded-2xl bg-neutral-900 p-4"
+                  className="flex items-center justify-between gap-3 rounded-2xl bg-white/[0.04] p-4"
                 >
                   <div className="flex min-w-0 items-center gap-3">
                     <Server size={16} strokeWidth={1.6} aria-hidden="true" className="shrink-0 text-neutral-400" />
