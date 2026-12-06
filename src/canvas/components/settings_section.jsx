@@ -9,9 +9,16 @@ export const SETTINGS_INPUT_CLASS =
 /** Label style shared by every stacked (label above input) field. */
 export const SETTINGS_LABEL_CLASS = "flex min-w-0 flex-col gap-1.5 text-xs text-neutral-400";
 
-export default function SettingsSection({ title, hint, testId, children }) {
+export default function SettingsSection({ title, hint, testId, flush = false, children }) {
   return (
-    <section data-testid={testId} className="flex flex-col gap-3.5 rounded-2xl bg-neutral-900 p-4 sm:p-5">
+    <section
+      data-testid={testId}
+      className={
+        flush
+          ? "flex flex-col gap-3.5"
+          : "flex flex-col gap-3.5 rounded-2xl bg-neutral-900 p-4 sm:p-5"
+      }
+    >
       <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-neutral-400">
         <InfoHint label={title} text={hint} />
       </div>
@@ -24,6 +31,7 @@ SettingsSection.propTypes = {
   title: PropTypes.string.isRequired,
   hint: PropTypes.string.isRequired,
   testId: PropTypes.string,
+  flush: PropTypes.bool,
   children: PropTypes.node.isRequired,
 };
 

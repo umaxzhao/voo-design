@@ -15,6 +15,15 @@ import CustomSelect from "./custom_select.jsx";
 import { ProviderLogo } from "./provider_icons.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
 
+const PRESET_ICON_BADGE_CLASSES = {
+  figma: "bg-black",
+  tripo: "bg-violet-500/15",
+  blender: "bg-[#EA7600]/15",
+  forma: "bg-sky-500/15 text-sky-300",
+  playwright: "bg-[#2EAD33]/15",
+  "claude-code": "bg-[#D97757]/15",
+};
+
 const PRESET_ICONS = {
   // lucide-react ships no Figma glyph; a Frame reads as "design file" here.
   figma: Frame,
@@ -109,7 +118,7 @@ export default function AgentMcpSettings() {
   };
 
   return (
-    <SettingsSection title={t("agent.mcp.title")} hint={t("agent.mcp.hint")}>
+    <SettingsSection title={t("agent.mcp.title")} hint={t("agent.mcp.hint")} flush>
       {/* App-store style 1-click installable MCP connectors */}
       <div
         data-testid="agent-mcp-store-grid"
@@ -117,16 +126,20 @@ export default function AgentMcpSettings() {
       >
         {MCP_SERVER_PRESETS.map((preset) => {
           const Icon = PRESET_ICONS[preset.id] ?? Box;
+          const badgeClass =
+            PRESET_ICON_BADGE_CLASSES[preset.id] ?? "bg-black text-neutral-200";
           const installed = installedIds.has(preset.id);
           return (
             <div
               key={preset.id}
               data-testid={`agent-mcp-card-${preset.id}`}
               className={`flex items-start gap-3 rounded-2xl p-3.5 transition-colors ${
-                installed ? "bg-white/[0.07]" : "bg-white/[0.04]"
+                installed ? "bg-white/[0.08]" : "bg-neutral-900"
               }`}
             >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-neutral-200">
+              <div
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
+              >
                 <TheSvgIcon
                   brand={preset.id}
                   size={18}
