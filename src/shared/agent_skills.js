@@ -289,6 +289,102 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
       "- Keep copy authentic, scannable, and domain-specific; pair crisp UI chrome with dedicated photographic/illustration slots rather than crude inline vectors.",
     ].join("\n"),
   }),
+  Object.freeze({
+    id: "preset-swiss-grid",
+    icon: "grid",
+    accent: "slate",
+    name: "Swiss International Grid",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.swissGrid",
+    description: "Strict mathematical grid, asymmetric tension, crisp grotesque type scale, and hairline rules.",
+    content: [
+      "- Anchor every element to an explicit 8px/12-column mathematical grid with decisive asymmetric balance.",
+      "- Let dramatic typographic scale contrast (display vs micro metadata) carry hierarchy instead of decorative boxes.",
+      "- Use crisp 1px hairlines and generous negative space; limit color to neutral monochrome plus at most one bold Swiss signal accent.",
+      "- Eliminate shadows, gradients, and rounded-pill bloat; every pixel must justify its structural role.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-linear-dark",
+    icon: "ui",
+    accent: "indigo",
+    name: "Linear Dark Precision",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.linearDark",
+    description: "Monochrome obsidian dark surfaces, 1px hairline separation, tabular numbers, and calm focus.",
+    content: [
+      "- Layer dark UI strictly through luminance steps (#09090B canvas, #111114 surface, #18181C elevated) rather than heavy drop shadows.",
+      "- Separate containers with ultra-subtle 1px translucent hairlines (rgba(255,255,255,0.08)) and crisp inner contrast.",
+      "- Use tabular numerals for metrics/timecodes/counters and keep body/label copy restrained and scannable.",
+      "- Restrict saturated accent color to the single primary action or active indicator so the interface feels calm and fast.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-editorial-type",
+    icon: "type",
+    accent: "amber",
+    name: "Editorial Typography",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.editorialType",
+    description: "Magazine-grade display/body scale contrast, optical leading, and balanced 45-65ch reading rhythm.",
+    content: [
+      "- Pair an authoritative display headline (tight tracking -0.03em, line-height 1.05-1.15) with calm, readable body copy (1.5-1.65 leading).",
+      "- Keep paragraph measure within 45-65 characters; never stretch body text across a full 1440px viewport.",
+      "- Use deliberate typographic hierarchy (kicker, display title, deck, body, caption) with clear weight and opacity contrast.",
+      "- Treat whitespace around headlines as an active framing device rather than empty space to fill.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-bento-layout",
+    icon: "stage",
+    accent: "cyan",
+    name: "Bento Grid Composition",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.bentoLayout",
+    description: "Modular multi-span Bento cards with one focal hero tile, unified radii, and tight visual rhythm.",
+    content: [
+      "- Organize feature showcases into an intentional Bento grid (e.g. 2x2 hero tile + 1x1 supporting tiles) instead of uniform 3-column lists.",
+      "- Give every tile a single clear visual artifact (real metric, mini UI preview, or crisp diagram) and 1 short caption.",
+      "- Maintain identical outer gap, unified corner radius, and consistent inner padding across all tiles.",
+      "- Enable clipsContent on every tile so illustrations, charts, and media crop cleanly to the card radius.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-data-viz",
+    icon: "review",
+    accent: "emerald",
+    name: "Data & Dashboard Clarity",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.dataViz",
+    description: "High data-ink ratio, tabular KPI hierarchy, semantic status colors, and zero chart clutter.",
+    content: [
+      "- Maximize data-ink ratio: remove heavy chart borders, 3D effects, and redundant gridlines; let numbers and trend lines breathe.",
+      "- Format every KPI with tabular numerals, explicit unit/delta badge, and a clear comparison timeframe.",
+      "- Reserve green/amber/red strictly for semantic status (positive/warning/error) and keep neutral chrome quiet.",
+      "- Group related metrics into scannable horizontal bands with consistent left alignment.",
+    ].join("\n"),
+  }),
+  Object.freeze({
+    id: "preset-brand-poster",
+    icon: "palette",
+    accent: "rose",
+    name: "Key Visual & Poster Craft",
+    author: "VOO Curated",
+    sourceUrl: "https://voo.run/",
+    descriptionKey: "agent.skills.preset.brandPoster",
+    description: "3-second focal readability, bold figure-ground contrast, and decisive visual framing for posters & covers.",
+    content: [
+      "- Design for 3-second readability: establish one unmistakable hero subject, one bold headline, and minimal secondary metadata.",
+      "- Separate foreground typography from artwork with clean negative space or intentional scrims so text contrast stays effortless.",
+      "- Use clipsContent: true on cover and poster frames so cropped geometric or photographic artwork stays razor-clean at the edges.",
+      "- Commit to a cohesive 2-3 color palette with intentional tension instead of scattering unrelated accent colors.",
+    ].join("\n"),
+  }),
 ]);
 
 export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
@@ -376,15 +472,94 @@ export function validateAgentSkills(skills) {
   });
 }
 
-/** Builds a concise system-prompt block for enabled custom skills. */
-export function formatEnabledSkillsPrompt(skills = []) {
+const SKILL_MATCH_RULES = Object.freeze({
+  "preset-apple-design": /\b(?:apple|ios|macos|iphone|ipad|swiftui|hig)\b|(?:苹果|手机|移动端|小程序)/i,
+  "preset-adapt": /\b(?:mobile|responsive|tablet|ios|android|adapt)\b|(?:手机|移动端|响应式|自适应|平板)/i,
+  "preset-shadcn": /\b(?:shadcn|radix|saas|form|modal|dialog|table|card|admin)\b|(?:后台|表单|弹窗|组件|卡片|管理)/i,
+  "preset-linear-dark": /\b(?:linear|dark|obsidian|midnight|player|music|developer|tool|card)\b|(?:深色|暗色|暗黑|播放器|卡片|开发者)/i,
+  "preset-swiss-grid": /\b(?:swiss|grid|minimal|poster|typography|brutalist|bauhaus)\b|(?:瑞士|网格|极简|海报|排版)/i,
+  "preset-editorial-type": /\b(?:editorial|magazine|article|blog|typography|landing|hero|book)\b|(?:杂志|编辑|排版|文章|官网|首页)/i,
+  "preset-bento-layout": /\b(?:bento|feature|showcase|landing|homepage|overview)\b|(?:便当|网格|特性|展示|官网|首页)/i,
+  "preset-data-viz": /\b(?:dashboard|analytics|kpi|chart|metric|data|finance|trading|report)\b|(?:看板|仪表盘|数据|图表|报表|统计|大屏)/i,
+  "preset-brand-poster": /\b(?:poster|cover|flyer|banner|key visual|album|event|social)\b|(?:海报|封面|主视觉|配图|专辑|活动|小红书)/i,
+  "preset-improve-animations": /\b(?:motion|animation|transition|spring|micro-interaction|hover)\b|(?:动效|动画|过渡|微交互)/i,
+  "preset-design-review": /\b(?:review|audit|critique|fix|improve|polish|refactor)\b|(?:走查|评审|优化|改版|挑刺|修复)/i,
+  "preset-stageshow": /\b(?:deck|slide|pitch|keynote|presentation|showcase|launch)\b|(?:幻灯片|演示|汇报|发布会|路演)/i,
+  "preset-beautiful-shadows": /\b(?:shadow|depth|elevation|glass|card|floating)\b|(?:阴影|质感|层次|悬浮|卡片)/i,
+  "preset-libraries-dev": /\b(?:design system|component library|token|variant|kit)\b|(?:设计系统|组件库|变体|规范)/i,
+  "preset-vercel-guidelines": /\b(?:vercel|next|web|landing|docs|developer)\b|(?:官网|文档|开发者|网页)/i,
+  "preset-frontend-design": /\b(?:page|website|landing|hero|poster|editorial)\b|(?:页面|官网|首页|落地页|海报)/i,
+  "preset-emil-design-eng": /\b(?:ui|card|popover|menu|control|widget|player|app)\b|(?:界面|卡片|组件|播放器|菜单|交互)/i,
+  "preset-better-ui": /\b(?:ui|button|form|card|modal|settings|list)\b|(?:界面|按钮|表单|卡片|设置|列表)/i,
+  "preset-refero-design": /\b(?:app|saas|dashboard|product|workspace|web app)\b|(?:产品|应用|工作台|后台|界面)/i,
+  "preset-google-stitch": /\b(?:page|screen|app|website|dashboard|card)\b|(?:页面|界面|应用|网站|看板|卡片)/i,
+  "preset-ui-ux-pro-max": /\b(?:ux|flow|onboarding|checkout|pricing|page)\b|(?:体验|流程|引导|定价|页面)/i,
+  "preset-taste-skill": /.*/,
+  "preset-impeccable": /.*/,
+  "preset-anti-ui-slop": /.*/,
+});
+
+const ARCHETYPE_BOOSTS = Object.freeze({
+  card: ["preset-linear-dark", "preset-emil-design-eng", "preset-shadcn", "preset-better-ui", "preset-taste-skill"],
+  mobile: ["preset-apple-design", "preset-adapt", "preset-emil-design-eng", "preset-taste-skill"],
+  poster: ["preset-brand-poster", "preset-editorial-type", "preset-swiss-grid", "preset-taste-skill"],
+  slide: ["preset-stageshow", "preset-editorial-type", "preset-swiss-grid", "preset-taste-skill"],
+  page: ["preset-frontend-design", "preset-bento-layout", "preset-vercel-guidelines", "preset-refero-design", "preset-taste-skill"],
+});
+
+/**
+ * Selects only the most relevant enabled skills for the current user brief
+ * (0 ms, 0 extra tokens) so installing many skills never bloats prompts or
+ * causes conflicting style guidelines.
+ */
+export function selectRelevantSkills(
+  skills = [],
+  { userText = "", archetype = null, maxSkills = 3 } = {},
+) {
   const active = (Array.isArray(skills) ? skills : []).filter(
     (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
   );
-  if (!active.length) return "";
-  const lines = active.map(
+  if (!active.length) return [];
+  const text = String(userText ?? "").trim();
+  if (!text || active.length <= maxSkills) return active;
+
+  const lower = text.toLowerCase();
+  const boosted = new Set(ARCHETYPE_BOOSTS[archetype] ?? []);
+
+  const scored = active.map((skill, index) => {
+    let score = 0;
+    const isCustom = !String(skill.id || "").startsWith("preset-");
+    // User-imported / custom SKILL.md always gets strong priority
+    if (isCustom) score += 60;
+    // Explicit mention of the skill name in the prompt guarantees selection
+    if (skill.name && lower.includes(skill.name.toLowerCase())) score += 100;
+    const rule = SKILL_MATCH_RULES[skill.id];
+    if (rule) {
+      if (rule.source === ".*") score += 10;
+      else if (rule.test(text)) score += 35;
+    }
+    if (boosted.has(skill.id)) score += 20;
+    return { skill, score, index };
+  });
+
+  scored.sort((a, b) => b.score - a.score || a.index - b.index);
+  return scored.slice(0, Math.max(1, maxSkills)).map((entry) => entry.skill);
+}
+
+/** Builds a concise system-prompt block for enabled custom skills. */
+export function formatEnabledSkillsPrompt(
+  skills = [],
+  { userText = "", archetype = null, maxSkills = 3 } = {},
+) {
+  const chosen = userText
+    ? selectRelevantSkills(skills, { userText, archetype, maxSkills })
+    : (Array.isArray(skills) ? skills : []).filter(
+        (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
+      );
+  if (!chosen.length) return "";
+  const lines = chosen.map(
     (skill) =>
       `### Skill: ${skill.name}${skill.description ? ` — ${skill.description}` : ""}\n${skill.content.trim()}`,
   );
-  return `\n\nActive user skills (follow when relevant):\n${lines.join("\n\n")}`;
+  return `\n\nActive design skills (auto-selected for this task):\n${lines.join("\n\n")}`;
 }

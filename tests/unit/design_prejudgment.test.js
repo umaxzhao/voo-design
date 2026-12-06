@@ -3,8 +3,14 @@ import {
   DESIGN_ARCHETYPE,
   formatDesignPrejudgmentPrompt,
   prejudgeDesignBrief,
+  selectToolsForTurn,
 } from "../../src/canvas/agent/design_prejudgment.js";
 import { shouldUseHtmlPipeline } from "../../src/canvas/agent/html_pipeline/pipeline.js";
+import {
+  DESIGN_SKILL_PRESETS,
+  formatEnabledSkillsPrompt,
+  selectRelevantSkills,
+} from "../../src/shared/agent_skills.js";
 
 describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
   it("pre-judges compact centered card geometry for card/component prompts", () => {
@@ -71,5 +77,95 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
     } finally {
       globalThis.document = prevDoc;
     }
+  });
+
+  it("includes the 6 new curated craft skills and routes only top relevant skills on demand", () => {
+    const presetIds = new Set(DESIGN_SKILL_PRESETS.map((p) => p.id));
+    for (const id of [
+      "preset-swiss-grid",
+      "preset-linear-dark",
+      "preset-editorial-type",
+      "preset-bento-layout",
+      "preset-data-viz",
+      "preset-brand-poster",
+    ]) {
+      expect(presetIds.has(id)).toBe(true);
+    }
+
+    const allEnabled = DESIGN_SKILL_PRESETS.map((p) => ({
+      id: p.id,
+      name: p.name,
+      description: p.description,
+      content: p.content,
+      enabled: true,
+    }));
+
+    const mobileChosen = selectRelevantSkills(allEnabled, {
+      userText: "设计一个 iOS 手机端音乐播放页面",
+      archetype: DESIGN_ARCHETYPE.MOBILE,
+      maxSkills: 3,
+    });
+    expect(mobileChosen).toHaveLength(3);
+    expect(mobileChosen.some((s) => s.id === "preset-apple-design")).toBe(true);
+
+    const kpiChosen = selectRelevantSkills(allEnabled, {
+      userText: "生成一个 KPI 数据仪表盘看板",
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      maxSkills: 3,
+    });
+    expect(kpiChosen.some((s) => s.id === "preset-data-viz")).toBe(true);
+
+    const customSkill = {
+      id: "custom-brand-rules",
+      name: "My Brand",
+      description: "Custom brand rules",
+      content: "Use #FF3300 accent.",
+      enabled: true,
+    };
+    const promptWithCustom = formatEnabledSkillsPrompt([customSkill, ...allEnabled], {
+      userText: "画一个深色音乐播放器卡片",
+      archetype: DESIGN_ARCHETYPE.CARD,
+      maxSkills: 3,
+    });
+    expect(promptWithCustom).toContain("My Brand");
+    expect((promptWithCustom.match(/### Skill:/g) || []).length).toBe(3);
+  });
+
+  it("slims irrelevant specialized tool schemas per turn while preserving core tools", () => {
+    const mk = (name) => ({ type: "function", function: { name } });
+    const fullTools = [
+      mk("build_layout"),
+      mk("create_frame"),
+      mk("create_shape"),
+      mk("mutate_layer_style"),
+      mk("mutate_layer_layout"),
+      mk("mutate_layer_text"),
+      mk("create_icon"),
+      mk("generate_image"),
+      mk("inspect_layer_tree"),
+      mk("capture_canvas"),
+      mk("align_layers"),
+      mk("delete_layer"),
+      mk("place_model3d"),
+      mk("list_comments"),
+      mk("create_variable"),
+      mk("export_code"),
+    ];
+
+    const cardTools = selectToolsForTurn(fullTools, "画一个深色音乐播放器卡片").map(
+      (t) => t.function.name,
+    );
+    expect(cardTools).toContain("build_layout");
+    expect(cardTools).toContain("create_frame");
+    expect(cardTools).not.toContain("place_model3d");
+    expect(cardTools).not.toContain("list_comments");
+    expect(cardTools).not.toContain("create_variable");
+    expect(cardTools).not.toContain("export_code");
+
+    const model3dTools = selectToolsForTurn(fullTools, "放一个 3D 模型并导出 React code").map(
+      (t) => t.function.name,
+    );
+    expect(model3dTools).toContain("place_model3d");
+    expect(model3dTools).toContain("export_code");
   });
 });

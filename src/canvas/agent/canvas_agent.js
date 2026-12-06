@@ -3,7 +3,12 @@
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS } from "./canvas_tools.js";
 import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline.js';
-import { formatDesignPrejudgmentPrompt, prejudgeDesignBrief } from './design_prejudgment.js';
+import {
+  DESIGN_ARCHETYPE,
+  formatDesignPrejudgmentPrompt,
+  prejudgeDesignBrief,
+  selectToolsForTurn,
+} from './design_prejudgment.js';
 import { getActiveDesignSystem, setActiveDesignSystem } from './design_system/store.js';
 import { fromStyleKit } from './design_system/from_style_kit.js';
 import { streamChatTurn } from "./chat_stream.js";
@@ -116,7 +121,10 @@ export async function runAgentTurn({
     const defaultY = posMatch ? Number(posMatch[2]) : prejudgment.y;
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
-    const enabledSkillsBrief = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
+    const enabledSkillsBrief = formatEnabledSkillsPrompt(
+      resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+      { userText, archetype: prejudgment.archetype },
+    );
     if (enabledSkillsBrief) briefParts.push(enabledSkillsBrief);
     if (personaPrompt && personaPrompt.trim()) briefParts.push(personaPrompt.trim());
     if (styleNote) briefParts.push(`Style notes: ${styleNote}`);
@@ -138,6 +146,7 @@ export async function runAgentTurn({
         frame: variantFrame,
         styleKitId: styleId,
         designSystem,
+        skipDirections: prejudgment.archetype === DESIGN_ARCHETYPE.CARD,
         editor, streamStep, config, signal: turnSignal,
         onProgress,
         visualReferences: sharedVisualReferences,
@@ -176,7 +185,10 @@ export async function runAgentTurn({
     // A prompt fallback must not mutate the document or create an undo entry.
   }
   const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
-  const skillsContext = formatEnabledSkillsPrompt(resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
+  const skillsContext = formatEnabledSkillsPrompt(
+    resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
+    { userText, archetype: prejudgment.archetype },
+  );
   const prejudgmentContext = qualityOff
     ? ""
     : formatDesignPrejudgmentPrompt(prejudgment, { supportsVision: modelSupportsVision });
@@ -228,6 +240,7 @@ export async function runAgentTurn({
     : null;
   const toolContext = llm ? { signal: turnSignal, llm } : { signal: turnSignal };
 
+  const turnTools = selectToolsForTurn(tools, userText);
   const runSteps = async () => {
     for (let step = 0; step < maxSteps; step += 1) {
       if (turnSignal.aborted) {
@@ -236,7 +249,7 @@ export async function runAgentTurn({
       const { text, toolCalls } = await abortable(() => streamStep({
         config,
         messages,
-        tools,
+        tools: turnTools,
         signal: turnSignal,
         onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
       }), turnSignal);

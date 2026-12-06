@@ -6,10 +6,11 @@ import { CanvasStreamer } from './incremental.js';
 import { critiqueHtml, repairHtml } from './critique.js';
 import { setActiveDesignSystem } from '../design_system/store.js';
 import { fromStyleKit } from '../design_system/from_style_kit.js';
-import { STYLE_KITS } from '../design_quality/style_kits.js';
+import { STYLE_KITS, pickStyleKit } from '../design_quality/style_kits.js';
+import { supportsVision } from '../agent_provider.js';
 import { setAgentFocusNode } from '../../editor/chrome-agent-feedback.js';
 import { t } from '../../../shared/i18n.js';
-export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
+export async function runHtmlPipeline({ brief, frame, styleKitId = null, designSystem = null, skipDirections = false, editor, streamStep, config, signal = new AbortController().signal, onProgress, chooseDirection, visualReferences = [] }) {
   const progress = (stage, status) => onProgress?.({ stage, status });
   const trace = [];
   let stage = 'directions', streamer;
@@ -19,9 +20,10 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
   try {
     let references = visualReferences.filter((image) => typeof image?.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'));
     let generatedReference = null;
-    const needsReference = references.length === 0;
+    const isTextOnlyModel = Boolean(config?.model) && !supportsVision(config?.model);
+    const needsReference = references.length === 0 && !isTextOnlyModel;
     const presetKit = !designSystem && styleKitId && STYLE_KITS[styleKitId] ? STYLE_KITS[styleKitId] : null;
-    const canSkipDirections = !chooseDirection && Boolean(designSystem || presetKit);
+    const canSkipDirections = !chooseDirection && Boolean(designSystem || presetKit || skipDirections);
 
     const isLocalModel =
       config?.providerId === 'local' ||
@@ -49,12 +51,13 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
 
     const runDirections = async () => {
       if (canSkipDirections) {
-        const ds = designSystem ?? fromStyleKit(presetKit);
+        const autoKit = presetKit || pickStyleKit(brief);
+        const ds = designSystem ?? fromStyleKit(autoKit);
         return {
           value: [{
-            id: ds.id || styleKitId || 'preset-direction',
-            name: designSystem ? designSystem.name : presetKit.name,
-            mood: designSystem ? designSystem.colorMode : presetKit.mood,
+            id: ds.id || styleKitId || autoKit.id || 'preset-direction',
+            name: designSystem ? designSystem.name : autoKit.name,
+            mood: designSystem ? designSystem.colorMode : autoKit.mood,
             layoutIdea: brief,
             designSystem: ds,
           }],
@@ -102,8 +105,9 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
     await streamer.flush(); progress(stage, 'completed');
     stage = 'critique'; progress(stage, 'in_progress');
     let reviewed = { html: generated.html, repaired: false, trace: [] };
-    // On local single-GPU models, skip the heavy multimodal critique round-trip (~150-200s) and rely on fast deterministic checks + instant repair.
-    if (!isLocalModel) {
+    // On local single-GPU models or text-only cloud models (e.g. DeepSeek),
+    // skip the heavy multimodal critique round-trip and rely on fast deterministic checks + instant repair.
+    if (!isLocalModel && !isTextOnlyModel) {
       try {
         reviewed = await critiqueHtml({ editor, frameId: streamer.frameId, frame, brief, html: generated.html, streamStep, config, signal });
       } catch (critiqueErr) {
