@@ -193,8 +193,10 @@ export default function StepModeSelect({
             aria-checked={active}
             data-testid={`onboarding-mode-option-${option.id}`}
             onClick={() => onSelectMode(option.id)}
-            className={`relative flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center transition-colors ${FOCUS_CLASS} ${
-              active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
+            className={`relative flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center transition-colors ${FOCUS_CLASS} ${
+              active
+                ? "border-white/20 bg-white/[0.1]"
+                : "border-transparent bg-white/[0.04] hover:bg-white/[0.07]"
             }`}
           >
             {active ? (

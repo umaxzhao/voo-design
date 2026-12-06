@@ -80,7 +80,7 @@ export default function SettingsDrawer({
         aria-modal="true"
         aria-label={title}
         data-testid="settings-drawer"
-        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl bg-neutral-950 text-neutral-200 shadow-panel"
+        className="relative flex h-[min(760px,90dvh)] w-full max-w-[1040px] flex-col overflow-hidden rounded-3xl border border-white/10 bg-neutral-950 text-neutral-200 shadow-panel"
       >
         <button
           type="button"
