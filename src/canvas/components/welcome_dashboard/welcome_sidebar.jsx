@@ -168,7 +168,7 @@ export function WelcomeSidebar({
           </button>
         </div>
 
-        <div role="separator" aria-orientation="horizontal" className="mx-2.5 h-2" />
+        <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {/* Section: Project folders, created in the workspace (Figma-style sidebar) */}
         <div className="welcome-sidebar-folders space-y-0.5">
@@ -255,7 +255,7 @@ export function WelcomeSidebar({
           ))}
         </div>
 
-        <div role="separator" aria-orientation="horizontal" className="mx-2.5 h-2" />
+        <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {folderMenu && createPortal(
           <div
