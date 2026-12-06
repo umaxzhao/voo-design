@@ -1,29 +1,29 @@
 import PropTypes from "prop-types";
 import { Cpu, Feather, Sparkles } from "lucide-react";
+import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { ONBOARDING_MODE } from "./onboarding_state.js";
+
+const FOCUS_CLASS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
 const MODE_OPTIONS = [
   {
     id: ONBOARDING_MODE.LIGHTWEIGHT,
     icon: Feather,
     titleKey: "onboardingGuide.mode.lightweight.title",
-    tagKey: "onboardingGuide.mode.lightweight.tag",
     descKey: "onboardingGuide.mode.lightweight.desc",
   },
   {
     id: ONBOARDING_MODE.AGENT,
     icon: Sparkles,
     titleKey: "onboardingGuide.mode.agent.title",
-    tagKey: "onboardingGuide.mode.agent.tag",
     descKey: "onboardingGuide.mode.agent.desc",
-    accentTag: true,
   },
   {
     id: ONBOARDING_MODE.LOCAL,
     icon: Cpu,
     titleKey: "onboardingGuide.mode.local.title",
-    tagKey: "onboardingGuide.mode.local.tag",
     descKey: "onboardingGuide.mode.local.desc",
   },
 ];
@@ -54,7 +54,7 @@ export default function StepModeSelect({
               aria-selected={active}
               data-testid={`onboarding-mode-tab-${option.id}`}
               onClick={() => onSelectMode(option.id)}
-              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+              className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs outline-none transition-colors ${FOCUS_CLASS} ${
                 active
                   ? "bg-white/[0.12] font-medium text-neutral-100"
                   : "text-neutral-400 hover:bg-white/[0.06] hover:text-neutral-200"
@@ -74,7 +74,7 @@ export default function StepModeSelect({
       role="radiogroup"
       aria-label={t("onboardingGuide.mode.label")}
       data-testid="onboarding-mode-grid"
-      className="flex flex-col gap-2.5"
+      className="grid grid-cols-1 gap-2 sm:grid-cols-3"
     >
       {MODE_OPTIONS.map((option) => {
         const Icon = option.icon;
@@ -87,46 +87,33 @@ export default function StepModeSelect({
             aria-checked={active}
             data-testid={`onboarding-mode-option-${option.id}`}
             onClick={() => onSelectMode(option.id)}
-            className={`flex items-start gap-3 rounded-2xl p-4 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-              active
-                ? "bg-white/[0.1] ring-1 ring-[#a7ffd4]/50"
-                : "bg-white/[0.04] hover:bg-white/[0.07]"
+            className={`relative flex min-h-[136px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-4 text-center transition-colors ${FOCUS_CLASS} ${
+              active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
             }`}
           >
-            <div
-              className={`mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                active
-                  ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
-                  : "bg-black text-neutral-300"
-              }`}
+            {active ? (
+              <span
+                aria-hidden="true"
+                className="absolute right-2.5 top-2.5 flex size-4 items-center justify-center rounded-full bg-white text-black"
+              >
+                <IconCheck size={10} strokeWidth={3} />
+              </span>
+            ) : null}
+            <span
+              aria-hidden="true"
+              className="flex size-7 items-center justify-center text-neutral-100"
             >
-              <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-medium text-neutral-100">
-                  {t(option.titleKey)}
-                </span>
-                <span
-                  className={`rounded-md px-1.5 py-0.5 text-[10px] font-medium ${
-                    option.accentTag
-                      ? "bg-[#a7ffd4]/15 text-[#a7ffd4]"
-                      : "bg-white/[0.08] text-neutral-300"
-                  }`}
-                >
-                  {t(option.tagKey)}
-                </span>
-              </div>
-              <p className="text-[11px] leading-relaxed text-neutral-400">
-                {t(option.descKey)}
-              </p>
-            </div>
+              <Icon size={22} strokeWidth={1.5} />
+            </span>
+            <span className="max-w-full text-xs font-medium text-neutral-100">
+              {t(option.titleKey)}
+            </span>
+            <span className="max-w-full text-[11px] leading-snug text-neutral-400">
+              {t(option.descKey)}
+            </span>
           </button>
         );
       })}
-      <p className="pt-1 text-[11px] text-neutral-400">
-        {t("onboardingGuide.mode.hint")}
-      </p>
     </div>
   );
 }

@@ -1,11 +1,15 @@
 import PropTypes from "prop-types";
 import { useEffect, useState } from "react";
 import { Download, Layers } from "lucide-react";
+import { IconCheck } from "../../icons.jsx";
 import { useI18n } from "../../use_i18n.js";
 import { assetUrl } from "../../asset_url.js";
 import { detectHostedWebImageBridge } from "../../agent/web_image_gen.js";
 import { TheSvgIcon } from "../thesvg_icon.jsx";
 import { LIGHTWEIGHT_WEB_PLATFORM } from "./onboarding_state.js";
+
+const FOCUS_CLASS =
+  "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
 const PLATFORM_OPTIONS = [
   {
@@ -53,7 +57,7 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
       <div
         role="radiogroup"
         aria-label={t("onboardingGuide.lightweight.platformLabel")}
-        className="flex flex-col gap-2"
+        className="grid grid-cols-1 gap-2 sm:grid-cols-3"
       >
         {PLATFORM_OPTIONS.map((option) => {
           const active = platform === option.id;
@@ -65,27 +69,34 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
               aria-checked={active}
               data-testid={`onboarding-lightweight-platform-${option.id}`}
               onClick={() => onSelectPlatform(option.id)}
-              className={`flex items-center gap-3 rounded-2xl p-3.5 text-left outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
-                active
-                  ? "bg-white/[0.1] ring-1 ring-[#a7ffd4]/50"
-                  : "bg-white/[0.04] hover:bg-white/[0.07]"
+              className={`relative flex min-h-[116px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl p-3 text-center transition-colors ${FOCUS_CLASS} ${
+                active ? "bg-white/[0.1]" : "bg-white/[0.04] hover:bg-white/[0.07]"
               }`}
             >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-200">
+              {active ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black"
+                >
+                  <IconCheck size={10} strokeWidth={3} />
+                </span>
+              ) : null}
+              <span
+                aria-hidden="true"
+                className="flex size-7 items-center justify-center text-neutral-100"
+              >
                 {option.brand ? (
-                  <TheSvgIcon brand={option.brand} size={18} />
+                  <TheSvgIcon brand={option.brand} size={26} />
                 ) : (
-                  <Layers size={16} strokeWidth={1.5} aria-hidden="true" />
+                  <Layers size={22} strokeWidth={1.5} />
                 )}
-              </div>
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="text-xs font-medium text-neutral-100">
-                  {t(option.titleKey)}
-                </span>
-                <span className="text-[11px] leading-relaxed text-neutral-400">
-                  {t(option.descKey)}
-                </span>
-              </div>
+              </span>
+              <span className="max-w-full text-xs font-medium text-neutral-100">
+                {t(option.titleKey)}
+              </span>
+              <span className="max-w-full text-[11px] text-neutral-400">
+                {t(option.descKey)}
+              </span>
             </button>
           );
         })}
@@ -94,43 +105,35 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
       {needsExtension ? (
         <div
           data-testid="onboarding-chrome-extension-card"
-          className="flex flex-col gap-2.5 rounded-2xl bg-white/[0.04] p-4"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white/[0.04] px-4 py-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <TheSvgIcon brand="chrome" size={16} />
+          <div className="flex min-w-0 items-center gap-2.5">
+            <TheSvgIcon brand="chrome" size={18} />
+            <div className="flex min-w-0 flex-col gap-0.5">
               <span className="text-xs font-medium text-neutral-100">
                 {t("onboardingGuide.lightweight.extTitle")}
               </span>
+              <span
+                className={`text-[11px] ${
+                  extensionConnected ? "text-[#a7ffd4]" : "text-neutral-400"
+                }`}
+              >
+                {t(
+                  extensionConnected
+                    ? "onboardingGuide.lightweight.extConnected"
+                    : "onboardingGuide.lightweight.extNotDetected",
+                )}
+              </span>
             </div>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${
-                extensionConnected
-                  ? "bg-emerald-500/10 text-emerald-400"
-                  : "bg-white/[0.08] text-neutral-300"
-              }`}
-            >
-              {t(
-                extensionConnected
-                  ? "onboardingGuide.lightweight.extConnected"
-                  : "onboardingGuide.lightweight.extNotDetected",
-              )}
-            </span>
-          </div>
-
-          <div className="flex flex-col gap-1 text-[11px] leading-relaxed text-neutral-400">
-            <span>{t("onboardingGuide.lightweight.extStep1")}</span>
-            <span>{t("onboardingGuide.lightweight.extStep2")}</span>
-            <span>{t("onboardingGuide.lightweight.extStep3")}</span>
           </div>
 
           <a
             href={assetUrl("downloads/voo-chrome-extension.zip")}
             download="voo-chrome-extension.zip"
             data-testid="onboarding-download-chrome-ext"
-            className="inline-flex h-8 w-fit items-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-white/[0.08] px-3 text-[11px] font-medium text-neutral-100 transition-colors hover:bg-white/[0.14]"
           >
-            <Download size={13} strokeWidth={1.7} aria-hidden="true" />
+            <Download size={13} strokeWidth={1.5} aria-hidden="true" />
             <span>{t("onboardingGuide.lightweight.extDownload")}</span>
           </a>
         </div>

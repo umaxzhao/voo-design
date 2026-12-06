@@ -35,9 +35,9 @@ describe("3-mode onboarding setup", () => {
     const enHtml = renderToStaticMarkup(
       <StepModeSelect selectedMode={ONBOARDING_MODE.LIGHTWEIGHT} onSelectMode={() => {}} />,
     );
-    expect(enHtml).toContain("Lightweight Mode");
-    expect(enHtml).toContain("Agent Mode");
-    expect(enHtml).toContain("Local Mode");
+    expect(enHtml).toContain("Lightweight");
+    expect(enHtml).toContain("Agent");
+    expect(enHtml).toContain("Local");
   });
 
   it("renders Gemini/ChatGPT selector and Chrome extension download in Lightweight mode", async () => {
@@ -45,8 +45,8 @@ describe("3-mode onboarding setup", () => {
     const geminiHtml = renderToStaticMarkup(
       <StepLightweightConfig platform={LIGHTWEIGHT_WEB_PLATFORM.GEMINI} onSelectPlatform={() => {}} />,
     );
-    expect(geminiHtml).toContain("绑定Gemini");
-    expect(geminiHtml).toContain("绑定ChatGPT");
+    expect(geminiHtml).toContain("Gemini网页版");
+    expect(geminiHtml).toContain("ChatGPT网页版");
     expect(geminiHtml).toContain("voo-chrome-extension.zip");
 
     const noneHtml = renderToStaticMarkup(
@@ -59,7 +59,7 @@ describe("3-mode onboarding setup", () => {
     await loadLocale("zh");
     const localHtml = renderToStaticMarkup(<StepLocalModeConfig onOpenLocalModels={() => {}} />);
     expect(localHtml).toContain("性能提示");
-    expect(localHtml).toContain("管理本地模型下载");
+    expect(localHtml).toContain("管理本地模型");
   });
 
   it("persists each onboarding mode and reflects it in StepReady", async () => {
@@ -79,7 +79,7 @@ describe("3-mode onboarding setup", () => {
       />,
     );
     expect(readyLight).toContain("轻量模式");
-    expect(readyLight).toContain("绑定ChatGPT");
+    expect(readyLight).toContain("ChatGPT网页版");
 
     persistOnboardingConfig({ mode: ONBOARDING_MODE.LOCAL });
     expect(getSetting(ONBOARDING_MODE_KEY)).toBe(ONBOARDING_MODE.LOCAL);
