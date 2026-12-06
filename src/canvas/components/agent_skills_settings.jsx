@@ -25,6 +25,7 @@ import {
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
+import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 
 const ACCENT_BADGE_CLASSES = {
@@ -58,31 +59,16 @@ const PRESET_SKILL_ICONS = {
   shadows: Layers,
 };
 
-function SkillBrandGlyph({ icon }) {
-  if (icon === "vercel") {
-    return (
-      <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-        <path d="M8 2.2 14.4 13.4H1.6L8 2.2Z" />
-      </svg>
-    );
-  }
-  if (icon === "shadcn") {
-    return (
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
-        <line x1="19" y1="5" x2="5" y2="19" />
-        <line x1="19" y1="12" x2="12" y2="19" />
-      </svg>
-    );
-  }
-  if (icon === "apple") {
-    return (
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d="M16.37 12.68c-.02-2.08 1.7-3.08 1.78-3.13-.97-1.42-2.48-1.61-3.02-1.63-1.28-.13-2.5.75-3.15.75-.66 0-1.66-.73-2.73-.71-1.4.02-2.7.82-3.42 2.08-1.46 2.54-.37 6.3 1.05 8.36.7 1.01 1.53 2.14 2.62 2.1 1.05-.04 1.45-.68 2.72-.68 1.27 0 1.63.68 2.74.66 1.13-.02 1.85-1.03 2.54-2.04.8-1.17 1.13-2.31 1.15-2.37-.03-.01-2.25-.86-2.28-3.39ZM14.32 6.5c.58-.7.97-1.68.86-2.66-.84.03-1.85.56-2.45 1.26-.54.62-1.01 1.61-.88 2.57.93.07 1.89-.47 2.47-1.17Z" />
-      </svg>
-    );
-  }
+function SkillBrandGlyph({ icon, name = "" }) {
   const Icon = PRESET_SKILL_ICONS[icon] ?? Sparkles;
-  return <Icon size={14} strokeWidth={1.7} aria-hidden="true" />;
+  const brand = resolveTheSvgUrl(icon) ? icon : name || icon;
+  return (
+    <TheSvgIcon
+      brand={brand}
+      size={15}
+      fallback={<Icon size={14} strokeWidth={1.7} aria-hidden="true" />}
+    />
+  );
 }
 
 const LINK_BUTTON_CLASS =
@@ -222,7 +208,7 @@ export default function AgentSkillsSettings() {
                   aria-hidden="true"
                   className={`mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-xl ${badgeClass}`}
                 >
-                  <SkillBrandGlyph icon={preset.icon} />
+                  <SkillBrandGlyph icon={preset.icon} name={preset.name} />
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
@@ -281,11 +267,25 @@ export default function AgentSkillsSettings() {
               data-testid={`agent-skill-item-${skill.id}`}
               className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200"
             >
-              <div className="min-w-0 flex-1">
-                <div className="truncate font-medium text-neutral-100">{skill.name}</div>
-                {skill.description && (
-                  <div className="truncate text-[11px] text-neutral-400">{skill.description}</div>
-                )}
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <TheSvgIcon
+                  brand={skill.name}
+                  size={16}
+                  fallback={
+                    <Sparkles
+                      size={14}
+                      strokeWidth={1.7}
+                      className="shrink-0 text-neutral-400"
+                      aria-hidden="true"
+                    />
+                  }
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium text-neutral-100">{skill.name}</div>
+                  {skill.description && (
+                    <div className="truncate text-[11px] text-neutral-400">{skill.description}</div>
+                  )}
+                </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 <Switch

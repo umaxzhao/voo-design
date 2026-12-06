@@ -12,6 +12,8 @@ import SettingsSection, {
   SettingsField,
 } from "./settings_section.jsx";
 import CustomSelect from "./custom_select.jsx";
+import { ProviderLogo } from "./provider_icons.jsx";
+import { TheSvgIcon } from "./thesvg_icon.jsx";
 
 const PRESET_ICONS = {
   // lucide-react ships no Figma glyph; a Frame reads as "design file" here.
@@ -125,7 +127,17 @@ export default function AgentMcpSettings() {
               }`}
             >
               <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.06] text-neutral-200">
-                <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
+                <TheSvgIcon
+                  brand={preset.id}
+                  size={18}
+                  fallback={
+                    preset.id === "tripo" ? (
+                      <ProviderLogo providerId="tripo" size={18} />
+                    ) : (
+                      <Icon size={17} strokeWidth={1.5} aria-hidden="true" />
+                    )
+                  }
+                />
               </div>
 
               <div className="flex min-w-0 flex-1 flex-col gap-2">
@@ -187,9 +199,23 @@ export default function AgentMcpSettings() {
               key={server.id}
               className="flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200"
             >
-              <span className="min-w-0 truncate">
-                {server.id} ·{" "}
-                <span className="text-neutral-400">{server.type}</span>
+              <span className="flex min-w-0 items-center gap-2">
+                <TheSvgIcon
+                  brand={`${server.id} ${server.command ?? ""} ${server.url ?? ""}`}
+                  size={16}
+                  fallback={
+                    <Box
+                      size={15}
+                      strokeWidth={1.6}
+                      className="shrink-0 text-neutral-400"
+                      aria-hidden="true"
+                    />
+                  }
+                />
+                <span className="min-w-0 truncate">
+                  {server.id} ·{" "}
+                  <span className="text-neutral-400">{server.type}</span>
+                </span>
               </span>
               <button
                 type="button"
