@@ -1,9 +1,17 @@
+import { useState } from "react";
 import PropTypes from "prop-types";
+import { ChevronDown, Terminal } from "lucide-react";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { IconApi, IconCheck, ICON_STROKE_WIDTH } from "../../icons.jsx";
 import { getVisibleCliAgents } from "../../../shared/cli-agents.js";
 import { AGENT_DEFAULT_MODELS } from "./onboarding_agent_model.js";
-import { AGENT_STATUS, AGENT_STATUS_KEY, cliAgentStatus, customAgentStatus } from "./agent_status_model.js";
+import {
+  AGENT_STATUS,
+  AGENT_STATUS_KEY,
+  DETECTION_PHASE,
+  cliAgentStatus,
+  customAgentStatus,
+} from "./agent_status_model.js";
 
 const FOCUS_CLASS = "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 // Both provider groups share four desktop columns; overflow wraps naturally.
@@ -29,10 +37,27 @@ const DEFAULT_TEST_IDS = Object.freeze({
   status: "first-run-agent-status",
 });
 
+/** Additional discoverable CLI & local agents shown inside the expandable drawer. */
+const EXTRA_LOCAL_CLI_AGENTS = [
+  {
+    id: "gemini-cli",
+    providerId: "gemini",
+    displayName: "Gemini CLI",
+    installCmd: "npm install -g @google/gemini-cli",
+  },
+  {
+    id: "ollama",
+    providerId: "ollama",
+    displayName: "Ollama",
+    installCmd: "brew install ollama",
+  },
+];
+
 function AgentCard({
   id,
   icon,
   name,
+  subtitle,
   status,
   statusText,
   selected,
@@ -60,8 +85,15 @@ function AgentCard({
           >
             {icon}
           </span>
-          <span className="truncate text-xs font-medium text-neutral-100">
-            {name}
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-xs font-medium text-neutral-100">
+              {name}
+            </span>
+            {subtitle ? (
+              <span className="truncate font-mono text-[10px] text-neutral-400">
+                {subtitle}
+              </span>
+            ) : null}
           </span>
         </span>
         <span className="flex shrink-0 items-center gap-2.5">
@@ -126,6 +158,7 @@ AgentCard.propTypes = {
   id: PropTypes.string.isRequired,
   icon: PropTypes.node.isRequired,
   name: PropTypes.string.isRequired,
+  subtitle: PropTypes.string,
   status: PropTypes.string.isRequired,
   statusText: PropTypes.string.isRequired,
   selected: PropTypes.bool.isRequired,
@@ -146,21 +179,70 @@ export default function AgentCardGrid({
   agentIds, showCustom = true, showCliAgents = true, testIds = DEFAULT_TEST_IDS,
   cloudProviders = [], compact = false, layout = "grid",
 }) {
+  const [showMoreCli, setShowMoreCli] = useState(false);
   const customStatus = customAgentStatus(customConfigured);
+  const allVisibleCli = showCliAgents ? getVisibleCliAgents() : [];
   const agents = showCliAgents
-    ? selectableCliAgents(undefined, agentIds).filter((agent) => !agentIds || agentIds.includes(agent.id))
+    ? selectableCliAgents(allVisibleCli, agentIds).filter((agent) => !agentIds || agentIds.includes(agent.id))
     : [];
+  const isList = layout === "list";
+
+  // In list mode, split installed/connected agents from uninstalled ones so
+  // uninstalled CLIs + extra local agents stay neatly tucked behind a toggle.
+  const installedAgents = [];
+  const uninstalledAgents = [];
+  if (isList && showCliAgents && !agentIds) {
+    const seenIds = new Set();
+    for (const agent of agents) {
+      seenIds.add(agent.id);
+      const st = cliAgentStatus(agent, detection);
+      const isNotInstalled =
+        detection?.phase === DETECTION_PHASE.DONE && st === AGENT_STATUS.NOT_INSTALLED;
+      if (isNotInstalled) {
+        uninstalledAgents.push(agent);
+      } else {
+        installedAgents.push(agent);
+      }
+    }
+    for (const agent of allVisibleCli) {
+      if (seenIds.has(agent.id)) continue;
+      seenIds.add(agent.id);
+      const st = cliAgentStatus(agent, detection);
+      if (detection?.phase === DETECTION_PHASE.DONE && st === AGENT_STATUS.CONNECTED) {
+        installedAgents.push(agent);
+      } else {
+        uninstalledAgents.push(agent);
+      }
+    }
+    for (const extra of EXTRA_LOCAL_CLI_AGENTS) {
+      if (seenIds.has(extra.id)) continue;
+      seenIds.add(extra.id);
+      uninstalledAgents.push({ ...extra, discoverOnly: true });
+    }
+  } else {
+    installedAgents.push(...agents);
+  }
+
+  const primaryAgents = installedAgents.length > 0 ? installedAgents : agents;
+  const moreUninstalledAgents = installedAgents.length > 0 ? uninstalledAgents : [];
+
   const hasApiProviders = cloudProviders.length > 0 || showCustom;
   const installedAgentsLabel = t("firstRun.provider.installedAgentsLabel");
   const apiLabel = t("firstRun.provider.apiLabel");
-  const isList = layout === "list";
   const iconSize = isList ? 18 : compact ? 18 : 28;
   const groupContainerClass = isList
     ? "divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
     : CARD_GRID_CLASS;
+
+  const agentLabel = (agent) => {
+    const key = `firstRun.provider.${agent.id}`;
+    const translated = t(key);
+    return translated === key ? agent.displayName || agent.id : translated;
+  };
+
   return (
     <div data-testid={testIds.grid ?? DEFAULT_TEST_IDS.grid} className="flex flex-col gap-2.5">
-      {agents.length > 0 ? (
+      {primaryAgents.length > 0 ? (
         <div role="group" aria-label={label} className="flex flex-col gap-1.5">
           {hasApiProviders ? (
             <span className="text-[11px] font-medium text-neutral-400">
@@ -168,14 +250,14 @@ export default function AgentCardGrid({
             </span>
           ) : null}
           <div className={groupContainerClass}>
-            {agents.map((agent) => {
+            {primaryAgents.map((agent) => {
               const status = cliAgentStatus(agent, detection);
               return (
                 <AgentCard
                   key={agent.id}
                   id={agent.id}
                   icon={<ProviderLogo providerId={agent.providerId} size={iconSize} />}
-                  name={t(`firstRun.provider.${agent.id}`)}
+                  name={agentLabel(agent)}
                   status={status}
                   statusText={t(AGENT_STATUS_KEY[status])}
                   selected={selected === agent.id}
@@ -186,6 +268,59 @@ export default function AgentCardGrid({
                 />
               );
             })}
+            {isList && moreUninstalledAgents.length > 0 ? (
+              <div>
+                <button
+                  type="button"
+                  data-testid="onboarding-toggle-more-cli"
+                  aria-expanded={showMoreCli}
+                  onClick={() => setShowMoreCli((open) => !open)}
+                  className={`flex w-full items-center justify-between gap-2 bg-black/25 px-4 py-2 text-left text-[11px] text-neutral-400 transition-colors hover:bg-black/35 hover:text-neutral-200 ${FOCUS_CLASS}`}
+                >
+                  <span>
+                    {t("firstRun.provider.moreUninstalledCli")} ({moreUninstalledAgents.length})
+                  </span>
+                  <ChevronDown
+                    size={13}
+                    strokeWidth={1.6}
+                    aria-hidden="true"
+                    className={`shrink-0 transition-transform ${showMoreCli ? "rotate-180" : ""}`}
+                  />
+                </button>
+                {showMoreCli ? (
+                  <div className="divide-y divide-white/[0.05] bg-black/20">
+                    {moreUninstalledAgents.map((agent) => {
+                      const status = agent.discoverOnly
+                        ? AGENT_STATUS.NOT_INSTALLED
+                        : cliAgentStatus(agent, detection);
+                      const iconNode = agent.discoverOnly ? (
+                        <Terminal size={15} strokeWidth={1.5} />
+                      ) : (
+                        <ProviderLogo providerId={agent.providerId} size={iconSize} />
+                      );
+                      return (
+                        <AgentCard
+                          key={agent.id}
+                          id={agent.id}
+                          icon={iconNode}
+                          name={agentLabel(agent)}
+                          subtitle={agent.installCmd || undefined}
+                          status={status}
+                          statusText={t(AGENT_STATUS_KEY[status])}
+                          selected={selected === agent.id}
+                          onSelect={() => {
+                            if (!agent.discoverOnly) onSelect(agent.id);
+                          }}
+                          testIds={testIds}
+                          compact={compact}
+                          layout="list"
+                        />
+                      );
+                    })}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
       ) : null}

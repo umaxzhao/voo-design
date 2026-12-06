@@ -118,28 +118,46 @@ const MODE_OPTIONS = [
     id: ONBOARDING_MODE.LIGHTWEIGHT,
     icon: LightweightModeIcon,
     titleKey: "onboardingGuide.mode.lightweight.title",
+    shortTitleKey: "onboardingGuide.mode.lightweight.shortTitle",
     descKey: "onboardingGuide.mode.lightweight.desc",
   },
   {
     id: ONBOARDING_MODE.AGENT,
     icon: AgentModeIcon,
     titleKey: "onboardingGuide.mode.agent.title",
+    shortTitleKey: "onboardingGuide.mode.agent.shortTitle",
     descKey: "onboardingGuide.mode.agent.desc",
   },
   {
     id: ONBOARDING_MODE.LOCAL,
     icon: LocalModeIcon,
     titleKey: "onboardingGuide.mode.local.title",
+    shortTitleKey: "onboardingGuide.mode.local.shortTitle",
     descKey: "onboardingGuide.mode.local.desc",
   },
 ];
 
 export default function StepModeSelect({
   selectedMode,
+  selectedModes,
   onSelectMode,
+  onToggleMode,
+  shortLabels = false,
   compact = false,
 }) {
   const { t } = useI18n();
+  const isMulti = Array.isArray(selectedModes);
+  const isSelected = (id) =>
+    isMulti ? selectedModes.includes(id) : selectedMode === id;
+  const handlePick = (id) => {
+    if (isMulti) {
+      onToggleMode?.(id);
+    } else {
+      onSelectMode?.(id);
+    }
+  };
+  const labelFor = (option) =>
+    t(shortLabels ? option.shortTitleKey : option.titleKey);
 
   if (compact) {
     return (
@@ -151,7 +169,7 @@ export default function StepModeSelect({
       >
         {MODE_OPTIONS.map((option) => {
           const Icon = option.icon;
-          const active = selectedMode === option.id;
+          const active = isSelected(option.id);
           return (
             <button
               key={option.id}
@@ -159,7 +177,7 @@ export default function StepModeSelect({
               role="tab"
               aria-selected={active}
               data-testid={`onboarding-mode-tab-${option.id}`}
-              onClick={() => onSelectMode(option.id)}
+              onClick={() => handlePick(option.id)}
               className={`flex min-h-9 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-xs outline-none transition-colors ${FOCUS_CLASS} ${
                 active
                   ? "bg-white/[0.12] font-medium text-neutral-100"
@@ -167,7 +185,7 @@ export default function StepModeSelect({
               }`}
             >
               <Icon size={16} active={active} />
-              <span className="truncate">{t(option.titleKey)}</span>
+              <span className="truncate">{labelFor(option)}</span>
             </button>
           );
         })}
@@ -177,22 +195,22 @@ export default function StepModeSelect({
 
   return (
     <div
-      role="radiogroup"
+      role={isMulti ? "group" : "radiogroup"}
       aria-label={t("onboardingGuide.mode.label")}
       data-testid="onboarding-mode-grid"
       className="grid grid-cols-1 gap-2 sm:grid-cols-3"
     >
       {MODE_OPTIONS.map((option) => {
         const Icon = option.icon;
-        const active = selectedMode === option.id;
+        const active = isSelected(option.id);
         return (
           <button
             key={option.id}
             type="button"
-            role="radio"
+            role={isMulti ? "checkbox" : "radio"}
             aria-checked={active}
             data-testid={`onboarding-mode-option-${option.id}`}
-            onClick={() => onSelectMode(option.id)}
+            onClick={() => handlePick(option.id)}
             className={`relative flex min-h-[144px] min-w-0 flex-col items-center justify-center gap-2 rounded-2xl border p-4 text-center transition-colors ${FOCUS_CLASS} ${
               active
                 ? "border-white/20 bg-white/[0.1]"
@@ -216,7 +234,7 @@ export default function StepModeSelect({
               <Icon size={40} active={active} />
             </span>
             <span className="max-w-full text-xs font-medium text-neutral-100">
-              {t(option.titleKey)}
+              {labelFor(option)}
             </span>
             <span className="max-w-full whitespace-pre-line text-[11px] leading-snug text-neutral-400">
               {t(option.descKey)}
@@ -229,7 +247,10 @@ export default function StepModeSelect({
 }
 
 StepModeSelect.propTypes = {
-  selectedMode: PropTypes.string.isRequired,
-  onSelectMode: PropTypes.func.isRequired,
+  selectedMode: PropTypes.string,
+  selectedModes: PropTypes.arrayOf(PropTypes.string),
+  onSelectMode: PropTypes.func,
+  onToggleMode: PropTypes.func,
+  shortLabels: PropTypes.bool,
   compact: PropTypes.bool,
 };

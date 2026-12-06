@@ -19,6 +19,21 @@ import {
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
 
 export const AI_MODEL_MODE_KEY = "voo.aiModelMode";
+export const AI_ENABLED_MODES_KEY = "voo.aiEnabledModes";
+
+const VALID_MODES = new Set([
+  ONBOARDING_MODE.LIGHTWEIGHT,
+  ONBOARDING_MODE.AGENT,
+  ONBOARDING_MODE.LOCAL,
+]);
+
+function normalizeEnabledModes(raw, fallbackMode) {
+  if (Array.isArray(raw)) {
+    const clean = [...new Set(raw.filter((item) => VALID_MODES.has(item)))];
+    if (clean.length > 0) return clean;
+  }
+  return [VALID_MODES.has(fallbackMode) ? fallbackMode : ONBOARDING_MODE.AGENT];
+}
 
 const BUNDLED_PROBE_FILES = ["ben3-fp16.onnx", "u2netp.onnx", "rustorizer.wasm"];
 
@@ -73,8 +88,16 @@ export default function SettingsAiModels({ initialSection = null }) {
   const { t } = useI18n();
   const savedOnboardingMode = getSetting(ONBOARDING_MODE_KEY, null);
   const savedAiMode = getSetting(AI_MODEL_MODE_KEY, null);
-  const [uiMode, setUiMode] = useState(() =>
-    resolveInitialUiMode({ savedOnboardingMode, savedAiMode, initialSection }),
+  const savedEnabledModes = getSetting(AI_ENABLED_MODES_KEY, null);
+  const initialMode = resolveInitialUiMode({
+    savedOnboardingMode,
+    savedAiMode,
+    initialSection,
+  });
+  const [enabledModes, setEnabledModes] = useState(() =>
+    initialSection
+      ? [initialMode]
+      : normalizeEnabledModes(savedEnabledModes, initialMode),
   );
   const [lightweightPlatform, setLightweightPlatform] = useState(
     () =>
@@ -85,9 +108,13 @@ export default function SettingsAiModels({ initialSection = null }) {
 
   useEffect(() => {
     if (initialSection === "local") {
-      setUiMode(ONBOARDING_MODE.LOCAL);
+      setEnabledModes((prev) =>
+        prev.includes(ONBOARDING_MODE.LOCAL) ? prev : [...prev, ONBOARDING_MODE.LOCAL],
+      );
     } else if (initialSection === "cloud") {
-      setUiMode(ONBOARDING_MODE.AGENT);
+      setEnabledModes((prev) =>
+        prev.includes(ONBOARDING_MODE.AGENT) ? prev : [...prev, ONBOARDING_MODE.AGENT],
+      );
     }
   }, [initialSection]);
 
@@ -98,46 +125,91 @@ export default function SettingsAiModels({ initialSection = null }) {
       if (
         !initialSection &&
         !savedOnboardingMode &&
+        !savedEnabledModes &&
         savedAiMode !== "local" &&
         savedAiMode !== "cloud" &&
         bundled
       ) {
-        setUiMode(ONBOARDING_MODE.LOCAL);
+        setEnabledModes([ONBOARDING_MODE.LOCAL]);
       }
     });
     return () => {
       active = false;
     };
-  }, [initialSection, savedOnboardingMode, savedAiMode]);
+  }, [initialSection, savedOnboardingMode, savedEnabledModes, savedAiMode]);
 
-  const pickMode = (nextMode) => {
-    setUiMode(nextMode);
-    setSetting(ONBOARDING_MODE_KEY, nextMode);
-    if (nextMode === ONBOARDING_MODE.LOCAL) {
-      setSetting(AI_MODEL_MODE_KEY, "local");
-      setAgentEnabled(true);
-    } else if (nextMode === ONBOARDING_MODE.AGENT) {
-      setSetting(AI_MODEL_MODE_KEY, "cloud");
-      setAgentEnabled(true);
-    } else {
-      setAgentEnabled(false);
-    }
+  const toggleMode = (targetMode) => {
+    setEnabledModes((prev) => {
+      const exists = prev.includes(targetMode);
+      const next = exists
+        ? prev.filter((item) => item !== targetMode)
+        : [...prev, targetMode];
+      const safeNext = next.length > 0 ? next : prev;
+      setSetting(AI_ENABLED_MODES_KEY, safeNext);
+      const primary = safeNext.includes(ONBOARDING_MODE.AGENT)
+        ? ONBOARDING_MODE.AGENT
+        : safeNext.includes(ONBOARDING_MODE.LOCAL)
+          ? ONBOARDING_MODE.LOCAL
+          : ONBOARDING_MODE.LIGHTWEIGHT;
+      setSetting(ONBOARDING_MODE_KEY, primary);
+      if (safeNext.includes(ONBOARDING_MODE.LOCAL) && !safeNext.includes(ONBOARDING_MODE.AGENT)) {
+        setSetting(AI_MODEL_MODE_KEY, "local");
+      } else if (safeNext.includes(ONBOARDING_MODE.AGENT)) {
+        setSetting(AI_MODEL_MODE_KEY, "cloud");
+      }
+      setAgentEnabled(
+        safeNext.includes(ONBOARDING_MODE.AGENT) || safeNext.includes(ONBOARDING_MODE.LOCAL),
+      );
+      return safeNext;
+    });
   };
+
+  const enableMode = (mode) => {
+    setEnabledModes((prev) => {
+      if (prev.includes(mode)) return prev;
+      const next = [...prev, mode];
+      setSetting(AI_ENABLED_MODES_KEY, next);
+      return next;
+    });
+  };
+
+  const hasLightweight = enabledModes.includes(ONBOARDING_MODE.LIGHTWEIGHT);
+  const hasAgent = enabledModes.includes(ONBOARDING_MODE.AGENT);
+  const hasLocal = enabledModes.includes(ONBOARDING_MODE.LOCAL);
 
   return (
     <div className="flex flex-col gap-5" data-testid="settings-ai-models">
-      {/* Unified 3-mode cards matching First-Run Onboarding (Lightweight / Agent / Local) */}
-      <StepModeSelect selectedMode={uiMode} onSelectMode={pickMode} />
+      {/* Default model routing stays at the top regardless of enabled sources */}
+      <AgentModelsSettings onOpenProviders={() => enableMode(ONBOARDING_MODE.AGENT)} />
 
-      {uiMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
+      {/* Multi-select source cards (Lightweight / Agent / Local — no "Mode" suffix) */}
+      <StepModeSelect
+        selectedModes={enabledModes}
+        onToggleMode={toggleMode}
+        shortLabels
+      />
+
+      {hasLightweight ? (
         <StepLightweightConfig
-          selectedPlatform={lightweightPlatform}
+          platform={lightweightPlatform}
           onSelectPlatform={(nextPlatform) => {
             setLightweightPlatform(nextPlatform);
             setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
           }}
         />
-      ) : uiMode === ONBOARDING_MODE.LOCAL ? (
+      ) : null}
+
+      {hasAgent ? (
+        <div className="flex flex-col gap-5">
+          {/* Installed local CLI agents (Antigravity / Claude Code / Codex) */}
+          <SettingsLocalCliAgents />
+
+          {/* Cloud API providers & custom endpoints */}
+          <ProviderSettings />
+        </div>
+      ) : null}
+
+      {hasLocal ? (
         <div className="flex flex-col gap-4">
           <StepLocalModeConfig
             onOpenLocalModels={() => setShowAllLocalModels((open) => !open)}
@@ -154,18 +226,7 @@ export default function SettingsAiModels({ initialSection = null }) {
             </Suspense>
           ) : null}
         </div>
-      ) : (
-        <div className="flex flex-col gap-5">
-          {/* Default model routing (Agent -> Image -> Video -> 3D) */}
-          <AgentModelsSettings onOpenProviders={() => pickMode(ONBOARDING_MODE.AGENT)} />
-
-          {/* Installed local CLI agents (Antigravity / Claude Code / Codex) */}
-          <SettingsLocalCliAgents />
-
-          {/* Cloud API providers & custom endpoints */}
-          <ProviderSettings />
-        </div>
-      )}
+      ) : null}
     </div>
   );
 }
