@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Paperclip, Plus } from "lucide-react";
-import { getDesignBotById, getDesignBots } from "../../../shared/agent_persona.js";
+import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
@@ -93,7 +93,7 @@ export default function AgentPanelView({
             setModelMenuOpen(false);
           }}
           aria-label={t("agent.bot.switch")}
-          title={`${resolvedBot.bot.codename} · ${t(resolvedBot.bot.roleKey)}`}
+          title={`${resolvedBot.bot.codename} · ${getDesignBotRole(resolvedBot, t)}`}
           aria-haspopup="listbox"
           aria-expanded={Boolean(botMenuOpen)}
           aria-controls={botMenuOpen ? "design-bot-menu" : undefined}
@@ -180,8 +180,8 @@ export default function AgentPanelView({
                       type="button"
                       role="radio"
                       aria-checked={selected}
-                      aria-label={`${bot.bot.codename} · ${t(bot.bot.roleKey)}`}
-                      title={`${bot.bot.codename} · ${t(bot.bot.roleKey)}`}
+                      aria-label={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
+                      title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
                       data-testid={`design-bot-stage-${bot.id}`}
                       onClick={() => handleSelectBot?.(bot.id)}
                       className={`flex size-9 items-center justify-center rounded-xl transition-all ${

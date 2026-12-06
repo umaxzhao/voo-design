@@ -331,17 +331,180 @@ export const DESIGN_BOT_MENU_ORDER = [
   "copywriter",
 ];
 
-/** Return the 7 roster Design Bots in stage or menu order. */
+export const BOT_SHAPES = Object.freeze(["squircle", "hexagon", "ghost", "blob", "triangle"]);
+export const BOT_COLORS = Object.freeze([
+  "#9B5CFF",
+  "#FF6B00",
+  "#FACC15",
+  "#E5E7EB",
+  "#FF2E88",
+  "#0EA5E9",
+  "#10B981",
+  "#F43F5E",
+]);
+export const BOT_EYE_STYLES = Object.freeze(["angled", "square", "round", "sleepy"]);
+
+function eyeColorForFill(hex) {
+  const clean = String(hex || "").replace("#", "");
+  if (clean.length !== 6) return "#FFFFFF";
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  return luminance > 0.68 ? "#171717" : "#FFFFFF";
+}
+
+function normalizeCustomDesignBot(entry) {
+  if (!entry || typeof entry !== "object") return null;
+  const id = typeof entry.id === "string" && entry.id.trim() ? entry.id.trim() : "";
+  const codename = String(entry.bot?.codename ?? entry.name ?? "").trim().slice(0, PERSONA_NAME_MAX);
+  if (!id || !codename) return null;
+  const role = String(entry.bot?.role ?? entry.desc ?? "").trim().slice(0, PERSONA_DESCRIPTION_MAX);
+  const instructions = String(entry.instructions ?? "").trim().slice(0, PERSONA_INSTRUCTIONS_MAX);
+  const shape = BOT_SHAPES.includes(entry.bot?.shape) ? entry.bot.shape : "squircle";
+  const color = typeof entry.bot?.color === "string" && /^#[0-9a-fA-F]{6}$/.test(entry.bot.color)
+    ? entry.bot.color
+    : BOT_COLORS[0];
+  const eyeStyle = BOT_EYE_STYLES.includes(entry.bot?.eyeStyle) ? entry.bot.eyeStyle : "round";
+  const eyeColor = entry.bot?.eyeColor || eyeColorForFill(color);
+  return {
+    id,
+    name: codename,
+    desc: role,
+    instructions,
+    isCustom: true,
+    bot: {
+      codename,
+      role,
+      shape,
+      color,
+      eyeStyle,
+      eyeColor,
+      voice:
+        entry.bot?.voice?.trim() ||
+        `You are ${codename}${role ? `, a specialist in ${role}` : ""}. Follow the user's custom style and instructions closely.`,
+      inRoster: true,
+    },
+  };
+}
+
+/** Resolve a bot's localized or custom role label. */
+export function getDesignBotRole(bot, t = (k) => k) {
+  if (!bot?.bot) return bot?.desc || "";
+  if (typeof bot.bot.role === "string" && bot.bot.role.trim()) return bot.bot.role.trim();
+  if (bot.bot.roleKey) return t(bot.bot.roleKey);
+  return bot.desc || "";
+}
+
+/** Read user-created custom Design Bots from persisted settings. */
+export function loadCustomDesignBots() {
+  const raw = getSetting(AGENT_CUSTOM_PERSONAS_STORAGE_KEY);
+  let list = [];
+  if (Array.isArray(raw)) {
+    list = raw;
+  } else if (typeof raw === "string" && raw.trim()) {
+    try {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) list = parsed;
+    } catch {
+      list = [];
+    }
+  }
+  const seen = new Set();
+  const out = [];
+  for (const item of list) {
+    const normalized = normalizeCustomDesignBot(item);
+    if (!normalized || seen.has(normalized.id)) continue;
+    seen.add(normalized.id);
+    out.push(normalized);
+  }
+  return out;
+}
+
+function dispatchBotEvents(botId) {
+  if (typeof window === "undefined" || typeof window.dispatchEvent !== "function") return;
+  try {
+    window.dispatchEvent(new CustomEvent(AGENT_BOT_CHANGED_EVENT, { detail: { botId } }));
+    window.dispatchEvent(new CustomEvent(AGENT_DOCK_CHANGED_EVENT, { detail: { botId } }));
+  } catch {
+    // Non-DOM test environments may lack CustomEvent.
+  }
+}
+
+/** Create or update a custom Design Bot and persist it to settings. */
+export function saveCustomDesignBot({
+  id = "",
+  codename = "",
+  role = "",
+  instructions = "",
+  shape = "squircle",
+  color = BOT_COLORS[0],
+  eyeStyle = "round",
+} = {}) {
+  const cleanName = String(codename).trim().slice(0, PERSONA_NAME_MAX);
+  if (!cleanName) return null;
+  const existing = loadCustomDesignBots();
+  const botId =
+    typeof id === "string" && id.trim() && id.startsWith("custom-bot-")
+      ? id.trim()
+      : `custom-bot-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const nextBot = normalizeCustomDesignBot({
+    id: botId,
+    name: cleanName,
+    desc: String(role ?? "").trim(),
+    instructions: String(instructions ?? "").trim(),
+    bot: {
+      codename: cleanName,
+      role: String(role ?? "").trim(),
+      shape,
+      color,
+      eyeStyle,
+      eyeColor: eyeColorForFill(color),
+    },
+  });
+  if (!nextBot) return null;
+  const idx = existing.findIndex((b) => b.id === botId);
+  const nextList = idx >= 0
+    ? existing.map((b, i) => (i === idx ? nextBot : b))
+    : [...existing, nextBot];
+  setSetting(AGENT_CUSTOM_PERSONAS_STORAGE_KEY, nextList);
+  dispatchBotEvents(botId);
+  return nextBot;
+}
+
+/** Delete a custom Design Bot and clean up active/dock references. */
+export function deleteCustomDesignBot(botId) {
+  const existing = loadCustomDesignBots();
+  const nextList = existing.filter((b) => b.id !== botId);
+  if (nextList.length === existing.length) return false;
+  setSetting(AGENT_CUSTOM_PERSONAS_STORAGE_KEY, nextList);
+  const currentDock = getDockDesignBotIds();
+  if (currentDock.includes(botId)) {
+    const remainingDock = currentDock.filter((id) => id !== botId);
+    setDockDesignBotIds(remainingDock.length > 0 ? remainingDock : ["general"]);
+  }
+  if (getSetting(AGENT_ACTIVE_PERSONA_STORAGE_KEY) === botId) {
+    setActiveDesignBot("general");
+  } else {
+    dispatchBotEvents(botId);
+  }
+  return true;
+}
+
+/** Return built-in roster Design Bots plus user-created custom Bots. */
 export function getDesignBots(order = "stage") {
   const ids = order === "menu" ? DESIGN_BOT_MENU_ORDER : DESIGN_BOT_STAGE_ORDER;
-  return ids
+  const builtIns = ids
     .map((id) => BUILTIN_PERSONAS.find((p) => p.id === id))
     .filter((p) => p && p.bot?.inRoster);
+  return [...builtIns, ...loadCustomDesignBots()];
 }
 
 /** Resolve any persona ID into a Design Bot entry, defaulting to Voo (general). */
 export function getDesignBotById(botId) {
-  const found = BUILTIN_PERSONAS.find((p) => p.id === botId);
+  const found =
+    BUILTIN_PERSONAS.find((p) => p.id === botId) ||
+    loadCustomDesignBots().find((p) => p.id === botId);
   return found || BUILTIN_PERSONAS[0];
 }
 
@@ -370,18 +533,19 @@ export function setActiveDesignBot(botId) {
 const VALID_ROSTER_IDS = new Set(DESIGN_BOT_MENU_ORDER);
 
 function normalizeDockBotIds(ids) {
+  const validCustomIds = new Set(loadCustomDesignBots().map((b) => b.id));
   const raw = Array.isArray(ids) ? ids : [];
   const seen = new Set();
   const next = [];
   for (const id of raw) {
-    if (typeof id === "string" && VALID_ROSTER_IDS.has(id) && !seen.has(id)) {
+    if (typeof id === "string" && (VALID_ROSTER_IDS.has(id) || validCustomIds.has(id)) && !seen.has(id)) {
       seen.add(id);
       next.push(id);
     }
   }
   if (next.length === 0) {
     const active = getActiveDesignBot();
-    next.push(VALID_ROSTER_IDS.has(active.id) ? active.id : "general");
+    next.push(VALID_ROSTER_IDS.has(active.id) || validCustomIds.has(active.id) ? active.id : "general");
   }
   return next;
 }

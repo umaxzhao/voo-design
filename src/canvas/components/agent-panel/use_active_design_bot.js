@@ -2,9 +2,11 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AGENT_ACTIVE_PERSONA_STORAGE_KEY,
   AGENT_BOT_CHANGED_EVENT,
+  AGENT_CUSTOM_PERSONAS_STORAGE_KEY,
   AGENT_DOCK_BOTS_STORAGE_KEY,
   AGENT_DOCK_CHANGED_EVENT,
   getActiveDesignBot,
+  getDesignBots,
   getDockDesignBots,
   setActiveDesignBot,
   setDockDesignBotIds,
@@ -80,4 +82,26 @@ export function useDockDesignBots() {
   }, []);
 
   return [dockBots, toggleBot, setBotIds];
+}
+
+/** Shared Design Bot roster (built-in + user custom bots), reactive to edits. */
+export function useDesignBotRoster(order = "menu") {
+  const [bots, setBots] = useState(() => getDesignBots(order));
+
+  useEffect(() => {
+    const sync = () => setBots(getDesignBots(order));
+    const unsubCustom = onSettingChange(AGENT_CUSTOM_PERSONAS_STORAGE_KEY, sync);
+    const onStorage = (event) => {
+      if (!event?.key || event.key === AGENT_CUSTOM_PERSONAS_STORAGE_KEY) sync();
+    };
+    window.addEventListener(AGENT_BOT_CHANGED_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      unsubCustom();
+      window.removeEventListener(AGENT_BOT_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [order]);
+
+  return bots;
 }

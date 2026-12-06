@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, Check, Plus, Scan } from "lucide-react";
 import {
+  getDesignBotRole,
   getDesignBots,
   setActiveDesignBot,
 } from "../../../shared/agent_persona.js";
@@ -438,7 +439,7 @@ export default function DesignBotDock({
                       {bot.bot.codename}
                     </span>
                     <span className="min-w-0 flex-1 truncate text-[10px] text-neutral-400">
-                      {t(bot.bot.roleKey)}
+                      {getDesignBotRole(bot, t)}
                     </span>
                     {pinned && (
                       <Check
@@ -481,11 +482,11 @@ export default function DesignBotDock({
                 data-testid="design-bot-quick-input"
                 placeholder={t("agent.bot.dock.quickPlaceholder", {
                   name: promptBot.bot.codename,
-                  role: t(promptBot.bot.roleKey),
+                  role: getDesignBotRole(promptBot, t),
                 })}
                 aria-label={t("agent.bot.dock.quickPlaceholder", {
                   name: promptBot.bot.codename,
-                  role: t(promptBot.bot.roleKey),
+                  role: getDesignBotRole(promptBot, t),
                 })}
                 className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
               />
@@ -557,7 +558,7 @@ export default function DesignBotDock({
                   onPointerDown={(event) => handlePointerDownBot(bot, event)}
                   onClick={() => handleClickBot(bot)}
                   aria-label={`${bot.bot.codename} · ${t("agent.panel.open")}`}
-                  title={`${bot.bot.codename} · ${t(bot.bot.roleKey)}`}
+                  title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
                   data-testid={
                     index === 0
                       ? "design-bot-fab"

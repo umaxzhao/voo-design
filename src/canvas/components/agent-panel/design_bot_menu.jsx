@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { Check, Pin } from "lucide-react";
-import { getDesignBots } from "../../../shared/agent_persona.js";
+import { getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
 
@@ -106,11 +106,11 @@ export default function DesignBotMenu({
                       {bot.bot.codename}
                     </span>
                     <span className="truncate text-[10px] text-neutral-400">
-                      {t(bot.bot.roleKey)}
+                      {getDesignBotRole(bot, t)}
                     </span>
                   </div>
                   <p className="truncate text-[11px] text-neutral-400">
-                    {t(bot.bot.traitKey)}
+                    {bot.bot.traitKey ? t(bot.bot.traitKey) : bot.instructions || ""}
                   </p>
                 </div>
                 {isActive && (
