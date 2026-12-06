@@ -79,7 +79,7 @@ export function WelcomeSidebar({
   };
 
   return (
-    <aside id="welcome-sidebar" data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between lg:w-60 max-h-[34dvh] overflow-y-auto lg:max-h-none lg:overflow-visible">
+    <aside id="welcome-sidebar" data-testid="welcome-sidebar" className="welcome-sidebar flex w-full shrink-0 flex-col bg-black pt-3 pb-3 px-2 rounded-tl-3xl justify-between sm:w-60 max-h-[34dvh] overflow-y-auto sm:max-h-none sm:overflow-visible">
       <div className="welcome-sidebar-content space-y-4">
 
         {/* Search lives in the sidebar, top-left, not in each page header */}
