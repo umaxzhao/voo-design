@@ -8,6 +8,12 @@ import DesignBotAvatar from "./design_bot_avatar.jsx";
 /** Convert viewport client coordinates to canvas document coordinates. */
 export function clientToDocPoint(clientX, clientY, editor) {
   try {
+    if (typeof editor?.toDocPoint === "function") {
+      const pt = editor.toDocPoint(clientX, clientY);
+      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        return { x: pt.x, y: pt.y };
+      }
+    }
     const canvasEl =
       editor?.canvas ||
       editor?.getCanvas?.() ||
@@ -32,7 +38,51 @@ export function clientToDocPoint(clientX, clientY, editor) {
 /** Convert a document-space rectangle to viewport screen coordinates. */
 export function docRectToScreenRect(docRect, editor) {
   if (!docRect) return null;
+  const dx = docRect.x || 0;
+  const dy = docRect.y || 0;
+  const dw = docRect.width || 0;
+  const dh = docRect.height || 0;
   try {
+    if (typeof editor?.toScreenPoint === "function") {
+      const topLeft = editor.toScreenPoint(dx, dy);
+      const bottomRight = editor.toScreenPoint(dx + dw, dy + dh);
+      if (
+        topLeft &&
+        bottomRight &&
+        Number.isFinite(topLeft.x) &&
+        Number.isFinite(topLeft.y) &&
+        Number.isFinite(bottomRight.x) &&
+        Number.isFinite(bottomRight.y)
+      ) {
+        return {
+          x: topLeft.x,
+          y: topLeft.y,
+          width: Math.max(1, bottomRight.x - topLeft.x),
+          height: Math.max(1, bottomRight.y - topLeft.y),
+        };
+      }
+    }
+    if (typeof editor?.toDocPoint === "function") {
+      const originDoc = editor.toDocPoint(0, 0);
+      const sampleDoc = editor.toDocPoint(100, 100);
+      const spanX = sampleDoc.x - originDoc.x;
+      const spanY = sampleDoc.y - originDoc.y;
+      if (
+        Number.isFinite(spanX) &&
+        Number.isFinite(spanY) &&
+        Math.abs(spanX) > 1e-6 &&
+        Math.abs(spanY) > 1e-6
+      ) {
+        const scaleX = 100 / spanX;
+        const scaleY = 100 / spanY;
+        return {
+          x: (dx - originDoc.x) * scaleX,
+          y: (dy - originDoc.y) * scaleY,
+          width: Math.max(1, dw * scaleX),
+          height: Math.max(1, dh * scaleY),
+        };
+      }
+    }
     const canvasEl =
       editor?.canvas ||
       editor?.getCanvas?.() ||
@@ -44,10 +94,10 @@ export function docRectToScreenRect(docRect, editor) {
     const vp = editor?.getViewport?.();
     if (rect && vp && Number.isFinite(vp.zoom) && vp.zoom > 0) {
       return {
-        x: rect.left + (vp.panX || 0) + (docRect.x || 0) * vp.zoom,
-        y: rect.top + (vp.panY || 0) + (docRect.y || 0) * vp.zoom,
-        width: Math.max(1, (docRect.width || 0) * vp.zoom),
-        height: Math.max(1, (docRect.height || 0) * vp.zoom),
+        x: rect.left + (vp.panX || 0) + dx * vp.zoom,
+        y: rect.top + (vp.panY || 0) + dy * vp.zoom,
+        width: Math.max(1, dw * vp.zoom),
+        height: Math.max(1, dh * vp.zoom),
       };
     }
   } catch {

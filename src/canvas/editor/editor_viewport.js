@@ -161,6 +161,15 @@ export function createViewport({
     };
   }
 
+  /** Document space → client coordinates. */
+  function toScreenPoint(docX, docY) {
+    const bounds = stage.getBoundingClientRect();
+    return {
+      x: bounds.left + viewport.panX + docX * viewport.zoom,
+      y: bounds.top + viewport.panY + docY * viewport.zoom,
+    };
+  }
+
   function zoomToSelection(selectedNodes) {
     if (!selectedNodes || selectedNodes.length === 0 || !stage?.clientWidth || !stage?.clientHeight) return;
     const xs = selectedNodes.map((n) => n.x);
@@ -205,5 +214,6 @@ export function createViewport({
     zoomToHundred: () => zoomAt(1 / viewport.zoom, stageCentre()),
     panBy,
     toDocPoint,
+    toScreenPoint,
   };
 }

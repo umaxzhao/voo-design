@@ -27,18 +27,22 @@ const DRAG_THRESHOLD_PX = 6;
 /** Compute a doc-space launch point near the bottom-right corner of the viewport. */
 function computeDockLaunchPoint(editor, targetPoint) {
   try {
+    const w = typeof window !== "undefined" ? window.innerWidth : 1200;
+    const h = typeof window !== "undefined" ? window.innerHeight : 800;
+    if (typeof editor?.toDocPoint === "function") {
+      const pt = editor.toDocPoint(w - 48, h - 48);
+      if (pt && Number.isFinite(pt.x) && Number.isFinite(pt.y)) {
+        return pt;
+      }
+    }
     const vp = editor?.getViewport?.();
     const canvas = editor?.canvas || editor?.getCanvas?.();
-    const w =
-      canvas?.clientWidth ||
-      (typeof window !== "undefined" ? window.innerWidth : 1200);
-    const h =
-      canvas?.clientHeight ||
-      (typeof window !== "undefined" ? window.innerHeight : 800);
+    const cw = canvas?.clientWidth || w;
+    const ch = canvas?.clientHeight || h;
     if (vp && Number.isFinite(vp.zoom) && vp.zoom > 0) {
       return {
-        x: (w - 48 - (vp.panX || 0)) / vp.zoom,
-        y: (h - 48 - (vp.panY || 0)) / vp.zoom,
+        x: (cw - 48 - (vp.panX || 0)) / vp.zoom,
+        y: (ch - 48 - (vp.panY || 0)) / vp.zoom,
       };
     }
   } catch {

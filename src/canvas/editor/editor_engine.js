@@ -534,6 +534,7 @@ export function createEditor({
       });
     },
     toDocPoint: viewportTools.toDocPoint,
+    toScreenPoint: viewportTools.toScreenPoint,
     open(...args) {
       documentSession += 1;
       return ctrl.initController.open(...args);
