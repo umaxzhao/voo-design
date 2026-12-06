@@ -595,7 +595,7 @@ function EditorContextualTaskBar({
     }) : null}{!hasSelection && type === "image" ? moreButton : null}</div>;
   const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} style={docked ? {
     left: "50%",
-    bottom: "3.25rem",
+    bottom: "var(--editor-docked-taskbar-bottom, 3.25rem)",
     maxWidth: "calc(100vw - 16px)"
   } : docRect ? {
     left: position?.left ?? docRect.x + docRect.width / 2,
@@ -603,7 +603,7 @@ function EditorContextualTaskBar({
     maxWidth: "calc(100vw - 16px)"
   } : {
     maxWidth: "calc(100vw - 16px)"
-  }} className={`pointer-events-auto z-40 flex items-center gap-0.5 rounded-full bg-neutral-900/95 px-1 py-1 shadow-pop backdrop-blur-md whitespace-nowrap text-[11px] text-neutral-200 select-none ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+  }} className={`pointer-events-auto z-40 flex items-center gap-0.5 rounded-full bg-neutral-900/95 px-1 py-1 shadow-pop backdrop-blur-md whitespace-nowrap text-[11px] text-neutral-200 select-none ${docked ? "absolute left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
     {canScrollLeft ? (
       <button
         type="button"

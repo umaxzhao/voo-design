@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { setTimeout as delay } from "node:timers/promises";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 import { imageAudit } from "./image-audit-fixture.mjs";
+import { setResponsiveAgentEnabled, settlePanels } from "./ui-responsive-editor-helpers.mjs";
 const pasteKey = process.platform === "darwin" ? "Meta+v" : "Control+v";
 await withEditorBrowser(async ({
   page,
@@ -212,34 +213,26 @@ await withEditorBrowser(async ({
   });
   await audit.record("context-menu-small-viewport", async () => {
     await audit.seed();
-    await page.setViewportSize({
-      width: 600,
-      height: 500
-    });
-    await page.mouse.click(580, 200, {
-      button: "right"
-    });
-    const menu = page.getByRole("menu", {
-      name: "Context menu",
-      exact: true
-    });
-    await menu.waitFor();
-    await settled();
-    const box = await menu.boundingBox();
-    assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 600 && box.y + box.height <= 500, JSON.stringify({
-      box,
-      style: await menu.getAttribute("style"),
-      viewport: await page.evaluate(() => ({
-        width: document.documentElement.clientWidth,
-        height: document.documentElement.clientHeight
-      }))
-    }));
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("editor-menu-import-media").click()]);
-    await chooser.setFiles([]);
-    await page.setViewportSize({
-      width: 1440,
-      height: 1000
-    });
+    const originalViewport = page.viewportSize();
+    await setResponsiveAgentEnabled(page, false);
+    try {
+      await page.setViewportSize({ width: 600, height: 500 });
+      await settlePanels(page);
+      await page.mouse.click(580, 200, { button: "right" });
+      const menu = page.getByRole("menu", { name: "Context menu", exact: true });
+      await menu.waitFor();
+      await settled();
+      const box = await menu.boundingBox();
+      assert.ok(box.x >= 0 && box.y >= 0 && box.x + box.width <= 600 && box.y + box.height <= 500, JSON.stringify(box));
+      const [chooser] = await Promise.all([
+        page.waitForEvent("filechooser"),
+        page.getByTestId("editor-menu-import-media").click(),
+      ]);
+      await chooser.setFiles([]);
+    } finally {
+      await page.setViewportSize(originalViewport);
+      await setResponsiveAgentEnabled(page, true);
+    }
     return {
       boundedToViewport: true,
       lastActionsReachable: true

@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 // UF19 cold reopen: session A imports custom HTML through the Browser drawer and saves a
 // production portable ZIP. Session B is a new browser process that imports that ZIP through
 // the real file chooser. The HTML root background and the pre-existing content must survive.
-const EVIDENCE = process.env.UF19_COLD_REOPEN_EVIDENCE ?? join(process.env.HOME ?? "/tmp", "voo-uf19-cold-reopen");
+const EVIDENCE = process.env.UF19_COLD_REOPEN_EVIDENCE ?? await mkdtemp(join(tmpdir(), "voo-uf19-cold-reopen-"));
 const ZIP_PATH = join(EVIDENCE, "uf19-html-root-bg.zip");
 const IMPORT_NAME = "Import project file (⌘O / Ctrl+O)";
 
