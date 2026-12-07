@@ -220,6 +220,10 @@ function indexItem(node) {
 // Per index: the node list it reflects and id -> { node, item } for each entry.
 const indexState = new WeakMap();
 
+export function spatialIndexMatchesNodes(index, nodes) {
+  return indexState.get(index)?.nodes === nodes;
+}
+
 /**
  * Builds an R-Tree spatial index for a list of document nodes.
  * @param {Array<object>} nodes
