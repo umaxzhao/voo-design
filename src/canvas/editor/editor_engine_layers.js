@@ -93,19 +93,66 @@ export function createEngineLayersController({
       }
     }
 
+    const activeId = selection.getId();
+    const active = activeId ? findNode(doc, activeId) : null;
+    const isContainer = Boolean(
+      active && (isGroupNode(active) || active.isFrame || active.kind === "frame" || active.kind === "artboard"),
+    );
+    const isSelectedAdjustment = active?.kind === NODE_KIND.ADJUSTMENT;
+    const clipTargetId = isSelectedAdjustment
+      ? (active.clipTo ?? null)
+      : active && !isContainer
+        ? active.id
+        : null;
+    const targetParentId = isContainer
+      ? active.id
+      : active
+        ? (active.parentId ?? null)
+        : null;
+    const boundsSource = clipTargetId
+      ? findNode(doc, clipTargetId) || active
+      : isContainer
+        ? active
+        : null;
+
     const node = {
       ...createAdjustmentNode({
-        x: 0,
-        y: 0,
-        width: doc.width,
-        height: doc.height,
+        x: Number.isFinite(boundsSource?.x) ? boundsSource.x : 0,
+        y: Number.isFinite(boundsSource?.y) ? boundsSource.y : 0,
+        width: Number.isFinite(boundsSource?.width) ? boundsSource.width : doc.width,
+        height: Number.isFinite(boundsSource?.height) ? boundsSource.height : doc.height,
         adjustmentKind: kind ?? null,
         adjustments: adjustments ?? undefined,
         name: name ?? undefined,
       }),
+      ...(targetParentId ? { parentId: targetParentId } : {}),
+      ...(clipTargetId ? { clipTo: clipTargetId } : {}),
       ...(maskId ? { maskId } : {}),
     };
-    commitEditorDocument("editor.layer.add", setDoc, ops.addNode(doc, node));
+
+    let nextDoc;
+    if (clipTargetId) {
+      const baseIndex = doc.nodes.findIndex((item) => item.id === clipTargetId);
+      if (baseIndex >= 0) {
+        let insertIndex = baseIndex + 1;
+        while (
+          insertIndex < doc.nodes.length &&
+          doc.nodes[insertIndex]?.kind === NODE_KIND.ADJUSTMENT &&
+          doc.nodes[insertIndex]?.clipTo === clipTargetId
+        ) {
+          insertIndex += 1;
+        }
+        const nextNodes = [...doc.nodes];
+        nextNodes.splice(insertIndex, 0, node);
+        nextDoc = ops.withNodes(doc, nextNodes);
+      } else {
+        nextDoc = ops.addNode(doc, node);
+      }
+    } else {
+      nextDoc = ops.addNode(doc, node);
+    }
+
+    commitEditorDocument("editor.layer.add", setDoc, nextDoc);
     selectExactly([node.id]);
     return node;
   }

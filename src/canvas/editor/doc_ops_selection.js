@@ -98,7 +98,7 @@ export function nodesWithin(doc, rect, { spatialIndex = null } = {}) {
         }
       }
       return candidateNodes.filter((node) => {
-        if (isGroupNode(node)) return false;
+        if (isGroupNode(node) || node.kind === NODE_KIND.ADJUSTMENT) return false;
         if (node.visible === false || node.locked) return false;
         if (isHiddenByGroup(doc, node) || isLockedByGroup(doc, node)) return false;
         return nodeIntersectsMarquee(node, rect);
@@ -107,7 +107,7 @@ export function nodesWithin(doc, rect, { spatialIndex = null } = {}) {
 
     return doc.nodes.filter((node) => {
       if (!candidateIdSet.has(node.id)) return false;
-      if (isGroupNode(node)) return false;
+      if (isGroupNode(node) || node.kind === NODE_KIND.ADJUSTMENT) return false;
       if (node.visible === false || node.locked) return false;
       if (isHiddenByGroup(doc, node) || isLockedByGroup(doc, node)) return false;
       return nodeIntersectsMarquee(node, rect);
@@ -115,7 +115,7 @@ export function nodesWithin(doc, rect, { spatialIndex = null } = {}) {
   }
 
   return doc.nodes.filter((node) => {
-    if (isGroupNode(node)) return false;
+    if (isGroupNode(node) || node.kind === NODE_KIND.ADJUSTMENT) return false;
     if (node.visible === false || node.locked) return false;
     if (isHiddenByGroup(doc, node) || isLockedByGroup(doc, node)) return false;
     return nodeIntersectsMarquee(node, rect);
