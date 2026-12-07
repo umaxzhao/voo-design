@@ -509,7 +509,23 @@ async function generateImage(args, { signal } = {}) {
     },
   });
   signal?.throwIfAborted();
-  await placeImageInEditor(editor, urls[0], null);
+  const docBefore = editor.getDocument?.() ?? editor.getDoc?.();
+  const existingNodes = Array.isArray(docBefore?.nodes) ? docBefore.nodes : [];
+  let targetPoint = null;
+  if (existingNodes.length > 0) {
+    const maxRight = existingNodes.reduce((acc, n) => {
+      if (!n || n.parentId) return acc;
+      const right = (Number(n.x) || 0) + (Number(n.width) || 0);
+      return Number.isFinite(right) ? Math.max(acc, right) : acc;
+    }, 0);
+    targetPoint = { x: Math.round(maxRight + 120), y: 80 };
+  }
+  await placeImageInEditor(editor, urls[0], targetPoint);
+  const docAfter = editor.getDocument?.() ?? editor.getDoc?.();
+  const placedNode = Array.isArray(docAfter?.nodes) ? docAfter.nodes[docAfter.nodes.length - 1] : null;
+  if (placedNode && Number.isFinite(placedNode.x) && Number.isFinite(placedNode.width)) {
+    editor.zoomToSelection?.([placedNode]);
+  }
   return { taskId, placed: true };
 }
 
