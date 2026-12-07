@@ -8,6 +8,7 @@ import StepModeSelect from "./onboarding/step_mode_select.jsx";
 import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
 import StepAgentModeConfig from "./onboarding/step_agent_mode_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
@@ -126,6 +127,11 @@ export default function SettingsAiModels({ initialSection = null }) {
       setSetting(AI_MODEL_MODE_KEY, "local");
     } else if (targetMode === ONBOARDING_MODE.AGENT) {
       setSetting(AI_MODEL_MODE_KEY, "cloud");
+    } else if (
+      targetMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(lightweightPlatform)
+    ) {
+      void applyAccountCloudDefaults({ force: true }).catch(() => {});
     }
     setAgentEnabled(
       targetMode !== ONBOARDING_MODE.LIGHTWEIGHT ||

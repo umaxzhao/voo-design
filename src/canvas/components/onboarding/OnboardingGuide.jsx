@@ -26,6 +26,7 @@ import {
 } from "./onboarding_state.js";
 
 import { applyAgentModel } from "./onboarding_agent_model.js";
+import { applyAccountCloudDefaults } from "./account_defaults.js";
 import { clearDraft, loadDraft, saveDraft } from "./onboarding_draft.js";
 import { setAgentEnabled } from "../../use_editor_setting.js";
 import { useI18n } from "../../use_i18n.js";
@@ -88,6 +89,9 @@ export function persistOnboardingConfig({
   );
   if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
     setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+    if (hasLightweightVooCloud(lightweightPlatform)) {
+      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+    }
   } else if (mode === ONBOARDING_MODE.LOCAL) {
     setSetting("voo.aiModels.preferredMode", "local");
   } else {

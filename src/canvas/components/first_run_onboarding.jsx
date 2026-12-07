@@ -14,6 +14,7 @@ import CustomProviderInline from "./onboarding/custom_provider_inline.jsx";
 import StepModeSelect from "./onboarding/step_mode_select.jsx";
 import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
@@ -111,6 +112,9 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
     );
     if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+      if (hasLightweightVooCloud(lightweightPlatform)) {
+        void applyAccountCloudDefaults({ force: true }).catch(() => {});
+      }
     } else if (mode === ONBOARDING_MODE.LOCAL) {
       setSetting("voo.aiModels.preferredMode", "local");
     }
