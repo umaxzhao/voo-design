@@ -28,6 +28,15 @@ import {
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
+import { useUserStore } from "../store/user_store.js";
+import { PROVIDER_ID } from "../../shared/providers.js";
+import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "./onboarding/account_defaults.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
+} from "./onboarding/onboarding_state.js";
 import { useSelectionContext } from "./agent-panel/use_selection_context.js";
 import { contextLabel, promptWithSelection } from "./agent-panel/selection_context.js";
 import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
@@ -111,11 +120,29 @@ export default function CanvasAgentPanel({ onClose }) {
   const [selectedModel, setSelectedModel] = useState(
     () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
   );
+  const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const modelGroups = useModelGroups();
   useEffect(() => {
     return onSettingChange(AGENT_SETTING.MODEL, () => {
       setSelectedModel(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
     });
   }, []);
+  useEffect(() => {
+    if (!isVooCloudSignedIn) return;
+    const inLightweightVooCloud =
+      getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null));
+    const hasOnlyVooCloud =
+      modelGroups.length > 0 &&
+      modelGroups.every((group) => group.cliId === PROVIDER_ID.CREDITS);
+    if (
+      (inLightweightVooCloud || hasOnlyVooCloud) &&
+      !String(selectedModel || "").startsWith(`${PROVIDER_ID.CREDITS}::`)
+    ) {
+      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    }
+  }, [isVooCloudSignedIn, modelGroups, selectedModel]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);
@@ -236,7 +263,17 @@ export default function CanvasAgentPanel({ onClose }) {
       const images = generationIntent?.attachments ?? imageAttachments ?? (overrideText === undefined ? attachments : []);
       const text = (overrideText ?? input).trim() || (images.length ? t("welcome.prompt.recreatePrompt") : "");
       if (!text || busy || turnRef.current || (overrideText === undefined && references.isReading)) return;
-      const model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      let model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      if (
+        isVooCloudSignedIn &&
+        isCliAgentModel(model) &&
+        getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
+        hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null))
+      ) {
+        model = VOO_CLOUD_DEFAULT_AGENT_MODEL;
+        setSetting(AGENT_SETTING.MODEL, model);
+        setSelectedModel(model);
+      }
       if (generationIntent?.modelId && generationIntent.modelId !== selectedModel) {
         setSetting(AGENT_SETTING.MODEL, generationIntent.modelId);
         setSelectedModel(generationIntent.modelId);
@@ -493,7 +530,6 @@ export default function CanvasAgentPanel({ onClose }) {
   const isEmpty = transcript.length === 0 && !busy;
   const activeTitle = sessions.find((session) => session.id === activeId)?.title;
   const currentModel = selectedModel || getSetting(AGENT_SETTING.MODEL);
-  const modelGroups = useModelGroups();
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
     t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,

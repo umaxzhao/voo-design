@@ -2,7 +2,14 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CLI_TRANSPORT } from "../../../shared/cli-agents.js";
 import { API_MEDIA_TYPE, PROVIDERS, PROVIDER_ID } from "../../../shared/providers.js";
 import { PROVIDER_MODELS_KEY, providerModelList } from "../../../shared/provider_models.js";
-import { getSetting } from "../../../shared/settings.js";
+import { getSetting, onSettingChange } from "../../../shared/settings.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
+} from "../onboarding/onboarding_state.js";
 import {
   DEFAULT_FALLBACK_CLOUD_MODELS,
   fetchCloudModelsCatalog,
@@ -31,6 +38,26 @@ export function useModelGroups() {
   const service = useLocalService();
   const { configs: providerConfigs } = useProviderConfigs();
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const [onboardingMode, setOnboardingMode] = useState(
+    () => getSetting(ONBOARDING_MODE_KEY, null),
+  );
+  const [lightweightPlatform, setLightweightPlatform] = useState(
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.GEMINI),
+  );
+  useEffect(() => {
+    const offMode = onSettingChange(ONBOARDING_MODE_KEY, () => {
+      setOnboardingMode(getSetting(ONBOARDING_MODE_KEY, null));
+    });
+    const offPlatform = onSettingChange(LIGHTWEIGHT_WEB_PLATFORM_KEY, () => {
+      setLightweightPlatform(
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.GEMINI),
+      );
+    });
+    return () => {
+      offMode?.();
+      offPlatform?.();
+    };
+  }, []);
   const [cloudItems, setCloudItems] = useState(
     () => loadRecentCachedCloudCatalog()?.items ?? DEFAULT_FALLBACK_CLOUD_MODELS,
   );
@@ -116,6 +143,14 @@ export function useModelGroups() {
       }
     }
 
+    const isLightweightVooCloud =
+      isVooCloudSignedIn &&
+      onboardingMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(lightweightPlatform);
+    if (isLightweightVooCloud && vooCloudGroups.length > 0) {
+      return vooCloudGroups;
+    }
+
     return [...vooCloudGroups, ...baseGroups, ...configuredCloudGroups];
-  }, [cloudItems, isVooCloudSignedIn, providerConfigs, service.available, service.native, service.statuses]);
+  }, [cloudItems, isVooCloudSignedIn, lightweightPlatform, onboardingMode, providerConfigs, service.available, service.native, service.statuses]);
 }
