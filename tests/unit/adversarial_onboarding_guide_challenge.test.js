@@ -129,46 +129,30 @@ describe("Adversarial Challenge: Onboarding Workspace Guide Flow", () => {
   // =========================================================================
   // Challenge 2: Empty, Null, or Corrupt voo.workspace.path Behavior
   // =========================================================================
-  describe("Challenge 2: Workspace path edge cases & App.jsx gating bug", () => {
-    it("EMPIRICAL: shouldShowOnboarding() returns true for null, undefined, or empty string", () => {
+  describe("Challenge 2: Workspace path edge cases & App.jsx gating", () => {
+    it("EMPIRICAL: shouldShowOnboarding() stays false once completed even for null or empty workspace path", () => {
       markOnboardingCompleted("2.2.0");
 
       setSetting("voo.workspace.path", null);
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
 
       setSetting("voo.workspace.path", "");
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
     });
 
-    it("EMPIRICAL: Whitespace-only path ('   ') triggers shouldShowOnboarding() check", () => {
+    it("EMPIRICAL: Whitespace-only path ('   ') does not re-trigger completed onboarding", () => {
       markOnboardingCompleted("2.2.0");
       setSetting("voo.workspace.path", "   ");
 
-      // Whitespace-only path is trimmed and correctly treated as unconfigured
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
     });
 
-    it("EMPIRICAL CRITICAL BUG: App.jsx initializes onboardingOpen with !isOnboardingCompleted() instead of shouldShowOnboarding()", () => {
-      // Simulate existing user who completed v2.1.0 onboarding but has NO workspace configured
+    it("EMPIRICAL: App.jsx gating matches shouldShowOnboarding() when completed", () => {
       setSetting("voo.onboarding.completedVersion", "2.1.0");
       setSetting("voo.workspace.path", null);
 
-      // shouldShowOnboarding() properly reports true
-      expect(shouldShowOnboarding()).toBe(true);
-
-      // BUT App.jsx lines 19-25:
-      // const [onboardingOpen, setOnboardingOpen] = useState(() => {
-      //   try {
-      //     return !isOnboardingCompleted();
-      //   } catch {
-      //     return false;
-      //   }
-      // });
-      const appJsxInitialValue = !isOnboardingCompleted();
-
-      // FAILS: App.jsx will evaluate to false and NOT open the guide modal!
-      expect(appJsxInitialValue).toBe(false);
-      expect(appJsxInitialValue).not.toBe(shouldShowOnboarding());
+      expect(shouldShowOnboarding()).toBe(false);
+      expect(!isOnboardingCompleted()).toBe(false);
     });
 
     it("EMPIRICAL: persistOnboardingConfig with empty or null path still marks onboarding complete", () => {

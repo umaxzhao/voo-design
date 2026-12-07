@@ -72,7 +72,7 @@ describe("setup guide i18n", () => {
   it("shows the English titles and buttons in English", async () => {
     await loadLocale("en");
     expect(renderGuideAt(0)).toContain("Choose a mode");
-    const last = renderGuideAt(2);
+    const last = renderGuideAt(1);
     expect(last).toContain("Choose a workspace");
     expect(last).toContain("Enter canvas");
     expect(last).toContain("Back");
@@ -82,7 +82,7 @@ describe("setup guide i18n", () => {
   it("keeps the original Chinese titles and buttons in zh", async () => {
     await loadLocale("zh");
     expect(renderGuideAt(0)).toContain("选择使用模式");
-    const last = renderGuideAt(2);
+    const last = renderGuideAt(1);
     expect(last).toContain("选择工作区");
     expect(last).toContain("进入画布");
     expect(last).toContain("上一步");
@@ -124,7 +124,11 @@ describe("setup guide i18n", () => {
   });
 
   it("has no Chinese in any English value and Chinese in every zh value", () => {
+    const BRAND_ONLY_KEYS = new Set(["onboardingGuide.lightweight.vooCloud"]);
     for (const [key, value] of Object.entries(enDict)) expect(value, key).not.toMatch(CJK);
-    for (const [key, value] of Object.entries(zhDict)) expect(value, key).toMatch(CJK);
+    for (const [key, value] of Object.entries(zhDict)) {
+      if (BRAND_ONLY_KEYS.has(key)) continue;
+      expect(value, key).toMatch(CJK);
+    }
   });
 });

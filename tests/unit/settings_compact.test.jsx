@@ -112,12 +112,12 @@ describe("compact settings", () => {
     const html = renderToStaticMarkup(<SettingsDrawer open initialTab="general" onClose={() => {}} />);
     const appearanceIndex = html.indexOf("settings-light-theme");
     const rulersIndex = html.indexOf("settings-show-rulers");
-    const autoSaveIndex = html.indexOf("settings-auto-save-drafts");
+    const versionHistoryIndex = html.indexOf("settings-version-history");
     const workspaceIndex = html.indexOf("settings-workspace-section");
     const profileIndex = html.indexOf("settings-profile-section");
     expect(appearanceIndex).toBeGreaterThan(-1);
     expect(rulersIndex).toBeGreaterThan(appearanceIndex);
-    expect(autoSaveIndex).toBeGreaterThan(rulersIndex);
+    expect(versionHistoryIndex).toBeGreaterThan(rulersIndex);
     expect(workspaceIndex).toBeGreaterThan(-1);
     expect(profileIndex).toBeGreaterThan(-1);
     expect(html).toContain('data-testid="profile-auth-toggle"');

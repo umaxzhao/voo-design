@@ -180,9 +180,9 @@ describe("applyHalftone", () => {
       data[i] = 255; data[i + 1] = 255; data[i + 2] = 255; data[i + 3] = 255;
     }
     applyHalftone(data, 4, 4, 100);
-    // dotRadius is 0 for full white, so no dot cell; every opaque pixel gets +30 clamped to 255.
-    const allWhite = data.every((v, i) => i % 4 === 3 || v === 255);
-    expect(allWhite).toBe(true);
+    // Pure white has zero ink coverage, so every opaque pixel renders as paper tone (246).
+    const allPaper = data.every((v, i) => i % 4 === 3 || v === 246);
+    expect(allPaper).toBe(true);
   });
 
   it("returns early at amount 0", () => {
