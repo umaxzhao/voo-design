@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, Check, Plus, Scan } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import {
   getDesignBotRole,
   getDesignBots,
@@ -54,55 +54,29 @@ function computeDockLaunchPoint(editor, targetPoint) {
 
 /**
  * Playful bottom-right Design Bot squad dock.
- * - Click (or hover) any Bot to type a prompt directly above it.
+ * - Click any Bot to activate it and open the right-side Agent panel directly.
  * - Drag any Bot onto the canvas (pointer becomes Bot pointer + avatar) to place it
- *   at a specific spot, or draw a work-area rectangle to define its exact bounds.
- * - Submitting launches the Bot onto the canvas without opening the side panel;
- *   once drawing finishes, the Bot returns to the bottom-right corner.
+ *   at a specific spot, or draw a work-area rectangle to define its exact bounds
+ *   and type a prompt right on the canvas.
+ * - Once canvas drawing finishes, the Bot returns to the bottom-right corner.
  */
 export default function DesignBotDock({
   activeBot,
   agentGenerating = false,
   onOpenPanel,
   onBotClick = undefined,
-  initialHoveredBotId = null,
 }) {
   const { t } = useI18n();
   const [dockBots, toggleDockBot] = useDockDesignBots();
-  const [hoveredBotId, setHoveredBotId] = useState(initialHoveredBotId);
-  const [pinnedPromptBotId, setPinnedPromptBotId] = useState(null);
   const [pickerOpen, setPickerOpen] = useState(false);
-  const [draft, setDraft] = useState("");
-  const [inputFocused, setInputFocused] = useState(false);
   const [returnedBotId, setReturnedBotId] = useState(null);
   const [canvasSession, setCanvasSession] = useState(null);
   const prevGeneratingRef = useRef(agentGenerating);
   const suppressNextClickRef = useRef(false);
-  const leaveTimerRef = useRef(null);
   const dockRef = useRef(null);
-  const inputRef = useRef(null);
 
   const allBots = getDesignBots("menu");
   const pinnedIds = new Set(dockBots.map((b) => b.id));
-  const promptBotId = pinnedPromptBotId ?? hoveredBotId;
-  const promptBot = dockBots.find((b) => b.id === promptBotId) ?? null;
-
-  const cancelLeaveTimer = () => {
-    if (leaveTimerRef.current) {
-      clearTimeout(leaveTimerRef.current);
-      leaveTimerRef.current = null;
-    }
-  };
-
-  const scheduleCloseHover = () => {
-    cancelLeaveTimer();
-    if (pinnedPromptBotId || inputFocused || draft.trim()) return;
-    leaveTimerRef.current = setTimeout(() => {
-      setHoveredBotId(null);
-    }, 180);
-  };
-
-  useEffect(() => () => cancelLeaveTimer(), []);
 
   // Celebrate briefly when the Bot returns from drawing on the canvas
   useEffect(() => {
@@ -116,28 +90,15 @@ export default function DesignBotDock({
     return undefined;
   }, [agentGenerating, activeBot?.id]);
 
-  // Focus input when user clicks a Bot to open its prompt pill
   useEffect(() => {
-    if (pinnedPromptBotId) {
-      inputRef.current?.focus();
-    }
-  }, [pinnedPromptBotId]);
-
-  useEffect(() => {
-    if (!promptBotId && !pickerOpen) return undefined;
+    if (!pickerOpen) return undefined;
     const onPointerDown = (event) => {
       if (dockRef.current?.contains(event.target)) return;
       setPickerOpen(false);
-      setHoveredBotId(null);
-      setPinnedPromptBotId(null);
-      setInputFocused(false);
     };
     const onKeyDown = (event) => {
       if (event.key !== "Escape") return;
       setPickerOpen(false);
-      setHoveredBotId(null);
-      setPinnedPromptBotId(null);
-      setInputFocused(false);
     };
     document.addEventListener("pointerdown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -145,7 +106,7 @@ export default function DesignBotDock({
       document.removeEventListener("pointerdown", onPointerDown);
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [promptBotId, pickerOpen]);
+  }, [pickerOpen]);
 
   const sendWithBot = (bot, promptText, workArea = null) => {
     const text = String(promptText ?? "").trim();
@@ -227,10 +188,6 @@ export default function DesignBotDock({
 
     // Dispatch headlessly so the Bot draws on canvas without opening the side rail
     dispatchToAgent({ prompt: text, context, autoSend: true, headless: true });
-    setDraft("");
-    setHoveredBotId(null);
-    setPinnedPromptBotId(null);
-    setInputFocused(false);
     setPickerOpen(false);
     setCanvasSession(null);
   };
@@ -240,25 +197,13 @@ export default function DesignBotDock({
       suppressNextClickRef.current = false;
       return;
     }
-    cancelLeaveTimer();
     setActiveDesignBot(bot.id);
     setPickerOpen(false);
     if (onBotClick) {
-      setPinnedPromptBotId(null);
-      setHoveredBotId(null);
-      setInputFocused(false);
       onBotClick(bot);
       return;
     }
-    if (pinnedPromptBotId === bot.id) {
-      setPinnedPromptBotId(null);
-      setHoveredBotId(null);
-      setInputFocused(false);
-      return;
-    }
-    setPinnedPromptBotId(bot.id);
-    setHoveredBotId(bot.id);
-    requestAnimationFrame(() => inputRef.current?.focus());
+    onOpenPanel?.(bot);
   };
 
   /** Start dragging a Bot from the dock onto the canvas. */
@@ -275,8 +220,6 @@ export default function DesignBotDock({
         dragging = true;
         suppressNextClickRef.current = true;
         setActiveDesignBot(bot.id);
-        setHoveredBotId(null);
-        setPinnedPromptBotId(null);
         setPickerOpen(false);
       }
       if (dragging) {
@@ -383,8 +326,6 @@ export default function DesignBotDock({
 
   const handleStartDrawArea = (bot, startPointer = null) => {
     setActiveDesignBot(bot.id);
-    setHoveredBotId(null);
-    setPinnedPromptBotId(null);
     setPickerOpen(false);
     setCanvasSession({
       bot,
@@ -404,8 +345,6 @@ export default function DesignBotDock({
       <div
         ref={dockRef}
         data-testid="design-bot-dock"
-        onMouseEnter={cancelLeaveTimer}
-        onMouseLeave={scheduleCloseHover}
         className="absolute bottom-4 right-4 z-[60] flex flex-col items-end gap-2 select-none"
       >
         {/* Compact borderless squad picker matching VOO's floating popovers */}
@@ -456,76 +395,12 @@ export default function DesignBotDock({
           </div>
         )}
 
-        {/* Minimal borderless quick-prompt pill matching VOO's floating quickbar */}
-        {promptBot &&
-          !pickerOpen &&
-          !canvasSession &&
-          !(agentGenerating && promptBot.id === activeBot?.id) && (
-            <form
-              data-testid="design-bot-quick-prompt"
-              data-bot-id={promptBot.id}
-              onMouseEnter={cancelLeaveTimer}
-              onSubmit={(event) => {
-                event.preventDefault();
-                sendWithBot(promptBot, draft);
-              }}
-              className="flex h-9 w-[280px] items-center gap-1.5 rounded-full bg-neutral-900/95 pl-3.5 pr-1.5 shadow-pop backdrop-blur-md"
-            >
-              <input
-                ref={inputRef}
-                type="text"
-                value={draft}
-                onChange={(event) => setDraft(event.target.value)}
-                onFocus={() => setInputFocused(true)}
-                onBlur={() => setInputFocused(false)}
-                onKeyDown={(event) => event.stopPropagation()}
-                data-testid="design-bot-quick-input"
-                placeholder={t("agent.bot.dock.quickPlaceholder", {
-                  name: promptBot.bot.codename,
-                  role: getDesignBotRole(promptBot, t),
-                })}
-                aria-label={t("agent.bot.dock.quickPlaceholder", {
-                  name: promptBot.bot.codename,
-                  role: getDesignBotRole(promptBot, t),
-                })}
-                className="min-w-0 flex-1 bg-transparent text-[11px] text-neutral-100 outline-none placeholder:text-neutral-400"
-              />
-              <button
-                type="button"
-                data-testid="design-bot-dock-draw-area"
-                title={t("agent.bot.canvas.drawArea")}
-                aria-label={t("agent.bot.canvas.drawArea")}
-                onClick={(event) =>
-                  handleStartDrawArea(promptBot, {
-                    x: event.clientX,
-                    y: event.clientY,
-                  })
-                }
-                className="flex size-6 shrink-0 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
-              >
-                <Scan size={12} strokeWidth={1.75} />
-              </button>
-              <button
-                type="submit"
-                disabled={!draft.trim()}
-                data-testid="design-bot-quick-submit"
-                aria-label={t("agent.bot.dock.send", {
-                  name: promptBot.bot.codename,
-                })}
-                className="flex size-6 shrink-0 items-center justify-center rounded-full bg-[#E5B2FF] text-black transition-opacity hover:bg-[#eed0ff] disabled:opacity-30"
-              >
-                <ArrowUp size={12} strokeWidth={2} />
-              </button>
-            </form>
-          )}
-
         {/* Bottom-right squad lineup */}
         <div className="flex items-center gap-1">
           {dockBots.map((bot, index) => {
             const isOutOnCanvas =
               (agentGenerating && bot.id === activeBot?.id) ||
               canvasSession?.bot?.id === bot.id;
-            const isPromptOpen = promptBotId === bot.id && !isOutOnCanvas;
             const justReturned = returnedBotId === bot.id && !isOutOnCanvas;
             return (
               <div
@@ -551,10 +426,6 @@ export default function DesignBotDock({
 
                 <button
                   type="button"
-                  onMouseEnter={() => {
-                    cancelLeaveTimer();
-                    if (!pickerOpen && !isOutOnCanvas) setHoveredBotId(bot.id);
-                  }}
                   onPointerDown={(event) => handlePointerDownBot(bot, event)}
                   onClick={() => handleClickBot(bot)}
                   aria-label={`${bot.bot.codename} · ${t("agent.panel.open")}`}
@@ -571,9 +442,7 @@ export default function DesignBotDock({
                   className={`voo-ai-fab absolute inset-0 flex size-12 cursor-grab items-center justify-center rounded-2xl bg-transparent transition-all duration-300 active:cursor-grabbing ${
                     isOutOnCanvas
                       ? "pointer-events-none -translate-x-8 -translate-y-8 scale-50 opacity-0"
-                      : isPromptOpen
-                        ? "-translate-y-1.5 scale-110 opacity-100"
-                        : "translate-x-0 translate-y-0 scale-100 opacity-100"
+                      : "translate-x-0 translate-y-0 scale-100 opacity-100 hover:scale-105"
                   }`}
                 >
                   <span
@@ -600,8 +469,6 @@ export default function DesignBotDock({
             aria-expanded={pickerOpen}
             onClick={() => {
               setPickerOpen((prev) => !prev);
-              setHoveredBotId(null);
-              setPinnedPromptBotId(null);
             }}
             className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-neutral-900/95 shadow-menu backdrop-blur-2xl outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
               pickerOpen
@@ -650,5 +517,4 @@ DesignBotDock.propTypes = {
   agentGenerating: PropTypes.bool,
   onOpenPanel: PropTypes.func,
   onBotClick: PropTypes.func,
-  initialHoveredBotId: PropTypes.string,
 };
