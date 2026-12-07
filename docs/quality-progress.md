@@ -6,7 +6,7 @@
 
 - 2026-12-07 Apple Silicon 实机用隔离身份和本地 HTTPS 更新源验收。1.1.0-beta.1 安装更新后以新进程打开 1.1.0-beta.2 窗口。篡改归档、或把有效 beta.2 包声明成 beta.3 均被拒绝，原应用仍可运行。证据见本地 `/tmp/voo-tauri-updater/native-results.json`。
 - 更新通知、打开项目时的阻止逻辑和失败后重试通过浏览器回放，专项单测 21/21 通过。生产 DMG 与 OTA 归档包含同一应用，更新签名由内置公钥验证。证据见本地 `/tmp/voo-tauri-updater/ui.json`、`artifact-verification.log` 和 `ota-signature-verification.log`。
-- 本次仅有 Apple Silicon 本地候选。最新 GitHub 更新入口、Developer ID、公证和其他平台未验收。完整发布检查在全量单测步停止，基线已有 17 项失败。完整检查的修订与日志见 `/tmp/voo-tauri-updater/final-release.json` 和 `final-release.log`。
+- Apple Silicon 候选构建修订为 `cfffc629725d4905743d137ed3830f3580b9142b`。GitHub 最新更新入口仍返回 404，Developer ID、公证和其他平台未验收。完整发布检查在第 4/141 步停止，隔离引擎状态时有 18 项单测失败，默认状态时有 19 项，均在修改前的基线复现。检查证据见本地 `/tmp/voo-tauri-updater/final-release.json`、`final-release.log` 和 `final-release-default-state.log`。
 
 构建和发布入口见 [Mac 更新包说明](release-checklist.md#mac-tauri-更新包)。
 
