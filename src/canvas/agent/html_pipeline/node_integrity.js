@@ -134,6 +134,14 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           node.height = minHeight;
           stats.repaired += 1;
         }
+        // Single-line Canvas2D overhang/tracking slack: prevents last-letter clipping on tracked uppercase logos & bold labels
+        if ((!isFiniteNum(node.boxWidth) || node.boxWidth === 0) && isFiniteNum(node.width) && node.text) {
+          const tracking = Math.max(0, Number(node.letterSpacing) || 0);
+          const extraW = Math.ceil(Math.max(4, fontSize * 0.08 + tracking * Math.max(1, String(node.text).length) * 0.25));
+          if (!hasFrameBounds || (isFiniteNum(node.x) && node.width + extraW <= fw - 8)) {
+            node.width += extraW;
+          }
+        }
         // Multiline Canvas2D safety margin: prevent last-line descender clipping and extra wrap lines
         if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height >= fontSize * 1.9) {
           const slackW = 4;

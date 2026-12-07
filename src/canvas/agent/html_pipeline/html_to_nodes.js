@@ -115,9 +115,17 @@ export function htmlToNodes(doc, frame = {}) {
       }
     }
     const overlay = ['absolute', 'fixed'].includes(css.position);
+    const hasAbsoluteChildren = Array.from(el.children || []).some((c) => {
+      if (['SCRIPT', 'STYLE', 'META', 'LINK', 'HEAD'].includes(c.tagName)) return false;
+      return ['absolute', 'fixed'].includes(view.getComputedStyle(c).position);
+    });
+    const isFixedHeightSection =
+      el !== doc.body &&
+      r.height > 0 &&
+      (hasAbsoluteChildren || ['SECTION', 'HEADER', 'FOOTER', 'MAIN'].includes(el.tagName));
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
       layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : 'hug',
-      layoutHeight: css.height === '100%' ? 'fill' : 'hug' });
+      layoutHeight: css.height === '100%' ? 'fill' : isFixedHeightSection ? 'fixed' : 'hug' });
     el.setAttribute?.('data-voo-src', key);
     const gradient = gradientPaint(css.backgroundImage, parseColor);
     const textClip = (css.backgroundClip || css.webkitBackgroundClip) === 'text';
@@ -176,6 +184,8 @@ export function htmlToNodes(doc, frame = {}) {
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
           alignItems: isTextBadge || (isBoxedContainer && (boxedHorizontal || isActionEl)) ? 'center' : alignItemsMap(css.alignItems),
           justifyContent: isTextBadge ? badgeJustify : (isBoxedContainer && isActionEl ? 'center' : justifyMap(css.justifyContent)),
+          ...(isFixedHeightSection ? { heightMode: 'fixed' } : {}),
+          ...(hasAbsoluteChildren && r.width > 0 ? { widthMode: 'fixed' } : {}),
           wrap: !inferredVerticalBlock && !isTextBadge && !isBoxedContainer && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
