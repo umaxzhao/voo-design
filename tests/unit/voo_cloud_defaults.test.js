@@ -17,6 +17,7 @@ import { AUTH_TOKEN_STORAGE_KEY } from "../../src/shared/auth_storage_keys.js";
 import { DEFAULT_PROVIDER_ID, PROVIDER_ID, API_MEDIA_TYPE } from "../../src/shared/providers.js";
 import { submitRegisteredProviderJob } from "../../src/shared/providers/provider_registry.js";
 import { MODEL_ROUTES_KEY, MODEL_ROUTE_ID } from "../../src/shared/model-routes.js";
+import { isSupportedCloudModel } from "../../src/shared/cloud_models_catalog.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 
 function installMemoryStorage() {
@@ -102,6 +103,17 @@ describe("VOO Cloud Vertex AI agent provider", () => {
     await expect(resolveAgentProvider("credits::gemini-4-neon")).rejects.toMatchObject({
       code: "notSignedIn",
     });
+  });
+
+  it("resolves credits::gpt-6-luna to VOO Cloud OpenAI gateway and accepts it in cloud catalog", async () => {
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "tok_test_openai");
+    const resolved = await resolveAgentProvider("credits::gpt-6-luna");
+    expect(resolved.config.model).toBe("gpt-6-luna");
+    expect(resolved.config.apiKey).toBe("tok_test_openai");
+    expect(resolved.config.baseUrl).toBe("https://voo.run/v1/ai/openai/v1");
+    expect(
+      isSupportedCloudModel({ id: "gpt-6-luna", kind: "text", upstream: "openai" }),
+    ).toBe(true);
   });
 
   it("converts OpenAI chat messages and tools into Vertex AI payload and streams SSE", async () => {

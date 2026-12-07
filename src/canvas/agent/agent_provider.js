@@ -140,6 +140,13 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
     let baseUrl = `${creditsApiBase('302')}/v1`;
     if (lower.startsWith('deepseek-')) {
       baseUrl = creditsApiBase('deepseek');
+    } else if (
+      lower.startsWith('gpt-') ||
+      lower.startsWith('o1') ||
+      lower.startsWith('o3') ||
+      lower.startsWith('o4')
+    ) {
+      baseUrl = `${creditsApiBase('openai')}/v1`;
     } else if (isDashScopeModel(modelId)) {
       baseUrl = `${creditsApiBase('dashscope')}/compatible-mode/v1`;
     } else if (isArkModel(modelId)) {
