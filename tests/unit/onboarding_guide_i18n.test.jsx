@@ -24,11 +24,11 @@ import zhDict from "../../src/shared/i18n/onboarding-guide-zh.js";
 const CJK = /[㐀-鿿＀-￯]/;
 const ONBOARDING_DIR = path.resolve("src/canvas/components/onboarding");
 const WORKSPACE = { path: "Virtual Workspace", type: "web-idb", name: "Virtual Workspace" };
-const ZH_TITLES = ["选择使用模式", "选择工作区"];
+const BRAND_LABELS = new Set(["onboardingGuide.lightweight.vooCloud"]);
 
 /** Renders the whole guide on a given step by seeding the session draft it resumes from. */
 function renderGuideAt(stepIndex) {
-  const store = new Map([["voo.onboarding.draft", JSON.stringify({ stepIndex, selectedAgent: "claude" })]]);
+  const store = new Map([["voo.onboarding.draft", JSON.stringify({ stepIndex, selectedMode: "agent", selectedAgent: "claude" })]]);
   window.sessionStorage = {
     getItem: (k) => store.get(k) ?? null,
     setItem: (k, v) => store.set(k, String(v)),
@@ -58,7 +58,7 @@ describe("setup guide i18n", () => {
 
   it("renders every guide step without Chinese characters in English", async () => {
     await loadLocale("en");
-    for (let step = 0; step < 2; step += 1) {
+    for (let step = 0; step < 3; step += 1) {
       const html = renderGuideAt(step);
       expect(html, `guide step ${step}`).not.toMatch(CJK);
       expect(html, `guide step ${step}`).not.toMatch(/onboardingGuide\./);
@@ -125,6 +125,9 @@ describe("setup guide i18n", () => {
 
   it("has no Chinese in any English value and Chinese in every zh value", () => {
     for (const [key, value] of Object.entries(enDict)) expect(value, key).not.toMatch(CJK);
-    for (const [key, value] of Object.entries(zhDict)) expect(value, key).toMatch(CJK);
+    for (const [key, value] of Object.entries(zhDict)) {
+      if (BRAND_LABELS.has(key)) expect(value, key).toBe(enDict[key]);
+      else expect(value, key).toMatch(CJK);
+    }
   });
 });

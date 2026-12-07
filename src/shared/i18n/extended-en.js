@@ -1728,6 +1728,7 @@ export default {
   "credits.rechargeTitle": "Recharge Credits",
   "credits.rechargeUnavailable": "Recharge is not available yet",
   "credits.rechargeButton": "Recharge",
+  "credits.rechargeFailed": "Could not start the recharge. Please try again.",
   "credits.ledgerButton": "Ledger",
   "credits.ledgerTitle": "Credits Ledger",
   "credits.goToRecharge": "Recharge",

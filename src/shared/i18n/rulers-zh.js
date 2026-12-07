@@ -15,6 +15,8 @@ export default {
   "settings.appearance.lightThemeHint": "将面板和界面切换为浅色；画布保持自身颜色。",
   "settings.canvas.title": "画布",
   "settings.canvas.showRulers": "显示标尺",
+  "settings.canvas.versionHistory": "版本历史",
+  "settings.canvas.versionHistoryHint": "在历史记录面板中显示已命名的版本。",
   "settings.canvas.rulersHint": "默认隐藏。也可按 Shift+R（⇧R）切换标尺。",
   "editor.rulers.toggle": "显示/隐藏标尺",
   "editor.rulers.show": "显示标尺",

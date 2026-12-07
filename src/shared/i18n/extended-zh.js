@@ -1698,6 +1698,7 @@ export default {
   "credits.rechargeTitle": "充值积分",
   "credits.rechargeUnavailable": "暂未开通充值服务",
   "credits.rechargeButton": "充值",
+  "credits.rechargeFailed": "无法发起充值，请重试。",
   "credits.ledgerButton": "积分明细",
   "credits.ledgerTitle": "积分明细",
   "credits.goToRecharge": "去充值",
