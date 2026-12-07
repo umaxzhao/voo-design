@@ -8,10 +8,26 @@ This one bundle is everything VOO needs in DeepSeek Harness:
 | `mcp-voo` | The `mcp__voo__*` canvas tools that drive whichever editor page is linked to the bridge — the sidebar panel, or the open VOO desktop app. |
 | `voo-model-bridge` | `http://127.0.0.1:4399/v1`, the Harness model in OpenAI format for the editor's own agent. |
 
-Install it once:
+## Install from the plugin market
+
+DeepSeek Harness reads plugin indexes from **Plugins → Discover**. Add this
+source once, then install **VOO** from the card:
+
+```
+https://raw.githubusercontent.com/umaxzhao/dsh-voo/main/index.json
+```
+
+The market build installs the same bundle from a pinned commit of
+[umaxzhao/dsh-voo](https://github.com/umaxzhao/dsh-voo), so no local checkout or
+absolute path is needed: the MCP row resolves its server entry inside the
+installing profile. Turn on the experimental **Custom plugin indexes** bundle
+first if **Discover** is not shown.
+
+Install a local build directly (development only):
 
 ```sh
-dsh plugin --profile desktop add "link:/absolute/path/to/plugins/voo"
+node scripts/build-agent-plugin.mjs /absolute/new/plugin-folder
+dsh plugin --profile desktop add "link:/absolute/new/plugin-folder"
 ```
 
 Restart Harness when the bundle does not activate through HMR, then open a
