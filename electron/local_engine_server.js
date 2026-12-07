@@ -213,6 +213,75 @@ function findLlamaServerBinary(env = process.env, explicitPath = "", modelsRoot 
   );
 }
 
+function findH3NcnnBinary(env = process.env, explicitPath = "", modelsRoot = "") {
+  return findRuntimeBinary(
+    "h3-ncnn-vulkan",
+    env,
+    explicitPath || sanitizePath(env.VOO_H3_NCNN_BIN),
+    modelsRoot,
+    [
+      "/Volumes/TD/env/bin/h3-ncnn-vulkan",
+      "/opt/homebrew/bin/h3-ncnn-vulkan",
+      "/usr/local/bin/h3-ncnn-vulkan",
+      "C:\\Data\\voo_models\\bin\\h3\\h3-ncnn-vulkan.exe",
+      "C:\\Data\\voo_models\\bin\\h3-ncnn-vulkan.exe",
+    ],
+    "h3",
+  );
+}
+
+const H3_REQUIRED_MODEL_FILES = Object.freeze([
+  "transformer/fl2va/transformer-core.ncnn.param",
+  "transformer/fl2va/transformer-core.ncnn.bin",
+  "text_encoder/text_encoder.ncnn.param",
+  "vae/decoder.ncnn.param",
+  "audio_vae/decoder.ncnn.param",
+]);
+
+function findInstalledH3ModelDir(modelsRoot) {
+  if (!modelsRoot) return null;
+  const baseDir = path.join(modelsRoot, "video", "minimax-h3");
+  const candidates = [path.join(baseDir, "h3"), baseDir];
+  for (const dir of candidates) {
+    if (!isDirSafe(dir)) continue;
+    const ok = H3_REQUIRED_MODEL_FILES.every((rel) => isFileSafe(path.join(dir, rel)));
+    if (ok) return dir;
+  }
+  return null;
+}
+
+function roundToMultipleOf32(value, fallback) {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.max(64, Math.round(n / 32) * 32);
+}
+
+function writeImageInputToFile(imageInput, destDir, stem) {
+  if (typeof imageInput !== "string" || !imageInput.trim()) return null;
+  const trimmed = imageInput.trim();
+  const dataUrlMatch = /^data:image\/([a-z0-9.+-]+);base64,(.+)$/is.exec(trimmed);
+  if (dataUrlMatch) {
+    const ext = dataUrlMatch[1].toLowerCase().includes("png")
+      ? "png"
+      : dataUrlMatch[1].toLowerCase().includes("webp")
+        ? "webp"
+        : "jpg";
+    const outPath = path.join(destDir, `${stem}.${ext}`);
+    fs.writeFileSync(outPath, Buffer.from(dataUrlMatch[2], "base64"));
+    return outPath;
+  }
+  if (isFileSafe(trimmed)) {
+    return trimmed;
+  }
+  // Raw base64 image fallback
+  if (/^[A-Za-z0-9+/=\s]+$/.test(trimmed) && trimmed.length > 64) {
+    const outPath = path.join(destDir, `${stem}.png`);
+    fs.writeFileSync(outPath, Buffer.from(trimmed, "base64"));
+    return outPath;
+  }
+  return null;
+}
+
 function findUnlimitedSvgFiles(modelsRoot) {
   const dir = path.join(modelsRoot, "unlimited-svg");
   if (!isDirSafe(dir)) return null;
@@ -478,6 +547,7 @@ export function createLocalEngineServer({
   platform = process.platform,
   arch = process.arch,
   fetchImpl = globalThis.fetch,
+  spawnImpl = spawn,
   hy3dManager: injectedHy3dManager = null,
   jobHandlers = {},
   idleUnloadMs,
@@ -614,6 +684,7 @@ export function createLocalEngineServer({
           hy3dWeightsDir: sanitizePath(parsed?.hy3dWeightsDir),
           sdServerBinaryPath: sanitizePath(parsed?.sdServerBinaryPath),
           sdServerEndpoint: sanitizePath(parsed?.sdServerEndpoint),
+          h3NcnnBinaryPath: sanitizePath(parsed?.h3NcnnBinaryPath),
           unlimitedSvgEndpoint: sanitizePath(parsed?.unlimitedSvgEndpoint),
         };
       }
@@ -626,6 +697,7 @@ export function createLocalEngineServer({
       hy3dWeightsDir: "",
       sdServerBinaryPath: "",
       sdServerEndpoint: "",
+      h3NcnnBinaryPath: "",
       unlimitedSvgEndpoint: "",
     };
   }
@@ -961,7 +1033,7 @@ export function createLocalEngineServer({
       };
     }
 
-    // Auto-provision the matching local inference runtime (sd-server / llama-server)
+    // Auto-provision the matching local inference runtime (sd-server / llama-server / h3-ncnn-vulkan)
     // in the background if missing, so users never have to install runtimes manually.
     if (options.autoInstallRuntime !== false) {
       const requiredRuntimeId =
@@ -969,7 +1041,9 @@ export function createLocalEngineServer({
           ? "sd-server"
           : model.runtime === "llama-server" || model.runtime === "unlimited-svg"
             ? "llama-server"
-            : null;
+            : model.runtime === "h3-ncnn-vulkan"
+              ? "h3-ncnn-vulkan"
+              : null;
       if (requiredRuntimeId && !getRuntimeBinaryPath(requiredRuntimeId)) {
         startRuntimeInstall(requiredRuntimeId, options);
       }
@@ -1134,6 +1208,9 @@ export function createLocalEngineServer({
     }
     if (runtimeId === "llama-server") {
       return findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+    }
+    if (runtimeId === "h3-ncnn-vulkan") {
+      return findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, storageConfig.modelsRoot);
     }
     return null;
   }
@@ -1903,6 +1980,200 @@ export function createLocalEngineServer({
       return;
     }
 
+    if (job.capability === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
+      const h3Binary = findH3NcnnBinary(
+        env,
+        storageConfig.h3NcnnBinaryPath,
+        storageConfig.modelsRoot,
+      );
+      if (!h3Binary) {
+        job.status = "failed";
+        job.phase = "failed";
+        job.error = {
+          code: "localEngine.runtimeNotInstalled",
+          message:
+            "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
+        };
+        job.completedAt = Date.now();
+        return;
+      }
+      const h3ModelDir = findInstalledH3ModelDir(storageConfig.modelsRoot);
+      if (!h3ModelDir) {
+        job.status = "failed";
+        job.phase = "failed";
+        job.error = {
+          code: "localEngine.modelNotInstalled",
+          message:
+            "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
+        };
+        job.completedAt = Date.now();
+        return;
+      }
+
+      touchLoadedModel({
+        modelId: job.model || "minimax-h3-pruned-q4",
+        capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
+        estimatedBytes: 14 * 1024 ** 3,
+        unload: null,
+      });
+
+      const rawInput = job.input || {};
+      const prompt = String(rawInput.prompt || "").trim();
+      const width = roundToMultipleOf32(rawInput.width, 640);
+      const height = roundToMultipleOf32(rawInput.height, 352);
+      const frames =
+        Number.isFinite(Number(rawInput.video_frames)) && Number(rawInput.video_frames) > 0
+          ? Math.max(16, Math.round(Number(rawInput.video_frames)))
+          : Number.isFinite(Number(rawInput.duration)) && Number(rawInput.duration) > 0
+            ? Math.max(16, Math.round(Number(rawInput.duration) * 24))
+            : 56;
+      const steps =
+        Number.isFinite(Number(rawInput.steps)) && Number(rawInput.steps) > 0
+          ? Math.round(Number(rawInput.steps))
+          : 50;
+      const seed = Number.isFinite(Number(rawInput.seed))
+        ? Math.round(Number(rawInput.seed))
+        : 42;
+      const roughMode = Number.isFinite(Number(rawInput.rough_mode))
+        ? Math.max(0, Math.min(3, Math.round(Number(rawInput.rough_mode))))
+        : 0;
+
+      const workDir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-h3-job-"));
+      const pagingDir = path.join(storageConfig.modelsRoot, "tmp", "h3-paging");
+      fs.mkdirSync(pagingDir, { recursive: true });
+      const outputPath = path.join(workDir, "output.webm");
+
+      try {
+        const firstImagePath = writeImageInputToFile(
+          rawInput.init_image || rawInput.image || rawInput.first_image,
+          workDir,
+          "first",
+        );
+        const lastImagePath = writeImageInputToFile(
+          rawInput.end_image || rawInput.last_image,
+          workDir,
+          "last",
+        );
+        const workflow = firstImagePath || lastImagePath ? "fl2va" : "t2va";
+
+        const args = [
+          "-t", workflow,
+          "-m", h3ModelDir,
+          "-s", `${width},${height}`,
+          "-f", String(frames),
+          "-l", String(steps),
+          "-r", String(seed),
+          "--rough-mode", String(roughMode),
+          "-p", prompt,
+          "-o", outputPath,
+        ];
+        if (firstImagePath) {
+          args.push("-i", firstImagePath);
+        }
+        if (lastImagePath) {
+          args.push("--last-image", lastImagePath);
+        }
+
+        job.phase = "generating";
+        job.stage = "generating";
+        job.percent = 5;
+
+        await new Promise((resolve, reject) => {
+          const child = spawnImpl(h3Binary, args, {
+            cwd: path.dirname(h3Binary),
+            env: {
+              ...env,
+              H3_WEIGHT_TMPDIR: env.H3_WEIGHT_TMPDIR || pagingDir,
+            },
+            windowsHide: true,
+          });
+          let stderrTail = "";
+          const onLine = (chunk) => {
+            const text = String(chunk || "");
+            stderrTail = (stderrTail + text).slice(-4000);
+            const stepMatch = /(\d+)\s*\/\s*(\d+)/.exec(text);
+            if (stepMatch) {
+              const cur = Number(stepMatch[1]);
+              const tot = Number(stepMatch[2]);
+              if (Number.isFinite(cur) && Number.isFinite(tot) && tot > 0 && cur <= tot) {
+                job.percent = Math.max(5, Math.min(95, Math.round((cur / tot) * 90) + 5));
+              }
+            }
+          };
+          child.stdout?.on("data", onLine);
+          child.stderr?.on("data", onLine);
+
+          const onAbort = () => {
+            try {
+              child.kill("SIGTERM");
+            } catch {
+              // ignore
+            }
+          };
+          if (job.abortController.signal.aborted) {
+            onAbort();
+          } else {
+            job.abortController.signal.addEventListener("abort", onAbort, { once: true });
+          }
+
+          child.on("error", (err) => {
+            job.abortController.signal.removeEventListener("abort", onAbort);
+            reject(err);
+          });
+          child.on("close", (code) => {
+            job.abortController.signal.removeEventListener("abort", onAbort);
+            if (job.abortController.signal.aborted) {
+              const err = new Error("Video generation cancelled.");
+              err.code = "localEngine.cancelled";
+              reject(err);
+              return;
+            }
+            if (code !== 0) {
+              const err = new Error(
+                `h3-ncnn-vulkan exited with code ${code}${stderrTail.trim() ? `: ${stderrTail.trim().slice(-300)}` : ""}`,
+              );
+              err.code = "localEngine.videoExecutionFailed";
+              reject(err);
+              return;
+            }
+            resolve();
+          });
+        });
+
+        if (!isFileSafe(outputPath)) {
+          const err = new Error("h3-ncnn-vulkan completed without producing an output video file.");
+          err.code = "localEngine.noOutput";
+          throw err;
+        }
+        const webmBuffer = fs.readFileSync(outputPath);
+        const b64 = webmBuffer.toString("base64");
+        job.status = "completed";
+        job.phase = "done";
+        job.stage = "done";
+        job.percent = 100;
+        job.result = {
+          output_format: "webm",
+          mime_type: "video/webm",
+          b64_json: b64,
+          dataUrl: `data:video/webm;base64,${b64}`,
+          model: job.model || "minimax-h3-pruned-q4",
+          workflow,
+          width,
+          height,
+          frames,
+        };
+        job.completedAt = Date.now();
+        completedJobsCount += 1;
+        return;
+      } finally {
+        try {
+          fs.rmSync(workDir, { recursive: true, force: true });
+        } catch {
+          // ignore cleanup failure
+        }
+      }
+    }
+
     // Lightweight ONNX/WASM capabilities execute directly in client/WebGPU using `/assets/:filename`
     if (
       job.capability === VOO_LOCAL_CAPABILITY_ID.MATTING ||
@@ -2020,6 +2291,7 @@ export function createLocalEngineServer({
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
     const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+    const h3Binary = findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, storageConfig.modelsRoot);
 
     const models = VOO_ALL_CATALOG_MODELS.map((entry) => {
       const dl = downloads.get(entry.id) ?? null;
@@ -2044,6 +2316,13 @@ export function createLocalEngineServer({
         } else {
           resolvedPath = path.join(storageConfig.modelsRoot, "assets", entry.filename);
         }
+      } else if (entry.runtime === "h3-ncnn-vulkan") {
+        const h3Dir = findInstalledH3ModelDir(storageConfig.modelsRoot);
+        const baseDir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
+        installed = Boolean(h3Dir);
+        sizeBytes = isDirSafe(baseDir) ? directorySizeBytes(baseDir) : 0;
+        resolvedPath = h3Dir || baseDir;
+        source = installed ? "managed" : null;
       } else if (entry.runtime === "sd-server" || entry.runtime === "llama-server" || entry.runtime === "video-server") {
         const dir = path.join(storageConfig.modelsRoot, entry.subdir || entry.id);
         installed = hasAnyModelFile(dir, [".gguf", ".safetensors"]);
@@ -2102,8 +2381,10 @@ export function createLocalEngineServer({
               ? Boolean(sdBinary || sdEndpoint)
               : entry.runtime === "llama-server"
                 ? Boolean(llamaBinary)
-                : entry.runtime === "video-server"
-                  ? Boolean(storageConfig.videoServerEndpoint || env.VOO_VIDEO_SERVER_ENDPOINT)
+                : entry.runtime === "h3-ncnn-vulkan"
+                  ? Boolean(h3Binary)
+                  : entry.runtime === "video-server"
+                    ? Boolean(storageConfig.videoServerEndpoint || env.VOO_VIDEO_SERVER_ENDPOINT)
                   : entry.runtime === "unlimited-svg"
                     ? Boolean(
                         llamaBinary ||
@@ -2131,6 +2412,7 @@ export function createLocalEngineServer({
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
     const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+    const h3Binary = findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, storageConfig.modelsRoot);
 
     const capabilities = {};
     for (const capId of VOO_LOCAL_ENGINE_CAPABILITY_ORDER) {
@@ -2152,6 +2434,9 @@ export function createLocalEngineServer({
           (sdBinary || sdEndpoint) && readyModels.length > 0
             ? "ready"
             : "downloadable";
+      } else if (capId === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
+        backend = "h3-ncnn-vulkan";
+        status = readyModels.length > 0 ? "ready" : "downloadable";
       } else if (capId === VOO_LOCAL_CAPABILITY_ID.VECTORIZE) {
         backend = "rustorizer-wasm";
       }
@@ -2209,6 +2494,10 @@ export function createLocalEngineServer({
           binaryPath: llamaBinary,
           endpoint: storageConfig.unlimitedSvgEndpoint || env.VOO_UNLIMITED_SVG_ENDPOINT || null,
         },
+        h3Ncnn: {
+          found: Boolean(h3Binary),
+          binaryPath: h3Binary,
+        },
         managed: getRuntimesSnapshot(),
       },
     };
@@ -2221,6 +2510,7 @@ export function createLocalEngineServer({
     });
     const sdBinary = findSdServerBinary(env, storageConfig.sdServerBinaryPath, storageConfig.modelsRoot);
     const llamaBinary = findLlamaServerBinary(env, storageConfig.llamaServerBinaryPath, storageConfig.modelsRoot);
+    const h3Binary = findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, storageConfig.modelsRoot);
     const mem = process.memoryUsage();
     return {
       ok: true,
@@ -2670,12 +2960,26 @@ export function createLocalEngineServer({
       if (method === "GET" && pathname === "/sdcpp/v1/capabilities") {
         const capSnap = getCapabilitiesSnapshot();
         const readyImage = capSnap.capabilities[VOO_LOCAL_CAPABILITY_ID.IMAGE]?.readyModels ?? [];
+        const readyVideo = capSnap.capabilities[VOO_LOCAL_CAPABILITY_ID.VIDEO]?.readyModels ?? [];
+        const supportedModes = [
+          ...(readyImage.length > 0 ? ["img_gen"] : []),
+          ...(readyVideo.length > 0 ? ["vid_gen"] : []),
+        ];
+        const primaryModel = readyImage[0] || readyVideo[0] || "voo-local-engine";
         sendJson(res, 200, {
           service: VOO_LOCAL_ENGINE_SERVICE,
           version: VOO_LOCAL_ENGINE_VERSION,
-          model: { name: readyImage[0] || "voo-local-engine", stem: readyImage[0] || "voo-local-engine" },
-          supported_modes: readyImage.length > 0 ? ["img_gen"] : [],
-          features_by_mode: { img_gen: { init_image: readyImage.length > 0 } },
+          model: { name: primaryModel, stem: primaryModel },
+          supported_modes: supportedModes,
+          output_formats_by_mode: {
+            ...(readyVideo.length > 0 ? { vid_gen: ["webm"] } : {}),
+          },
+          features_by_mode: {
+            img_gen: { init_image: readyImage.length > 0 },
+            ...(readyVideo.length > 0
+              ? { vid_gen: { init_image: true, end_image: true, audio: true } }
+              : {}),
+          },
         });
         return;
       }
@@ -2689,6 +2993,21 @@ export function createLocalEngineServer({
         const job = enqueueJob({
           capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
           model: body?.model ?? null,
+          input: body,
+        });
+        sendJson(res, 202, { id: job.id, status: job.status });
+        return;
+      }
+
+      if (method === "POST" && pathname === "/sdcpp/v1/vid_gen") {
+        if (!isAuthorizedToken(req)) {
+          sendJson(res, 401, { ok: false, error: "unauthorized" });
+          return;
+        }
+        const body = await readJsonBody(req);
+        const job = enqueueJob({
+          capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
+          model: body?.model ?? "minimax-h3-pruned-q4",
           input: body,
         });
         sendJson(res, 202, { id: job.id, status: job.status });

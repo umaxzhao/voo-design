@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -491,5 +492,116 @@ describe("VOO Local Engine unified daemon", () => {
     });
     expect(noImg.status).toBe(503);
     expect((await noImg.json()).error).toBe("localEngine.modelNotInstalled");
+
+    const h3Rt = rtJson.runtimes.find((r) => r.id === "h3-ncnn-vulkan");
+    expect(h3Rt?.archiveUrl).toBe("https://voo.run/runtimes/h3-ncnn-vulkan-20261205-windows.zip");
+  });
+
+  it("runs MiniMax H3 video generation directly in-app via h3-ncnn-vulkan without an external server", async () => {
+    const stateDir = makeTempDir("voo-h3-state-");
+    const modelsRoot = makeTempDir("voo-h3-models-");
+    const h3BinDir = path.join(modelsRoot, "bin", "h3");
+    fs.mkdirSync(h3BinDir, { recursive: true });
+    const fakeBinName = process.platform === "win32" ? "h3-ncnn-vulkan.exe" : "h3-ncnn-vulkan";
+    const fakeBinPath = path.join(h3BinDir, fakeBinName);
+    fs.writeFileSync(fakeBinPath, "#!/bin/sh\n", { mode: 0o755 });
+
+    // Seed required h3-ncnn model marker files
+    const h3Dir = path.join(modelsRoot, "video", "minimax-h3", "h3");
+    for (const rel of [
+      "transformer/fl2va/transformer-core.ncnn.param",
+      "transformer/fl2va/transformer-core.ncnn.bin",
+      "text_encoder/text_encoder.ncnn.param",
+      "vae/decoder.ncnn.param",
+      "audio_vae/decoder.ncnn.param",
+    ]) {
+      const full = path.join(h3Dir, rel);
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, "stub");
+    }
+
+    const spawnedCalls = [];
+    const fakeWebmBytes = Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 0x01, 0x02, 0x03, 0x04]);
+    const fakeSpawn = (bin, args, opts) => {
+      spawnedCalls.push({ bin, args, opts });
+      const child = new EventEmitter();
+      child.stdout = new EventEmitter();
+      child.stderr = new EventEmitter();
+      child.kill = () => {};
+      const outIdx = args.indexOf("-o");
+      const outPath = outIdx >= 0 ? args[outIdx + 1] : null;
+      setImmediate(() => {
+        child.stderr.emit("data", "step 25/50\n");
+        if (outPath) fs.writeFileSync(outPath, fakeWebmBytes);
+        child.emit("close", 0);
+      });
+      return child;
+    };
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      spawnImpl: fakeSpawn,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    // Capabilities should report video ready via h3-ncnn-vulkan
+    const capRes = await fetch(`${started.endpoint}/capabilities`);
+    const capJson = await capRes.json();
+    expect(capJson.capabilities.video.ready).toBe(true);
+    expect(capJson.capabilities.video.backend).toBe("h3-ncnn-vulkan");
+    expect(capJson.capabilities.video.readyModels).toContain("minimax-h3-pruned-q4");
+
+    // /sdcpp/v1/capabilities should advertise vid_gen + webm
+    const sdCapRes = await fetch(`${started.endpoint}/sdcpp/v1/capabilities`);
+    const sdCapJson = await sdCapRes.json();
+    expect(sdCapJson.supported_modes).toContain("vid_gen");
+    expect(sdCapJson.output_formats_by_mode.vid_gen).toContain("webm");
+
+    // Submit a video job through /sdcpp/v1/vid_gen and poll until completed
+    const submitRes = await fetch(`${started.endpoint}/sdcpp/v1/vid_gen`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${started.token}`,
+      },
+      body: JSON.stringify({
+        model: "minimax-h3-pruned-q4",
+        prompt: "A red ceramic teapot rotates on a pale oak table.",
+        width: 640,
+        height: 352,
+        video_frames: 56,
+        steps: 50,
+        seed: 42,
+        rough_mode: 2,
+      }),
+    });
+    expect(submitRes.status).toBe(202);
+    const { id: jobId } = await submitRes.json();
+    expect(jobId).toBeTruthy();
+
+    let jobJson = null;
+    for (let i = 0; i < 30; i += 1) {
+      const pollRes = await fetch(`${started.endpoint}/sdcpp/v1/jobs/${encodeURIComponent(jobId)}`, {
+        headers: { Authorization: `Bearer ${started.token}` },
+      });
+      jobJson = await pollRes.json();
+      if (jobJson.status === "completed" || jobJson.status === "failed") break;
+      await new Promise((r) => setTimeout(r, 20));
+    }
+
+    expect(jobJson?.status).toBe("completed");
+    expect(jobJson?.result?.output_format).toBe("webm");
+    expect(jobJson?.result?.b64_json).toBe(fakeWebmBytes.toString("base64"));
+    expect(spawnedCalls).toHaveLength(1);
+    expect(spawnedCalls[0].bin).toBe(fakeBinPath);
+    expect(spawnedCalls[0].args).toContain("-t");
+    expect(spawnedCalls[0].args).toContain("t2va");
+    expect(spawnedCalls[0].args).toContain("-m");
+    expect(spawnedCalls[0].args).toContain(h3Dir);
+    expect(spawnedCalls[0].args).toContain("--rough-mode");
+    expect(spawnedCalls[0].args).toContain("2");
   });
 });
