@@ -18,6 +18,10 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
   let imageAssetsGenerated = 0;
   let imageAssetFailures = 0;
   try {
+    // Immediately center the target artboard in the unobstructed viewport so the user watches the entire AI generation dead-center.
+    if (frame?.width > 0 && frame?.height > 0) {
+      editor?.zoomToSelection?.([{ x: frame.x || 0, y: frame.y || 0, width: frame.width, height: frame.height }]);
+    }
     let references = visualReferences.filter((image) => typeof image?.dataUrl === 'string' && image.dataUrl.startsWith('data:image/'));
     let generatedReference = null;
     const isTextOnlyModel = Boolean(config?.model) && !supportsVision(config?.model);
@@ -182,6 +186,13 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       signal?.throwIfAborted(); progress(stage, 'completed');
     }
     editor.clearSelection?.();
+    if (streamer?.frameId) {
+      const finalDoc = editor?.getDocument?.() ?? editor?.getDoc?.();
+      const rootNode = finalDoc?.nodes?.find((n) => n?.id === streamer.frameId);
+      if (rootNode?.width > 0 && rootNode?.height > 0) {
+        editor.zoomToSelection?.([rootNode]);
+      }
+    }
     const visualReferenceSource = generatedReference ? 'generated' : references.length ? 'provided' : 'none';
     return { html: reviewed.html, directionId: direction.id, frameId: streamer.frameId ?? null, nodeCount: streamer.previous.size, verbosityPenalty: checks.verbosityPenalty, visualReferenceGenerated: Boolean(generatedReference), visualReferenceSource, visualReferences: references, imageAssetSlots, imageAssetsGenerated, imageAssetFailures, trace };
   } catch (error) { progress(stage, signal?.aborted ? 'cancelled' : 'failed'); throw error; }

@@ -58,6 +58,7 @@ export class CanvasStreamer {
         if (curDoc && curDoc.height < effectiveHeight && typeof this.editor.setDoc === "function") {
           this.editor.setDoc({ ...curDoc, height: effectiveHeight }, { commit: false });
         }
+        this.editor.zoomToSelection?.([{ x: this.frame.x || 0, y: this.frame.y || 0, width: effectiveFrame.width, height: effectiveFrame.height }]);
       }
       const rawNodes = this.convert(doc, effectiveFrame);
       const { nodes } = validateAndRepairNodes(rawNodes, effectiveFrame);

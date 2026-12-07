@@ -80,6 +80,7 @@ export default function AgentPanelView({
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
   return (
     <section
+      data-testid="agent-panel"
       aria-label={t("agent.panel.title")}
       className="relative flex h-full w-full flex-col overflow-hidden rounded-3xl bg-black text-neutral-100 shadow-panel"
     >
