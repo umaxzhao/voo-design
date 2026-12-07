@@ -253,7 +253,7 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
             return send(id, { contents: [content] });
           } catch (error) {
             const text = error.message === "mcp.noCanvas"
-              ? "No VOO canvas is connected. Open VOO Design (npm run dev / desktop) with the bridge enabled."
+              ? "No VOO canvas is connected. Open https://voo.run/editor/?mcp=1 in your browser (or open the VOO Create desktop app) and retry."
               : error.message || "Failed to read resource";
             return send(id, { isError: true, content: [{ type: "text", text }] });
           }
@@ -277,7 +277,7 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
             return send(id, { content });
           } catch (error) {
             const text = error.message === "mcp.noCanvas"
-              ? "No VOO canvas is connected. Open VOO Design (npm run dev / desktop) with the bridge enabled."
+              ? "No VOO canvas is connected. Open https://voo.run/editor/?mcp=1 in your browser (or open the VOO Create desktop app) and retry."
               : error.message || "Tool execution failed";
             return send(id, { isError: true, content: [{ type: "text", text }] });
           }
@@ -296,13 +296,28 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
   return { ready: () => bridge?.ready(), async close() { lines.close(); await bridge?.close(); } };
 }
 
-export async function startMcpStdioServer() {
-  const server = createMcpStdioServer({ input: process.stdin, output: process.stdout });
-  process.stdin.once("end", () => { void server.close(); });
-  for (const signal of ["SIGINT", "SIGTERM"]) {
-    process.once(signal, () => { void server.close().then(() => process.exit(0)); });
+export async function startMcpStdioServer({ embedBridge = process.env.VOO_MCP_EMBED_BRIDGE === "1" } = {}) {
+  let embedded = null;
+  if (embedBridge) {
+    try {
+      const { startEmbeddedMcpBridge } = await import("./embedded_bridge.js");
+      embedded = await startEmbeddedMcpBridge();
+    } catch {
+      // Fall back to connecting to an external bridge (desktop app / npm run bridge).
+    }
   }
-  // Discovery must work before the desktop starts. Connect lazily on a tool
-  // call, and never bind the desktop's port from this short-lived MCP process.
-  return server;
+  const server = createMcpStdioServer({ input: process.stdin, output: process.stdout });
+  const closeAll = async () => {
+    await server.close();
+    if (embedded) {
+      const b = embedded;
+      embedded = null;
+      await b.close().catch(() => {});
+    }
+  };
+  process.stdin.once("end", () => { void closeAll(); });
+  for (const signal of ["SIGINT", "SIGTERM"]) {
+    process.once(signal, () => { void closeAll().then(() => process.exit(0)); });
+  }
+  return { ...server, close: closeAll };
 }
