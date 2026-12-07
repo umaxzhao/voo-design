@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkles, Volume2, VolumeX } from "lucide-react";
+import { Camera, Download, Film, Languages, LayoutTemplate, Palette, Pause, PenLine, Play, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
@@ -190,6 +190,8 @@ function EditorContextualTaskBar({
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
+  const [motionTimelineOpen, setMotionTimelineOpen] = useState(false);
+  const [framePlaying, setFramePlaying] = useState(false);
   const [position, setPosition] = useState(null);
   const [vectorizeOpen, setVectorizeOpen] = useState(false);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
@@ -242,6 +244,14 @@ function EditorContextualTaskBar({
     window.addEventListener("voo:model3d-orbit-state", onOrbitState);
     return () => window.removeEventListener("voo:model3d-orbit-state", onOrbitState);
   }, [node?.id, node?.kind]);
+  useEffect(() => {
+    const onMotionState = (event) => {
+      if (typeof event.detail?.open === "boolean") setMotionTimelineOpen(event.detail.open);
+      if (typeof event.detail?.playing === "boolean") setFramePlaying(event.detail.playing);
+    };
+    window.addEventListener("voo:motion-timeline-state", onMotionState);
+    return () => window.removeEventListener("voo:motion-timeline-state", onMotionState);
+  }, []);
   const label = key => t(`editor.taskbar.${key}`);
   const edit = patch => {
     if (node?.id) engine?.updateNode?.(node.id, patch);
@@ -707,6 +717,30 @@ function EditorContextualTaskBar({
               label: t("editor.taskbar.aiRestyle"),
               ai: true,
               active: aiInputOpen && effectiveAiMode === "frame-restyle",
+            })}
+        <Divider />
+        {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
+              window.dispatchEvent(new CustomEvent("voo:toggle-motion-timeline", {
+                detail: { nodeId: node?.id },
+              }));
+            }, {
+              label: t("editor.motion.timeline"),
+              active: motionTimelineOpen,
+            })}
+        {action("frame-play", framePlaying ? <Pause size={14} strokeWidth={1.5} /> : <Play size={14} strokeWidth={1.5} />, () => {
+              window.dispatchEvent(new CustomEvent("voo:toggle-motion-play", {
+                detail: { nodeId: node?.id },
+              }));
+            }, {
+              label: t(framePlaying ? "editor.motion.pause" : "editor.motion.play"),
+              active: framePlaying,
+            })}
+        {action("frame-preview", <IconEye size={14} strokeWidth={1.5} />, () => {
+              window.dispatchEvent(new CustomEvent("voo:open-frame-preview", {
+                detail: { nodeId: node?.id },
+              }));
+            }, {
+              label: t("toolbar.preview"),
             })}
       </>}
       {type === "shape" && <>

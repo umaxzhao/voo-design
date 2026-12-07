@@ -29,10 +29,23 @@ MotionValueField.propTypes = {
 };
 
 /** A compact, opt-in timeline for the existing design canvas. */
-export default function EditorMotionTimeline({ engine, doc, selectedNode, onClose }) {
+export default function EditorMotionTimeline({
+  engine,
+  doc,
+  selectedNode,
+  onClose,
+  playing: controlledPlaying,
+  onPlayingChange,
+}) {
   const { t } = useI18n();
   const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [internalPlaying, setInternalPlaying] = useState(false);
+  const playing = typeof controlledPlaying === "boolean" ? controlledPlaying : internalPlaying;
+  const setPlaying = (next) => {
+    const resolved = typeof next === "function" ? next(playing) : Boolean(next);
+    if (typeof onPlayingChange === "function") onPlayingChange(resolved);
+    else setInternalPlaying(resolved);
+  };
   const [property, setProperty] = useState("x");
   const { duration, fps, loop } = getMotionTimeline(doc);
   const track = selectedNode?.animations?.find((entry) => entry.property === property);
@@ -160,4 +173,5 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
 EditorMotionTimeline.propTypes = {
   engine: PropTypes.object.isRequired, doc: PropTypes.object.isRequired,
   selectedNode: PropTypes.object, onClose: PropTypes.func.isRequired,
+  playing: PropTypes.bool, onPlayingChange: PropTypes.func,
 };

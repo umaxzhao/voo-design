@@ -49,6 +49,7 @@ const PresentationViewer = lazy(() => import("./presentation/presentation_viewer
 const PresentationExportDialog = lazy(() => import("./presentation/presentation_export_dialog.jsx"));
 import PresentationSlide from "./presentation/presentation_slide.jsx";
 import { buildProjectVooFile } from "../store/project_io.js";
+import { encodeVooBinary } from "../store/voo_binary.js";
 import EditorToolbar, { EditorZoom } from "./editor_toolbar.jsx";
 import EditorRulers, { EditorCanvasAids } from "./editor_rulers.jsx";
 import EditorComments from "./editor_comments.jsx";
@@ -64,6 +65,8 @@ const SvgEditModal = lazy(() => import("./SvgEditModal.jsx"));
 const EditorIconPickerModal = lazy(() => import("./editor_icon_picker_modal.jsx"));
 const ImageTo3dModal = lazy(() => import("./image_to_3d_modal.jsx"));
 const Model3dPreviewModal = lazy(() => import("./model3d_preview_modal.jsx"));
+const PrototypeRunner = lazy(() => import("./editor_properties/prototype_runner.jsx"));
+import { getMotionTimeline } from "../editor/scene-motion.js";
 import { useDirectImageTo3d } from "./use_direct_image_to_3d.js";
 import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js";
 import useIsNarrow from "../use_is_narrow.js";
@@ -275,6 +278,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [localMattingSupported] = useState(() => isLocalMattingSupported());
   const [historyOpen, setHistoryOpen] = useState(false);
   const [motionOpen, setMotionOpen] = useState(false);
+  const [motionPlaying, setMotionPlaying] = useState(false);
+  const [framePreviewId, setFramePreviewId] = useState(null);
   // Grid presentation is shared across the workspace; annotations belong to the focused page.
   const [snapToGrid, setSnapToGrid] = useState(() => getSetting(SNAP_TO_GRID_SETTING) === true);
   const lastGridSizeRef = useRef(Number(getSetting(GRID_SIZE_SETTING)) || 8);
@@ -308,13 +313,32 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     const onOpenModel3dPreview = (event) => {
       if (event?.detail?.assetId) setModel3dPreviewTarget(event.detail);
     };
+    const onToggleMotionTimeline = () => setMotionOpen((current) => !current);
+    const onToggleMotionPlay = () => setMotionPlaying((current) => !current);
+    const onOpenFramePreview = (event) => {
+      const targetId = event?.detail?.nodeId ?? null;
+      if (targetId) setFramePreviewId(targetId);
+    };
     window.addEventListener("voo:open-image-to-3d", onOpenImageTo3d);
     window.addEventListener("voo:open-model3d-preview", onOpenModel3dPreview);
+    window.addEventListener("voo:toggle-motion-timeline", onToggleMotionTimeline);
+    window.addEventListener("voo:toggle-motion-play", onToggleMotionPlay);
+    window.addEventListener("voo:open-frame-preview", onOpenFramePreview);
     return () => {
       window.removeEventListener("voo:open-image-to-3d", onOpenImageTo3d);
       window.removeEventListener("voo:open-model3d-preview", onOpenModel3dPreview);
+      window.removeEventListener("voo:toggle-motion-timeline", onToggleMotionTimeline);
+      window.removeEventListener("voo:toggle-motion-play", onToggleMotionPlay);
+      window.removeEventListener("voo:open-frame-preview", onOpenFramePreview);
     };
   }, []);
+  useEffect(() => {
+    window.dispatchEvent(
+      new CustomEvent("voo:motion-timeline-state", {
+        detail: { open: motionOpen, playing: motionPlaying },
+      }),
+    );
+  }, [motionOpen, motionPlaying]);
   /** SVG Code Edit modal state. */
   const [svgEditModal, setSvgEditModal] = useState({
     isOpen: false,
@@ -420,6 +444,27 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   }, [adjustingInstance, finishInstanceCameraAdjustment]);
   const aiRepairDownload = engine?.getAiRepairDownload?.() ?? null;
   const doc = engine?.getDocument() ?? null;
+  useEffect(() => {
+    if (!engine || motionOpen) return undefined;
+    if (!motionPlaying) {
+      engine.setMotionPreviewTime?.(null);
+      return undefined;
+    }
+    const { duration, loop } = getMotionTimeline(engine.getDocument?.());
+    let frame = 0;
+    let started;
+    const start = engine.getMotionPreviewTime?.() ?? 0;
+    const tick = (now) => {
+      started ??= now;
+      const elapsed = start + (now - started) / 1000;
+      const next = loop ? elapsed % duration : Math.min(elapsed, duration);
+      engine.setMotionPreviewTime?.(next);
+      if (!loop && next >= duration) setMotionPlaying(false);
+      else frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [engine, motionOpen, motionPlaying]);
   const canvasType = doc ? getCanvasType(doc) : "design";
   const workbench = getWorkbench(EDITOR_BETA_ENABLED ? canvasType : "design");
   const hasDoc = Boolean(doc);
@@ -1225,6 +1270,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       svgEditModal.isOpen ||
       imageTo3dOpen ||
       Boolean(model3dPreviewTarget) ||
+      Boolean(framePreviewId) ||
       commandPaletteOpen ||
       Boolean(pieMenu),
     targetNodeId: focusedId,
@@ -2997,12 +3043,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               }}
               onRestoreSnapshot={async (vooFile) => {
                 if (!vooFile) return;
-                await openVooDocument({
-                  name: useDesignStore.getState().fileName || "Restored version",
-                  arrayBuffer: async () =>
-                    vooFile instanceof Uint8Array ? vooFile.buffer : new ArrayBuffer(0),
-                  vooFile,
-                });
+                const label = useDesignStore.getState().fileName || "Restored version";
+                const name = /\.voo$/i.test(label) ? label : label + ".voo";
+                const bytes = vooFile instanceof Uint8Array ? vooFile : encodeVooBinary(vooFile);
+                await openVooDocument(new File([bytes], name));
               }}
             />
           </Suspense>
@@ -3113,7 +3157,28 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
         {motionOpen && engine && doc && (
           <Suspense fallback={null}>
-            <EditorMotionTimeline key={focusedId} engine={engine} doc={doc} selectedNode={selected} onClose={() => setMotionOpen(false)} />
+            <EditorMotionTimeline
+              key={focusedId}
+              engine={engine}
+              doc={doc}
+              selectedNode={selected}
+              playing={motionPlaying}
+              onPlayingChange={setMotionPlaying}
+              onClose={() => {
+                setMotionPlaying(false);
+                setMotionOpen(false);
+              }}
+            />
+          </Suspense>
+        )}
+        {framePreviewId && engine && doc && (
+          <Suspense fallback={null}>
+            <PrototypeRunner
+              doc={doc}
+              engine={engine}
+              startFrameId={framePreviewId}
+              onClose={() => setFramePreviewId(null)}
+            />
           </Suspense>
         )}
         <div
