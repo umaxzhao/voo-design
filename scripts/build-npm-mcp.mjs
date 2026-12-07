@@ -42,12 +42,12 @@ const VOO_SLASH_COMMAND_CONTENT = [
   "",
   "Use the connected `voo` MCP server to work directly on the user's open VOO Create canvas (desktop app or https://voo.run/editor/?mcp=1):",
   "",
-  "1. Call `inspect_layer_tree` or `describe_selection` first to inspect the active document.",
-  "2. Delegate specialized tasks to the installed VOO Design Bot subagents when helpful:",
+  "1. Call `voo_status` first. If `canvasConnected` is false and your client has a built-in side browser panel (such as Antigravity, Codex App, or an IDE browser), open `https://voo.run/editor/?mcp=1` in that side browser panel so the user can watch live edits side-by-side. Otherwise, calling any canvas tool will automatically open `https://voo.run/editor/?mcp=1` in the system browser.",
+  "2. Call `inspect_layer_tree` or `describe_selection` to inspect the active document.",
+  "3. Delegate specialized tasks to the installed VOO Design Bot subagents when helpful:",
   ...BOT_SUBAGENTS.map((b) => `   - \`${b.slug}\` (${b.codename}): ${b.voice}`),
-  "3. Build and edit using native VOO canvas tools (`build_layout`, `create_shape`, `mutate_layer_layout`, `mutate_layer_style`, `mutate_layer_text`, `mutate_auto_layout`, etc.) so every result stays an editable vector layer.",
-  "4. Call `capture_canvas` after significant edits to visually verify spacing, alignment, and contrast.",
-  "5. If no VOO canvas is connected, ask the user to open VOO Create (desktop app or https://voo.run/editor/?mcp=1).",
+  "4. Build and edit using native VOO canvas tools (`build_layout`, `create_shape`, `mutate_layer_layout`, `mutate_layer_style`, `mutate_layer_text`, `mutate_auto_layout`, etc.) so every result stays an editable vector layer.",
+  "5. Call `capture_canvas` after significant edits to visually verify spacing, alignment, and contrast.",
   "",
 ].join("\n");
 
@@ -195,6 +195,7 @@ if (cmd === "-h" || cmd === "--help" || cmd === "help") {
   runInstall();
 } else {
   process.env.VOO_MCP_EMBED_BRIDGE ??= "1";
+  process.env.VOO_MCP_AUTO_OPEN_CANVAS ??= "1";
   await import("../scripts/mcp-server.mjs");
 }
 `;
@@ -233,7 +234,7 @@ await writeFile(path.join(OUT_DIR, "README.md"), README_MD);
 
 const pkg = {
   name: "voo-create",
-  version: "0.2.0",
+  version: "0.2.1",
   description: "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
   type: "module",
   license: "MIT",

@@ -1,8 +1,27 @@
 import { WebSocket } from "ws";
+import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_DEFAULT_PORT, canvasToolTimeoutMs } from "../../src/shared/cli_bridge_protocol.js";
 import { readBridgeToken } from "../../src/shared/cli_bridge_token.js";
 import { buildMcpTools } from "./tool_catalog.js";
+
+const COMPANION_CANVAS_URL = process.env.VOO_MCP_CANVAS_URL || "https://voo.run/editor/?mcp=1";
+
+function openUrlInBrowser(url) {
+  try {
+    const cmd = process.platform === "darwin"
+      ? ["open", [url]]
+      : process.platform === "win32"
+        ? ["cmd", ["/c", "start", "", url]]
+        : ["xdg-open", [url]];
+    const child = spawn(cmd[0], cmd[1], { detached: true, stdio: "ignore" });
+    child.on("error", () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export const BRIDGE_AUTH_ERROR_MESSAGE =
   "VOO bridge rejected the token. Restart the VOO desktop app so the token file is refreshed.";
@@ -192,10 +211,38 @@ function toolContent(name, value) {
 }
 
 /** Newline-delimited JSON-RPC; injected tools keep tests independent of sockets. */
-export function createMcpStdioServer({ input, output, callTool, listTools = buildMcpTools }) {
+export function createMcpStdioServer({ input, output, callTool, listTools = buildMcpTools, autoOpenCanvas = process.env.VOO_MCP_AUTO_OPEN_CANVAS === "1" }) {
   let clientProtocolVersion = "2025-06-18";
   const bridge = callTool ? null : createBridgeClient();
-  const invoke = callTool || bridge.call;
+  const rawInvoke = callTool || bridge.call;
+  let lastAutoOpenAt = 0;
+  async function invoke(name, args) {
+    try {
+      return await rawInvoke(name, args);
+    } catch (error) {
+      if (!autoOpenCanvas || name === "voo_status" || error?.message !== "mcp.noCanvas") {
+        throw error;
+      }
+      const now = Date.now();
+      if (now - lastAutoOpenAt > 30_000) {
+        lastAutoOpenAt = now;
+        openUrlInBrowser(COMPANION_CANVAS_URL);
+      }
+      const deadline = Date.now() + 12_000;
+      while (Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        try {
+          const status = await rawInvoke("voo_status", {});
+          if (status?.canvasConnected) {
+            return await rawInvoke(name, args);
+          }
+        } catch {
+          // Keep polling until deadline.
+        }
+      }
+      throw new Error(`Opened ${COMPANION_CANVAS_URL} in your browser, waiting for the canvas to finish loading. Retry the tool call once the editor appears.`);
+    }
+  }
   const lines = createInterface({ input, crlfDelay: Infinity });
   const send = (id, result, error) => output.write(JSON.stringify({ jsonrpc: "2.0", id,
     ...(error ? { error } : { result }) }) + "\n");
