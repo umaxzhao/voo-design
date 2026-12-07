@@ -362,5 +362,54 @@ export function useEditorSharedCamera({
     rememberedRef.current = { groupId: null, active: false };
   }, [multi, editorRememberCamera, editingGroupId, nodeIds, saveGroupCamera]);
 
+  // Focus & center a document-space rectangle inside the unobstructed shared stage
+  // (used by AI generation, Unlimited-SVG streaming, and layer focus actions).
+  useEffect(() => {
+    if (!visible || typeof window === "undefined") return undefined;
+    const handleFocusRect = (event) => {
+      const rect = event?.detail;
+      const stage = freeStageRef.current;
+      if (!stage || !rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
+      const base = layoutById.get(focusedId) ?? { x: 0, y: 0 };
+      const worldRect = {
+        x: (Number(base.x) || 0) + (Number(rect.x) || 0),
+        y: (Number(base.y) || 0) + (Number(rect.y) || 0),
+        width: rect.width,
+        height: rect.height,
+      };
+      const stageRect = stage.getBoundingClientRect();
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      let left = 24;
+      let right = 24;
+      const panelSelectors = [
+        '[data-testid="editor-layers-panel"]',
+        '[data-testid="editor-properties-panel"]',
+        '[data-testid="agent-panel"]',
+      ];
+      for (const sel of panelSelectors) {
+        const panel = document.querySelector?.(sel);
+        const pr = panel?.getBoundingClientRect?.();
+        if (!pr || pr.width <= 40 || pr.height <= 40) continue;
+        const pc = pr.left + pr.width / 2;
+        if (pc < stageCenter && pr.right > stageRect.left) {
+          left = Math.max(left, Math.round(pr.right - stageRect.left + 20));
+        } else if (pc >= stageCenter && pr.left < stageRect.right) {
+          right = Math.max(right, Math.round(stageRect.right - pr.left + 20));
+        }
+      }
+      const camera = fitEditorPageCamera({
+        stageWidth: stage.clientWidth,
+        stageHeight: stage.clientHeight,
+        layout: worldRect,
+        insets: { left, right, top: 76, bottom: 76 },
+      });
+      if (camera) setEditorCamera(camera);
+    };
+    window.addEventListener("voo:focus-canvas-rect", handleFocusRect);
+    return () => window.removeEventListener("voo:focus-canvas-rect", handleFocusRect);
+  }, [visible, freeStageRef, layoutById, focusedId, setEditorCamera]);
+
   return { fitAll, zoomSharedStep, zoomSharedHundred };
 }

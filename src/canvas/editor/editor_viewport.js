@@ -112,14 +112,20 @@ export function createViewport({
     let right = Math.max(0, Number(raw?.right) || 0);
     const top = Math.max(0, Number(raw?.top) || 0);
     const bottom = Math.max(0, Number(raw?.bottom) || 0);
-    // Keep fitted/centered artboards clear of an open Agent panel on either edge of the stage.
+    // Keep fitted/centered artboards clear of open floating side panels and Agent drawer.
     if (typeof document !== "undefined" && typeof stage?.getBoundingClientRect === "function") {
-      const agentPanel = document.querySelector?.('[data-testid="agent-panel"]');
-      const panelRect = agentPanel?.getBoundingClientRect?.();
-      if (panelRect && panelRect.width > 40 && panelRect.height > 40) {
-        const stageRect = stage.getBoundingClientRect();
+      const stageRect = stage.getBoundingClientRect();
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      const panelSelectors = [
+        '[data-testid="editor-layers-panel"]',
+        '[data-testid="editor-properties-panel"]',
+        '[data-testid="agent-panel"]',
+      ];
+      for (const sel of panelSelectors) {
+        const panel = document.querySelector?.(sel);
+        const panelRect = panel?.getBoundingClientRect?.();
+        if (!panelRect || panelRect.width <= 40 || panelRect.height <= 40) continue;
         const panelCenter = panelRect.left + panelRect.width / 2;
-        const stageCenter = stageRect.left + stageRect.width / 2;
         if (panelCenter < stageCenter && panelRect.right > stageRect.left) {
           left = Math.max(left, Math.round(panelRect.right - stageRect.left + 16));
         } else if (panelCenter >= stageCenter && panelRect.left < stageRect.right) {
@@ -201,6 +207,14 @@ export function createViewport({
     const maxY = Math.max(...bottoms);
     const selWidth = Math.max(1, maxX - minX);
     const selHeight = Math.max(1, maxY - minY);
+    if (cameraPublishedExternally && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("voo:focus-canvas-rect", {
+          detail: { x: minX, y: minY, width: selWidth, height: selHeight },
+        }),
+      );
+      return;
+    }
     const band = fitBand();
     const padding = 48;
     const targetW = Math.max(MIN_FIT_SPAN, band.width - padding * 2);
