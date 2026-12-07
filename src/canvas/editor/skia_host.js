@@ -81,8 +81,8 @@ export async function createSkiaHost(canvas) {
   let disposed = false;
 
   function present(frame) {
-    if (rectPreview.draw(instance, frame)) return;
-    if (!wasmFrames.draw(instance, frame.docs, frame.nativeIndex, frame.viewport,
+    if (!frame.hiddenNodeId && rectPreview.draw(instance, frame)) return;
+    if (frame.hiddenNodeId || !wasmFrames.draw(instance, frame.docs, frame.nativeIndex, frame.viewport,
         frame.visibleRect, frame.snapshot.backgroundColor, frame.layouts)) {
       instance.render(frame.snapshot, frame.viewport);
     }
@@ -133,6 +133,7 @@ export async function createSkiaHost(canvas) {
       revision,
       layouts = null,
       spatialIndex = null,
+      hiddenNodeId = null,
     }) {
       const panX = viewport?.panX ?? viewport?.x ?? 0;
       const panY = viewport?.panY ?? viewport?.y ?? 0;
@@ -177,13 +178,14 @@ export async function createSkiaHost(canvas) {
           layouts,
           spatialIndex: nativeIndex,
           visibleRect,
+          hiddenNodeId,
         }),
       };
       const resourcesChanged = !lastScene || lastScene.revision !== revision ||
         lastScene.docs.length !== docs.length ||
         docs.some((doc, index) => doc !== lastScene.docs[index]);
       lastScene = { revision, docs: [...docs] };
-      latestFrame = { snapshot, viewport: skiaViewport, docs, nativeIndex, visibleRect, layouts };
+      latestFrame = { snapshot, viewport: skiaViewport, docs, nativeIndex, visibleRect, layouts, hiddenNodeId };
       instance.updateResources(snapshot);
       // Present the camera immediately with resources already available. Never
       // hold a zoom frame behind image/font decoding while chrome moves on.

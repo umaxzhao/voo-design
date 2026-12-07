@@ -10,9 +10,9 @@ import { isPlainRectList } from "./render_plain_rects.js";
 import { resolveCornerRadii } from "./scene_model_core.js";
 import { isGroupNode, isHiddenByGroup } from "./scene_model.js";
 import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
-import { cachedElementFor as elementFor } from "./skia-rect-scene-cache.js";
+import { cachedElementFor as elementFor, isCacheableVector } from "./skia-rect-scene-cache.js";
 import { toSkiaBlendMode, strokeOf } from "./skia_adapter_paint.js";
-import { isBoxOffscreen } from "./viewport_culling.js";
+import { isBoxOffscreen, spatialIndexMatchesNodes } from "./viewport_culling.js";
 import { hasUnsupportedBooleanSources } from "./unsupported-boolean-sources.js";
 import { isMeshGradient } from "../color_picker/mesh_gradient.js";
 import { activePsdTextCoverage } from "./psd-text-coverage.js";
@@ -20,6 +20,24 @@ import { importedTextCache } from "./imported-text-cache.js";
 
 /** Where a page sits in world space when several are laid out at once. */
 export const PAGE_GAP = 80;
+
+const vectorPaintOrders = new WeakMap();
+
+function vectorPaintOrder(nodes) {
+  let order = vectorPaintOrders.get(nodes);
+  if (order !== undefined) return order;
+  order = null;
+  if (nodes.every(isCacheableVector)) {
+    const positions = new Map(nodes.map((node, index) => [String(node.id), index]));
+    if (positions.size === nodes.length) order = positions;
+  }
+  vectorPaintOrders.set(nodes, order);
+  return order;
+}
+
+export function supportsSkiaVectorCulling(doc) {
+  return Boolean(doc?.nodes && vectorPaintOrder(doc.nodes) && !requiresCanvas2dMediaFallback(doc));
+}
 
 /** A PSD-only blend mode (dissolve, vivid-light, ...) that only the Canvas2D
  * per-pixel compositor can draw. */
@@ -83,7 +101,9 @@ export function documentToScene(doc, {
   offsetX = 0,
   offsetY = 0,
   resolveImageUrl,
-  visibleRect
+  visibleRect,
+  vectorSlots = null,
+  hiddenNodeId = null
 }) {
   if (requiresCanvas2dMediaFallback(doc)) {
     throw new Error("Media and motion documents require the Canvas2D renderer");
@@ -134,10 +154,30 @@ export function documentToScene(doc, {
     const parentId = doc.isCanvasRoot ? null : frame.id;
     for (let index = 0; index < (doc.nodes?.length ?? 0); index++) {
       const node = doc.nodes[index];
+      if (hiddenNodeId && node.id === hiddenNodeId) continue;
       const x = (node.x ?? 0) + offsetX;
       const y = (node.y ?? 0) + offsetY;
       if (visibleRect && (x + node.width < visibleRect.minX || y + node.height < visibleRect.minY || x > visibleRect.maxX || y > visibleRect.maxY)) continue;
       elements.push(elementFor(node, index, offsetX, offsetY, resolveImageUrl, doc, parentId));
+    }
+    return elements;
+  }
+  if (vectorSlots || (doc.nodes && vectorPaintOrder(doc.nodes))) {
+    const elements = doc.isCanvasRoot ? [] : [frame];
+    const parentId = doc.isCanvasRoot ? null : frame.id;
+    const count = vectorSlots?.length ?? doc.nodes.length;
+    for (let slot = 0; slot < count; slot++) {
+      const index = vectorSlots ? vectorSlots[slot] : slot;
+      const node = doc.nodes[index];
+      if (hiddenNodeId && node.id === hiddenNodeId) continue;
+      if (visibleRect && isBoxOffscreen({
+        x: (node.x ?? 0) + offsetX, y: (node.y ?? 0) + offsetY,
+        width: node.width ?? 0, height: node.height ?? 0
+      }, visibleRect)) continue;
+      const element = elementFor(node, index, offsetX, offsetY, resolveImageUrl, doc, parentId);
+      if (Array.isArray(element)) {
+        for (const part of element) elements.push(part);
+      } else if (element) elements.push(element);
     }
     return elements;
   }
@@ -148,7 +188,7 @@ export function documentToScene(doc, {
   // through the folder rather than through their own `visible` flag. Both
   // rules are the ones drawNode applies, so the two renderers agree about
   // what is on screen.
-  ).filter(node => (!isGroupNode(node) || isFrameSelectionBoundary(node)) && !isHiddenByGroup(doc, node)).filter(node => {
+  ).filter(node => (!hiddenNodeId || node.id !== hiddenNodeId) && (!isGroupNode(node) || isFrameSelectionBoundary(node)) && !isHiddenByGroup(doc, node)).filter(node => {
     if (!visibleRect) return true;
     const nodeBox = {
       x: (node.x ?? 0) + offsetX,
@@ -184,7 +224,8 @@ export function documentsToScene(docs, {
   resolveImageUrl,
   layouts,
   spatialIndex,
-  visibleRect
+  visibleRect,
+  hiddenNodeId = null
 } = {}) {
   // Native paint-order array avoids a full document filter on camera frames.
   const only = docs.length === 1 ? docs[0] : null;
@@ -198,8 +239,23 @@ export function documentsToScene(docs, {
       nodes
     }, {
       resolveImageUrl,
-      visibleRect
+      visibleRect,
+      hiddenNodeId
     });
+  }
+  const nativeIndex = spatialIndex?.drawList && spatialIndex.nodes === only?.nodes;
+  if (only?.nodes && !isPlainRectList(only.nodes) && visibleRect &&
+      (nativeIndex || spatialIndexMatchesNodes(spatialIndex, only.nodes))) {
+    const layout = (layouts instanceof Map ? layouts.get(only.id || only.canvasId) : layouts?.[only.id || only.canvasId]) ?? only.layout ?? only.bounds;
+    const order = (!layout?.x && !layout?.y) ? vectorPaintOrder(only.nodes) : null;
+    if (order) {
+      const hits = spatialIndex.search(visibleRect);
+      // A sparse viewport sorts only its hits. With all nodes in view the
+      // original array already gives us the correct paint order.
+      const vectorSlots = hits.length === only.nodes.length ? null : hits.map(({ id }) => order.get(String(id)));
+      if (vectorSlots && !nativeIndex) vectorSlots.sort((a, b) => a - b);
+      return documentToScene(only, { resolveImageUrl, visibleRect, vectorSlots, hiddenNodeId });
+    }
   }
   const elements = [];
   let offsetX = 0;
@@ -234,12 +290,13 @@ export function documentsToScene(docs, {
         nodes: doc.nodes.filter(n => visibleIds.has(n.id))
       };
     }
-    elements.push(...documentToScene(docToRender, {
+    for (const element of documentToScene(docToRender, {
       offsetX: docOffsetX,
       offsetY: docOffsetY,
       resolveImageUrl,
-      visibleRect
-    }));
+      visibleRect,
+      hiddenNodeId
+    })) elements.push(element);
     if (axis === "horizontal") offsetX += doc.width + PAGE_GAP;else offsetY += doc.height + PAGE_GAP;
   }
   return elements;
