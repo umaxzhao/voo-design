@@ -41,9 +41,11 @@ import { AGENT_SETTING } from "../../agent/agent-settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
 
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
-export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "claude-sonnet-5-5";
+export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "deepseek-flash";
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
+export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.OPENAI;
 export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
+export const VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID = PROVIDER_ID.VOLCENGINE;
 export const VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID = "doubao-seedance-2-5-260628";
 
 /**
@@ -80,11 +82,11 @@ export const ACCOUNT_CLOUD_ROUTE_EXEMPTIONS = Object.freeze({
  */
 export const ACCOUNT_CLOUD_ROUTES = Object.freeze({
   [MODEL_ROUTE_ID.IMAGE_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
+    providerId: VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID,
     modelId: VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.VIDEO_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
+    providerId: VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID,
     modelId: VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.AUDIO_GENERATION]: Object.freeze({
@@ -92,7 +94,7 @@ export const ACCOUNT_CLOUD_ROUTES = Object.freeze({
     modelId: DEFAULT_API_AUDIO_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.EDITOR_IMAGE]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
+    providerId: VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID,
     modelId: VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
   }),
 });
@@ -152,18 +154,29 @@ function shouldReplaceAgentModelWithCloud(currentModel) {
   return false;
 }
 
-function shouldReplaceMediaProviderWithCloud(currentProviderId) {
-  return (
+function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId = "") {
+  if (
     !currentProviderId ||
     currentProviderId === AUTOMATIC_MODEL_ROUTE ||
     currentProviderId === PROVIDER_ID.LOCAL
-  );
+  ) {
+    return true;
+  }
+  // Heal legacy misrouted cloud defaults that sent OpenAI/Ark models to 302.AI.
+  if (
+    currentProviderId === DEFAULT_PROVIDER_ID &&
+    (currentModelId === VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID ||
+      currentModelId === VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID)
+  ) {
+    return true;
+  }
+  return false;
 }
 
 /**
- * Applies VOO Cloud default LLM (Google Gemini 4 Neon), Image (GPT Image 2.5
- * Sunburst), and Video (Volcengine Seedance 2.5) settings after signing in.
- * Preserves explicit non-local user overrides unless `force` is true.
+ * Applies VOO Cloud default LLM (DeepSeek Flash), Image (GPT Image 2.5
+ * Sunburst via OpenAI), and Video (Volcengine Seedance 2.5 via Ark) settings
+ * after signing in. Preserves explicit user overrides unless `force` is true.
  */
 export async function applyAccountCloudDefaults({ force = false } = {}) {
   const currentAgentModel = getSetting(AGENT_SETTING.MODEL, "");
@@ -175,14 +188,16 @@ export async function applyAccountCloudDefaults({ force = false } = {}) {
   }
 
   const currentImageProvider = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, "");
-  if (force || shouldReplaceMediaProviderWithCloud(currentImageProvider)) {
-    setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, DEFAULT_PROVIDER_ID);
+  const currentImageModel = getSetting(AGENT_SETTING.IMAGE_MODEL_ID, "");
+  if (force || shouldReplaceMediaProviderWithCloud(currentImageProvider, currentImageModel)) {
+    setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID);
     setSetting(AGENT_SETTING.IMAGE_MODEL_ID, VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
   }
 
   const currentVideoProvider = getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, "");
-  if (force || shouldReplaceMediaProviderWithCloud(currentVideoProvider)) {
-    setSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, DEFAULT_PROVIDER_ID);
+  const currentVideoModel = getSetting(AGENT_SETTING.VIDEO_MODEL_ID, "");
+  if (force || shouldReplaceMediaProviderWithCloud(currentVideoProvider, currentVideoModel)) {
+    setSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID);
     setSetting(AGENT_SETTING.VIDEO_MODEL_ID, VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
   }
 

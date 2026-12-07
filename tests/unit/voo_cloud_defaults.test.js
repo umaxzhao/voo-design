@@ -34,27 +34,27 @@ describe("VOO Cloud login defaults", () => {
     installMemoryStorage();
   });
 
-  it("sets Claude Sonnet 5.5 (LLM), GPT Image, and Volcengine Seedance 2.5 (Video) on login", async () => {
+  it("sets DeepSeek Flash (LLM), GPT Image (OpenAI), and Volcengine Seedance 2.5 (Ark) on login", async () => {
     await applyAccountCloudDefaults();
 
     expect(getSetting(AGENT_SETTING.MODEL)).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
-    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::claude-sonnet-5-5");
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::deepseek-flash");
     expect(getSetting(AGENT_SETTING.LLM_PROVIDER_ID)).toBe(PROVIDER_ID.CREDITS);
     expect(getSetting(AGENT_SETTING.LLM_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
     expect(getSetting("voo.agent.llmProvider")).toBe("voo-cloud");
 
-    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(DEFAULT_PROVIDER_ID);
+    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(PROVIDER_ID.OPENAI);
     expect(getSetting(AGENT_SETTING.IMAGE_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
-    expect(getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)).toBe(DEFAULT_PROVIDER_ID);
+    expect(getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)).toBe(PROVIDER_ID.VOLCENGINE);
     expect(getSetting(AGENT_SETTING.VIDEO_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
 
     const routes = getSetting(MODEL_ROUTES_KEY);
     expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION]).toEqual({
-      providerId: DEFAULT_PROVIDER_ID,
+      providerId: PROVIDER_ID.OPENAI,
       modelId: "gpt-image-2.5-sunburst",
     });
     expect(routes[MODEL_ROUTE_ID.VIDEO_GENERATION]).toEqual({
-      providerId: DEFAULT_PROVIDER_ID,
+      providerId: PROVIDER_ID.VOLCENGINE,
       modelId: "doubao-seedance-2-5-260628",
     });
   });
