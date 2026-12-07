@@ -28,7 +28,7 @@ export function validateModelSvgTree(root, warnings) {
       if (name === "style" && /@import|expression\s*\(/i.test(value)) invalidModelSvg("Active SVG styles are not supported.");
 
     }
-    if (element.attrs.id) ids.set(element.attrs.id, element);
+    if (element.attrs.id && !ids.has(element.attrs.id)) ids.set(element.attrs.id, element);
     references.set(element, refs);
     for (const child of element.children) inspect(child, depth + 1);
   }
