@@ -105,9 +105,10 @@ export function createDrawingShapesApi({
       containerType: "section",
       clipContent: false,
       name: options.name ?? `Section ${existingCount + 1}`,
-      fill: options.fill ?? "#141414",
-      fillOpacity: options.fillOpacity ?? 0.42,
-      stroke: options.stroke ?? "rgba(255, 255, 255, 0.08)",
+      fill: options.fill ?? "#000000",
+      fillOpacity: options.fillOpacity ?? 0.14,
+      stroke: options.stroke ?? "#000000",
+      strokeOpacity: options.strokeOpacity ?? 0.18,
       strokeWidth: options.strokeWidth ?? 1,
       cornerRadius: options.cornerRadius ?? 8,
     };

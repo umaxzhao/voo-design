@@ -11,6 +11,7 @@ const paint = ['fill', 'stroke', 'effects', 'export'];
 export const PROPERTY_SECTIONS = Object.freeze({
   rectangle: [...base, 'radius', ...paint],
   frame: [...base, 'radius', 'clip', 'autoLayout', 'layoutGrid', ...paint],
+  section: [...base, 'radius', ...paint],
   ellipse: [...base, 'arc', ...paint],
   polygon: [...base, 'shape', ...paint],
   star: [...base, 'shape', ...paint],
@@ -27,6 +28,7 @@ export const PROPERTY_SECTIONS = Object.freeze({
   media: ['transform', 'layer', 'media', 'export'],
 });
 export function propertyType(node) {
+  if (node.isSection || node.containerType === 'section' || node.kind === 'section') return 'section';
   if (node.isFrame || node.kind === 'frame') return 'frame';
   if (node.kind === 'canvasInstance' || node.kind === 'instance') return 'instance';
   if (node.isComponent || node.kind === 'component') return 'component';

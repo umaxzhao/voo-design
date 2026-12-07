@@ -15,6 +15,8 @@ vi.mock("../../src/canvas/components/editor_hooks/use_unlimited_svg_command.js",
 }));
 
 import { isFrameSelectionBoundary, isSectionNode } from "../../src/canvas/editor/frame-selection-unit.js";
+import { supportsColour } from "../../src/canvas/editor/scene_model_serialization.js";
+import { resolvePanelForContext } from "../../src/canvas/components/editor_properties/resolve_panel_context.js";
 import { visibleCanvasFrameLabels } from "../../src/canvas/editor/frame-canvas-labels.js";
 import { adoptEnclosedSiblingsIntoFrame, reparentMovedRoots } from "../../src/canvas/editor/reparent-moved-roots.js";
 import EditorContextualTaskBar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
@@ -27,6 +29,10 @@ describe("Figma-style Section container & multi-Frame AI taskbar", () => {
 
     expect(isSectionNode(section)).toBe(true);
     expect(isFrameSelectionBoundary(section)).toBe(true);
+    expect(supportsColour(section)).toBe(true);
+    const panel = resolvePanelForContext({ selection: [section] });
+    expect(panel.sections).toContain("fill");
+    expect(panel.sections).toContain("stroke");
     expect(isSectionNode(frameA)).toBe(false);
 
     const labels = visibleCanvasFrameLabels({ isCanvasRoot: true, nodes: [section, frameA, nestedFrame] });
