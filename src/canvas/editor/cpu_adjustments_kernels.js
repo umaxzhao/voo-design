@@ -206,11 +206,11 @@ export function applyAdjustmentKernels(data, width, height, naturalWidth, tone) 
   // clouds, pixelate, posterize, solarize, halftone, sepia, emboss. They only run on the CPU path — the
   // tone LUT sets cpuOnly so the GL pipeline never claims these frames.
   if (tone.noise > 0) applyNoise(data, width, height, tone.noise);
-  if (tone.clouds > 0) applyClouds(data, width, height, tone.clouds);
-  if (tone.pixelate > 0) applyPixelate(data, width, height, tone.pixelate);
+  if (tone.clouds > 0) applyClouds(data, width, height, tone.clouds, naturalWidth ?? width);
+  if (tone.pixelate > 0) applyPixelate(data, width, height, tone.pixelate, naturalWidth ?? width);
   if (tone.posterize > 0) applyPosterize(data, width, height, tone.posterize);
   if (tone.solarize > 0) applySolarize(data, width, height, tone.solarize);
-  if (tone.halftone > 0) applyHalftone(data, width, height, tone.halftone);
+  if (tone.halftone > 0) applyHalftone(data, width, height, tone.halftone, naturalWidth ?? width);
   if (tone.sepia > 0) applySepia(data, width, height, tone.sepia);
   if (tone.emboss > 0) applyEmboss(data, width, height, tone.emboss);
   // Affinity parity filters (CPU only, like the pixel filters above).

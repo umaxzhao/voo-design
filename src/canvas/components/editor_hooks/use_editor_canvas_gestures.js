@@ -4,6 +4,7 @@ import { TOOL } from "../../editor/editor_constants.js";
 import { dragArtboardPosition } from "../../editor/editor_artboard_positions.js";
 import { sendCollabCursor } from "../../collab/use_collab.js";
 import { shouldDragArtboardBody } from "../artboard-body-gesture.js";
+import { adoptEnclosedSiblingsIntoFrame } from "../../editor/reparent-moved-roots.js";
 import {
   resolveFreeDrawingStart,
   calculateFreeDrawingBox,
@@ -11,7 +12,7 @@ import {
 
 /** Shared-stage pan/selection and artboard title/body pointer ownership. */
 const DRAWING_TOOLS = new Set([
-  TOOL.FRAME, TOOL.RECT, TOOL.ELLIPSE, TOOL.LINE, TOOL.ARROW,
+  TOOL.FRAME, TOOL.SECTION, TOOL.RECT, TOOL.ELLIPSE, TOOL.LINE, TOOL.ARROW,
   TOOL.POLYGON, TOOL.STAR, TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN, TOOL.TEXT,
 ]);
 
@@ -159,7 +160,8 @@ export function useEditorCanvasGestures({
         event.preventDefault();
         try { freeStageRef.current?.setPointerCapture?.(event.pointerId); } catch {}
         const { point, rawPoint } = resolveFreeDrawingStart({ targetEngine, event });
-        const node = tool === TOOL.FRAME ? targetEngine.addFrameAt(point, { intoFrame: true })
+        const node = tool === TOOL.SECTION ? targetEngine.addSectionAt?.(point)
+          : tool === TOOL.FRAME ? targetEngine.addFrameAt(point, { intoFrame: true })
           : tool === TOOL.RECT ? targetEngine.addRectAt(point, { intoFrame: true })
           : tool === TOOL.ELLIPSE ? targetEngine.addEllipseAt(point, { intoFrame: true })
           : tool === TOOL.TEXT ? targetEngine.addTextAt(point, "", { intoFrame: true }) : null;
@@ -287,8 +289,16 @@ export function useEditorCanvasGestures({
           drawing.engine.removeNode(drawing.id);
           drawing.engine.select(null);
         } else {
+          if (node.isSection || node.containerType === "section" || node.isFrame || node.frame) {
+            const currentDoc = drawing.engine.getDocument?.();
+            const adoptedDoc = currentDoc ? adoptEnclosedSiblingsIntoFrame(currentDoc, drawing.id) : currentDoc;
+            if (adoptedDoc && adoptedDoc !== currentDoc) {
+              drawing.engine.setDoc?.(adoptedDoc, { commit: false });
+            }
+          }
           drawing.engine.select(drawing.id);
           drawing.engine.commit?.("editor.pointer.draw");
+          drawing.engine.setTool?.(TOOL.SELECT);
         }
         return;
       }

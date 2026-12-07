@@ -247,8 +247,10 @@ describe("VOO Local Engine client, asset loader, and Settings UI", () => {
       "https://hf-mirror.com/city96/LTX-Video-gguf/resolve/main/ltx-video-2b-v0.9-Q4_0.gguf",
     );
     expect(resolveModelPublicDownloadUrl(minimaxH3, VOO_HF_MIRROR_ORIGIN)).toBe(
-      "https://hf-mirror.com/Comfy-Org/MiniMax-H3/resolve/main/diffusion_models/minimax_h3_fl2va_pruned_fp8_scaled.safetensors",
+      "https://hf-mirror.com/nihui-szyl/h3-ncnn",
     );
+    expect(minimaxH3?.runtime).toBe("h3-ncnn-vulkan");
+    expect(minimaxH3?.files?.includes("h3/transformer/fl2va/transformer-core.ncnn.bin")).toBe(true);
     expect(resolveModelPublicDownloadUrl(qwen4, VOO_HF_HUB_ORIGIN)).toBe(
       "https://huggingface.co/unsloth/Qwen4-35B-A3B-GGUF/resolve/main/UD-IQ4_XS/Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
     );

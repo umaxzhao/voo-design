@@ -1,8 +1,21 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CLI_TRANSPORT } from "../../../shared/cli-agents.js";
 import { API_MEDIA_TYPE, PROVIDERS, PROVIDER_ID } from "../../../shared/providers.js";
 import { PROVIDER_MODELS_KEY, providerModelList } from "../../../shared/provider_models.js";
-import { getSetting } from "../../../shared/settings.js";
+import { getSetting, onSettingChange } from "../../../shared/settings.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
+} from "../onboarding/onboarding_state.js";
+import {
+  DEFAULT_FALLBACK_CLOUD_MODELS,
+  fetchCloudModelsCatalog,
+  loadRecentCachedCloudCatalog,
+} from "../../../shared/cloud_models_catalog.js";
+import { useUserStore } from "../../store/user_store.js";
 import { useProviderConfigs } from "../../use_provider_state.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
@@ -24,11 +37,47 @@ const NON_API_CLOUD_IDS = new Set([
 export function useModelGroups() {
   const service = useLocalService();
   const { configs: providerConfigs } = useProviderConfigs();
+  const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const [onboardingMode, setOnboardingMode] = useState(
+    () => getSetting(ONBOARDING_MODE_KEY, null),
+  );
+  const [lightweightPlatform, setLightweightPlatform] = useState(
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.GEMINI),
+  );
+  useEffect(() => {
+    const offMode = onSettingChange(ONBOARDING_MODE_KEY, () => {
+      setOnboardingMode(getSetting(ONBOARDING_MODE_KEY, null));
+    });
+    const offPlatform = onSettingChange(LIGHTWEIGHT_WEB_PLATFORM_KEY, () => {
+      setLightweightPlatform(
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, LIGHTWEIGHT_WEB_PLATFORM.GEMINI),
+      );
+    });
+    return () => {
+      offMode?.();
+      offPlatform?.();
+    };
+  }, []);
+  const [cloudItems, setCloudItems] = useState(
+    () => loadRecentCachedCloudCatalog()?.items ?? DEFAULT_FALLBACK_CLOUD_MODELS,
+  );
   useSyncExternalStore(
     subscribeModelCatalog,
     modelCatalogRevision,
     modelCatalogRevision,
   );
+  useEffect(() => {
+    if (!isVooCloudSignedIn) return undefined;
+    let active = true;
+    void fetchCloudModelsCatalog().then((res) => {
+      if (active && Array.isArray(res?.items) && res.items.length > 0) {
+        setCloudItems(res.items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isVooCloudSignedIn]);
   useEffect(() => {
     const refresh = () => {
       if (cliTransport() !== CLI_TRANSPORT.RUNNABLE) return;
@@ -48,8 +97,11 @@ export function useModelGroups() {
 
   return useMemo(() => {
     const disabled = new Set(getSetting(DISABLED_CLI_AGENTS_KEY, []) || []);
+    const preferCloudOnly =
+      isVooCloudSignedIn && !service.native && !service.available;
     const baseGroups = availableModelGroups().filter((group) => {
       if (group.cliId && disabled.has(group.cliId)) return false;
+      if (preferCloudOnly && group.cliId === PROVIDER_ID.LOCAL) return false;
       return (
         !["claude", "codex", "antigravity"].includes(group.cliId) ||
         service.native ||
@@ -76,6 +128,29 @@ export function useModelGroups() {
       });
     }
 
-    return [...baseGroups, ...configuredCloudGroups];
-  }, [providerConfigs, service.available, service.native, service.statuses]);
+    const vooCloudGroups = [];
+    if (isVooCloudSignedIn) {
+      const textModels = (cloudItems || []).filter((item) => item?.kind === "text" && item?.id);
+      if (textModels.length > 0) {
+        vooCloudGroups.push({
+          cliId: PROVIDER_ID.CREDITS,
+          name: "VOO Cloud",
+          models: textModels.map((item) => ({
+            id: `${PROVIDER_ID.CREDITS}::${item.id}`,
+            label: item.label || item.id,
+          })),
+        });
+      }
+    }
+
+    const isLightweightVooCloud =
+      isVooCloudSignedIn &&
+      onboardingMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(lightweightPlatform);
+    if (isLightweightVooCloud && vooCloudGroups.length > 0) {
+      return vooCloudGroups;
+    }
+
+    return [...vooCloudGroups, ...baseGroups, ...configuredCloudGroups];
+  }, [cloudItems, isVooCloudSignedIn, lightweightPlatform, onboardingMode, providerConfigs, service.available, service.native, service.statuses]);
 }

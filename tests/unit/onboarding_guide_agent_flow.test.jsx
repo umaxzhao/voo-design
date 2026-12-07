@@ -50,8 +50,12 @@ describe("onboarding guide agent selection flow", () => {
   afterEach(() => { hooks.active = false; });
 
   it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
-    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LOCAL);
     expect(find(StepModeSelect).props.compact).toBeFalsy();
+
+    find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.AGENT);
+    draw();
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.AGENT);
     expect(find(StepAgentModeConfig).props.selectedAgent).toBe("claude");
 
     find(StepAgentModeConfig).props.onSelectAgent("codex");

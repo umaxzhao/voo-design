@@ -32,7 +32,7 @@ it('clamps off-canvas elements, drops degenerate/broken paths, and repairs text 
 
   // Single-line text shifts left instead of truncating right-edge glyphs
   const wideText = nodes.find((n) => n.key === 'wide-text');
-  expect(wideText.x).toBe(596);
+  expect(wideText.x).toBe(592);
   expect(wideText.x + wideText.width).toBeLessThanOrEqual(900);
   expect(wideText.height).toBeGreaterThanOrEqual(23);
 

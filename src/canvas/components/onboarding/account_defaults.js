@@ -27,8 +27,6 @@
  */
 import {
   DEFAULT_API_AUDIO_MODEL_ID,
-  DEFAULT_API_IMAGE_MODEL_ID,
-  DEFAULT_API_VIDEO_MODEL_ID,
   DEFAULT_PROVIDER_ID,
   PROVIDER_ID,
 } from "../../../shared/providers.js";
@@ -38,7 +36,17 @@ import {
   MODEL_ROUTE_ID,
   getStoredModelRoutesAsync,
 } from "../../../shared/model-routes.js";
-import { setSetting } from "../../../shared/settings.js";
+import { getSetting, setSetting } from "../../../shared/settings.js";
+import { AGENT_SETTING } from "../../agent/agent-settings.js";
+import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
+
+/** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
+export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "deepseek-flash";
+export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
+export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.OPENAI;
+export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
+export const VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID = PROVIDER_ID.VOLCENGINE;
+export const VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID = "doubao-seedance-2-5-260628";
 
 /**
  * The route ids the account path pins to the cloud: every route a new
@@ -49,7 +57,6 @@ import { setSetting } from "../../../shared/settings.js";
 export const ACCOUNT_CLOUD_ROUTE_IDS = Object.freeze([
   MODEL_ROUTE_ID.IMAGE_GENERATION,
   MODEL_ROUTE_ID.VIDEO_GENERATION,
-  MODEL_ROUTE_ID.AUDIO_GENERATION,
   MODEL_ROUTE_ID.EDITOR_IMAGE,
 ]);
 
@@ -74,20 +81,16 @@ export const ACCOUNT_CLOUD_ROUTE_EXEMPTIONS = Object.freeze({
  */
 export const ACCOUNT_CLOUD_ROUTES = Object.freeze({
   [MODEL_ROUTE_ID.IMAGE_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
-    modelId: DEFAULT_API_IMAGE_MODEL_ID,
+    providerId: VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID,
+    modelId: VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.VIDEO_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
-    modelId: DEFAULT_API_VIDEO_MODEL_ID,
-  }),
-  [MODEL_ROUTE_ID.AUDIO_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
-    modelId: DEFAULT_API_AUDIO_MODEL_ID,
+    providerId: VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID,
+    modelId: VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.EDITOR_IMAGE]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
-    modelId: DEFAULT_API_IMAGE_MODEL_ID,
+    providerId: VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID,
+    modelId: VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
   }),
 });
 
@@ -129,4 +132,74 @@ export async function applyAccountCloudRoutes() {
   const next = accountCloudRoutes(stored);
   await setSetting(MODEL_ROUTES_KEY, next);
   return next;
+}
+
+function shouldReplaceAgentModelWithCloud(currentModel) {
+  if (!currentModel || typeof currentModel !== "string") return true;
+  if (currentModel === DEFAULT_AGENT_MODEL) return true;
+  if (
+    currentModel === `${PROVIDER_ID.CREDITS}::gemini-4-neon` ||
+    currentModel.startsWith(`${PROVIDER_ID.CREDITS}::claude-`)
+  ) {
+    return true;
+  }
+  if (currentModel.startsWith(`${PROVIDER_ID.LOCAL}::`)) return true;
+  if (
+    currentModel.startsWith("claude:") ||
+    currentModel.startsWith("codex:") ||
+    currentModel.startsWith("antigravity:")
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId = "") {
+  if (
+    !currentProviderId ||
+    currentProviderId === AUTOMATIC_MODEL_ROUTE ||
+    currentProviderId === PROVIDER_ID.LOCAL
+  ) {
+    return true;
+  }
+  // Heal legacy misrouted cloud defaults that sent OpenAI/Ark models to 302.AI.
+  if (
+    currentProviderId === DEFAULT_PROVIDER_ID &&
+    (currentModelId === VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID ||
+      currentModelId === VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Applies VOO Cloud default LLM (DeepSeek Flash), Image (GPT Image 2.5
+ * Sunburst via OpenAI), and Video (Volcengine Seedance 2.5 via Ark) settings
+ * after signing in. Preserves explicit user overrides unless `force` is true.
+ */
+export async function applyAccountCloudDefaults({ force = false } = {}) {
+  const currentAgentModel = getSetting(AGENT_SETTING.MODEL, "");
+  if (force || shouldReplaceAgentModelWithCloud(currentAgentModel)) {
+    setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    setSetting(AGENT_SETTING.LLM_PROVIDER_ID, PROVIDER_ID.CREDITS);
+    setSetting(AGENT_SETTING.LLM_MODEL_ID, VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
+    setSetting("voo.agent.llmProvider", "voo-cloud");
+  }
+
+  const currentImageProvider = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, "");
+  const currentImageModel = getSetting(AGENT_SETTING.IMAGE_MODEL_ID, "");
+  if (force || shouldReplaceMediaProviderWithCloud(currentImageProvider, currentImageModel)) {
+    setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID);
+    setSetting(AGENT_SETTING.IMAGE_MODEL_ID, VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
+  }
+
+  const currentVideoProvider = getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, "");
+  const currentVideoModel = getSetting(AGENT_SETTING.VIDEO_MODEL_ID, "");
+  if (force || shouldReplaceMediaProviderWithCloud(currentVideoProvider, currentVideoModel)) {
+    setSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID);
+    setSetting(AGENT_SETTING.VIDEO_MODEL_ID, VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
+  }
+
+  return applyAccountCloudRoutes();
 }

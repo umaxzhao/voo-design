@@ -1,38 +1,89 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import PropTypes from "prop-types";
-import { Diamond, Pause, Play, X } from "lucide-react";
+import { Diamond, Pause, Play, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import ScrubField from "./scrub_field.jsx";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES } from "../editor/scene-motion.js";
 
-const BUTTON = "inline-flex h-7 shrink-0 items-center justify-center gap-1 rounded-md px-2 text-neutral-200 hover:bg-neutral-800 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] disabled:opacity-35";
-const FIELD = "h-7 rounded-md border border-white/10 bg-neutral-800 px-2 text-[11px] text-neutral-100";
+const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] disabled:opacity-35";
+const FIELD = "h-7 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:border-white/15 focus:border-[#b2ffd6]/60";
 const propertyKey = (property) => `editor.motion.property${property[0].toUpperCase()}${property.slice(1)}`;
 
-function MotionValueField({ value, onChange, label, testId, step = "any" }) {
-  return <input type="number" aria-label={label} data-testid={testId} step={step}
-    key={value} defaultValue={Number(value.toFixed(3))}
-    className={`${FIELD} w-[70px]`}
-    onBlur={(event) => {
-      const next = event.currentTarget.valueAsNumber;
-      if (Number.isFinite(next) && next !== value) onChange(next);
-      else event.currentTarget.value = Number(value.toFixed(3));
-    }}
-    onKeyDown={(event) => {
-      if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
-    }} />;
+function formatTimecode(seconds) {
+  const safe = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${String(mins).padStart(2, "0")}:${secs.toFixed(2).padStart(5, "0")}`;
+}
+
+function buildRulerTicks(duration) {
+  const safe = Math.max(0.5, Number(duration) || 5);
+  const step = safe <= 2 ? 0.5 : safe <= 10 ? 1 : safe <= 30 ? 5 : 10;
+  const ticks = [];
+  for (let t = 0; t <= safe + 0.0001; t += step) {
+    const clamped = Math.min(safe, Number(t.toFixed(3)));
+    ticks.push({ time: clamped, pct: (clamped / safe) * 100 });
+  }
+  return ticks;
+}
+
+function MotionValueField({ value, onChange, label, testId, step = "any", suffix = null, widthClass = "w-[62px]" }) {
+  return (
+    <div className="relative inline-flex items-center">
+      <input
+        type="number"
+        aria-label={label}
+        data-testid={testId}
+        step={step}
+        key={value}
+        defaultValue={Number(value.toFixed(2))}
+        className={`${FIELD} ${widthClass} ${suffix ? "pr-4" : ""}`}
+        onBlur={(event) => {
+          const next = event.currentTarget.valueAsNumber;
+          if (Number.isFinite(next) && next !== value) onChange(next);
+          else event.currentTarget.value = Number(value.toFixed(2));
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") { event.preventDefault(); event.currentTarget.blur(); }
+        }}
+      />
+      {suffix ? (
+        <span className="pointer-events-none absolute right-1.5 text-[10px] text-neutral-500">
+          {suffix}
+        </span>
+      ) : null}
+    </div>
+  );
 }
 
 MotionValueField.propTypes = {
-  value: PropTypes.number.isRequired, onChange: PropTypes.func.isRequired,
-  label: PropTypes.string.isRequired, testId: PropTypes.string.isRequired, step: PropTypes.string,
+  value: PropTypes.number.isRequired,
+  onChange: PropTypes.func.isRequired,
+  label: PropTypes.string.isRequired,
+  testId: PropTypes.string.isRequired,
+  step: PropTypes.string,
+  suffix: PropTypes.string,
+  widthClass: PropTypes.string,
 };
 
-/** A compact, opt-in timeline for the existing design canvas. */
-export default function EditorMotionTimeline({ engine, doc, selectedNode, onClose }) {
+/** A sleek, opt-in NLE-style motion timeline docked above the editor zoom bar. */
+export default function EditorMotionTimeline({
+  engine,
+  doc,
+  selectedNode,
+  onClose,
+  playing: controlledPlaying,
+  onPlayingChange,
+  embedded = false,
+}) {
   const { t } = useI18n();
   const [time, setTime] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [internalPlaying, setInternalPlaying] = useState(false);
+  const playing = typeof controlledPlaying === "boolean" ? controlledPlaying : internalPlaying;
+  const setPlaying = (next) => {
+    const resolved = typeof next === "function" ? next(playing) : Boolean(next);
+    if (typeof onPlayingChange === "function") onPlayingChange(resolved);
+    else setInternalPlaying(resolved);
+  };
   const [property, setProperty] = useState("x");
   const { duration, fps, loop } = getMotionTimeline(doc);
   const track = selectedNode?.animations?.find((entry) => entry.property === property);
@@ -42,6 +93,8 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
   const rows = doc.nodes.flatMap((node) =>
     (node.animations ?? []).filter((entry) => MOTION_PROPERTIES.includes(entry.property)).map((entry) => ({ node, ...entry })));
   const canEdit = Boolean(selectedNode && !selectedNode.locked && selectedNode.kind !== "region");
+  const ticks = useMemo(() => buildRulerTicks(duration), [duration]);
+  const playheadPct = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0;
 
   useEffect(() => () => engine.setMotionPreviewTime(null), [engine]);
   useEffect(() => {
@@ -62,8 +115,8 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
     return () => cancelAnimationFrame(frame);
   }, [engine, playing, duration, loop]);
 
-  function seek(value) {
-    const next = Math.min(duration, Math.max(0, value));
+  function seek(nextValue) {
+    const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));
     setPlaying(false);
     setTime(next);
     engine.setMotionPreviewTime(next);
@@ -79,85 +132,257 @@ export default function EditorMotionTimeline({ engine, doc, selectedNode, onClos
   }
 
   return (
-    <section aria-label={t("editor.motion.timeline")} data-testid="editor-motion-timeline"
-      className="pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(220px,42vh)] w-[min(720px,calc(100%_-_24px))] flex-col overflow-hidden rounded-xl border border-white/10 bg-neutral-900 text-[11px] text-neutral-100 shadow-pop">
-      <header className="flex min-h-9 flex-wrap items-center gap-x-1.5 gap-y-0.5 border-b border-white/10 px-2 py-1">
-        <h2 className="mr-1 text-[12px] font-semibold">{t("editor.motion.timeline")}</h2>
-        <button type="button" className={BUTTON} data-testid="motion-play"
-          aria-label={t(playing ? "editor.motion.pause" : "editor.motion.play")}
-          onClick={() => {
-            if (playing) { setPlaying(false); return; }
-            if (time >= duration) seek(0);
-            setPlaying(true);
-          }}>
-          {playing ? <Pause size={14} /> : <Play size={14} />}
-        </button>
-        <MotionValueField value={duration} testId="motion-duration" label={t("editor.motion.duration")}
+    <section
+      aria-label={t("editor.motion.timeline")}
+      data-testid="editor-motion-timeline"
+      className={
+        embedded
+          ? "flex max-h-[min(220px,38vh)] w-[min(740px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl text-[11px] text-neutral-100 select-none"
+          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
+      }
+    >
+      {/* Top Transport & Keyframe Bar */}
+      <header className="flex min-h-10 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-1.5">
+        <div className="flex items-center gap-1.5">
+          <h2 className="text-[11px] font-medium tracking-wide text-neutral-200">{t("editor.motion.timeline")}</h2>
+          <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
+            {fps}fps
+          </span>
+        </div>
+
+        <div className="mx-0.5 h-3.5 w-px bg-white/10" aria-hidden="true" />
+
+        {/* Transport Controls */}
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className={ICON_BTN}
+            aria-label={t("editor.motion.jumpStartEnd")}
+            onClick={() => seek(0)}
+          >
+            <SkipBack size={13} />
+          </button>
+          <button
+            type="button"
+            data-testid="motion-play"
+            aria-label={t(playing ? "editor.motion.pause" : "editor.motion.play")}
+            className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
+              playing
+                ? "bg-[#b2ffd6] text-black hover:bg-[#a7ffd4]"
+                : "bg-white/10 text-white hover:bg-white/15"
+            }`}
+            onClick={() => {
+              if (playing) { setPlaying(false); return; }
+              if (time >= duration) seek(0);
+              setPlaying(true);
+            }}
+          >
+            {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />}
+          </button>
+          <span className="ml-1 font-mono text-[11px] tabular-nums text-neutral-300">
+            {formatTimecode(time)}
+            <span className="text-neutral-500"> / {formatTimecode(duration)}</span>
+          </span>
+        </div>
+
+        <MotionValueField
+          value={duration}
+          testId="motion-duration"
+          label={t("editor.motion.duration")}
+          suffix="s"
+          widthClass="w-[54px]"
           onChange={(seconds) => {
             if (seconds <= 0) return;
             const live = engine.getDocument();
             const timeline = getMotionTimeline({ ...live, timeline: { ...live.timeline, duration: seconds } });
             engine.setDoc({ ...live, timeline }, { name: t("editor.motion.duration") });
             if (time > timeline.duration) seek(timeline.duration);
-          }} />
-        <button type="button" className={`${BUTTON} ml-auto`} onClick={onClose}
-          aria-label={t("editor.motion.close")} data-testid="motion-close"><X size={14} /></button>
-      </header>
-      <div className="flex items-center gap-2 border-b border-white/10 px-3 py-1">
-        <span className="tabular-nums">0 s</span>
-        <ScrubField
-          min={0}
-          max={duration}
-          step={0.001}
-          precision={3}
-          value={Number(Math.min(time, duration).toFixed(3))}
-          ariaLabel={t("editor.motion.time")}
-          rangeTestId="motion-playhead"
-          suffix="s"
-          onValueChange={seek}
-          className="flex-1"
-          showRange
+          }}
         />
-      </div>
-      {canEdit && <div className="flex flex-wrap items-center gap-1.5 border-b border-white/10 px-3 py-1">
-        <span className="max-w-36 truncate">{selectedNode.name || t("editor.motion.unnamedObject")}</span>
-        <select aria-label={t("editor.motion.property")} data-testid="motion-property" value={property}
-          className={FIELD} onChange={(event) => setProperty(event.currentTarget.value)}>
-          {MOTION_PROPERTIES.map((key) => <option key={key} value={key}>{t(propertyKey(key))}</option>)}
-        </select>
-        <MotionValueField value={value} onChange={editFrame} label={t("editor.motion.currentValue")} testId="motion-value" />
-        <button type="button" className={BUTTON} data-testid="motion-keyframe"
-          aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
-          onClick={() => editFrame(currentFrame ? null : value)}>
-          <Diamond size={13} fill={currentFrame ? "currentColor" : "none"} />
-        </button>
-      </div>}
-      <div className="min-h-0 overflow-auto px-3 py-1" data-testid="motion-tracks">
-        {rows.length === 0 && <p className="py-1 text-neutral-400">{t(canEdit ? "editor.motion.noTracks" : "editor.motion.selectObject")}</p>}
-        {rows.map(({ node, property: key, keyframes }) => (
-          <div key={`${node.id}:${key}`} className="flex h-6 items-center gap-2 border-b border-white/5">
-            <button type="button" className="w-32 shrink-0 truncate text-left text-neutral-200 hover:text-white"
-              onClick={() => { engine.selectExactly([node.id]); setProperty(key); }}>
-              {node.name || t("editor.motion.unnamedObject")} · {t(propertyKey(key))}
+
+        {/* Inline Keyframe Editor */}
+        {canEdit ? (
+          <div className="ml-auto flex items-center gap-1.5 rounded-xl bg-white/[0.04] px-2 py-0.5">
+            <span className="max-w-24 truncate text-[10px] text-neutral-400">
+              {selectedNode.name || t("editor.motion.unnamedObject")}
+            </span>
+            <select
+              aria-label={t("editor.motion.property")}
+              data-testid="motion-property"
+              value={property}
+              className={`${FIELD} h-6 bg-neutral-900/80 px-1.5 text-[10px]`}
+              onChange={(event) => setProperty(event.currentTarget.value)}
+            >
+              {MOTION_PROPERTIES.map((key) => <option key={key} value={key}>{t(propertyKey(key))}</option>)}
+            </select>
+            <MotionValueField
+              value={value}
+              onChange={editFrame}
+              label={t("editor.motion.currentValue")}
+              testId="motion-value"
+              widthClass="w-[58px]"
+            />
+            <button
+              type="button"
+              data-testid="motion-keyframe"
+              aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
+              className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
+                currentFrame
+                  ? "bg-[#b2ffd6]/15 text-[#b2ffd6] hover:bg-[#b2ffd6]/25"
+                  : "text-neutral-400 hover:bg-white/10 hover:text-white"
+              }`}
+              onClick={() => editFrame(currentFrame ? null : value)}
+            >
+              <Diamond size={12} fill={currentFrame ? "currentColor" : "none"} />
             </button>
-            <div className="relative h-px flex-1 bg-white/15">
-              {keyframes.map((frame) => (
-                <button key={frame.time} type="button" aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: frame.time })}
-                  style={{ left: `${(frame.time / duration) * 100}%` }}
-                  className="absolute -top-2 -translate-x-1/2 rounded-md px-1 text-[#b2ffd6] hover:text-white"
-                  onClick={() => { engine.selectExactly([node.id]); setProperty(key); seek(frame.time); }}>
-                  <Diamond size={12} fill="currentColor" />
-                </button>
+          </div>
+        ) : null}
+
+        <button
+          type="button"
+          className={`${ICON_BTN} ${canEdit ? "" : "ml-auto"}`}
+          onClick={onClose}
+          aria-label={t("editor.motion.close")}
+          data-testid="motion-close"
+        >
+          <X size={14} />
+        </button>
+      </header>
+
+      {/* Ruler & Tracks Area (2-column NLE alignment) */}
+      <div className="flex min-h-0 flex-1 flex-col">
+        {/* Time Ruler Row */}
+        <div className="flex h-7 shrink-0 items-stretch border-b border-white/[0.06] bg-white/[0.02]">
+          <div className="flex w-44 shrink-0 items-center border-r border-white/[0.06] px-3 text-[10px] font-medium text-neutral-500">
+            {t("editor.motion.tracksCount", { count: rows.length })}
+          </div>
+          <div className="relative flex-1 px-3">
+            <div className="relative h-full w-full">
+              {ticks.map((tick) => (
+                <div
+                  key={tick.time}
+                  style={{ left: `${tick.pct}%` }}
+                  className="pointer-events-none absolute inset-y-0 flex flex-col justify-end"
+                >
+                  <span className="-translate-x-1/2 font-mono text-[9px] tabular-nums text-neutral-500">
+                    {tick.time}s
+                  </span>
+                  <span className="h-1.5 w-px bg-white/15" />
+                </div>
               ))}
+              {/* Playhead Cap on Ruler */}
+              <div
+                style={{ left: `${playheadPct}%` }}
+                className="pointer-events-none absolute inset-y-0 z-10 -translate-x-1/2"
+              >
+                <div className="mx-auto mt-0.5 h-2 w-2.5 rounded-md bg-[#b2ffd6]" />
+                <div className="mx-auto h-full w-px bg-[#b2ffd6]" />
+              </div>
+              {/* Accessible Scrubber Overlay */}
+              <input
+                type="range"
+                min={0}
+                max={duration}
+                step={0.001}
+                value={Number(Math.min(time, duration).toFixed(3))}
+                aria-label={t("editor.motion.time")}
+                data-testid="motion-playhead"
+                onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+                className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+              />
             </div>
           </div>
-        ))}
+        </div>
+
+        {/* Track Lanes */}
+        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto" data-testid="motion-tracks">
+          {rows.length === 0 ? (
+            <div className="flex h-16 items-center justify-center px-4 text-[11px] text-neutral-500">
+              {t(canEdit ? "editor.motion.noTracks" : "editor.motion.selectObject")}
+            </div>
+          ) : (
+            <div className="relative">
+              {rows.map(({ node, property: key, keyframes }) => {
+                const isSelectedTrack = selectedNode?.id === node.id && property === key;
+                const timesList = keyframes.map((f) => f.time);
+                const minPct = timesList.length > 1 ? (Math.min(...timesList) / duration) * 100 : null;
+                const maxPct = timesList.length > 1 ? (Math.max(...timesList) / duration) * 100 : null;
+                return (
+                  <div
+                    key={`${node.id}:${key}`}
+                    className={`flex h-8 items-stretch border-b border-white/[0.04] transition-colors ${
+                      isSelectedTrack ? "bg-white/[0.03]" : "hover:bg-white/[0.02]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      className="flex w-44 shrink-0 items-center justify-between gap-1.5 border-r border-white/[0.06] px-3 text-left text-neutral-300 hover:text-white"
+                      onClick={() => { engine.selectExactly([node.id]); setProperty(key); }}
+                    >
+                      <span className="truncate text-[11px]">{node.name || t("editor.motion.unnamedObject")}</span>
+                      <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-neutral-400">
+                        {t(propertyKey(key))}
+                      </span>
+                    </button>
+                    <div className="relative flex-1 px-3">
+                      <div className="relative h-full w-full">
+                        {/* Subtle vertical gridlines */}
+                        {ticks.map((tick) => (
+                          <span
+                            key={tick.time}
+                            style={{ left: `${tick.pct}%` }}
+                            className="pointer-events-none absolute inset-y-0 w-px bg-white/[0.04]"
+                          />
+                        ))}
+                        {/* Active keyframe span bar */}
+                        {minPct !== null && maxPct !== null ? (
+                          <div
+                            style={{ left: `${minPct}%`, width: `${Math.max(0.5, maxPct - minPct)}%` }}
+                            className="pointer-events-none absolute top-1/2 h-3 -translate-y-1/2 rounded-full border border-[#b2ffd6]/25 bg-[#b2ffd6]/12"
+                          />
+                        ) : null}
+                        {/* Continuous playhead line */}
+                        <div
+                          style={{ left: `${playheadPct}%` }}
+                          className="pointer-events-none absolute inset-y-0 z-10 w-px -translate-x-1/2 bg-[#b2ffd6]/70"
+                        />
+                        {/* Keyframe diamonds */}
+                        {keyframes.map((frame) => {
+                          const activeKf = Math.abs(frame.time - time) < 0.5 / fps;
+                          return (
+                            <button
+                              key={frame.time}
+                              type="button"
+                              aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: frame.time })}
+                              style={{ left: `${(frame.time / duration) * 100}%` }}
+                              className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-md p-0.5 transition-transform hover:scale-125 ${
+                                activeKf ? "text-white" : "text-[#b2ffd6]"
+                              }`}
+                              onClick={() => { engine.selectExactly([node.id]); setProperty(key); seek(frame.time); }}
+                            >
+                              <Diamond size={10} fill="currentColor" />
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </div>
     </section>
   );
 }
 
 EditorMotionTimeline.propTypes = {
-  engine: PropTypes.object.isRequired, doc: PropTypes.object.isRequired,
-  selectedNode: PropTypes.object, onClose: PropTypes.func.isRequired,
+  engine: PropTypes.object.isRequired,
+  doc: PropTypes.object.isRequired,
+  selectedNode: PropTypes.object,
+  onClose: PropTypes.func.isRequired,
+  playing: PropTypes.bool,
+  onPlayingChange: PropTypes.func,
+  embedded: PropTypes.bool,
 };

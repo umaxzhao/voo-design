@@ -27,7 +27,8 @@ export const CLOUD_MODELS_CACHE_KEY = "voo.cloud_models.cached_catalog";
  * are filtered out so users cannot select a non-functional model.
  */
 export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
-  // Text / Agent (DeepSeek, 302, Google, Ark, DashScope adapters)
+  // Text / Agent (Google, DeepSeek, 302, Ark, DashScope adapters)
+  "gemini-4-neon",
   "deepseek-v4-flash",
   "deepseek-v4-flash-vision-exp",
   "deepseek-v4-pro",
@@ -58,6 +59,9 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
   "doubao-seed-2-1-pro-260628",
   "doubao-seed-2-1-turbo-260628",
   "doubao-pro-32k-241215",
+  "gpt-6-luna",
+  "gpt-6-astra",
+  "gpt-6.2-sol",
   "gpt-4o",
   "gpt-4o-mini",
   "claude-3-5-sonnet-20241022",
@@ -67,6 +71,7 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
   // never reach the picker, however the server prices them.
   "claude-opus-5-5",
   "claude-sonnet-5-5",
+  "claude-haiku-5-5",
 
   // Image (302 async image, OpenAI image, Google image, Ark Seedream, DashScope Qwen image)
   "doubao-seedream-5-0-pro-260628",
@@ -118,6 +123,9 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
  */
 export function isSupportedCloudModel(modelOrId) {
   if (!modelOrId) return false;
+  if (typeof modelOrId === "object" && String(modelOrId.upstream || "").toLowerCase() === "302") {
+    return false;
+  }
   const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
   if (!id || typeof id !== "string") return false;
   if (SUPPORTED_CLOUD_MODEL_IDS.has(id)) return true;
@@ -152,12 +160,28 @@ export function filterRecentCloudModels(items, now = new Date()) {
 export const DEFAULT_FALLBACK_CLOUD_MODELS = Object.freeze([
   // Text / Agent
   {
+    id: "deepseek-flash",
+    label: "DeepSeek V4.1 Flash",
+    kind: "text",
+    upstream: "deepseek",
+    priceUnit: "token",
+    priceCredits: { input: 0.25, output: 1 },
+  },
+  {
+    id: "deepseek-v4-pro",
+    label: "DeepSeek V4 Pro",
+    kind: "text",
+    upstream: "deepseek",
+    priceUnit: "token",
+    priceCredits: { input: 1, output: 4 },
+  },
+  {
     id: "deepseek-v4-flash",
     label: "DeepSeek V4 Flash",
     kind: "text",
     upstream: "deepseek",
     priceUnit: "token",
-    priceCredits: { input: 1, output: 2 },
+    priceCredits: { input: 0.25, output: 1 },
   },
   {
     id: "qwen3.8-flash",

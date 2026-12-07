@@ -90,6 +90,32 @@ export function createDrawingShapesApi({
     return node;
   }
 
+  /** Creates a Figma-style Section container at `point`; the section tool drag shapes it. */
+  function addSectionAt(point, options = {}) {
+    const width = Math.max(0, Number(options.width) || 0);
+    const height = Math.max(0, Number(options.height) || 0);
+    const existingCount = (getDoc()?.nodes ?? []).filter(
+      (candidate) => candidate.isSection || candidate.containerType === "section",
+    ).length;
+    const node = {
+      ...createGroupNode({ x: point.x, y: point.y, width, height }),
+      isSection: true,
+      isFrame: false,
+      frame: false,
+      containerType: "section",
+      clipContent: false,
+      name: options.name ?? `Section ${existingCount + 1}`,
+      fill: options.fill ?? "#000000",
+      fillOpacity: options.fillOpacity ?? 0.14,
+      stroke: options.stroke ?? "#000000",
+      strokeOpacity: options.strokeOpacity ?? 0.18,
+      strokeWidth: options.strokeWidth ?? 1,
+      cornerRadius: options.cornerRadius ?? 8,
+    };
+    setDoc(ops.addNode(getDoc(), node), { commit: false });
+    return node;
+  }
+
   /** Creates a zero-size ellipse at `point`; the drag shapes it. Fill-only by convention. */
   function addEllipseAt(point, options = {}) {
     const node = insideFrame(
@@ -281,6 +307,7 @@ export function createDrawingShapesApi({
   return {
     addRectAt,
     addFrameAt,
+    addSectionAt,
     addEllipseAt,
     addTextAt,
     addPenNode,

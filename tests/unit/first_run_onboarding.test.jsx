@@ -33,6 +33,8 @@ import { AGENT_DEFAULT_MODELS } from "../../src/canvas/components/onboarding/onb
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
 import FirstRunOnboarding, { syncFirstRunDialog } from "../../src/canvas/components/first_run_onboarding.jsx";
+import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
+import { ONBOARDING_MODE, ONBOARDING_MODE_KEY } from "../../src/canvas/components/onboarding/onboarding_state.js";
 import AgentCardGrid from "../../src/canvas/components/onboarding/agent_card_grid.jsx";
 import CustomProviderInline from "../../src/canvas/components/onboarding/custom_provider_inline.jsx";
 import DeepSeekConnectorInline from "../../src/canvas/components/onboarding/deepseek_connector_inline.jsx";
@@ -108,11 +110,12 @@ describe("commercial first run", () => {
   it("renders nothing when closed", () => {
     expect(renderToStaticMarkup(<FirstRunOnboarding open={false} onClose={() => {}} onStart={() => {}} />)).toBe("");
   });
-  it("keeps workspace setup manual on app launch", () => {
+  it("gates automatic workspace setup and retains the manual entry", () => {
     const app = readFileSync(new URL("../../src/App.jsx", import.meta.url), "utf8");
     expect(app).toContain("const [onboardingOpen, setOnboardingOpen] = useState(");
     expect(app).toContain('addEventListener("voo:open-onboarding"');
-    expect(app).not.toContain("shouldShowOnboarding");
+    expect(app).toContain("shouldShowOnboarding()");
+    expect(app).toContain("if (onboardingOpen) void markOnboardingSeen()");
   });
 });
 
@@ -162,16 +165,26 @@ describe("first-run interactions", () => {
     vi.stubGlobal("window", Object.assign(new EventTarget(), { matchMedia: () => ({ matches: false }) }));
     hooks.active = true; hooks.values = []; hooks.refs = [];
     reopened = false;
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.AGENT);
     useDesignStore.setState({ isDirty: false, nodes: [] });
     onStart = vi.fn(); onClose = vi.fn(); draw();
   });
-  afterEach(() => { hooks.active = false; vi.unstubAllGlobals(); });
+  afterEach(() => { hooks.active = false; setSetting(ONBOARDING_MODE_KEY, null); vi.unstubAllGlobals(); });
+  it.each([
+    [null, ONBOARDING_MODE.LOCAL],
+    [ONBOARDING_MODE.LIGHTWEIGHT, ONBOARDING_MODE.LIGHTWEIGHT],
+  ])("selects the expected mode with saved preference %s", (saved, expected) => {
+    setSetting(ONBOARDING_MODE_KEY, saved);
+    hooks.values = [];
+    draw();
+    expect(elements(tree).find(el => el.type === StepModeSelect).props.selectedMode).toBe(expected);
+  });
   it("hides local agent cards and the local API shortcut when the web service is absent", () => {
     localService.native = false; localService.available = false; draw();
     const grid = elements(tree).find(el => el.type === AgentCardGrid);
     expect(grid.props.showCliAgents).toBe(false);
     const providerIds = grid.props.cloudProviders.map(card => card.id);
-    expect(providerIds).toContain("vooCloud");
+    expect(providerIds).not.toContain("vooCloud");
     expect(providerIds).toContain("dashscope");
     expect(providerIds).toContain("volcengine");
     expect(providerIds).toContain("deepseek");
@@ -251,7 +264,7 @@ describe("first-run interactions", () => {
   it("offers the DeepSeek Harness model card and prefills the local bridge form", () => {
     const grid = elements(tree).find(el => el.type === AgentCardGrid);
     const providerIds = grid.props.cloudProviders.map(card => card.id);
-    expect(providerIds).toContain("vooCloud");
+    expect(providerIds).not.toContain("vooCloud");
     expect(providerIds).toContain("dashscope");
     expect(providerIds).toContain("volcengine");
     expect(providerIds).toContain("deepseek");

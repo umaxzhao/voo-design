@@ -115,9 +115,17 @@ export function htmlToNodes(doc, frame = {}) {
       }
     }
     const overlay = ['absolute', 'fixed'].includes(css.position);
+    const hasAbsoluteChildren = Array.from(el.children || []).some((c) => {
+      if (['SCRIPT', 'STYLE', 'META', 'LINK', 'HEAD'].includes(c.tagName)) return false;
+      return ['absolute', 'fixed'].includes(view.getComputedStyle(c).position);
+    });
+    const isFixedHeightSection =
+      el !== doc.body &&
+      r.height > 0 &&
+      (hasAbsoluteChildren || ['SECTION', 'HEADER', 'FOOTER', 'MAIN'].includes(el.tagName));
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
       layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : 'hug',
-      layoutHeight: css.height === '100%' ? 'fill' : 'hug' });
+      layoutHeight: css.height === '100%' ? 'fill' : isFixedHeightSection ? 'fixed' : 'hug' });
     el.setAttribute?.('data-voo-src', key);
     const gradient = gradientPaint(css.backgroundImage, parseColor);
     const textClip = (css.backgroundClip || css.webkitBackgroundClip) === 'text';
@@ -154,29 +162,48 @@ export function htmlToNodes(doc, frame = {}) {
       hasVisibleBox &&
       elementChildren.length > 0 &&
       r.width > 0 && r.height > 0;
-    const layout = isFlexOrGrid || inferredVerticalBlock || isTextBadge || isBoxedContainer;
+    const hasChildMargins = elementChildren.some((c) => {
+      const cCss = view.getComputedStyle(c);
+      return (
+        number(cCss.marginTop) !== 0 ||
+        number(cCss.marginRight) !== 0 ||
+        number(cCss.marginBottom) !== 0 ||
+        number(cCss.marginLeft) !== 0
+      );
+    });
+    const isGrid = Boolean(css.display?.includes('grid'));
+    const isSemanticFrame =
+      el !== doc.body &&
+      !imagePrompt &&
+      r.width > 0 && r.height > 0 &&
+      (hasAbsoluteChildren ||
+        (['SECTION', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ARTICLE', 'ASIDE'].includes(el.tagName) &&
+          (elementChildren.length > 0 || hasDirectText)));
+    const isContainerFrame = isFlexOrGrid || inferredVerticalBlock || isTextBadge || isBoxedContainer || isSemanticFrame;
+    // Only enable native Auto Layout when VOO's flex-only reflow matches DOM geometry 100%:
+    // multi-child CSS Grid, mixed-absolute Hero overlays, and containers with CSS margins (mt/mb/mx-auto)
+    // stay as clean nested Frames preserving exact Chromium pixel coordinates (zero overlap / jumble).
+    const useAutoLayout =
+      isTextBadge ||
+      (isFlexOrGrid && !hasAbsoluteChildren && !hasChildMargins && !(isGrid && elementChildren.length >= 2));
     const uniform = sides.every(s => s.width === sides[0].width && s.paint?.color === sides[0].paint?.color && s.paint?.alpha === sides[0].paint?.alpha);
-    if (r.width > 0 && r.height > 0 && (layout || background || sides.some(s => s.width && s.paint) || imagePrompt)) {
+    if (r.width > 0 && r.height > 0 && (isContainerFrame || background || sides.some(s => s.width && s.paint) || imagePrompt)) {
       const border = uniform ? sides[0] : { width: 0 };
-      const node = { ...base, key, htmlKey: key, type: layout ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
-      if (layout) {
+      const node = { ...base, key, htmlKey: key, type: isContainerFrame ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
+      if (useAutoLayout) {
         const isActionEl = ['BUTTON', 'A'].includes(el.tagName);
-        let boxedHorizontal = false;
-        if (isBoxedContainer && elementChildren.length >= 2) {
-          const cRects = elementChildren.map((c) => c.getBoundingClientRect());
-          boxedHorizontal = cRects.every((cr, idx) => idx === 0 || Math.abs(cr.y - cRects[0].y) < Math.max(cr.height, cRects[0].height) * 0.75);
-        }
-        const vertical = inferredVerticalBlock || (isBoxedContainer && !boxedHorizontal) || (!isTextBadge && !isBoxedContainer && (css.flexDirection?.startsWith('column') || css.display.includes('grid') && css.gridAutoFlow?.startsWith('column')));
+        const vertical = !isTextBadge && (css.flexDirection?.startsWith('column') || isGrid && css.gridAutoFlow?.startsWith('column'));
         const alignItemsMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', baseline: 'center', start: 'start', center: 'center', end: 'end', stretch: 'stretch' }[value] || 'start');
         const justifyMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', start: 'start', center: 'center', end: 'end', 'space-between': 'space-between', 'space-around': 'space-around', 'space-evenly': 'space-evenly' }[value] || 'start');
         const badgeJustify = css.textAlign === 'left' ? 'start' : css.textAlign === 'right' ? 'end' : 'center';
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: inferredVerticalBlock ? inferredBlockGap : isTextBadge ? 6 : isBoxedContainer ? (boxedHorizontal ? 8 : 0) : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
-          crossGap: inferredVerticalBlock || isTextBadge || isBoxedContainer ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
+          gap: isTextBadge ? 6 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          crossGap: isTextBadge ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
-          alignItems: isTextBadge || (isBoxedContainer && (boxedHorizontal || isActionEl)) ? 'center' : alignItemsMap(css.alignItems),
-          justifyContent: isTextBadge ? badgeJustify : (isBoxedContainer && isActionEl ? 'center' : justifyMap(css.justifyContent)),
-          wrap: !inferredVerticalBlock && !isTextBadge && !isBoxedContainer && (css.display.includes('grid') || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
+          alignItems: isTextBadge || isActionEl ? 'center' : alignItemsMap(css.alignItems),
+          justifyContent: isTextBadge ? badgeJustify : justifyMap(css.justifyContent),
+          ...(isFixedHeightSection ? { heightMode: 'fixed' } : {}),
+          wrap: !isTextBadge && (isGrid || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
       if (css.boxShadow && css.boxShadow !== 'none') {
@@ -185,7 +212,7 @@ export function htmlToNodes(doc, frame = {}) {
         const paint = parseColor(color);
         node.shadow = { enabled: !!paint, color: paint?.color, offsetX: lengths[0] || 0, offsetY: lengths[1] || 0, blur: lengths[2] || 0, opacity: paint?.alpha ?? 0 };
       }
-      if (layout || background || imagePrompt || border.width) nodes.push(node);
+      if (isContainerFrame || background || imagePrompt || border.width) nodes.push(node);
       if (!uniform) sides.forEach((side, i) => {
         if (!side.width || !side.paint) return;
         const horizontal = i % 2 === 0;
@@ -216,7 +243,7 @@ export function htmlToNodes(doc, frame = {}) {
       // half the leading also preserves the browser's button/flex alignment.
       const top = first.y - (lineHeight - first.height) / 2;
       const height = (lines || Math.max(1, Math.round(rect.height / lineHeight))) * lineHeight;
-      nodes.push({ ...base, key: `${key}/text:${index}`, htmlKey: `${key}/text:${index}`, type: 'text', parentKey: layout ? key : parentKey, layoutPosition: layout ? 'auto' : base.layoutPosition,
+      nodes.push({ ...base, key: `${key}/text:${index}`, htmlKey: `${key}/text:${index}`, type: 'text', parentKey: isContainerFrame ? key : parentKey, layoutPosition: isContainerFrame ? 'auto' : base.layoutPosition,
         x: (multiline ? blockRect.x + number(blockCss.borderLeftWidth) + number(blockCss.paddingLeft) : rect.x) + (frame.x || 0),
         y: top + (frame.y || 0),
         width: multiline ? boxWidth : fontSize >= 28 ? Math.ceil(rect.width + fontSize * 0.12) : rect.width, height, boxWidth,
@@ -225,7 +252,7 @@ export function htmlToNodes(doc, frame = {}) {
         letterSpacing: number(css.letterSpacing), lineHeight: lineHeight / fontSize,
         align: ['center', 'right'].includes(css.textAlign) ? css.textAlign : 'left' });
     }
-    for (const child of children) if (child.nodeType === 1) walk(child, base.opacity, layout ? key : parentKey);
+    for (const child of children) if (child.nodeType === 1) walk(child, base.opacity, isContainerFrame ? key : parentKey);
   }
   walk(doc.body);
   return nodes;

@@ -429,8 +429,8 @@ export async function resolveLocalEngineImageConfig({ fetch: fetchImpl } = {}) {
   }
   if (candidateIds.length === 0) return null;
   const preferredId =
-    candidateIds.find((id) => id === "qwen-image-2.1-q4") ||
-    candidateIds.find((id) => id === "flux2-klein-4b-q4") ||
+    candidateIds.find((id) => id === "flux2-klein-4b" || id === "flux2-klein-4b-q4") ||
+    candidateIds.find((id) => id === "qwen-image-2.1-q4" || id === "qwen-image-2.1") ||
     candidateIds[0];
   return {
     providerId: "local",
@@ -727,6 +727,9 @@ export async function listVooEngineModels(
       ) {
         return readyImage;
       }
+      if (capability === LOCAL_CAPABILITY.VIDEO_GENERATION) {
+        return capSnap.capabilities?.[VOO_LOCAL_CAPABILITY_ID.VIDEO]?.readyModels ?? [];
+      }
       return [];
     }
   } catch {
@@ -895,16 +898,26 @@ export function buildEngineVideoBody({
     negative_prompt: request.negative_prompt ?? "",
     output_format: outputFormat,
   };
+  if (typeof request.model === "string" && request.model.trim()) {
+    body.model = request.model.trim();
+  }
   if (image) body.init_image = image;
   if (request.end_image) body.end_image = request.end_image;
   if (Number.isFinite(request.width)) body.width = Math.round(request.width);
   if (Number.isFinite(request.height)) body.height = Math.round(request.height);
   if (Number.isFinite(request.seed)) body.seed = Math.round(request.seed);
+  if (Number.isFinite(request.steps) && request.steps > 0) {
+    body.steps = Math.round(request.steps);
+  }
+  if (Number.isFinite(request.rough_mode)) {
+    body.rough_mode = Math.max(0, Math.min(3, Math.round(request.rough_mode)));
+  }
   if (Number.isFinite(request.fps) && request.fps > 0) {
     body.fps = Math.round(request.fps);
   }
   if (Number.isFinite(request.duration) && request.duration > 0) {
-    const fps = body.fps ?? 16;
+    const isH3 = /minimax-h3|h3-ncnn/i.test(String(request.model || ""));
+    const fps = body.fps ?? (isH3 ? 24 : 16);
     body.video_frames = Math.max(1, Math.round(request.duration * fps));
   }
   return body;

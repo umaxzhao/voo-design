@@ -7,23 +7,38 @@ import {
 import CommentBotMentionBar from "../../src/canvas/components/comment_bot_mention_bar.jsx";
 import { dispatchCommentToBot } from "../../src/canvas/components/comment_bot_dispatch.js";
 import { persistOnboardingConfig } from "../../src/canvas/components/onboarding/OnboardingGuide.jsx";
-import { ONBOARDING_MODE } from "../../src/canvas/components/onboarding/onboarding_state.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  ONBOARDING_MODE,
+} from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 describe("AI Agent enable toggle and Lightweight mode gating", () => {
   afterEach(() => {
     setAgentEnabled(true);
   });
 
-  it("disables Agent automatically in Lightweight mode and enables it in Agent/Local modes", () => {
+  it("disables Agent automatically in Lightweight mode without VOO Cloud and enables it in VOO Cloud/Agent/Local modes", () => {
     expect(isAgentEnabled()).toBe(true);
 
-    persistOnboardingConfig({ mode: ONBOARDING_MODE.LIGHTWEIGHT });
+    persistOnboardingConfig({
+      mode: ONBOARDING_MODE.LIGHTWEIGHT,
+      lightweightPlatform: LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    });
     expect(isAgentEnabled()).toBe(false);
+
+    persistOnboardingConfig({
+      mode: ONBOARDING_MODE.LIGHTWEIGHT,
+      lightweightPlatform: LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
+    });
+    expect(isAgentEnabled()).toBe(true);
 
     persistOnboardingConfig({ mode: ONBOARDING_MODE.AGENT });
     expect(isAgentEnabled()).toBe(true);
 
-    persistOnboardingConfig({ mode: ONBOARDING_MODE.LIGHTWEIGHT });
+    persistOnboardingConfig({
+      mode: ONBOARDING_MODE.LIGHTWEIGHT,
+      lightweightPlatform: LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    });
     expect(isAgentEnabled()).toBe(false);
 
     persistOnboardingConfig({ mode: ONBOARDING_MODE.LOCAL });

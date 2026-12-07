@@ -1,8 +1,13 @@
 import { NODE_KIND } from "./scene_doc_factory.js";
 
-/** Frames own a selectable surface; their contents remain independently editable. */
+/** Sections are top-level Figma-style containers above Frames (e.g. storyboards, flows). */
+export function isSectionNode(node) {
+  return Boolean(node && (node.isSection || node.containerType === "section" || node.kind === "section"));
+}
+
+/** Frames and Sections own a selectable surface; their contents remain independently editable. */
 export function isFrameSelectionBoundary(node) {
-  return Boolean(node && (node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame"));
+  return Boolean(node && (isSectionNode(node) || node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame"));
 }
 
 const indexes = new WeakMap();

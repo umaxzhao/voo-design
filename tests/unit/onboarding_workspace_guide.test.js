@@ -81,14 +81,14 @@ describe("Milestone 2: Onboarding Workspace Guide", () => {
       expect(shouldShowOnboarding()).toBe(true);
     });
 
-    it("returns shouldShowOnboarding() = true when onboarding completed but workspace.path is empty", () => {
+    it("returns shouldShowOnboarding() = false once onboarding is completed even if workspace.path is empty", () => {
       markOnboardingCompleted();
       setSetting("voo.workspace.path", "");
       expect(isOnboardingCompleted()).toBe(true);
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
 
       setSetting("voo.workspace.path", null);
-      expect(shouldShowOnboarding()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
     });
 
     it("returns shouldShowOnboarding() = false when onboarding is completed AND workspace.path is configured", () => {

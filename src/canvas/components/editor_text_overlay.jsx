@@ -48,8 +48,10 @@ export default function EditorTextOverlay({
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    element.focus();
+    element.focus({ preventScroll: true });
     element.select();
+    element.scrollTop = 0;
+    element.scrollLeft = 0;
   }, []);
 
   // StrictMode's simulated unmount must not close a just-opened editor.
@@ -136,6 +138,11 @@ export default function EditorTextOverlay({
           // no shorter than that last measured height.
           height: "auto",
           minHeight: Math.max(node.height * viewport.zoom, fontSize * lineHeight),
+          margin: 0,
+          padding: 0,
+          border: 0,
+          textIndent: 0,
+          boxSizing: "border-box",
           color: node.fill,
           fontFamily: node.fontFamily,
           fontSize,
@@ -146,6 +153,14 @@ export default function EditorTextOverlay({
           fontWeight: node.fontWeight ?? "normal",
           fontStyle: node.italic ? "italic" : "normal",
           textAlign: node.align ?? "left",
+          textTransform: node.textTransform || "none",
+          textDecoration:
+            [
+              node.underline ? "underline" : "",
+              node.strikethrough ? "line-through" : "",
+            ]
+              .filter(Boolean)
+              .join(" ") || "none",
           letterSpacing: (node.letterSpacing ?? 0) * viewport.zoom,
           lineHeight,
           caretColor: node.fill,

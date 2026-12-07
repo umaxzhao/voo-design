@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-beta.16
+
+- Design Bot squad dock, drag-to-canvas placement and work-area prompt workflow, direct click-to-open right Agent panel, and VOO Cloud model catalog & OpenAI/DeepSeek/Volcengine gateway integration.
+- Skia text editing ghosting & alignment fix, zoom-clamped canvas frame labels, self-hosted design style prompts, and Tauri macOS arm64 desktop packaging alongside 4-platform Electron installers.
+
 ## 1.0.0-beta.12
 
 - Figma parity enhancements in inspector: support relative mathematical expressions (`* 2`, `/ 2`, `+ 20`, `- 15`) in numeric inputs evaluated against the current committed value; interactive Selection Colors color replacement across all matching selected layers as a single atomic undo transaction; differentiated collapsible section headers for assistive technology; bounded numeric input reconciliation after coalesced model undo.

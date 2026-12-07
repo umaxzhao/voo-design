@@ -14,20 +14,21 @@ import CustomProviderInline from "./onboarding/custom_provider_inline.jsx";
 import StepModeSelect from "./onboarding/step_mode_select.jsx";
 import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
+  getOnboardingMode,
+  hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
 import { useAgentDetection } from "./onboarding/use_agent_detection.js";
 import FirstRunWorkspace from "./first_run_workspace.jsx";
-import { CLOUD_PROVIDER_PRESETS, VOO_CLOUD_PROVIDER } from "./onboarding/cloud_provider_presets.js";
+import { CLOUD_PROVIDER_PRESETS } from "./onboarding/cloud_provider_presets.js";
 import { CLI_AGENTS, isDeepSeekHarnessAgent } from "../../shared/cli-agents.js";
 import { AGENT_STATUS, cliAgentStatus, visibleCloudProviderPresets } from "./onboarding/agent_status_model.js";
 import DeepSeekConnectorInline from "./onboarding/deepseek_connector_inline.jsx";
-import VooCloudLoginInline from "./onboarding/voo_cloud_login_inline.jsx";
-import { useUserStore } from "../store/user_store.js";
 import useIsNarrow from "../use_is_narrow.js";
 
 const steps = ["provider", "workspace"];
@@ -44,11 +45,9 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const dialog = useRef(null);
   const title = useRef(null);
   const contentRef = useRef(null);
-  const [mode, setMode] = useState(
-    () => getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT,
-  );
+  const [mode, setMode] = useState(getOnboardingMode);
   const [lightweightPlatform, setLightweightPlatform] = useState(
-    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
   );
   const [provider, setProvider] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
@@ -58,18 +57,18 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const refreshCustom = () => setCustomVersion(version => version + 1);
   const customGroups = customModelGroups();
   const cloudPreset = CLOUD_PROVIDER_PRESETS.find(preset => preset.id === provider);
-  const [vooCloudSignedIn, setVooCloudSignedIn] = useState(false);
   const [copiedCommand, setCopiedCommand] = useState(false);
   const isNarrow = useIsNarrow();
-  const isVooCloud = provider === VOO_CLOUD_PROVIDER.id;
-  const isApiProvider = !isVooCloud && (provider === "custom" || Boolean(cloudPreset));
+  const isApiProvider = provider === "custom" || Boolean(cloudPreset);
   const detection = useAgentDetection(open && !isNarrow);
-  const cloudCards = [
-    { ...VOO_CLOUD_PROVIDER, configured: vooCloudSignedIn },
-    ...visibleCloudProviderPresets(CLOUD_PROVIDER_PRESETS, detection, customGroups).map(preset => ({ ...preset,
-      configured: customGroups.some(group => group.cliId === preset.customProviderId && group.models.length > 0),
-    })),
-  ];
+  const cloudCards = visibleCloudProviderPresets(
+    CLOUD_PROVIDER_PRESETS,
+    detection,
+    customGroups,
+  ).map(preset => ({
+    ...preset,
+    configured: customGroups.some(group => group.cliId === preset.customProviderId && group.models.length > 0),
+  }));
   const selectedCli = isNarrow || !detection.showLocal
     ? null
     : CLI_AGENTS.find((agent) => agent.id === provider) ?? null;
@@ -87,15 +86,14 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const { t, locale } = useI18n();
   useEffect(() => {
     if (open) {
-      setMode(getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT);
+      setMode(getOnboardingMode());
       setLightweightPlatform(
-        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
       );
       setProvider("");
       setCustomModel("");
       setStepIndex(0);
       setCopiedCommand(false);
-      setVooCloudSignedIn(Boolean(useUserStore.getState?.().user?.isLoggedIn));
     }
   }, [open]);
   useEffect(() => { syncFirstRunDialog(dialog.current, open); }, [open]);
@@ -108,9 +106,15 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const dismiss = () => { if (!reopened) finishFirstRun("dismissed"); onClose(); };
   const complete = () => {
     setSetting(ONBOARDING_MODE_KEY, mode);
-    setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+    setAgentEnabled(
+      mode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+        hasLightweightVooCloud(lightweightPlatform),
+    );
     if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+      if (hasLightweightVooCloud(lightweightPlatform)) {
+        void applyAccountCloudDefaults({ force: true }).catch(() => {});
+      }
     } else if (mode === ONBOARDING_MODE.LOCAL) {
       setSetting("voo.aiModels.preferredMode", "local");
     }
@@ -151,7 +155,16 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                   onSelectMode={(nextMode) => {
                     setMode(nextMode);
                     setSetting(ONBOARDING_MODE_KEY, nextMode);
-                    setAgentEnabled(nextMode !== ONBOARDING_MODE.LIGHTWEIGHT);
+                    setAgentEnabled(
+                      nextMode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+                        hasLightweightVooCloud(lightweightPlatform),
+                    );
+                    if (
+                      nextMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+                      hasLightweightVooCloud(lightweightPlatform)
+                    ) {
+                      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+                    }
                   }}
                 />
                 {mode === ONBOARDING_MODE.LIGHTWEIGHT ? (
@@ -160,6 +173,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                     onSelectPlatform={(nextPlatform) => {
                       setLightweightPlatform(nextPlatform);
                       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                      setAgentEnabled(hasLightweightVooCloud(nextPlatform));
                     }}
                   />
                 ) : mode === ONBOARDING_MODE.LOCAL ? (
@@ -183,7 +197,6 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                   customConfigured={customGroups.some(group => group.models.length > 0)}
                   onSelect={(id) => {
                     setProvider(id);
-                    if (id === VOO_CLOUD_PROVIDER.id) return;
                     const preset = CLOUD_PROVIDER_PRESETS.find(entry => entry.id === id);
                     if (preset) {
                       const model = customGroups.find(group => group.cliId === preset.customProviderId)?.models[0];
@@ -235,9 +248,6 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                       ) : null}
                     </div>
                   )
-                ) : null}
-                {isVooCloud ? (
-                  <VooCloudLoginInline onSignedIn={() => setVooCloudSignedIn(true)} />
                 ) : null}
                 {isApiProvider && (
                   <CustomProviderInline key={provider} t={t} preset={cloudPreset ?? null}

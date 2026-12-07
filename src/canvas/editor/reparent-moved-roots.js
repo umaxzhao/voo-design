@@ -1,5 +1,5 @@
 import { visibleFrameAtPoint, containsFramePoint } from "./frame-target.js";
-import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
+import { isFrameSelectionBoundary, isSectionNode } from "./frame-selection-unit.js";
 import { moveIntoGroup, moveNodeToRoot } from "./doc_ops_groups.js";
 import { isRegionNode } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
@@ -58,7 +58,7 @@ export function reparentMovedRoots(doc, origins, options = {}) {
   let next = doc;
   for (const { id } of origins) {
     const node = byId.get(id);
-    if (!node || (isFrameSelectionBoundary(node) && !node.parentId) || hasMovingAncestor(node, movedIds, byId)) continue;
+    if (!node || (isSectionNode(node) && !node.parentId) || hasMovingAncestor(node, movedIds, byId)) continue;
     const center = {
       x: (node.x ?? 0) + (node.width ?? 0) / 2,
       y: (node.y ?? 0) + (node.height ?? 0) / 2,
@@ -73,6 +73,9 @@ export function reparentMovedRoots(doc, origins, options = {}) {
 
     const target = visibleFrameAtPoint(targets, center);
     if (target) {
+      if (isFrameSelectionBoundary(node) && !node.parentId && !isSectionNode(target)) {
+        continue;
+      }
       if (oldParentFrame && target.id === oldParentFrame.id) {
         continue;
       }

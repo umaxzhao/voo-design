@@ -25,6 +25,7 @@ import { normalizeModel3dNode } from "./scene_model3d.js";
 import { normalizeStoredImageCrop } from "./image_layer_crop.js";
 import { documentStrokeFields } from "./stroke-paint-passes.js";
 import { restoreSerializedNodeLinks } from "./scene-serialized-links.js";
+import { getMotionTimeline, normalizeMotionTracks } from "./scene-motion.js";
 export { normalizeBooleanNode } from "./scene-boolean-serialization.js";
 import { validateAndNormalizeModifierCollection } from "./scene-linear-array-validation.js";
 import { assertNotEvaluatedFrame } from "./scene-evaluated-frame.js";
@@ -61,6 +62,7 @@ export function serializeDocumentFields(doc) {
     version: DOC_VERSION,
     ...(getActiveDesignSystem(doc) ? { designSystem: getActiveDesignSystem(doc) } : {}),
     ...canvasComposition.serializeCanvasFields(doc),
+    ...(doc.timeline || doc.nodes.some((node) => node.animations?.length) ? { timeline: getMotionTimeline(doc) } : {}),
     ...designSystemFields(doc),
     width: doc.width,
     height: doc.height,
@@ -195,8 +197,9 @@ export function deserialiseDocument(value) {
     if (readableNode.paint !== true || node.kind !== NODE_KIND.IMAGE) {
       delete readableNode.paint;
     }
-    // Keyframe tracks belonged to the removed animation editor; old files drop them.
-    delete readableNode.animations;
+    const tracks = normalizeMotionTracks(node.animations);
+    if (tracks.length) readableNode.animations = tracks;
+    else delete readableNode.animations;
     if (node.kind === NODE_KIND.VIDEO) {
       readableNode.media = { ...node.media, speed: normalizeVideoSpeed(node.media?.speed) };
     }
@@ -225,6 +228,8 @@ export function deserialiseDocument(value) {
   const nextDocument = {
     version: DOC_VERSION,
     ...canvasComposition.deserializeCanvasFields(value),
+    ...(value.timeline || readable.some((node) => node.animations?.length)
+      ? { timeline: getMotionTimeline({ timeline: value.timeline, nodes: readable }) } : {}),
     ...designSystemFields(value),
     ...(getActiveDesignSystem(value) ? { designSystem: getActiveDesignSystem(value) } : {}),
     width: value.width,
@@ -363,14 +368,17 @@ export function supportsColour(node) {
   // A frame is a group that paints: it keeps the fill/stroke sections a plain
   // group does not have. Without this a frame created by the tool had no paint
   // controls at all (its node carries no fill/stroke fields yet).
-  const isFrame =
+  const isFrameOrSection =
     node.isFrame === true ||
     node.frame === true ||
     node.kind === "frame" ||
-    node.containerType === "frame";
+    node.containerType === "frame" ||
+    node.isSection === true ||
+    node.kind === "section" ||
+    node.containerType === "section";
   return (
     node.kind !== NODE_KIND.REGION &&
-    (node.kind !== NODE_KIND.GROUP || isFrame) &&
+    (node.kind !== NODE_KIND.GROUP || isFrameOrSection) &&
     node.kind !== NODE_KIND.ADJUSTMENT
   );
 }

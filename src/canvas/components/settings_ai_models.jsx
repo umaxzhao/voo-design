@@ -8,11 +8,13 @@ import StepModeSelect from "./onboarding/step_mode_select.jsx";
 import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
 import StepAgentModeConfig from "./onboarding/step_agent_mode_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
+import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
 
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
@@ -125,8 +127,16 @@ export default function SettingsAiModels({ initialSection = null }) {
       setSetting(AI_MODEL_MODE_KEY, "local");
     } else if (targetMode === ONBOARDING_MODE.AGENT) {
       setSetting(AI_MODEL_MODE_KEY, "cloud");
+    } else if (
+      targetMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(lightweightPlatform)
+    ) {
+      void applyAccountCloudDefaults({ force: true }).catch(() => {});
     }
-    setAgentEnabled(targetMode !== ONBOARDING_MODE.LIGHTWEIGHT);
+    setAgentEnabled(
+      targetMode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+        hasLightweightVooCloud(lightweightPlatform),
+    );
   };
 
   return (
@@ -147,6 +157,7 @@ export default function SettingsAiModels({ initialSection = null }) {
           onSelectPlatform={(nextPlatform) => {
             setLightweightPlatform(nextPlatform);
             setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+            setAgentEnabled(hasLightweightVooCloud(nextPlatform));
           }}
         />
       ) : activeMode === ONBOARDING_MODE.LOCAL ? (

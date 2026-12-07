@@ -86,7 +86,7 @@ const SINGLE_CHAR_CANVAS_KEYS = new Set([
   // Other single-key canvas shortcuts
   "Backslash", "BracketLeft", "BracketRight", "Comma", "Period",
   "Semicolon", "Quote", "Backquote", "Minus", "Equal",
-  "Space", "Delete", "Backspace",
+  "Space",
 ]);
 
 /**

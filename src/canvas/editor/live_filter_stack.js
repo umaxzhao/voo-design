@@ -177,10 +177,10 @@ export function applyLiveFilterStack(data, width, height, stack, naturalWidth = 
         applyNoise(data, width, height, value);
         break;
       case "clouds":
-        applyClouds(data, width, height, value);
+        applyClouds(data, width, height, value, naturalWidth);
         break;
       case "pixelate":
-        applyPixelate(data, width, height, value);
+        applyPixelate(data, width, height, value, naturalWidth);
         break;
       case "posterize":
         applyPosterize(data, width, height, value);
@@ -189,7 +189,7 @@ export function applyLiveFilterStack(data, width, height, stack, naturalWidth = 
         applySolarize(data, width, height, value);
         break;
       case "halftone":
-        applyHalftone(data, width, height, value);
+        applyHalftone(data, width, height, value, naturalWidth);
         break;
       case "sepia":
         applySepia(data, width, height, value);

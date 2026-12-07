@@ -11,6 +11,7 @@ const paint = ['fill', 'stroke', 'effects', 'export'];
 export const PROPERTY_SECTIONS = Object.freeze({
   rectangle: [...base, 'radius', ...paint],
   frame: [...base, 'radius', 'clip', 'autoLayout', 'layoutGrid', ...paint],
+  section: [...base, 'radius', ...paint],
   ellipse: [...base, 'arc', ...paint],
   polygon: [...base, 'shape', ...paint],
   star: [...base, 'shape', ...paint],
@@ -27,6 +28,7 @@ export const PROPERTY_SECTIONS = Object.freeze({
   media: ['transform', 'layer', 'media', 'export'],
 });
 export function propertyType(node) {
+  if (node.isSection || node.containerType === 'section' || node.kind === 'section') return 'section';
   if (node.isFrame || node.kind === 'frame') return 'frame';
   if (node.kind === 'canvasInstance' || node.kind === 'instance') return 'instance';
   if (node.isComponent || node.kind === 'component') return 'component';
@@ -39,12 +41,22 @@ export function propertyType(node) {
   if (['video', 'audio', 'model3d'].includes(node.kind)) return 'media';
   return PROPERTY_SECTIONS[node.kind] ? node.kind : 'vector';
 }
+// Tools that keep the standard Figma-style full properties / page inspector
+// instead of switching to a brush-style dedicated tool panel.
 const objectSelectionTools = new Set([
   TOOL.SELECT,
   TOOL.SELECT_REGION,
   TOOL.PERSPECTIVE,
   TOOL.DISTORT,
   TOOL.PUPPET_WARP,
+  TOOL.FRAME,
+  TOOL.SECTION,
+  TOOL.RECT,
+  TOOL.ELLIPSE,
+  TOOL.POLYGON,
+  TOOL.STAR,
+  TOOL.LINE,
+  TOOL.ARROW,
 ]);
 
 export function resolvePanelForContext({ tool = TOOL.SELECT, selection = [] } = {}) {

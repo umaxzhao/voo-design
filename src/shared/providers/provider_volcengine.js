@@ -7,6 +7,16 @@ import {
   PROVIDER_ID,
 } from "../providers.js";
 import { credentialArea } from "./credential_store.js";
+import {
+  PROVIDER_AUTH_MODE,
+  resolveProviderCredential,
+} from "./provider_credentials.js";
+import {
+  ARK_SYNC_TASK_PREFIX,
+  fetchArkJob,
+  submitArkImageJob,
+  submitArkVideoJob,
+} from "./provider_ark_adapter.js";
 
 const SESSION_KEY = "ciw.provider.volcengine.session";
 const LOCAL_KEY = "ciw.provider.volcengine.local";
@@ -159,4 +169,50 @@ export async function listProviderModels({ mediaType } = {}) {
   } catch {
     return { models: VOLCENGINE_TEXT_MODELS };
   }
+}
+
+export async function submitProviderJob({ mediaType, request, authToken, signal } = {}) {
+  let credential = null;
+  try {
+    credential = await storedCredential();
+  } catch {
+    // Ignore storage lookup errors in environments without browser storage
+  }
+  const route = resolveProviderCredential({
+    apiKey: credential?.apiKey,
+    authToken,
+  });
+  const baseUrl =
+    route.mode === PROVIDER_AUTH_MODE.OWN_KEY
+      ? credential?.baseUrl || VOLCENGINE_DEFAULT_BASE_URL
+      : undefined;
+
+  if (mediaType === API_MEDIA_TYPE.VIDEO) {
+    return submitArkVideoJob({ request, route, signal, baseUrl });
+  }
+  if (mediaType === API_MEDIA_TYPE.IMAGE) {
+    return submitArkImageJob({ request, route, signal, baseUrl });
+  }
+  throw new ProviderError("providerUnsupportedMedia");
+}
+
+export async function fetchProviderJob({ taskId, authToken } = {}) {
+  if (typeof taskId === "string" && taskId.startsWith(ARK_SYNC_TASK_PREFIX)) {
+    return fetchArkJob(taskId);
+  }
+  let credential = null;
+  try {
+    credential = await storedCredential();
+  } catch {
+    // Ignore storage lookup errors in environments without browser storage
+  }
+  const route = resolveProviderCredential({
+    apiKey: credential?.apiKey,
+    authToken,
+  });
+  const baseUrl =
+    route.mode === PROVIDER_AUTH_MODE.OWN_KEY
+      ? credential?.baseUrl || VOLCENGINE_DEFAULT_BASE_URL
+      : undefined;
+  return fetchArkJob(taskId, { route, baseUrl });
 }

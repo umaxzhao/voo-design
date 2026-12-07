@@ -8,7 +8,7 @@ import PropTypes from "prop-types";
 import AgentPanelView from "./agent-panel/agent_panel_view.jsx";
 import { usePromptAttachments } from "./use_prompt_attachments.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, setSetting } from "../../shared/settings.js";
+import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
 import { errorText } from "../error_text.js";
@@ -28,6 +28,15 @@ import {
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
+import { useUserStore } from "../store/user_store.js";
+import { PROVIDER_ID } from "../../shared/providers.js";
+import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "./onboarding/account_defaults.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
+} from "./onboarding/onboarding_state.js";
 import { useSelectionContext } from "./agent-panel/use_selection_context.js";
 import { contextLabel, promptWithSelection } from "./agent-panel/selection_context.js";
 import { getDiscoveredModels } from "./agent-panel/model_discovery.js";
@@ -104,12 +113,36 @@ export default function CanvasAgentPanel({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [configError, setConfigError] = useState(false);
+  const [creditsError, setCreditsError] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [selectedModel, setSelectedModel] = useState(
     () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
   );
+  const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const modelGroups = useModelGroups();
+  useEffect(() => {
+    return onSettingChange(AGENT_SETTING.MODEL, () => {
+      setSelectedModel(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+    });
+  }, []);
+  useEffect(() => {
+    if (!isVooCloudSignedIn) return;
+    const inLightweightVooCloud =
+      getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null));
+    const hasOnlyVooCloud =
+      modelGroups.length > 0 &&
+      modelGroups.every((group) => group.cliId === PROVIDER_ID.CREDITS);
+    if (
+      (inLightweightVooCloud || hasOnlyVooCloud) &&
+      !String(selectedModel || "").startsWith(`${PROVIDER_ID.CREDITS}::`)
+    ) {
+      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    }
+  }, [isVooCloudSignedIn, modelGroups, selectedModel]);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);
@@ -230,7 +263,17 @@ export default function CanvasAgentPanel({ onClose }) {
       const images = generationIntent?.attachments ?? imageAttachments ?? (overrideText === undefined ? attachments : []);
       const text = (overrideText ?? input).trim() || (images.length ? t("welcome.prompt.recreatePrompt") : "");
       if (!text || busy || turnRef.current || (overrideText === undefined && references.isReading)) return;
-      const model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      let model = generationIntent?.modelId || selectedModel || getSetting(AGENT_SETTING.MODEL);
+      if (
+        isVooCloudSignedIn &&
+        isCliAgentModel(model) &&
+        getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
+        hasLightweightVooCloud(getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null))
+      ) {
+        model = VOO_CLOUD_DEFAULT_AGENT_MODEL;
+        setSetting(AGENT_SETTING.MODEL, model);
+        setSelectedModel(model);
+      }
       if (generationIntent?.modelId && generationIntent.modelId !== selectedModel) {
         setSetting(AGENT_SETTING.MODEL, generationIntent.modelId);
         setSelectedModel(generationIntent.modelId);
@@ -282,7 +325,7 @@ export default function CanvasAgentPanel({ onClose }) {
       }
       setInput("");
       if (overrideText === undefined) clearAttachments();
-      setError(null); setConfigError(false); setCancelled(false);
+      setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
       setBusy(true); setStreamingText(""); setCandidates([]);
       const variantCount = Math.max(1, Math.min(3, Number(generationIntent?.candidates) || 1));
@@ -369,16 +412,37 @@ export default function CanvasAgentPanel({ onClose }) {
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
+          const isInsufficientCredits =
+            code === "insufficientCredits" ||
+            caught?.status === 402 ||
+            String(caught?.message || "").includes("insufficientCredits");
           const wantsConfig =
-            code === CHAT_ERROR.NOT_CONFIGURED ||
-            code === "agentNotConfigured" ||
-            code === "agent.connection.desktopOnly";
+            !isInsufficientCredits &&
+            (code === CHAT_ERROR.NOT_CONFIGURED ||
+              code === "agentNotConfigured" ||
+              code === "notSignedIn" ||
+              code === "agent.connection.desktopOnly");
           setConfigError(wantsConfig);
-          setError(
-            code === CHAT_ERROR.NOT_CONFIGURED
-              ? t("agent.panel.notConfigured")
-              : errorText({ code, message: caught?.message }),
-          );
+          setCreditsError(isInsufficientCredits);
+          if (isInsufficientCredits) {
+            const hasAmounts =
+              typeof caught?.balance === "number" &&
+              typeof caught?.required === "number";
+            setError(
+              hasAmounts
+                ? t("agent.error.insufficientCreditsAmounts", {
+                    balance: caught.balance,
+                    required: caught.required,
+                  })
+                : t("agent.error.insufficientCredits"),
+            );
+          } else {
+            setError(
+              code === CHAT_ERROR.NOT_CONFIGURED
+                ? t("agent.panel.notConfigured")
+                : errorText({ code, message: caught?.message }),
+            );
+          }
           if (!useDesignStore.getState().agentPanelOpen) {
             useDesignStore.getState().setAgentPanelOpen(true);
           }
@@ -467,7 +531,6 @@ export default function CanvasAgentPanel({ onClose }) {
   const isEmpty = transcript.length === 0 && !busy;
   const activeTitle = sessions.find((session) => session.id === activeId)?.title;
   const currentModel = selectedModel || getSetting(AGENT_SETTING.MODEL);
-  const modelGroups = useModelGroups();
   const { reasoningEfforts, reasoningEffort, selectReasoningEffort } = useReasoningEffort(currentModel, modelGroups);
   return <AgentPanelView {...{
     t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
@@ -481,7 +544,7 @@ export default function CanvasAgentPanel({ onClose }) {
     isEmpty, setInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, onSubmit, input, onKeyDown, turnRef, references
+    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };

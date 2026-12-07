@@ -1,5 +1,6 @@
 import { getSetting, setSetting } from "../../../shared/settings.js";
 
+export const ONBOARDING_SEEN_KEY = "voo.onboarding.seen";
 export const ONBOARDING_COMPLETED_KEY = "voo.onboarding.completedVersion";
 export const ONBOARDING_MODE_KEY = "voo.onboarding.mode";
 export const LIGHTWEIGHT_WEB_PLATFORM_KEY = "voo.lightweight.webPlatform";
@@ -17,11 +18,24 @@ export const ONBOARDING_MODE = Object.freeze({
   LOCAL: "local",
 });
 
+export function getOnboardingMode() {
+  return getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.LOCAL;
+}
+
 export const LIGHTWEIGHT_WEB_PLATFORM = Object.freeze({
+  VOO_CLOUD: "voo-cloud",
   GEMINI: "gemini",
   CHATGPT: "chatgpt",
   NONE: "none",
 });
+
+/** True when the lightweight selection includes VOO Cloud credits mode. */
+export function hasLightweightVooCloud(platform) {
+  if (Array.isArray(platform)) {
+    return platform.includes(LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD);
+  }
+  return platform === LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD;
+}
 
 export const GUIDE_STEP = Object.freeze({
   MODE_SELECT: "mode_select",
@@ -65,14 +79,14 @@ export function openOnboardingGuide() {
   }
 }
 
-/**
- * Returns whether the onboarding guide should be shown:
- * true if onboarding was never completed OR if no valid non-empty workspace directory has been configured.
- */
+/** Automatic launch only applies before this guide has been seen or completed. */
 export function shouldShowOnboarding() {
   if (globalThis.navigator?.webdriver) return false;
-  const p = getSetting(ONBOARDING_WORKSPACE_PATH_KEY);
-  return !isOnboardingCompleted() || !p || typeof p !== "string" || !p.trim();
+  return getSetting(ONBOARDING_SEEN_KEY) !== true && !isOnboardingCompleted();
+}
+
+export function markOnboardingSeen() {
+  return setSetting(ONBOARDING_SEEN_KEY, true);
 }
 
 /** Marks onboarding completed. */
@@ -83,5 +97,6 @@ export function markOnboardingCompleted(version = CURRENT_ONBOARDING_VERSION) {
 /** Resets onboarding status so the guide can be re-run. */
 export function resetOnboarding() {
   setSetting(ONBOARDING_COMPLETED_KEY, "");
+  setSetting(ONBOARDING_SEEN_KEY, null);
 }
 

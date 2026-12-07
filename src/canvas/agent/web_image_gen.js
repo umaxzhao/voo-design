@@ -13,6 +13,10 @@ export const DESKTOP_REQUIRED_MESSAGE =
 
 const PROVIDER_NAME = { chatgpt: "ChatGPT", gemini: "Gemini" };
 
+export function isEditableWebDesignPrompt(prompt) {
+  return /(?:可编辑.{0,8}(?:设计|图层|画布)|(?:生成|转成|转为|还原成)\s*成?\s*设计稿?(?:[。！!,.，\s]|$)|\beditable\s+(?:html|design|layers)\b|\b(?:return|output|generate|write)\b.{0,22}\bhtml\b)/i.test(prompt);
+}
+
 let hostedBridgeProbe;
 
 export function detectHostedWebImageBridge() {
@@ -24,7 +28,7 @@ export function detectHostedWebImageBridge() {
     bridge.onEvent(EVENTS.BRIDGE_INVALIDATED, () => { hostedBridgeProbe = undefined; });
     return {
       onWebImageProgress: (listener) => bridge.onEvent(EVENTS.RUN_PROGRESS, listener),
-      async webImageGenerate({ provider, prompt, count, images, jobId }) {
+      async webImageGenerate({ provider, prompt, count, images, jobId, medium }) {
         try {
           const outcome = await bridge.callJob(
             BG.ROUTE_PLATFORM_REQUEST,
@@ -33,6 +37,7 @@ export function detectHostedWebImageBridge() {
               prompt,
               count,
               ...(Array.isArray(images) && images.length ? { images } : {}),
+              ...(medium === "html" ? { medium } : {}),
             },
             BG.PLATFORM_JOB_DONE,
             { jobId },
@@ -81,7 +86,7 @@ export function webImageStatusLine(provider, stage) {
 }
 
 export async function generateImageWeb(
-  { provider, prompt, count, images },
+  { provider, prompt, count, images, medium },
   { bridge = globalThis.window?.vooDesktop, onProgress, jobId, signal } = {},
 ) {
   if (!bridge?.webImageGenerate) bridge = await resolveWebImageBridge(bridge);
@@ -102,6 +107,7 @@ export async function generateImageWeb(
       prompt,
       count,
       ...(Array.isArray(images) && images.length ? { images } : {}),
+      ...(medium === "html" ? { medium } : {}),
       jobId: id,
     };
     const result = await abortable(() => bridge.webImageGenerate(requestPayload), signal);

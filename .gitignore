@@ -25,8 +25,14 @@ build/connector
 # Local agent coordination and developer launch settings
 /.agents/
 /.claude/
-/native_studio/.agents/
+/.cursor/
+/.codegraph/
+/.local-drafts/
+/.impeccable/
+.dsh_tool_probe.txt
+default.profraw
 
-# Tauri 2 PoC build artifacts
+# Tauri 2 build artifacts
 src-tauri/target/
 src-tauri/gen/
+src-tauri/resources/mcp/*.mjs

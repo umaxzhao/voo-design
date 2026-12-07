@@ -21,6 +21,7 @@ const MODE_NAME_KEYS = {
 };
 
 const PLATFORM_NAME_KEYS = {
+  [LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD]: "onboardingGuide.lightweight.vooCloud",
   [LIGHTWEIGHT_WEB_PLATFORM.GEMINI]: "onboardingGuide.lightweight.gemini",
   [LIGHTWEIGHT_WEB_PLATFORM.CHATGPT]: "onboardingGuide.lightweight.chatgpt",
   [LIGHTWEIGHT_WEB_PLATFORM.NONE]: "onboardingGuide.lightweight.none",

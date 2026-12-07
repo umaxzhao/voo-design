@@ -4,9 +4,12 @@ import { PROPERTY_SECTIONS, propertyType, resolvePanelForContext } from '../../s
 const resolve = (kind, tool = 'select', extra = {}) =>
   resolvePanelForContext({ tool, selection: [{ kind, ...extra }] });
 
-const objectSelectionTools = ['select', 'select_region', 'perspective', 'distort', 'puppet_warp'];
+const objectSelectionTools = [
+  'select', 'select_region', 'perspective', 'distort', 'puppet_warp',
+  'frame', 'rect', 'ellipse', 'polygon', 'star', 'line', 'arrow',
+];
 const activeToolContexts = [
-  'rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'pen', 'curvature_pen',
+  'pen', 'curvature_pen',
   'free_pen', 'text', 'dropper', 'fill', 'gradient', 'brush', 'eraser', 'healing',
   'retouch', 'blur', 'sharpen', 'smudge', 'dodge', 'burn', 'sponge', 'crop',
   'marquee', 'lasso', 'wand', 'region', 'ai_select',
@@ -89,6 +92,16 @@ describe('dynamic properties context', () => {
     expect(sections).not.toContain('radius');
     expect(sections).not.toContain('fill');
     expect(sections).toContain('transform');
+  });
+
+  it('keeps the full properties or background inspector for shape/frame creation tools', () => {
+    for (const tool of ['rect', 'ellipse', 'polygon', 'star', 'line', 'arrow', 'frame']) {
+      expect(resolvePanelForContext({ tool })).toEqual({ panel: 'background', sections: [] });
+      expect(resolvePanelForContext({ tool, selection: [{ kind: 'rect' }] })).toEqual({
+        panel: 'properties',
+        sections: PROPERTY_SECTIONS.rectangle,
+      });
+    }
   });
 
   it('accepts a single node and ignores empty selection entries', () => {

@@ -105,11 +105,36 @@ export function createViewport({
     return { offset: before, size: size - before - after };
   }
 
-  /** The area the page is fitted into. */
+  /** The area the page is fitted into, avoiding docked side panels and open Agent drawer. */
   function fitBand() {
-    const insets = getFitInsets?.(stage.clientWidth) ?? null;
-    const x = fitSpan(stage.clientWidth, insets?.left, insets?.right);
-    const y = fitSpan(stage.clientHeight, insets?.top, insets?.bottom);
+    const raw = getFitInsets?.(stage.clientWidth) ?? null;
+    let left = Math.max(0, Number(raw?.left) || 0);
+    let right = Math.max(0, Number(raw?.right) || 0);
+    const top = Math.max(0, Number(raw?.top) || 0);
+    const bottom = Math.max(0, Number(raw?.bottom) || 0);
+    // Keep fitted/centered artboards clear of open floating side panels and Agent drawer.
+    if (typeof document !== "undefined" && typeof stage?.getBoundingClientRect === "function") {
+      const stageRect = stage.getBoundingClientRect();
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      const panelSelectors = [
+        '[data-testid="editor-layers-panel"]',
+        '[data-testid="editor-properties-panel"]',
+        '[data-testid="agent-panel"]',
+      ];
+      for (const sel of panelSelectors) {
+        const panel = document.querySelector?.(sel);
+        const panelRect = panel?.getBoundingClientRect?.();
+        if (!panelRect || panelRect.width <= 40 || panelRect.height <= 40) continue;
+        const panelCenter = panelRect.left + panelRect.width / 2;
+        if (panelCenter < stageCenter && panelRect.right > stageRect.left) {
+          left = Math.max(left, Math.round(panelRect.right - stageRect.left + 16));
+        } else if (panelCenter >= stageCenter && panelRect.left < stageRect.right) {
+          right = Math.max(right, Math.round(stageRect.right - panelRect.left + 16));
+        }
+      }
+    }
+    const x = fitSpan(stage.clientWidth, left, right);
+    const y = fitSpan(stage.clientHeight, top, bottom);
     return { left: x.offset, width: x.size, top: y.offset, height: y.size };
   }
 
@@ -182,6 +207,14 @@ export function createViewport({
     const maxY = Math.max(...bottoms);
     const selWidth = Math.max(1, maxX - minX);
     const selHeight = Math.max(1, maxY - minY);
+    if (cameraPublishedExternally && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("voo:focus-canvas-rect", {
+          detail: { x: minX, y: minY, width: selWidth, height: selHeight },
+        }),
+      );
+      return;
+    }
     const band = fitBand();
     const padding = 48;
     const targetW = Math.max(MIN_FIT_SPAN, band.width - padding * 2);

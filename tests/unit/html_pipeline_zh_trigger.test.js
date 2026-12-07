@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { shouldUseHtmlPipeline } from "../../src/canvas/agent/html_pipeline/pipeline.js";
+import { shouldUseHtmlPipeline, stripInjectedSelectionContext } from "../../src/canvas/agent/html_pipeline/pipeline.js";
+import { promptWithSelection } from "../../src/canvas/components/agent-panel/selection_context.js";
 
 const emptyEditor = { getDocument: () => ({ nodes: [] }) };
 const filledEditor = { getDocument: () => ({ nodes: [{ id: "n1" }] }) };
@@ -30,8 +31,22 @@ describe("HTML pipeline trigger", () => {
     expect(shouldUseHtmlPipeline({ editor: emptyEditor, userText: "refine the existing landing page" })).toBe(false);
   });
 
-  it("only runs on an empty document", () => {
-    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "做一个落地页" })).toBe(false);
+  it("allows creating a new side-by-side artboard on a populated canvas for standalone creation briefs", () => {
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "做一个落地页" })).toBe(true);
+    expect(shouldUseHtmlPipeline({ editor: { ...filledEditor, getSelected: () => ({ id: "n1" }) }, userText: "做一个落地页" })).toBe(true);
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "修改这个落地页" })).toBe(false);
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "根据这个设计做一个落地页" })).toBe(false);
+  });
+
+  it("ignores promptWithSelection auto-injected target snapshot for standalone new-page briefs", () => {
+    const rawBrief = "设计一个欧洲奢华电动超跑品牌官网落地页（VALKYRIE GT），多区块完整长页面";
+    const wrapped = promptWithSelection(rawBrief, {
+      documentId: "doc-1",
+      pageId: "page-1",
+      selection: [{ nodeId: "vec-1", name: "Vectorized image", kind: "frame", width: 512, height: 512 }],
+    });
+    expect(stripInjectedSelectionContext(wrapped)).toBe(rawBrief);
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: wrapped })).toBe(true);
   });
 
   it("honours the explicit disable flag", () => {

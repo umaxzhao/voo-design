@@ -20,10 +20,13 @@ import {
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
   ONBOARDING_STEPS,
+  getOnboardingMode,
+  hasLightweightVooCloud,
   markOnboardingCompleted,
 } from "./onboarding_state.js";
 
 import { applyAgentModel } from "./onboarding_agent_model.js";
+import { applyAccountCloudDefaults } from "./account_defaults.js";
 import { clearDraft, loadDraft, saveDraft } from "./onboarding_draft.js";
 import { setAgentEnabled } from "../../use_editor_setting.js";
 import { useI18n } from "../../use_i18n.js";
@@ -74,15 +77,21 @@ export function applyDefaultWorkspaceOnboarding(isElectron = false, customAgent 
  */
 export function persistOnboardingConfig({
   mode = ONBOARDING_MODE.AGENT,
-  lightweightPlatform = LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+  lightweightPlatform = LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
   agent,
   workspaceConfig,
   isElectron = false,
 }) {
   setSetting(ONBOARDING_MODE_KEY, mode);
-  setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+  setAgentEnabled(
+    mode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+      hasLightweightVooCloud(lightweightPlatform),
+  );
   if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
     setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
+    if (hasLightweightVooCloud(lightweightPlatform)) {
+      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+    }
   } else if (mode === ONBOARDING_MODE.LOCAL) {
     setSetting("voo.aiModels.preferredMode", "local");
   } else {
@@ -119,7 +128,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
   const isElectron = ElectronWorkspaceDriver.isAvailable();
   const [selectedMode, setSelectedMode] = useState(() => {
     const draft = loadDraft();
-    return draft?.selectedMode || getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT;
+    return draft?.selectedMode || getOnboardingMode();
   });
   const activeSteps =
     steps ??
@@ -135,7 +144,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     return (
       draft?.lightweightPlatform ||
       getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) ||
-      LIGHTWEIGHT_WEB_PLATFORM.GEMINI
+      LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD
     );
   });
   const [selectedAgent, setSelectedAgent] = useState(() => {
@@ -386,7 +395,16 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                   onSelectMode={(mode) => {
                     setSelectedMode(mode);
                     setSetting(ONBOARDING_MODE_KEY, mode);
-                    setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+                    setAgentEnabled(
+                      mode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+                        hasLightweightVooCloud(lightweightPlatform),
+                    );
+                    if (
+                      mode === ONBOARDING_MODE.LIGHTWEIGHT &&
+                      hasLightweightVooCloud(lightweightPlatform)
+                    ) {
+                      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+                    }
                   }}
                 />
                 {selectedMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
@@ -395,6 +413,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                     onSelectPlatform={(nextPlatform) => {
                       setLightweightPlatform(nextPlatform);
                       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                      setAgentEnabled(hasLightweightVooCloud(nextPlatform));
                     }}
                   />
                 ) : selectedMode === ONBOARDING_MODE.LOCAL ? (

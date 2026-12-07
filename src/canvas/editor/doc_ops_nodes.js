@@ -206,6 +206,7 @@ export function nodeAtPoint(
     ) {
       continue;
     }
+    if (node.kind === NODE_KIND.ADJUSTMENT) continue;
     if (node.visible === false || node.maskBase || isHiddenByGroup(doc, node)) continue;
     if (!frameClips.framesOf(node).every(frame => containsFramePoint(frame, point))) continue;
     // Sound has no box to be inside: it is reached from Layers and the

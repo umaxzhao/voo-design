@@ -134,9 +134,35 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           node.height = minHeight;
           stats.repaired += 1;
         }
+        // Single-line Canvas2D overhang/tracking slack: prevents last-letter clipping on tracked uppercase logos & bold labels
+        if ((!isFiniteNum(node.boxWidth) || node.boxWidth === 0) && isFiniteNum(node.width) && node.text) {
+          const tracking = Math.max(0, Number(node.letterSpacing) || 0);
+          const extraW = Math.ceil(Math.max(4, fontSize * 0.08 + tracking * Math.max(1, String(node.text).length) * 0.25));
+          if (!hasFrameBounds || (isFiniteNum(node.x) && node.width + extraW <= fw - 8)) {
+            node.width += extraW;
+          }
+        }
+        // Single-line text with explicit boxWidth (e.g. centered subtitles, footer links, pill button labels):
+        // Canvas2D/Skia glyphs often render 5-8% wider than headless DOM measurements; pad boxWidth so text never clips.
+        if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height < fontSize * 1.9) {
+          const slackW = Math.ceil(Math.max(12, node.boxWidth * 0.08));
+          const maxAllowedW = hasFrameBounds ? Math.max(node.boxWidth, fw - 16) : Infinity;
+          const nextBoxW = Math.min(maxAllowedW, node.boxWidth + slackW);
+          const delta = nextBoxW - node.boxWidth;
+          if (delta > 0) {
+            if (node.align === 'center' && isFiniteNum(node.x)) {
+              node.x = Math.max(fx + 4, node.x - delta / 2);
+            }
+            if (hasFrameBounds && isFiniteNum(node.x) && node.x + nextBoxW > fRight - 4) {
+              node.x = Math.max(fx + 4, fRight - nextBoxW - 4);
+            }
+            node.boxWidth = nextBoxW;
+            if (isFiniteNum(node.width)) node.width = Math.max(node.width, nextBoxW);
+          }
+        }
         // Multiline Canvas2D safety margin: prevent last-line descender clipping and extra wrap lines
         if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height >= fontSize * 1.9) {
-          const slackW = 4;
+          const slackW = Math.ceil(Math.max(8, node.boxWidth * 0.04));
           const slackH = Math.ceil(fontSize * 0.35);
           if (!hasFrameBounds || (isFiniteNum(node.x) && node.x + node.boxWidth + slackW <= fRight)) {
             node.boxWidth += slackW;

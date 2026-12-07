@@ -8,6 +8,10 @@ import { IconAdd, IconFrame } from "../icons.jsx";
 import LoadingModal from "./loading_modal.jsx";
 import { effectivePage } from "../editor/scene_model.js";
 import { docToScreenRect } from "../editor/scene_renderer.js";
+import {
+  CANVAS_DOT_GRID_IMAGE,
+  resolveDotGridStep,
+} from "./editor_hooks/use_editor_shared_camera.js";
 
 /** Bounded-page DOM keeps independent full-mode canvases and camera-bound chrome. */
 export default function EditorFullPage({ page }) {
@@ -44,6 +48,17 @@ export default function EditorFullPage({ page }) {
         onDoubleClickCapture={openInstanceAtPoint}
         className="relative min-h-0 flex-1 touch-none overflow-hidden"
       >
+        <div
+          aria-hidden="true"
+          data-testid="editor-stage-dot-grid"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            opacity: 1,
+            backgroundImage: CANVAS_DOT_GRID_IMAGE,
+            backgroundSize: `${resolveDotGridStep(viewport?.zoom)}px ${resolveDotGridStep(viewport?.zoom)}px`,
+            backgroundPosition: `${viewport?.panX || 0}px ${viewport?.panY || 0}px`,
+          }}
+        />
         {canvases}
         {streamingContent && docRect ? (
           <div
@@ -110,7 +125,7 @@ export default function EditorFullPage({ page }) {
               data-editor-artboard-title
               hidden={doc?.isCanvasRoot}
               // Same full-width bar as a frame on the free canvas.
-              className={`absolute z-20 ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] items-center gap-1.5 text-[11px] font-mono leading-none transition-colors ${
+              className={`absolute z-20 ${FRAME_TITLE_HIT_AREA} flex overflow-hidden items-center gap-1.5 text-[11px] font-mono leading-none transition-colors ${
                 focused ? "text-[#a7ffd4]" : "text-neutral-400 hover:text-neutral-200"
               }`}
               // Keep title gestures out of the stage's native pointer capture.

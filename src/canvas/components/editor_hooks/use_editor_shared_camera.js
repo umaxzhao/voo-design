@@ -5,6 +5,17 @@ import { zoomCameraAt } from "../image_editor_helpers.js";
 import { editorPanelLayout, fitEditorPageCamera, shouldReserveBothPanelInsets } from "../editor_panel_layout.js";
 import { cameraFitDecision } from "./editor_camera_restore.js";
 
+export const CANVAS_DOT_GRID_IMAGE =
+  "radial-gradient(circle, rgba(255, 255, 255, 0.16) 0.75px, transparent 0.75px)";
+
+/** Keeps dot-grid spacing crisp at any zoom level (always visible, never muddy). */
+export function resolveDotGridStep(zoom) {
+  let step = 20 * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+  while (step < 14) step *= 2;
+  while (step > 48) step /= 2;
+  return step;
+}
+
 /** Shared workspace camera: fit/zoom, wheel input, DOM sync and remembered views. */
 export function useEditorSharedCamera({
   multi, visible, freeStageRef, artboardLayerRef, freeGridRef,
@@ -136,9 +147,10 @@ export function useEditorSharedCamera({
       if (!cam) return;
       if (freeGridRef.current) {
         const z = Number.isFinite(cam.zoom) ? cam.zoom : 1;
+        const step = resolveDotGridStep(z);
         freeGridRef.current.style.backgroundPosition = `${cam.panX || 0}px ${cam.panY || 0}px`;
-        freeGridRef.current.style.backgroundSize = `${20 * z}px ${20 * z}px`;
-        freeGridRef.current.style.opacity = z >= 0.5 && z <= 1 ? "1" : "0";
+        freeGridRef.current.style.backgroundSize = `${step}px ${step}px`;
+        freeGridRef.current.style.opacity = "1";
       }
       if (!el) return;
       el.style.transform = `translate3d(${cam.panX || 0}px, ${cam.panY || 0}px, 0)`;
@@ -349,6 +361,55 @@ export function useEditorSharedCamera({
     }
     rememberedRef.current = { groupId: null, active: false };
   }, [multi, editorRememberCamera, editingGroupId, nodeIds, saveGroupCamera]);
+
+  // Focus & center a document-space rectangle inside the unobstructed shared stage
+  // (used by AI generation, Unlimited-SVG streaming, and layer focus actions).
+  useEffect(() => {
+    if (!visible || typeof window === "undefined") return undefined;
+    const handleFocusRect = (event) => {
+      const rect = event?.detail;
+      const stage = freeStageRef.current;
+      if (!stage || !rect || !Number.isFinite(rect.width) || !Number.isFinite(rect.height) || rect.width <= 0 || rect.height <= 0) {
+        return;
+      }
+      const base = layoutById.get(focusedId) ?? { x: 0, y: 0 };
+      const worldRect = {
+        x: (Number(base.x) || 0) + (Number(rect.x) || 0),
+        y: (Number(base.y) || 0) + (Number(rect.y) || 0),
+        width: rect.width,
+        height: rect.height,
+      };
+      const stageRect = stage.getBoundingClientRect();
+      const stageCenter = stageRect.left + stageRect.width / 2;
+      let left = 24;
+      let right = 24;
+      const panelSelectors = [
+        '[data-testid="editor-layers-panel"]',
+        '[data-testid="editor-properties-panel"]',
+        '[data-testid="agent-panel"]',
+      ];
+      for (const sel of panelSelectors) {
+        const panel = document.querySelector?.(sel);
+        const pr = panel?.getBoundingClientRect?.();
+        if (!pr || pr.width <= 40 || pr.height <= 40) continue;
+        const pc = pr.left + pr.width / 2;
+        if (pc < stageCenter && pr.right > stageRect.left) {
+          left = Math.max(left, Math.round(pr.right - stageRect.left + 20));
+        } else if (pc >= stageCenter && pr.left < stageRect.right) {
+          right = Math.max(right, Math.round(stageRect.right - pr.left + 20));
+        }
+      }
+      const camera = fitEditorPageCamera({
+        stageWidth: stage.clientWidth,
+        stageHeight: stage.clientHeight,
+        layout: worldRect,
+        insets: { left, right, top: 76, bottom: 76 },
+      });
+      if (camera) setEditorCamera(camera);
+    };
+    window.addEventListener("voo:focus-canvas-rect", handleFocusRect);
+    return () => window.removeEventListener("voo:focus-canvas-rect", handleFocusRect);
+  }, [visible, freeStageRef, layoutById, focusedId, setEditorCamera]);
 
   return { fitAll, zoomSharedStep, zoomSharedHundred };
 }

@@ -56,7 +56,7 @@ function roundPixel(value) {
   return value - low === 0.5 ? low + low % 2 : Math.round(value);
 }
 
-function prepareImage({ data, width, height }) {
+function prepareImage({ data, width, height }, inputSize = INPUT_SIZE) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || data?.length !== width * height * 4) {
     throw new Error("Unlimited-SVG requires a nonempty RGBA bitmap.");
   }
@@ -72,27 +72,29 @@ function prepareImage({ data, width, height }) {
   pixels.fillRect(0, 0, width, height);
 
   const square = document.createElement("canvas");
-  square.width = square.height = INPUT_SIZE;
+  square.width = square.height = inputSize;
   const ctx = square.getContext("2d");
   ctx.fillStyle = "#7f7f7f";
-  ctx.fillRect(0, 0, INPUT_SIZE, INPUT_SIZE);
-  const scale = INPUT_SIZE / Math.max(width, height);
+  ctx.fillRect(0, 0, inputSize, inputSize);
+  const scale = inputSize / Math.max(width, height);
   const w = Math.max(1, roundPixel(width * scale));
   const h = Math.max(1, roundPixel(height * scale));
-  const x = roundPixel((INPUT_SIZE - w) / 2);
-  const y = roundPixel((INPUT_SIZE - h) / 2);
+  const x = roundPixel((inputSize - w) / 2);
+  const y = roundPixel((inputSize - h) / 2);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, x, y, w, h);
   const url = square.toDataURL("image/png");
   if (!url.startsWith("data:image/png;base64,")) throw new Error("Could not encode the Unlimited-SVG input as PNG.");
-  return { url, contentBox: { x: x / INPUT_SIZE, y: y / INPUT_SIZE, width: w / INPUT_SIZE, height: h / INPUT_SIZE } };
+  return { url, contentBox: { x: x / inputSize, y: y / inputSize, width: w / inputSize, height: h / inputSize } };
 }
 
-function completionText(event) {
+function completionText(event, { allowLengthTruncation = false } = {}) {
   if (event.error) throw new Error("The Unlimited-SVG provider reported an inference error.");
   const choice = event.choices?.[0];
   if (choice?.finish_reason && choice.finish_reason !== "stop") {
-    throw new Error("Unlimited-SVG returned an incomplete completion (" + choice.finish_reason + ").");
+    if (!(allowLengthTruncation && choice.finish_reason === "length")) {
+      throw new Error("Unlimited-SVG returned an incomplete completion (" + choice.finish_reason + ").");
+    }
   }
   return choice?.delta?.content ?? choice?.message?.content ?? "";
 }
@@ -108,32 +110,100 @@ function extractSvg(text) {
   return svg;
 }
 
+/** Extracts a valid, closed partial <svg> prefix from an in-flight SSE stream for live side-by-side drawing. */
+export function extractPartialSvg(text) {
+  const start = text.search(/<svg(?=[\s>])/);
+  if (start < 0 || /<!DOCTYPE|<!ENTITY/i.test(text)) return null;
+  const openEnd = text.indexOf(">", start);
+  if (openEnd < 0) return null;
+  const body = text.slice(openEnd + 1);
+  // Wait until <defs> is closed if opened, so we never split inside a gradient/filter definition.
+  if (/<defs(?:\s[^>]*)?>/i.test(body) && !/<\/defs>/i.test(body)) return null;
+  // Trim back to the last complete closed SVG shape/group element so XML parsing succeeds.
+  const closeMatch = body.match(/([\s\S]*(?:<(?:path|rect|circle|ellipse|polygon|polyline|line)\b[^>]*\/>|<\/(?:path|rect|circle|ellipse|polygon|polyline|line|text|g)>))/);
+  if (!closeMatch) return null;
+  const fragment = closeMatch[1];
+  const openGroups = (fragment.match(/<g(?:\s[^>]*)?(?<!\/)>/g) || []).length;
+  const closeGroups = (fragment.match(/<\/g>/g) || []).length;
+  const missingCloses = "</g>".repeat(Math.max(0, openGroups - closeGroups));
+  const candidate = `${text.slice(start, openEnd + 1)}${fragment}${missingCloses}</svg>`;
+  try {
+    const root = new DOMParser().parseFromString(candidate, "application/xml").documentElement;
+    if (root.localName !== "svg" || root.getElementsByTagName("parsererror").length) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
 /** Submit only this bitmap to its configured image-to-SVG endpoint. */
-export async function requestUnlimitedSvg(bitmap, { signal: callerSignal } = {}) {
+export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPartialSvg } = {}) {
   const deadline = AbortSignal.timeout(UNLIMITED_SVG_TIMEOUT_MS);
   const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
   const { url, apiKey, model } = await abortable(modelEndpoint, signal);
   signal?.throwIfAborted();
-  const image = prepareImage(bitmap);
+  // Local llama-server Qwen2.5-VL degrades when small bitmaps are 4x-upscaled to 2048x2048;
+  // keep native resolution (clamped to 256..1024) for crisp, complete local vectorization.
+  const isLocalEngineEndpoint = typeof url === "string" && url.includes("/v1/unlimited-svg/");
+  const targetInputSize = isLocalEngineEndpoint
+    ? Math.max(256, Math.min(1024, Math.max(bitmap?.width || 512, bitmap?.height || 512)))
+    : INPUT_SIZE;
+  const image = prepareImage(bitmap, targetInputSize);
   const headers = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = "Bearer " + apiKey;
   const response = await fetch(url, {
     method: "POST", signal, headers, redirect: "error", credentials: "omit",
-    body: JSON.stringify({ model, stream: true, temperature: 0, top_p: 1, top_k: 0, repetition_penalty: 1, max_tokens: 30000,
+    body: JSON.stringify({
+      model,
+      stream: true,
+      temperature: 0,
+      top_p: 1,
+      top_k: 0,
+      repetition_penalty: 1,
+      max_tokens: isLocalEngineEndpoint ? 16000 : 30000,
       messages: [{ role: "user", content: [
         { type: "image_url", image_url: { url: image.url } },
-        { type: "text", text: "<image> SVG:" },
+        // Local llama-server already injects the vision placeholder for image_url;
+        // sending a literal "<image> " prefix corrupts Qwen2.5-VL spatial attention and drops shapes.
+        { type: "text", text: isLocalEngineEndpoint ? "SVG:" : "<image> SVG:" },
       ] }],
     }),
   });
   if (!response.ok) throw new Error("Unlimited-SVG provider returned HTTP " + response.status + ".");
   let text = "";
+  let lastEmitAt = 0;
+  let lastEmitLen = 0;
+  const completionOpts = { allowLengthTruncation: isLocalEngineEndpoint };
   if (response.headers.get("content-type")?.includes("application/json")) {
-    text = completionText(await response.json());
+    text = completionText(await response.json(), completionOpts);
   } else {
     if (!response.body) throw new Error("The Unlimited-SVG provider returned no response body.");
-    for await (const event of readSseJson(response.body, signal)) text += completionText(event);
+    for await (const event of readSseJson(response.body, signal)) {
+      const chunk = completionText(event, completionOpts);
+      if (!chunk) continue;
+      text += chunk;
+      if (typeof onPartialSvg === "function" && (chunk.includes(">") || text.length - lastEmitLen >= 256)) {
+        const now = Date.now();
+        if (now - lastEmitAt >= 180) {
+          const partial = extractPartialSvg(text);
+          if (partial && partial.length > lastEmitLen) {
+            lastEmitAt = now;
+            lastEmitLen = partial.length;
+            try { onPartialSvg({ svg: partial, contentBox: image.contentBox }); } catch { /* preview is best-effort */ }
+          }
+        }
+      }
+    }
   }
   signal?.throwIfAborted();
-  return { svg: extractSvg(text), contentBox: image.contentBox };
+  let finalSvg;
+  try {
+    finalSvg = extractSvg(text);
+  } catch (err) {
+    // If a complex local illustration hit the context limit, salvage all already-emitted valid vector paths.
+    const salvaged = isLocalEngineEndpoint ? extractPartialSvg(text) : null;
+    if (!salvaged) throw err;
+    finalSvg = salvaged;
+  }
+  return { svg: finalSvg, contentBox: image.contentBox };
 }

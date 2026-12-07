@@ -49,7 +49,7 @@ export default function EditorLayerThumbnail({
       >
         {isBoolean ? <OperationIcon
           operation={object.operation ?? "union"}
-        /> : object.section ? <IconLayoutGrid
+        /> : object.isSection || object.section || object.containerType === "section" ? <IconLayoutGrid
           size={13}
         /> : object.frame || object.isFrame || object.containerType === "frame" ? <IconFrame
           size={13}

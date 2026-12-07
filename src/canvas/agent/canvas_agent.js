@@ -2,7 +2,7 @@
 // canvas_tools_build_layout.js and reads BUILD_LAYOUT_SCHEMA at load time, which is
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS } from "./canvas_tools.js";
-import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline.js';
+import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
   formatDesignPrejudgmentPrompt,
@@ -110,19 +110,20 @@ export async function runAgentTurn({
   const turnSignal = signal ?? new AbortController().signal;
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
     const doc = initialDoc;
-    const posMatch = String(userText ?? "").match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
+    const cleanUserText = stripInjectedSelectionContext(userText);
+    const posMatch = cleanUserText.match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
     const existingNodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
     const maxRight = existingNodes.reduce((acc, n) => {
-      if (!n || n.parentId) return acc;
+      if (!n || (n.parentId && n.parentId !== "root")) return acc;
       const right = (Number(n.x) || 0) + (Number(n.width) || 0);
       return Number.isFinite(right) ? Math.max(acc, right) : acc;
     }, 0);
     const defaultWidth = prejudgment.width;
     const defaultHeight = prejudgment.height;
-    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : prejudgment.x);
-    const defaultY = posMatch ? Number(posMatch[2]) : prejudgment.y;
+    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 160) : prejudgment.x);
+    const defaultY = posMatch ? Number(posMatch[2]) : (existingNodes.length > 0 ? 0 : prejudgment.y);
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
-    const briefParts = [userText];
+    const briefParts = [cleanUserText];
     const enabledSkillsBrief = formatEnabledSkillsPrompt(
       resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
       { userText, archetype: prejudgment.archetype },
@@ -204,7 +205,16 @@ export async function runAgentTurn({
     activeDesignSystem = designSystem ?? getActiveDesignSystem(doc) ?? fromStyleKit(kit);
     // A prompt fallback must not mutate the document or create an undo entry.
   }
-  const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const isLocalModel =
+    config?.providerId === "local" ||
+    String(config?.model || "").startsWith("local::") ||
+    String(config?.baseUrl || "").includes("127.0.0.1:1234") ||
+    String(config?.baseUrl || "").includes("localhost:1234");
+  const rawDocumentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const documentContext =
+    isLocalModel && rawDocumentContext.length > 3000
+      ? `${rawDocumentContext.slice(0, 3000)}\n...(document summary truncated for local 32k context)`
+      : rawDocumentContext;
   const skillsContext = formatEnabledSkillsPrompt(
     resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
     { userText, archetype: prejudgment.archetype },
@@ -221,9 +231,26 @@ export async function runAgentTurn({
         ...referenceImages.map((image) => ({ type: "image_url", image_url: { url: image.dataUrl } })),
       ]
     : userText;
+  // On local 32K-context models, keep only the last 4 turns and strip historical base64 images / huge HTML dumps
+  // so long multi-turn sessions never hit exceed_context_size_error.
+  const effectiveHistory = isLocalModel
+    ? (Array.isArray(history) ? history.slice(-8) : []).map((msg) => {
+        if (!msg || typeof msg !== "object") return msg;
+        if (Array.isArray(msg.content)) {
+          const textParts = msg.content
+            .filter((p) => p?.type === "text" && typeof p.text === "string")
+            .map((p) => p.text.slice(0, 600));
+          return { ...msg, content: textParts.join("\n") || "[previous visual message]" };
+        }
+        if (typeof msg.content === "string" && msg.content.length > 800) {
+          return { ...msg, content: `${msg.content.slice(0, 800)}…` };
+        }
+        return msg;
+      })
+    : history;
   const messages = [
     { role: "system", content: system },
-    ...history,
+    ...effectiveHistory,
     { role: "user", content: userContent },
   ];
   let mutated = false, writesSinceCapture = 0, verificationNudged = false;

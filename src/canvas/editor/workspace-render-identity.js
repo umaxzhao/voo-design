@@ -1,6 +1,6 @@
 const PAINT_KEYS = [
   "docs", "layouts", "panX", "panY", "zoom", "width", "height", "dpr",
-  "backgroundColor", "spatialIndex", "resolveImageUrl",
+  "backgroundColor", "spatialIndex", "resolveImageUrl", "hiddenNodeId",
 ];
 
 /** Camera-store and engine-chrome notifications can describe the same frame. */

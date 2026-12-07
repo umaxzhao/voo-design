@@ -46,19 +46,15 @@ export function CrashRecoveryDialog({ draft, onRestore, onDiscard, busy = false 
 }
 
 export default function CrashRecoveryPrompt() {
-  const [draft, setDraft] = useState(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    loadLatestCrashDraft().then((entry) => { if (active) setDraft(entry); });
+    // Figma-style automatic persistence: silently restore any newer local draft
+    // and clear it without interrupting the user with a recovery modal.
+    loadLatestCrashDraft().then((entry) => {
+      if (!active || !entry) return;
+      void resolveCrashRecovery(entry, true, useDesignStore.getState());
+    });
     return () => { active = false; };
   }, []);
-  const resolve = async (restore) => {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await resolveCrashRecovery(draft, restore, useDesignStore.getState(), () => setDraft(null));
-    } finally { setBusy(false); }
-  };
-  return <CrashRecoveryDialog draft={draft} busy={busy} onRestore={() => resolve(true)} onDiscard={() => resolve(false)} />;
+  return null;
 }

@@ -1,7 +1,7 @@
 /** Reject unsupported model output before the native, DOM-free SVG importer expands it. */
 import { TOOL_ERROR, toolError } from "./canvas-asset-shared.js";
 
-const TAGS = new Set("svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath mask use symbol pattern filter fedropshadow title desc metadata".split(" "));
+const TAGS = new Set("svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath mask use symbol pattern filter fedropshadow fegaussianblur feoffset femerge femergenode feblend fecolormatrix fecomposite feflood title desc metadata".split(" "));
 const LIMIT = 8192;
 export function invalidModelSvg(message) {
   throw toolError(TOOL_ERROR.VECTOR_EMPTY, message);
@@ -28,7 +28,7 @@ export function validateModelSvgTree(root, warnings) {
       if (name === "style" && /@import|expression\s*\(/i.test(value)) invalidModelSvg("Active SVG styles are not supported.");
 
     }
-    if (element.attrs.id) ids.set(element.attrs.id, element);
+    if (element.attrs.id && !ids.has(element.attrs.id)) ids.set(element.attrs.id, element);
     references.set(element, refs);
     for (const child of element.children) inspect(child, depth + 1);
   }
@@ -43,7 +43,14 @@ export function validateModelSvgTree(root, warnings) {
     visiting.add(element);
     for (const id of references.get(element)) {
       const target = ids.get(id);
-      if (!target) invalidModelSvg("SVG references a missing definition.");
+      if (!target) {
+        if (element.tag === "use") {
+          element.tag = "metadata";
+          element.children = [];
+        }
+        warnings.add(`SVG referenced undefined resource #${id}; omitted that reference so other shapes remain editable.`);
+        continue;
+      }
       checkExpansion(target, depth + 1);
     }
     for (const child of element.children) checkExpansion(child, depth + 1);
@@ -78,13 +85,18 @@ export function validateModelSvgTree(root, warnings) {
       }
     }
     if (a.filter || /(?:^|;)\s*filter\s*:/i.test(a.style || "")) warnings.add("SVG filter effects were omitted; their shapes remain editable.");
-    for (const attr of ["fill", "stroke", "style"]) {
+    for (const attr of ["fill", "stroke", "style", "clip-path", "mask", "filter"]) {
       if (!a[attr]) continue;
       a[attr] = a[attr].replace(/url\(\s*['"]?#([^)'"]+)['"]?\s*\)(?:\s+(#[a-f0-9]+|[a-z]+))?/gi, (paint, id, fallback) => {
-        if (ids.get(id)?.tag !== "pattern") return paint;
+        const target = ids.get(id);
+        if (!target) {
+          return attr === "fill" || attr === "stroke" || attr === "style" ? (fallback || "none") : "";
+        }
+        if (target.tag !== "pattern") return paint;
         warnings.add("SVG pattern paints were omitted; other paints and geometry remain editable.");
         return fallback || "none";
       });
+      if (!a[attr].trim() && (attr === "clip-path" || attr === "mask" || attr === "filter")) delete a[attr];
     }
     if (a.display === "none" || a.visibility === "hidden" || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(a.style || "")) {
       element.tag = "metadata";

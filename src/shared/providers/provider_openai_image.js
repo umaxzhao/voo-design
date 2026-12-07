@@ -325,9 +325,19 @@ export async function submitOpenAIImageJob({
   baseUrl,
   timeoutMs = REQUEST_TIMEOUT_MS,
 }) {
-  if (!route || route.mode !== PROVIDER_AUTH_MODE.CREDITS || !route.token) {
+  const isCredits = route?.mode === PROVIDER_AUTH_MODE.CREDITS && Boolean(route?.token);
+  const isOwnKey = route?.mode === PROVIDER_AUTH_MODE.OWN_KEY && Boolean(route?.apiKey);
+  if (!isCredits && !isOwnKey) {
     throw new ProviderError("providerNotConfigured");
   }
+  const authSecret = isCredits ? route.token : route.apiKey;
+  const resolvedBaseUrl = isCredits
+    ? baseUrl || creditsApiBase("openai")
+    : baseUrl || "https://api.openai.com/v1";
+  const outputFormat =
+    request.output_format && request.output_format !== "b64_json"
+      ? request.output_format
+      : "png";
   validateImageTransparencyOutput(request);
 
   const hasImage =
@@ -363,17 +373,14 @@ export async function submitOpenAIImageJob({
     let fetchOptions;
 
     if (!hasImage) {
-      url = openAIEndpoint(
-        baseUrl || creditsApiBase("openai"),
-        "/images/generations",
-      );
+      url = openAIEndpoint(resolvedBaseUrl, "/images/generations");
       const jsonBody = {
         model: normalizeOpenAIImageModel(request.model),
         prompt: request.prompt || "",
         n: request.n ?? 1,
         size: mapToOpenAISize(request),
         quality: request.quality ?? "auto",
-        output_format: request.output_format ?? "b64_json",
+        output_format: outputFormat,
         ...(request.background != null
           ? { background: request.background }
           : {}),
@@ -384,17 +391,14 @@ export async function submitOpenAIImageJob({
       fetchOptions = {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${route.token}`,
+          Authorization: `Bearer ${authSecret}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify(jsonBody),
         signal: controller.signal,
       };
     } else {
-      url = openAIEndpoint(
-        baseUrl || creditsApiBase("openai"),
-        "/images/edits",
-      );
+      url = openAIEndpoint(resolvedBaseUrl, "/images/edits");
       const formData = new FormData();
       formData.append("model", normalizeOpenAIImageModel(request.model));
       formData.append("prompt", request.prompt || "");
@@ -404,10 +408,7 @@ export async function submitOpenAIImageJob({
       if (request.background != null) {
         formData.append("background", request.background);
       }
-      formData.append(
-        "output_format",
-        String(request.output_format ?? "b64_json"),
-      );
+      formData.append("output_format", String(outputFormat));
 
       const imageList = Array.isArray(request.image)
         ? request.image
@@ -435,7 +436,7 @@ export async function submitOpenAIImageJob({
       fetchOptions = {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${route.token}`,
+          Authorization: `Bearer ${authSecret}`,
         },
         body: formData,
         signal: controller.signal,
@@ -460,7 +461,7 @@ export async function submitOpenAIImageJob({
       throw new ProviderError(code, message);
     }
 
-    const urls = extractOpenAIImageUrls(payload, request.output_format);
+    const urls = extractOpenAIImageUrls(payload, outputFormat);
     if (urls.length === 0) {
       throw new ProviderError(
         "providerInvalidResponse",
@@ -471,6 +472,13 @@ export async function submitOpenAIImageJob({
     const taskId = `${OPENAI_SYNC_TASK_PREFIX}${crypto.randomUUID()}`;
     await stashSyncResult(taskId, urls);
     const creditsBalance = creditsBalanceFromResponse(response);
+    if (creditsBalance !== null && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("voo-credits-balance", {
+          detail: { balance: creditsBalance },
+        }),
+      );
+    }
 
     return {
       taskId,

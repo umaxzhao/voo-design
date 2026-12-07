@@ -78,6 +78,7 @@ export function useSkiaPage({
         docs: [engine.getDocument()],
         axis: "horizontal",
         revision,
+        hiddenNodeId: engine.getEditingTextId?.() ?? null,
         viewport: {
           x: camera.panX, y: camera.panY, ...camera,
           width, height, devicePixelRatio: dpr,
@@ -230,12 +231,13 @@ export function useWorkspaceSkia({
         const liveDocs = resolveLiveDocuments(latest.docs, latest.livePageId, liveDoc);
         const liveIndex = liveDoc && priorDoc?.nodes !== liveDoc.nodes ? null : latest.spatialIndex;
         const layoutSignature = JSON.stringify(latest.layouts instanceof Map ? [...latest.layouts] : latest.layouts);
+        const hiddenNodeId = latest.liveEngine?.getEditingTextId?.() ?? null;
         const paintIdentity = { docs: liveDocs, layouts: layoutSignature, panX, panY, zoom,
           width, height, dpr, backgroundColor: ground, revision: latest.revision,
-          spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl };
+          spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl, hiddenNodeId };
         if (sameWorkspacePaint(previousPaint, paintIdentity)) return;
         previousPaint = paintIdentity;
-        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, viewport: {
+        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, hiddenNodeId, viewport: {
           x: panX, y: panY, panX, panY, zoom, width, height, devicePixelRatio: dpr,
         } }).catch(fail);
       } catch (error) {

@@ -13,6 +13,8 @@ export default {
   "settings.appearance.autoSaveDraftsHint": "Keep an additional local recovery copy while editing, so you can restore changes after a crash.",
   "settings.canvas.enableAgent": "Enable AI Agent",
   "settings.canvas.enableAgentHint": "When off, hides the canvas Bot and Agent panel; comments stay human-only.",
+  "settings.canvas.versionHistory": "Version history",
+  "settings.canvas.versionHistoryHint": "Automatically save local document snapshots so you can restore earlier versions.",
   "settings.appearance.lightTheme": "Light interface",
   "settings.appearance.lightThemeHint": "Switch the panels and chrome to a light theme. The canvas keeps its own colors.",
   "settings.canvas.title": "Canvas",

@@ -50,13 +50,19 @@ export async function importHtmlSnippetToCanvas({
   title = "Imported Web Element",
   isFullPage = false,
   backgroundColor = null,
+  targetEditor = null,
+  canCommit = () => true,
 }) {
   if (!html || typeof html !== "string" || !html.trim()) {
     return { success: false, error: "No HTML content provided to import." };
   }
 
   const { prepareImportTargetProject } = await import("./browser_import_target.js");
-  const { editor, doc: currentDoc, placement } = await prepareImportTargetProject(title);
+  const editorTarget = targetEditor
+    ? { editor: targetEditor, doc: targetEditor.getDocument() }
+    : await prepareImportTargetProject(title);
+  const { editor, doc: currentDoc } = editorTarget;
+  const placement = editorTarget.placement ?? findSafePlacement(currentDoc);
 
   try {
     // Keep fonts and scene engines deferred until an actual import operation.
@@ -72,8 +78,6 @@ export async function importHtmlSnippetToCanvas({
     if (!parsed?.doc?.nodes || parsed.doc.nodes.length === 0) {
       return { success: false, error: "HTML parser generated 0 canvas nodes." };
     }
-
-    const existingNodes = currentDoc.nodes || [];
 
     // Identify the root imported node (or create an enclosing frame if multiple roots)
     const newNodes = parsed.doc.nodes;
@@ -147,9 +151,11 @@ export async function importHtmlSnippetToCanvas({
     } catch {
       // Font loader may be absent in pure headless/unit environments
     }
-    const combinedNodes = [...existingNodes, ...finalNodes];
+    if (!canCommit()) return { success: false, error: "editorChanged" };
+    const latestDoc = targetEditor ? editor.getDocument() : currentDoc;
+    const combinedNodes = [...(latestDoc.nodes || []), ...finalNodes];
     const nextDoc = {
-      ...currentDoc,
+      ...latestDoc,
       nodes: combinedNodes,
     };
 

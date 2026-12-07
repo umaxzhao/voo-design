@@ -303,6 +303,10 @@ export function createFrame(args = {}, hostEditor) {
     if (padding !== undefined) config.padding = padding;
     applyAutoLayout(editor, node.id, config);
   }
+  // Keep top-level AI-generated artboards centered in the unobstructed viewport.
+  if (!resolvedParentId && width >= 200 && height >= 200) {
+    editor.zoomToSelection?.([{ x, y, width, height }]);
+  }
 
   return { ok: true, layerId: node.id, ...(resolvedParentId ? { parentId: resolvedParentId } : {}) };
 }

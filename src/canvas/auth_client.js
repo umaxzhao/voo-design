@@ -254,6 +254,30 @@ export function redeemCredits(code) {
   return creditsFetch("/redeem", { method: "POST", body: { code } });
 }
 
+export function fetchCreditsPackages() {
+  return fetch(`${vooServiceBaseUrl("credits")}/packages`, {
+    headers: { Accept: "application/json" },
+    cache: "no-store",
+  }).then(async (response) => {
+    const payload = await response.json().catch(() => ({}));
+    if (!response.ok)
+      throw new AuthError(errorCodeFrom(payload, response.status), response.status);
+    return payload;
+  });
+}
+
+export function createCreditOrder({ packageId, channel = "alipay", amountYuan } = {}) {
+  const body = { packageId, channel };
+  if (packageId === "custom" && typeof amountYuan === "number") {
+    body.amountYuan = amountYuan;
+  }
+  return creditsFetch("/orders", { method: "POST", body });
+}
+
+export function fetchCreditOrderStatus(outTradeNo) {
+  return creditsFetch(`/orders/${encodeURIComponent(outTradeNo)}`);
+}
+
 export async function oauthProviders() {
   try {
     const payload = await authFetch("/providers");

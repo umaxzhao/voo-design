@@ -517,6 +517,9 @@ export default function LayerEffectsSection({
                   editAndCommit={editAndCommit}
                   commitNow={_commitNow}
                   engine={engine}
+                  renderFloating={floating}
+                  popoverSide={popoverSide}
+                  onOpenEntry={() => setPopover(null)}
                 />
               </div>
             ) : null}

@@ -6,7 +6,7 @@ import { useUserStore } from "../../store/user_store.js";
 import { useI18n } from "../../use_i18n.js";
 import { TheSvgIcon } from "../thesvg_icon.jsx";
 
-export default function VooCloudLoginInline({ onSignedIn = null }) {
+export default function VooCloudLoginInline({ onSignedIn = null, embedded = false }) {
   const { t } = useI18n();
   const user = useUserStore((state) => state.user);
   const login = useUserStore((state) => state.login);
@@ -16,6 +16,8 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   const oauthProvidersList = useUserStore((state) => state.oauthProvidersList);
   const loginWithOAuth = useUserStore((state) => state.loginWithOAuth);
   const cancelOAuth = useUserStore((state) => state.cancelOAuth);
+  const creditsBalance = useUserStore((state) => state.creditsBalance);
+  const openAuthModal = useUserStore((state) => state.openAuthModal);
   const authBusy = useUserStore((state) => state.authBusy);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -45,7 +47,9 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
     return (
       <div
         data-testid="onboarding-voo-cloud-signed-in"
-        className="flex items-center justify-between gap-2 rounded-2xl bg-white/[0.04] px-3 py-2.5"
+        className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
+          embedded ? "bg-white/[0.02]" : "rounded-2xl bg-white/[0.04]"
+        }`}
       >
         <div className="min-w-0">
           <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#a7ffd4]">
@@ -55,9 +59,29 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
             {user?.name || user?.email}
           </p>
         </div>
-        <span className="shrink-0 text-[10px] font-mono text-neutral-400">
-          {t("firstRun.vooCloud.ready")}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-[10px] font-mono text-neutral-400">
+            {typeof creditsBalance === "number"
+              ? `${creditsBalance} · ${t("firstRun.vooCloud.ready")}`
+              : t("firstRun.vooCloud.ready")}
+          </span>
+          <button
+            type="button"
+            data-testid="onboarding-voo-cloud-recharge"
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
+                );
+              } else {
+                openAuthModal?.("profile");
+              }
+            }}
+            className="h-7 rounded-lg bg-white px-2.5 text-[10px] font-medium text-black transition-opacity hover:opacity-90"
+          >
+            {t("credits.rechargeButton")}
+          </button>
+        </div>
       </div>
     );
   }
@@ -79,7 +103,9 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
       ref={formRef}
       data-testid="onboarding-voo-cloud-login"
       onSubmit={submit}
-      className="flex flex-col gap-2 rounded-2xl bg-white/[0.03] p-3"
+      className={`flex flex-col gap-2 p-3.5 ${
+        embedded ? "bg-white/[0.02]" : "rounded-2xl bg-white/[0.03]"
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-medium text-neutral-200">
@@ -166,4 +192,5 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
 
 VooCloudLoginInline.propTypes = {
   onSignedIn: PropTypes.func,
+  embedded: PropTypes.bool,
 };

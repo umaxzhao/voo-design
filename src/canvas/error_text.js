@@ -6,6 +6,7 @@ import { PROVIDER_ID } from "../shared/providers.js";
 const CODE_TO_KEY = {
   agentStepLimit: "agent.error.agentStepLimit",
   agentNotConfigured: "agent.error.agentNotConfigured",
+  notSignedIn: "user.error.notSignedIn",
   "agent.connection.desktopOnly": "agent.connection.desktopOnly",
   agentNoCanvasContent: "agent.error.agentNoCanvasContent",
   noPlatform: "error.noPlatform",

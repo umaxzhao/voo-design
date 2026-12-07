@@ -111,6 +111,7 @@ export function createPointerDownDispatcher({
       shapes.startArrow(event, { line: true });
     } else if (
       api.getTool() === TOOL.FRAME ||
+      api.getTool() === TOOL.SECTION ||
       api.getTool() === TOOL.RECT ||
       api.getTool() === TOOL.ELLIPSE
     ) {

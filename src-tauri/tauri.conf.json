@@ -1,11 +1,12 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "VOO Create",
-  "version": "1.0.0-beta.12",
+  "version": "1.0.0-beta.16",
   "identifier": "run.voo.design.tauri",
   "build": {
     "devUrl": "http://localhost:5173",
-    "frontendDist": "../dist"
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run build && node scripts/build-tauri-cli-bridge.mjs"
   },
   "app": {
     "windows": [
@@ -25,12 +26,31 @@
     }
   },
   "bundle": {
+    "resources": { "resources/mcp/": "mcp/" },
     "active": true,
     "targets": "all",
     "icon": [
       "../build/icon.icns",
       "../build/icon.png",
       "../build/icon.ico"
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "voo"
+        ],
+        "name": "VOO Design Document",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/x-voo",
+        "exportedType": {
+          "identifier": "run.voo.design.document",
+          "conformsTo": [
+            "public.data",
+            "public.content"
+          ]
+        }
+      }
     ]
   }
 }

@@ -177,4 +177,33 @@ describe("single filter surface", () => {
     expect(html).not.toContain('data-testid="properties-add-liveFilters"');
     expect(html).not.toContain('data-testid="editor-live-filter-section"');
   });
+
+  it("renders genuine halftone dots on clean paper and preserves tone across zoom levels", () => {
+    const entry = createLiveFilterEntry("halftone", { value: 50 });
+    const full = new Uint8ClampedArray(64 * 64 * 4).fill(150);
+    const half = new Uint8ClampedArray(32 * 32 * 4).fill(150);
+    for (let i = 3; i < full.length; i += 4) full[i] = 255;
+    for (let i = 3; i < half.length; i += 4) half[i] = 255;
+
+    applyLiveFilterStack(full, 64, 64, [entry], 64);
+    applyLiveFilterStack(half, 32, 32, [entry], 64);
+
+    // Must contain both crisp paper background pixels (>= 240) and ink dot pixels (<= 120).
+    let hasPaper = false;
+    let hasInk = false;
+    let fullSum = 0;
+    for (let i = 0; i < full.length; i += 4) {
+      if (full[i] >= 240) hasPaper = true;
+      if (full[i] <= 120) hasInk = true;
+      fullSum += full[i];
+    }
+    expect(hasPaper).toBe(true);
+    expect(hasInk).toBe(true);
+
+    let halfSum = 0;
+    for (let i = 0; i < half.length; i += 4) halfSum += half[i];
+    const fullMean = fullSum / (64 * 64);
+    const halfMean = halfSum / (32 * 32);
+    expect(Math.abs(fullMean - halfMean)).toBeLessThan(20);
+  });
 });

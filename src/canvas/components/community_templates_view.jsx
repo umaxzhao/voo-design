@@ -9,7 +9,7 @@ import {
   Plus,
   Search,
   Send,
-  Sparkles,
+  Sparkle,
   Trash2,
   X,
 } from "lucide-react";
@@ -93,7 +93,7 @@ function CommunitySkillIcon({ item }) {
     <TheSvgIcon
       brand={brand}
       size={15}
-      fallback={<Sparkles size={14} strokeWidth={1.7} aria-hidden="true" />}
+      fallback={<Sparkle size={14} strokeWidth={1.7} aria-hidden="true" />}
     />
   );
 }
@@ -148,7 +148,7 @@ function TemplatePreview({ template, fallbackIndex = 0, natural = false }) {
             {template.iconUrl ? (
               <img src={template.iconUrl} alt="" className="size-4 rounded-md object-cover" loading="lazy" />
             ) : (
-              <Sparkles size={14} strokeWidth={1.6} aria-hidden="true" />
+              <Sparkle size={14} strokeWidth={1.6} aria-hidden="true" />
             )}
           </span>
           <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">SKILL</span>

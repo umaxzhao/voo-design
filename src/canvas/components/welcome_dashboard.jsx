@@ -39,7 +39,6 @@ import {
   WelcomeEmptyTrashModal,
 } from "./welcome_dashboard/welcome_dialogs_and_shortcuts.jsx";
 import {
-  prepareCommunityDesignStyle,
   prepareCommunityTemplate,
 } from "./community-template-selection.js";
 import { WELCOME_FOLDERS_EVENT } from "./welcome_dashboard/welcome_events.js";
@@ -154,6 +153,7 @@ export default function WelcomeDashboard() {
 
   const handleSelectDesignSystem = (nextId) => {
     setDesignSystemId(nextId);
+    void saveDefaultDesignSystemId(nextId);
     if (nextId !== DEFAULT_DESIGN_SYSTEM_ID) setStyleId(DEFAULT_STYLE_ID);
   };
 
@@ -387,7 +387,7 @@ export default function WelcomeDashboard() {
               onSelectDesignStyle={(style) => {
                 handleSelectDesignSystem(style.id);
                 void saveDefaultDesignSystemId(style.id);
-                return handleUseTemplate(prepareCommunityDesignStyle(style, locale));
+                setActiveTab("home");
               }}
             />
           </div>

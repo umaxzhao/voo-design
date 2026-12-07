@@ -20,7 +20,9 @@ export default {
   "onboardingGuide.mode.local.shortTitle": "本地",
   "onboardingGuide.mode.local.desc": "开源模型本地运行\n设备要求较高",
 
-  "onboardingGuide.lightweight.platformLabel": "选择网页AI对话平台",
+  "onboardingGuide.lightweight.platformLabel": "选择轻量 AI 方式",
+  "onboardingGuide.lightweight.vooCloud": "VOO Cloud",
+  "onboardingGuide.lightweight.vooCloudDesc": "注册登录并充值积分即用，无需配置 API",
   "onboardingGuide.lightweight.gemini": "Gemini网页版",
   "onboardingGuide.lightweight.geminiDesc": "Chrome扩展联动",
   "onboardingGuide.lightweight.chatgpt": "ChatGPT网页版",
