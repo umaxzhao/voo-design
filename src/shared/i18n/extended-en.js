@@ -615,7 +615,7 @@ export default {
   "editor.taskbar.outpaint": "Expand",
   "editor.taskbar.splitLayers": "Split Layers",
   "editor.taskbar.vectorize": "Vectorize to SVG",
-  "editor.taskbar.vectorizeHint": "Trace pixels into editable vector shapes locally with Rustorizer",
+  "editor.taskbar.vectorizeHint": "Convert the image into editable vector shapes with Unlimited-SVG",
   "editor.taskbar.splitLayersUnavailableWeb":
     "AI layer split requires a connected Chrome extension host session and is not available in standalone desktop or web mode",
   "editor.taskbar.splitError": "Failed to split layers, please try again",

@@ -203,7 +203,6 @@ function EditorContextualTaskBar({
   const timelinePlayingRef = useRef(false);
   timelinePlayingRef.current = timelinePlaying;
   const [position, setPosition] = useState(null);
-  const [vectorizeOpen, setVectorizeOpen] = useState(false);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
   const [extensionGuide, setExtensionGuide] = useState({ open: false, platform: "chatgpt" });
   const [webGenBusy, setWebGenBusy] = useState(false);
@@ -230,7 +229,6 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
     setAdjustOpen(false);
     setMoreOpen(false);
-    setVectorizeOpen(false);
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
     setTimelinePlaying(false);
@@ -270,7 +268,6 @@ function EditorContextualTaskBar({
       if (event.type === "pointerdown" && (barRef.current?.contains(event.target) || event.target.closest?.("[data-editor-adjustment-picker]"))) return;
       setAdjustOpen(false);
       setMoreOpen(false);
-      setVectorizeOpen(false);
       setImageTo3dOpen(false);
       setTimelineExpanded(false);
       setTimelinePlaying(false);
@@ -402,7 +399,6 @@ function EditorContextualTaskBar({
     }
     setMoreOpen(false);
     setAdjustOpen(false);
-    setVectorizeOpen(false);
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
     setTimelinePlaying(false);
@@ -481,7 +477,6 @@ function EditorContextualTaskBar({
     }
     setMoreOpen(false);
     setAdjustOpen(false);
-    setVectorizeOpen(false);
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
     setTimelinePlaying(false);
@@ -592,7 +587,6 @@ function EditorContextualTaskBar({
       {action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
         setMoreOpen(!moreOpen);
         setAdjustOpen(false);
-        setVectorizeOpen(false);
         setImageTo3dOpen(false);
         closeAiInput();
       }, {
@@ -624,7 +618,6 @@ function EditorContextualTaskBar({
       setAiInputOpen(true);
       setMoreOpen(false);
       setAdjustOpen(false);
-      setVectorizeOpen(false);
       setImageTo3dOpen(false);
     }, {
       label: label("repaint"),
@@ -649,21 +642,19 @@ function EditorContextualTaskBar({
       label: label("autoEnhance"),
       ai: true,
     }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, () => {
-      setVectorizeOpen((open) => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
+      setImageTo3dOpen(false);
       closeAiInput();
+      void runUnlimitedSvg();
     }, {
-      label: label("vectorize"),
+      label: unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"),
       ai: true,
-      active: vectorizeOpen,
-      "aria-haspopup": "menu",
-      "aria-expanded": vectorizeOpen,
+      active: unlimitedSvgBusy,
     }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, () => {
       setImageTo3dOpen((open) => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
-      setVectorizeOpen(false);
       closeAiInput();
     }, {
       label: t("hy3d.action"),
@@ -688,7 +679,6 @@ function EditorContextualTaskBar({
       setAiInputOpen(open => !open);
       setMoreOpen(false);
       setAdjustOpen(false);
-      setVectorizeOpen(false);
     }, {
       label: label("repaint"),
       ai: true,
@@ -916,7 +906,6 @@ function EditorContextualTaskBar({
         {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
               setMoreOpen(false);
               setAdjustOpen(false);
-              setVectorizeOpen(false);
               setImageTo3dOpen(false);
               closeAiInput();
               setTimelineExpanded((open) => {
@@ -1082,31 +1071,6 @@ function EditorContextualTaskBar({
         onApplyPreset?.(preset);
         setAdjustOpen(false);
       }} onClose={() => setAdjustOpen(false)} side="top" /></div>}
-    {vectorizeOpen && <div role="menu" data-testid="editor-taskbar-vectorize-menu" className="absolute bottom-full right-8 z-50 mb-2 w-56 rounded-xl bg-neutral-900 p-1.5 shadow-pop">
-      <div className="flex flex-col gap-0.5">
-        <MoreMenuItem
-          id="vectorize-fast"
-          label={t("editor.vectorize.fast")}
-          shortcut="Rustorizer"
-          disabled={vectorizeBusy}
-          icon={<IconBend size={14} strokeWidth={1.5} className="text-accent-purple" />}
-          onClick={() => {
-            setVectorizeOpen(false);
-            void onVectorize?.();
-          }}
-        />
-        <MoreMenuItem
-          id="vectorize-ai"
-          label={unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : t("editor.vectorize.ai")}
-          shortcut="Unlimited-SVG"
-          icon={<IconSparkles size={14} strokeWidth={1.5} className="text-accent-purple" />}
-          onClick={() => {
-            setVectorizeOpen(false);
-            void runUnlimitedSvg();
-          }}
-        />
-      </div>
-    </div>}
     {imageTo3dOpen && onImageTo3d ? (
       <ImageTo3dQuickPopover
         node={node}
