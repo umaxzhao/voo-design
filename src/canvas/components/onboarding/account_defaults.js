@@ -57,7 +57,6 @@ export const VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID = "doubao-seedance-2-5-260628";
 export const ACCOUNT_CLOUD_ROUTE_IDS = Object.freeze([
   MODEL_ROUTE_ID.IMAGE_GENERATION,
   MODEL_ROUTE_ID.VIDEO_GENERATION,
-  MODEL_ROUTE_ID.AUDIO_GENERATION,
   MODEL_ROUTE_ID.EDITOR_IMAGE,
 ]);
 
@@ -88,10 +87,6 @@ export const ACCOUNT_CLOUD_ROUTES = Object.freeze({
   [MODEL_ROUTE_ID.VIDEO_GENERATION]: Object.freeze({
     providerId: VOO_CLOUD_DEFAULT_VIDEO_PROVIDER_ID,
     modelId: VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID,
-  }),
-  [MODEL_ROUTE_ID.AUDIO_GENERATION]: Object.freeze({
-    providerId: DEFAULT_PROVIDER_ID,
-    modelId: DEFAULT_API_AUDIO_MODEL_ID,
   }),
   [MODEL_ROUTE_ID.EDITOR_IMAGE]: Object.freeze({
     providerId: VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID,
@@ -142,7 +137,12 @@ export async function applyAccountCloudRoutes() {
 function shouldReplaceAgentModelWithCloud(currentModel) {
   if (!currentModel || typeof currentModel !== "string") return true;
   if (currentModel === DEFAULT_AGENT_MODEL) return true;
-  if (currentModel === `${PROVIDER_ID.CREDITS}::gemini-4-neon`) return true;
+  if (
+    currentModel === `${PROVIDER_ID.CREDITS}::gemini-4-neon` ||
+    currentModel.startsWith(`${PROVIDER_ID.CREDITS}::claude-`)
+  ) {
+    return true;
+  }
   if (currentModel.startsWith(`${PROVIDER_ID.LOCAL}::`)) return true;
   if (
     currentModel.startsWith("claude:") ||

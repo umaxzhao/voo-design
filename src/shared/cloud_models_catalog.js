@@ -120,6 +120,9 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
  */
 export function isSupportedCloudModel(modelOrId) {
   if (!modelOrId) return false;
+  if (typeof modelOrId === "object" && String(modelOrId.upstream || "").toLowerCase() === "302") {
+    return false;
+  }
   const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
   if (!id || typeof id !== "string") return false;
   if (SUPPORTED_CLOUD_MODEL_IDS.has(id)) return true;
