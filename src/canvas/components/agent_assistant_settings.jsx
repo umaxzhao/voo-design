@@ -87,20 +87,6 @@ export default function AgentAssistantSettings() {
 
   return (
     <div className="flex flex-col gap-5">
-      <SettingsSection>
-        <SettingsRow
-          label={t("settings.canvas.enableAgent")}
-          hint={t("settings.canvas.enableAgentHint")}
-        >
-          <Switch
-            testId="settings-enable-agent"
-            checked={agentEnabled}
-            onChange={(next) => setAgentEnabled(next)}
-            label={t("settings.canvas.enableAgent")}
-          />
-        </SettingsRow>
-      </SettingsSection>
-
       <div className="flex flex-col gap-4" data-testid="settings-bot-section">
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
@@ -324,6 +310,20 @@ export default function AgentAssistantSettings() {
       <SettingsSection title={t("settings.assistant.title")} hint={t("settings.assistant.hint")}>
       <div className="flex flex-col divide-y divide-white/[0.06]">
         <div className="pb-2">
+          <SettingsRow
+            label={t("settings.canvas.enableAgent")}
+            hint={t("settings.canvas.enableAgentHint")}
+          >
+            <Switch
+              testId="settings-enable-agent"
+              checked={agentEnabled}
+              onChange={(next) => setAgentEnabled(next)}
+              label={t("settings.canvas.enableAgent")}
+            />
+          </SettingsRow>
+        </div>
+
+        <div className="py-2">
           <SettingsRow label={t("settings.assistant.confirmBeforeImage")}>
             <Switch
               label={t("settings.assistant.confirmBeforeImage")}
