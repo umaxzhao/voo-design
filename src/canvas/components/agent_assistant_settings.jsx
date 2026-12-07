@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Pencil, Plus, Trash2 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
+import { setAgentEnabled, useAgentEnabled } from "../use_editor_setting.js";
 import { setSetting } from "../../shared/settings.js";
 import {
   BOT_COLORS,
@@ -38,6 +39,7 @@ const EMPTY_BOT_DRAFT = {
 /** The Assistant tab: confirm before image, selection, image size, max steps and style note. */
 export default function AgentAssistantSettings() {
   const { t } = useI18n();
+  const agentEnabled = useAgentEnabled();
   const [activeBot, selectBot] = useActiveDesignBot();
   const rosterBots = useDesignBotRoster("menu");
   const [botDraft, setBotDraft] = useState(null);
@@ -85,6 +87,20 @@ export default function AgentAssistantSettings() {
 
   return (
     <div className="flex flex-col gap-5">
+      <SettingsSection>
+        <SettingsRow
+          label={t("settings.canvas.enableAgent")}
+          hint={t("settings.canvas.enableAgentHint")}
+        >
+          <Switch
+            testId="settings-enable-agent"
+            checked={agentEnabled}
+            onChange={(next) => setAgentEnabled(next)}
+            label={t("settings.canvas.enableAgent")}
+          />
+        </SettingsRow>
+      </SettingsSection>
+
       <div className="flex flex-col gap-4" data-testid="settings-bot-section">
         <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">

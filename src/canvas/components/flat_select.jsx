@@ -169,7 +169,7 @@ export default function FlatSelect({
         disabled={opt.disabled}
         onPointerDown={(e) => e.stopPropagation()}
         onClick={() => select(opt)}
-        className={`flex w-full items-center gap-2 rounded-lg ${portal ? "min-h-12 sm:min-h-0" : ""} px-2.5 py-2 text-left text-[11px] outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+        className={`flex w-full items-center gap-2 rounded-lg ${portal ? "min-h-12 sm:min-h-0" : ""} ${opt.group ? "pl-6 pr-2.5" : "px-2.5"} py-2 text-left text-[11px] outline-none transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
           selectedOption
             ? "bg-white/[0.08] text-white"
             : "text-neutral-400 hover:bg-white/[0.05] hover:text-neutral-100"

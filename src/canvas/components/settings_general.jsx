@@ -23,8 +23,9 @@ import { LanguageRow } from "./settings_language.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { useEditorTheme } from "../use_editor_theme.js";
 import {
-  setAgentEnabled,
-  useAgentEnabled,
+  updateEditorSetting,
+  useEditorSetting,
+  VERSION_HISTORY_SETTING,
 } from "../use_editor_setting.js";
 
 export function getWorkspacePlatformBadge(type, t = defaultTranslate) {
@@ -269,6 +270,8 @@ function EditingSettingsSection() {
   const { t } = useI18n();
   const { showRulers, setShowRulers } = useShowRulers();
   const rulersLabel = t("settings.canvas.showRulers");
+  const versionHistoryEnabled = useEditorSetting(VERSION_HISTORY_SETTING) === true;
+  const versionHistoryLabel = t("settings.canvas.versionHistory");
   return (
     <SettingsSection title={t("settings.canvas.title")} hint={t("settings.canvas.rulersHint")}>
       <div className="flex flex-col divide-y divide-white/[0.06]">
@@ -283,7 +286,14 @@ function EditingSettingsSection() {
           </SettingsRow>
         </div>
         <div className="pt-2">
-          <AgentToggleRow />
+          <SettingsRow label={versionHistoryLabel} hint={t("settings.canvas.versionHistoryHint")}>
+            <Switch
+              testId="settings-version-history"
+              checked={versionHistoryEnabled}
+              onChange={(enabled) => updateEditorSetting(VERSION_HISTORY_SETTING, enabled)}
+              label={versionHistoryLabel}
+            />
+          </SettingsRow>
         </div>
       </div>
     </SettingsSection>
@@ -318,25 +328,6 @@ export function AppearanceSettingsSection() {
         </div>
       </div>
     </SettingsSection>
-  );
-}
-
-function AgentToggleRow() {
-  const { t } = useI18n();
-  const enabled = useAgentEnabled();
-  const label = t("settings.canvas.enableAgent");
-  return (
-    <SettingsRow
-      label={label}
-      hint={t("settings.canvas.enableAgentHint")}
-    >
-      <Switch
-        testId="settings-enable-agent"
-        checked={enabled}
-        onChange={(next) => setAgentEnabled(next)}
-        label={label}
-      />
-    </SettingsRow>
   );
 }
 

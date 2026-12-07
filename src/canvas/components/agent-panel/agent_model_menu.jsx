@@ -136,7 +136,7 @@ export default function AgentModelMenu({
                   onSelect(model.id);
                   triggerRef.current?.focus();
                 }}
-                className={`flex items-center justify-between rounded-xl px-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
+                className={`flex items-center justify-between rounded-xl pl-6 pr-2.5 py-1.5 text-left text-[12px] transition-colors hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#E5B2FF] ${selected ? "bg-[#E5B2FF]/15 font-medium text-[#eed0ff]" : "text-neutral-300"}`}
               >
                 <span className="truncate">
                   {parts.modelName}

@@ -69,7 +69,14 @@ describe("3-mode onboarding setup", () => {
       <StepLightweightConfig platform={LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD} onSelectPlatform={() => {}} />,
     );
     expect(vooCloudHtml).toContain("VOO Cloud");
+    expect(vooCloudHtml).toContain("onboarding-voo-cloud-card");
     expect(vooCloudHtml).toContain("onboarding-voo-cloud-login");
+    expect(vooCloudHtml.indexOf("onboarding-voo-cloud-login")).toBeGreaterThan(
+      vooCloudHtml.indexOf("onboarding-lightweight-platform-voo-cloud"),
+    );
+    expect(vooCloudHtml.indexOf("onboarding-voo-cloud-login")).toBeLessThan(
+      vooCloudHtml.indexOf("onboarding-lightweight-platform-gemini"),
+    );
     expect(vooCloudHtml).not.toContain("onboarding-chrome-extension-card");
   });
 

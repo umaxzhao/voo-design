@@ -6,7 +6,7 @@ import { useUserStore } from "../../store/user_store.js";
 import { useI18n } from "../../use_i18n.js";
 import { TheSvgIcon } from "../thesvg_icon.jsx";
 
-export default function VooCloudLoginInline({ onSignedIn = null }) {
+export default function VooCloudLoginInline({ onSignedIn = null, embedded = false }) {
   const { t } = useI18n();
   const user = useUserStore((state) => state.user);
   const login = useUserStore((state) => state.login);
@@ -47,7 +47,9 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
     return (
       <div
         data-testid="onboarding-voo-cloud-signed-in"
-        className="flex items-center justify-between gap-2 rounded-2xl bg-white/[0.04] px-3 py-2.5"
+        className={`flex items-center justify-between gap-2 px-4 py-2.5 ${
+          embedded ? "bg-white/[0.02]" : "rounded-2xl bg-white/[0.04]"
+        }`}
       >
         <div className="min-w-0">
           <p className="text-[10px] font-mono uppercase tracking-[0.14em] text-[#a7ffd4]">
@@ -101,7 +103,9 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
       ref={formRef}
       data-testid="onboarding-voo-cloud-login"
       onSubmit={submit}
-      className="flex flex-col gap-2 rounded-2xl bg-white/[0.03] p-3"
+      className={`flex flex-col gap-2 p-3.5 ${
+        embedded ? "bg-white/[0.02]" : "rounded-2xl bg-white/[0.03]"
+      }`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-[11px] font-medium text-neutral-200">
@@ -188,4 +192,5 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
 
 VooCloudLoginInline.propTypes = {
   onSignedIn: PropTypes.func,
+  embedded: PropTypes.bool,
 };

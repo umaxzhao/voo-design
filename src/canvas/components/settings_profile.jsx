@@ -17,7 +17,27 @@ import {
 } from "../collab/identity.js";
 import { initialsFor } from "../collab/presence.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
+import { IconCheck } from "../icons.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
+
+function AlipayIcon({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      aria-hidden="true"
+      className="shrink-0"
+    >
+      <rect width="24" height="24" rx="5.5" fill="#1677FF" />
+      <path
+        d="M19.8 15.65c-1.56-.56-3.36-1.26-4.74-1.88a13.4 13.4 0 0 0 1.66-4.17h-3.68V8.14h4.42V6.86h-4.42V4.75h-1.86v2.11H6.68v1.28h4.5V9.6H7.3v1.26h7.24a10.6 10.6 0 0 1-1.15 2.4c-1.76-.68-3.44-1.16-4.64-1.16-2.06 0-3.35 1.18-3.35 2.86 0 1.72 1.32 2.84 3.38 2.84 1.9 0 3.68-.9 5.06-2.38 1.54.78 3.62 1.66 5.96 2.46v-2.23ZM8.86 16.46c-1.18 0-1.9-.54-1.9-1.46 0-.9.78-1.46 1.98-1.46 1.06 0 2.34.38 3.7.98-1.08 1.24-2.42 1.94-3.78 1.94Z"
+        fill="#FFFFFF"
+      />
+    </svg>
+  );
+}
 
 function formatModelPrice(item, isZh) {
   const p = item?.priceCredits;
@@ -259,12 +279,20 @@ function ProfileCreditsRecharge() {
                     setSelectedPkg(pkg.id);
                     setError("");
                   }}
-                  className={`flex flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors ${
+                  className={`relative flex flex-col items-start rounded-xl border px-2.5 py-2 text-left transition-colors ${
                     active
-                      ? "bg-[#a7ffd4]/15 text-neutral-100 ring-1 ring-[#a7ffd4]/50"
-                      : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
+                      ? "border-white/30 bg-white/[0.1] text-neutral-100"
+                      : "border-transparent bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
                   }`}
                 >
+                  {active ? (
+                    <span
+                      aria-hidden="true"
+                      className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black"
+                    >
+                      <IconCheck size={10} strokeWidth={3} />
+                    </span>
+                  ) : null}
                   <span className="font-mono text-xs font-medium">¥{yuan}</span>
                   <span className="text-[10px] text-neutral-400">{pkg.credits} pts</span>
                 </button>
@@ -277,12 +305,20 @@ function ProfileCreditsRecharge() {
                 setSelectedPkg("custom");
                 setError("");
               }}
-              className={`flex flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors ${
+              className={`relative flex flex-col items-start rounded-xl border px-2.5 py-2 text-left transition-colors ${
                 selectedPkg === "custom"
-                  ? "bg-[#a7ffd4]/15 text-neutral-100 ring-1 ring-[#a7ffd4]/50"
-                  : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
+                  ? "border-white/30 bg-white/[0.1] text-neutral-100"
+                  : "border-transparent bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
               }`}
             >
+              {selectedPkg === "custom" ? (
+                <span
+                  aria-hidden="true"
+                  className="absolute right-2 top-2 flex size-4 items-center justify-center rounded-full bg-white text-black"
+                >
+                  <IconCheck size={10} strokeWidth={3} />
+                </span>
+              ) : null}
               <span className="text-xs font-medium">{t("credits.customAmount") || "自定义"}</span>
               <span className="text-[10px] text-neutral-400">
                 ¥{customRule.minYuan}-{customRule.maxYuan}
@@ -317,9 +353,16 @@ function ProfileCreditsRecharge() {
               data-testid="credits-recharge-submit"
               disabled={busy}
               onClick={() => void handleCheckout()}
-              className="h-8 flex-1 rounded-lg bg-[#a7ffd4] px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+              className="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-lg bg-white px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 disabled:opacity-50"
             >
-              {busy ? t("common.loading") : `${t("credits.rechargeButton")} (Alipay)`}
+              {busy ? (
+                t("common.loading")
+              ) : (
+                <>
+                  <AlipayIcon size={15} />
+                  <span>{isZh ? "Alipay 充值" : "Alipay Recharge"}</span>
+                </>
+              )}
             </button>
           </div>
 

@@ -286,6 +286,22 @@ export default function SettingsRemoteServer() {
         ? hostStatus?.urls?.tailscaleUrl || hostStatus?.urls?.lanUrl || ""
         : hostStatus?.urls?.lanUrl || "";
 
+  const activeModeIndex = Math.max(
+    0,
+    MODE_OPTIONS.findIndex((option) => option.id === selectedMode),
+  );
+
+  const combinedShareText = [
+    activeShareUrl || activeDisplayUrl
+      ? `${t("settings.remoteServer.webUrl")}: ${activeShareUrl || activeDisplayUrl}`
+      : "",
+    hostStatus?.pairCode
+      ? `${t("settings.remoteServer.pairCode")}: ${hostStatus.pairCode}`
+      : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+
   const tailscaleMissing =
     selectedMode === VOO_REMOTE_SERVER_MODE.TAILSCALE &&
     hostStatus?.transports &&
@@ -360,23 +376,31 @@ export default function SettingsRemoteServer() {
               <div className="flex flex-col gap-3 border-t border-white/10 pt-3.5">
                 {/* Transport selector: LAN / Tailscale / Cloudflare */}
                 <div
-                  role="radiogroup"
+                  role="tablist"
                   aria-label="Remote access mode"
-                  className="grid grid-cols-3 gap-1 rounded-xl bg-neutral-950 p-1"
+                  className="relative flex items-center rounded-xl bg-white/[0.04] p-0.5"
                 >
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute bottom-0.5 left-0.5 top-0.5 rounded-lg bg-white/[0.12] transition-transform duration-200 ease-out"
+                    style={{
+                      width: `calc((100% - 4px) / ${MODE_OPTIONS.length})`,
+                      transform: `translateX(${activeModeIndex * 100}%)`,
+                    }}
+                  />
                   {MODE_OPTIONS.map((option) => {
                     const active = selectedMode === option.id;
                     return (
                       <button
                         key={option.id}
                         type="button"
-                        role="radio"
-                        aria-checked={active}
+                        role="tab"
+                        aria-selected={active}
                         disabled={hostBusy}
                         onClick={() => handleSelectMode(option.id)}
-                        className={`h-7 rounded-lg px-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                        className={`relative z-10 flex h-7 min-w-0 flex-1 basis-0 items-center justify-center rounded-lg px-2 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                           active
-                            ? "bg-white/[0.1] text-neutral-100"
+                            ? "text-white"
                             : "text-neutral-400 hover:text-neutral-200"
                         }`}
                       >
@@ -402,72 +426,59 @@ export default function SettingsRemoteServer() {
                   </p>
                 )}
 
-                {/* Web access link */}
-                {activeDisplayUrl && (
-                  <div className="flex flex-col gap-1.5">
-                    <span className="text-[11px] text-neutral-400">
-                      {t("settings.remoteServer.webUrl")}
-                    </span>
-                    <div className="flex items-center gap-2 rounded-xl bg-neutral-950 px-3 py-2">
-                      <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-neutral-200">
-                        {activeDisplayUrl}
-                      </code>
-                      <button
-                        type="button"
-                        onClick={() => copyText("link", activeShareUrl || activeDisplayUrl)}
-                        className="flex shrink-0 items-center gap-1 rounded-lg bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/[0.12] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                      >
-                        {copiedField === "link" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>
-                          {copiedField === "link"
-                            ? t("settings.remoteServer.copied")
-                            : t("settings.remoteServer.copyLink")}
-                        </span>
-                      </button>
+                {/* Unified connection info block (Web URL + Pairing code) with single Copy button */}
+                {(activeDisplayUrl || hostStatus.pairCode) && (
+                  <div className="flex items-start justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2.5">
+                    <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                      {activeDisplayUrl && (
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="shrink-0 text-[11px] text-neutral-400">
+                            {t("settings.remoteServer.webUrl")}
+                          </span>
+                          <code className="min-w-0 flex-1 truncate font-mono text-[11px] text-neutral-200">
+                            {activeDisplayUrl}
+                          </code>
+                        </div>
+                      )}
+                      {hostStatus.pairCode && (
+                        <div className="flex items-center gap-2">
+                          <span className="shrink-0 text-[11px] text-neutral-400">
+                            {t("settings.remoteServer.pairCode")}
+                          </span>
+                          <code className="font-mono text-xs font-medium tracking-[0.08em] text-neutral-100">
+                            {hostStatus.pairCode}
+                          </code>
+                          <button
+                            type="button"
+                            disabled={hostBusy}
+                            onClick={handleRegeneratePair}
+                            aria-label={t("settings.remoteServer.refreshCode")}
+                            title={t("settings.remoteServer.refreshCode")}
+                            className="flex size-5 items-center justify-center rounded-md text-neutral-400 outline-none transition-colors hover:bg-white/[0.08] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                          >
+                            <RefreshCw size={11} />
+                          </button>
+                        </div>
+                      )}
                     </div>
-                  </div>
-                )}
-
-                {/* Pairing code */}
-                {hostStatus.pairCode && (
-                  <div className="flex items-center justify-between gap-2 rounded-xl bg-neutral-950 px-3 py-2">
-                    <div className="flex items-center gap-2.5">
-                      <span className="text-[11px] text-neutral-400">
-                        {t("settings.remoteServer.pairCode")}
+                    <button
+                      type="button"
+                      data-testid="remote-server-copy-all"
+                      onClick={() => copyText("all", combinedShareText)}
+                      className="flex shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 py-1.5 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    >
+                      {copiedField === "all" ? <Check size={12} /> : <Copy size={12} />}
+                      <span>
+                        {copiedField === "all"
+                          ? t("settings.remoteServer.copied")
+                          : t("settings.remoteServer.copyCode")}
                       </span>
-                      <code className="font-mono text-xs font-medium tracking-[0.08em] text-neutral-100">
-                        {hostStatus.pairCode}
-                      </code>
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => copyText("code", hostStatus.pairCode)}
-                        className="flex items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/[0.12] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                      >
-                        {copiedField === "code" ? <Check size={12} /> : <Copy size={12} />}
-                        <span>
-                          {copiedField === "code"
-                            ? t("settings.remoteServer.copied")
-                            : t("settings.remoteServer.copyCode")}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={hostBusy}
-                        onClick={handleRegeneratePair}
-                        aria-label={t("settings.remoteServer.refreshCode")}
-                        title={t("settings.remoteServer.refreshCode")}
-                        className="flex size-6 items-center justify-center rounded-lg bg-white/[0.06] text-neutral-300 outline-none transition-colors hover:bg-white/[0.12] hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-                      >
-                        <RefreshCw size={12} />
-                      </button>
-                    </div>
+                    </button>
                   </div>
                 )}
 
                 {/* Live canvas collaboration status & access */}
-                <div className="flex items-center justify-between gap-2 rounded-xl bg-neutral-950 px-3 py-2">
+                <div className="flex items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2">
                   <div className="flex items-center gap-2">
                     <span
                       aria-hidden="true"
