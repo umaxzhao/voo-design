@@ -131,6 +131,7 @@ pub struct Scene {
     version: u32,
     pub bounds: Rect,
     pub node_count: usize,
+    pub source_sha256: Option<String>,
     content_bounds: Option<Rect>,
     pub levels: Vec<Level>,
 }
@@ -319,6 +320,7 @@ mod tests {
             version: 1,
             bounds: rect(0., 0., 40., 40.),
             node_count: 1,
+            source_sha256: None,
             content_bounds: None,
             levels: [0.13, 0.52, 1.04, 2.08].map(|s| level(s, &[])).into(),
         };

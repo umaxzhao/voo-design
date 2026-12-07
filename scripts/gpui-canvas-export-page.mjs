@@ -1,28 +1,10 @@
-// Loaded only by the loopback exporter, in the system WebView used by the app.
-import { openVooProject } from "../src/canvas/store/project_io.js";
-import { clippingResources } from "../src/canvas/editor/clipping-chain-cache.js";
 import { clippedArtworkBounds } from "../src/canvas/editor/workspace-camera-clipped-bounds.js";
 import { paintedNodeBounds } from "../src/canvas/editor/painted-node-bounds.js";
 import { effectivePage } from "../src/canvas/editor/scene_model.js";
 
+import { loadArtwork, paintViewport, request } from "./gpui-canvas-artwork-page.mjs";
+
 const token = location.hash.slice(1);
-async function request(name, body) {
-  const response = await fetch("/__gpui/" + name, {
-    method: body ? "POST" : "GET", headers: { "X-Voo-Export": token }, body,
-  });
-  if (!response.ok) throw new Error(`Export ${name} failed (${response.status}): ${await response.text()}`);
-  return response;
-}
-
-async function waitFor(check, description) {
-  const deadline = performance.now() + 60000;
-  do {
-    if (check()) return;
-    await new Promise(resolve => setTimeout(resolve, 80));
-  } while (performance.now() < deadline);
-  throw new Error("Timed out waiting for " + description);
-}
-
 function artworkBounds(doc) {
   const page = effectivePage(doc);
   if (!doc.isCanvasRoot) return page;
@@ -44,15 +26,10 @@ async function exportLevel(engine, bounds, ids, scale, index) {
   const atlas = document.createElement("canvas");
   const tile = document.createElement("canvas");
   const pixelWidth = Math.round(bounds.width * scale), pixelHeight = Math.round(bounds.height * scale);
-  const dpr = window.devicePixelRatio, zoom = scale / dpr;
+  const dpr = window.devicePixelRatio;
   const result = { scale, sourceDpr: dpr, pixelWidth, pixelHeight, tiles: [] };
   try {
-    engine.renderLayerPass(atlas, ids, { stageWidth: pixelWidth / dpr, stageHeight: pixelHeight / dpr,
-      viewport: { zoom, panX: -bounds.x * zoom, panY: -bounds.y * zoom } });
-    const source = atlas.getContext("2d");
-    if (!source || atlas.width !== pixelWidth || atlas.height !== pixelHeight) {
-      throw new Error("The WebView could not allocate the artwork at the requested density");
-    }
+    const source = paintViewport(atlas, engine, ids, { x: bounds.x, y: bounds.y, width: pixelWidth, height: pixelHeight, scale });
     for (let y = 0; y < pixelHeight; y += 1024) {
       for (let x = 0; x < pixelWidth; x += 1024) {
         const w = Math.min(1024, pixelWidth - x), h = Math.min(1024, pixelHeight - y);
@@ -72,20 +49,7 @@ async function exportLevel(engine, bounds, ids, scale, index) {
 }
 
 async function run() {
-  const config = await (await request("config")).json();
-  await waitFor(() => document.querySelector("input[type=file][accept^='.voo,.zip']"), "the editor");
-  const started = performance.now();
-  const bytes = new Uint8Array(await (await request("source")).arrayBuffer());
-  const result = await openVooProject({ pickedSource: { name: config.sourceName, bytes } });
-  if (!result.success) throw new Error("Could not import the Figma file");
-  const fileName = config.sourceName.replace(/\.fig$/i, "") + " (VOO).fig";
-  await waitFor(() => window.__vooStore?.fileName === fileName && window.__vooEditor?.getDocument().nodes.length &&
-    document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.dataset.openGuard === "off", "the imported page");
-  const engine = window.__vooEditor, doc = engine.getDocument(), ids = doc.nodes.map(n => n.id);
-  await waitFor(() => clippingResources(doc.nodes, engine.getNodeBitmap, engine.getNodeMask)?.every(
-    (value, i) => i % 2 || (value && (value.naturalWidth ?? value.width) > 0)), "referenced images and masks");
-  await document.fonts.ready;
-  const importMs = Math.round(performance.now() - started);
+  const {config, result, engine, doc, ids, sourcePage, importMs} = await loadArtwork();
   const contentBounds = artworkBounds(doc);
   if (!Object.values(contentBounds).every(Number.isFinite) || !(contentBounds.width > 0 && contentBounds.height > 0)) {
     throw new Error("The imported page has invalid artwork bounds");
@@ -94,8 +58,6 @@ async function run() {
   // All four sampling densities have whole-pixel dimensions on this extent.
   const bounds = { x, y, width: Math.ceil((contentBounds.x + contentBounds.width - x) / 100) * 100,
     height: Math.ceil((contentBounds.y + contentBounds.height - y) / 100) * 100 };
-  const state = window.__vooStore;
-  const sourcePage = state.nodes?.find(node => node.id === state.editingNodeId)?.data?.label ?? null;
   const manifest = { version: 1, ...config, sourcePage, renderer: "system-wkwebview", importMs,
     missingFonts: result.missingFonts?.map(font => font.family) ?? [], contentBounds, bounds, nodeCount: ids.length, levels: [] };
   for (const [i, scale] of [0.13, 0.52, 1.04, 2.08].entries()) {

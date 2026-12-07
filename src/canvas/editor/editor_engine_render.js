@@ -269,6 +269,8 @@ export function renderEngineLayerPass({
   stage,
   stageWidth = null,
   stageHeight = null,
+  sourceBitmaps = null,
+  detailSampling = false,
   doc,
   nodeIds,
   videoFrameOf,
@@ -301,9 +303,11 @@ export function renderEngineLayerPass({
     model3dFrameOf,
     paintNodeIds,
     bypassAdjustments,
-    bitmapOf: (node) =>
-      paintTools.bitmapSourceOf(node),
-    maskOf: maskTools.maskSourceOf,
+    detailSampling: detailSampling === true,
+    bitmapOf: node => sourceBitmaps?.get(node.imageId ?? node.src) ?? paintTools.bitmapSourceOf(node),
+    maskOf: sourceBitmaps
+      ? node => sourceBitmaps.get(node.maskId) ?? maskTools.maskSourceOf(node)
+      : maskTools.maskSourceOf,
     glRenderer: glAdjustments,
     docVersion: `${docVersion}:${renderVersion}`,
   });

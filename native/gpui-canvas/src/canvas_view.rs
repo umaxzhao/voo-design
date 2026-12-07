@@ -3,6 +3,10 @@ use crate::pinch;
 use crate::replay::Replay;
 use crate::scene::{Camera, Rect, Scene};
 use crate::tiles::{self, Image, Key};
+use crate::{
+    detail_process::Config,
+    detail_view::{DetailView, Viewport},
+};
 use gpui::{
     Bounds, ContentMask, Context, IntoElement, MouseButton, Pixels, Point, Render,
     ScrollWheelEvent, Window, canvas, div, point, prelude::*, px, rgb, size,
@@ -20,6 +24,7 @@ pub(super) struct CanvasView {
     frame: u64,
     loading: bool,
     replay: Option<Replay>,
+    pub(super) detail: DetailView,
     #[cfg(target_os = "macos")]
     _pinch: Option<pinch::Monitor>,
 }
@@ -28,6 +33,7 @@ impl CanvasView {
     pub(super) fn new(
         scene: Scene,
         replay: Option<Replay>,
+        detail: Option<Config>,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -59,6 +65,7 @@ impl CanvasView {
             frame: 0,
             loading: false,
             replay,
+            detail: DetailView::new(detail),
             #[cfg(target_os = "macos")]
             _pinch: monitor,
         }
@@ -202,6 +209,13 @@ impl CanvasView {
             }
             target -= 1;
         };
+        let detail_view = if desired.is_empty() {
+            None
+        } else {
+            Viewport::high_detail(camera, bounds, scale, self.scene.levels[target].scale)
+        };
+        self.detail
+            .update(detail_view, self.replay.is_some(), window, cx);
         self.frame += 1;
         let coarse_ready = coarse
             .iter()
@@ -222,8 +236,17 @@ impl CanvasView {
             }
         }
         let mut painted = 0;
+        let mut sharp = false;
         let snap = |value: f32| px((value * scale).round() / scale);
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            if let Some(submitted) = self.detail.paint(bounds, window) {
+                sharp = submitted;
+                if !submitted {
+                    self.detail.discard(window);
+                    cx.notify();
+                }
+                return;
+            }
             for &key in draw {
                 let Some(image) = self.images.get_mut(&key) else {
                     continue;
@@ -297,12 +320,22 @@ impl CanvasView {
                 }
             }
         });
+        if painted > 0 && detail_view.is_none() {
+            self.detail.prewarm(camera, cx);
+        }
         self.evict(window);
         if let Some(replay) = &mut self.replay {
             if replay.after_paint(
                 &camera,
                 desired.len(),
-                if level == target { painted } else { 0 },
+                if sharp {
+                    desired.len()
+                } else if level == target {
+                    painted
+                } else {
+                    0
+                },
+                if sharp { self.detail.evidence() } else { None },
             ) {
                 cx.quit();
             } else {

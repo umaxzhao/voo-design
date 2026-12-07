@@ -1,3 +1,4 @@
+import { displayOriginalSize } from "../../src/canvas/editor/display-bitmap.js";
 import { describe, expect, it, afterEach } from "vitest";
 import { DISPLAY_MAX_SIDE, downscaleForDisplay } from "../../src/canvas/editor/bitmap_cache.js";
 
@@ -26,6 +27,7 @@ describe("downscaleForDisplay", () => {
     const image = fakeImage(1024, 768);
 
     expect(downscaleForDisplay(image)).toBe(image);
+    expect(displayOriginalSize(image)).toBeUndefined();
   });
 
   it("draws a picture above the limit onto a canvas at the limit's longest side", () => {
@@ -37,6 +39,7 @@ describe("downscaleForDisplay", () => {
 
     expect(result).not.toBe(image);
     expect(result.width).toBe(DISPLAY_MAX_SIDE);
+    expect(displayOriginalSize(result)).toEqual({ width: image.naturalWidth, height: image.naturalHeight });
     expect(result.height).toBe(DISPLAY_MAX_SIDE / 2);
     expect(drawn).toEqual([[image, 0, 0, DISPLAY_MAX_SIDE, DISPLAY_MAX_SIDE / 2]]);
   });

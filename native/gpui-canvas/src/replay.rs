@@ -1,6 +1,6 @@
 //! Opt-in, in-process camera replay. Timestamps are GPUI paint callbacks and
 //! CPU submissions. GPU presentation and physical input have separate clocks.
-use crate::scene::Camera;
+use crate::{detail_view::Viewport, scene::Camera};
 use serde::Serialize;
 use std::{
     env,
@@ -16,6 +16,7 @@ struct Frame {
     submit_ms: f64,
     zoom: f32,
     offset: [f32; 2],
+    source_detail_submitted: bool,
     visible_tiles: usize,
     ready_tiles: usize,
 }
@@ -33,6 +34,7 @@ pub struct Replay {
     phase: &'static str,
     viewport: [f32; 2],
     frames: Vec<Frame>,
+    detail_focus: [f32; 3],
 }
 
 impl Replay {
@@ -40,10 +42,27 @@ impl Replay {
         let path = env::var_os("VOO_GPUI_REPLAY")?;
         let scenario = env::var("VOO_GPUI_SCENARIO").unwrap_or_else(|_| "cold".into());
         assert!(
-            matches!(scenario.as_str(), "cold" | "reverse" | "gestures"),
-            "expected cold, reverse, or gestures"
+            matches!(
+                scenario.as_str(),
+                "cold" | "reverse" | "gestures" | "detail" | "detail-pan"
+            ),
+            "expected cold, reverse, gestures, detail or detail-pan"
         );
         let output = File::create_new(path).expect("create a new GPUI replay report");
+        let detail_focus = env::var("VOO_GPUI_REPLAY_DETAIL_VIEW")
+            .ok()
+            .map(|value| {
+                let coords = value
+                    .split(',')
+                    .map(|v| v.parse::<f32>().expect("detail focus numbers"))
+                    .collect::<Vec<_>>();
+                let [x, y, zoom] = coords[..] else {
+                    panic!("detail replay view requires x,y,zoom")
+                };
+                assert!(x.is_finite() && y.is_finite() && zoom.is_finite() && zoom > 0.);
+                [x, y, zoom]
+            })
+            .unwrap_or([1450., 1250., 8.]);
         let now = Instant::now();
         Some(Self {
             output: BufWriter::new(output),
@@ -58,6 +77,7 @@ impl Replay {
             phase: "fit",
             viewport: [0.; 2],
             frames: Vec::new(),
+            detail_focus,
         })
     }
 
@@ -80,7 +100,16 @@ impl Replay {
             {
                 self.started = Some(self.drawn);
                 self.phase = "zoom-jump";
-                camera.zoom_at(1.04, x, y);
+                if self.scenario.starts_with("detail") {
+                    let [center_x, center_y, zoom] = self.detail_focus;
+                    camera.zoom_at(zoom, x, y);
+                    camera.pan(
+                        x - center_x * camera.zoom - camera.x,
+                        y - center_y * camera.zoom - camera.y,
+                    );
+                } else {
+                    camera.zoom_at(1.04, x, y);
+                }
                 if self.scenario == "reverse" {
                     camera.pan(-128., 0.);
                 }
@@ -88,6 +117,11 @@ impl Replay {
             return;
         }
         self.phase = "settle";
+        if self.scenario == "detail-pan" && !self.reversed && self.high_ready.is_some() {
+            self.reversed = true;
+            self.phase = "detail-pan";
+            camera.pan(64., -31.);
+        }
         if self.scenario == "reverse"
             && !self.reversed
             && self.started.unwrap().elapsed() >= Duration::from_millis(100)
@@ -115,13 +149,21 @@ impl Replay {
         }
     }
 
-    pub fn after_paint(&mut self, camera: &Camera, visible: usize, ready: usize) -> bool {
+    pub fn after_paint(
+        &mut self,
+        camera: &Camera,
+        visible: usize,
+        ready: usize,
+        detail: Option<(Viewport, &str)>,
+    ) -> bool {
         let end = Instant::now();
         let complete = visible > 0 && ready == visible;
         if complete {
             if self.started.is_none() {
                 self.low_ready.get_or_insert(end);
-            } else if self.scenario != "reverse" || self.reversed {
+            } else if (self.scenario == "detail-pan" && detail.is_some())
+                || (self.scenario != "detail-pan" && (self.scenario != "reverse" || self.reversed))
+            {
                 self.high_ready.get_or_insert(end);
             }
         }
@@ -132,6 +174,7 @@ impl Replay {
             zoom: camera.zoom,
             offset: [camera.x, camera.y],
             visible_tiles: visible,
+            source_detail_submitted: detail.is_some(),
             ready_tiles: ready,
         });
         // Keep the three-second cold window aligned with the WebKit probe.
@@ -139,16 +182,24 @@ impl Replay {
             && self.high_ready.is_some()
             && match self.scenario.as_str() {
                 "gestures" => self.gesture_frame >= 132,
+                "detail" => detail.is_some(),
+                "detail-pan" => self.reversed && detail.is_some(),
                 _ => self
                     .started
                     .is_some_and(|t| t.elapsed() >= Duration::from_secs(3)),
             };
-        if !done && self.opened.elapsed() < Duration::from_secs(20) {
+        let timeout = if self.scenario.starts_with("detail") {
+            90
+        } else {
+            20
+        };
+        if !done && self.opened.elapsed() < Duration::from_secs(timeout) {
             return false;
         }
         let report = serde_json::json!({
             "scenario": self.scenario, "complete": done, "viewport_points": self.viewport,
             "clock": "GPUI paint callback using monotonic time; synthetic camera actions in paint",
+            "source_detail": detail.map(|(view,hash)| serde_json::json!({"view":view,"rgba_sha256":hash})),
             "frames": self.frames,
         });
         serde_json::to_writer(&mut self.output, &report).expect("write GPUI replay");
