@@ -56,7 +56,7 @@ function roundPixel(value) {
   return value - low === 0.5 ? low + low % 2 : Math.round(value);
 }
 
-function prepareImage({ data, width, height }) {
+function prepareImage({ data, width, height }, inputSize = INPUT_SIZE) {
   if (!Number.isSafeInteger(width) || !Number.isSafeInteger(height) || width <= 0 || height <= 0 || data?.length !== width * height * 4) {
     throw new Error("Unlimited-SVG requires a nonempty RGBA bitmap.");
   }
@@ -72,20 +72,20 @@ function prepareImage({ data, width, height }) {
   pixels.fillRect(0, 0, width, height);
 
   const square = document.createElement("canvas");
-  square.width = square.height = INPUT_SIZE;
+  square.width = square.height = inputSize;
   const ctx = square.getContext("2d");
   ctx.fillStyle = "#7f7f7f";
-  ctx.fillRect(0, 0, INPUT_SIZE, INPUT_SIZE);
-  const scale = INPUT_SIZE / Math.max(width, height);
+  ctx.fillRect(0, 0, inputSize, inputSize);
+  const scale = inputSize / Math.max(width, height);
   const w = Math.max(1, roundPixel(width * scale));
   const h = Math.max(1, roundPixel(height * scale));
-  const x = roundPixel((INPUT_SIZE - w) / 2);
-  const y = roundPixel((INPUT_SIZE - h) / 2);
+  const x = roundPixel((inputSize - w) / 2);
+  const y = roundPixel((inputSize - h) / 2);
   ctx.imageSmoothingQuality = "high";
   ctx.drawImage(source, x, y, w, h);
   const url = square.toDataURL("image/png");
   if (!url.startsWith("data:image/png;base64,")) throw new Error("Could not encode the Unlimited-SVG input as PNG.");
-  return { url, contentBox: { x: x / INPUT_SIZE, y: y / INPUT_SIZE, width: w / INPUT_SIZE, height: h / INPUT_SIZE } };
+  return { url, contentBox: { x: x / inputSize, y: y / inputSize, width: w / inputSize, height: h / inputSize } };
 }
 
 function completionText(event) {
@@ -138,7 +138,13 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
   const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
   const { url, apiKey, model } = await abortable(modelEndpoint, signal);
   signal?.throwIfAborted();
-  const image = prepareImage(bitmap);
+  // Local llama-server Qwen2.5-VL degrades when small bitmaps are 4x-upscaled to 2048x2048;
+  // keep native resolution (clamped to 256..1024) for crisp, complete local vectorization.
+  const isLocalEngineEndpoint = typeof url === "string" && url.includes("/v1/unlimited-svg/");
+  const targetInputSize = isLocalEngineEndpoint
+    ? Math.max(256, Math.min(1024, Math.max(bitmap?.width || 512, bitmap?.height || 512)))
+    : INPUT_SIZE;
+  const image = prepareImage(bitmap, targetInputSize);
   const headers = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = "Bearer " + apiKey;
   const response = await fetch(url, {
