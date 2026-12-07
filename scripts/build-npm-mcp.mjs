@@ -216,10 +216,10 @@ const pkg = {
   homepage: "https://voo.run",
   repository: {
     type: "git",
-    url: "https://github.com/umaxzhao/voo-design.git",
+    url: "git+https://github.com/umaxzhao/voo-design.git",
   },
   bin: {
-    "voo-create": "./bin/voo-create.mjs",
+    "voo-create": "bin/voo-create.mjs",
   },
   engines: {
     node: ">=18",
