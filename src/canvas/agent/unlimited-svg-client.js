@@ -149,7 +149,14 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
   if (apiKey) headers.Authorization = "Bearer " + apiKey;
   const response = await fetch(url, {
     method: "POST", signal, headers, redirect: "error", credentials: "omit",
-    body: JSON.stringify({ model, stream: true, temperature: 0, top_p: 1, top_k: 0, repetition_penalty: 1, max_tokens: 30000,
+    body: JSON.stringify({
+      model,
+      stream: true,
+      temperature: isLocalEngineEndpoint ? 0.1 : 0,
+      top_p: 1,
+      top_k: 0,
+      repetition_penalty: isLocalEngineEndpoint ? 1.05 : 1,
+      max_tokens: 30000,
       messages: [{ role: "user", content: [
         { type: "image_url", image_url: { url: image.url } },
         { type: "text", text: "<image> SVG:" },

@@ -105,11 +105,30 @@ export function createViewport({
     return { offset: before, size: size - before - after };
   }
 
-  /** The area the page is fitted into. */
+  /** The area the page is fitted into, avoiding docked side panels and open Agent drawer. */
   function fitBand() {
-    const insets = getFitInsets?.(stage.clientWidth) ?? null;
-    const x = fitSpan(stage.clientWidth, insets?.left, insets?.right);
-    const y = fitSpan(stage.clientHeight, insets?.top, insets?.bottom);
+    const raw = getFitInsets?.(stage.clientWidth) ?? null;
+    let left = Math.max(0, Number(raw?.left) || 0);
+    let right = Math.max(0, Number(raw?.right) || 0);
+    const top = Math.max(0, Number(raw?.top) || 0);
+    const bottom = Math.max(0, Number(raw?.bottom) || 0);
+    // Keep fitted/centered artboards clear of an open Agent panel on either edge of the stage.
+    if (typeof document !== "undefined" && typeof stage?.getBoundingClientRect === "function") {
+      const agentPanel = document.querySelector?.('[data-testid="agent-panel"]');
+      const panelRect = agentPanel?.getBoundingClientRect?.();
+      if (panelRect && panelRect.width > 40 && panelRect.height > 40) {
+        const stageRect = stage.getBoundingClientRect();
+        const panelCenter = panelRect.left + panelRect.width / 2;
+        const stageCenter = stageRect.left + stageRect.width / 2;
+        if (panelCenter < stageCenter && panelRect.right > stageRect.left) {
+          left = Math.max(left, Math.round(panelRect.right - stageRect.left + 16));
+        } else if (panelCenter >= stageCenter && panelRect.left < stageRect.right) {
+          right = Math.max(right, Math.round(stageRect.right - panelRect.left + 16));
+        }
+      }
+    }
+    const x = fitSpan(stage.clientWidth, left, right);
+    const y = fitSpan(stage.clientHeight, top, bottom);
     return { left: x.offset, width: x.size, top: y.offset, height: y.size };
   }
 
