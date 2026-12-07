@@ -53,6 +53,23 @@ export function reportAdjustmentLayerFailure(doc, nodeId, error) {
  */
 export { luminanceToAlpha } from "./mask-alpha.js";
 
+// High-zoom source rendering paints plain masks on the same pixel grid as
+// the final viewport. Keep the existing whole-mask pass for spatial effects
+// which may need pixels outside the visible intersection.
+function detailClipSurface(ctx, base, chain) {
+  const spatial = node => node.kind === NODE_KIND.ADJUSTMENT || node.layerBlur || node.backgroundBlur ||
+    node.shadow?.enabled || Object.values(node.effects ?? {}).some(effect => effect?.enabled || (effect?.type && effect.enabled !== false));
+  if (spatial(base) || chain.some(spatial)) return null;
+  const t = ctx.getTransform();
+  if (!(t.a > 1 && t.d === t.a && t.b === 0 && t.c === 0)) return null;
+  const area = paintedNodeBounds(base);
+  const x = Math.max(0, Math.floor(area.x * t.a + t.e));
+  const y = Math.max(0, Math.floor(area.y * t.d + t.f));
+  const right = Math.min(ctx.canvas.width, Math.ceil((area.x + area.width) * t.a + t.e));
+  const bottom = Math.min(ctx.canvas.height, Math.ceil((area.y + area.height) * t.d + t.f));
+  return { x, y, width: right - x, height: bottom - y, transform: [t.a, 0, 0, t.d, t.e - x, t.f - y] };
+}
+
 /**
  * Paints one clipping-mask chain (Photoshop's Alt+⌘G).
  *
@@ -109,8 +126,10 @@ export function drawClippingChain(
   if (chain.length === 0) return;
 
   const cacheKey = `${docVersion}|${startIndex}|${baseId}|${hiddenNodeId ?? ""}|${paintScopeKey}|${JSON.stringify([...isolatedContainers])}|${doc.width}x${doc.height}|${canvasWidth}x${canvasHeight}|${fullResolution ? 1 : 0}`;
-  const cached = cachedClippingChain(doc, cacheKey);
-  const resources = base.clipTo ? null : clippingResources([base, ...chain], bitmapOf, maskOf);
+  const detail = gpu?.detailSampling ? detailClipSurface(ctx, base, chain) : null;
+  if (detail && (detail.width <= 0 || detail.height <= 0)) return;
+  const cached = !detail && cachedClippingChain(doc, cacheKey);
+  const resources = base.clipTo || detail ? null : clippingResources([base, ...chain], bitmapOf, maskOf);
   if (cached && sameClippingResources(resources, cached.resources)) {
     ctx.drawImage(cached.canvas, cached.x, cached.y);
     return;
@@ -123,11 +142,12 @@ export function drawClippingChain(
   // Allocate around the painted base instead of truncating to document origin.
   const area = paintedNodeBounds(base);
   const originX = Math.floor(area.x), originY = Math.floor(area.y);
-  offCanvas.width = Math.max(1, Math.ceil(area.x + area.width) - originX);
-  offCanvas.height = Math.max(1, Math.ceil(area.y + area.height) - originY);
+  offCanvas.width = detail?.width ?? Math.max(1, Math.ceil(area.x + area.width) - originX);
+  offCanvas.height = detail?.height ?? Math.max(1, Math.ceil(area.y + area.height) - originY);
   const offCtx = offCanvas.getContext("2d");
   if (!offCtx) return;
-  offCtx.translate(-originX, -originY);
+  if (detail) offCtx.setTransform(...detail.transform);
+  else offCtx.translate(-originX, -originY);
   for (let memberIndex = 0; memberIndex < chain.length; memberIndex += 1) {
     const member = chain[memberIndex];
     if (member.kind === NODE_KIND.ADJUSTMENT) {
@@ -150,7 +170,8 @@ export function drawClippingChain(
   maskCanvas.height = offCanvas.height;
   const maskCtx = maskCanvas.getContext("2d");
   if (!maskCtx) return;
-  maskCtx.translate(-originX, -originY);
+  if (detail) maskCtx.setTransform(...detail.transform);
+  else maskCtx.translate(-originX, -originY);
   if (base.kind === NODE_KIND.ADJUSTMENT) {
     if (base.adjustments)
       applyAdjustmentsToCanvas(maskCanvas, base.adjustments);
@@ -177,7 +198,11 @@ export function drawClippingChain(
 
   // Stamp the clipped chain back onto the page as one layer.
   ctx.save();
-  ctx.drawImage(offCanvas, originX, originY);
+  if (detail) {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(offCanvas, detail.x, detail.y);
+    offCanvas.width = maskCanvas.width = 0;
+  } else ctx.drawImage(offCanvas, originX, originY);
   ctx.restore();
   if (resources) rememberClippingChain(doc, cacheKey, { canvas: offCanvas, x: originX, y: originY, resources });
 }

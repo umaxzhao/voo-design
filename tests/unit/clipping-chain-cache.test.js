@@ -53,3 +53,28 @@ describe("independent clipping-chain reuse", () => {
     expect(makeCanvas).toHaveBeenCalledTimes(4);
   });
 });
+
+it("samples a zoomed clipped layer at physical output density within the visible pixels", () => {
+  const surfaces = [];
+  vi.stubGlobal("document", { createElement: () => {
+    const ctx = context();
+    const canvas = { width: 0, height: 0, getContext: () => ctx };
+    surfaces.push({ canvas, ctx }); return canvas;
+  } });
+  const shape = { kind: "rect", visible: true, opacity: 1, x: 0, y: 0, width: 4096, height: 4096 };
+  const doc = { width: 4096, height: 4096, nodes: [
+    { ...shape, id: "mask", maskBase: true }, { ...shape, id: "paint", clipTo: "mask" },
+  ] };
+  const target = { ...context(), canvas: { width: 128, height: 96 },
+    getTransform: () => ({ a: 8, b: 0, c: 0, d: 8, e: -2001.25, f: -703.5 }) };
+  const options = { docVersion: 1, canvasWidth: 128, canvasHeight: 96, gpu: { detailSampling: true },
+    frameClips: { framesOf: () => [] }, paintNodes: doc.nodes };
+  drawClippingChain(target, doc, 1, "mask", options);
+  for (const { ctx } of surfaces) expect(ctx.setTransform).toHaveBeenCalledWith(8, 0, 0, 8, -2001.25, -703.5);
+  expect(surfaces).toHaveLength(2);
+  expect(target.setTransform).toHaveBeenCalledWith(1, 0, 0, 1, 0, 0);
+  expect(target.drawImage).toHaveBeenCalledWith(surfaces[0].canvas, 0, 0);
+  target.getTransform = () => ({ a: 8, b: 0, c: 0, d: 8, e: 9999, f: 0 });
+  drawClippingChain(target, doc, 1, "mask", options);
+  expect(surfaces).toHaveLength(2);
+});

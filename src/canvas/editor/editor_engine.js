@@ -879,13 +879,12 @@ export function createEditor({
         if (node.kind === NODE_KIND.MODEL_3D) model3dLayers.ensure(node);
       }
       renderEngineLayerPass({
+        ...surface,
         targetCanvas,
         stage,
         nodeIds,
         doc: currentDoc,
         viewport: surface.viewport ?? viewportTools.getViewport(),
-        stageWidth: surface.stageWidth,
-        stageHeight: surface.stageHeight,
         dpr: renderedDpr,
         videoFrameOf: videoLayers.frame,
         model3dFrameOf: model3dLayers.frame,

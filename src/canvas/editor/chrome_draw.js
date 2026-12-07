@@ -127,6 +127,7 @@ function drawUncached(
     penInsertPreview = null,
     glRenderer = null,
     fullResolution = false,
+    detailSampling = false,
     docVersion = 0,
     spatialIndex = null,
     // Skip off-screen nodes. Only the on-screen stage asks for it: exports and
@@ -145,7 +146,7 @@ function drawUncached(
   // adjustment path schedules its pixel work at target resolution through
   // the same numbers (exports and mask sources arrive with fullResolution,
   // which collapses that target back to natural pixels).
-  const gpu = { renderer: glRenderer, viewport, dpr, fullResolution };
+  const gpu = { renderer: glRenderer, viewport, dpr, fullResolution, detailSampling };
   const { canvas } = ctx;
   // A non-destructive crop makes the crop rect the visible page: the sheet,
   // the clip and the adjustment planes all use it, while the original canvas

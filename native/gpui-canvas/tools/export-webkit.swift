@@ -64,6 +64,10 @@ final class ExportHost: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
     private let port: Int
     private let token: String
     private let seconds: Double
+    private var isDetail: Bool {
+        URLComponents(url: entry, resolvingAgainstBaseURL: false)?.queryItems?.contains(
+            where: { $0.name == "gpui-detail" && $0.value == "1" }) == true
+    }
 
     init(entry: URL, port: Int, token: String, seconds: Double, storeID: UUID) {
         self.entry = entry
@@ -98,6 +102,7 @@ final class ExportHost: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
         let view = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: config)
         view.navigationDelegate = self
         panel.contentView = view
+        if isDetail { panel.alphaValue = 0 }
         panel.orderBack(nil)
         self.window = panel
         self.web = view
@@ -145,6 +150,7 @@ final class ExportHost: NSObject, NSApplicationDelegate, WKNavigationDelegate, W
               let body = message.body as? [String: Any], body["token"] as? String == token
         else { return }
         switch body["status"] as? String {
+        case "ready" where isDetail: watchdog?.cancel()
         case "done": finish(0)
         case "error": finish(1, "Canvas export failed: " + (body["message"] as? String ?? "unknown error"))
         default: break

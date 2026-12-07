@@ -1,4 +1,6 @@
 mod canvas_view;
+mod detail_process;
+mod detail_view;
 #[cfg(target_os = "macos")]
 mod pinch;
 mod replay;
@@ -37,6 +39,7 @@ fn main() -> ExitCode {
         eprintln!("the coarsest level exceeds the 128 MiB decoded canvas cache");
         return ExitCode::FAILURE;
     }
+    let detail = detail_process::Config::new(Path::new(path), scene.source_sha256.as_deref());
     let replay = Replay::from_env();
     eprintln!(
         "GPUI canvas: {} nodes, {} resolution levels",
@@ -55,7 +58,7 @@ fn main() -> ExitCode {
             ..Default::default()
         };
         cx.open_window(options, move |window, cx| {
-            cx.new(|cx| CanvasView::new(scene, replay, window, cx))
+            cx.new(|cx| CanvasView::new(scene, replay, detail, window, cx))
         })
         .expect("create GPUI canvas window");
         cx.on_window_closed(|cx| {
