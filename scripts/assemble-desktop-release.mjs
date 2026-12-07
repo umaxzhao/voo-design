@@ -37,7 +37,7 @@ export async function assembleDesktopRelease({ inputDir, outputDir, version, rev
     const report = JSON.parse(await readFile(matches[0], "utf8"));
     assert.equal(report.platform, target.platform); assert.equal(report.arch, target.arch);
     assert.equal(report.version, version); assert.equal(report.revision, revision);
-    assert.equal(report.packaged, true); assert.equal(report.checks?.length, 3);
+    assert.equal(report.packaged, true); assert.ok((report.checks?.length ?? 0) >= 3);
     assert.deepEqual(report.errors, []);
     evidence.push(report);
     // Keep smoke/signing receipts in Actions evidence per AGENTS.md desktop policy;
