@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Camera, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkles, Volume2, VolumeX } from "lucide-react";
-import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconArrowUp, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
@@ -18,7 +18,11 @@ import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
 import { bitmapToPngDataUrl } from "./hy3d_preferences.js";
-import { generateImageWeb, resolveWebImageBridge } from "../agent/web_image_gen.js";
+import { generateImageWeb, isEditableWebDesignPrompt, resolveWebImageBridge } from "../agent/web_image_gen.js";
+import { insertWebImageBatch } from "../agent/web_image_batch.js";
+import { getSetting } from "../../shared/settings.js";
+import { useDesignStore } from "../../store/design_store.js";
+import { LIGHTWEIGHT_WEB_PLATFORM_KEY, ONBOARDING_MODE_KEY } from "./onboarding/onboarding_state.js";
 export { extractNodeContext, dispatchToAgent };
 const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
 const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-white`;
@@ -251,6 +255,7 @@ function EditorContextualTaskBar({
       setMoreOpen(false);
       setVectorizeOpen(false);
       setImageTo3dOpen(false);
+      if (event.type === "keydown") webGenRequest.current?.abort();
       if (event.type === "keydown" || !webGenBusyRef.current) {
         setAiInputOpen(false);
         setAiInputMode("agent");
@@ -359,7 +364,10 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
   };
   const isRepaintInput = effectiveAiMode === "repaint" && typeof onRepaint === "function";
-  const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web";
+  const webPlatforms = getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY);
+  const isWebRedesign = effectiveAiMode === "image-redesign" && getSetting(ONBOARDING_MODE_KEY) === "lightweight" &&
+    (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
+  const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
   const closeAiInput = () => {
     setAiInputOpen(false);
     setAiInputMode("agent");
@@ -413,35 +421,57 @@ function EditorContextualTaskBar({
   };
   const runWebAiPrompt = async (prompt) => {
     if (webGenRequest.current) return;
-    const platform = effectiveAiMode === "gemini-web" ? "gemini" : "chatgpt";
+    const platform = effectiveAiMode === "gemini-web" || isWebRedesign ? "gemini" : "chatgpt";
     const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
-    const bridge = await resolveWebImageBridge();
-    if (!bridge) {
-      setExtensionGuide({ open: true, platform });
-      return;
-    }
+    const htmlJob = (isWebRedesign || (platform === "gemini" && type === "image" && isEditableWebDesignPrompt(prompt)));
+    const activeDocumentId = useDesignStore.getState().activeDocumentId;
     const images = extractSelectedReferenceImages();
     const controller = new AbortController();
+    const canCommit = () => !controller.signal.aborted && useDesignStore.getState().activeDocumentId === activeDocumentId;
     webGenRequest.current = controller;
     setWebGenBusy(true);
     setWebGenStatus({ text: t("editor.taskbar.webImage.opening", { provider }) });
     try {
-      const result = await generateImageWeb({ provider: platform, prompt, count: 1, images }, {
+      const bridge = await resolveWebImageBridge();
+      controller.signal.throwIfAborted();
+      if (!bridge) {
+        setExtensionGuide({ open: true, platform });
+        return;
+      }
+      if (htmlJob && !images.length) throw Object.assign(new Error("noReference"), { code: "noReference" });
+      const generate = (text, onProgress) => generateImageWeb({
+        provider: platform,
+        prompt: text,
+        count: htmlJob ? 1 : 4,
+        images,
+        ...(htmlJob ? { medium: "html" } : {}),
+      }, {
         bridge,
         signal: controller.signal,
-        onProgress: ({ stage }) => {
+        onProgress,
+      });
+      const result = await generate(
+        htmlJob ? [t("editor.taskbar.imageRedesignPrompt"), prompt].filter(Boolean).join("\n") : t("editor.taskbar.webImage.generateFromBrief", { prompt }),
+        ({ stage }) => {
           if (stage === "login_required") {
             setWebGenStatus({ text: t("agent.error.loginRequired", { provider }) });
           }
           if (["submitting", "generating", "downloading"].includes(stage)) {
-            setWebGenStatus({ text: t(`editor.taskbar.webImage.${stage}`, { provider }) });
+            const status = htmlJob && stage === "generating" ? "designing" : stage;
+            setWebGenStatus({ text: t(`editor.taskbar.webImage.${status}`, { provider }) });
           }
         },
-      });
+      );
       controller.signal.throwIfAborted();
-      const url = result.images?.[0]?.dataUrl;
-      if (!url) throw Object.assign(new Error(result.error || "noImages"), { code: result.code || "noImages" });
-      if (!(await engine?.insertImage?.(url))) throw new Error("Image insertion failed");
+      if (htmlJob) {
+        const { importGeneratedDesign } = await import("./browser_drawer/generated_design_html.js");
+        await importGeneratedDesign({ result, engine, node, title: t("editor.taskbar.webImage.designTitle"), canCommit });
+      } else {
+        const urls = (result.images ?? []).map((image) => image.dataUrl).filter(Boolean);
+        if (!urls.length) throw Object.assign(new Error(result.error || "noImages"), { code: result.code || "noImages" });
+        if (urls.length > 1) await insertWebImageBatch(engine, urls, canCommit);
+        else if (!(await engine?.insertImage?.(urls[0]))) throw new Error("Image insertion failed");
+      }
       closeAiInput();
     } catch (error) {
       if (!controller.signal.aborted) {
@@ -454,7 +484,7 @@ function EditorContextualTaskBar({
         }[error?.code] ?? error?.code;
         const key = ["loginRequired", "composerMissing", "timeout", "noImages"].includes(code)
           ? `agent.error.${code}`
-          : ["platformBusy", "platformTabNotReady", "extensionNotLinked"].includes(code)
+          : ["platformBusy", "platformTabNotReady", "extensionNotLinked", "noHtml", "noReference", "editorChanged"].includes(code)
             ? `editor.taskbar.webImage.${code}`
             : "editor.ai.failed";
         setWebGenStatus({ text: t(key, { provider }), error: true });
@@ -512,7 +542,7 @@ function EditorContextualTaskBar({
       label: label("matting"),
       ai: true,
       disabled: maskBusy || !removeBackground
-    })}{onRepaint ? action("ai-repaint-btn", <IconSparkles size={14} strokeWidth={1.5} />, () => {
+    })}{onRepaint ? action("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, () => {
       if (aiInputOpen && isRepaintInput) {
         closeAiInput();
         return;
@@ -803,6 +833,7 @@ function EditorContextualTaskBar({
           busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
           keepOpenOnSubmit={isWebAiInput}
           allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
+          expandable={isWebAiInput}
           status={isWebAiInput ? webGenStatus : null}
           placeholder={
             isRepaintInput
@@ -813,7 +844,10 @@ function EditorContextualTaskBar({
           }
           inputTestId="editor-taskbar-ai-input"
           submitTestId="editor-taskbar-ai-submit"
-          onClose={closeAiInput}
+          onClose={() => {
+            webGenRequest.current?.abort();
+            closeAiInput();
+          }}
           onDispatch={(prompt, context) => {
             if (isRepaintInput) {
               if (repaintBusy) return;
@@ -823,8 +857,7 @@ function EditorContextualTaskBar({
             }
             if (isWebAiInput) {
               if (webGenBusy) return;
-              void runWebAiPrompt(prompt);
-              return;
+              return runWebAiPrompt(prompt);
             }
             if (effectiveAiMode === "image-redesign") {
               const refUrls = extractSelectedReferenceImages();
@@ -923,8 +956,8 @@ function EditorContextualTaskBar({
         {(type === "shape" || type === "multi") && engine?.canCombineSelection?.() ? BOOLEAN_OPERATIONS.map((op) => (
           <MoreMenuItem key={op} id={`boolean-${op}`} label={t(`editor.props.combine.${op}`)} icon={<OperationIcon operation={op} />} onClick={() => { engine?.combineSelected?.(op); setMoreOpen(false); }} />
         )) : null}
-        <MoreMenuItem id="bringForward" label={label("bringForward")} icon={<IconArrowUp size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, 1); setMoreOpen(false); }} />
-        <MoreMenuItem id="sendBackward" label={label("sendBackward")} icon={<IconArrowUp size={14} strokeWidth={1.5} className="rotate-180" />} onClick={() => { reorderSelection(engine, ids, -1); setMoreOpen(false); }} />
+        <MoreMenuItem id="bringForward" label={label("bringForward")} icon={<IconChevronUp size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, 1); setMoreOpen(false); }} />
+        <MoreMenuItem id="sendBackward" label={label("sendBackward")} icon={<IconChevronDown size={14} strokeWidth={1.5} />} onClick={() => { reorderSelection(engine, ids, -1); setMoreOpen(false); }} />
         <MoreMenuItem id="duplicate" label={label("duplicate")} shortcut={typeof navigator !== "undefined" && /Mac/.test(navigator.platform) ? "⌘D" : "Ctrl+D"} icon={<IconCopy size={14} strokeWidth={1.5} />} onClick={() => { engine?.duplicateSelected?.(); setMoreOpen(false); }} />
         <MoreMenuItem id={node?.locked ? "unlock" : "lock"} label={label(node?.locked ? "unlock" : "lock")} icon={node?.locked ? <IconUnlock size={14} strokeWidth={1.5} /> : <IconLock size={14} strokeWidth={1.5} />} onClick={() => { ids.forEach(id => engine?.toggleLockNode?.(id)); setMoreOpen(false); }} />
         <MoreMenuItem id={node?.visible === false ? "show" : "hide"} label={label(node?.visible === false ? "show" : "hide")} icon={node?.visible === false ? <IconEyeOff size={14} strokeWidth={1.5} /> : <IconEye size={14} strokeWidth={1.5} />} onClick={() => { editAll({ visible: node?.visible === false }); setMoreOpen(false); }} />
