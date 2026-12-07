@@ -6,6 +6,7 @@ import {
   getTrashFiles,
 } from "../../store/recent_files.js";
 import { migrateLegacyFolderMembership } from "../../store/file_folders.js";
+import { mergeWorkspaceRecents } from "./project_location.js";
 import { collectDraftFiles } from "./welcome_draft_files.js";
 import {
   workspaceStorage,
@@ -58,42 +59,10 @@ export function useWelcomeFiles({ activeTab, searchQuery, sortBy, activeFolder }
       let files = [];
       if (activeTab === "recents" || activeTab === "folder") {
         const workspaceFiles = await workspaceStorage.scanFiles(options);
-        const localRecents = getRecentFiles(options);
-        const seen = new Set();
-        files = [];
-        for (const f of workspaceFiles) {
-          const key = f.path || f.id || f.name;
-          seen.add(key);
-          seen.add(f.name);
-          files.push(f);
-        }
-        for (const r of localRecents) {
-          const key = r.path || r.id || r.name;
-          if (!seen.has(key) && !seen.has(r.name)) {
-            seen.add(key);
-            seen.add(r.name);
-            files.push(r);
-          }
-        }
+        files = mergeWorkspaceRecents(workspaceFiles, getRecentFiles(options));
       } else if (activeTab === "starred") {
         const workspaceStarred = await workspaceStorage.scanFiles({ ...options, starredOnly: true });
-        const localStarred = getStarredFiles(options);
-        const seen = new Set();
-        files = [];
-        for (const f of workspaceStarred) {
-          const key = f.path || f.id || f.name;
-          seen.add(key);
-          seen.add(f.name);
-          files.push(f);
-        }
-        for (const r of localStarred) {
-          const key = r.path || r.id || r.name;
-          if (!seen.has(key) && !seen.has(r.name)) {
-            seen.add(key);
-            seen.add(r.name);
-            files.push(r);
-          }
-        }
+        files = mergeWorkspaceRecents(workspaceStarred, getStarredFiles(options));
       } else if (activeTab === "trash") {
         files = await workspaceStorage.scanFiles({ ...options, trashOnly: true });
         const seen = new Set(files.flatMap((file) => [file.id, file.path].filter(Boolean)));

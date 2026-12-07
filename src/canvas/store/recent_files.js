@@ -118,6 +118,7 @@ export function addRecentFile({
   isDraft = false,
   type = "design",
   starred = false,
+  preservePathless = false,
 }) {
   if (!name && !path) return;
   const storage = getStorage();
@@ -127,9 +128,9 @@ export function addRecentFile({
     const current = readRawList();
     const id = path || `voo_doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     // Remove existing entry with same path or name
-    const filtered = current.filter((item) => (item.path ? item.path !== path : item.name !== name));
-
-    const existing = current.find((item) => (item.path ? item.path === path : item.name === name));
+    const matches = (item) => item.path ? item.path === path : !preservePathless && item.name === name;
+    const filtered = current.filter((item) => !matches(item));
+    const existing = current.find(matches);
 
     const newEntry = {
       id: existing?.id || id,

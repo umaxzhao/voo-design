@@ -4,9 +4,10 @@ import { openVooProject } from "../../store/open-project.js";
 import { isBitmapSourceName } from "../../store/pick-project-source.js";
 import { openBitmapAsProject } from "./open_bitmap.js";
 import { openRecentItem, OPEN_FAILED_KEY } from "./open_recent.js";
+import { saveAppProjectCopy } from "./project_location.js";
 
 /** Handlers that open an existing project: file picker, recent item, or dropped file. */
-export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
+export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver, reloadFiles }) {
   // { key, reason } of the last failed open from Recents, or null.
   const [openNotice, setOpenNotice] = useState(null);
 
@@ -51,6 +52,21 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
     }
   };
 
+  const handleProjectLocation = async (item) => {
+    setOpenNotice(null);
+    const desktop = window.electronAPI;
+    try {
+      if (item.path) await desktop.revealProjectFile(item.path);
+      else {
+        const result = await saveAppProjectCopy(item, desktop);
+        if (result.key) setOpenNotice({ key: result.key, reason: "" });
+        if (result.filePath) await reloadFiles?.();
+      }
+    } catch (error) {
+      setOpenNotice({ key: "welcome.files.actionFailed", reason: error?.message || String(error) });
+    }
+  };
+
   // Drag & drop a project or bitmap onto the dashboard.
   const handleDrop = async (e) => {
     e.preventDefault();
@@ -90,6 +106,7 @@ export function useWelcomeOpen({ setWelcomeOpen, setIsDragOver }) {
   return {
     handleOpenLocal,
     handleOpenRecent,
+    handleProjectLocation,
     handleDrop,
     openNotice,
     dismissOpenNotice: () => setOpenNotice(null),

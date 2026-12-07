@@ -9,6 +9,7 @@ import { getSetting, setSetting } from "../shared/settings.js";
 
 export const SETTING_CHANGED_EVENT = "voo:setting-changed";
 export const EDITOR_AUTOSAVE_SETTING = "voo.editor.autoSaveDrafts";
+export const VERSION_HISTORY_SETTING = "voo.editor.versionHistory";
 export const AGENT_ENABLED_SETTING = "voo.agent.enabled";
 
 export function isEditorAutoSaveEnabled() {

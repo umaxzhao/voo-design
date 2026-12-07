@@ -125,6 +125,46 @@ export default function App() {
       shouldShowFirstRun(),
   );
   const { t } = useI18n();
+  useEffect(() => {
+    const desktop = window.vooDesktop;
+    if (!desktop?.takePendingVooFiles || desktop.platform !== "darwin") return undefined;
+    let active = true;
+    let draining = false;
+    let requested = false;
+    const openPending = async () => {
+      requested = true;
+      if (draining) return;
+      draining = true;
+      try {
+        while (active && requested) {
+          requested = false;
+          const paths = await desktop.takePendingVooFiles();
+          if (!paths.length) continue;
+          const { openVooProject } = await import("./canvas/store/open-project.js");
+          for (const fileOrPath of paths) {
+            try {
+              const result = await openVooProject({ store: useDesignStore.getState(), fileOrPath });
+              if (!result?.success) throw new Error("voo-document-open-failed");
+            } catch (error) {
+              console.error("Failed to open VOO document from Finder", error);
+              window.alert(t("editor.openFailed"));
+            }
+          }
+        }
+      } catch (error) {
+        console.error("Failed to receive VOO documents from Finder", error);
+      } finally {
+        draining = false;
+      }
+    };
+    // Defer the first drain so Strict Mode's initial cleanup cannot consume the queue.
+    queueMicrotask(openPending);
+    window.addEventListener("voo:tauri-open-files", openPending);
+    return () => {
+      active = false;
+      window.removeEventListener("voo:tauri-open-files", openPending);
+    };
+  }, [t]);
   // Defer the heavy editor on the first welcome screen. Once opened, keep it
   // mounted behind the welcome overlay so history and pending edits survive.
   const [editorActivated, setEditorActivated] = useState(false);

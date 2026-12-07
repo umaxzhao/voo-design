@@ -255,6 +255,7 @@ export function WelcomeFileContextMenu({
   handleDeletePermanently,
   handleOpenRecent,
   handleOpenLocal,
+  handleProjectLocation,
   handleToggleStar,
   handleMoveToFolder,
   handleStartRename,
@@ -262,6 +263,7 @@ export function WelcomeFileContextMenu({
   handleMoveToTrash,
   onClose,
 }) {
+  const locationAction = item.path ? "settings.workspace.revealInFinder" : "welcome.location.saveCopy";
   return (
     <WelcomeMenuSurface label={t("welcome.actions.more")} onClose={onClose}>
       {isTrash ? (
@@ -304,12 +306,13 @@ export function WelcomeFileContextMenu({
             role="menuitem"
             onClick={(e) => {
               onClose?.();
-              handleOpenLocal(e);
+              if (handleProjectLocation) handleProjectLocation(item);
+              else handleOpenLocal(e);
             }}
             className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-neutral-300 hover:bg-neutral-800 cursor-pointer"
           >
             <FolderOpen size={12} className="text-neutral-400" />
-            <span>{t("welcome.actions.openLocal")}</span>
+            <span>{t(handleProjectLocation ? locationAction : "welcome.actions.openLocal")}</span>
           </button>
           <button
             type="button"

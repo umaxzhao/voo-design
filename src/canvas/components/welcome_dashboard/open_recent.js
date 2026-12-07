@@ -24,7 +24,7 @@ async function openFile(file, name) {
 }
 
 /** Prefer a newer autosave even when workspace and recent-file IDs differ. */
-async function openPathless(item) {
+export async function readAppProject(item) {
   const name = item.name || "Untitled.voo";
   const stripExt = (s) => String(s || "").trim().replace(/\.voo$/i, "").toLowerCase();
   const recent =
@@ -41,18 +41,17 @@ async function openPathless(item) {
   // Recent timestamps include opens; compare against the workspace file's timestamp.
   const modifiedAt = item.updatedAt ?? 0;
   if (draft?.savedAt && draft.savedAt >= modifiedAt) {
-    return openFile(toFile(draft.bytes, name), name);
+    return draft.bytes;
   }
   if (item.id) {
     try {
       const bytes = await workspaceStorage.readFileBytes(item.id);
-      if (bytes?.byteLength) return await openFile(toFile(bytes, name), name);
+      if (bytes?.byteLength) return bytes;
     } catch (err) {
       console.warn("[VOO] Recent item is not in the workspace, trying its draft copy:", err);
     }
   }
-  if (!draft) return { missing: true };
-  return openFile(toFile(draft.bytes, name), name);
+  return draft?.bytes ?? null;
 }
 
 /**
@@ -64,7 +63,10 @@ export async function openRecentItem(item) {
   try {
     const res = item?.path
       ? await openVooProject({ store: useDesignStore.getState(), fileOrPath: item.path })
-      : await openPathless(item || {});
+      : await readAppProject(item || {}).then(bytes => {
+        const name = item?.name || "Untitled.voo";
+        return bytes ? openFile(toFile(bytes, name), name) : { missing: true };
+      });
     if (res?.missing) return { ok: false, key: DRAFT_MISSING_KEY, reason: "" };
     if (res?.success) return { ok: true };
     return { ok: false, key: OPEN_FAILED_KEY, reason: reasonOf(res) };

@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-07 Mac Dashboard 项目位置
+
+Mac Tauri 的工作区项目和恢复草稿可以保存在 App 的 IndexedDB。最近文件还可引用其他目录里的真实文件。Dashboard 现在显示保存位置，并可在现有文件菜单中用 Finder 定位磁盘文件，或将 App 内的原始项目字节存为本地文件。新保存对话框以 `Documents/VOO/Projects` 为默认目录。旧数据可继续打开，保存副本后仍可恢复原草稿，同名文件按路径分别显示。专项用例见 [Mac 项目位置](../tests/unit/welcome-project-location.test.js)。
+
 ## 2026-12-04 本地矢量化、BEN3 与桌面模型版本
 
 `images.rustorizer-vectorization`、`images.ben3-matting`、`platform.desktop-model-editions` 覆盖部分通过。Windows Chrome 实测从底部 AI 工具菜单把图片转成可编辑圆形和路径，一次撤销恢复原文档。Agent 再跑一次共启动两个 Worker，复用首次下载的 WASM。真实 BEN3 ONNX 用单线程 WASM 接受 1024 × 1024 RGB 张量并输出同尺寸的有限浮点遮罩。标准构建不含模型资源，完整模型构建通过七个资产的大小和哈希校验。Windows 全量单测剩余失败已在父版本复现。证据、修订和未验收范围见 [图像审查](audits/image-processing-audit.md#rustorizer-ben3-and-model-editions)。

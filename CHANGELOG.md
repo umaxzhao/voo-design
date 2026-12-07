@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0-beta.1
+
+- macOS Dashboard shows whether a project is on disk, in the app workspace, or in the app draft store. The file menu reveals disk files in Finder and saves app copies through the native dialog.
+
 ## 1.0.0-beta.12
 
 - Figma parity enhancements in inspector: support relative mathematical expressions (`* 2`, `/ 2`, `+ 20`, `- 15`) in numeric inputs evaluated against the current committed value; interactive Selection Colors color replacement across all matching selected layers as a single atomic undo transaction; differentiated collapsible section headers for assistive technology; bounded numeric input reconciliation after coalesced model undo.

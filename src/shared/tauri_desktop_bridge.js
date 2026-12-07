@@ -73,7 +73,8 @@ export function installTauriDesktopBridge() {
     window.vooDesktop = {
       platform,
       isTauri: true,
-      version: async () => "1.0.0-beta.12",
+      takePendingVooFiles: () => tauriInvoke("take_pending_voo_files"),
+      version: () => tauriInvoke("desktop_version"),
       getHardwareInfo: () => tauriInvoke("get_hardware_info"),
       remoteServer: {
         status: () => callRemoteServer("/remote-server/status", "GET"),
@@ -207,6 +208,9 @@ export function installTauriDesktopBridge() {
         }
         return filePath;
       },
+      ...(platform === "darwin" && {
+        revealProjectFile: (filePath) => tauriInvoke("reveal_project_file", { filePath }),
+      }),
       readFile: (filePath) => tauriInvoke("read_file_text", { filePath }),
       writeFile: (filePath, content) => tauriInvoke("write_file_text", { filePath, content: String(content ?? "") }),
       readFileBytes: async (filePath) => {

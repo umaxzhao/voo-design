@@ -12,6 +12,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { formatRelativeTime, buildSortLabelMap } from "./welcome_helpers.js";
+import { projectLocationKey } from "./project_location.js";
 import { WelcomeFileContextMenu } from "./welcome_file_context_menu.jsx";
 import { WelcomeMenuSurface } from "./welcome_menu_surface.jsx";
 
@@ -39,6 +40,7 @@ export function WelcomeFileCollection({
   handleDeletePermanently,
   handleOpenRecent,
   handleOpenLocal,
+  handleProjectLocation,
   handleToggleStar,
   handleMoveToFolder,
   handleStartRename,
@@ -46,6 +48,7 @@ export function WelcomeFileCollection({
   handleMoveToTrash,
 }) {
   const sortLabelMap = buildSortLabelMap(t);
+  const showLocation = Boolean(globalThis.window?.electronAPI?.revealProjectFile);
 
   /** Title, count, sort and view controls shown above every file list. */
   function renderFileListToolbar() {
@@ -274,6 +277,7 @@ export function WelcomeFileCollection({
                           handleDeletePermanently={handleDeletePermanently}
                           handleOpenRecent={handleOpenRecent}
                           handleOpenLocal={handleOpenLocal}
+                      handleProjectLocation={showLocation ? handleProjectLocation : undefined}
                           handleToggleStar={handleToggleStar}
                           handleMoveToFolder={handleMoveToFolder}
                           handleStartRename={handleStartRename}
@@ -298,9 +302,9 @@ export function WelcomeFileCollection({
                   </div>
                   <div className="flex items-center justify-between text-[11px] text-neutral-500 font-mono">
                     <span>{t("welcome.edited")}{formatRelativeTime(t, item.updatedAt)}</span>
-                    {item.isDraft && (
-                      <span className="text-[10px] text-neutral-400 bg-neutral-800/80 px-1.5 py-0.5 rounded-md">
-                        {t("welcome.sidebar.drafts")}
+                    {(showLocation || item.isDraft) && (
+                      <span title={showLocation ? item.path : undefined} data-testid={showLocation ? "project-storage-location" : undefined} className="shrink-0 text-[10px] text-neutral-400 bg-neutral-800/80 px-1.5 py-0.5 rounded-md">
+                        {t(showLocation ? projectLocationKey(item) : "welcome.sidebar.drafts")}
                       </span>
                     )}
                   </div>
@@ -380,9 +384,9 @@ export function WelcomeFileCollection({
                     {item.name || "Untitled.voo"}
                   </button>
 
-                  {item.isDraft && (
-                    <span className="text-[10px] text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded-md font-mono">
-                      {t("welcome.sidebar.drafts")}
+                  {(showLocation || item.isDraft) && (
+                    <span title={showLocation ? item.path : undefined} data-testid={showLocation ? "project-storage-location" : undefined} className="shrink-0 text-[10px] text-neutral-400 bg-neutral-800 px-1.5 py-0.5 rounded-md font-mono">
+                      {t(showLocation ? projectLocationKey(item) : "welcome.sidebar.drafts")}
                     </span>
                   )}
                 </div>
@@ -424,6 +428,7 @@ export function WelcomeFileCollection({
                       handleDeletePermanently={handleDeletePermanently}
                       handleOpenRecent={handleOpenRecent}
                       handleOpenLocal={handleOpenLocal}
+                      handleProjectLocation={showLocation ? handleProjectLocation : undefined}
                       handleToggleStar={handleToggleStar}
                       handleMoveToFolder={handleMoveToFolder}
                       handleStartRename={handleStartRename}

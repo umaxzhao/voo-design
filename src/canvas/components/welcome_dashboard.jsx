@@ -184,9 +184,10 @@ export default function WelcomeDashboard() {
     handleCreateNew,
   });
 
-  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleDrop, openNotice } = useWelcomeOpen({
+  const { handleOpenLocal: openLocalProject, handleOpenRecent, handleProjectLocation, handleDrop, openNotice } = useWelcomeOpen({
     setWelcomeOpen,
     setIsDragOver,
+    reloadFiles,
   });
   const handleOpenLocal = openLocalProject;
 
@@ -230,6 +231,7 @@ export default function WelcomeDashboard() {
     handleDeletePermanently,
     handleOpenRecent,
     handleOpenLocal,
+    handleProjectLocation,
     handleToggleStar,
     handleMoveToFolder,
     handleStartRename,
