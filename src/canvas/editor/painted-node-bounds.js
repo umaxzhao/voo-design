@@ -42,3 +42,11 @@ export function paintedNodeBounds(node) {
   }
   return { x: left, y: top, width: right - left, height: bottom - top };
 }
+
+/** Integer world-space extent of a clipping chain's offscreen bitmap. */
+export function clippingBitmapBounds(base) {
+  const area = paintedNodeBounds(base);
+  const x = Math.floor(area.x), y = Math.floor(area.y);
+  return { x, y, width: Math.max(1, Math.ceil(area.x + area.width) - x),
+    height: Math.max(1, Math.ceil(area.y + area.height) - y) };
+}

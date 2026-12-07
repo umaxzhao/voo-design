@@ -1,5 +1,33 @@
 # Performance evidence map
 
+## 2026-12-07 GPUI 独立画布预览
+
+主线基准 `5ae7ce8b` 上移植了实验提交 `5c097157`，补齐原稿裁剪边界的计算和 5 项回归。重新导出的第 1 页含 4,854 个节点，内容范围为 3,295 × 3,018。清单和 70 张 PNG 均与原分支验收输入逐字节相同。重新构建的原生二进制 SHA-256 为 `18379af419596fc119fa88a4e6143e6bc83e7499b70ac44e6abe2106ec9b4a5e`。冷启动放大、反向平移和连续手势的回放都完成，结束时可见高清瓦片分别为 6/6、6/6、12/12。7 项原生单测及 43 项画布专项单测通过。下表性能数据来自先前实验分支的三轮对照。[原稿复导](/tmp/voo-gpui-merge-1207/scene-compare.json) · [三组回放](/tmp/voo-gpui-merge-1207/replay-summary.json) · [原生单测](/tmp/voo-gpui-merge-1207/cargo-test.log) · [画布单测](/tmp/voo-gpui-merge-1207/canvas-unit.log)
+
+独立分支 `codex/gpui-canvas-performance` 从 `493f45184e7daab2c7130d68b7720c095830cd67` 创建，覆盖 `canvas.gpui-camera-preview`。独立窗口使用 GPUI 0.2.2、Rust 和 Metal。沿用编辑器的 Figma 导入和图层合成，在一份缓存中保存当前页的四档分辨率。输入、缩放、平移、可见瓦片查询、解码与 GPU 提交均在原生端执行。原稿、导出图片、构建产物均不进入 Git。[构建、启动与回放](../../native/gpui-canvas/README.md)
+
+在同一台 Apple Silicon Mac 上，以 `Next Wechat MiniApp.fig`（65,213,311 字节，SHA-256 `b9fd28dd1631312712b99c0fe80b6b3f99c2cdfb116d92d36aca157e11d0101f`）验证。第 1 页有 4,854 个节点，内容范围 3,295 × 3,018 文档单位。缩放从 7% 跳到 104%，视窗中心对应文档坐标 (1450, 1250)，有效区域为 1436 × 956、1×。反向试验在跳转时先平移 −128 点，在 100 ms 之后遇到的第一帧再平移 +128 点。两种窗口各自用三个新会话测每种场景，连续缩放、拖动另测。
+
+| 三次独立运行的中位数 | 桌面 WKWebView | Rust + GPUI |
+| --- | ---: | ---: |
+| 首次放大后 3 秒内最长绘制回调间隔 | 209 ms | 19.0 ms |
+| 放大后反向平移，3 秒内最长绘制回调间隔 | 228 ms | 18.0 ms |
+| 从放大开始至实际执行原定 100 ms 的反向操作 | 166 ms | 100.8 ms |
+
+GPUI 首次放大后，未插桩运行中六块可见高清瓦片全部提交的中位数为 69.2 ms。单独的 Metal 诊断构建用帧序号关联 `CAMetalDrawable.presentedTime`，首次新视图实际呈现中位为 40.5 ms，完整高清画面为 90.5 ms。反向平移后高清画面实际呈现为 40.6 ms。连续 64 次缩放、64 次平移的 GPUI 绘制回调间隔 P95 分别为 17.7 和 17.7 ms。未插桩进程的峰值常驻内存，首次放大约 127 MiB，连续跨倍率与长距离平移约 296 MiB。128 MiB 约束的是已解码瓦片缓存，进程还使用 GPU 图集、框架、临时解码等资源。
+
+GPUI 的计时从低倍画面已准备好开始。WebView 从已导入原稿、资源准备好的低倍画面开始。WebView 测量的是帧回调和清晰绘制的可观察状态；GPUI 的绘制提交、Metal 实际呈现分别测量，物理触控板输入时刻尚未采集。预览只能读取已有画面的各级缓存，编辑、撤销、换字体或更换图片后，需要重新导出。[原桌面画布六轮回放](/tmp/voo-gpui-branch-1207/webkit/report.json) · [原生绘制回调](/tmp/voo-gpui-branch-1207/metrics-wk/control-summary.json) · [Metal 帧呈现回执](/tmp/voo-gpui-branch-1207/metrics-wk/metal-summary.json)
+
+单次完整准备耗时 15.151 秒，包含辅助程序编译、独立 WebKit 数据仓、原稿导入、全页合成、写盘与资源清理。缓存共 70 张 PNG，合计 14,651,618 字节。四档密度分别为 0.13、0.52、1.04 和 2.08；最高一档为 6,864 × 6,448 像素。缓存的使用时间与首次准备成本分别计量。[完整导出计时](/tmp/voo-gpui-branch-1207/export-checks/export-wk-delivery.log)
+
+在冷跳和反向回访的两次独立诊断帧，从 Metal 渲染目标读取原始像素，与导出瓦片重组对比。1,372,816 个画布像素逐字节一致，含 13,360 个瓦片边缘像素，外框为 `#b2ffd6`。对实时 WKWebView 视口，两个场景均有 3,481 个像素发生变化（0.254%），其中 77 个最大通道差超过 8，最高 25。逐点对照显示这些差异已存在于整页和单独视口的绘制中。更高倍率取样、原生矢量编辑、实体手势输入到屏幕的端到端延迟仍待验证。[两帧像素、实测二进制及报告](/tmp/voo-gpui-branch-1207/metrics-wk/verified.json)
+
+验收目标二进制 SHA-256 为 `297faa428973bc975b43db5ac529cd8691d0dbc13e85a10452d50b02e0ec33e7`，同稿 WK 导出清单 SHA-256 为 `444125a5ebe37a1514bb296bfe3dc693757c01fc83427ebf30692c77f397df37`。7 项原生单测覆盖相机、瓦片可见范围、采样档位及透明边缘。171 项既有画布专项单测通过。正式导出在成功、错误与中断时各自释放本次 WebKit 数据仓，在完整纹理与清单写好后才发布目录。[原生单测](/tmp/voo-gpui-branch-1207/checks/cargo-test.log) · [画布回归](/tmp/voo-gpui-branch-1207/checks/web-units.log) · [导出宿主验证](/tmp/voo-gpui-branch-1207/checks/host-final.json) · [失败与中断](/tmp/voo-gpui-branch-1207/export-checks/wk-error-paths.json)
+
+在分支根目录重新运行正常导出入口，70 张 PNG 与清单一共 71 个文件均与验收输入逐字节相同。四档整页的 233,051,676 个 RGBA 字节，切片重组前后均一致。在窗口内独立回放真实事件处理入口，验证双指滚动平移、指针锚定缩放、左键拖动及释放、AppKit 捏合。该测试只向自身进程派发合成事件。[分支复导](/tmp/voo-gpui-branch-1207/checks/re-export.json) · [整图重组](/tmp/voo-gpui-branch-1207/export-checks/wk-reassembly.json) · [最终输入回归](/tmp/voo-gpui-branch-1207/checks/input-final/result.json)
+
+着手对照时，Chrome 准备的图片在同一视口的 1,372,816 像素中，与 WKWebView 色差超过 8 的有 48,002 个。GPU 渲染目标和这些源图逐字节相同。随后用系统 WKWebView 准备图片，直接重画整页和当前视口，将同一项误差降至 77 个像素。另有 11 个字体名称由原导入器标记，其判据是编辑器的字体目录，不能推算本机实际替换了多少字体。[初版与原桌面对照](/tmp/voo-gpui-branch-1207/metrics/pixels-cold-comparison.json) · [同后端的整页与视口](/tmp/voo-gpui-branch-1207/webkit/same-engine-atlas.json)
+
 These documents measure different things. Keep their raw results separate;
 merging numbers into one before/after table would mix backends and environments.
 
