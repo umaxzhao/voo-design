@@ -114,7 +114,7 @@ it('requires a browser, explicit generation intent and empty document', () => {
   expect(shouldUseHtmlPipeline({ editor, userText: 'Fix the existing page' })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor, userText: 'Create a page', enabled: false })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor: { getDocument: () => ({ nodes: [{ kind: 'text' }] }) }, userText: 'Create a page' })).toBe(true);
-  expect(shouldUseHtmlPipeline({ editor: { getDocument: () => ({ nodes: [{ kind: 'rect' }] }), getSelected: () => ({ id: 'r1' }) }, userText: 'Create a page' })).toBe(false);
+  expect(shouldUseHtmlPipeline({ editor: { getDocument: () => ({ nodes: [{ kind: 'rect' }] }), getSelected: () => ({ id: 'r1' }) }, userText: 'Create a page' })).toBe(true);
   expect(shouldUseHtmlPipeline({ editor: { getDocument: () => ({ nodes: [{ kind: 'rect' }] }) }, userText: 'Create a page from this layout' })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor, userText: 'Move and rename' })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor, userText: 'Inspect the page' })).toBe(false);

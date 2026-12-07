@@ -203,9 +203,8 @@ export function shouldUseHtmlPipeline({ editor, userText, enabled = true }) {
   const text = String(userText ?? '');
   if (!CREATION_VERB.test(text) || !CREATION_NOUN.test(text) || EDIT_INTENT.test(text)) return false;
   if (doc.nodes.length === 0) return true;
-  // On a populated canvas, allow creating a brand-new artboard side-by-side (maxRight + 120)
-  // when nothing is selected and the prompt is not referring to existing canvas content.
-  const hasSelection = Boolean(editor.getSelected?.() || (editor.getSelectedIds?.()?.length ?? 0) > 0);
-  if (hasSelection || CONTEXTUAL_REF.test(text)) return false;
+  // On a populated canvas, allow creating a brand-new artboard side-by-side (maxRight + 160)
+  // whenever the prompt is a standalone creation brief (not referring to existing/selected canvas content).
+  if (CONTEXTUAL_REF.test(text)) return false;
   return true;
 }

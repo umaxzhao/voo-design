@@ -119,8 +119,8 @@ export async function runAgentTurn({
     }, 0);
     const defaultWidth = prejudgment.width;
     const defaultHeight = prejudgment.height;
-    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 120) : prejudgment.x);
-    const defaultY = posMatch ? Number(posMatch[2]) : prejudgment.y;
+    const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 160) : prejudgment.x);
+    const defaultY = posMatch ? Number(posMatch[2]) : (existingNodes.length > 0 ? 0 : prejudgment.y);
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
     const briefParts = [userText];
     const enabledSkillsBrief = formatEnabledSkillsPrompt(
