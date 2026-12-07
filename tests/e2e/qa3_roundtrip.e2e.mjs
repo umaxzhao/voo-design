@@ -72,7 +72,7 @@ await withEditorBrowser(async ({ page, origin, errors }) => {
   await palette.getByRole('combobox').fill('Open VOO Agent');
   await palette.getByRole('option').first().click();
   const composer = page.getByRole('textbox', { name: 'Describe what to create on the canvas', exact: true });
-  await composer.fill('Create a mint QA card');
+  await composer.fill('Refine the selected rectangle and add a mint QA card beside it');
   await composer.press('Enter');
   await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some(n => n.name === 'Agent card'));
   await page.getByText('Created the QA card.', { exact: true }).waitFor();

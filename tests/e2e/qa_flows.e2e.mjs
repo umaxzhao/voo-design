@@ -152,8 +152,8 @@ try {
   }, imageId);
   const filters = page.getByTestId("effects-filter-stack");
   await filters.waitFor({ state: "visible", timeout: 5000 });
-  const valueFields = filters.locator('input[inputmode="decimal"], input[type="number"]');
-  if (await valueFields.count() === 0) await filters.locator("button").first().click();
+  const valueFields = page.getByTestId("live-filter-popover-blur").locator('input[inputmode="decimal"], input[type="number"]');
+  await filters.locator('button[aria-expanded="false"]').first().click();
   await valueFields.first().waitFor({ state: "visible", timeout: 5000 });
   assert.equal(await valueFields.count(), 2);
   for (const field of await valueFields.all()) {
@@ -178,10 +178,10 @@ try {
   }
   await page.screenshot({ path: join(screenshotDirectory, "02-live-filter-fields.png") });
   const accept = (await page.getByTestId("editor-media-file-input").getAttribute("accept")).split(",");
-  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "video/*", ".mp4", ".webm", ".mov", ".m4v"]) {
+  for (const token of ["image/*", ".png", ".jpg", ".jpeg", ".webp", ".svg", ".psd", "video/*", ".mp4", ".webm", ".mov", ".m4v", ".glb"]) {
     assert.ok(accept.includes(token), `Picker must offer ${token}`);
   }
-  for (const token of ["audio/*", ".glb", ".obj"]) {
+  for (const token of ["audio/*", ".obj"]) {
     assert.ok(!accept.includes(token), `Picker must omit unsupported ${token}`);
   }
 

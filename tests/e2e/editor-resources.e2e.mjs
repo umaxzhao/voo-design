@@ -96,6 +96,10 @@ await withEditorBrowser(async ({ page, tool }) => {
 console.log('Resource browser: selection/save/insert/undo, durable workspace folder, PNG hydration pixels, templates and search passed.');
 
 await withEditorBrowser(async ({page})=>{
+  await page.evaluate(async () => {
+    const { setAgentEnabled } = await import("/src/canvas/use_editor_setting.js");
+    setAgentEnabled(false);
+  });
   const toggle=page.getByRole('button',{name:'Expand layers panel',exact:true});
   if(await toggle.isVisible()) await toggle.click();
   await page.getByTestId('editor-layers-tab-assets').click();

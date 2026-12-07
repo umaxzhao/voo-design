@@ -55,14 +55,16 @@ await withEditorBrowser(async ({ page, tool }) => {
   checks.push("real pointer moves unselected artwork independently of page layout/camera and undoes once");
 
   const empty = await emptyPoint(), beforePan = await camera();
-  await drag(empty, { x: 40, y: 30 });
+  await page.keyboard.down("Space");
+  try { await drag(empty, { x: 40, y: 30 }); }
+  finally { await page.keyboard.up("Space"); }
   const afterPan = await camera();
   assert.equal(afterPan.panX, beforePan.panX + 40); assert.equal(afterPan.panY, beforePan.panY + 30);
   assert.equal(afterPan.zoom, beforePan.zoom); assert.deepEqual(await layout(), initialLayout);
   await tool("redo");
   assert.equal(await page.evaluate(() => window.__vooEditor.getNode("navigation-target").x), 120);
   await tool("undo");
-  checks.push("empty-canvas drag only pans the view and preserves the document redo branch");
+  checks.push("Space-drag on empty canvas only pans the view and preserves the document redo branch");
 
   const candidate = await emptyPoint();
   const wheelAt = { x: Math.round(candidate.x), y: Math.round(candidate.y) };

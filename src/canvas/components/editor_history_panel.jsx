@@ -9,6 +9,7 @@ import {
   IconChevronDown,
 } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
+import { useEditorSetting, VERSION_HISTORY_SETTING } from "../use_editor_setting.js";
 import { isMacPlatform } from "../use_window_controls.js";
 import {
   listVersions,
@@ -52,7 +53,9 @@ export default function EditorHistoryPanel({
   const isMac = isMacPlatform();
   const sideClass = swapSide ? "left-4" : "right-4";
 
-  const [activeTab, setActiveTab] = useState("actions"); // "actions" | "versions"
+  const versionsEnabled = useEditorSetting(VERSION_HISTORY_SETTING) === true;
+  const [selectedTab, setActiveTab] = useState("actions");
+  const activeTab = versionsEnabled ? selectedTab : "actions";
   const [versions, setVersions] = useState([]);
   const [namingOpen, setNamingOpen] = useState(false);
   const [versionName, setVersionName] = useState("");
@@ -142,8 +145,7 @@ export default function EditorHistoryPanel({
         ) : null}
       </div>
 
-      {/* Mode Tabs */}
-      <div className="flex rounded-xl bg-white/[0.04] p-0.5 mb-2 select-none text-[10px]">
+      {versionsEnabled && <div className="flex rounded-xl bg-white/[0.04] p-0.5 mb-2 select-none text-[10px]">
         <button
           type="button"
           onClick={() => setActiveTab("actions")}
@@ -166,7 +168,7 @@ export default function EditorHistoryPanel({
         >
           {t("editor.history.tabVersions")}
         </button>
-      </div>
+      </div>}
 
       {activeTab === "actions" ? (
         <>

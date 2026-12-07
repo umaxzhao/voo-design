@@ -53,7 +53,7 @@ async function drop(page, name, type, bytes, includeImage = false) {
 try {
   await withEditorBrowser(async ({ page }) => {
     const chooserInput = page.getByTestId("editor-media-file-input");
-    assert.doesNotMatch(await chooserInput.getAttribute("accept"), /audio|\.glb|\.obj/);
+    assert.doesNotMatch(await chooserInput.getAttribute("accept"), /audio|\.obj/);
     const artboard = page.locator("[data-editor-artboard]").first();
     await artboard.click({ button: "right", position: { x: 150, y: 100 } });
     const [chooser] = await Promise.all([page.waitForEvent("filechooser"), page.getByTestId("editor-menu-import-media").click()]);

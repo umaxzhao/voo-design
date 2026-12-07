@@ -107,19 +107,19 @@ await withEditorBrowser(async ({ page, origin }) => {
   checks.push("file keyboard open, pointer menu commands, modal rename and Escape from a secondary button work");
   await actions("AuditHome.voo");
   await page.getByRole("menuitem", { name: "Duplicate", exact: true }).click();
-  await home.getByRole("button", { name: "AuditHomeCopy.voo", exact: true }).waitFor();
-  await actions("AuditHomeCopy.voo");
+  await home.getByRole("button", { name: "AuditHome Copy.voo", exact: true }).waitFor();
+  await actions("AuditHome Copy.voo");
   await page.getByRole("menuitem", { name: "Move to Trash", exact: true }).click();
   await home.getByRole("button", { name: "Trash", exact: true }).click();
-  await home.getByRole("button", { name: "AuditHomeCopy.voo", exact: true }).waitFor();
+  await home.getByRole("button", { name: "AuditHome Copy.voo", exact: true }).waitFor();
   await home.getByRole("button", { name: "Empty Trash", exact: true }).click();
   const emptyTrash = page.getByRole("dialog", { name: "Empty Trash", exact: true });
   await emptyTrash.waitFor();
   assert.ok(await insideFocus(emptyTrash));
   await emptyTrash.getByRole("button", { name: "Confirm", exact: true }).click();
-  await home.getByRole("button", { name: "AuditHomeCopy.voo", exact: true }).waitFor({ state: "detached" });
+  await home.getByRole("button", { name: "AuditHome Copy.voo", exact: true }).waitFor({ state: "detached" });
   await home.getByRole("button", { name: "Recents", exact: true }).click();
-  checks.push("Duplicate uses whitespace-free filenames and trash/empty confirmation affects only the isolated browser workspace");
+  checks.push("Duplicate produces a distinctly named workspace file and trash/empty confirmation affects only the isolated browser workspace");
 
 
   await file("AuditHome.voo").getByTitle("Add to Starred", { exact: true }).click();
@@ -193,8 +193,8 @@ await withEditorBrowser(async ({ page, origin }) => {
   assert.equal(await drawer.getByText("Display name", { exact: true }).count(), 1);
   const tabs = drawer.getByRole("tab");
   const tabCount = await tabs.count();
-  assert.equal(tabCount, 6);
-  assert.equal(await drawer.getByRole("tab", { name: "Local models", exact: true }).count(), 1);
+  assert.equal(tabCount, 7);
+  assert.equal(await drawer.getByRole("tab", { name: "Models", exact: true }).count(), 1);
   for (let index = 0; index < tabCount; index += 1) {
     await tabs.nth(index).click();
     assert.equal(await tabs.nth(index).getAttribute("aria-selected"), "true");
@@ -216,11 +216,8 @@ await withEditorBrowser(async ({ page, origin }) => {
   assert.equal(await drawer.getByTestId("settings-light-theme").getAttribute("aria-checked"), "true");
   assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
   await drawer.getByTestId("settings-light-theme").click();
-  await drawer.getByTestId("settings-auto-save-drafts").click();
-  assert.equal(await drawer.getByTestId("settings-auto-save-drafts").getAttribute("aria-checked"), "true");
+  assert.equal(await drawer.getByTestId("settings-auto-save-drafts").count(), 0);
   assert.equal(await page.getByTestId("design-editor").count(), 1);
-  await drawer.getByTestId("settings-auto-save-drafts").click();
-  assert.equal(await drawer.getByTestId("settings-auto-save-drafts").getAttribute("aria-checked"), "false");
   await drawer.getByRole("button", { name: "简体中文", exact: true }).click();
   await drawer.getByRole("button", { name: "关闭", exact: true }).waitFor();
   assert.equal(await drawer.getAttribute("aria-label"), "设置与偏好");
@@ -268,7 +265,7 @@ await withEditorBrowser(async ({ page, origin }) => {
   assert.ok(await settingsOpener.evaluate((element) => element === document.activeElement));
   await page.getByTestId("titlebar-home").click();
   await home.waitFor();
-  checks.push("all Settings tabs, roving keyboard tabs, focus boundaries/restore, theme, autosave toggle, bilingual copy, nested select and stacked palette Escape pass");
+  checks.push("all Settings tabs, roving keyboard tabs, focus boundaries/restore, theme, default autosave, bilingual copy, nested select and stacked palette Escape pass");
 
   // Capture geometry with the same real touch-capable Chromium context at each breakpoint.
   await home.getByTestId("sidebar-folder").filter({ hasText: "AuditFolder" }).getByRole("button").first().click();

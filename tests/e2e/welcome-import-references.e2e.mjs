@@ -59,7 +59,10 @@ await withEditorBrowser(async ({ page, origin }) => {
     const editor = window.__vooEditor;
     editor.setDoc({ ...editor.getDocument(), nodes: [createRectNode({ x: 0, y: 0, width: 100, height: 100 })] });
   });
-  await page.locator(".voo-ai-fab").click();
+  await page.keyboard.press("Control+k");
+  const palette = page.getByTestId("command-palette");
+  await palette.getByRole("combobox").fill("Open VOO Agent");
+  await palette.getByRole("option").first().click();
   const agent = page.locator(".agent-composer");
   await agent.locator("textarea").waitFor();
   await page.evaluate(async bytes => {
@@ -74,6 +77,7 @@ await withEditorBrowser(async ({ page, origin }) => {
     capture(route.request().postDataJSON());
     await route.fulfill({ status: 503, contentType: "application/json", body: '{"error":{"message":"fixture stopped generation"}}' });
   });
+  await agent.locator("textarea").fill("Refine this existing rectangle using the attached screenshot");
   await agent.getByRole("button", { name: /Send/ }).click();
   const request = await Promise.race([requestSeen, new Promise((_, reject) => setTimeout(() => reject(new Error("Reference request was not sent")), 15000))]);
   assert.match(JSON.stringify(request), /data:image\/png;base64,/);
