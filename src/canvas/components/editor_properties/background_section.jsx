@@ -1,8 +1,10 @@
 import { useId, useState } from "react";
-import { MousePointer2 } from "lucide-react";
+import { ChevronDown, ChevronUp, MousePointer2 } from "lucide-react";
 import PropTypes from "prop-types";
 import { EditorField } from "../editor_controls.jsx";
 import { useI18n } from "../../use_i18n.js";
+
+const PAGE_COLORS_DEFAULT_LIMIT = 21; // 3 rows × 7 swatches per row
 
 const BG_SWATCHES = [
   "transparent",
@@ -27,9 +29,14 @@ export default function BackgroundSection({
   pageColours = [],
   onSelectPageColour = null,
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [expandedColour, setExpandedColour] = useState(null);
+  const [showAllPageColours, setShowAllPageColours] = useState(false);
   const detailsId = useId();
+  const hasMorePageColours = pageColours.length > PAGE_COLORS_DEFAULT_LIMIT;
+  const visiblePageColours = showAllPageColours
+    ? pageColours
+    : pageColours.slice(0, PAGE_COLORS_DEFAULT_LIMIT);
   const expandedEntry = pageColours.find(
     (entry) => entry.colour === expandedColour,
   );
@@ -115,12 +122,12 @@ export default function BackgroundSection({
             {t("editor.props.pageColors")}
           </div>
           <div
-            className="flex flex-wrap gap-2"
+            className="grid grid-cols-7 gap-2"
             onKeyDown={(event) => {
               if (event.key === "Escape") setExpandedColour(null);
             }}
           >
-            {pageColours.map((entry) => (
+            {visiblePageColours.map((entry) => (
               <button
                 key={entry.colour}
                 type="button"
@@ -135,7 +142,7 @@ export default function BackgroundSection({
                     current === entry.colour ? null : entry.colour,
                   )
                 }
-                className={`size-5 shrink-0 rounded-full transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] [@media(pointer:coarse)]:size-12 `}
+                className="size-5 shrink-0 rounded-full transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4] [@media(pointer:coarse)]:size-12"
                 style={{
                   background: entry.colour,
                   backgroundSize: "100% 100%",
@@ -143,6 +150,28 @@ export default function BackgroundSection({
               />
             ))}
           </div>
+          {hasMorePageColours ? (
+            <button
+              type="button"
+              data-testid="page-colors-toggle"
+              aria-expanded={showAllPageColours}
+              onClick={() => setShowAllPageColours((open) => !open)}
+              className="flex h-7 w-full items-center justify-center gap-1 rounded-lg bg-white/[0.05] text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+            >
+              <span>
+                {showAllPageColours
+                  ? (locale === "en" ? "Collapse" : "收起")
+                  : (locale === "en"
+                      ? `Show all (${pageColours.length})`
+                      : `展开全部 (${pageColours.length})`)}
+              </span>
+              {showAllPageColours ? (
+                <ChevronUp size={13} aria-hidden="true" />
+              ) : (
+                <ChevronDown size={13} aria-hidden="true" />
+              )}
+            </button>
+          ) : null}
           {expandedEntry && (
             <div
               id={detailsId}

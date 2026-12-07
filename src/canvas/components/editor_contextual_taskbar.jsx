@@ -26,7 +26,7 @@ import { getSetting } from "../../shared/settings.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { LIGHTWEIGHT_WEB_PLATFORM_KEY, ONBOARDING_MODE_KEY } from "./onboarding/onboarding_state.js";
 export { extractNodeContext, dispatchToAgent };
-const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
+const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
 const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-white`;
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
 const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
@@ -198,6 +198,7 @@ function EditorContextualTaskBar({
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const [hoverOpened, setHoverOpened] = useState(false);
   const hoverCloseTimerRef = useRef(null);
   const timelinePlayingRef = useRef(false);
   timelinePlayingRef.current = timelinePlaying;
@@ -406,6 +407,7 @@ function EditorContextualTaskBar({
     setTimelineExpanded(false);
     setTimelinePlaying(false);
     setWebGenStatus(null);
+    setHoverOpened(false);
     setAiInputMode(mode);
     setAiInputOpen(true);
   };
@@ -484,6 +486,7 @@ function EditorContextualTaskBar({
     setTimelineExpanded(false);
     setTimelinePlaying(false);
     setWebGenStatus(null);
+    setHoverOpened(hover);
     setAiInputMode(nextMode);
     setAiInputOpen(true);
   };
@@ -728,19 +731,25 @@ function EditorContextualTaskBar({
     maxWidth: "calc(100vw - 16px)"
   } : {
     maxWidth: "calc(100vw - 16px)"
-  }} className={`pointer-events-auto z-40 flex flex-col items-center bg-neutral-900/95 shadow-pop backdrop-blur-xl text-[11px] text-neutral-200 select-none transition-all duration-200 ${isIslandExpanded ? "rounded-2xl border border-white/[0.08] p-1.5" : "rounded-full px-1 py-1"} ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+  }} className={`pointer-events-auto z-40 flex flex-col items-center rounded-xl border bg-neutral-900/95 shadow-pop backdrop-blur-xl text-[11px] text-neutral-200 select-none transition-[padding,border-color,box-shadow] duration-200 ease-out ${isIslandExpanded ? "border-white/[0.1] p-1.5" : "border-white/[0.06] px-1.5 py-1"} ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+    <div
+      className={`grid w-full transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
+        isIslandExpanded ? "mb-1.5 grid-rows-[1fr] opacity-100" : "mb-0 grid-rows-[0fr] opacity-0 pointer-events-none"
+      }`}
+    >
+      <div className="overflow-hidden">
     {aiInputOpen ? (
       <div
         ref={aiPopoverRef}
         data-testid="editor-taskbar-ai-popover"
-        className="mb-1.5 flex w-full justify-center border-b border-white/[0.08] pb-1.5"
+        className="flex w-full justify-center border-b border-white/[0.08] pb-1.5"
       >
         <EditorContextualAiInput
           embedded
           selectedNode={node}
           selectedCount={count}
           caretLeft={aiCaretLeft}
-          autoFocus
+          autoFocus={!hoverOpened}
           busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
           keepOpenOnSubmit={isWebAiInput}
           allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
@@ -809,7 +818,7 @@ function EditorContextualTaskBar({
     ) : showEmbeddedTimeline ? (
       <div
         data-testid="editor-taskbar-timeline-panel"
-        className="mb-1.5 w-full border-b border-white/[0.08] pb-1.5"
+        className="w-full border-b border-white/[0.08] pb-1.5"
       >
         <EditorMotionTimeline
           embedded
@@ -825,6 +834,8 @@ function EditorContextualTaskBar({
         />
       </div>
     ) : null}
+      </div>
+    </div>
     <div className="flex w-full items-center justify-center gap-0.5 whitespace-nowrap">
     {canScrollLeft ? (
       <button

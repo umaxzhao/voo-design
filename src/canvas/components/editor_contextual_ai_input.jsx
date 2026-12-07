@@ -228,13 +228,21 @@ function EditorContextualAiInput({
       <form
         onSubmit={handleSubmit}
         data-testid="editor-contextual-ai-form"
-        className={`relative ${embedded ? "w-[min(460px,calc(100vw-32px))]" : "w-[min(460px,calc(100vw-24px))]"} gap-2 bg-neutral-200 text-black ${expanded ? "grid grid-cols-[1fr_auto] rounded-xl p-3" : "flex h-10 items-center rounded-full px-1.5"}`}
+        className={`relative ${
+          embedded
+            ? "w-[min(460px,calc(100vw-32px))] border border-white/[0.08] bg-white/[0.05] text-neutral-100 rounded-lg"
+            : "w-[min(460px,calc(100vw-24px))] bg-neutral-200 text-black"
+        } gap-2 ${expanded ? (embedded ? "grid grid-cols-[1fr_auto] p-2.5" : "grid grid-cols-[1fr_auto] rounded-2xl p-3") : (embedded ? "flex h-9 items-center px-1.5" : "flex h-10 items-center rounded-full px-1.5")}`}
       >
         {targetLabel ? (
           <span
             data-testid="editor-contextual-ai-target"
             title={targetLabel}
-            className="col-span-2 justify-self-start inline-flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-full bg-[#E5B2FF] px-2.5 text-[12px] font-medium text-black"
+            className={`col-span-2 justify-self-start inline-flex h-6 max-w-[140px] shrink-0 items-center gap-1.5 rounded-lg px-2 text-[11px] font-medium ${
+              embedded
+                ? "bg-[#E5B2FF]/15 text-[#E5B2FF]"
+                : "rounded-full bg-[#E5B2FF] text-black"
+            }`}
           >
             <TargetChipIcon layerType={context?.layerType} selectedCount={selectedCount} />
             <span className="truncate">{targetLabel}</span>
@@ -252,7 +260,11 @@ function EditorContextualAiInput({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}
-            className={`w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans resize-none ${expanded ? "" : "h-7 py-1.5"}`}
+            className={`w-full bg-transparent px-1 text-[12px] focus:outline-none disabled:opacity-50 font-sans resize-none ${
+              embedded
+                ? "text-neutral-100 placeholder:text-neutral-400"
+                : "text-black placeholder:text-black/45"
+            } ${expanded ? "" : "h-7 py-1.5"}`}
           />
         </div>
 
@@ -261,7 +273,11 @@ function EditorContextualAiInput({
             aria-label={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
             title={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
             data-testid="editor-taskbar-prompt-size"
-            className="flex h-7 w-7 shrink-0 items-center justify-center justify-self-start rounded-full text-black hover:bg-black/10 disabled:opacity-50"
+            className={`flex h-7 w-7 shrink-0 items-center justify-center justify-self-start rounded-lg disabled:opacity-50 ${
+              embedded
+                ? "text-neutral-400 hover:bg-white/10 hover:text-neutral-100"
+                : "rounded-full text-black hover:bg-black/10"
+            }`}
             onClick={() => setExpanded((current) => !current)}>
             <span aria-hidden="true" className="relative block h-4 w-4">
               <IconChevronUp size={11} strokeWidth={2} className={`absolute -right-px -top-px ${expanded ? "-rotate-[135deg]" : "rotate-45"}`} />
@@ -274,7 +290,11 @@ function EditorContextualAiInput({
           data-testid={submitTestId}
           aria-label={t("contextualAi.send") || "Send to AI Agent"}
           disabled={!canSubmit}
-          className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-neutral-900 text-white transition-colors hover:bg-neutral-800 disabled:opacity-35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]"
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors disabled:opacity-35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] ${
+            embedded
+              ? "bg-[#E5B2FF] text-black hover:bg-white"
+              : "rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
+          }`}
         >
           {busy ? (
             <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />

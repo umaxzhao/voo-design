@@ -180,7 +180,7 @@ export function handleDrawingShortcut(event, context) {
       void engine.deletePuppetPin?.();
     } else if (engine.getMaskEdit?.()?.nodeId) {
       engine.clearMask?.(engine.getMaskEdit().nodeId);
-    } else if (engine.getPixelSelection?.()) {
+    } else if (engine.getPixelSelection?.()?.contours?.length) {
       void executeEditorCommand("delete_selection_pixels", engine, {
         targetNodeId: targetNodeIdRef.current,
       }).catch((err) => {
