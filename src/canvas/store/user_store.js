@@ -100,7 +100,11 @@ export const useUserStore = create((set, get, api) => {
       }
       try {
         const pricing = await fetchCreditsPricing();
-        const available = Boolean(pricing && Array.isArray(pricing.items));
+        const available = Boolean(
+          pricing &&
+            (Array.isArray(pricing.items) ||
+              (pricing.pricing && typeof pricing.pricing === "object")),
+        );
         saveBrowserCreditsAvailable(available);
         set({ creditsAvailable: available });
         if (available) {

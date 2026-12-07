@@ -1,10 +1,244 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "../use_i18n.js";
 import { useUserStore } from "../store/user_store.js";
+import {
+  createCreditOrder,
+  fetchCreditOrderStatus,
+  fetchCreditsPackages,
+} from "../auth_client.js";
 import { avatarUrl, loadIdentity, saveIdentity } from "../collab/identity.js";
 import { initialsFor } from "../collab/presence.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
+
+function ProfileCreditsRecharge() {
+  const { t } = useI18n();
+  const creditsBalance = useUserStore((s) => s.creditsBalance);
+  const refreshCredits = useUserStore((s) => s.refreshCredits);
+  const [packagesData, setPackagesData] = useState(null);
+  const [selectedPkg, setSelectedPkg] = useState("p50");
+  const [customYuan, setCustomYuan] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [activeOrder, setActiveOrder] = useState(null);
+  const [paidCredits, setPaidCredits] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    void refreshCredits();
+    fetchCreditsPackages()
+      .then((data) => {
+        if (!active) return;
+        setPackagesData(data);
+        const items = Array.isArray(data?.items) ? data.items.filter((i) => i.enabled !== false) : [];
+        if (items.length > 0 && !items.some((i) => i.id === "p50")) {
+          setSelectedPkg(items[0].id);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [refreshCredits]);
+
+  useEffect(() => {
+    if (!activeOrder?.outTradeNo || activeOrder.status === "paid") return undefined;
+    let active = true;
+    const timer = window.setInterval(async () => {
+      try {
+        const next = await fetchCreditOrderStatus(activeOrder.outTradeNo);
+        if (!active || !next) return;
+        if (next.status === "paid") {
+          setPaidCredits(Number(next.credits) || Number(activeOrder.credits) || 0);
+          setActiveOrder(null);
+          void refreshCredits();
+        } else if (next.status === "expired" || next.status === "failed") {
+          setActiveOrder(null);
+          setError(t("credits.rechargeFailed") || "Order expired");
+        }
+      } catch {
+        // Ignore transient polling errors
+      }
+    }, 3000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [activeOrder, refreshCredits, t]);
+
+  const items = Array.isArray(packagesData?.items)
+    ? packagesData.items.filter((i) => i.enabled !== false)
+    : [];
+  const customRule = packagesData?.customAmount || { minYuan: 1, maxYuan: 200, creditsPerYuan: 100 };
+  const paymentAvailable = Boolean(packagesData?.paymentAvailable);
+
+  const handleCheckout = async () => {
+    setError("");
+    setPaidCredits(0);
+    const isCustom = selectedPkg === "custom";
+    const parsedYuan = isCustom ? Number.parseInt(customYuan, 10) : undefined;
+    if (
+      isCustom &&
+      (!Number.isInteger(parsedYuan) ||
+        parsedYuan < customRule.minYuan ||
+        parsedYuan > customRule.maxYuan)
+    ) {
+      setError(`${customRule.minYuan}-${customRule.maxYuan} 元`);
+      return;
+    }
+    setBusy(true);
+    try {
+      const order = await createCreditOrder({
+        packageId: selectedPkg,
+        channel: "alipay",
+        amountYuan: parsedYuan,
+      });
+      setActiveOrder(order);
+      if (order?.payUrl && typeof window !== "undefined") {
+        window.open(order.payUrl, "_blank", "noopener,noreferrer");
+      }
+    } catch (err) {
+      setError(err?.message || t("credits.rechargeUnavailable"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div
+      data-testid="profile-credits-section"
+      className="flex flex-col gap-2.5 rounded-xl bg-white/[0.03] p-3"
+    >
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <span className="text-[11px] text-neutral-400">{t("user.cloudAccount")}</span>
+          <span
+            data-testid="profile-credits-balance"
+            className="font-mono text-xs font-medium text-[#a7ffd4]"
+          >
+            {typeof creditsBalance === "number" ? `${creditsBalance} pts` : "..."}
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => void refreshCredits()}
+          className="rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12]"
+        >
+          {t("common.refresh") || "刷新"}
+        </button>
+      </div>
+
+      {paymentAvailable && items.length > 0 ? (
+        <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+            {items.map((pkg) => {
+              const yuan = Math.round(Number(pkg.priceFen || 0) / 100);
+              const active = selectedPkg === pkg.id;
+              return (
+                <button
+                  key={pkg.id}
+                  type="button"
+                  data-testid={`credits-pkg-${pkg.id}`}
+                  onClick={() => {
+                    setSelectedPkg(pkg.id);
+                    setError("");
+                  }}
+                  className={`flex flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors ${
+                    active
+                      ? "bg-[#a7ffd4]/15 text-neutral-100 ring-1 ring-[#a7ffd4]/50"
+                      : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
+                  }`}
+                >
+                  <span className="font-mono text-xs font-medium">¥{yuan}</span>
+                  <span className="text-[10px] text-neutral-400">{pkg.credits} pts</span>
+                </button>
+              );
+            })}
+            <button
+              type="button"
+              data-testid="credits-pkg-custom"
+              onClick={() => {
+                setSelectedPkg("custom");
+                setError("");
+              }}
+              className={`flex flex-col items-start rounded-lg px-2.5 py-2 text-left transition-colors ${
+                selectedPkg === "custom"
+                  ? "bg-[#a7ffd4]/15 text-neutral-100 ring-1 ring-[#a7ffd4]/50"
+                  : "bg-white/[0.04] text-neutral-300 hover:bg-white/[0.08]"
+              }`}
+            >
+              <span className="text-xs font-medium">{t("credits.customAmount") || "自定义"}</span>
+              <span className="text-[10px] text-neutral-400">
+                ¥{customRule.minYuan}-{customRule.maxYuan}
+              </span>
+            </button>
+          </div>
+
+          {selectedPkg === "custom" ? (
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                min={customRule.minYuan}
+                max={customRule.maxYuan}
+                step={1}
+                value={customYuan}
+                onChange={(e) => setCustomYuan(e.target.value)}
+                placeholder={`¥ ${customRule.minYuan}-${customRule.maxYuan}`}
+                data-testid="credits-custom-yuan-input"
+                className={SETTINGS_INPUT_CLASS}
+              />
+              <span className="shrink-0 font-mono text-[11px] text-neutral-400">
+                {Number.parseInt(customYuan, 10) > 0
+                  ? `${Number.parseInt(customYuan, 10) * customRule.creditsPerYuan} pts`
+                  : ""}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              data-testid="credits-recharge-submit"
+              disabled={busy}
+              onClick={() => void handleCheckout()}
+              className="h-8 flex-1 rounded-lg bg-[#a7ffd4] px-3 text-xs font-medium text-black transition-opacity hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? t("common.loading") : `${t("credits.rechargeButton")} (Alipay)`}
+            </button>
+            {activeOrder?.payUrl ? (
+              <a
+                href={activeOrder.payUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-8 items-center rounded-lg bg-white/[0.08] px-3 text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.14]"
+              >
+                {t("credits.goToRecharge") || "打开支付页"}
+              </a>
+            ) : null}
+          </div>
+
+          {activeOrder?.qrImageUrl ? (
+            <div className="flex flex-col items-center gap-1.5 rounded-lg bg-black/40 p-3">
+              <img
+                src={activeOrder.qrImageUrl}
+                alt="Alipay QR"
+                className="h-40 w-40 rounded-lg bg-white p-1.5"
+              />
+              <span className="text-[10px] text-neutral-400">
+                ¥{(Number(activeOrder.amountFen || 0) / 100).toFixed(2)} · {activeOrder.credits} pts
+              </span>
+            </div>
+          ) : null}
+
+          {paidCredits > 0 ? (
+            <p className="text-[11px] text-emerald-400">+{paidCredits} pts</p>
+          ) : null}
+          {error ? <p className="text-[11px] text-rose-400">{error}</p> : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function matchesOAuthProvider(entry, providerId) {
   if (typeof entry === "string") return entry.toLowerCase() === providerId;
@@ -280,9 +514,7 @@ export default function ProfileSection() {
         </div>
       )}
 
-      {isLoggedIn ? (
-        <div className="text-[11px] text-neutral-400">{t("user.cloudAccount")}</div>
-      ) : null}
+      {isLoggedIn ? <ProfileCreditsRecharge /> : null}
     </SettingsSection>
   );
 }

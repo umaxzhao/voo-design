@@ -66,7 +66,15 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
           <button
             type="button"
             data-testid="onboarding-voo-cloud-recharge"
-            onClick={() => openAuthModal?.("profile")}
+            onClick={() => {
+              if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
+                );
+              } else {
+                openAuthModal?.("profile");
+              }
+            }}
             className="h-7 rounded-lg bg-white px-2.5 text-[10px] font-medium text-black transition-opacity hover:opacity-90"
           >
             {t("credits.rechargeButton")}
