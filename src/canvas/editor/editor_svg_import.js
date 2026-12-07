@@ -444,7 +444,10 @@ function buildDefsMap(root) {
   const map = new Map();
   function visit(node) {
     if (node.attrs && node.attrs.id) {
-      map.set(String(node.attrs.id).trim(), node);
+      const id = String(node.attrs.id).trim();
+      // Follow W3C getElementById first-match semantics so a later body <g id="foo">
+      // never overwrites an earlier <defs> resource or triggers self-referential <use> cycles.
+      if (id && !map.has(id)) map.set(id, node);
     }
     for (const child of node.children) {
       visit(child);
@@ -802,6 +805,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return parts.length >= 2 ? Math.sqrt(parts[0] * parts[1]) : parts[0];
   }
 
+  const activeUseTargets = new Set();
+
   function walk(
     element,
     inheritedStyle = {},
@@ -836,7 +841,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const href = attrs.href || attrs["xlink:href"];
       if (href && href.startsWith("#")) {
         const target = defsMap.get(href.slice(1));
-        if (target) {
+        if (target && !activeUseTargets.has(target)) {
           const useX = parseNum(attrs.x, 0);
           const useY = parseNum(attrs.y, 0);
           let useMatrix = matrix;
@@ -844,7 +849,12 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             const tr = [1, 0, 0, 1, useX, useY];
             useMatrix = useMatrix ? multiplyMatrix(useMatrix, tr) : tr;
           }
-          walk(target, paint, useMatrix, parentGroupId, effectiveClipId);
+          activeUseTargets.add(target);
+          try {
+            walk(target, paint, useMatrix, parentGroupId, effectiveClipId);
+          } finally {
+            activeUseTargets.delete(target);
+          }
         }
       }
       return;
