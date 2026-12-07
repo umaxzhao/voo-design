@@ -731,10 +731,10 @@ function EditorContextualTaskBar({
     maxWidth: "calc(100vw - 16px)"
   } : {
     maxWidth: "calc(100vw - 16px)"
-  }} className={`pointer-events-auto z-40 flex flex-col items-center rounded-xl border bg-neutral-900/95 shadow-pop backdrop-blur-xl text-[11px] text-neutral-200 select-none transition-[padding,border-color,box-shadow] duration-200 ease-out ${isIslandExpanded ? "border-white/[0.1] p-1.5" : "border-white/[0.06] px-1.5 py-1"} ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+  }} className={`pointer-events-auto z-40 flex flex-col items-center rounded-xl bg-neutral-900/95 shadow-pop backdrop-blur-xl text-[11px] text-neutral-200 select-none transition-[padding,box-shadow] duration-200 ease-out ${isIslandExpanded ? "p-1.5" : "px-1.5 py-1"} ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
     <div
       className={`grid w-full transition-[grid-template-rows,opacity,margin] duration-200 ease-out ${
-        isIslandExpanded ? "mb-1.5 grid-rows-[1fr] opacity-100" : "mb-0 grid-rows-[0fr] opacity-0 pointer-events-none"
+        isIslandExpanded ? "mb-1 grid-rows-[1fr] opacity-100" : "mb-0 grid-rows-[0fr] opacity-0 pointer-events-none"
       }`}
     >
       <div className="overflow-hidden">
@@ -742,7 +742,7 @@ function EditorContextualTaskBar({
       <div
         ref={aiPopoverRef}
         data-testid="editor-taskbar-ai-popover"
-        className="flex w-full justify-center border-b border-white/[0.08] pb-1.5"
+        className="flex w-full justify-center"
       >
         <EditorContextualAiInput
           embedded
@@ -818,7 +818,7 @@ function EditorContextualTaskBar({
     ) : showEmbeddedTimeline ? (
       <div
         data-testid="editor-taskbar-timeline-panel"
-        className="w-full border-b border-white/[0.08] pb-1.5"
+        className="w-full"
       >
         <EditorMotionTimeline
           embedded

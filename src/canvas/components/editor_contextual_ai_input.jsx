@@ -230,7 +230,7 @@ function EditorContextualAiInput({
         data-testid="editor-contextual-ai-form"
         className={`relative ${
           embedded
-            ? "w-[min(460px,calc(100vw-32px))] border border-white/[0.08] bg-white/[0.05] text-neutral-100 rounded-lg"
+            ? "w-[min(460px,calc(100vw-32px))] bg-white/[0.05] text-neutral-100 rounded-lg"
             : "w-[min(460px,calc(100vw-24px))] bg-neutral-200 text-black"
         } gap-2 ${expanded ? (embedded ? "grid grid-cols-[1fr_auto] p-2.5" : "grid grid-cols-[1fr_auto] rounded-2xl p-3") : (embedded ? "flex h-9 items-center px-1.5" : "flex h-10 items-center rounded-full px-1.5")}`}
       >
@@ -260,7 +260,7 @@ function EditorContextualAiInput({
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
             aria-label={placeholder}
-            className={`w-full bg-transparent px-1 text-[12px] focus:outline-none disabled:opacity-50 font-sans resize-none ${
+            className={`no-scrollbar w-full bg-transparent px-1 text-[12px] focus:outline-none disabled:opacity-50 font-sans resize-none ${
               embedded
                 ? "text-neutral-100 placeholder:text-neutral-400"
                 : "text-black placeholder:text-black/45"
