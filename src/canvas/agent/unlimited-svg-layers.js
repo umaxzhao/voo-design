@@ -1,6 +1,12 @@
 import { createGroupNode, NODE_KIND } from "../editor/scene_model.js";
 import { combinedBounds, nodeAABB, rectsIntersect } from "../editor/scene_geometry_bounds.js";
 import { parseSvgStringToNodes } from "../editor/editor_svg_import.js";
+import {
+  clearAgentCursor,
+  clearAgentFocusNode,
+  setAgentCursor,
+  setAgentFocusNode,
+} from "../editor/chrome-agent-feedback.js";
 import { finiteOrNull } from "./canvas-asset-shared.js";
 import { requestUnlimitedSvg } from "./unlimited-svg-client.js";
 import { invalidModelSvg, validateModelSvgTree } from "./unlimited-svg-validate.js";
@@ -107,13 +113,38 @@ export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSour
     height: previewWidth / ratio,
   };
 
-  // Stream progressive SVG layers on the right of the reference image (without polluting undo history).
+  // Stream progressive SVG layers on the right of the reference image with live Agent cursor (without polluting undo history).
   let previewNodeIds = new Set();
+  const cursorOwner = Symbol("unlimited-svg-cursor");
   const canStreamPreview =
     typeof editor?.getDocument === "function" &&
     typeof editor?.setDoc === "function";
 
+  if (canStreamPreview) {
+    // Center both the left reference image and right streaming vector box in the viewport.
+    editor.zoomToSelection?.([
+      {
+        x: initialPlacement.x ?? 0,
+        y: initialPlacement.y ?? 0,
+        width: initialPlacement.width ?? bitmap.width,
+        height: initialPlacement.height ?? bitmap.height,
+      },
+      previewBounds,
+    ]);
+    setAgentCursor({
+      x: previewBounds.x + Math.min(48, previewBounds.width * 0.2),
+      y: previewBounds.y + Math.min(48, previewBounds.height * 0.2),
+      status: "Unlimited-SVG",
+      mood: "working",
+      durationMs: 30000,
+      owner: cursorOwner,
+      editor,
+    });
+  }
+
   const clearPreview = () => {
+    clearAgentCursor(cursorOwner);
+    clearAgentFocusNode(cursorOwner);
     if (!canStreamPreview || previewNodeIds.size === 0) return;
     const doc = editor.getDocument();
     if (!doc || !Array.isArray(doc.nodes)) return;
@@ -133,6 +164,19 @@ export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSour
       const nextNodes = [...baseNodes, ...art.nodes];
       previewNodeIds = new Set(art.nodes.map((n) => n.id));
       editor.setDoc({ ...doc, nodes: nextNodes }, { commit: false });
+      const latest = art.drawings[art.drawings.length - 1];
+      if (latest && Number.isFinite(latest.x) && Number.isFinite(latest.y)) {
+        setAgentCursor({
+          x: latest.x + (latest.width || 0) / 2,
+          y: latest.y + (latest.height || 0) / 2,
+          status: "Unlimited-SVG",
+          mood: "working",
+          durationMs: 15000,
+          owner: cursorOwner,
+          editor,
+        });
+        setAgentFocusNode(latest, "Unlimited-SVG", { owner: cursorOwner, editor });
+      }
       editor.requestRender?.();
     } catch {
       // Ignore transient partial XML/viewport states while tokens are still streaming.

@@ -27,6 +27,10 @@ export class CanvasStreamer {
         this.editor.setDoc({ ...existingDoc, width: this.frame.width, height: this.frame.height }, { commit: false });
       }
       this.frameId = this.targetFrameId ?? this.create(this.editor, { type: "frame", name: "Generated page", x: this.frame.x || 0, y: this.frame.y || 0, width: this.frame.width, height: this.frame.height, fill: "#FFFFFF", htmlKey: "__html_frame__" });
+      // Center the generated artboard cleanly in the visible viewport so the user always watches it draw dead-center.
+      if (this.frame?.width > 0 && this.frame?.height > 0) {
+        this.editor.zoomToSelection?.([{ x: this.frame.x || 0, y: this.frame.y || 0, width: this.frame.width, height: this.frame.height }]);
+      }
     } catch (error) {
       this.finish({ commit: false });
       throw error;
