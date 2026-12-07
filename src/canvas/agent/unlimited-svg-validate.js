@@ -1,7 +1,7 @@
 /** Reject unsupported model output before the native, DOM-free SVG importer expands it. */
 import { TOOL_ERROR, toolError } from "./canvas-asset-shared.js";
 
-const TAGS = new Set("svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath mask use symbol pattern filter fedropshadow title desc metadata".split(" "));
+const TAGS = new Set("svg g path rect circle ellipse line polyline polygon text tspan defs lineargradient radialgradient stop clippath mask use symbol pattern filter fedropshadow fegaussianblur feoffset femerge femergenode feblend fecolormatrix fecomposite feflood title desc metadata".split(" "));
 const LIMIT = 8192;
 export function invalidModelSvg(message) {
   throw toolError(TOOL_ERROR.VECTOR_EMPTY, message);

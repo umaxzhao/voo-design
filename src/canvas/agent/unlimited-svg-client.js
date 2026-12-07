@@ -88,11 +88,13 @@ function prepareImage({ data, width, height }, inputSize = INPUT_SIZE) {
   return { url, contentBox: { x: x / inputSize, y: y / inputSize, width: w / inputSize, height: h / inputSize } };
 }
 
-function completionText(event) {
+function completionText(event, { allowLengthTruncation = false } = {}) {
   if (event.error) throw new Error("The Unlimited-SVG provider reported an inference error.");
   const choice = event.choices?.[0];
   if (choice?.finish_reason && choice.finish_reason !== "stop") {
-    throw new Error("Unlimited-SVG returned an incomplete completion (" + choice.finish_reason + ").");
+    if (!(allowLengthTruncation && choice.finish_reason === "length")) {
+      throw new Error("Unlimited-SVG returned an incomplete completion (" + choice.finish_reason + ").");
+    }
   }
   return choice?.delta?.content ?? choice?.message?.content ?? "";
 }
@@ -115,8 +117,10 @@ export function extractPartialSvg(text) {
   const openEnd = text.indexOf(">", start);
   if (openEnd < 0) return null;
   const body = text.slice(openEnd + 1);
-  // Trim back to the last complete closed SVG element so XML parsing succeeds.
-  const closeMatch = body.match(/([\s\S]*(?:\/>|<\/(?:path|rect|circle|ellipse|polygon|polyline|line|text|g)>))/);
+  // Wait until <defs> is closed if opened, so we never split inside a gradient/filter definition.
+  if (/<defs(?:\s[^>]*)?>/i.test(body) && !/<\/defs>/i.test(body)) return null;
+  // Trim back to the last complete closed SVG shape/group element so XML parsing succeeds.
+  const closeMatch = body.match(/([\s\S]*(?:<(?:path|rect|circle|ellipse|polygon|polyline|line)\b[^>]*\/>|<\/(?:path|rect|circle|ellipse|polygon|polyline|line|text|g)>))/);
   if (!closeMatch) return null;
   const fragment = closeMatch[1];
   const openGroups = (fragment.match(/<g(?:\s[^>]*)?>/g) || []).length;
@@ -169,12 +173,13 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
   let text = "";
   let lastEmitAt = 0;
   let lastEmitLen = 0;
+  const completionOpts = { allowLengthTruncation: isLocalEngineEndpoint };
   if (response.headers.get("content-type")?.includes("application/json")) {
-    text = completionText(await response.json());
+    text = completionText(await response.json(), completionOpts);
   } else {
     if (!response.body) throw new Error("The Unlimited-SVG provider returned no response body.");
     for await (const event of readSseJson(response.body, signal)) {
-      const chunk = completionText(event);
+      const chunk = completionText(event, completionOpts);
       if (!chunk) continue;
       text += chunk;
       if (typeof onPartialSvg === "function" && (chunk.includes(">") || text.length - lastEmitLen >= 256)) {
@@ -191,5 +196,14 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
     }
   }
   signal?.throwIfAborted();
-  return { svg: extractSvg(text), contentBox: image.contentBox };
+  let finalSvg;
+  try {
+    finalSvg = extractSvg(text);
+  } catch (err) {
+    // If a complex local illustration hit the context limit, salvage all already-emitted valid vector paths.
+    const salvaged = isLocalEngineEndpoint ? extractPartialSvg(text) : null;
+    if (!salvaged) throw err;
+    finalSvg = salvaged;
+  }
+  return { svg: finalSvg, contentBox: image.contentBox };
 }
