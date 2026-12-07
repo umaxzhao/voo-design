@@ -7,7 +7,6 @@ import { useI18n } from "../../use_i18n.js";
 import { NODE_KIND } from "../../editor/scene_model.js";
 import { SectionAddButton, StaticSection } from "./property_section.jsx";
 import FillPaintRow from "./fill_paint_row.jsx";
-import ImageContextActions from "./image_context_actions.jsx";
 import { fillPaintsOf, fillStackPatch, paintPatch, hasFillContent } from "./fill-paints.js";
 export function FillSection({
   object,
@@ -87,7 +86,7 @@ export function FillSection({
         fillBlendMode: paint.blendMode,
         imageId: paint.imageId ?? object.imageId,
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
-      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} imageTools={object.kind === NODE_KIND.IMAGE && index === 0 ? <ImageContextActions embedded object={object} engine={engine} editAndCommit={editAndCommit} bitmap={getBitmap?.(object) ?? null} /> : null} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
+      }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}
     {object.maskBase ? <span className="text-[11px] text-neutral-400">{t("editor.props.mask")} · {object.maskType ?? "alpha"}</span> : null}
   </StaticSection>;
