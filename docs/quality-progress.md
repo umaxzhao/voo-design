@@ -12,8 +12,10 @@
   `/tmp/voo-npm-release.pUyIrH/mcp-smoke.log`.
 - Direct publication returned npm `EOTP`. The same tarball was uploaded to
   npm staging for owner approval with 2FA
-  (`2c31e33c-6419-47ec-8d1b-689e97c4a6ed`). Registry publication has yet
-  to be verified. This npm audit does not cover hosted editor deployment.
+  (`2c31e33c-6419-47ec-8d1b-689e97c4a6ed`). After approval, the public
+  registry returned `latest: 0.2.2`, the same tarball SHA-1, and the expanded
+  README. The package source commit is `91dee79c`. This npm audit does not
+  cover hosted editor deployment.
 
 ### VOO MCP editable handoff
 
