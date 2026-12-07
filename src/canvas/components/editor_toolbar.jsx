@@ -3,11 +3,10 @@ import PropTypes from "prop-types";
 import {
   IconCrop,
   IconEraser,
-  IconFrame,
   IconHand,
-  IconSection,
   IconText,
 } from "../icons.jsx";
+import EditorFrameMenu from "./editor_frame_menu.jsx";
 import EditorBrushMenu from "./editor_brush_menu.jsx";
 import EditorSelectMenu from "./editor_select_menu.jsx";
 import ShapeToolsMenu from "./editor_shape_menu.jsx";
@@ -110,17 +109,9 @@ export default function EditorToolbar({
 
         {!motionVariant ? (
           <>
-            {renderTool({
-              id: TOOL.FRAME,
-              icon: <IconFrame size={16} />,
-              label: t("editor.tool.frame"),
-            })}
-
-            {renderTool({
-              id: TOOL.SECTION,
-              icon: <IconSection size={16} />,
-              label: t("editor.tool.section"),
-            })}
+            <div className="relative flex items-center">
+              <EditorFrameMenu tool={tool} onTool={onTool} />
+            </div>
 
             {/* 2. 裁切工具 (Crop) */}
             {renderTool({

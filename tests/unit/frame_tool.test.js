@@ -35,11 +35,17 @@ describe("Frame tool", () => {
     expect(frameIndex).toBeLessThan(cropIndex);
   });
 
-  it("passes TOOL.FRAME to onTool when clicked", () => {
+  it("passes TOOL.FRAME to onTool when clicked and exposes Section in its dropdown", () => {
     const onTool = vi.fn();
     const tree = EditorToolbar({ tool: TOOL.SELECT, onTool });
-    const frameButton = findElement(
+    const frameMenu = findElement(
       tree,
+      (element) => typeof element.type === "function" && element.type.name === "EditorFrameMenu",
+    );
+    expect(frameMenu).toBeTruthy();
+    const menuTree = frameMenu.type(frameMenu.props);
+    const frameButton = findElement(
+      menuTree,
       (element) =>
         element.type === "button" &&
         element.props["aria-label"] === "editor.tool.frame",
@@ -47,5 +53,6 @@ describe("Frame tool", () => {
     expect(frameButton).toBeTruthy();
     frameButton.props.onClick();
     expect(onTool).toHaveBeenCalledWith(TOOL.FRAME);
+    expect(menuTree.props.items.map((item) => item.key)).toEqual([TOOL.FRAME, TOOL.SECTION]);
   });
 });
