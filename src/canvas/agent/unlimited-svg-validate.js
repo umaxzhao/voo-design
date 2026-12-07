@@ -44,7 +44,10 @@ export function validateModelSvgTree(root, warnings) {
     for (const id of references.get(element)) {
       const target = ids.get(id);
       if (!target) {
-        if (element.tag === "use") invalidModelSvg("SVG references a missing definition.");
+        if (element.tag === "use") {
+          element.tag = "metadata";
+          element.children = [];
+        }
         warnings.add(`SVG referenced undefined resource #${id}; omitted that reference so other shapes remain editable.`);
         continue;
       }
