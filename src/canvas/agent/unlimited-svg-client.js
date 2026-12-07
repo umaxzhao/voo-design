@@ -123,7 +123,7 @@ export function extractPartialSvg(text) {
   const closeMatch = body.match(/([\s\S]*(?:<(?:path|rect|circle|ellipse|polygon|polyline|line)\b[^>]*\/>|<\/(?:path|rect|circle|ellipse|polygon|polyline|line|text|g)>))/);
   if (!closeMatch) return null;
   const fragment = closeMatch[1];
-  const openGroups = (fragment.match(/<g(?:\s[^>]*)?>/g) || []).length;
+  const openGroups = (fragment.match(/<g(?:\s[^>]*)?(?<!\/)>/g) || []).length;
   const closeGroups = (fragment.match(/<\/g>/g) || []).length;
   const missingCloses = "</g>".repeat(Math.max(0, openGroups - closeGroups));
   const candidate = `${text.slice(start, openEnd + 1)}${fragment}${missingCloses}</svg>`;
@@ -160,7 +160,7 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
       top_p: 1,
       top_k: 0,
       repetition_penalty: 1,
-      max_tokens: 30000,
+      max_tokens: isLocalEngineEndpoint ? 16000 : 30000,
       messages: [{ role: "user", content: [
         { type: "image_url", image_url: { url: image.url } },
         // Local llama-server already injects the vision placeholder for image_url;

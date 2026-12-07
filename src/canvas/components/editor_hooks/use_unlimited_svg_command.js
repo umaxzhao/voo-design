@@ -26,6 +26,7 @@ export function useUnlimitedSvgCommand(engine, imageId) {
       }
     } catch (error) {
       if (controller.signal.aborted) return;
+      console.error("[unlimited-svg] vectorization failed:", error);
       const key = {
         unlimitedSvgProviderMissing: "editor.unlimitedSvg.configure",
         unlimitedSvgProviderAmbiguous: "editor.unlimitedSvg.ambiguous",
