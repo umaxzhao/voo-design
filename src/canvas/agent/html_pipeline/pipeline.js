@@ -157,7 +157,7 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       if (stage !== 'repair') { stage = 'repair'; progress(stage, 'in_progress'); }
       await streamer.snapshot(reviewed.html); await streamer.flush(); progress(stage, 'completed');
     }
-    const imageSlots = [...streamer.previous.values()].filter(v => v.node.imagePrompt).slice(0, 4);
+    const imageSlots = [...streamer.previous.values()].filter(v => v.node.imagePrompt).slice(0, 6);
     imageAssetSlots = imageSlots.length;
     // Image slots become independent editable raster layers via cloud provider or local Qwen Image 2.1 / FLUX.2.
     const imageGenerator = (!globalThis.__VOO_DESIGN_BENCH__ || globalThis.__VOO_DESIGN_BENCH_IMAGES__)

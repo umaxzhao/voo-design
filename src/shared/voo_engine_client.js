@@ -429,8 +429,8 @@ export async function resolveLocalEngineImageConfig({ fetch: fetchImpl } = {}) {
   }
   if (candidateIds.length === 0) return null;
   const preferredId =
-    candidateIds.find((id) => id === "qwen-image-2.1-q4") ||
-    candidateIds.find((id) => id === "flux2-klein-4b-q4") ||
+    candidateIds.find((id) => id === "flux2-klein-4b" || id === "flux2-klein-4b-q4") ||
+    candidateIds.find((id) => id === "qwen-image-2.1-q4" || id === "qwen-image-2.1") ||
     candidateIds[0];
   return {
     providerId: "local",
