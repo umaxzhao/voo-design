@@ -46,7 +46,7 @@ export default function AgentSelectionSuggestions({
     <div
       data-testid="agent-selection-suggestions"
       aria-label={t("agent.panel.selectionSuggestions")}
-      className="mx-3 mb-2 flex shrink-0 flex-wrap gap-1.5"
+      className="mt-3 flex shrink-0 flex-wrap gap-1.5"
     >
       {suggestions.map((id) => (
         <button
