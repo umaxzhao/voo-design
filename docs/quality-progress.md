@@ -1306,3 +1306,22 @@ Mac Intel/Apple Silicon 已签名、公证；Windows 未签名。
 
 历史记录保留原提交、失败和限制；其中“本轮”“未提交”“当前”只属于
 当时版本。后续每轮只更新本入口当前状态，并记录精确提交与证据。
+## 2026-12-07 DeepSeek Harness 插件市场发布
+
+`platform.dsh-plugin-market` 已发布，未改动界面行为。新增的市场构建不带构建期绝对路径：`mcp-voo` 行注入 `profileContext`，装载时解析
+`<profile>/node_modules/voo/scripts/mcp-server.mjs`。索引地址
+`https://raw.githubusercontent.com/umaxzhao/dsh-voo/main/index.json`，产物仓库
+[umaxzhao/dsh-voo](https://github.com/umaxzhao/dsh-voo)，固定提交
+`b4bc27a89a46580eaae3d1da9e3c71f5c48cfa52`，源码 PR
+[#143](https://github.com/umaxzhao/voo-design/pull/143)。
+
+验证：`dsh_market_bundle` 6 项与 `dsh_connector_plugin` 8 项单测通过；索引通过 DSH 0.2.2-rc.5 的
+`parseMarketIndex`；在全新 profile 中从固定 Git 提交安装并以同版本 DSH 启动，编辑器面板、模型桥和
+`node …/node_modules/voo/scripts/mcp-server.mjs` 子进程均实际启动。dshopen 已提交
+[#1027](https://github.com/polang233/dsh-plugin-index/issues/1027)。
+
+未验收：Desktop 的 Discover 卡片与一键安装未做视觉核对（当前会话无法读取 Web UI 令牌）；awesome-dsh-plugin
+要求产物仓库创建满 1 天，尚未投稿；dsh.so 按 `dsh-plugin` topic 自动抓取，尚未收录。直接以纯 Node 运行
+`scripts/build-agent-plugin.mjs` 会因已安装的 `lucide-react` 1.59.0 不再导出 `__iconData` 而失败，属既有依赖漂移，
+本次产物用临时解析垫片构建。`docs/quality-progress.md` 顶部当时存在其他并行工作的合并冲突标记，本节只追加在文件末尾。
+详细证据见 [DSH 插件市场审查](dsh-plugin-market.md)。
