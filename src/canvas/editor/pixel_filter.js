@@ -250,90 +250,130 @@ export function applySolarize(data, width, height, amount) {
 }
 
 /**
- * Halftone: simulates newspaper halftone printing grid dots in document space
- * so dot spacing stays locked to the artwork across all viewport zoom levels.
+ * Halftone: genuine 45° rotated print-screen halftone in document space.
+ * Converts continuous tones into area-proportional anti-aliased dots on a clean
+ * paper ground, locked to naturalWidth so zooming never alters dot size.
  */
 export function applyHalftone(data, width, height, amount, naturalWidth = width) {
   if (!(amount > 0)) return data;
   if (!Number.isFinite(amount)) return data;
   const amountC = Math.min(amount, 100);
   const scale = naturalWidth > 0 ? width / naturalWidth : 1;
-  const naturalCell = Math.max(3, Math.round(4 + (amountC / 100) * 12));
+  // amount (1..100) controls screen dot pitch in document pixels (4px..24px).
+  const naturalCell = 4 + (amountC / 100) * 20;
   const cell = naturalCell * scale;
-  const amountFactor = amountC / 100;
+  const PAPER = 246;
 
-  // At very low zoom where each halftone cell is smaller than ~1.5 screen px,
-  // use analytical dot area coverage to avoid moiré flicker or oversized dots.
+  // At very low zoom where each screen cell is smaller than 1.5 screen px,
+  // use analytical area coverage so brightness stays identical without moiré.
   if (cell < 1.5) {
     for (let i = 0; i < data.length; i += 4) {
       if (data[i + 3] === 0) continue;
-      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
-      const radiusRatio = (1 - lum / 255) * amountFactor;
-      const cov = Math.min(1, (Math.PI / 4) * radiusRatio * radiusRatio);
-      const paperR = Math.min(255, data[i] + 30);
-      const paperG = Math.min(255, data[i + 1] + 30);
-      const paperB = Math.min(255, data[i + 2] + 30);
-      data[i] = Math.round(paperR * (1 - cov) + 20 * cov);
-      data[i + 1] = Math.round(paperG * (1 - cov) + 20 * cov);
-      data[i + 2] = Math.round(paperB * (1 - cov) + 20 * cov);
+      const r = data[i];
+      const g = data[i + 1];
+      const b = data[i + 2];
+      const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      const cov = Math.max(0, Math.min(1, 1 - lum));
+      const inkR = r * 0.72;
+      const inkG = g * 0.72;
+      const inkB = b * 0.72;
+      data[i] = Math.round(PAPER * (1 - cov) + inkR * cov);
+      data[i + 1] = Math.round(PAPER * (1 - cov) + inkG * cov);
+      data[i + 2] = Math.round(PAPER * (1 - cov) + inkB * cov);
     }
     return data;
   }
 
   const src = Uint8ClampedArray.from(data);
-  const rows = Math.ceil(height / cell);
-  const cols = Math.ceil(width / cell);
+  const cosA = Math.SQRT1_2; // 45° classic print screen
+  const sinA = Math.SQRT1_2;
+  const invCell = 1 / cell;
+  // Max radius = cell * 0.72 so pure black dots overlap solidly with zero gaps.
+  const maxRadius = cell * 0.72;
+  const sampleOffset = Math.max(1, Math.round(cell * 0.25));
 
-  for (let rowIdx = 0; rowIdx < rows; rowIdx += 1) {
-    const y0 = Math.floor(rowIdx * cell);
-    const y1 = Math.min(height, Math.floor((rowIdx + 1) * cell));
-    if (y1 <= y0) continue;
-    const cy = (rowIdx + 0.5) * cell;
-    for (let colIdx = 0; colIdx < cols; colIdx += 1) {
-      const x0 = Math.floor(colIdx * cell);
-      const x1 = Math.min(width, Math.floor((colIdx + 1) * cell));
-      if (x1 <= x0) continue;
-      let lumSum = 0;
-      let count = 0;
-      for (let py = y0; py < y1; py += 1) {
-        for (let px = x0; px < x1; px += 1) {
-          const o = (py * width + px) * 4;
-          if (src[o + 3] === 0) continue;
-          lumSum += 0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2];
-          count += 1;
-        }
-      }
-      if (count === 0) continue;
-      const avgLum = lumSum / count;
-      const dotRadius = (cell / 2) * (1 - avgLum / 255) * amountFactor;
-      const cx = (colIdx + 0.5) * cell;
+  // Cache cell averages keyed by integer rotated grid coordinates (cu, cv).
+  const cellCache = new Map();
+  const sampleCell = (cu, cv) => {
+    const key = (cu + 32768) * 65536 + (cv + 32768);
+    const cached = cellCache.get(key);
+    if (cached) return cached;
 
-      for (let py = y0; py < y1; py += 1) {
-        const dy = py + 0.5 - cy;
-        for (let px = x0; px < x1; px += 1) {
-          const o = (py * width + px) * 4;
-          if (data[o + 3] === 0) continue;
-          const dx = px + 0.5 - cx;
-          const dist = Math.sqrt(dx * dx + dy * dy);
-          // 1px anti-aliased transition keeps dot edges stable while zooming.
-          const cov = Math.max(0, Math.min(1, dotRadius + 0.5 - dist));
-          const paperR = Math.min(255, data[o] + 30);
-          const paperG = Math.min(255, data[o + 1] + 30);
-          const paperB = Math.min(255, data[o + 2] + 30);
-          if (cov >= 1) {
-            data[o] = 20;
-            data[o + 1] = 20;
-            data[o + 2] = 20;
-          } else if (cov <= 0) {
-            data[o] = paperR;
-            data[o + 1] = paperG;
-            data[o + 2] = paperB;
-          } else {
-            data[o] = Math.round(paperR * (1 - cov) + 20 * cov);
-            data[o + 1] = Math.round(paperG * (1 - cov) + 20 * cov);
-            data[o + 2] = Math.round(paperB * (1 - cov) + 20 * cov);
-          }
-        }
+    // Center of rotated cell (cu, cv) back in buffer pixel coordinates.
+    const uCenter = (cu + 0.5) * cell;
+    const vCenter = (cv + 0.5) * cell;
+    const cx = uCenter * cosA - vCenter * sinA;
+    const cy = uCenter * sinA + vCenter * cosA;
+
+    // 5-point box sample inside the cell (center + 4 corners) for smooth tone.
+    let rSum = 0;
+    let gSum = 0;
+    let bSum = 0;
+    let count = 0;
+    const offsets = [
+      [0, 0],
+      [-sampleOffset, -sampleOffset],
+      [sampleOffset, -sampleOffset],
+      [-sampleOffset, sampleOffset],
+      [sampleOffset, sampleOffset],
+    ];
+    for (let k = 0; k < offsets.length; k += 1) {
+      const sx = Math.max(0, Math.min(width - 1, Math.round(cx + offsets[k][0])));
+      const sy = Math.max(0, Math.min(height - 1, Math.round(cy + offsets[k][1])));
+      const o = (sy * width + sx) * 4;
+      if (src[o + 3] === 0) continue;
+      rSum += src[o];
+      gSum += src[o + 1];
+      bSum += src[o + 2];
+      count += 1;
+    }
+
+    const avgR = count > 0 ? rSum / count : PAPER;
+    const avgG = count > 0 ? gSum / count : PAPER;
+    const avgB = count > 0 ? bSum / count : PAPER;
+    const avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255;
+    // Area-proportional radius: pi * r^2 ~ (1 - lum) -> r ~ sqrt(1 - lum).
+    const radius = maxRadius * Math.sqrt(Math.max(0, 1 - avgLum));
+    const entry = {
+      radius,
+      inkR: avgR * 0.72,
+      inkG: avgG * 0.72,
+      inkB: avgB * 0.72,
+    };
+    cellCache.set(key, entry);
+    return entry;
+  };
+
+  for (let py = 0; py < height; py += 1) {
+    const y = py + 0.5;
+    for (let px = 0; px < width; px += 1) {
+      const o = (py * width + px) * 4;
+      if (src[o + 3] === 0) continue;
+      const x = px + 0.5;
+
+      // Rotate pixel into 45° halftone screen space.
+      const u = x * cosA + y * sinA;
+      const v = -x * sinA + y * cosA;
+      const cu = Math.floor(u * invCell);
+      const cv = Math.floor(v * invCell);
+      const du = u - (cu + 0.5) * cell;
+      const dv = v - (cv + 0.5) * cell;
+      const dist = Math.sqrt(du * du + dv * dv);
+
+      const { radius, inkR, inkG, inkB } = sampleCell(cu, cv);
+      const cov = Math.max(0, Math.min(1, radius + 0.5 - dist));
+      if (cov <= 0) {
+        data[o] = PAPER;
+        data[o + 1] = PAPER;
+        data[o + 2] = PAPER;
+      } else if (cov >= 1) {
+        data[o] = Math.round(inkR);
+        data[o + 1] = Math.round(inkG);
+        data[o + 2] = Math.round(inkB);
+      } else {
+        data[o] = Math.round(PAPER * (1 - cov) + inkR * cov);
+        data[o + 1] = Math.round(PAPER * (1 - cov) + inkG * cov);
+        data[o + 2] = Math.round(PAPER * (1 - cov) + inkB * cov);
       }
     }
   }

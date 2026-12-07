@@ -178,19 +178,32 @@ describe("single filter surface", () => {
     expect(html).not.toContain('data-testid="editor-live-filter-section"');
   });
 
-  it("keeps halftone dot spacing proportional to naturalWidth across zoom levels", () => {
+  it("renders genuine halftone dots on clean paper and preserves tone across zoom levels", () => {
     const entry = createLiveFilterEntry("halftone", { value: 50 });
-    // At natural 64x64 (amount=50 -> naturalCell=10), center of cell (0,0) is ~(5,5).
-    // At 50% zoom (32x32, naturalWidth=64), cell is 5px, so center of cell (0,0) is ~(2.5,2.5)
-    // and cell (1,0) center is ~(7.5,2.5) — dark dot repeats every 5 buffer px, not every 10px.
-    const half = new Uint8ClampedArray(32 * 32 * 4).fill(80);
+    const full = new Uint8ClampedArray(64 * 64 * 4).fill(150);
+    const half = new Uint8ClampedArray(32 * 32 * 4).fill(150);
+    for (let i = 3; i < full.length; i += 4) full[i] = 255;
     for (let i = 3; i < half.length; i += 4) half[i] = 255;
+
+    applyLiveFilterStack(full, 64, 64, [entry], 64);
     applyLiveFilterStack(half, 32, 32, [entry], 64);
 
-    // Pixel (2,2) is inside cell (0,0)'s dot; pixel (5,2) is on the boundary between cell 0 and 1 (light paper);
-    // pixel (7,2) is inside cell (1,0)'s dot.
-    const lumAt = (x, y) => half[(y * 32 + x) * 4];
-    expect(lumAt(2, 2)).toBeLessThan(lumAt(5, 2));
-    expect(lumAt(7, 2)).toBeLessThan(lumAt(5, 2));
+    // Must contain both crisp paper background pixels (>= 240) and ink dot pixels (<= 120).
+    let hasPaper = false;
+    let hasInk = false;
+    let fullSum = 0;
+    for (let i = 0; i < full.length; i += 4) {
+      if (full[i] >= 240) hasPaper = true;
+      if (full[i] <= 120) hasInk = true;
+      fullSum += full[i];
+    }
+    expect(hasPaper).toBe(true);
+    expect(hasInk).toBe(true);
+
+    let halfSum = 0;
+    for (let i = 0; i < half.length; i += 4) halfSum += half[i];
+    const fullMean = fullSum / (64 * 64);
+    const halfMean = halfSum / (32 * 32);
+    expect(Math.abs(fullMean - halfMean)).toBeLessThan(20);
   });
 });
