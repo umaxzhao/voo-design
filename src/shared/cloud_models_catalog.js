@@ -68,6 +68,7 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
   // never reach the picker, however the server prices them.
   "claude-opus-5-5",
   "claude-sonnet-5-5",
+  "claude-haiku-5-5",
 
   // Image (302 async image, OpenAI image, Google image, Ark Seedream, DashScope Qwen image)
   "doubao-seedream-5-0-pro-260628",

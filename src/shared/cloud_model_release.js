@@ -4,6 +4,18 @@ export const VERIFIED_CLOUD_MODEL_RELEASES = Object.freeze({
     date: "2026-10-01",
     source: "https://ai.google.dev/gemini-api/docs/models",
   },
+  "claude-opus-5-5": {
+    date: "2026-09-29",
+    source: "https://docs.anthropic.com/en/docs/about-claude/models/overview",
+  },
+  "claude-sonnet-5-5": {
+    date: "2026-09-29",
+    source: "https://docs.anthropic.com/en/docs/about-claude/models/overview",
+  },
+  "claude-haiku-5-5": {
+    date: "2026-09-29",
+    source: "https://docs.anthropic.com/en/docs/about-claude/models/overview",
+  },
   "gpt-image-2.5-sunburst": {
     date: "2026-09-08",
     source: "https://developers.openai.com/api/docs/models",
