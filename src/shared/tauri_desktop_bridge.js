@@ -75,30 +75,28 @@ export function installTauriDesktopBridge() {
       isTauri: true,
       takePendingVooFiles: () => tauriInvoke("take_pending_voo_files"),
       version: () => tauriInvoke("desktop_version"),
-      ...(platform === "darwin" && {
-        updates: {
-          status: async () => ({ state: await tauriInvoke("desktop_update_status") }),
-          quitAndInstall: () => tauriInvoke("install_desktop_update"),
-          onStatus(listener) {
-            let active = true;
-            let pending = false;
-            const poll = async () => {
-              if (pending) return;
-              pending = true;
-              try {
-                const state = await tauriInvoke("desktop_update_status");
-                if (active) listener({ state });
-              } catch {
-                // Retry after the native bridge is available.
-              } finally {
-                pending = false;
-              }
-            };
-            const timer = setInterval(poll, 3000);
-            return () => { active = false; clearInterval(timer); };
-          },
+      updates: {
+        status: async () => ({ state: await tauriInvoke("desktop_update_status") }),
+        quitAndInstall: () => tauriInvoke("install_desktop_update"),
+        onStatus(listener) {
+          let active = true;
+          let pending = false;
+          const poll = async () => {
+            if (pending) return;
+            pending = true;
+            try {
+              const state = await tauriInvoke("desktop_update_status");
+              if (active) listener({ state });
+            } catch {
+              // Retry after the native bridge is available.
+            } finally {
+              pending = false;
+            }
+          };
+          const timer = setInterval(poll, 3000);
+          return () => { active = false; clearInterval(timer); };
         },
-      }),
+      },
       getHardwareInfo: () => tauriInvoke("get_hardware_info"),
       remoteServer: {
         status: () => callRemoteServer("/remote-server/status", "GET"),

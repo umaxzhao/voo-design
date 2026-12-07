@@ -87,9 +87,7 @@ await withEditorBrowser(
       false,
     );
     assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), false);
-    for (const button of await bar
-      .locator("button.app-title-desktop-action")
-      .all()) {
+    for (const button of [openButton(), bar.getByTestId("titlebar-export")]) {
       assert.equal(await button.locator("svg").count(), 0);
       const bounds = await button.boundingBox();
       assert.ok(

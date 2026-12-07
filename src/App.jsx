@@ -130,7 +130,7 @@ export default function App() {
   const { t } = useI18n();
   useEffect(() => {
     const desktop = window.vooDesktop;
-    if (!desktop?.takePendingVooFiles || desktop.platform !== "darwin") return undefined;
+    if (!desktop?.takePendingVooFiles) return undefined;
     let active = true;
     let draining = false;
     let requested = false;
@@ -149,13 +149,13 @@ export default function App() {
               const result = await openVooProject({ store: useDesignStore.getState(), fileOrPath });
               if (!result?.success) throw new Error("voo-document-open-failed");
             } catch (error) {
-              console.error("Failed to open VOO document from Finder", error);
+              console.error("Failed to open VOO document from the desktop", error);
               window.alert(t("editor.openFailed"));
             }
           }
         }
       } catch (error) {
-        console.error("Failed to receive VOO documents from Finder", error);
+        console.error("Failed to receive VOO documents from the desktop", error);
       } finally {
         draining = false;
       }

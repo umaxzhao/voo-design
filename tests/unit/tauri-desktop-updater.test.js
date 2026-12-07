@@ -39,7 +39,10 @@ describe("Tauri updater", () => {
     expect(invoke).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps this updater unavailable on other Tauri platforms", () => {
-    expect(install("Win32").updates).toBeUndefined();
+  it.each(["MacIntel", "Win32", "Linux x86_64"])("connects the updater on %s", async (platform) => {
+    const { invoke, updates } = install(platform);
+    invoke.mockResolvedValueOnce("idle");
+    expect(await updates.status()).toEqual({ state: "idle" });
+    expect(invoke).toHaveBeenCalledWith("desktop_update_status", {});
   });
 });

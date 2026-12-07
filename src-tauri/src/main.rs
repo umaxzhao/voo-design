@@ -12,10 +12,9 @@ use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
+use tauri_plugin_dialog::DialogExt;
 
-#[cfg(target_os = "macos")]
 mod desktop_updates;
-#[cfg(target_os = "macos")]
 use desktop_updates::{desktop_update_status, install_desktop_update};
 
 #[derive(Default)]
@@ -375,93 +374,34 @@ struct DialogOptions {
 }
 
 #[tauri::command]
-fn pick_directory(options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let prompt = options
-            .and_then(|o| o.prompt)
-            .unwrap_or_else(|| "Choose folder".to_string())
-            .replace('"', "\\\"");
-        let script = format!("POSIX path of (choose folder with prompt \"{prompt}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() { None } else { Some(path) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = options;
-        None
-    }
+async fn pick_directory(app: tauri::AppHandle, options: Option<DialogOptions>) -> Option<PathBuf> {
+    let title = options.and_then(|options| options.prompt).unwrap_or_else(|| "Choose folder".into());
+    app.dialog().file().set_title(title).blocking_pick_folder()?.into_path().ok()
 }
 
 #[tauri::command]
-fn pick_open_file(options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let prompt = options
-            .and_then(|o| o.prompt)
-            .unwrap_or_else(|| "Open file".to_string())
-            .replace('"', "\\\"");
-        let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() { None } else { Some(path) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = options;
-        None
-    }
+async fn pick_open_file(app: tauri::AppHandle, options: Option<DialogOptions>) -> Option<PathBuf> {
+    let title = options.and_then(|options| options.prompt).unwrap_or_else(|| "Open file".into());
+    app.dialog().file().set_title(title).blocking_pick_file()?.into_path().ok()
 }
 
 #[tauri::command]
-fn pick_save_file(app: tauri::AppHandle, options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let suggested = options
-            .and_then(|o| o.default_name)
-            .unwrap_or_else(|| "design.voo".to_string());
-        let target = Path::new(&suggested);
-        let name = target.file_name()?.to_str()?;
-        let folder = if target.is_absolute() {
-            target.parent().filter(|path| path.is_dir()).map(Path::to_path_buf)
-        } else {
-            app.path().document_dir().ok()
-                .map(|path| path.join("VOO").join("Projects"))
-                .filter(|path| fs::create_dir_all(path).is_ok())
-        };
-        let script = r#"on run argv
-    set proposedName to item 1 of argv
-    if length of argv is 2 then
-        set destination to POSIX file (item 2 of argv) as alias
-        return POSIX path of (choose file name default name proposedName default location destination)
-    end if
-    return POSIX path of (choose file name default name proposedName)
-end run"#;
-        let mut command = Command::new("/usr/bin/osascript");
-        command.args(["-e", script, "--", name]);
-        if let Some(folder) = folder {
-            command.arg(folder);
-        }
-        let out = command.output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8(out.stdout).ok()?;
-        let path = path.strip_suffix('\n').unwrap_or(&path);
-        (!path.is_empty()).then(|| path.to_string())
+async fn pick_save_file(app: tauri::AppHandle, options: Option<DialogOptions>) -> Option<PathBuf> {
+    let suggested = options.and_then(|options| options.default_name).unwrap_or_else(|| "design.voo".into());
+    let target = Path::new(&suggested);
+    let name = target.file_name()?.to_str()?;
+    let directory = if target.is_absolute() {
+        target.parent().filter(|path| path.is_dir()).map(Path::to_path_buf)
+    } else {
+        app.path().document_dir().ok()
+            .map(|path| path.join("VOO").join("Projects"))
+            .filter(|path| fs::create_dir_all(path).is_ok())
+    };
+    let mut dialog = app.dialog().file().set_file_name(name);
+    if let Some(directory) = directory {
+        dialog = dialog.set_directory(directory);
     }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = (app, options);
-        None
-    }
+    dialog.blocking_save_file()?.into_path().ok()
 }
 
 #[tauri::command]
@@ -638,28 +578,28 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
     });
 }
 
-#[cfg(not(target_os = "macos"))]
-#[tauri::command]
-fn desktop_update_status() -> &'static str { "idle" }
-
-#[cfg(not(target_os = "macos"))]
-#[tauri::command]
-fn install_desktop_update() -> Result<(), String> { Err("Updates are not configured for this build".into()) }
-
 fn main() {
-    let builder = tauri::Builder::default();
-    #[cfg(target_os = "macos")]
-    let builder = builder
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .manage(desktop_updates::DesktopUpdates::default());
-    builder
+        .manage(desktop_updates::DesktopUpdates::default())
         .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
         .setup(|app| {
-            #[cfg(target_os = "macos")]
             desktop_updates::start(app.handle().clone());
+            #[cfg(not(target_os = "macos"))]
+            if let Ok(mut pending) = app.state::<PendingVooFiles>().0.lock() {
+                pending.extend(std::env::args_os().skip(1).filter_map(|argument| {
+                    let path = PathBuf::from(argument);
+                    if path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("voo")) {
+                        path.canonicalize().ok().filter(|file| file.is_file())
+                    } else {
+                        None
+                    }
+                }));
+            }
             start_desktop_mcp_bridge(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {

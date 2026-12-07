@@ -55,6 +55,7 @@
   },
   "devDependencies": {
     "@electron/asar": "^3.4.1",
+    "@tauri-apps/cli": "2.13.0",
     "@vitejs/plugin-react": "^4.3.3",
     "@voo/canvas-core": "file:vendor/voo-canvas-core",
     "ag-psd": "^31.0.2",
