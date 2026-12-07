@@ -1,5 +1,11 @@
 # 项目检查总进度
 
+## 2026-12-07 GPUI 独立画布预览
+
+基于 `493f4518` 的只读原生分支通过同稿回放。首次放大后的最长回调间隔中位为 19.0 ms（WK 基线 209 ms），反向平移为 18.0 ms（WK 基线 228 ms）。首次原生高清实际呈现中位为 90.5 ms。两次 Metal 画面与预生成瓦片完全一致，对实时桌面精绘有 0.254% 像素不同。实体输入延迟、原生矢量编辑与高倍率画质仍待验证。[原稿、实测二进制、发布边界和完整记录](performance/README.md#2026-12-07-gpui-独立画布预览)
+
+在主线基准 `5ae7ce8b` 上复验了 GPUI 提交 `5c097157` 的移植。原稿第 1 页的清单及 70 张瓦片与实验分支逐字节一致。首次放大、反向平移和连续手势的三次回放均等到可见高清瓦片提交完成。移植后的 7 项 Rust 单测与 43 项画布单测通过。[复验记录](performance/README.md#2026-12-07-gpui-独立画布预览)
+
 ## 2026-12-04 本地矢量化、BEN3 与桌面模型版本
 
 `images.rustorizer-vectorization`、`images.ben3-matting`、`platform.desktop-model-editions` 覆盖部分通过。Windows Chrome 实测从底部 AI 工具菜单把图片转成可编辑圆形和路径，一次撤销恢复原文档。Agent 再跑一次共启动两个 Worker，复用首次下载的 WASM。真实 BEN3 ONNX 用单线程 WASM 接受 1024 × 1024 RGB 张量并输出同尺寸的有限浮点遮罩。标准构建不含模型资源，完整模型构建通过七个资产的大小和哈希校验。Windows 全量单测剩余失败已在父版本复现。证据、修订和未验收范围见 [图像审查](audits/image-processing-audit.md#rustorizer-ben3-and-model-editions)。
