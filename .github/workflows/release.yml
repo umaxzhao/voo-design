@@ -1,175 +1,81 @@
-name: Release
+name: VOO Tauri Windows and Linux packages
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
     inputs:
-      create_draft:
-        description: Assemble a draft prerelease after all native checks pass
-        type: boolean
-        default: false
-      full_models:
-        description: Build full-model installers as Actions artifacts
-        type: boolean
-        default: false
+      source_sha:
+        required: true
+        type: string
+      version:
+        required: true
+        type: string
 permissions:
   contents: read
-concurrency:
-  group: desktop-release-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
-  checks:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          lfs: true
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.14'
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      # Fail early on Linux raster differences and host-installed CLI assumptions.
-      # The complete gate below retains these same assertions and evidence.
-      - name: Check Linux text and offline menu parity
-        run: |
-          node tests/e2e/html2nodes.e2e.mjs
-          node tests/e2e/ui-responsive-editor.e2e.mjs
-          node tests/e2e/editor-optional-loading.e2e.mjs
-        env:
-          VOO_BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/desktop-browser-evidence
-      - run: node scripts/verify-editor-release.mjs
-        env:
-          GOMAXPROCS: '1'
-          VITEST_MAX_FORKS: '2'
-          VITEST_MIN_FORKS: '1'
-          VOO_RELEASE_BROWSER_CONCURRENCY: '2'
-          VOO_RELEASE_REPORT: ${{ runner.temp }}/desktop-web-release.json
-          VOO_BROWSER_EVIDENCE_DIR: ${{ runner.temp }}/desktop-browser-evidence
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: web-gate-evidence
-          path: |
-            ${{ runner.temp }}/desktop-web-release.json
-            ${{ runner.temp }}/desktop-browser-evidence/**
-          if-no-files-found: error
-  build:
-    timeout-minutes: 45
+  bundle:
+    timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: ubuntu-24.04
-            platform: linux
-            arch: x64
-          - os: windows-2025
-            platform: win
-            arch: x64
-          - os: macos-15-intel
-            platform: mac
-            arch: x64
-          - os: macos-15
-            platform: mac
-            arch: arm64
-    runs-on: ${{ matrix.os }}
+          - {os: windows-2025, platform: win}
+          - {os: ubuntu-22.04, platform: linux}
+    runs-on: ${ matrix.os }
     steps:
       - uses: actions/checkout@v4
         with:
+          repository: umaxzhao/voo-design
+          ref: ${ inputs.source_sha }
+          persist-credentials: false
           lfs: true
       - uses: actions/setup-node@v4
         with:
           node-version: '22.14'
           cache: npm
-      - run: npm ci
-      - name: Package on the native architecture
+      - name: Validate exact source
         env:
-          VOO_BUNDLE_MODELS: ${{ inputs.full_models && '1' || '0' }}
-          CSC_LINK: ${{ matrix.platform == 'mac' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ matrix.platform == 'mac' && secrets.CSC_KEY_PASSWORD || '' }}
-          WIN_CSC_LINK: ${{ matrix.platform == 'win' && secrets.WIN_CSC_LINK || '' }}
-          WIN_CSC_KEY_PASSWORD: ${{ matrix.platform == 'win' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        run: npm run release:build -- ${{ matrix.platform }} ${{ matrix.arch }}
-      - name: Native packaged smoke (Linux)
-        if: matrix.platform == 'linux'
-        run: xvfb-run -a npm run release:smoke -- linux x64
-      - name: Native packaged smoke (macOS and Windows)
-        if: matrix.platform != 'linux'
-        run: npm run release:smoke -- ${{ matrix.platform }} ${{ matrix.arch }}
-      - uses: actions/upload-artifact@v4
-        if: ${{ !inputs.full_models }}
-        with:
-          name: desktop-${{ matrix.platform }}-${{ matrix.arch }}
-          if-no-files-found: error
-          path: |
-            release/*.AppImage
-            release/*.dmg
-            release/*.zip
-            release/*.exe
-            release/*.blockmap
-            release/beta*.yml
-            release/alpha*.yml
-            release/latest*.yml
-            release/evidence/*
-      - uses: actions/upload-artifact@v4
-        if: inputs.full_models
-        with:
-          name: full-models-${{ matrix.platform }}-${{ matrix.arch }}
-          if-no-files-found: error
-          path: |
-            release/*-full-models.AppImage
-            release/*-full-models.dmg
-            release/*-full-models.exe
-      - uses: actions/upload-artifact@v4
-        if: inputs.full_models
-        with:
-          name: full-models-evidence-${{ matrix.platform }}-${{ matrix.arch }}
-          if-no-files-found: error
-          path: release/evidence/*
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: diagnostics-${{ matrix.platform }}-${{ matrix.arch }}
-          path: release/evidence/*
-          if-no-files-found: ignore
-  draft:
-    needs: [checks, build]
-    if: ${{ !inputs.full_models && (startsWith(github.ref, 'refs/tags/') || inputs.create_draft) }}
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22.14'
-          cache: npm
-      - run: npm ci --ignore-scripts
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: desktop-*
-          path: desktop-artifacts
-      - run: node scripts/assemble-desktop-release.mjs desktop-artifacts release-ready
-      - name: Create complete draft only
+          EXPECTED_SOURCE: ${ inputs.source_sha }
+          EXPECTED_VERSION: ${ inputs.version }
+        run: node -e "const a=require('node:assert/strict'); a.equal(require('node:child_process').execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),process.env.EXPECTED_SOURCE); a.equal(require('./package.json').version,process.env.EXPECTED_VERSION); a.equal(require('./src-tauri/tauri.conf.json').version,process.env.EXPECTED_VERSION)"
+      - uses: dtolnay/rust-toolchain@stable
+      - if: runner.os == 'Linux'
+        run: |
+          timeout 180 sudo apt-get update
+          timeout 240 sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libfuse2 xvfb xdotool xauth
+      - run: npm ci --no-audit --no-fund
+      - name: Build Tauri installer
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: node scripts/build-tauri-native-release.mjs tauri-output
+      - if: runner.os == 'Linux'
+        name: Launch AppImage in X11
         shell: bash
         run: |
-          VERSION=$(node -p 'require("./package.json").version')
-          TAG="v$VERSION"
-          if [[ "$GITHUB_REF" == refs/tags/* && "$GITHUB_REF_NAME" != "$TAG" ]]; then
-            echo "Version tag differs from package.json" >&2
-            exit 1
-          fi
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to replace existing assets" >&2
-            exit 1
-          fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --draft --prerelease \
-            --title "VOO Design $VERSION" --notes-file release-ready/RELEASE-NOTES.md
-          gh release upload "$TAG" release-ready/*
+          set -euo pipefail
+          chmod +x tauri-output/*.AppImage
+          timeout 65 xvfb-run -a bash -c 'APPIMAGE_EXTRACT_AND_RUN=1 "$1" --ozone-platform=x11 > /tmp/voo-appimage.log 2>&1 & pid=$!; for i in $(seq 1 35); do if xdotool search --onlyvisible --name "VOO Create"; then kill "$pid" || true; exit 0; fi; sleep 1; done; cat /tmp/voo-appimage.log; kill "$pid" || true; exit 1' _ "$(realpath tauri-output/*.AppImage)"
+      - if: runner.os == 'Windows'
+        name: Install and launch Windows app
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = (Get-ChildItem tauri-output/*-setup.exe).FullName
+          $directory = Join-Path $env:RUNNER_TEMP 'VOOTauriSmoke'
+          $installer = Start-Process $setup -ArgumentList '/S',"/D=$directory" -PassThru
+          if (!$installer.WaitForExit(120000)) { $installer.Kill(); throw 'Installer timed out' }
+          if ($installer.ExitCode -ne 0) { throw "Installer exited $($installer.ExitCode)" }
+          $app = Start-Process (Join-Path $directory 'voo-design-tauri.exe') -PassThru
+          try {
+            for ($i = 0; $i -lt 40; $i++) {
+              $app.Refresh()
+              if ($app.HasExited) { throw "Application exited $($app.ExitCode)" }
+              if ($app.MainWindowTitle -like '*VOO Create*') { Write-Output 'Opened installed VOO Create window'; exit 0 }
+              Start-Sleep -Seconds 1
+            }
+            throw 'Application window did not appear'
+          } finally { if (!$app.HasExited) { Stop-Process $app.Id -Force } }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tauri-${ matrix.platform }
+          path: tauri-output/
+          if-no-files-found: error
+          retention-days: 3
