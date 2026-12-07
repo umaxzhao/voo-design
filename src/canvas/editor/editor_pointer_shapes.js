@@ -182,11 +182,13 @@ export function createShapesPointerGestures({
       opacity: api.getShapeOpacity?.() ?? 1,
     };
     const node =
-      api.getTool() === TOOL.FRAME
-        ? api.addFrameAt(point, { intoFrame: true })
-        : api.getTool() === TOOL.ELLIPSE
-          ? api.addEllipseAt(point, style)
-          : api.addRectAt(point, style);
+      api.getTool() === TOOL.SECTION
+        ? api.addSectionAt(point)
+        : api.getTool() === TOOL.FRAME
+          ? api.addFrameAt(point, { intoFrame: true })
+          : api.getTool() === TOOL.ELLIPSE
+            ? api.addEllipseAt(point, style)
+            : api.addRectAt(point, style);
     selectDrawingDraft(api, node.id);
     setGesture({
       kind: "shape",
@@ -235,7 +237,7 @@ export function createShapesPointerGestures({
     if (snapActive) {
       box = snapBoxToGrid(box, gridSize);
     }
-    if (shape === TOOL.FRAME) {
+    if (shape === TOOL.FRAME || shape === TOOL.SECTION) {
       const snapDisabled =
         Boolean(event.metaKey || event.ctrlKey) ||
         api.getSnappingEnabled?.() === false;
@@ -305,7 +307,7 @@ export function createShapesPointerGestures({
         api.select(null);
       }
     } else {
-      if (node.isFrame || node.frame) {
+      if (node.isSection || node.containerType === "section" || node.isFrame || node.frame) {
         const currentDoc = api.getDocument();
         const adoptedDoc = adoptEnclosedSiblingsIntoFrame(currentDoc, finished.id);
         if (adoptedDoc !== currentDoc) {

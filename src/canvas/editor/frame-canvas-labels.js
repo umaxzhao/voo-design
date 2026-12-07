@@ -1,4 +1,4 @@
-import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
+import { isFrameSelectionBoundary, isSectionNode } from "./frame-selection-unit.js";
 
 const labels = new WeakMap();
 
@@ -20,7 +20,7 @@ export function visibleCanvasFrameLabels(doc) {
 
       const ancestor = nodesById.get(ancestorId);
       if (!ancestor) break;
-      if (isFrameSelectionBoundary(ancestor)) return false;
+      if (isFrameSelectionBoundary(ancestor) && !isSectionNode(ancestor)) return false;
       ancestorId = ancestor.parentId;
     }
     return true;

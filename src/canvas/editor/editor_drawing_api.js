@@ -242,6 +242,7 @@ export function createDrawingApi({
     },
     addRectAt: shapes.addRectAt,
     addFrameAt: shapes.addFrameAt,
+    addSectionAt: shapes.addSectionAt,
     addEllipseAt: shapes.addEllipseAt,
     addTextAt: shapes.addTextAt,
     // Text-tool pending style: the right panel edits these before any layer is

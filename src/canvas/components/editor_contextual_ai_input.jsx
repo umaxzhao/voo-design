@@ -1,7 +1,8 @@
 import PropTypes from "prop-types";
 import { memo, useCallback, useMemo, useState } from "react";
 import { Box, Film, Loader2, Type } from "lucide-react";
-import { IconArrowUp, IconFrame, IconImage, IconLayers } from "../icons.jsx";
+import { IconChevronUp, IconFrame, IconImage, IconLayers, IconSection } from "../icons.jsx";
+import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { useI18n } from "../use_i18n.js";
 
 /**
@@ -12,16 +13,21 @@ export function extractNodeContext(node) {
   if (!node) return null;
 
   const nodeId = node.id || "selection";
+  const isSection = isSectionNode(node);
   const isFrame = Boolean(
-    node.isFrame ||
+    !isSection && (
+      node.isFrame ||
       node.kind === "frame" ||
       node.kind === "artboard" ||
       (node.kind === "rect" && node.isFrame) ||
       node.type === "imageEditor"
+    )
   );
 
   let layerType = "layer";
-  if (isFrame) {
+  if (isSection) {
+    layerType = "section";
+  } else if (isFrame) {
     layerType = "frame";
   } else if (node.kind === "image") {
     layerType = "image";
@@ -41,9 +47,11 @@ export function extractNodeContext(node) {
   const rawName =
     node.name ||
     node.label ||
-    (isFrame
-      ? "Frame"
-      : layerType.charAt(0).toUpperCase() + layerType.slice(1));
+    (isSection
+      ? "Section"
+      : isFrame
+        ? "Frame"
+        : layerType.charAt(0).toUpperCase() + layerType.slice(1));
 
   const dimensions = {
     x: Math.round(node.x ?? 0),
@@ -80,6 +88,7 @@ import { dispatchToAgent } from "./dispatch_to_agent.js";
 
 function TargetChipIcon({ layerType, selectedCount }) {
   if (selectedCount > 1) return <IconLayers size={13} strokeWidth={1.75} className="shrink-0" />;
+  if (layerType === "section") return <IconSection size={13} strokeWidth={1.75} className="shrink-0" />;
   if (layerType === "image") return <IconImage size={13} strokeWidth={1.75} className="shrink-0" />;
   if (layerType === "frame") return <IconFrame size={13} strokeWidth={1.75} className="shrink-0" />;
   if (layerType === "text") return <Type size={13} strokeWidth={1.75} className="shrink-0" />;
@@ -110,12 +119,14 @@ function EditorContextualAiInput({
   busy = false,
   keepOpenOnSubmit = false,
   allowEmptySubmit = false,
+  expandable = false,
   status = null,
   className = "",
   inputTestId = "editor-contextual-ai-input",
   submitTestId = "editor-contextual-ai-submit",
 }) {
   const [prompt, setPrompt] = useState("");
+  const [expanded, setExpanded] = useState(false);
 
   const { t } = useI18n();
   const context = useMemo(
@@ -179,20 +190,22 @@ function EditorContextualAiInput({
 
   const handleKeyDown = useCallback(
     (e) => {
+      if (e.nativeEvent.isComposing) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose?.();
         return;
       }
-      if (e.key === "Enter" && !e.shiftKey) {
+      if (e.key === "Enter" && (expanded ? e.metaKey || e.ctrlKey : !e.shiftKey)) {
         e.preventDefault();
         handleSubmit(e);
       }
     },
-    [handleSubmit, onClose]
+    [handleSubmit, onClose, expanded]
   );
 
   const canSubmit = !busy && (allowEmptySubmit || prompt.trim().length > 0);
+  const TextEntry = expandable ? "textarea" : "input";
   const caretStyle = typeof caretLeft === "number"
     ? { left: `${caretLeft}px` }
     : { left: "50%" };
@@ -214,22 +227,22 @@ function EditorContextualAiInput({
       <form
         onSubmit={handleSubmit}
         data-testid="editor-contextual-ai-form"
-        className="relative flex h-10 w-[min(460px,calc(100vw-24px))] items-center gap-2 rounded-full bg-neutral-200 pl-1.5 pr-1.5 text-black"
+        className={`relative w-[min(460px,calc(100vw-24px))] gap-2 bg-neutral-200 text-black ${expanded ? "grid grid-cols-[1fr_auto] rounded-2xl p-3" : "flex h-10 items-center rounded-full px-1.5"}`}
       >
         {targetLabel ? (
           <span
             data-testid="editor-contextual-ai-target"
             title={targetLabel}
-            className="inline-flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-full bg-[#E5B2FF] px-2.5 text-[12px] font-medium text-black"
+            className="col-span-2 justify-self-start inline-flex h-7 max-w-[140px] shrink-0 items-center gap-1.5 rounded-full bg-[#E5B2FF] px-2.5 text-[12px] font-medium text-black"
           >
             <TargetChipIcon layerType={context?.layerType} selectedCount={selectedCount} />
             <span className="truncate">{targetLabel}</span>
           </span>
         ) : null}
 
-        <div className="relative flex min-w-0 flex-1 items-center" data-testid="editor-contextual-ai-wrapper">
-          <input
-            type="text"
+        <div className="relative col-span-2 flex min-w-0 flex-1 items-center" data-testid="editor-contextual-ai-wrapper">
+          <TextEntry
+            {...(expandable ? { rows: expanded ? 3 : 1 } : { type: "text" })}
             autoFocus={autoFocus}
             disabled={busy}
             data-testid={inputTestId}
@@ -237,10 +250,24 @@ function EditorContextualAiInput({
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="h-7 w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans"
+            aria-label={placeholder}
+            className={`w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans resize-none ${expanded ? "" : "h-7 py-1.5"}`}
           />
         </div>
 
+        {expandable && (
+          <button type="button" aria-expanded={expanded} disabled={busy}
+            aria-label={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
+            title={t(expanded ? "editor.taskbar.webImage.collapsePrompt" : "editor.taskbar.webImage.expandPrompt")}
+            data-testid="editor-taskbar-prompt-size"
+            className="flex h-7 w-7 shrink-0 items-center justify-center justify-self-start rounded-full text-black hover:bg-black/10 disabled:opacity-50"
+            onClick={() => setExpanded((current) => !current)}>
+            <span aria-hidden="true" className="relative block h-4 w-4">
+              <IconChevronUp size={11} strokeWidth={2} className={`absolute -right-px -top-px ${expanded ? "-rotate-[135deg]" : "rotate-45"}`} />
+              <IconChevronUp size={11} strokeWidth={2} className={`absolute -bottom-px -left-px ${expanded ? "rotate-45" : "-rotate-[135deg]"}`} />
+            </span>
+          </button>
+        )}
         <button
           type="submit"
           data-testid={submitTestId}
@@ -251,7 +278,7 @@ function EditorContextualAiInput({
           {busy ? (
             <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
           ) : (
-            <IconArrowUp size={14} strokeWidth={1.75} />
+            <IconChevronUp size={14} strokeWidth={1.75} />
           )}
         </button>
 
@@ -277,6 +304,7 @@ EditorContextualAiInput.propTypes = {
   busy: PropTypes.bool,
   keepOpenOnSubmit: PropTypes.bool,
   allowEmptySubmit: PropTypes.bool,
+  expandable: PropTypes.bool,
   status: PropTypes.shape({ text: PropTypes.string, error: PropTypes.bool }),
   className: PropTypes.string,
   inputTestId: PropTypes.string,

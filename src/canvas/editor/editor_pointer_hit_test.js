@@ -169,7 +169,7 @@ export function createPointerHitTester({
    */
   const rotateHandleUnder = (node, event) => {
     if (!node || node.locked || node.kind === NODE_KIND.REGION) return null;
-    const isFrame = Boolean(node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame");
+    const isFrame = Boolean(node.isSection || node.containerType === "section" || node.isFrame || node.frame || node.containerType === "frame" || node.kind === "frame");
     const targetNode = api.getEffectiveNode ? api.getEffectiveNode(node) : node;
     const viewport = api.getViewport();
     const cursorPt = screenPoint(event);

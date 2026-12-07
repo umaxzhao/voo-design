@@ -5,6 +5,7 @@ import {
   IconEraser,
   IconFrame,
   IconHand,
+  IconSection,
   IconText,
 } from "../icons.jsx";
 import EditorBrushMenu from "./editor_brush_menu.jsx";
@@ -113,6 +114,12 @@ export default function EditorToolbar({
               id: TOOL.FRAME,
               icon: <IconFrame size={16} />,
               label: t("editor.tool.frame"),
+            })}
+
+            {renderTool({
+              id: TOOL.SECTION,
+              icon: <IconSection size={16} />,
+              label: t("editor.tool.section"),
             })}
 
             {/* 2. 裁切工具 (Crop) */}

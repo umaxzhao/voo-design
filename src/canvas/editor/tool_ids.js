@@ -3,6 +3,7 @@
 export const TOOL = Object.freeze({
   SELECT: "select",
   FRAME: "frame",
+  SECTION: "section",
   PERSPECTIVE: "perspective",
   DISTORT: "distort",
   PUPPET_WARP: "puppet_warp",

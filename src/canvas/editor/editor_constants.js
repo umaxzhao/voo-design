@@ -70,7 +70,7 @@ export const TOOL_KEY_FAMILIES = {
   },
   KeyJ: { type: "healing", items: ["aiRepair", "spot", "patch", "clone"] },
   KeyP: { type: "tool", items: [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN] },
-  KeyF: { type: "tool", items: [TOOL.FRAME] },
+  KeyF: { type: "tool", items: [TOOL.FRAME, TOOL.SECTION] },
   KeyR: {
     type: "tool",
     items: [
@@ -216,6 +216,7 @@ export function toolUsesColor(tool) {
     tool === TOOL.BRUSH ||
     tool === TOOL.RECT ||
     tool === TOOL.FRAME ||
+    tool === TOOL.SECTION ||
     tool === TOOL.ELLIPSE ||
     tool === TOOL.LINE ||
     tool === TOOL.POLYGON ||

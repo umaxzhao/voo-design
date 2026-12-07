@@ -48,6 +48,7 @@ const objectSelectionTools = new Set([
   TOOL.DISTORT,
   TOOL.PUPPET_WARP,
   TOOL.FRAME,
+  TOOL.SECTION,
   TOOL.RECT,
   TOOL.ELLIPSE,
   TOOL.POLYGON,

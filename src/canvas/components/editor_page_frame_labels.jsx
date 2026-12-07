@@ -9,7 +9,8 @@ import {
 import { canvasFrameTitleStyle } from "./editor_panel_layout.js";
 import { FRAME_TITLE_HIT_AREA } from "./editor_page_title.jsx";
 import { TOOL } from "../editor/editor_constants.js";
-import { IconFrame } from "../icons.jsx";
+import { isSectionNode } from "../editor/frame-selection-unit.js";
+import { IconFrame, IconSection } from "../icons.jsx";
 
 export default function EditorPageFrameLabels({ page }) {
   const { doc, viewport, canvasFrameLabelRefs, selectedIds = [], t } = page;
@@ -25,11 +26,17 @@ export default function EditorPageFrameLabels({ page }) {
   const chromeTool = page.sharedTool ?? page.tool ?? page.engine?.getTool?.() ?? TOOL.SELECT;
   const interactive = chromeTool === TOOL.SELECT;
   return canvasFrameLabels.map((frame) => {
+    const isSection = isSectionNode(frame);
     const isSelected = selectedIds.includes(frame.id);
     const botAccent = isSelected ? getBotSelectionAccent(frame.id) : null;
     const labelStyle = botAccent?.color
       ? { ...canvasFrameTitleStyle(frame, viewport), color: botAccent.color }
       : canvasFrameTitleStyle(frame, viewport);
+    const sectionClass = isSection
+      ? `rounded-md border px-1.5 py-0.5 ${isSelected && !botAccent?.color ? "border-[#a7ffd4]/50 bg-[#a7ffd4]/15 text-[#a7ffd4]" : "border-white/10 bg-neutral-800/90 text-neutral-200"}`
+      : isSelected && !botAccent?.color
+        ? "text-[#a7ffd4]"
+        : "text-neutral-400";
     return (
       <button
         type="button"
@@ -38,11 +45,11 @@ export default function EditorPageFrameLabels({ page }) {
           if (element) canvasFrameLabelRefs.current.set(frame.id, element);
           else canvasFrameLabelRefs.current.delete(frame.id);
         }}
-        data-testid="editor-canvas-frame-label"
+        data-testid={isSection ? "editor-canvas-section-label" : "editor-canvas-frame-label"}
         data-frame-id={frame.id}
         aria-pressed={isSelected}
         tabIndex={interactive ? 0 : -1}
-        className={`${interactive ? "pointer-events-auto cursor-move" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${isSelected && !botAccent?.color ? "text-[#a7ffd4]" : "text-neutral-400"}`}
+        className={`${interactive ? "pointer-events-auto cursor-move" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${sectionClass}`}
         onPointerDown={(event) => {
           if (!interactive) return;
           const liveTool = page.engine?.getTool?.() ?? chromeTool;
@@ -59,15 +66,25 @@ export default function EditorPageFrameLabels({ page }) {
         }}
         style={labelStyle}
       >
-        <IconFrame
-          data-testid="editor-canvas-frame-icon"
-          size={12}
-          strokeWidth={1.5}
-          className="shrink-0"
-          aria-hidden="true"
-        />
+        {isSection ? (
+          <IconSection
+            data-testid="editor-canvas-section-icon"
+            size={12}
+            strokeWidth={1.5}
+            className="shrink-0"
+            aria-hidden="true"
+          />
+        ) : (
+          <IconFrame
+            data-testid="editor-canvas-frame-icon"
+            size={12}
+            strokeWidth={1.5}
+            className="shrink-0"
+            aria-hidden="true"
+          />
+        )}
         <span className="truncate">
-          {frame.name || t("editor.prototype.untitledFrame")}
+          {frame.name || (isSection ? t("editor.tool.section") : t("editor.prototype.untitledFrame"))}
         </span>
       </button>
     );

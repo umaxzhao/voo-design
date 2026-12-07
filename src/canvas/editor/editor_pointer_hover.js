@@ -110,6 +110,7 @@ export function createHoverCursorController({
       tool === TOOL.DROPPER ||
       tool === TOOL.RECT ||
       tool === TOOL.FRAME ||
+      tool === TOOL.SECTION ||
       tool === TOOL.ELLIPSE ||
       tool === TOOL.ARROW ||
       tool === TOOL.TEXT

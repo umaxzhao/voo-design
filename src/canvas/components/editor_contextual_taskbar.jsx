@@ -1,7 +1,8 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Download, Film, Languages, LayoutTemplate, Palette, Pause, PenLine, Play, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
-import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, Pause, PenLine, Play, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
+import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
+import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model.js";
@@ -42,6 +43,10 @@ const AI_PROMPT_MODES = Object.freeze({
   "shape-render": { triggerTestId: "editor-taskbar-ai-render-shape", placeholderKey: "editor.taskbar.aiRenderShapePlaceholder", intent: "shape-render" },
   "group-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.aiRedesignPlaceholder", intent: "group-redesign" },
   "group-restyle": { triggerTestId: "editor-taskbar-ai-restyle", placeholderKey: "editor.taskbar.aiRestylePlaceholder", intent: "group-restyle" },
+  "selection-to-image": { triggerTestId: "editor-taskbar-ai-gen-image", placeholderKey: "editor.taskbar.aiGenImagePlaceholder", defaultPromptKey: "editor.taskbar.aiGenImageDefaultPrompt", intent: "selection-to-image", allowEmpty: true },
+  "selection-to-video": { triggerTestId: "editor-taskbar-ai-gen-video", placeholderKey: "editor.taskbar.aiGenVideoPlaceholder", defaultPromptKey: "editor.taskbar.aiGenVideoDefaultPrompt", intent: "selection-to-video", allowEmpty: true },
+  "selection-to-html": { triggerTestId: "editor-taskbar-ai-gen-html", placeholderKey: "editor.taskbar.aiGenHtmlPlaceholder", defaultPromptKey: "editor.taskbar.aiGenHtmlDefaultPrompt", intent: "selection-to-html", allowEmpty: true },
+  "selection-to-3d": { triggerTestId: "editor-taskbar-ai-gen-3d", placeholderKey: "editor.taskbar.aiGen3dPlaceholder", defaultPromptKey: "editor.taskbar.aiGen3dDefaultPrompt", intent: "selection-to-3d", allowEmpty: true },
   "video-edit": { triggerTestId: "editor-taskbar-video-to-video", placeholderKey: "editor.taskbar.videoToVideoPlaceholder", intent: "video-to-video" },
   "model3d-edit": { triggerTestId: "editor-taskbar-ai-edit-3d", placeholderKey: "editor.taskbar.aiEdit3dPlaceholder", intent: "model3d-edit" },
 });
@@ -228,7 +233,7 @@ function EditorContextualTaskBar({
   const selectionTool = tool === TOOL.MARQUEE || tool === TOOL.LASSO;
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
-  const type = count > 1 ? "multi" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
+  const type = count > 1 ? "multi" : isSectionNode(node) ? "section" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
   const { run: runUnlimitedSvg, running: unlimitedSvgBusy } = useUnlimitedSvgCommand(
     engine,
     type === "image" ? node?.id : null,
@@ -395,24 +400,62 @@ function EditorContextualTaskBar({
     setAiInputMode(mode);
     setAiInputOpen(true);
   };
-  const extractSelectedReferenceImages = () => {
+  const collectStoryboardCandidates = () => {
     const selectedNodes = engine?.getSelectedNodes?.();
-    const candidates = Array.isArray(selectedNodes) && selectedNodes.length
+    const raw = Array.isArray(selectedNodes) && selectedNodes.length
       ? selectedNodes
       : node
         ? [node]
         : [];
+    const docNodes = engine?.getDocument?.()?.nodes ?? [];
+    const expanded = [];
+    for (const item of raw) {
+      if (!item) continue;
+      if (isSectionNode(item) && docNodes.length) {
+        const children = docNodes.filter(
+          (candidate) => candidate.parentId === item.id && candidate.visible !== false,
+        );
+        if (children.length > 0) {
+          expanded.push(...children);
+          continue;
+        }
+      }
+      expanded.push(item);
+    }
+    return expanded.sort((a, b) => {
+      const rowDiff = Math.round((a?.y ?? 0) / 64) - Math.round((b?.y ?? 0) / 64);
+      if (rowDiff !== 0) return rowDiff;
+      return (a?.x ?? 0) - (b?.x ?? 0);
+    });
+  };
+  const extractSelectedReferenceImages = (limit = 4) => {
+    const candidates = collectStoryboardCandidates();
     const results = [];
     for (const item of candidates) {
-      if (!item || results.length >= 4) continue;
+      if (!item || results.length >= limit) continue;
       const dataUrl =
         bitmapToPngDataUrl(getBitmap?.(item)) ||
         (item.id ? engine?.exportNodePng?.(item.id) : null) ||
         (typeof item.dataUrl === "string" && item.dataUrl.startsWith("data:") ? item.dataUrl : null) ||
         (typeof item.src === "string" && item.src.startsWith("data:") ? item.src : null);
-      if (dataUrl) results.push(dataUrl);
+      if (dataUrl) results.push({ dataUrl, name: item.name || item.kind || `Frame ${results.length + 1}` });
     }
     return results;
+  };
+  const extractSelectionBundleContext = (baseContext) => {
+    const candidates = collectStoryboardCandidates();
+    const items = candidates.map((item) => extractNodeContext(item)).filter(Boolean);
+    const frameCount = items.filter((item) => item.layerType === "frame").length;
+    const imageCount = items.filter((item) => item.layerType === "image").length;
+    return {
+      ...(baseContext || extractNodeContext(node)),
+      ...(isSectionNode(node) ? { sectionId: node.id, layerType: "section" } : {}),
+      selectedIds: ids,
+      selectedCount: count || items.length,
+      frameCount,
+      imageCount,
+      items,
+    };
   };
   const openWebAiPlatform = (platform) => {
     if (webGenRequest.current) return;
@@ -435,7 +478,7 @@ function EditorContextualTaskBar({
     const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
     const htmlJob = (isWebRedesign || (platform === "gemini" && type === "image" && isEditableWebDesignPrompt(prompt)));
     const activeDocumentId = useDesignStore.getState().activeDocumentId;
-    const images = extractSelectedReferenceImages();
+    const images = extractSelectedReferenceImages().map((entry) => entry.dataUrl);
     const controller = new AbortController();
     const canCommit = () => !controller.signal.aborted && useDesignStore.getState().activeDocumentId === activeDocumentId;
     webGenRequest.current = controller;
@@ -766,7 +809,7 @@ function EditorContextualTaskBar({
               active: aiInputOpen && effectiveAiMode === "shape-render",
             })}
       </>}
-      {(type === "group" || type === "multi") && <>
+      {(type === "section" || type === "group" || type === "multi") && <>
         {action("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, () => {
               openAiPromptMode("group-redesign");
             }, {
@@ -775,7 +818,7 @@ function EditorContextualTaskBar({
               active: aiInputOpen && effectiveAiMode === "group-redesign",
             })}
         {action("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
-              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "group-layout");
+              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractSelectionBundleContext(), "group-layout");
             }, {
               label: t("editor.taskbar.aiSmartLayout"),
               ai: true,
@@ -786,6 +829,35 @@ function EditorContextualTaskBar({
               label: t("editor.taskbar.aiRestyle"),
               ai: true,
               active: aiInputOpen && effectiveAiMode === "group-restyle",
+            })}
+        <Divider />
+        {action("ai-gen-image", <IconImage size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("selection-to-image");
+            }, {
+              label: t("editor.taskbar.aiGenImage"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "selection-to-image",
+            })}
+        {action("ai-gen-video", <Film size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("selection-to-video");
+            }, {
+              label: t("editor.taskbar.aiGenVideo"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "selection-to-video",
+            })}
+        {action("ai-gen-html", <Code2 size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("selection-to-html");
+            }, {
+              label: t("editor.taskbar.aiGenHtml"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "selection-to-html",
+            })}
+        {action("ai-gen-3d", <IconBox3 size={14} strokeWidth={1.5} />, () => {
+              openAiPromptMode("selection-to-3d");
+            }, {
+              label: t("editor.taskbar.aiGen3d"),
+              ai: true,
+              active: aiInputOpen && effectiveAiMode === "selection-to-3d",
             })}
       </>}
       {type === "video" && <>
@@ -894,16 +966,35 @@ function EditorContextualTaskBar({
               return runWebAiPrompt(prompt);
             }
             if (effectiveAiMode === "image-redesign") {
-              const refUrls = extractSelectedReferenceImages();
-              const attachments = refUrls.map((dataUrl, idx) => ({
+              const refEntries = extractSelectedReferenceImages();
+              const attachments = refEntries.map((entry, idx) => ({
                 kind: "image",
-                name: idx === 0 ? (node?.name || "Image") : `Reference ${idx + 1}`,
-                dataUrl,
+                name: idx === 0 ? (node?.name || entry.name || "Image") : entry.name || `Reference ${idx + 1}`,
+                dataUrl: entry.dataUrl,
                 mimeType: "image/png",
               }));
               const basePrompt = t("editor.taskbar.imageRedesignPrompt");
               const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
               dispatch(finalPrompt, context, "image-redesign", attachments);
+              return;
+            }
+            if (
+              effectiveAiMode === "selection-to-image" ||
+              effectiveAiMode === "selection-to-video" ||
+              effectiveAiMode === "selection-to-html" ||
+              effectiveAiMode === "selection-to-3d"
+            ) {
+              const modeCfg = AI_PROMPT_MODES[effectiveAiMode];
+              const refEntries = extractSelectedReferenceImages(6);
+              const attachments = refEntries.map((entry, idx) => ({
+                kind: "image",
+                name: entry.name || `Frame ${idx + 1}`,
+                dataUrl: entry.dataUrl,
+                mimeType: "image/png",
+              }));
+              const basePrompt = t(modeCfg.defaultPromptKey);
+              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              dispatch(finalPrompt, extractSelectionBundleContext(context), modeCfg.intent, attachments);
               return;
             }
             dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);

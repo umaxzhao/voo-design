@@ -205,7 +205,7 @@ export function drawSelection(
     }
   }
 
-  const drawingShape = tool === TOOL.RECT || tool === TOOL.ELLIPSE || tool === TOOL.FRAME;
+  const drawingShape = tool === TOOL.RECT || tool === TOOL.ELLIPSE || tool === TOOL.FRAME || tool === TOOL.SECTION;
   if (withHandles || (drawingShape && node && (node.width > 2 || node.height > 2))) {
     paintSizeLabel(
       ctx,
