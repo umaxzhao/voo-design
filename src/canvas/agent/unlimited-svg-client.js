@@ -108,8 +108,32 @@ function extractSvg(text) {
   return svg;
 }
 
+/** Extracts a valid, closed partial <svg> prefix from an in-flight SSE stream for live side-by-side drawing. */
+export function extractPartialSvg(text) {
+  const start = text.search(/<svg(?=[\s>])/);
+  if (start < 0 || /<!DOCTYPE|<!ENTITY/i.test(text)) return null;
+  const openEnd = text.indexOf(">", start);
+  if (openEnd < 0) return null;
+  const body = text.slice(openEnd + 1);
+  // Trim back to the last complete closed SVG element so XML parsing succeeds.
+  const closeMatch = body.match(/([\s\S]*(?:\/>|<\/(?:path|rect|circle|ellipse|polygon|polyline|line|text|g)>))/);
+  if (!closeMatch) return null;
+  const fragment = closeMatch[1];
+  const openGroups = (fragment.match(/<g(?:\s[^>]*)?>/g) || []).length;
+  const closeGroups = (fragment.match(/<\/g>/g) || []).length;
+  const missingCloses = "</g>".repeat(Math.max(0, openGroups - closeGroups));
+  const candidate = `${text.slice(start, openEnd + 1)}${fragment}${missingCloses}</svg>`;
+  try {
+    const root = new DOMParser().parseFromString(candidate, "application/xml").documentElement;
+    if (root.localName !== "svg" || root.getElementsByTagName("parsererror").length) return null;
+    return candidate;
+  } catch {
+    return null;
+  }
+}
+
 /** Submit only this bitmap to its configured image-to-SVG endpoint. */
-export async function requestUnlimitedSvg(bitmap, { signal: callerSignal } = {}) {
+export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPartialSvg } = {}) {
   const deadline = AbortSignal.timeout(UNLIMITED_SVG_TIMEOUT_MS);
   const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
   const { url, apiKey, model } = await abortable(modelEndpoint, signal);
@@ -128,11 +152,28 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal } = {})
   });
   if (!response.ok) throw new Error("Unlimited-SVG provider returned HTTP " + response.status + ".");
   let text = "";
+  let lastEmitAt = 0;
+  let lastEmitLen = 0;
   if (response.headers.get("content-type")?.includes("application/json")) {
     text = completionText(await response.json());
   } else {
     if (!response.body) throw new Error("The Unlimited-SVG provider returned no response body.");
-    for await (const event of readSseJson(response.body, signal)) text += completionText(event);
+    for await (const event of readSseJson(response.body, signal)) {
+      const chunk = completionText(event);
+      if (!chunk) continue;
+      text += chunk;
+      if (typeof onPartialSvg === "function" && (chunk.includes(">") || text.length - lastEmitLen >= 256)) {
+        const now = Date.now();
+        if (now - lastEmitAt >= 180) {
+          const partial = extractPartialSvg(text);
+          if (partial && partial.length > lastEmitLen) {
+            lastEmitAt = now;
+            lastEmitLen = partial.length;
+            try { onPartialSvg({ svg: partial, contentBox: image.contentBox }); } catch { /* preview is best-effort */ }
+          }
+        }
+      }
+    }
   }
   signal?.throwIfAborted();
   return { svg: extractSvg(text), contentBox: image.contentBox };

@@ -94,13 +94,60 @@ function prepareModelArtwork({ svg, contentBox }, bounds, name) {
 }
 
 export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSource, signal, renderedBounds) {
-  assertSource();
-  const response = await requestUnlimitedSvg(bitmap, { signal });
+  const initialSource = assertSource();
+  const initialPlacement = renderedBounds ?? initialSource;
+  const ratio = bitmap.width / bitmap.height;
+  const requestedWidth = finiteOrNull(args.width), requestedHeight = finiteOrNull(args.height);
+  const previewWidth = Math.max(1, requestedHeight == null ? requestedWidth ?? (initialPlacement.width || bitmap.width)
+    : Math.min(requestedWidth ?? Infinity, requestedHeight * ratio));
+  const previewBounds = {
+    x: finiteOrNull(args.x) ?? Math.round((initialPlacement.x ?? 0) + (initialPlacement.width ?? bitmap.width) + 40),
+    y: finiteOrNull(args.y) ?? initialPlacement.y ?? 0,
+    width: previewWidth,
+    height: previewWidth / ratio,
+  };
+
+  // Stream progressive SVG layers on the right of the reference image (without polluting undo history).
+  let previewNodeIds = new Set();
+  const canStreamPreview =
+    typeof editor?.getDocument === "function" &&
+    typeof editor?.setDoc === "function";
+
+  const clearPreview = () => {
+    if (!canStreamPreview || previewNodeIds.size === 0) return;
+    const doc = editor.getDocument();
+    if (!doc || !Array.isArray(doc.nodes)) return;
+    const cleaned = doc.nodes.filter((n) => !previewNodeIds.has(n.id));
+    previewNodeIds = new Set();
+    editor.setDoc({ ...doc, nodes: cleaned }, { commit: false });
+    editor.requestRender?.();
+  };
+
+  const renderPartialPreview = (partial) => {
+    if (!canStreamPreview || signal?.aborted) return;
+    try {
+      const art = prepareModelArtwork(partial, previewBounds, args.name ?? "Vectorized image");
+      const doc = editor.getDocument();
+      if (!doc || !Array.isArray(doc.nodes)) return;
+      const baseNodes = doc.nodes.filter((n) => !previewNodeIds.has(n.id));
+      const nextNodes = [...baseNodes, ...art.nodes];
+      previewNodeIds = new Set(art.nodes.map((n) => n.id));
+      editor.setDoc({ ...doc, nodes: nextNodes }, { commit: false });
+      editor.requestRender?.();
+    } catch {
+      // Ignore transient partial XML/viewport states while tokens are still streaming.
+    }
+  };
+
+  let response;
+  try {
+    response = await requestUnlimitedSvg(bitmap, { signal, onPartialSvg: canStreamPreview ? renderPartialPreview : undefined });
+  } finally {
+    clearPreview();
+  }
   signal.throwIfAborted();
   const source = assertSource();
   const placement = renderedBounds ?? source;
-  const ratio = bitmap.width / bitmap.height;
-  const requestedWidth = finiteOrNull(args.width), requestedHeight = finiteOrNull(args.height);
   const width = Math.max(1, requestedHeight == null ? requestedWidth ?? (placement.width || bitmap.width)
     : Math.min(requestedWidth ?? Infinity, requestedHeight * ratio));
   const bounds = { x: finiteOrNull(args.x) ?? Math.round((placement.x ?? 0) + (placement.width ?? bitmap.width) + 40), y: finiteOrNull(args.y) ?? placement.y ?? 0,
