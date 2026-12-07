@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("../../src/canvas/agent/html_pipeline/pipeline.js", () => ({
   shouldUseHtmlPipeline: ({ userText }) => !/refine|edit/i.test(String(userText)),
+  stripInjectedSelectionContext: (text) => text,
   runHtmlPipeline: vi.fn(async ({ frame }) => ({
     html: "<html></html>",
     directionId: "axiom-direction",

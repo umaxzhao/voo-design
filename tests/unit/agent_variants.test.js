@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 vi.mock("../../src/canvas/agent/html_pipeline/pipeline.js", () => ({
   shouldUseHtmlPipeline: ({ enabled = true } = {}) => enabled,
+  stripInjectedSelectionContext: (text) => text,
   runHtmlPipeline: vi.fn(async ({ frame, chooseDirection }) => {
     const choices = [{ id: "a" }, { id: "b" }];
     const choice = chooseDirection ? await chooseDirection(choices, {}) : "auto";

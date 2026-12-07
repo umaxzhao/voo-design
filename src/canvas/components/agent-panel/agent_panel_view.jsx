@@ -328,7 +328,7 @@ export default function AgentPanelView({
                   new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
                 )
               }
-              className="shrink-0 rounded-lg bg-[#a7ffd4] px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+              className="shrink-0 rounded-lg bg-white px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
             >
               {t("credits.goToRecharge") || t("credits.rechargeButton")}
             </button>

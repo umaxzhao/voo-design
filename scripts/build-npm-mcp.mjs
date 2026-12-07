@@ -11,6 +11,13 @@ const OUT_DIR = path.join(REPO_ROOT, "packages/voo-create");
 const RUNTIME_FILES = [
   "scripts/mcp-server.mjs",
   "electron/mcp_server/stdio_server.js",
+  "electron/mcp_server/embedded_bridge.js",
+  "electron/mcp_server/canvas_relay.js",
+  "electron/mcp_server/preview-http.js",
+  "electron/mcp_server/preview-copy.js",
+  "electron/mcp_server/preview-page.js",
+  "electron/mcp_server/preview-client.js",
+  "electron/ws_ipc_adapter.js",
   "src/shared/cli_bridge_protocol.js",
   "src/shared/cli_bridge_token.js",
 ];
@@ -35,12 +42,12 @@ const VOO_SLASH_COMMAND_CONTENT = [
   "",
   "Use the connected `voo` MCP server to work directly on the user's open VOO Create canvas (desktop app or https://voo.run/editor/?mcp=1):",
   "",
-  "1. Call `inspect_layer_tree` or `describe_selection` first to inspect the active document.",
-  "2. Delegate specialized tasks to the installed VOO Design Bot subagents when helpful:",
+  "1. Call `voo_status` first. If `canvasConnected` is false and your client has a built-in side browser panel (such as Antigravity, Codex App, or an IDE browser), open `https://voo.run/editor/?mcp=1` in that side browser panel so the user can watch live edits side-by-side. Otherwise, calling any canvas tool will automatically open `https://voo.run/editor/?mcp=1` in the system browser.",
+  "2. Call `inspect_layer_tree` or `describe_selection` to inspect the active document.",
+  "3. Delegate specialized tasks to the installed VOO Design Bot subagents when helpful:",
   ...BOT_SUBAGENTS.map((b) => `   - \`${b.slug}\` (${b.codename}): ${b.voice}`),
-  "3. Build and edit using native VOO canvas tools (`build_layout`, `create_shape`, `mutate_layer_layout`, `mutate_layer_style`, `mutate_layer_text`, `mutate_auto_layout`, etc.) so every result stays an editable vector layer.",
-  "4. Call `capture_canvas` after significant edits to visually verify spacing, alignment, and contrast.",
-  "5. If no VOO canvas is connected, ask the user to open VOO Create (desktop app or https://voo.run/editor/?mcp=1).",
+  "4. Build and edit using native VOO canvas tools (`build_layout`, `create_shape`, `mutate_layer_layout`, `mutate_layer_style`, `mutate_layer_text`, `mutate_auto_layout`, etc.) so every result stays an editable vector layer.",
+  "5. Call `capture_canvas` after significant edits to visually verify spacing, alignment, and contrast.",
   "",
 ].join("\n");
 
@@ -104,11 +111,7 @@ function printHelp() {
   ].join("\\n"));
 }
 
-function registerAntigravity() {
-  const home = os.homedir();
-  const agyDir = path.join(home, ".gemini", "antigravity");
-  if (!fs.existsSync(agyDir)) return { installed: false, reason: "not-detected" };
-  const cfgPath = path.join(agyDir, "mcp_config.json");
+function writeMcpEntry(cfgPath) {
   let data = { mcpServers: {} };
   if (fs.existsSync(cfgPath)) {
     try {
@@ -116,16 +119,36 @@ function registerAntigravity() {
       if (!data || typeof data !== "object") data = {};
       if (!data.mcpServers || typeof data.mcpServers !== "object") data.mcpServers = {};
     } catch {
-      return { installed: false, reason: "invalid-json" };
+      return false;
     }
   }
   data.mcpServers.voo = { command: "npx", args: ["-y", "voo-create"] };
-  fs.writeFileSync(cfgPath, JSON.stringify(data, null, 2) + "\\n", "utf8");
+  writeFileSafe(cfgPath, JSON.stringify(data, null, 2) + "\\n");
+  return true;
+}
+
+function registerAntigravity() {
+  const home = os.homedir();
+  const agyDir = path.join(home, ".gemini", "antigravity");
+  const cfgDir = path.join(home, ".gemini", "config");
+  if (!fs.existsSync(agyDir) && !fs.existsSync(cfgDir)) {
+    return { installed: false, reason: "not-detected" };
+  }
+  const written = [];
+  if (fs.existsSync(cfgDir)) {
+    const modernCfg = path.join(cfgDir, "mcp_config.json");
+    if (writeMcpEntry(modernCfg)) written.push(modernCfg);
+  }
+  if (fs.existsSync(agyDir)) {
+    const legacyCfg = path.join(agyDir, "mcp_config.json");
+    if (writeMcpEntry(legacyCfg)) written.push(legacyCfg);
+  }
+  if (written.length === 0) return { installed: false, reason: "invalid-json" };
   const cmdPath = writeFileSafe(path.join(agyDir, "global_workflows", "voo.md"), VOO_SLASH_COMMAND_MD);
   for (const bot of BOT_SUBAGENTS) {
-    writeFileSafe(path.join(home, ".gemini", "config", "skills", bot.slug, "SKILL.md"), renderSubagentMd(bot));
+    writeFileSafe(path.join(cfgDir, "skills", bot.slug, "SKILL.md"), renderSubagentMd(bot));
   }
-  return { installed: true, path: cfgPath, cmdPath };
+  return { installed: true, path: written.join(", "), cmdPath };
 }
 
 function runInstall() {
@@ -171,6 +194,8 @@ if (cmd === "-h" || cmd === "--help" || cmd === "help") {
 } else if (cmd === "install" || cmd === "--install") {
   runInstall();
 } else {
+  process.env.VOO_MCP_EMBED_BRIDGE ??= "1";
+  process.env.VOO_MCP_AUTO_OPEN_CANVAS ??= "1";
   await import("../scripts/mcp-server.mjs");
 }
 `;
@@ -209,7 +234,7 @@ await writeFile(path.join(OUT_DIR, "README.md"), README_MD);
 
 const pkg = {
   name: "voo-create",
-  version: "0.1.0",
+  version: "0.2.1",
   description: "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
   type: "module",
   license: "MIT",
@@ -230,7 +255,7 @@ const pkg = {
   files: [
     "bin",
     "scripts",
-    "electron/mcp_server",
+    "electron",
     "src/shared",
     "README.md",
     "LICENSE",
