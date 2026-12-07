@@ -427,6 +427,7 @@ export const EDITOR_MODULES = [
       "plugins/*", "src/shared/providers/*", "src/canvas/components/browser_drawer/*", "tests/unit/browser_drawer_import.test.js",
       "tests/unit/agent_selection_context.test.js", "tests/e2e/agent-suggestions.e2e.mjs", "tests/e2e/agent-suggestions-harness.jsx",
       "tests/unit/canvas_agent_build_layout.test.js", "tests/unit/canvas_tools_build_layout.test.js", "src/main.jsx",
+      "src/shared/online_editor_access.js", "tests/unit/online_editor_access.test.js",
       "tests/unit/collab_core.test.js", "tests/unit/webrtc_transport_coverage.test.js", "tests/unit/collab_session.test.js",
       "tests/unit/collab_share_secret.test.js", "src/App.jsx", "src/app_title_bar.jsx", "src/canvas/components/voo_brand_logo.jsx",
       "src/canvas/components/loading_modal.*", "tests/unit/loading_modal.test.jsx", "scripts/release-command-pool.mjs",
@@ -470,7 +471,7 @@ export const EDITOR_MODULES = [
       "workspace", "documents", "inspector", "images", "text",
     ],
     features: [
-      "platform.error-recovery", "platform.onboarding-default-mode", "platform.onboarding-once",
+      "platform.error-recovery", "platform.onboarding-default-mode", "platform.onboarding-once", "platform.online-editor-desktop-entry",
       "platform.desktop-window-chrome",
       "platform.agent-contracts", "platform.tauri-mcp-bridge", "platform.cancel-generated-preview", "platform.async-lifecycle", "platform.loading", "platform.native-collaboration", "platform.collab-asset-scope", "platform.collab-local-undo", "platform.browser-drawer",
       "platform.side-panel-exclusivity", "platform.local-service-discovery", "platform.live-preview", "platform.streaming-authoring",

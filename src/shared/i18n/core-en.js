@@ -1,5 +1,8 @@
 /** Critical initial-paint English dictionary. */
 export default {
+  "editor.desktopBrowser.title": "Open VOO Create on a computer",
+  "editor.desktopBrowser.message": "Use a desktop browser on your Mac, Windows PC, or Linux computer to open the online editor.",
+  "editor.desktopBrowser.home": "Back to the homepage",
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
   "editor.props.transform": "Transform",

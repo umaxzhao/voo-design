@@ -1,5 +1,8 @@
 /** Critical initial-paint Chinese dictionary. */
 export default {
+  "editor.desktopBrowser.title": "请在电脑端打开 VOO Create",
+  "editor.desktopBrowser.message": "请使用 Mac、Windows 或 Linux 电脑上的浏览器打开在线编辑器。",
+  "editor.desktopBrowser.home": "返回官网",
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
   "editor.props.transform": "变换",
