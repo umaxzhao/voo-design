@@ -204,7 +204,16 @@ export async function runAgentTurn({
     activeDesignSystem = designSystem ?? getActiveDesignSystem(doc) ?? fromStyleKit(kit);
     // A prompt fallback must not mutate the document or create an undo entry.
   }
-  const documentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const isLocalModel =
+    config?.providerId === "local" ||
+    String(config?.model || "").startsWith("local::") ||
+    String(config?.baseUrl || "").includes("127.0.0.1:1234") ||
+    String(config?.baseUrl || "").includes("localhost:1234");
+  const rawDocumentContext = buildDocumentDesignContext(editor?.getDocument?.());
+  const documentContext =
+    isLocalModel && rawDocumentContext.length > 3000
+      ? `${rawDocumentContext.slice(0, 3000)}\n...(document summary truncated for local 32k context)`
+      : rawDocumentContext;
   const skillsContext = formatEnabledSkillsPrompt(
     resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
     { userText, archetype: prejudgment.archetype },
@@ -221,9 +230,26 @@ export async function runAgentTurn({
         ...referenceImages.map((image) => ({ type: "image_url", image_url: { url: image.dataUrl } })),
       ]
     : userText;
+  // On local 32K-context models, keep only the last 4 turns and strip historical base64 images / huge HTML dumps
+  // so long multi-turn sessions never hit exceed_context_size_error.
+  const effectiveHistory = isLocalModel
+    ? (Array.isArray(history) ? history.slice(-8) : []).map((msg) => {
+        if (!msg || typeof msg !== "object") return msg;
+        if (Array.isArray(msg.content)) {
+          const textParts = msg.content
+            .filter((p) => p?.type === "text" && typeof p.text === "string")
+            .map((p) => p.text.slice(0, 600));
+          return { ...msg, content: textParts.join("\n") || "[previous visual message]" };
+        }
+        if (typeof msg.content === "string" && msg.content.length > 800) {
+          return { ...msg, content: `${msg.content.slice(0, 800)}…` };
+        }
+        return msg;
+      })
+    : history;
   const messages = [
     { role: "system", content: system },
-    ...history,
+    ...effectiveHistory,
     { role: "user", content: userContent },
   ];
   let mutated = false, writesSinceCapture = 0, verificationNudged = false;

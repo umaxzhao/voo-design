@@ -162,19 +162,42 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
   }
   signal?.throwIfAborted();
   const sanitizedMessages = sanitizeMessagesForModel(messages, config.model);
+  const endpointBase = config.baseUrl.replace(/\/+$/, "");
+  const payload = JSON.stringify({
+    model: config.model,
+    messages: sanitizedMessages,
+    tools,
+    stream: true,
+  });
   let response;
   try {
-    response = await fetch(`${config.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+    response = await fetch(`${endpointBase}/chat/completions`, {
       method: "POST",
       headers: buildChatHeaders(config),
-      body: JSON.stringify({
-        model: config.model,
-        messages: sanitizedMessages,
-        tools,
-        stream: true,
-      }),
+      body: payload,
       signal,
     });
+    // If the local VOO engine restarted and invalidated its in-memory session token,
+    // transparently re-handshake once and retry instead of surfacing a 401 failure.
+    if (response.status === 401 && /^http:\/\/(127\.0\.0\.1|localhost):\d+/i.test(endpointBase)) {
+      const origin = new URL(endpointBase).origin;
+      const hs = await fetch(`${origin}/auth/handshake`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ client: "web" }),
+        signal,
+      }).catch(() => null);
+      const hsJson = hs?.ok ? await hs.json().catch(() => null) : null;
+      if (hsJson?.token) {
+        const refreshedConfig = { ...config, apiKey: hsJson.token };
+        response = await fetch(`${endpointBase}/chat/completions`, {
+          method: "POST",
+          headers: buildChatHeaders(refreshedConfig),
+          body: payload,
+          signal,
+        });
+      }
+    }
   } catch (error) {
     if (signal?.aborted) throw error;
     const detail = error?.message || String(error);
