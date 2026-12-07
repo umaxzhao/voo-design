@@ -196,17 +196,24 @@ const CREATION_NOUN = /\b(?:canvas|ui|layout|form|card|screen|page|website|dashb
 const EDIT_INTENT = /\b(?:edit|refine|fix|update|existing)\b|(?:修改|调整|修复|更新|编辑|修改一下|现有|已有)/i;
 const CONTEXTUAL_REF = /\b(?:this|current|selected)\b|(?:这个|当前|上面|左边|选中)/i;
 
+const INJECTED_CONTEXT_LINE =
+  /^\s*(?:[\[{]|Selected\b|Target\b|Context\b|Reference\b|User-selected\s+targets\b|Use\s+these\s+IDs\s+to\s+call\s+the\s+mutation\s+tools\b|User-defined\s+canvas\s+work\s+area\b|User-dropped\s+canvas\s+anchor\s+point\b|当前选中|参考图)/i;
+
+export function stripInjectedSelectionContext(userText) {
+  const raw = String(userText ?? '');
+  const stripped = raw
+    .split(/\r?\n/)
+    .filter((line) => !INJECTED_CONTEXT_LINE.test(line))
+    .join('\n')
+    .trim();
+  return stripped || raw;
+}
+
 export function shouldUseHtmlPipeline({ editor, userText, enabled = true }) {
   if (!enabled || !editor || typeof globalThis.document?.createElement !== 'function') return false;
   const doc = editor.getDocument?.() ?? editor.getDoc?.();
   if (!doc || !Array.isArray(doc.nodes)) return false;
-  const raw = String(userText ?? '');
-  // Ignore auto-injected selection/reference context lines when checking if the user asked for a standalone new page.
-  const userOnly = raw
-    .split(/\r?\n/)
-    .filter((line) => !/^\s*(?:\[|Selected\b|Target\b|Context\b|Reference\b|当前选中|参考图)/i.test(line))
-    .join('\n')
-    .trim() || raw;
+  const userOnly = stripInjectedSelectionContext(userText);
   if (!CREATION_VERB.test(userOnly) || !CREATION_NOUN.test(userOnly) || EDIT_INTENT.test(userOnly)) return false;
   if (doc.nodes.length === 0) return true;
   if (CONTEXTUAL_REF.test(userOnly)) return false;

@@ -2,7 +2,7 @@
 // canvas_tools_build_layout.js and reads BUILD_LAYOUT_SCHEMA at load time, which is
 // undefined if the import cycle starts from build_layout instead.
 import { AGENT_DEFAULTS } from "./canvas_tools.js";
-import { runHtmlPipeline, shouldUseHtmlPipeline } from './html_pipeline/pipeline.js';
+import { runHtmlPipeline, shouldUseHtmlPipeline, stripInjectedSelectionContext } from './html_pipeline/pipeline.js';
 import {
   DESIGN_ARCHETYPE,
   formatDesignPrejudgmentPrompt,
@@ -110,10 +110,11 @@ export async function runAgentTurn({
   const turnSignal = signal ?? new AbortController().signal;
   if (!qualityOff && shouldUseHtmlPipeline({ editor, userText, enabled: htmlPipeline })) {
     const doc = initialDoc;
-    const posMatch = String(userText ?? "").match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
+    const cleanUserText = stripInjectedSelectionContext(userText);
+    const posMatch = cleanUserText.match(/x\s*[:=]\s*(-?\d+)\s*[,，\s]+y\s*[:=]\s*(-?\d+)/i);
     const existingNodes = Array.isArray(doc?.nodes) ? doc.nodes : [];
     const maxRight = existingNodes.reduce((acc, n) => {
-      if (!n || n.parentId) return acc;
+      if (!n || (n.parentId && n.parentId !== "root")) return acc;
       const right = (Number(n.x) || 0) + (Number(n.width) || 0);
       return Number.isFinite(right) ? Math.max(acc, right) : acc;
     }, 0);
@@ -122,7 +123,7 @@ export async function runAgentTurn({
     const defaultX = posMatch ? Number(posMatch[1]) : (existingNodes.length > 0 ? Math.round(maxRight + 160) : prejudgment.x);
     const defaultY = posMatch ? Number(posMatch[2]) : (existingNodes.length > 0 ? 0 : prejudgment.y);
     const baseFrame = frame ?? { width: defaultWidth, height: defaultHeight, x: defaultX, y: defaultY };
-    const briefParts = [userText];
+    const briefParts = [cleanUserText];
     const enabledSkillsBrief = formatEnabledSkillsPrompt(
       resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)),
       { userText, archetype: prejudgment.archetype },
