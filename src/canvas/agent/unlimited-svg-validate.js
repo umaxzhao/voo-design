@@ -43,7 +43,11 @@ export function validateModelSvgTree(root, warnings) {
     visiting.add(element);
     for (const id of references.get(element)) {
       const target = ids.get(id);
-      if (!target) invalidModelSvg("SVG references a missing definition.");
+      if (!target) {
+        if (element.tag === "use") invalidModelSvg("SVG references a missing definition.");
+        warnings.add(`SVG referenced undefined resource #${id}; omitted that reference so other shapes remain editable.`);
+        continue;
+      }
       checkExpansion(target, depth + 1);
     }
     for (const child of element.children) checkExpansion(child, depth + 1);
@@ -78,13 +82,18 @@ export function validateModelSvgTree(root, warnings) {
       }
     }
     if (a.filter || /(?:^|;)\s*filter\s*:/i.test(a.style || "")) warnings.add("SVG filter effects were omitted; their shapes remain editable.");
-    for (const attr of ["fill", "stroke", "style"]) {
+    for (const attr of ["fill", "stroke", "style", "clip-path", "mask", "filter"]) {
       if (!a[attr]) continue;
       a[attr] = a[attr].replace(/url\(\s*['"]?#([^)'"]+)['"]?\s*\)(?:\s+(#[a-f0-9]+|[a-z]+))?/gi, (paint, id, fallback) => {
-        if (ids.get(id)?.tag !== "pattern") return paint;
+        const target = ids.get(id);
+        if (!target) {
+          return attr === "fill" || attr === "stroke" || attr === "style" ? (fallback || "none") : "";
+        }
+        if (target.tag !== "pattern") return paint;
         warnings.add("SVG pattern paints were omitted; other paints and geometry remain editable.");
         return fallback || "none";
       });
+      if (!a[attr].trim() && (attr === "clip-path" || attr === "mask" || attr === "filter")) delete a[attr];
     }
     if (a.display === "none" || a.visibility === "hidden" || /(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*hidden)\b/i.test(a.style || "")) {
       element.tag = "metadata";
