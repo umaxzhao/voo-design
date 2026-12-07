@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
+import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -1010,7 +1010,7 @@ function EditorContextualTaskBar({
             })}
       </>}
       {type === "video" && <>
-        {action("video-to-video", <Sparkles size={14} strokeWidth={1.5} />, () => {
+        {action("video-to-video", <Sparkle size={14} strokeWidth={1.5} />, () => {
               openAiPromptMode("video-edit");
             }, {
               label: t("editor.taskbar.videoToVideo"),

@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { ImagePlus, Layers, MessageSquare, Sparkles, Type, X } from "lucide-react";
+import { ImagePlus, Layers, MessageSquare, Sparkle, Type, X } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import {
   COMMUNITY_POST_KIND,
@@ -10,7 +10,7 @@ import {
 
 const KIND_TABS = [
   { id: COMMUNITY_POST_KIND.DESIGN, labelKey: "welcome.community.postKindDesign", Icon: Layers },
-  { id: COMMUNITY_POST_KIND.SKILL, labelKey: "welcome.community.postKindSkill", Icon: Sparkles },
+  { id: COMMUNITY_POST_KIND.SKILL, labelKey: "welcome.community.postKindSkill", Icon: Sparkle },
   { id: COMMUNITY_POST_KIND.PROMPT, labelKey: "welcome.community.postKindPrompt", Icon: Type },
   { id: COMMUNITY_POST_KIND.DISCUSSION, labelKey: "welcome.community.postKindDiscussion", Icon: MessageSquare },
 ];

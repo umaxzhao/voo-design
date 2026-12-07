@@ -18,7 +18,7 @@ import {
   ScanEye,
   ShieldBan,
   SlidersHorizontal,
-  Sparkles,
+  Sparkle,
   Type,
   Wand2,
   Wind,
@@ -37,7 +37,7 @@ import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 
 const PRESET_SKILL_ICONS = {
-  anthropic: Sparkles,
+  anthropic: Sparkle,
   emil: Compass,
   motion: Wind,
   shield: ShieldBan,
@@ -59,7 +59,7 @@ const PRESET_SKILL_ICONS = {
 };
 
 function SkillBrandGlyph({ icon, name = "" }) {
-  const Icon = PRESET_SKILL_ICONS[icon] ?? Sparkles;
+  const Icon = PRESET_SKILL_ICONS[icon] ?? Sparkle;
   const brand = resolveTheSvgUrl(icon) ? icon : name || icon;
   return (
     <TheSvgIcon
@@ -295,7 +295,7 @@ export default function AgentSkillsSettings() {
                   brand={skill.name}
                   size={16}
                   fallback={
-                    <Sparkles
+                    <Sparkle
                       size={14}
                       strokeWidth={1.7}
                       className="shrink-0 text-neutral-400"

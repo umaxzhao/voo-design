@@ -755,12 +755,12 @@ export { Italic as IconItalic } from "lucide-react";
 export { Underline as IconUnderline } from "lucide-react";
 export { List as IconListUnordered } from "lucide-react";
 export { ListOrdered as IconListOrdered } from "lucide-react";
-export { Sparkles as IconSparkles } from "lucide-react";
+export { Sparkle as IconSparkles } from "lucide-react";
 export { Wand2 as IconWand } from "lucide-react";
 export { WandSparkles as IconAiTools } from "lucide-react";
 export { ImageUpscale as IconImageUpscale } from "lucide-react";
 export { PencilSparkles as IconReversePrompt } from "lucide-react";
-export { Sparkles as IconSparkle } from "lucide-react";
+export { Sparkle as IconSparkle } from "lucide-react";
 export {
   LayoutTemplate as IconLayout,
   LayoutTemplate as IconLayoutTemplate,
@@ -943,7 +943,7 @@ export { Highlighter as IconGlyphEmboss } from "lucide-react";
 export { Camera as IconGlyphSepia } from "lucide-react";
 export { Focus as IconGlyphVignette } from "lucide-react";
 export { SquareStack as IconGlyphShadow } from "lucide-react";
-export { Sparkles as IconGlyphGlow } from "lucide-react";
+export { Sparkle as IconGlyphGlow } from "lucide-react";
 export { Scan as IconGlyphInnerShadow } from "lucide-react";
 export { ScanLine as IconGlyphInnerGlow } from "lucide-react";
 export { Waves as IconGlyphSatin } from "lucide-react";

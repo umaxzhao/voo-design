@@ -14,7 +14,7 @@ import {
   Globe,
   Maximize2,
   MoveVertical,
-  Sparkles,
+  Sparkle,
   Sun,
   ZoomIn,
 } from "lucide-react";
@@ -405,7 +405,7 @@ export default function MediaSection({
           {/* Material: Metalness & Roughness */}
           <div className="grid grid-cols-2 gap-1.5">
             <ScrubField
-              prefix={<Sparkles size={11} strokeWidth={1.5} />}
+              prefix={<Sparkle size={11} strokeWidth={1.5} />}
               min={0}
               max={1}
               step={0.01}
