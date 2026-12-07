@@ -153,6 +153,7 @@ export default function WelcomeDashboard() {
 
   const handleSelectDesignSystem = (nextId) => {
     setDesignSystemId(nextId);
+    void saveDefaultDesignSystemId(nextId);
     if (nextId !== DEFAULT_DESIGN_SYSTEM_ID) setStyleId(DEFAULT_STYLE_ID);
   };
 

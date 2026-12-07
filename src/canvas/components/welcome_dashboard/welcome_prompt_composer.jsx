@@ -59,8 +59,8 @@ export function WelcomePromptComposer({
   const activePreset = AI_GEN_TYPES.find(preset => preset.id === activePill) ?? AI_GEN_TYPES[0];
   const activeDesignSystem =
     designSystemId && designSystemId !== DEFAULT_DESIGN_SYSTEM_ID
-      ? designSystemOptions.find((opt) => opt.value === designSystemId) ?? {
-          value: designSystemId,
+      ? designSystemOptions.find((opt) => (opt.id ?? opt.value) === designSystemId) ?? {
+          id: designSystemId,
           label: designSystemId,
         }
       : null;
