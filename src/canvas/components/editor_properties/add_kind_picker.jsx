@@ -213,22 +213,8 @@ export default function AddKindPicker({
         </div>
       ) : null}
       <div className="flex min-h-0 flex-1 gap-4">
-        {/* Left: categories in scrollable body */}
-        <div className="ui-scroll min-h-0 flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col gap-3">
-          <KindGroup
-            title={t("editor.layers.adjustments")}
-            accent={ACCENT.adjustment}
-            kinds={visibleAdjustments}
-            labelOf={(kind) => t(adjustmentLabelKey(kind))}
-            onPick={(kind) => onPick(kind, false)}
-          />
-          <KindGroup
-            title={t("editor.layers.filters")}
-            accent={ACCENT.filter}
-            kinds={visibleFilters}
-            labelOf={(kind) => t(adjustmentLabelKey(kind))}
-            onPick={(kind) => onPick(kind, false)}
-          />
+        {/* Left: categories in scrollable body (Effects & Blur/Noise first) */}
+        <div className="no-scrollbar min-h-0 flex-1 min-w-0 overflow-y-auto overflow-x-hidden flex flex-col gap-3">
           {showEffects ? (
             <KindGroup
               title={t("editor.layers.effects")}
@@ -247,11 +233,25 @@ export default function AddKindPicker({
               onPick={onPickLayerEffect}
             />
           ) : null}
+          <KindGroup
+            title={t("editor.layers.adjustments")}
+            accent={ACCENT.adjustment}
+            kinds={visibleAdjustments}
+            labelOf={(kind) => t(adjustmentLabelKey(kind))}
+            onPick={(kind) => onPick(kind, false)}
+          />
+          <KindGroup
+            title={t("editor.layers.filters")}
+            accent={ACCENT.filter}
+            kinds={visibleFilters}
+            labelOf={(kind) => t(adjustmentLabelKey(kind))}
+            onPick={(kind) => onPick(kind, false)}
+          />
         </div>
 
         {/* Right: presets column */}
         {showPresets && !needle ? (
-          <div className="ui-scroll min-h-0 w-[8.25rem] shrink-0 overflow-y-auto overflow-x-hidden flex flex-col gap-3">
+          <div className="no-scrollbar min-h-0 w-[8.25rem] shrink-0 overflow-y-auto overflow-x-hidden flex flex-col gap-3">
             {FILTER_CATEGORIES.map((category) => (
               <div key={category.key}>
                 <div className="mb-1.5 px-0.5 text-[10px] font-mono uppercase tracking-wider text-neutral-400 font-medium">
