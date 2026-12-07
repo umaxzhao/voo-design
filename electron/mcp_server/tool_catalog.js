@@ -5,6 +5,8 @@
 
 import { CANVAS_TOOL_SCHEMAS } from "../../src/canvas/agent/canvas_tools.js";
 
+import { READ_ONLY_PREVIEW_OPTION } from "./editor_handoff.js";
+
 const EXCLUDED_TOOLS = new Set([
   "generate_image",
   "generate_image_web",
@@ -24,10 +26,16 @@ export function buildMcpTools() {
     if (item.type === "function" && item.function) {
       const fn = item.function;
       if (!EXCLUDED_TOOLS.has(fn.name)) {
+        const inputSchema = fn.parameters || { type: "object", properties: {} };
+        const isCapture = fn.name === "capture_canvas";
         tools.push({
           name: fn.name,
-          description: fn.description || "",
-          inputSchema: fn.parameters || { type: "object", properties: {} },
+          description: isCapture
+            ? `${fn.description} Use the existing editable VOO editor for handoff. The read-only link is opt-in.`
+            : fn.description || "",
+          inputSchema: isCapture
+            ? { ...inputSchema, properties: { ...inputSchema.properties, includeReadOnlyPreview: READ_ONLY_PREVIEW_OPTION } }
+            : inputSchema,
         });
       }
     }
@@ -36,10 +44,10 @@ export function buildMcpTools() {
   // Add voo_status tool
   tools.push({
     name: "voo_status",
-    description: "Get VOO connection status and a read-only live previewUrl for the same canvas/document. After creating a design, return this URL to the user so compatible clients can open it beside the conversation. Links expire when the source canvas/document changes.",
+    description: "Check the active VOO canvas before editing. If disconnected, open editorEntryUrl automatically in the host's right-side browser when available, then verify the connection. Reuse the existing editable editor when connected.",
     inputSchema: {
       type: "object",
-      properties: {},
+      properties: { includeReadOnlyPreview: READ_ONLY_PREVIEW_OPTION },
     },
   });
 

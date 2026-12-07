@@ -2,6 +2,7 @@ import { chmod, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { EDITOR_HANDOFF_INSTRUCTIONS } from "../electron/mcp_server/editor_handoff.js";
 import { buildMcpTools } from "../electron/mcp_server/tool_catalog.js";
 import { BUILTIN_PERSONAS } from "../src/shared/agent_persona.js";
 
@@ -11,6 +12,7 @@ const OUT_DIR = path.join(REPO_ROOT, "packages/voo-create");
 const RUNTIME_FILES = [
   "scripts/mcp-server.mjs",
   "electron/mcp_server/stdio_server.js",
+  "electron/mcp_server/editor_handoff.js",
   "electron/mcp_server/embedded_bridge.js",
   "electron/mcp_server/canvas_relay.js",
   "electron/mcp_server/preview-http.js",
@@ -42,12 +44,11 @@ const VOO_SLASH_COMMAND_CONTENT = [
   "",
   "Use the connected `voo` MCP server to work directly on the user's open VOO Create canvas (desktop app or https://voo.run/editor/?mcp=1):",
   "",
-  "1. Call `voo_status` first. If `canvasConnected` is false and your client has a built-in side browser panel (such as Antigravity, Codex App, or an IDE browser), open `https://voo.run/editor/?mcp=1` in that side browser panel so the user can watch live edits side-by-side. Otherwise, calling any canvas tool will automatically open `https://voo.run/editor/?mcp=1` in the system browser.",
+  `1. ${EDITOR_HANDOFF_INSTRUCTIONS}`,
   "2. Call `inspect_layer_tree` or `describe_selection` to inspect the active document.",
   "3. Delegate specialized tasks to the installed VOO Design Bot subagents when helpful:",
   ...BOT_SUBAGENTS.map((b) => `   - \`${b.slug}\` (${b.codename}): ${b.voice}`),
   "4. Build and edit using native VOO canvas tools (`build_layout`, `create_shape`, `mutate_layer_layout`, `mutate_layer_style`, `mutate_layer_text`, `mutate_auto_layout`, etc.) so every result stays an editable vector layer.",
-  "5. Call `capture_canvas` after significant edits to visually verify spacing, alignment, and contrast.",
   "",
 ].join("\n");
 

@@ -5,7 +5,9 @@ import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_DEFAULT_PORT, canvasToolTimeoutMs }
 import { readBridgeToken } from "../../src/shared/cli_bridge_token.js";
 import { buildMcpTools } from "./tool_catalog.js";
 
-const COMPANION_CANVAS_URL = process.env.VOO_MCP_CANVAS_URL || "https://voo.run/editor/?mcp=1";
+import { DEFAULT_EDITOR_ENTRY_URL, EDITOR_HANDOFF_INSTRUCTIONS } from "./editor_handoff.js";
+
+const COMPANION_CANVAS_URL = process.env.VOO_MCP_CANVAS_URL || DEFAULT_EDITOR_ENTRY_URL;
 
 function openUrlInBrowser(url) {
   try {
@@ -258,7 +260,8 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
         case "initialize":
           clientProtocolVersion = params.protocolVersion || "2025-06-18";
           return send(id, { protocolVersion: clientProtocolVersion,
-            capabilities: { tools: {}, resources: {} }, serverInfo: { name: "voo", version: "1.0.0" } });
+            capabilities: { tools: {}, resources: {} }, serverInfo: { name: "voo", version: "1.0.0" },
+            instructions: EDITOR_HANDOFF_INSTRUCTIONS });
         case "ping": return send(id, {});
         case "tools/list": return send(id, { tools: await listTools() });
         case "resources/list": return send(id, { resources: VOO_RESOURCES });
@@ -309,17 +312,26 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
           try {
             if (typeof params.name !== "string") throw new Error("Tool name is required");
             if (!(await listTools()).some((tool) => tool.name === params.name)) throw new Error(`Unknown tool: ${params.name}`);
-            const value = await invoke(params.name, params.arguments ?? {});
-            const content = toolContent(params.name, value);
-            // Capture is already the shared post-generation verification step.
-            // Offer the same live source without creating another editor.
-            if (["capture_canvas", "voo_status"].includes(params.name) &&
+            const { name, arguments: args = {} } = params;
+            const hasPreview = name === "capture_canvas" || name === "voo_status";
+            const { includeReadOnlyPreview, ...canvasArgs } = args ?? {};
+            const result = await invoke(name, hasPreview ? canvasArgs : args ?? {});
+            let value = result;
+            let previewUrl;
+            if (hasPreview && result) {
+              const { previewUrl: readOnlyUrl, ...metadata } = result;
+              previewUrl = includeReadOnlyPreview === true ? readOnlyUrl : undefined;
+              value = {
+                ...metadata,
+                ...(name === "voo_status" && result.canvasConnected === false ? { editorEntryUrl: COMPANION_CANVAS_URL } : {}),
+                ...(previewUrl ? { previewUrl } : {}),
+              };
+            }
+            const content = toolContent(name, value);
+            if (typeof previewUrl === "string" && /^http:\/\/127\.0\.0\.1:\d+\/preview\/[a-f0-9]{48}$/.test(previewUrl) &&
                 /^\d{4}-\d{2}-\d{2}$/.test(clientProtocolVersion) && clientProtocolVersion >= "2025-06-18") {
-              const status = value;
-              if (typeof status?.previewUrl === "string" && /^http:\/\/127\.0\.0\.1:\d+\/preview\/[a-f0-9]{48}$/.test(status.previewUrl)) {
-                content.push({ type: "resource_link", uri: status.previewUrl, name: "VOO Live Preview",
-                  mimeType: "text/html", description: "Read-only live view of this source canvas. Open beside the conversation when supported." });
-              }
+              content.push({ type: "resource_link", uri: previewUrl, name: "VOO Read-only Preview",
+                mimeType: "text/html", description: "Read-only live view of the source canvas." });
             }
             return send(id, { content });
           } catch (error) {

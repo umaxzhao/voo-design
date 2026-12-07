@@ -73,3 +73,24 @@ width, explicit fixed wrapping, preservation of streamed HTML width, and actual
 document geometry. This covers the `build_layout` and streamed HTML creation
 paths in Chromium. Other external model clients and all generated design
 variants are not independently certified by this scenario.
+
+## Editable MCP handoff
+
+`platform.mcp-editable-handoff` covers the common stdio protocol used by agent
+clients. On the base `40f5dfbb`, a capture advertised the read-only resource
+by default and initialization supplied no editable handoff instructions.
+The regression in `tests/unit/mcp_server.test.js` checks initialization
+guidance, the disconnected editor entry, retained PNG content and explicit
+read-only requests for both modern and legacy clients. It also checks that
+the real WebSocket transport still reaches the registered canvas.
+The renderer remains responsible for the document and its history. A bundled
+stdio smoke test opened an isolated real Chromium editor, created an editable
+text layer, edited it through MCP and confirmed the original document ID and
+absence of an automatic read-only link. The log is
+`/tmp/voo-editable-preview-browser.log`.
+
+A right-side browser requires a host with browser controls. The stdio contract
+does not verify a specific host's panel, a cross-profile document transfer, or
+a document-specific editor deep link. The system-browser fallback uses the
+existing disconnected-canvas path. Live client acceptance remains open for
+Codex, Claude Code, Antigravity, and DeepSeek Harness on this revision.

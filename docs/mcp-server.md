@@ -145,8 +145,8 @@ nested under the design's top-level frame. These are VOO path nodes, so their
 anchors remain editable with `get_path_nodes` and `edit_path_nodes`. This is
 also the direct route for combining a generated illustration, editable text
 and shapes into one movable composition.
-`voo_status` reports `canvasConnected` and, while connected, the source `documentId`,
-`previewSession` and loopback-only `previewUrl`. PNG data URLs returned by
+`voo_status` reports `canvasConnected` and, while connected, the source `documentId`
+and `previewSession`. The loopback-only `previewUrl` is opt-in for MCP tool calls. PNG data URLs returned by
 `capture_canvas` and `export_layers` become MCP image content alongside the
 remaining JSON metadata. Tool failures return MCP `isError` content.
 
@@ -163,16 +163,22 @@ Agents can read these directly (e.g. `resources/read`) to inspect the document w
 
 ## Read-only live preview
 
-After generation, `capture_canvas` returns the PNG plus a `previewUrl` and MCP
-`resource_link` when both the host and renderer support document binding.
-`voo_status` also returns this link. Legacy renderers keep their tools without
-an unbound preview link; pre-June-2025 MCP clients receive PNG and URL text
-without unsupported resource-link content. Open it in a browser or a
-host's supported side pane; it displays the original connected canvas, with
-pan/zoom and live screenshots every 1.5 seconds while visible. It neither opens
-an editor nor registers another writable tool target. Local services and the
-source editor must remain running. The view is read-only and is not a hosted
-snapshot or another editable document.
+Show generated work in the existing editable VOO editor. MCP initialization and
+`voo_status` guide hosts with browser controls to open the editor in the right
+pane before creating a design when no canvas is connected. `editorEntryUrl` is
+returned only while disconnected. It opens the editor, not a specific file.
+When a canvas is already connected, locate the existing editor and confirm its
+document. Opening the generic entry again can connect a different canvas.
+Stdio can use the existing system-browser fallback when enabled. Support for
+opening a side pane automatically depends on the host's UI controls.
+
+Use `capture_canvas` for a PNG verification image. For an explicitly requested
+read-only view, pass `includeReadOnlyPreview: true` to `capture_canvas` or
+`voo_status`. Supported versions then return a `previewUrl` and MCP
+`resource_link` for the original canvas when document binding is available.
+Pre-June-2025 MCP clients receive the URL as text. The viewer supports pan and
+zoom and updates every 1.5 seconds while visible. The local services and source
+editor must remain running.
 
 The random capability link expires when that source disconnects, a different
 editor registers, or the document changes. Old views clear their image on
@@ -207,8 +213,8 @@ To embed Design Editor inside an IDE webview (VS Code / Cursor), iframe, or exte
   This is a separate editable browser document, not a mirror of the App.
   - The MCP loopback bridge link is automatically enabled without requiring manual `localStorage` toggles.
 
-For viewing generated work, prefer the read-only `previewUrl`; `?embed=1` is
-a writable editor and can replace the current tool target.
+For viewing and continuing generated work, reuse the editor containing the current
+document. Opening a separate editor with `?embed=1` can replace the current tool target.
 
 Example prompt: “Check voo_status, create a 1440 × 900 landing page frame with a
 headline and three feature cards, then capture_canvas so I can review it.”

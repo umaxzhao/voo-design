@@ -125,15 +125,26 @@ describe("MCP stdio", () => {
       expect((await s.request("tools/call", { name: "create_frame" })).result.content[0].text).toContain("No VOO canvas is connected");
     } finally { await s.close(); }
   });
-  it("offers a read-only preview link alongside the captured image", async () => {
+  it("guides clients to an editable side panel and only offers a read-only link on request", async () => {
     const previewUrl = `http://127.0.0.1:4179/preview/${"a".repeat(48)}`;
     const s = stdio(async name => name === "voo_status"
       ? { canvasConnected: true, previewUrl }
       : { dataUrl: "data:image/png;base64,YWJj", width: 20, previewUrl });
     try {
-      const result = (await s.request("tools/call", { name: "capture_canvas" })).result;
-      expect(result.content).toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png" }));
-      expect(result.content).toContainEqual(expect.objectContaining({ type: "resource_link", uri: previewUrl }));
+      const { result: init } = await s.request("initialize");
+      expect(init.instructions).toContain("right-side browser");
+      expect(init.instructions).toContain("existing editor");
+      for (const name of ["capture_canvas", "voo_status"]) {
+        const call = async (args) => (await s.request("tools/call", { name, arguments: args })).result;
+        const normal = await call({});
+        expect(normal.content.some(item => item.type === "resource_link")).toBe(false);
+        expect(JSON.parse(normal.content[0].text)).not.toHaveProperty("previewUrl");
+        if (name === "capture_canvas") {
+          expect(normal.content).toContainEqual(expect.objectContaining({ type: "image", mimeType: "image/png" }));
+        }
+        const readOnly = await call({ includeReadOnlyPreview: true });
+        expect(readOnly.content).toContainEqual(expect.objectContaining({ type: "resource_link", uri: previewUrl }));
+      }
     } finally { await s.close(); }
   });
   it("retains PNG and preview URL text for legacy MCP clients without unsupported resource-link content", async () => {
@@ -141,7 +152,7 @@ describe("MCP stdio", () => {
     const s = stdio(async () => ({ dataUrl: "data:image/png;base64,YWJj", previewUrl }));
     try {
       await s.request("initialize", { protocolVersion: "2025-03-26" });
-      const result = (await s.request("tools/call", { name: "capture_canvas" })).result;
+      const result = (await s.request("tools/call", { name: "capture_canvas", arguments: { includeReadOnlyPreview: true } })).result;
       expect(result.content.some(item => item.type === "resource_link")).toBe(false);
       expect(result.content.some(item => item.type === "image")).toBe(true);
       expect(result.content[0].text).toContain(previewUrl);
@@ -227,7 +238,10 @@ describe("MCP relay", () => {
     process.env.VOO_CLI_BRIDGE_PORT = String(bridge.port);
     const s = stdio();
     try {
-      expect((await s.request("tools/call", { name: "voo_status" })).result.content[0].text).toBe('{"canvasConnected":false}');
+      const disconnected = (await s.request("tools/call", { name: "voo_status" })).result;
+      expect(JSON.parse(disconnected.content[0].text)).toEqual({
+        canvasConnected: false, editorEntryUrl: "https://voo.run/editor/?mcp=1",
+      });
       expect((await s.request("tools/call", { name: "create_frame" })).result).toMatchObject({ isError: true });
       const page = await client(bridge.port, process.env.VOO_CLI_BRIDGE_TOKEN);
       await page.invoke(C.MCP_REGISTER_CANVAS);

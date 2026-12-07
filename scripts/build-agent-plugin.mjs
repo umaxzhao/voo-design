@@ -24,6 +24,7 @@ const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 const portableRuntimeFiles = [
   "scripts/mcp-server.mjs",
   "electron/mcp_server/stdio_server.js",
+  "electron/mcp_server/editor_handoff.js",
   "src/shared/cli_bridge_protocol.js",
   "src/shared/cli_bridge_token.js",
 ];

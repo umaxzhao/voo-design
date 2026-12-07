@@ -1,5 +1,25 @@
 # 项目检查总进度
 
+### VOO MCP editable handoff
+
+- **Platform, partial.** On base `40f5dfbb`, the new MCP regression failed
+  because no handoff instructions were returned. The revised source passed
+  all 14 tests in `mcp_server.test.js` and `canvas-preview.test.js`,
+  including editable handoff guidance, explicit read-only links and expiry
+  isolation. Logs are `/tmp/voo-editable-preview-reproduction.log` and
+  `/tmp/voo-editable-preview-unit-final.log`.
+- The four MCP/portable packaging suites passed 26 tests. Log:
+  `/tmp/voo-editable-preview-portable.log`.
+- The bundled stdio server created and changed an editable text layer in a real
+  Chromium document and kept the original document ID. The capture returned a PNG
+  without a read-only resource link. Log: `/tmp/voo-editable-preview-browser.log`.
+- The full unit run had 5,837 passing, 23 failing and four skipped. All 23 failing
+  cases also failed in a clean checkout of `40f5dfbb`. Logs:
+  `/tmp/voo-editable-preview-all-unit.log` and
+  `/tmp/voo-editable-preview-baseline-failures.log`.
+- Automatic host panel behavior and clean Codex plugin installation still need
+  end-to-end evidence. See [Editable MCP handoff](audits/agent-mutation-verification.md#editable-mcp-handoff).
+
 ## 2026-12-07 GPUI 放大后的矢量与原图细节
 
 `canvas.gpui-viewport-detail`、`compositing.detail-clip-sampling` 在主线基准 `8906d06c` 的 4,854 节点原稿上完成同稿检查。8.32 至 64 像素/文档单位的六个视口共 1,001,728 像素，与独立读取原稿的系统 WebKit 参考逐字节一致。矢量、文字、位图和普通蒙版已覆盖。冷导入、单视口像素预算、特殊空间滤镜及其他显示设备的限制见[实测与证据](performance/README.md#2026-12-07-gpui-高倍率视口清晰度)。
