@@ -200,11 +200,15 @@ export function shouldUseHtmlPipeline({ editor, userText, enabled = true }) {
   if (!enabled || !editor || typeof globalThis.document?.createElement !== 'function') return false;
   const doc = editor.getDocument?.() ?? editor.getDoc?.();
   if (!doc || !Array.isArray(doc.nodes)) return false;
-  const text = String(userText ?? '');
-  if (!CREATION_VERB.test(text) || !CREATION_NOUN.test(text) || EDIT_INTENT.test(text)) return false;
+  const raw = String(userText ?? '');
+  // Ignore auto-injected selection/reference context lines when checking if the user asked for a standalone new page.
+  const userOnly = raw
+    .split(/\r?\n/)
+    .filter((line) => !/^\s*(?:\[|Selected\b|Target\b|Context\b|Reference\b|当前选中|参考图)/i.test(line))
+    .join('\n')
+    .trim() || raw;
+  if (!CREATION_VERB.test(userOnly) || !CREATION_NOUN.test(userOnly) || EDIT_INTENT.test(userOnly)) return false;
   if (doc.nodes.length === 0) return true;
-  // On a populated canvas, allow creating a brand-new artboard side-by-side (maxRight + 160)
-  // whenever the prompt is a standalone creation brief (not referring to existing/selected canvas content).
-  if (CONTEXTUAL_REF.test(text)) return false;
+  if (CONTEXTUAL_REF.test(userOnly)) return false;
   return true;
 }
