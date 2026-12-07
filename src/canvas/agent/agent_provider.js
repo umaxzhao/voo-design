@@ -16,9 +16,17 @@ import { credentialArea } from '../../shared/providers/credential_store.js';
 import { getRegisteredProviderConfig } from '../../shared/providers/provider_registry.js';
 import { getSetting } from '../../shared/settings.js';
 import { resolveLocalEngineChatConfig } from '../../shared/voo_engine_client.js';
+import {
+  creditsApiBase,
+  readBrowserAuthToken,
+} from '../../shared/providers/provider_credentials.js';
+import { isGoogleModel } from '../../shared/providers/provider_google_adapter.js';
+import { isArkModel } from '../../shared/providers/provider_ark_adapter.js';
+import { isDashScopeModel } from '../../shared/providers/provider_dashscope_adapter.js';
 import { AGENT_SETTING } from './agent-settings.js';
 import { isCliAgentModel, streamCliStep } from './cli_agent_step.js';
 import { streamChatTurn } from './chat_stream.js';
+import { streamGoogleVertexChatTurn } from './google_vertex_chat_stream.js';
 
 export { customModelGroups } from './custom-model-groups.js';
 
@@ -111,6 +119,39 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
     return {
       streamStep: streamChatTurn,
       config: localConfig,
+    };
+  }
+  if (providerId === PROVIDER_ID.CREDITS || providerId === 'voo-cloud') {
+    const token = readBrowserAuthToken();
+    if (!token) {
+      throw Object.assign(new Error('notSignedIn'), { code: 'notSignedIn' });
+    }
+    if (isGoogleModel(modelId)) {
+      return {
+        streamStep: streamGoogleVertexChatTurn,
+        config: {
+          apiKey: token,
+          baseUrl: creditsApiBase('google'),
+          model: modelId,
+        },
+      };
+    }
+    const lower = String(modelId || '').toLowerCase();
+    let baseUrl = `${creditsApiBase('302')}/v1`;
+    if (lower.startsWith('deepseek-')) {
+      baseUrl = creditsApiBase('deepseek');
+    } else if (isDashScopeModel(modelId)) {
+      baseUrl = `${creditsApiBase('dashscope')}/compatible-mode/v1`;
+    } else if (isArkModel(modelId)) {
+      baseUrl = `${creditsApiBase('ark')}/api/v3`;
+    }
+    return {
+      streamStep: streamChatTurn,
+      config: {
+        apiKey: token,
+        baseUrl,
+        model: modelId,
+      },
     };
   }
   const customProvider = providers.find((p) => p.id === providerId) ?? null;

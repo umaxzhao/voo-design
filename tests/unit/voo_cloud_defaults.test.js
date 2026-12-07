@@ -1,0 +1,165 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import {
+  VOO_CLOUD_DEFAULT_AGENT_MODEL,
+  VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
+  VOO_CLOUD_DEFAULT_LLM_MODEL_ID,
+  VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID,
+  accountCloudRoutes,
+  applyAccountCloudDefaults,
+} from "../../src/canvas/components/onboarding/account_defaults.js";
+import { AGENT_SETTING } from "../../src/canvas/agent/agent-settings.js";
+import { resolveAgentProvider } from "../../src/canvas/agent/agent_provider.js";
+import {
+  buildVertexChatBody,
+  streamGoogleVertexChatTurn,
+} from "../../src/canvas/agent/google_vertex_chat_stream.js";
+import { AUTH_TOKEN_STORAGE_KEY } from "../../src/shared/auth_storage_keys.js";
+import { DEFAULT_PROVIDER_ID, PROVIDER_ID } from "../../src/shared/providers.js";
+import { MODEL_ROUTES_KEY, MODEL_ROUTE_ID } from "../../src/shared/model-routes.js";
+import { getSetting, setSetting } from "../../src/shared/settings.js";
+
+function installMemoryStorage() {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+    clear: () => store.clear(),
+  };
+  return store;
+}
+
+describe("VOO Cloud login defaults", () => {
+  beforeEach(() => {
+    installMemoryStorage();
+  });
+
+  it("sets Google Gemini 4 Neon (LLM), GPT Image, and Volcengine Seedance 2.5 (Video) on login", async () => {
+    await applyAccountCloudDefaults();
+
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::gemini-4-neon");
+    expect(getSetting(AGENT_SETTING.LLM_PROVIDER_ID)).toBe(PROVIDER_ID.CREDITS);
+    expect(getSetting(AGENT_SETTING.LLM_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
+    expect(getSetting("voo.agent.llmProvider")).toBe("voo-cloud");
+
+    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(DEFAULT_PROVIDER_ID);
+    expect(getSetting(AGENT_SETTING.IMAGE_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
+    expect(getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)).toBe(DEFAULT_PROVIDER_ID);
+    expect(getSetting(AGENT_SETTING.VIDEO_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
+
+    const routes = getSetting(MODEL_ROUTES_KEY);
+    expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION]).toEqual({
+      providerId: DEFAULT_PROVIDER_ID,
+      modelId: "gpt-image-2.5-sunburst",
+    });
+    expect(routes[MODEL_ROUTE_ID.VIDEO_GENERATION]).toEqual({
+      providerId: DEFAULT_PROVIDER_ID,
+      modelId: "doubao-seedance-2-5-260628",
+    });
+  });
+
+  it("preserves explicit custom cloud provider selections", async () => {
+    setSetting(AGENT_SETTING.MODEL, "deepseek::deepseek-v4-pro");
+    setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, PROVIDER_ID.OPENAI);
+    setSetting(AGENT_SETTING.IMAGE_MODEL_ID, "gpt-image-1.5");
+    setSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, PROVIDER_ID.VOLCENGINE);
+    setSetting(AGENT_SETTING.VIDEO_MODEL_ID, "doubao-seedance-2-0-260128");
+
+    await applyAccountCloudDefaults();
+
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("deepseek::deepseek-v4-pro");
+    expect(getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID)).toBe(PROVIDER_ID.OPENAI);
+    expect(getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID)).toBe(PROVIDER_ID.VOLCENGINE);
+  });
+
+  it("maps local model routes onto VOO Cloud defaults", () => {
+    const routes = accountCloudRoutes({
+      [MODEL_ROUTE_ID.IMAGE_GENERATION]: { providerId: PROVIDER_ID.LOCAL, modelId: "qwen-image" },
+      [MODEL_ROUTE_ID.VIDEO_GENERATION]: { providerId: PROVIDER_ID.LOCAL, modelId: "ltx-video" },
+    });
+    expect(routes[MODEL_ROUTE_ID.IMAGE_GENERATION].modelId).toBe("gpt-image-2.5-sunburst");
+    expect(routes[MODEL_ROUTE_ID.VIDEO_GENERATION].modelId).toBe("doubao-seedance-2-5-260628");
+  });
+});
+
+describe("VOO Cloud Vertex AI agent provider", () => {
+  beforeEach(() => {
+    installMemoryStorage();
+  });
+
+  it("resolves credits::gemini-4-neon to streamGoogleVertexChatTurn when signed in", async () => {
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "tok_test_123");
+    const resolved = await resolveAgentProvider("credits::gemini-4-neon");
+    expect(resolved.streamStep).toBe(streamGoogleVertexChatTurn);
+    expect(resolved.config.model).toBe("gemini-4-neon");
+    expect(resolved.config.apiKey).toBe("tok_test_123");
+    expect(resolved.config.baseUrl).toBe("https://voo.run/v1/ai/google");
+  });
+
+  it("throws notSignedIn when credits::gemini-4-neon is resolved without a token", async () => {
+    await expect(resolveAgentProvider("credits::gemini-4-neon")).rejects.toMatchObject({
+      code: "notSignedIn",
+    });
+  });
+
+  it("converts OpenAI chat messages and tools into Vertex AI payload and streams SSE", async () => {
+    const body = buildVertexChatBody(
+      [
+        { role: "system", content: "You are a designer." },
+        { role: "user", content: "Create a card" },
+      ],
+      [
+        {
+          type: "function",
+          function: {
+            name: "create_frame",
+            description: "Creates a frame",
+            parameters: {
+              type: "object",
+              additionalProperties: false,
+              properties: { width: { type: "number" } },
+            },
+          },
+        },
+      ],
+    );
+    expect(body.systemInstruction.parts[0].text).toBe("You are a designer.");
+    expect(body.tools[0].functionDeclarations[0].parameters.additionalProperties).toBeUndefined();
+
+    const sse = [
+      'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"Neon"},{"functionCall":{"name":"create_frame","args":{"width":320}}}]}}]}\n\n',
+    ].join("");
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      start(controller) {
+        controller.enqueue(encoder.encode(sse));
+        controller.close();
+      },
+    });
+    const fetchMock = vi.fn(async () => new Response(stream, { status: 200 }));
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      const updates = [];
+      const result = await streamGoogleVertexChatTurn({
+        config: { apiKey: "tok_test", baseUrl: "https://voo.run/v1/ai/google", model: "gemini-4-neon" },
+        messages: [{ role: "user", content: "hi" }],
+        tools: [],
+        onText: (t) => updates.push(t),
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://voo.run/v1/ai/google/v1/publishers/google/models/gemini-4-neon:streamGenerateContent?alt=sse",
+        expect.objectContaining({ method: "POST" }),
+      );
+      expect(result.text).toBe("Hello Neon");
+      expect(updates).toEqual(["Hello ", "Hello Neon"]);
+      expect(result.toolCalls).toEqual([
+        { id: "vertex_call_1", name: "create_frame", arguments: '{"width":320}' },
+      ]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});

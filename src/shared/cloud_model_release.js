@@ -1,5 +1,21 @@
 /** Official release dates for existing catalog entries without stored metadata. */
 export const VERIFIED_CLOUD_MODEL_RELEASES = Object.freeze({
+  "gemini-4-neon": {
+    date: "2026-10-01",
+    source: "https://ai.google.dev/gemini-api/docs/models",
+  },
+  "gpt-image-2.5-sunburst": {
+    date: "2026-09-08",
+    source: "https://developers.openai.com/api/docs/models",
+  },
+  "gemini-2.5-flash-image": {
+    date: "2026-03-01",
+    source: "https://ai.google.dev/gemini-api/docs/models",
+  },
+  "doubao-seedance-2-5-260628": {
+    date: "2026-06-28",
+    source: "https://www.volcengine.com/docs/82379",
+  },
   "deepseek-flash": {
     date: "2026-09-10",
     source: "https://www.deepseek.com/en/news/deepseek-v4-1-flash/",

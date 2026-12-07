@@ -27,7 +27,8 @@ export const CLOUD_MODELS_CACHE_KEY = "voo.cloud_models.cached_catalog";
  * are filtered out so users cannot select a non-functional model.
  */
 export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
-  // Text / Agent (DeepSeek, 302, Google, Ark, DashScope adapters)
+  // Text / Agent (Google, DeepSeek, 302, Ark, DashScope adapters)
+  "gemini-4-neon",
   "deepseek-v4-flash",
   "deepseek-v4-flash-vision-exp",
   "deepseek-v4-pro",
@@ -151,6 +152,14 @@ export function filterRecentCloudModels(items, now = new Date()) {
  */
 export const DEFAULT_FALLBACK_CLOUD_MODELS = Object.freeze([
   // Text / Agent
+  {
+    id: "gemini-4-neon",
+    label: "Gemini 4 Neon",
+    kind: "text",
+    upstream: "google",
+    priceUnit: "token",
+    priceCredits: { input: 1.728, output: 10.368 },
+  },
   {
     id: "deepseek-v4-flash",
     label: "DeepSeek V4 Flash",

@@ -3,14 +3,21 @@ import { useEffect, useMemo, useState } from "react";
 import { Cpu } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { useProviderConfigs } from "../use_provider_state.js";
-import { getSettingAsync, setSetting } from "../../shared/settings.js";
+import { getSettingAsync, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
+import {
+  DEFAULT_FALLBACK_CLOUD_MODELS,
+  fetchCloudModelsCatalog,
+  loadRecentCachedCloudCatalog,
+} from "../../shared/cloud_models_catalog.js";
+import { useUserStore } from "../store/user_store.js";
 import {
   PROVIDER_MODELS_KEY,
   providerModelList,
 } from "../../shared/provider_models.js";
 import {
   API_MEDIA_TYPE,
+  DEFAULT_PROVIDER_ID,
   LOCAL_ENGINE_DEFAULT_MODEL_ID,
   PROVIDERS,
   PROVIDER_ID,
@@ -61,6 +68,11 @@ function AgentPrimaryModelPicker({ configuredProviders, catalog }) {
   const [selectedModel, setSelectedModel] = useState(
     () => readSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL,
   );
+  useEffect(() => {
+    return onSettingChange(AGENT_SETTING.MODEL, () => {
+      setSelectedModel(readSetting(AGENT_SETTING.MODEL, "") || DEFAULT_AGENT_MODEL);
+    });
+  }, []);
 
   const options = useMemo(() => {
     const items = [];
@@ -169,6 +181,19 @@ function UnifiedMediaModelPicker({
   );
   const [modelId, setModelId] = useState(() => readSetting(modelKey, ""));
 
+  useEffect(() => {
+    const unsubProvider = onSettingChange(providerKey, () => {
+      setProviderId(readSetting(providerKey, ""));
+    });
+    const unsubModel = onSettingChange(modelKey, () => {
+      setModelId(readSetting(modelKey, ""));
+    });
+    return () => {
+      unsubProvider?.();
+      unsubModel?.();
+    };
+  }, [providerKey, modelKey]);
+
   const options = useMemo(() => {
     const items = [...extraOptions];
     for (const entry of configuredProviders) {
@@ -249,10 +274,27 @@ UnifiedMediaModelPicker.propTypes = {
 export default function AgentModelsSettings({ onOpenProviders }) {
   const { t } = useI18n();
   const { configs } = useProviderConfigs();
+  const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const [cloudItems, setCloudItems] = useState(
+    () => loadRecentCachedCloudCatalog()?.items ?? DEFAULT_FALLBACK_CLOUD_MODELS,
+  );
   const [catalog, setCatalog] = useState({});
   const [customProviders, setCustomProviders] = useState(
     getStoredCustomProviders,
   );
+
+  useEffect(() => {
+    if (!isVooCloudSignedIn) return undefined;
+    let active = true;
+    void fetchCloudModelsCatalog().then((res) => {
+      if (active && Array.isArray(res?.items) && res.items.length > 0) {
+        setCloudItems(res.items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isVooCloudSignedIn]);
 
   const configuredProviders = useMemo(() => {
     const configuredIds = Object.keys(configs).filter((id) =>
@@ -266,6 +308,40 @@ export default function AgentModelsSettings({ onOpenProviders }) {
       .map((cp) => ({ id: cp.id, label: cp.name || cp.label || cp.id }));
     return [...builtIns, ...customs];
   }, [configs, customProviders]);
+
+  const cloudImageOptions = useMemo(() => {
+    if (!isVooCloudSignedIn) return [];
+    const group = {
+      id: "voo-cloud-image",
+      label: "VOO Cloud",
+      icon: <ProviderLogo providerId={PROVIDER_ID.CREDITS} size={13} />,
+    };
+    return (cloudItems || [])
+      .filter((item) => item?.kind === "image" && item?.id)
+      .map((item) => ({
+        value: encodeModelChoice(DEFAULT_PROVIDER_ID, item.id),
+        label: item.label || item.id,
+        hint: "VOO Cloud",
+        group,
+      }));
+  }, [cloudItems, isVooCloudSignedIn]);
+
+  const cloudVideoOptions = useMemo(() => {
+    if (!isVooCloudSignedIn) return [];
+    const group = {
+      id: "voo-cloud-video",
+      label: "VOO Cloud",
+      icon: <ProviderLogo providerId={PROVIDER_ID.CREDITS} size={13} />,
+    };
+    return (cloudItems || [])
+      .filter((item) => item?.kind === "video" && item?.id)
+      .map((item) => ({
+        value: encodeModelChoice(DEFAULT_PROVIDER_ID, item.id),
+        label: item.label || item.id,
+        hint: "VOO Cloud",
+        group,
+      }));
+  }, [cloudItems, isVooCloudSignedIn]);
 
   const localImageOptions = useMemo(() => {
     const group = {
@@ -399,7 +475,7 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         modelKey={AGENT_SETTING.IMAGE_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
-        extraOptions={localImageOptions}
+        extraOptions={[...cloudImageOptions, ...localImageOptions]}
         defaultValue={LOCAL_QWEN_IMAGE_VALUE}
         testId="settings-image-model-picker"
       />
@@ -412,7 +488,7 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         modelKey={AGENT_SETTING.VIDEO_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
-        extraOptions={localVideoOptions}
+        extraOptions={[...cloudVideoOptions, ...localVideoOptions]}
         defaultValue={LOCAL_LTX_VIDEO_VALUE}
         testId="settings-video-model-picker"
       />

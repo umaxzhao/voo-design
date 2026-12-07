@@ -1,8 +1,14 @@
-import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CLI_TRANSPORT } from "../../../shared/cli-agents.js";
 import { API_MEDIA_TYPE, PROVIDERS, PROVIDER_ID } from "../../../shared/providers.js";
 import { PROVIDER_MODELS_KEY, providerModelList } from "../../../shared/provider_models.js";
 import { getSetting } from "../../../shared/settings.js";
+import {
+  DEFAULT_FALLBACK_CLOUD_MODELS,
+  fetchCloudModelsCatalog,
+  loadRecentCachedCloudCatalog,
+} from "../../../shared/cloud_models_catalog.js";
+import { useUserStore } from "../../store/user_store.js";
 import { useProviderConfigs } from "../../use_provider_state.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
@@ -24,11 +30,27 @@ const NON_API_CLOUD_IDS = new Set([
 export function useModelGroups() {
   const service = useLocalService();
   const { configs: providerConfigs } = useProviderConfigs();
+  const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const [cloudItems, setCloudItems] = useState(
+    () => loadRecentCachedCloudCatalog()?.items ?? DEFAULT_FALLBACK_CLOUD_MODELS,
+  );
   useSyncExternalStore(
     subscribeModelCatalog,
     modelCatalogRevision,
     modelCatalogRevision,
   );
+  useEffect(() => {
+    if (!isVooCloudSignedIn) return undefined;
+    let active = true;
+    void fetchCloudModelsCatalog().then((res) => {
+      if (active && Array.isArray(res?.items) && res.items.length > 0) {
+        setCloudItems(res.items);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [isVooCloudSignedIn]);
   useEffect(() => {
     const refresh = () => {
       if (cliTransport() !== CLI_TRANSPORT.RUNNABLE) return;
@@ -76,6 +98,21 @@ export function useModelGroups() {
       });
     }
 
-    return [...baseGroups, ...configuredCloudGroups];
-  }, [providerConfigs, service.available, service.native, service.statuses]);
+    const vooCloudGroups = [];
+    if (isVooCloudSignedIn) {
+      const textModels = (cloudItems || []).filter((item) => item?.kind === "text" && item?.id);
+      if (textModels.length > 0) {
+        vooCloudGroups.push({
+          cliId: PROVIDER_ID.CREDITS,
+          name: "VOO Cloud",
+          models: textModels.map((item) => ({
+            id: `${PROVIDER_ID.CREDITS}::${item.id}`,
+            label: item.label || item.id,
+          })),
+        });
+      }
+    }
+
+    return [...vooCloudGroups, ...baseGroups, ...configuredCloudGroups];
+  }, [cloudItems, isVooCloudSignedIn, providerConfigs, service.available, service.native, service.statuses]);
 }

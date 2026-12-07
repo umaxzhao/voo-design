@@ -26,6 +26,7 @@ import {
   clearSavedUser,
   serverUserToLocal,
 } from "./user_account_storage.js";
+import { applyAccountCloudDefaults } from "../components/onboarding/account_defaults.js";
 
 const LIKES_STORAGE_KEY = "voo.user.likes";
 const BOOKMARKS_STORAGE_KEY = "voo.user.bookmarks";
@@ -230,6 +231,9 @@ export const useUserStore = create((set, get, api) => {
       if (cachedUser?.isLoggedIn && typeof cachedUser.id === "string") {
         saveUser(cachedUser);
         set({ user: cachedUser });
+        if (token !== previousToken) {
+          void applyAccountCloudDefaults().catch(() => {});
+        }
       }
       if (token !== previousToken || !cachedUser?.isLoggedIn) {
         await get().bootstrapSession();
@@ -242,6 +246,7 @@ export const useUserStore = create((set, get, api) => {
         const local = serverUserToLocal(serverUser);
         saveUser(local);
         set({ user: local, isAuthModalOpen: false, authBusy: false });
+        void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });
         if (available) {
           void get().refreshCredits();
@@ -267,6 +272,7 @@ export const useUserStore = create((set, get, api) => {
         const local = serverUserToLocal(serverUser);
         saveUser(local);
         set({ user: local, isAuthModalOpen: false, authBusy: false });
+        void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });
         if (available) {
           void get().refreshCredits();
@@ -324,6 +330,7 @@ export const useUserStore = create((set, get, api) => {
           authBusy: false,
           oauthBusyProvider: null,
         });
+        void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability({ force: true });
         if (available) {
           void get().refreshCredits();
