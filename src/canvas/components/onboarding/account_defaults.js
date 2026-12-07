@@ -41,7 +41,7 @@ import { AGENT_SETTING } from "../../agent/agent-settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
 
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
-export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "gemini-4-neon";
+export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "claude-sonnet-5-5";
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
 export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
 export const VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID = "doubao-seedance-2-5-260628";
@@ -140,6 +140,7 @@ export async function applyAccountCloudRoutes() {
 function shouldReplaceAgentModelWithCloud(currentModel) {
   if (!currentModel || typeof currentModel !== "string") return true;
   if (currentModel === DEFAULT_AGENT_MODEL) return true;
+  if (currentModel === `${PROVIDER_ID.CREDITS}::gemini-4-neon`) return true;
   if (currentModel.startsWith(`${PROVIDER_ID.LOCAL}::`)) return true;
   if (
     currentModel.startsWith("claude:") ||

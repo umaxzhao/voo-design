@@ -34,11 +34,11 @@ describe("VOO Cloud login defaults", () => {
     installMemoryStorage();
   });
 
-  it("sets Google Gemini 4 Neon (LLM), GPT Image, and Volcengine Seedance 2.5 (Video) on login", async () => {
+  it("sets Claude Sonnet 5.5 (LLM), GPT Image, and Volcengine Seedance 2.5 (Video) on login", async () => {
     await applyAccountCloudDefaults();
 
     expect(getSetting(AGENT_SETTING.MODEL)).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
-    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::gemini-4-neon");
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::claude-sonnet-5-5");
     expect(getSetting(AGENT_SETTING.LLM_PROVIDER_ID)).toBe(PROVIDER_ID.CREDITS);
     expect(getSetting(AGENT_SETTING.LLM_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
     expect(getSetting("voo.agent.llmProvider")).toBe("voo-cloud");
