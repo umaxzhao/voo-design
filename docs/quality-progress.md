@@ -1,5 +1,11 @@
 # 项目检查总进度
 
+## 2026-12-07 官网直链和在线编辑器设备提示
+
+- 官网两个下载按钮已切到 LA2，同一公网域名直接提供安装包。Mac Apple Silicon 为 beta1 本地签名测试包，尚未 Apple 公证。Windows x64 与 Linux x64 提供当前已发布的 Beta.16。三份文件的 LA2 源站响应 SHA-256 与源文件一致，公网 Range 请求均返回 206 并匹配源文件字节。安装包目录只有这三份。证据见 `/tmp/voo-beta1-repair/la2-downloads-build/pre-switch-verification.log`。[官网下载](https://voo.run/downloads/)。
+- `platform.online-editor-desktop-entry` 随 Web 修订 `6c0eb10e3d0694884987cafcb7d34638614b859c` 上线。在线编辑器在手机和平板显示电脑端提示和返回官网链接。部署前生产构建、设计检查和 5,865 项单测通过（4 项跳过）。公网以 iPhone、iPad 桌面模式及 Android 平板浏览器配置验证了提示，桌面 Chrome 打开正常。证据见 `/tmp/voo-beta1-repair/online-editor-public-device-verification.log`。[在线编辑器](https://voo.run/editor/) · [PR #140](https://github.com/umaxzhao/voo-design/pull/140)。
+
+
 ## 2026-12-07 官网和三端 beta1
 
 - Web 版最终部署为 `4893acc81fc2a3b176fb49f688a11a95c4786159`。它保留并发上线的 Bot 面板更新，并通过模块、设计、生产构建和 5,858 项单测（4 项跳过）；首次引导与版本快照的浏览器复测通过。LA2 部署已通过公网 HTML、入口 JS/CSS 字节比对和 WASM MIME 校验。验收日志为 `/tmp/voo-beta1-repair/web-final-public-verification.log`。[官网编辑器](https://voo.run/editor/) · [Web 改动](https://github.com/umaxzhao/voo-design/pull/139)。
