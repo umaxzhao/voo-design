@@ -447,6 +447,7 @@ export const EDITOR_MODULES = [
       "tests/e2e/linux-window-chrome.e2e.mjs", "tests/unit/mint_frame_parity.test.js",
       "tests/unit/window_chrome.test.js", "tests/unit/linux_menu_accelerators.test.js",
       "tests/unit/adversarial_isolation_electron_safety.test.js",
+      "tests/e2e/gemini-mixed-selection.e2e.mjs",
     ],
     related: [
       "workspace", "documents", "inspector", "images", "text",
@@ -464,7 +465,7 @@ export const EDITOR_MODULES = [
       "platform.native-agent-entry", "platform.native-inspector", "platform.native-island-anchor", "platform.agent-section",
       "platform.native-export-menu", "platform.macos-document-association",
       "platform.linux-window-chrome", "platform.mint-frame-parity",
-      "platform.desktop-model-editions",
+      "platform.desktop-model-editions", "platform.gemini-mixed-selection",
     ],
     suites: [
       "app-error-recovery", "onboarding-once",
@@ -473,6 +474,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "gemini-mixed-selection",
     ],
     remaining: [
       "Paid endpoints, authenticated external clients, signed installers and skipped collaboration cases require separate evidence and cannot inherit an offline pass.",

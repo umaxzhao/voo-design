@@ -378,13 +378,16 @@ function EditorContextualTaskBar({
     setAiInputMode(mode);
     setAiInputOpen(true);
   };
-  const extractSelectedReferenceImages = () => {
+  const getSelectedReferences = () => {
     const selectedNodes = engine?.getSelectedNodes?.();
-    const candidates = Array.isArray(selectedNodes) && selectedNodes.length
-      ? selectedNodes
-      : node
-        ? [node]
-        : [];
+    return Array.isArray(selectedNodes) && selectedNodes.length ? selectedNodes : node ? [node] : [];
+  };
+  const geminiReferences = aiInputOpen && effectiveAiMode === "gemini-web" ? getSelectedReferences() : [];
+  const geminiDraft = geminiReferences.some((item) => item.kind === "image")
+    ? geminiReferences.map((item) => item.kind === "text" && typeof item.text === "string" ? item.text.trim() : "")
+      .filter(Boolean).join("\n\n")
+    : "";
+  const extractSelectedReferenceImages = (candidates = getSelectedReferences()) => {
     const results = [];
     for (const item of candidates) {
       if (!item || results.length >= 4) continue;
@@ -416,17 +419,24 @@ function EditorContextualTaskBar({
     if (webGenRequest.current) return;
     const platform = effectiveAiMode === "gemini-web" ? "gemini" : "chatgpt";
     const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
-    const bridge = await resolveWebImageBridge();
-    if (!bridge) {
-      setExtensionGuide({ open: true, platform });
+    const images = geminiDraft
+      ? extractSelectedReferenceImages(geminiReferences.filter((item) => item.kind === "image"))
+      : extractSelectedReferenceImages();
+    if (geminiDraft && !images.length) {
+      setWebGenStatus({ text: t("editor.taskbar.webImage.noReference"), error: true });
       return;
     }
-    const images = extractSelectedReferenceImages();
     const controller = new AbortController();
     webGenRequest.current = controller;
     setWebGenBusy(true);
     setWebGenStatus({ text: t("editor.taskbar.webImage.opening", { provider }) });
     try {
+      const bridge = await resolveWebImageBridge();
+      controller.signal.throwIfAborted();
+      if (!bridge) {
+        setExtensionGuide({ open: true, platform });
+        return;
+      }
       const result = await generateImageWeb({ provider: platform, prompt, count: 1, images }, {
         bridge,
         signal: controller.signal,
@@ -797,6 +807,8 @@ function EditorContextualTaskBar({
         className="absolute bottom-full left-1/2 z-50 mb-2.5 -translate-x-1/2"
       >
         <EditorContextualAiInput
+          key={effectiveAiMode === "gemini-web" ? `gemini:${selectionKey}` : "default"}
+          initialPrompt={geminiDraft}
           selectedNode={node}
           selectedCount={count}
           caretLeft={aiCaretLeft}

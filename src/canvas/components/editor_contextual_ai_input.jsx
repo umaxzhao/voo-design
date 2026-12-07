@@ -102,6 +102,7 @@ TargetChipIcon.propTypes = {
 function EditorContextualAiInput({
   selectedNode = null,
   selectedCount = 1,
+  initialPrompt = "",
   caretLeft = null,
   placeholder: customPlaceholder = null,
   onDispatch = null,
@@ -115,7 +116,9 @@ function EditorContextualAiInput({
   inputTestId = "editor-contextual-ai-input",
   submitTestId = "editor-contextual-ai-submit",
 }) {
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
+  const multiline = initialPrompt.includes("\n");
+  const TextEntry = multiline ? "textarea" : "input";
 
   const { t } = useI18n();
   const context = useMemo(
@@ -179,6 +182,7 @@ function EditorContextualAiInput({
 
   const handleKeyDown = useCallback(
     (e) => {
+      if (e.nativeEvent.isComposing) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose?.();
@@ -214,7 +218,7 @@ function EditorContextualAiInput({
       <form
         onSubmit={handleSubmit}
         data-testid="editor-contextual-ai-form"
-        className="relative flex h-10 w-[min(460px,calc(100vw-24px))] items-center gap-2 rounded-full bg-neutral-200 pl-1.5 pr-1.5 text-black"
+        className={`relative flex w-[min(460px,calc(100vw-24px))] items-center gap-2 bg-neutral-200 px-1.5 text-black ${multiline ? "rounded-2xl py-1.5" : "h-10 rounded-full"}`}
       >
         {targetLabel ? (
           <span
@@ -228,8 +232,8 @@ function EditorContextualAiInput({
         ) : null}
 
         <div className="relative flex min-w-0 flex-1 items-center" data-testid="editor-contextual-ai-wrapper">
-          <input
-            type="text"
+          <TextEntry
+            {...(multiline ? { rows: 3 } : { type: "text" })}
             autoFocus={autoFocus}
             disabled={busy}
             data-testid={inputTestId}
@@ -237,7 +241,7 @@ function EditorContextualAiInput({
             onChange={(e) => setPrompt(e.target.value)}
             onKeyDown={handleKeyDown}
             placeholder={placeholder}
-            className="h-7 w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans"
+            className={`w-full bg-transparent px-1 text-[12px] text-black placeholder:text-black/45 focus:outline-none disabled:opacity-50 font-sans ${multiline ? "resize-none" : "h-7"}`}
           />
         </div>
 
@@ -269,6 +273,7 @@ function EditorContextualAiInput({
 EditorContextualAiInput.propTypes = {
   selectedNode: PropTypes.object,
   selectedCount: PropTypes.number,
+  initialPrompt: PropTypes.string,
   caretLeft: PropTypes.number,
   placeholder: PropTypes.string,
   onDispatch: PropTypes.func,
