@@ -12,10 +12,10 @@ export function desktopReleasePlan(platform, arch, root = process.cwd()) {
   if (!target) throw new Error(`Unsupported desktop target: ${platform}/${arch}`);
   const output = path.join(root, "release");
   const appDir = platform === "mac"
-    ? path.join(output, arch === "arm64" ? "mac-arm64" : "mac", "VOO Design.app")
+    ? path.join(output, arch === "arm64" ? "mac-arm64" : "mac", "VOO Create.app")
     : path.join(output, `${platform === "win" ? "win" : "linux"}-unpacked`);
-  const executable = platform === "mac" ? path.join(appDir, "Contents", "MacOS", "VOO Design")
-    : path.join(appDir, platform === "win" ? "VOO Design.exe" : "voo-design");
+  const executable = platform === "mac" ? path.join(appDir, "Contents", "MacOS", "VOO Create")
+    : path.join(appDir, platform === "win" ? "VOO Create.exe" : "voo-design");
   return { ...target, output, appDir, executable,
     targets: platform === "linux" ? ["AppImage"] : platform === "win" ? ["nsis", "portable"] : ["dmg", "zip"],
   };

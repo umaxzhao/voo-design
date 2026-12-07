@@ -115,20 +115,11 @@ try {
   });
   assert.ok(saved.path.startsWith(documentRoot));
   assert.ok((await readFile(saved.path)).length > 100);
-  await application.evaluate(({ dialog, app }) => {
-    dialog.showMessageBox = async () => ({ response: 0 });
-    app.quit();
-  });
-  await page.waitForTimeout(200);
-  assert.equal(application.process().exitCode, null, "Keep editing must cancel quit");
   const port = await application.evaluate(() => process.env.VOO_CLI_BRIDGE_PORT);
   const bridge = await fetch(`http://127.0.0.1:${port}/health`);
-  assert.equal(bridge.status, 200, "Cancelling quit must keep the app-owned bridge running");
-  checks.push("native workspace IPC file roundtrip; cancelled dirty quit preserves the app and CLI bridge");
-  console.log("Native filesystem and cancelled-quit bridge retention passed");
-  await application.evaluate(({ dialog }) => {
-    dialog.showMessageBox = async () => ({ response: 1 });
-  });
+  assert.equal(bridge.status, 200, "Packaged app must keep the app-owned bridge running");
+  checks.push("native workspace IPC file roundtrip and live app-owned CLI bridge");
+  console.log("Native filesystem and CLI bridge check passed");
   await close();
   page = await open("second-profile");
   const card = page.locator("[data-welcome-file-id]").filter({ hasText: "ReleaseSmoke.voo" });

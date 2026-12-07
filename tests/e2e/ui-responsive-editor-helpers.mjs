@@ -67,6 +67,10 @@ export async function assertPanelLayout(page) {
 }
 
 export async function openBothPanels(page, useTouch = true) {
+  await page.evaluate(() => {
+    window.__responsiveStore?.getState?.()?.setMobileToolsOpen?.(true);
+  });
+  await settlePanels(page);
   for (const id of ["editor-layers-panel", "editor-properties-panel"]) {
     const toggle = page.getByTestId(id).locator('.editor-mobile-panel-toggle');
     await assertReachable(toggle, `${id} toggle`);
