@@ -5,6 +5,17 @@ import { zoomCameraAt } from "../image_editor_helpers.js";
 import { editorPanelLayout, fitEditorPageCamera, shouldReserveBothPanelInsets } from "../editor_panel_layout.js";
 import { cameraFitDecision } from "./editor_camera_restore.js";
 
+export const CANVAS_DOT_GRID_IMAGE =
+  "radial-gradient(circle, rgba(255, 255, 255, 0.16) 0.75px, transparent 0.75px)";
+
+/** Keeps dot-grid spacing crisp at any zoom level (always visible, never muddy). */
+export function resolveDotGridStep(zoom) {
+  let step = 20 * (Number.isFinite(zoom) && zoom > 0 ? zoom : 1);
+  while (step < 14) step *= 2;
+  while (step > 48) step /= 2;
+  return step;
+}
+
 /** Shared workspace camera: fit/zoom, wheel input, DOM sync and remembered views. */
 export function useEditorSharedCamera({
   multi, visible, freeStageRef, artboardLayerRef, freeGridRef,
@@ -136,9 +147,10 @@ export function useEditorSharedCamera({
       if (!cam) return;
       if (freeGridRef.current) {
         const z = Number.isFinite(cam.zoom) ? cam.zoom : 1;
+        const step = resolveDotGridStep(z);
         freeGridRef.current.style.backgroundPosition = `${cam.panX || 0}px ${cam.panY || 0}px`;
-        freeGridRef.current.style.backgroundSize = `${20 * z}px ${20 * z}px`;
-        freeGridRef.current.style.opacity = z >= 0.5 && z <= 1 ? "1" : "0";
+        freeGridRef.current.style.backgroundSize = `${step}px ${step}px`;
+        freeGridRef.current.style.opacity = "1";
       }
       if (!el) return;
       el.style.transform = `translate3d(${cam.panX || 0}px, ${cam.panY || 0}px, 0)`;

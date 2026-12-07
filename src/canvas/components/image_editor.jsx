@@ -115,7 +115,11 @@ import { useCommentsHistorySwitch } from "./editor_hooks/use_comments_history_sw
 import { useEditorDocumentAids } from "./editor_hooks/use_editor_document_aids.js";
 import { useEditorPaletteActions } from "./editor_hooks/use_editor_palette_actions.js";
 import { useEditorCanvasGestures } from "./editor_hooks/use_editor_canvas_gestures.js";
-import { useEditorSharedCamera } from "./editor_hooks/use_editor_shared_camera.js";
+import {
+  CANVAS_DOT_GRID_IMAGE,
+  resolveDotGridStep,
+  useEditorSharedCamera,
+} from "./editor_hooks/use_editor_shared_camera.js";
 import { useEditorArtboardLayouts } from "./editor_hooks/use_editor_artboard_layouts.js";
 import { useDraftAutosave } from "./editor_hooks/use_draft_autosave.js";
 import { useEditorRaster } from "./editor_hooks/use_editor_raster.js";
@@ -1419,12 +1423,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               aria-hidden
               ref={freeGridRef}
               data-testid="editor-free-grid"
-              className="pointer-events-none absolute inset-0 transition-opacity duration-200"
+              className="pointer-events-none absolute inset-0"
               style={{
-                opacity: cameraZoom >= 0.5 && cameraZoom <= 1 ? 1 : 0,
-                backgroundImage:
-                  "radial-gradient(rgba(255, 255, 255, 0.14) 1.2px, transparent 1.2px)",
-                backgroundSize: `${20 * cameraZoom}px ${20 * cameraZoom}px`,
+                opacity: 1,
+                backgroundImage: CANVAS_DOT_GRID_IMAGE,
+                backgroundSize: `${resolveDotGridStep(cameraZoom)}px ${resolveDotGridStep(cameraZoom)}px`,
                 backgroundPosition: `${useDesignStore.getState().editorCamera?.panX || 0}px ${useDesignStore.getState().editorCamera?.panY || 0}px`,
               }}
             />
