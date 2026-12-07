@@ -13,13 +13,16 @@
 - 桌面构建修订 `77e4ec1accb6ff0768afb84683c2455b8d78a569` 通过模块检查、设计检查和 5,854 项单测，4 项跳过。完整桌面浏览器门禁仍有失败项。开发探测日志为 `/tmp/voo-beta1-repair/browser-probes.status`。
 - Mac Apple Silicon 从该修订的应用归档复用原 Developer ID 签名。Apple 公证接受应用与 DMG，Gatekeeper 验收 DMG 和应用通过，签名应用在本机打开可见窗口。公证与签名证据保留在私有工作流，启动日志见 `/tmp/voo-beta1-build/mac-native-smoke/run.log`。[Mac 签名与公证](https://github.com/umaxzhao/voo-run/actions/runs/47820836063)。
 - Windows x64 在用户 PC 原生构建。程序内部版本为 `1.1.0-beta.1`，桌面交互会话确认程序打开 `VOO Create` 窗口。证据见 `/tmp/voo-beta1-build/windows-build.log` 和 `windows-console-smoke.log`。安装向导及 Windows 上的实际版本升级仍待验收。
-- 官网已上线经过上述检查的 Mac、Windows beta1，Linux 暂时保留 Beta.16。LA2 源站返回的两个新版安装包 SHA-256 与构建产物一致，公网 Chrome 的两处按钮触发相应下载。证据见 `/tmp/voo-beta1-build/la2-stage/partial-live/public-browser.log`。[官网](https://voo.run/)。
+- Linux x64 AppImage 在用户 Windows 的 Ubuntu 22.04 WSL2 中编译。调整封包目录权限后，独立 Linux 测试账号使用 X11 从最终 AppImage 打开 `VOO Create` 窗口。构建及启动证据见 `/tmp/voo-beta1-build/wsl/final-linux-appimage.log`。
+- 三端 `beta1` 已发布，内部版本 `1.1.0-beta.1`。公网分别下载 LA2 与 GitHub 的三个安装包，并校验两边文件 SHA-256 全部一致。首页按平台直接下载，六种 Chrome 浏览器配置复测通过。合并了同期官网文案和布局更新后的首页 SHA-256 为 `2514b568bfc99b0af98a8650180df6840ed59de3070789965dcb2bee2ec944ae`。证据见 `/tmp/voo-beta1-build/public-beta1-verification.log` 和 `la2-stage/beta1-public-download-browser.log`。[官网](https://voo.run/) · [GitHub beta1](https://github.com/umaxzhao/voo-design/releases/tag/v1.1.0-beta.1)。
+- `platform.tauri-updates` 的公网 Latest 清单及三端更新载荷均已下载并校验 SHA-256。三份更新签名均用应用内置公钥核验，并绑定 `1.1.0-beta.1`。Mac 的原生升级和拒绝篡改用例见下方。Windows、Linux 的原生跨版本安装仍待验收。[公网更新清单](https://github.com/umaxzhao/voo-design/releases/latest/download/tauri-update.json)。
+- 确认新版公网下载后，删除了 GitHub 上的 Beta.16 Release，17 个旧资产的本地归档逐项匹配删除前的 GitHub 摘要。LA2 下载目录只剩三个 beta1 安装包。旧资产保存在本地 `/Users/umax/Downloads/VOO Beta16 Archive 2026-12-07`。
 - 清理公开仓库中超过 14 天的 383 个 `editor-dist` 构建缓存，共 7,917,614,703 字节，并保留桌面构建和签名证据。日志见 `/tmp/voo-beta1-build/old-editor-artifacts-deletion.jsonl`。
 
 
 ## 2026-12-07 Mac Tauri 应用内更新
 
-`platform.tauri-updates` 从独立 Mac 安装包开始支持在启动后后台检查并下载更新。Rust 使用固定 HTTPS 地址，只接受由应用内公钥验证、且签名绑定目标版本的包。下载完毕后沿用已有更新提示，关闭项目后可在应用内安装并重启。现有 Tauri Beta.16 需要先手动安装支持更新的版本。Windows、Linux 和 Electron 这次没有新增更新通道。
+`platform.tauri-updates` 从独立 Mac 安装包开始支持在启动后后台检查并下载更新。Rust 使用固定 HTTPS 地址，只接受由应用内公钥验证、且签名绑定目标版本的包。下载完毕后沿用已有更新提示，关闭项目后可在应用内安装并重启。现有 Tauri Beta.16 需要先手动安装支持更新的版本。上方 beta1 记录包含随后上线的三端更新通道。
 
 - 2026-12-07 Apple Silicon 实机用隔离身份和本地 HTTPS 更新源验收。1.1.0-beta.1 安装更新后以新进程打开 1.1.0-beta.2 窗口。篡改归档、或把有效 beta.2 包声明成 beta.3 均被拒绝，原应用仍可运行。证据见本地 `/tmp/voo-tauri-updater/native-results.json`。
 - 更新通知、打开项目时的阻止逻辑和失败后重试通过浏览器回放，专项单测 21/21 通过。生产 DMG 与 OTA 归档包含同一应用，更新签名由内置公钥验证。证据见本地 `/tmp/voo-tauri-updater/ui.json`、`artifact-verification.log` 和 `ota-signature-verification.log`。
