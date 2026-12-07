@@ -174,6 +174,8 @@ export const layerPanelModelType = import.meta.env.DEV ? immutablePropType(PropT
   rowSelectedOf: PropTypes.func,
   dragId: PropTypes.string,
   slot: PropTypes.number,
+  dragScope: PropTypes.string,
+  dragParentId: PropTypes.string,
   overId: PropTypes.string,
   beginRowDrag: PropTypes.func,
   commitRename: PropTypes.func,

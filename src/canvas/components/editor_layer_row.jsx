@@ -24,6 +24,8 @@ export default function EditorLayerRow({
     overId,
     dragId,
     slot,
+    dragScope = "root",
+    dragParentId = null,
     beginRowDrag,
     childrenMap,
     dragUnits,
@@ -98,8 +100,9 @@ export default function EditorLayerRow({
       }}
       className={`relative rounded-xl transition-colors ${isDropTarget ? "bg-emerald-500/10" : ""}`}
     >
-      {!overId && dragId && slot === position && position >= 0 ? <div
-        className="pointer-events-none absolute -top-[3px] left-1 right-1 z-20 h-[2px] rounded-full bg-[#a7ffd4]"
+      {!overId && dragId && slot === position && position >= 0 && (dragScope === "siblings" ? depth > 0 && object.parentId === dragParentId : depth === 0) ? <div
+        data-testid={`layer-drop-line-${object.id}`}
+        className="pointer-events-none absolute -top-[2px] left-1 right-1 z-20 h-[2px] rounded-full bg-[#a7ffd4]"
       /> : null}
       <div
         onPointerDown={draggable ? event => beginRowDrag(event, {

@@ -95,6 +95,8 @@ export default function useEditorLayerInteractions(model) {
   const {
     dragId,
     slot,
+    dragScope,
+    dragParentId,
     overId,
     beginRowDrag
   } = useLayerDrag({
@@ -319,6 +321,8 @@ export default function useEditorLayerInteractions(model) {
     rowSelectedOf,
     dragId,
     slot,
+    dragScope,
+    dragParentId,
     overId,
     beginRowDrag,
     commitRename,
