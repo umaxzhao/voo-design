@@ -153,7 +153,7 @@ describe("VOO Design Bots", () => {
     expect(html).toContain("bg-transparent");
   });
 
-  it("toggles bots in the corner squad (keeping at least 1) and renders the hover quick-prompt bubble", () => {
+  it("toggles bots in the corner squad (keeping at least 1), omits dock quick-prompt input, and opens the right panel on click", async () => {
     setDockDesignBotIds(["general"]);
     // Cannot remove the last remaining bot
     expect(toggleDockDesignBot("general")).toEqual(["general"]);
@@ -163,18 +163,23 @@ describe("VOO Design Bots", () => {
     // Remove Hex
     expect(toggleDockDesignBot("designer")).toEqual(["general", "copywriter"]);
 
-    const bubbleHtml = renderToStaticMarkup(
+    const dockHtml = renderToStaticMarkup(
       <DesignBotDock
         activeBot={getDesignBotById("general")}
-        initialHoveredBotId="copywriter"
         onOpenPanel={() => {}}
       />,
     );
-    expect(bubbleHtml).toContain('data-testid="design-bot-quick-prompt"');
-    expect(bubbleHtml).toContain('data-testid="design-bot-quick-input"');
-    expect(bubbleHtml).toContain('data-testid="design-bot-dock-draw-area"');
-    expect(bubbleHtml).toContain('data-testid="design-bot-quick-submit"');
-    expect(bubbleHtml).toContain("Mint");
+    expect(dockHtml).not.toContain('data-testid="design-bot-quick-prompt"');
+    expect(dockHtml).not.toContain('data-testid="design-bot-quick-input"');
+    expect(dockHtml).not.toContain('data-testid="design-bot-dock-draw-area"');
+
+    const fs = await import("node:fs");
+    const dockSrc = fs.readFileSync(
+      new URL("../../src/canvas/components/agent-panel/design_bot_dock.jsx", import.meta.url),
+      "utf8",
+    );
+    expect(dockSrc).toContain("onOpenPanel?.(bot)");
+    expect(dockSrc).not.toContain("design-bot-quick-prompt");
   });
 
   it("formats dropped Bot anchor points and drawn work areas into agent prompt context", () => {
