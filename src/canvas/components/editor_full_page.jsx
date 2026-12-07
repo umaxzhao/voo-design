@@ -125,7 +125,7 @@ export default function EditorFullPage({ page }) {
               data-editor-artboard-title
               hidden={doc?.isCanvasRoot}
               // Same full-width bar as a frame on the free canvas.
-              className={`absolute z-20 ${FRAME_TITLE_HIT_AREA} flex max-w-[70%] items-center gap-1.5 text-[11px] font-mono leading-none transition-colors ${
+              className={`absolute z-20 ${FRAME_TITLE_HIT_AREA} flex overflow-hidden items-center gap-1.5 text-[11px] font-mono leading-none transition-colors ${
                 focused ? "text-[#a7ffd4]" : "text-neutral-400 hover:text-neutral-200"
               }`}
               // Keep title gestures out of the stage's native pointer capture.

@@ -39,16 +39,23 @@ export const EDITOR_TOOLBAR_INSET = 14 + 48 + 10;
  */
 export const EDITOR_PAGE_HEADER_INSET = 20;
 
-/** Position the title in the frame's axes, keeping its gap in screen pixels. */
+/** Position the title in the frame's axes, keeping its gap in screen pixels and clamping width to the frame. */
 export function canvasFrameTitleStyle(frame, viewport) {
   const topLeft = fromNodeLocal(frame, {
     x: frame.flipH ? frame.width : 0,
     y: frame.flipV ? frame.height : 0,
   });
   const anchor = docToScreenPoint(topLeft, viewport);
+  const zoom = Number(viewport?.zoom) || 1;
+  const width = Number(frame?.width);
+  const maxWidth =
+    Number.isFinite(width) && width > 0
+      ? Math.max(0, Math.floor(width * zoom))
+      : undefined;
   return {
     left: `${anchor.x}px`,
     top: `${anchor.y}px`,
+    ...(maxWidth !== undefined ? { maxWidth: `${maxWidth}px` } : {}),
     transform: `rotate(${frame.rotation || 0}deg) translateY(-${EDITOR_PAGE_HEADER_INSET}px)`,
   };
 }

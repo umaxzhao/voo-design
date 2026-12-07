@@ -167,6 +167,7 @@ export function useEditorPageChrome({ props, refs, free, engine, renaming }) {
         if (title) {
           title.style.left = `${rect.x}px`;
           title.style.top = `${rect.y - EDITOR_PAGE_HEADER_INSET}px`;
+          title.style.maxWidth = `${Math.max(0, Math.floor(rect.width))}px`;
         }
         const size = pageSizeRef.current;
         if (size) {
