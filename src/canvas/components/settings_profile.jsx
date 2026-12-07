@@ -6,7 +6,13 @@ import {
   fetchCreditOrderStatus,
   fetchCreditsPackages,
 } from "../auth_client.js";
-import { avatarUrl, loadIdentity, saveIdentity } from "../collab/identity.js";
+import {
+  ACCOUNT_AVATAR_COLORS,
+  avatarUrl,
+  loadIdentity,
+  randomSeed,
+  saveIdentity,
+} from "../collab/identity.js";
 import { initialsFor } from "../collab/presence.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
@@ -255,6 +261,7 @@ export default function ProfileSection() {
   const loginWithOAuth = useUserStore((s) => s.loginWithOAuth);
   const cancelOAuth = useUserStore((s) => s.cancelOAuth);
   const logout = useUserStore((s) => s.logout);
+  const updateProfile = useUserStore((s) => s.updateProfile);
   const loadOAuthProviders = useUserStore((s) => s.loadOAuthProviders);
   const oauthProvidersList = useUserStore((s) => s.oauthProvidersList);
   const oauthProvidersState = useUserStore((s) => s.oauthProvidersState);
@@ -264,6 +271,10 @@ export default function ProfileSection() {
   const isLoggedIn = Boolean(user?.isLoggedIn);
   const [identity, setIdentity] = useState(loadIdentity);
   const [broken, setBroken] = useState(false);
+  const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
+  const [avatarColor, setAvatarColor] = useState(ACCOUNT_AVATAR_COLORS[1]);
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarError, setAvatarError] = useState("");
   const [mode, setMode] = useState("login");
   const [authOpen, setAuthOpen] = useState(false);
   const [email, setEmail] = useState("");
@@ -290,7 +301,29 @@ export default function ProfileSection() {
     ? user?.name || user?.email || t("collab.anonymous")
     : identity.name || t("collab.anonymous");
 
-  const currentAvatar = identity.avatarSeed ? avatarUrl(identity.avatarSeed) : null;
+  const currentAvatar =
+    (isLoggedIn && user?.avatarUrl) ||
+    (identity.avatarSeed ? avatarUrl(identity.avatarSeed, avatarColor) : null);
+
+  const applyAvatar = async (nextSeed, nextColor = avatarColor) => {
+    setAvatarError("");
+    setBroken(false);
+    setAvatarColor(nextColor);
+    updateGuestIdentity({ avatarSeed: nextSeed });
+    if (!isLoggedIn) return;
+    setAvatarSaving(true);
+    try {
+      await updateProfile({
+        name: user?.name || displayName,
+        bio: user?.bio || "",
+        avatarUrl: avatarUrl(nextSeed, nextColor),
+      });
+    } catch (error) {
+      setAvatarError(error?.code || "requestFailed");
+    } finally {
+      setAvatarSaving(false);
+    }
+  };
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -324,9 +357,14 @@ export default function ProfileSection() {
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <div
+          <button
+            type="button"
             data-testid="profile-avatar"
-            className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-neutral-100"
+            title={t("collab.shuffleAvatar") || "更换头像"}
+            aria-label={t("collab.shuffleAvatar") || "更换头像"}
+            aria-expanded={avatarEditorOpen}
+            onClick={() => setAvatarEditorOpen((open) => !open)}
+            className="relative flex h-10 w-10 shrink-0 select-none items-center justify-center overflow-hidden rounded-full bg-neutral-800 text-xs font-medium text-neutral-100 outline-none ring-1 ring-white/10 transition-all hover:ring-[#a7ffd4]/60 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/60"
           >
             {initialsFor(displayName)}
             {currentAvatar && !broken ? (
@@ -338,7 +376,7 @@ export default function ProfileSection() {
                 className="absolute inset-0 h-full w-full object-cover"
               />
             ) : null}
-          </div>
+          </button>
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="truncate text-xs font-medium text-neutral-100">{displayName}</span>
             <span className="truncate text-[11px] text-neutral-400">
@@ -374,6 +412,47 @@ export default function ProfileSection() {
           </button>
         )}
       </div>
+
+      {avatarEditorOpen ? (
+        <div
+          data-testid="profile-avatar-picker"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.03] px-3 py-2"
+        >
+          <div className="flex items-center gap-2">
+            {ACCOUNT_AVATAR_COLORS.map((hex) => (
+              <button
+                key={hex}
+                type="button"
+                disabled={avatarSaving}
+                aria-label={`#${hex}`}
+                onClick={() =>
+                  void applyAvatar(identity.avatarSeed || randomSeed(), hex)
+                }
+                style={{ backgroundColor: `#${hex}` }}
+                className={`h-5 w-5 rounded-full transition-transform hover:scale-110 disabled:opacity-50 ${
+                  avatarColor === hex ? "ring-2 ring-white ring-offset-1 ring-offset-neutral-900" : ""
+                }`}
+              />
+            ))}
+          </div>
+          <div className="flex items-center gap-2">
+            {avatarError ? (
+              <span className="text-[10px] text-rose-400">
+                {t(`user.error.${avatarError}`)}
+              </span>
+            ) : null}
+            <button
+              type="button"
+              data-testid="profile-avatar-shuffle"
+              disabled={avatarSaving}
+              onClick={() => void applyAvatar(randomSeed(), avatarColor)}
+              className="rounded-lg bg-white/[0.08] px-2.5 py-1 text-[11px] text-neutral-100 transition-colors hover:bg-white/[0.14] disabled:opacity-50"
+            >
+              {avatarSaving ? t("common.loading") : (t("collab.shuffleAvatar") || "随机换一个")}
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {!isLoggedIn && (
         <SettingsField label={t("collab.nameField")}>
