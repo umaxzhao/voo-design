@@ -16,6 +16,8 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
   const oauthProvidersList = useUserStore((state) => state.oauthProvidersList);
   const loginWithOAuth = useUserStore((state) => state.loginWithOAuth);
   const cancelOAuth = useUserStore((state) => state.cancelOAuth);
+  const creditsBalance = useUserStore((state) => state.creditsBalance);
+  const openAuthModal = useUserStore((state) => state.openAuthModal);
   const authBusy = useUserStore((state) => state.authBusy);
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -55,9 +57,21 @@ export default function VooCloudLoginInline({ onSignedIn = null }) {
             {user?.name || user?.email}
           </p>
         </div>
-        <span className="shrink-0 text-[10px] font-mono text-neutral-400">
-          {t("firstRun.vooCloud.ready")}
-        </span>
+        <div className="flex shrink-0 items-center gap-2">
+          <span className="text-[10px] font-mono text-neutral-400">
+            {typeof creditsBalance === "number"
+              ? `${creditsBalance} · ${t("firstRun.vooCloud.ready")}`
+              : t("firstRun.vooCloud.ready")}
+          </span>
+          <button
+            type="button"
+            data-testid="onboarding-voo-cloud-recharge"
+            onClick={() => openAuthModal?.("profile")}
+            className="h-7 rounded-lg bg-white px-2.5 text-[10px] font-medium text-black transition-opacity hover:opacity-90"
+          >
+            {t("credits.rechargeButton")}
+          </button>
+        </div>
       </div>
     );
   }

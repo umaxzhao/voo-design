@@ -20,7 +20,9 @@ export default {
   "onboardingGuide.mode.local.shortTitle": "Local",
   "onboardingGuide.mode.local.desc": "Open-source models locally\nhigher specs required",
 
-  "onboardingGuide.lightweight.platformLabel": "Web AI chat platform",
+  "onboardingGuide.lightweight.platformLabel": "Lightweight AI setup",
+  "onboardingGuide.lightweight.vooCloud": "VOO Cloud",
+  "onboardingGuide.lightweight.vooCloudDesc": "Sign in and top up credits to use — no API setup",
   "onboardingGuide.lightweight.gemini": "Gemini",
   "onboardingGuide.lightweight.geminiDesc": "Chrome extension",
   "onboardingGuide.lightweight.chatgpt": "ChatGPT",

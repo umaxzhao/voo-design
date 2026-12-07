@@ -20,6 +20,8 @@ import {
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
   ONBOARDING_STEPS,
+  getOnboardingMode,
+  hasLightweightVooCloud,
   markOnboardingCompleted,
 } from "./onboarding_state.js";
 
@@ -80,7 +82,10 @@ export function persistOnboardingConfig({
   isElectron = false,
 }) {
   setSetting(ONBOARDING_MODE_KEY, mode);
-  setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+  setAgentEnabled(
+    mode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+      hasLightweightVooCloud(lightweightPlatform),
+  );
   if (mode === ONBOARDING_MODE.LIGHTWEIGHT) {
     setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, lightweightPlatform);
   } else if (mode === ONBOARDING_MODE.LOCAL) {
@@ -119,7 +124,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
   const isElectron = ElectronWorkspaceDriver.isAvailable();
   const [selectedMode, setSelectedMode] = useState(() => {
     const draft = loadDraft();
-    return draft?.selectedMode || getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.AGENT;
+    return draft?.selectedMode || getOnboardingMode();
   });
   const activeSteps =
     steps ??

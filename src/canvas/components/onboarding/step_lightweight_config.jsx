@@ -6,12 +6,21 @@ import { useI18n } from "../../use_i18n.js";
 import { assetUrl } from "../../asset_url.js";
 import { detectHostedWebImageBridge } from "../../agent/web_image_gen.js";
 import { TheSvgIcon } from "../thesvg_icon.jsx";
+import { ProviderLogo } from "../provider_icons.jsx";
+import { PROVIDER_ID } from "../../../shared/providers.js";
 import { LIGHTWEIGHT_WEB_PLATFORM } from "./onboarding_state.js";
+import VooCloudLoginInline from "./voo_cloud_login_inline.jsx";
 
 const FOCUS_CLASS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
 const PLATFORM_OPTIONS = [
+  {
+    id: LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
+    brand: "voo-cloud",
+    titleKey: "onboardingGuide.lightweight.vooCloud",
+    descKey: "onboardingGuide.lightweight.vooCloudDesc",
+  },
   {
     id: LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
     brand: "gemini",
@@ -81,8 +90,11 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
   }, []);
 
   const selectedList = normalizeLightweightPlatforms(platform);
+  const vooCloudSelected = selectedList.includes(LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD);
   const needsExtension = selectedList.some(
-    (item) => item !== LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    (item) =>
+      item === LIGHTWEIGHT_WEB_PLATFORM.GEMINI ||
+      item === LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
   );
 
   return (
@@ -111,7 +123,9 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
                   aria-hidden="true"
                   className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
                 >
-                  {option.brand ? (
+                  {option.brand === "voo-cloud" ? (
+                    <ProviderLogo providerId={PROVIDER_ID.CREDITS} size={18} />
+                  ) : option.brand ? (
                     <TheSvgIcon brand={option.brand} size={18} />
                   ) : (
                     <FaceSlightlyFrowning size={16} strokeWidth={1.5} />
@@ -138,6 +152,8 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
           );
         })}
       </div>
+
+      {vooCloudSelected ? <VooCloudLoginInline /> : null}
 
       {needsExtension ? (
         <div

@@ -13,6 +13,7 @@ import {
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
 
 const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
@@ -126,7 +127,10 @@ export default function SettingsAiModels({ initialSection = null }) {
     } else if (targetMode === ONBOARDING_MODE.AGENT) {
       setSetting(AI_MODEL_MODE_KEY, "cloud");
     }
-    setAgentEnabled(targetMode !== ONBOARDING_MODE.LIGHTWEIGHT);
+    setAgentEnabled(
+      targetMode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+        hasLightweightVooCloud(lightweightPlatform),
+    );
   };
 
   return (
@@ -147,6 +151,7 @@ export default function SettingsAiModels({ initialSection = null }) {
           onSelectPlatform={(nextPlatform) => {
             setLightweightPlatform(nextPlatform);
             setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+            setAgentEnabled(hasLightweightVooCloud(nextPlatform));
           }}
         />
       ) : activeMode === ONBOARDING_MODE.LOCAL ? (

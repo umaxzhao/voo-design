@@ -4,12 +4,10 @@ import { useI18n } from "../../use_i18n.js";
 import { setSetting } from "../../../shared/settings.js";
 import { AGENT_SETTING } from "../../agent/agent-settings.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
-import { useUserStore } from "../../store/user_store.js";
-import { CLOUD_PROVIDER_PRESETS, VOO_CLOUD_PROVIDER } from "./cloud_provider_presets.js";
+import { CLOUD_PROVIDER_PRESETS } from "./cloud_provider_presets.js";
 import { visibleCloudProviderPresets } from "./agent_status_model.js";
 import AgentCardGrid from "./agent_card_grid.jsx";
 import CustomProviderInline from "./custom_provider_inline.jsx";
-import VooCloudLoginInline from "./voo_cloud_login_inline.jsx";
 import { useAgentDetection } from "./use_agent_detection.js";
 import { applyAgentModel } from "./onboarding_agent_model.js";
 
@@ -27,26 +25,21 @@ export default function StepAgentModeConfig({
   const detection = useAgentDetection(true);
   const [customModel, setCustomModel] = useState("");
   const [, setCustomVersion] = useState(0);
-  const [vooCloudSignedIn, setVooCloudSignedIn] = useState(() =>
-    Boolean(useUserStore.getState?.().user?.isLoggedIn),
-  );
 
   const customGroups = customModelGroups();
   const cloudPreset = CLOUD_PROVIDER_PRESETS.find((preset) => preset.id === selectedAgent);
-  const isVooCloud = selectedAgent === VOO_CLOUD_PROVIDER.id;
-  const isApiProvider = !isVooCloud && (selectedAgent === "custom" || Boolean(cloudPreset));
+  const isApiProvider = selectedAgent === "custom" || Boolean(cloudPreset);
 
-  const cloudCards = [
-    { ...VOO_CLOUD_PROVIDER, configured: vooCloudSignedIn },
-    ...visibleCloudProviderPresets(CLOUD_PROVIDER_PRESETS, detection, customGroups).map(
-      (preset) => ({
-        ...preset,
-        configured: customGroups.some(
-          (group) => group.cliId === preset.customProviderId && group.models.length > 0,
-        ),
-      }),
+  const cloudCards = visibleCloudProviderPresets(
+    CLOUD_PROVIDER_PRESETS,
+    detection,
+    customGroups,
+  ).map((preset) => ({
+    ...preset,
+    configured: customGroups.some(
+      (group) => group.cliId === preset.customProviderId && group.models.length > 0,
     ),
-  ];
+  }));
 
   const selectCustomModel = (id) => {
     setCustomModel(id);
@@ -67,7 +60,6 @@ export default function StepAgentModeConfig({
         layout="list"
         onSelect={(id) => {
           onSelectAgent(id);
-          if (id === VOO_CLOUD_PROVIDER.id) return;
           const preset = CLOUD_PROVIDER_PRESETS.find((entry) => entry.id === id);
           if (preset) {
             const model = customGroups.find(
@@ -82,10 +74,6 @@ export default function StepAgentModeConfig({
           }
         }}
       />
-
-      {isVooCloud ? (
-        <VooCloudLoginInline onSignedIn={() => setVooCloudSignedIn(true)} />
-      ) : null}
 
       {isApiProvider ? (
         <CustomProviderInline

@@ -64,6 +64,13 @@ describe("3-mode onboarding setup", () => {
       <StepLightweightConfig platform={LIGHTWEIGHT_WEB_PLATFORM.NONE} onSelectPlatform={() => {}} />,
     );
     expect(noneHtml).not.toContain("onboarding-chrome-extension-card");
+
+    const vooCloudHtml = renderToStaticMarkup(
+      <StepLightweightConfig platform={LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD} onSelectPlatform={() => {}} />,
+    );
+    expect(vooCloudHtml).toContain("VOO Cloud");
+    expect(vooCloudHtml).toContain("onboarding-voo-cloud-login");
+    expect(vooCloudHtml).not.toContain("onboarding-chrome-extension-card");
   });
 
   it("renders hardware-recommended models and download cards in Local mode", async () => {
