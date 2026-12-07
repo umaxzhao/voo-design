@@ -192,6 +192,26 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
     try {
       errorDetail = await response.text();
     } catch {}
+    let parsedError = null;
+    try {
+      parsedError = errorDetail ? JSON.parse(errorDetail) : null;
+    } catch {}
+    if (
+      response.status === 402 ||
+      parsedError?.error === "insufficientCredits" ||
+      parsedError?.code === "insufficientCredits"
+    ) {
+      throw Object.assign(new Error("insufficientCredits"), {
+        code: "insufficientCredits",
+        status: response.status,
+        balance: Number.isFinite(Number(parsedError?.balance))
+          ? Number(parsedError.balance)
+          : undefined,
+        required: Number.isFinite(Number(parsedError?.required))
+          ? Number(parsedError.required)
+          : undefined,
+      });
+    }
     const message = errorDetail
       ? `${CHAT_ERROR.HTTP}: ${response.status} - ${errorDetail}`
       : `${CHAT_ERROR.HTTP}: ${response.status}`;

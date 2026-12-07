@@ -61,7 +61,7 @@ export default function AgentPanelView({
   isEmpty, setInput, transcript, directions, directionChoice, busy,
   pipelineProgress, streamingText, candidates, keepCandidate,
   activeContext, setActiveContext, cancelled, lastRequest, send,
-  error, configError, onSubmit, input, onKeyDown, turnRef, references
+  error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
 }) {
   const composerRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -309,8 +309,30 @@ export default function AgentPanelView({
         </div>
       )}
       {error && (
-        <div role="alert" className="mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-[12px] text-rose-400">
+        <div
+          role="alert"
+          data-testid={creditsError ? "agent-credits-notice" : undefined}
+          className={`mx-4 mb-2 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-[12px] ${
+            creditsError
+              ? "bg-amber-500/10 text-amber-200"
+              : "bg-rose-500/10 text-rose-400"
+          }`}
+        >
           <span className="min-w-0 flex-1">{error}</span>
+          {creditsError && (
+            <button
+              type="button"
+              data-testid="agent-credits-recharge-btn"
+              onClick={() =>
+                window.dispatchEvent(
+                  new CustomEvent("voo:open-settings", { detail: { tab: "general" } }),
+                )
+              }
+              className="shrink-0 rounded-lg bg-[#a7ffd4] px-2.5 py-1 text-[11px] font-medium text-black transition-opacity hover:opacity-90"
+            >
+              {t("credits.goToRecharge") || t("credits.rechargeButton")}
+            </button>
+          )}
           {configError && (
             <button
               type="button"
@@ -440,6 +462,7 @@ AgentPanelView.propTypes = {
   send: PropTypes.func.isRequired,
   error: PropTypes.string,
   configError: PropTypes.bool,
+  creditsError: PropTypes.bool,
   onSubmit: PropTypes.func.isRequired,
   input: PropTypes.string,
   onKeyDown: PropTypes.func.isRequired,

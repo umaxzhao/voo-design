@@ -162,4 +162,31 @@ describe("VOO Cloud Vertex AI agent provider", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("parses 402 insufficientCredits into a structured error with balance and required amounts", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({ error: "insufficientCredits", balance: 0, required: 143 }),
+          { status: 402, headers: { "Content-Type": "application/json" } },
+        ),
+    );
+    try {
+      await expect(
+        streamGoogleVertexChatTurn({
+          config: { apiKey: "tok_test", baseUrl: "https://voo.run/v1/ai/google", model: "gemini-4-neon" },
+          messages: [{ role: "user", content: "hi" }],
+          tools: [],
+        }),
+      ).rejects.toMatchObject({
+        code: "insufficientCredits",
+        status: 402,
+        balance: 0,
+        required: 143,
+      });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
 });

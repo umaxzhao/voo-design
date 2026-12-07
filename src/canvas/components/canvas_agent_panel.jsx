@@ -104,6 +104,7 @@ export default function CanvasAgentPanel({ onClose }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [configError, setConfigError] = useState(false);
+  const [creditsError, setCreditsError] = useState(false);
   const [cancelled, setCancelled] = useState(false);
   const [lastRequest, setLastRequest] = useState(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -282,7 +283,7 @@ export default function CanvasAgentPanel({ onClose }) {
       }
       setInput("");
       if (overrideText === undefined) clearAttachments();
-      setError(null); setConfigError(false); setCancelled(false);
+      setError(null); setConfigError(false); setCreditsError(false); setCancelled(false);
       setLastRequest(recoveryRequest ?? { text, context: targetContext, generation: generationIntent ?? null, attachments: images });
       setBusy(true); setStreamingText(""); setCandidates([]);
       const variantCount = Math.max(1, Math.min(3, Number(generationIntent?.candidates) || 1));
@@ -369,16 +370,36 @@ export default function CanvasAgentPanel({ onClose }) {
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
         if (!controller.signal.aborted) {
           const code = caught?.code ?? caught?.message;
+          const isInsufficientCredits =
+            code === "insufficientCredits" ||
+            caught?.status === 402 ||
+            String(caught?.message || "").includes("insufficientCredits");
           const wantsConfig =
-            code === CHAT_ERROR.NOT_CONFIGURED ||
-            code === "agentNotConfigured" ||
-            code === "agent.connection.desktopOnly";
+            !isInsufficientCredits &&
+            (code === CHAT_ERROR.NOT_CONFIGURED ||
+              code === "agentNotConfigured" ||
+              code === "agent.connection.desktopOnly");
           setConfigError(wantsConfig);
-          setError(
-            code === CHAT_ERROR.NOT_CONFIGURED
-              ? t("agent.panel.notConfigured")
-              : errorText({ code, message: caught?.message }),
-          );
+          setCreditsError(isInsufficientCredits);
+          if (isInsufficientCredits) {
+            const hasAmounts =
+              typeof caught?.balance === "number" &&
+              typeof caught?.required === "number";
+            setError(
+              hasAmounts
+                ? t("agent.error.insufficientCreditsAmounts", {
+                    balance: caught.balance,
+                    required: caught.required,
+                  })
+                : t("agent.error.insufficientCredits"),
+            );
+          } else {
+            setError(
+              code === CHAT_ERROR.NOT_CONFIGURED
+                ? t("agent.panel.notConfigured")
+                : errorText({ code, message: caught?.message }),
+            );
+          }
           if (!useDesignStore.getState().agentPanelOpen) {
             useDesignStore.getState().setAgentPanelOpen(true);
           }
@@ -481,7 +502,7 @@ export default function CanvasAgentPanel({ onClose }) {
     isEmpty, setInput, transcript, directions, directionChoice, busy,
     pipelineProgress, streamingText, candidates, keepCandidate,
     activeContext, setActiveContext, cancelled, lastRequest, send,
-    error, configError, onSubmit, input, onKeyDown, turnRef, references
+    error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
   }} />;
 }
 CanvasAgentPanel.propTypes = { onClose: PropTypes.func };
