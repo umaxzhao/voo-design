@@ -166,22 +166,27 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
       stage = 'images'; progress(stage, 'in_progress');
       const controller = new AbortController();
       const abort = () => controller.abort(); signal?.throwIfAborted(); signal?.addEventListener('abort', abort, { once: true });
-      const timeoutMs = imageGenerator.isLocal ? Math.max(120000, imageSlots.length * 90000) : 20000;
+      const timeoutMs = imageGenerator.isLocal ? Math.max(180000, imageSlots.length * 150000) : 20000;
       const timeout = setTimeout(abort, timeoutMs);
-      try {
-        await Promise.race([Promise.all(imageSlots.map(async slot => {
-          try {
-            const fill = await imageGenerator({ prompt: slot.node.imagePrompt, frame: { width: slot.node.width, height: slot.node.height }, signal: controller.signal });
-            if (!controller.signal.aborted && fill) {
-              editor.updateNode(slot.id, fill);
-              setAgentFocusNode({ id: slot.id, ...slot.node }, t("agent.canvas.placingImage"), { editor });
-              imageAssetsGenerated += 1;
-            }
-          } catch (error) {
-            imageAssetFailures += 1;
-            trace.push({ stage: 'images', errors: [error.message] });
+      const fillSlot = async (slot) => {
+        if (controller.signal.aborted) return;
+        try {
+          const fill = await imageGenerator({ prompt: slot.node.imagePrompt, frame: { width: slot.node.width, height: slot.node.height }, signal: controller.signal });
+          if (!controller.signal.aborted && fill) {
+            editor.updateNode(slot.id, fill);
+            setAgentFocusNode({ id: slot.id, ...slot.node }, t("agent.canvas.placingImage"), { editor });
+            imageAssetsGenerated += 1;
           }
-        })), new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }))]);
+        } catch (error) {
+          imageAssetFailures += 1;
+          trace.push({ stage: 'images', errors: [error.message] });
+        }
+      };
+      try {
+        const work = imageGenerator.isLocal
+          ? (async () => { for (const slot of imageSlots) await fillSlot(slot); })()
+          : Promise.all(imageSlots.map(fillSlot));
+        await Promise.race([work, new Promise(resolve => controller.signal.addEventListener('abort', resolve, { once: true }))]);
       } finally { clearTimeout(timeout); controller.abort(); signal?.removeEventListener('abort', abort); }
       signal?.throwIfAborted(); progress(stage, 'completed');
     }

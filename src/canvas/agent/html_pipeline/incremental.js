@@ -21,10 +21,16 @@ export class CanvasStreamer {
         const original = this.editor[key];
         if (typeof original === "function") { this.editor[key] = () => {}; this.restores.push(() => { this.editor[key] = original; }); }
       }
-      // On an empty document, match the document canvas dimensions to the generated artboard so PNG export never clips.
+      // Keep document bounds wide/tall enough to cover the generated artboard so side-by-side PNG exports never clip.
       const existingDoc = this.editor.getDocument?.() ?? this.editor.getDoc?.();
-      if (existingDoc && (!existingDoc.nodes || existingDoc.nodes.length === 0) && this.frame?.width > 0 && this.frame?.height > 0 && typeof this.editor.setDoc === "function") {
-        this.editor.setDoc({ ...existingDoc, width: this.frame.width, height: this.frame.height }, { commit: false });
+      if (existingDoc && this.frame?.width > 0 && this.frame?.height > 0 && typeof this.editor.setDoc === "function") {
+        const neededW = Math.ceil((this.frame.x || 0) + this.frame.width);
+        const neededH = Math.ceil((this.frame.y || 0) + this.frame.height);
+        if (!existingDoc.nodes || existingDoc.nodes.length === 0) {
+          this.editor.setDoc({ ...existingDoc, width: this.frame.width, height: this.frame.height }, { commit: false });
+        } else if ((existingDoc.width || 0) < neededW || (existingDoc.height || 0) < neededH) {
+          this.editor.setDoc({ ...existingDoc, width: Math.max(existingDoc.width || 0, neededW), height: Math.max(existingDoc.height || 0, neededH) }, { commit: false });
+        }
       }
       this.frameId = this.targetFrameId ?? this.create(this.editor, { type: "frame", name: "Generated page", x: this.frame.x || 0, y: this.frame.y || 0, width: this.frame.width, height: this.frame.height, fill: "#FFFFFF", htmlKey: "__html_frame__" });
       // Center the generated artboard cleanly in the visible viewport so the user always watches it draw dead-center.
