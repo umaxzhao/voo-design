@@ -83,6 +83,9 @@ export const EDITOR_MODULES = [
     paths: [
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
+      "native/gpui-canvas/*", "scripts/gpui-canvas-*.mjs", "tests/unit/gpui-canvas-detail-sources.test.js",
+      "src/canvas/editor/display-bitmap.js", "tests/unit/bitmap_display_downscale.test.js",
+      "src/canvas/editor/workspace-camera-clipped-bounds.js", "tests/unit/workspace-camera-clipped-bounds.test.js",
       "native/voo-engine/*", "src/engine-wasm/*", "scripts/bench-wasm-engine.mjs",
       "tests/unit/wasm_engine.test.js", "tests/unit/viewport_culling.test.js",
       "tests/unit/skia-rect-scene-cache.test.js",
@@ -110,6 +113,7 @@ export const EDITOR_MODULES = [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
       "canvas.vector-scene-culling",
       "canvas.motion-timeline",
+      "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
@@ -118,6 +122,7 @@ export const EDITOR_MODULES = [
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
+      "The experimental GPUI viewer requires separate native replay, visual comparison and device input evidence.",
     ],
   },
   {
@@ -207,7 +212,7 @@ export const EDITOR_MODULES = [
       "layers", "images", "vectors", "documents",
     ],
     features: [
-      "compositing.custom-blend-viewport",
+      "compositing.custom-blend-viewport", "compositing.detail-clip-sampling",
       "compositing.container-blur", "compositing.psd-vector-mattes",
       "compositing.selection-size-label", "compositing.mask-cache", "compositing.masks", "compositing.frame-clips", "compositing.alpha",
       "compositing.artwork-parity", "compositing.clip-run-culling", "compositing.effect-resources",

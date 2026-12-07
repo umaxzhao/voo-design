@@ -4,6 +4,40 @@ import { effectivePage } from "./scene_model.js";
 import { isCustomBlendMode } from "./blend_math.js";
 import { compositeCustomBlend } from "./render_custom_blend.js";
 import { withFrameClips } from "./render-frame-clips.js";
+import { unionRect } from "./dirty_rect.js";
+import { paintedNodeBounds } from "./painted-node-bounds.js";
+import { nodeAABB } from "./scene_geometry_bounds.js";
+import { penAnchorsBounds } from "./scene_model_paths.js";
+
+const boundedPaintNodes = new WeakMap();
+const boundedKinds = new Set(["rect", "ellipse", "image", "path", "group"]);
+
+export function boundedNodePaint(node) {
+  if (boundedPaintNodes.has(node)) return boundedPaintNodes.get(node);
+  let bounds = null;
+  if (boundedKinds.has(node.kind) && (node.kind !== "path" || node.pen) &&
+      !(node.layerBlur || node.backgroundBlur || node.arrow || node.warpMesh ||
+        node.perspectiveQuad || node.perspectiveCorners || node.puppetPins?.length ||
+        node.shadow?.enabled || Object.values(node.effects ?? {}).some(effect => effect?.enabled)) &&
+      containerBlendMode(node) === "source-over" &&
+      (node.kind !== "group" || !node.clipTo)) {
+    bounds = paintedNodeBounds(node);
+    if (node.pen && node.points?.length) {
+      const local = penAnchorsBounds(node.points, 0);
+      const sx = node.baseWidth ? node.width / node.baseWidth : 1;
+      const sy = node.baseHeight ? node.height / node.baseHeight : 1;
+      const pad = 2 + (node.strokeWidth || 0) * Math.max(2, node.strokeMiterLimit ?? 4);
+      bounds = unionRect(bounds, nodeAABB({ ...node, effectiveLocal: {
+        x: Math.min(local.x * sx, (local.x + local.width) * sx) - pad,
+        y: Math.min(local.y * sy, (local.y + local.height) * sy) - pad,
+        width: local.width * Math.abs(sx) + pad * 2,
+        height: local.height * Math.abs(sy) + pad * 2,
+      } }));
+    }
+  }
+  boundedPaintNodes.set(node, bounds);
+  return bounds;
+}
 
 function compositeCustomContainer(ctx, layer, target, opacity, mode) {
   const { width, height } = layer;
