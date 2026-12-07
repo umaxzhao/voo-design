@@ -181,77 +181,48 @@ describe("Affinity Parity: Dynamic Right Panel Tool Properties", () => {
     expect(html).not.toMatch(/<button[^>]*>\s*(?:12|14|16|20|24|32|48|64)\s*<\/button>/);
   });
 
-  it("renders shape geometry properties (Corner radius, Weight slider) when Rect tool is active", () => {
+  it("shows the full properties inspector when Rect tool is active on a selected rectangle", () => {
     const html = renderToStaticMarkup(
       <EditorProperties
         tool={TOOL.RECT}
-        toolProps={{
-          color: "#ffffff",
-          onColor: () => {},
-          strokeWidth: 2,
-          onStrokeWidth: () => {},
-          cornerRadius: 12,
-          onCornerRadius: () => {},
-          cornerType: "round",
-          onCornerType: () => {},
-          strokeStyle: "solid",
-          onStrokeStyle: () => {},
-        }}
+        object={{ id: "rect-1", kind: "rect", x: 10, y: 20, width: 120, height: 80, fill: "#D4D4D4" }}
+        engine={{}}
       />
     );
 
-    expect(html).toContain("editor.shape.rect");
-    expect(html).toContain("editor.strokeStyle.weight");
-    expect(html).toContain("editor.props.cornerRadius");
-    expect(html).toContain("editor.shape.cornerRound");
-    expect(html).toContain("editor.shape.cornerStraight");
+    expect(html).toContain('data-testid="editor-properties-panel"');
+    expect(html).toContain("editor.props.transform");
+    expect(html).toContain("editor.props.fill");
+    expect(html).toContain("editor.props.stroke");
+    expect(html).toContain("editor.props.effects");
   });
 
-  it("renders Star/Polygon geometry properties (Sides & Ratio) when Star tool is active", () => {
+  it("shows the full properties inspector when Star tool is active on a selected star", () => {
     const html = renderToStaticMarkup(
       <EditorProperties
         tool={TOOL.STAR}
-        toolProps={{
-          color: "#ffffff",
-          onColor: () => {},
-          strokeWidth: 1,
-          onStrokeWidth: () => {},
-          sides: 5,
-          onSides: () => {},
-          starRatio: 0.45,
-          onStarRatio: () => {},
-        }}
+        object={{ id: "star-1", kind: "path", poly: true, star: true, sides: 5, innerRadius: 0.45, x: 0, y: 0, width: 100, height: 100 }}
+        engine={{}}
       />
     );
 
-    expect(html).toContain("editor.shape.star");
-    expect(html).toContain("editor.shape.points");
-    // Star keeps its Ratio row (label renamed from innerRadius); polygon hides it.
-    expect(html).toContain("editor.shape.ratio");
+    expect(html).toContain('data-testid="editor-properties-panel"');
+    expect(html).toContain("editor.props.transform");
+    expect(html).toContain("editor.props.fill");
   });
 
-  it("renders Arrow tool properties (Arrowhead start, end, size) when Arrow tool is active", () => {
+  it("shows the full properties inspector when Arrow tool is active on a selected arrow", () => {
     const html = renderToStaticMarkup(
       <EditorProperties
         tool={TOOL.ARROW}
-        toolProps={{
-          color: "#ffffff",
-          onColor: () => {},
-          strokeWidth: 3,
-          onStrokeWidth: () => {},
-          arrowStart: false,
-          onArrowStart: () => {},
-          arrowEnd: true,
-          onArrowEnd: () => {},
-          arrowSize: 24,
-          onArrowSize: () => {},
-        }}
+        object={{ id: "arrow-1", kind: "path", arrow: true, x: 0, y: 0, width: 100, height: 10, stroke: "#ffffff", strokeWidth: 3 }}
+        engine={{}}
       />
     );
 
-    expect(html).toContain("editor.tool.arrow");
-    expect(html).toContain("editor.shape.arrowStart");
-    expect(html).toContain("editor.shape.arrowEnd");
+    expect(html).toContain('data-testid="editor-properties-panel"');
+    expect(html).toContain("editor.props.transform");
+    expect(html).toContain("editor.props.stroke");
   });
 
   it("renders Gradient properties (Linear, Radial, Angular, Reverse) when Gradient tool is active", () => {

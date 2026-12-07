@@ -39,12 +39,21 @@ export function propertyType(node) {
   if (['video', 'audio', 'model3d'].includes(node.kind)) return 'media';
   return PROPERTY_SECTIONS[node.kind] ? node.kind : 'vector';
 }
+// Tools that keep the standard Figma-style full properties / page inspector
+// instead of switching to a brush-style dedicated tool panel.
 const objectSelectionTools = new Set([
   TOOL.SELECT,
   TOOL.SELECT_REGION,
   TOOL.PERSPECTIVE,
   TOOL.DISTORT,
   TOOL.PUPPET_WARP,
+  TOOL.FRAME,
+  TOOL.RECT,
+  TOOL.ELLIPSE,
+  TOOL.POLYGON,
+  TOOL.STAR,
+  TOOL.LINE,
+  TOOL.ARROW,
 ]);
 
 export function resolvePanelForContext({ tool = TOOL.SELECT, selection = [] } = {}) {
