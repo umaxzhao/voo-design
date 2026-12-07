@@ -77,7 +77,7 @@ export function applyDefaultWorkspaceOnboarding(isElectron = false, customAgent 
  */
 export function persistOnboardingConfig({
   mode = ONBOARDING_MODE.AGENT,
-  lightweightPlatform = LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+  lightweightPlatform = LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
   agent,
   workspaceConfig,
   isElectron = false,
@@ -144,7 +144,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     return (
       draft?.lightweightPlatform ||
       getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) ||
-      LIGHTWEIGHT_WEB_PLATFORM.GEMINI
+      LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD
     );
   });
   const [selectedAgent, setSelectedAgent] = useState(() => {
@@ -395,7 +395,16 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                   onSelectMode={(mode) => {
                     setSelectedMode(mode);
                     setSetting(ONBOARDING_MODE_KEY, mode);
-                    setAgentEnabled(mode !== ONBOARDING_MODE.LIGHTWEIGHT);
+                    setAgentEnabled(
+                      mode !== ONBOARDING_MODE.LIGHTWEIGHT ||
+                        hasLightweightVooCloud(lightweightPlatform),
+                    );
+                    if (
+                      mode === ONBOARDING_MODE.LIGHTWEIGHT &&
+                      hasLightweightVooCloud(lightweightPlatform)
+                    ) {
+                      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+                    }
                   }}
                 />
                 {selectedMode === ONBOARDING_MODE.LIGHTWEIGHT ? (
@@ -404,6 +413,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
                     onSelectPlatform={(nextPlatform) => {
                       setLightweightPlatform(nextPlatform);
                       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
+                      setAgentEnabled(hasLightweightVooCloud(nextPlatform));
                     }}
                   />
                 ) : selectedMode === ONBOARDING_MODE.LOCAL ? (

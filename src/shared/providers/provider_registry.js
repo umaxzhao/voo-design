@@ -19,6 +19,90 @@ import * as openrouter from "./provider_openrouter.js";
 import * as volcengine from "./provider_volcengine.js";
 import * as zhipu from "./provider_zhipu.js";
 import { createGenericProvider } from "./provider_generic_factory.js";
+import { credentialArea } from "./credential_store.js";
+import {
+  PROVIDER_AUTH_MODE,
+  resolveProviderCredential,
+} from "./provider_credentials.js";
+import {
+  fetchOpenAIImageJob,
+  submitOpenAIImageJob,
+} from "./provider_openai_image.js";
+import {
+  fetchGoogleJob,
+  submitGoogleImageJob,
+} from "./provider_google_adapter.js";
+
+async function readStoredProviderKey(providerId) {
+  try {
+    const sessionKey = `ciw.provider.${providerId}.session`;
+    const session = await credentialArea("session")?.get(sessionKey);
+    if (session?.[sessionKey]?.apiKey) return session[sessionKey];
+    const localKey = `ciw.provider.${providerId}.local`;
+    const local = await credentialArea("local")?.get(localKey);
+    if (local?.[localKey]?.apiKey) return local[localKey];
+  } catch {
+    // Ignore storage lookup errors in environments without browser storage
+  }
+  return null;
+}
+
+function createOpenAIProvider() {
+  const base = createGenericProvider({
+    providerId: PROVIDER_ID.OPENAI,
+    defaultBaseUrl: "https://api.openai.com/v1",
+  });
+  return {
+    ...base,
+    async submitProviderJob({ mediaType, request, authToken, signal } = {}) {
+      if (mediaType !== API_MEDIA_TYPE.IMAGE) {
+        const error = new Error("providerUnsupportedMedia");
+        error.code = "providerUnsupportedMedia";
+        throw error;
+      }
+      const credential = await readStoredProviderKey(PROVIDER_ID.OPENAI);
+      const route = resolveProviderCredential({
+        apiKey: credential?.apiKey,
+        authToken,
+      });
+      const baseUrl =
+        route.mode === PROVIDER_AUTH_MODE.OWN_KEY
+          ? credential?.baseUrl || "https://api.openai.com/v1"
+          : undefined;
+      return submitOpenAIImageJob({ request, route, signal, baseUrl });
+    },
+    async fetchProviderJob({ taskId } = {}) {
+      return fetchOpenAIImageJob(taskId);
+    },
+  };
+}
+
+function createGeminiProvider() {
+  const base = createGenericProvider({
+    providerId: PROVIDER_ID.GEMINI,
+    defaultBaseUrl:
+      "https://generativelanguage.googleapis.com/v1beta/openai",
+  });
+  return {
+    ...base,
+    async submitProviderJob({ mediaType, request, authToken, signal } = {}) {
+      if (mediaType !== API_MEDIA_TYPE.IMAGE) {
+        const error = new Error("providerUnsupportedMedia");
+        error.code = "providerUnsupportedMedia";
+        throw error;
+      }
+      const credential = await readStoredProviderKey(PROVIDER_ID.GEMINI);
+      const route = resolveProviderCredential({
+        apiKey: credential?.apiKey,
+        authToken,
+      });
+      return submitGoogleImageJob({ request, route, signal });
+    },
+    async fetchProviderJob({ taskId } = {}) {
+      return fetchGoogleJob(taskId);
+    },
+  };
+}
 
 function adapt(module) {
   return {
@@ -105,15 +189,7 @@ const PROVIDERS = new Map([
       }),
     ),
   ],
-  [
-    PROVIDER_ID.OPENAI,
-    adapt(
-      createGenericProvider({
-        providerId: PROVIDER_ID.OPENAI,
-        defaultBaseUrl: "https://api.openai.com/v1",
-      }),
-    ),
-  ],
+  [PROVIDER_ID.OPENAI, adapt(createOpenAIProvider())],
   [
     PROVIDER_ID.ANTHROPIC,
     adapt(
@@ -123,16 +199,7 @@ const PROVIDERS = new Map([
       }),
     ),
   ],
-  [
-    PROVIDER_ID.GEMINI,
-    adapt(
-      createGenericProvider({
-        providerId: PROVIDER_ID.GEMINI,
-        defaultBaseUrl:
-          "https://generativelanguage.googleapis.com/v1beta/openai",
-      }),
-    ),
-  ],
+  [PROVIDER_ID.GEMINI, adapt(createGeminiProvider())],
   [
     PROVIDER_ID.QINIU,
     adapt(

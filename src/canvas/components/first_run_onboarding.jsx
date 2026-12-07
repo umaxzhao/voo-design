@@ -47,7 +47,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const contentRef = useRef(null);
   const [mode, setMode] = useState(getOnboardingMode);
   const [lightweightPlatform, setLightweightPlatform] = useState(
-    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
   );
   const [provider, setProvider] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
@@ -88,7 +88,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
     if (open) {
       setMode(getOnboardingMode());
       setLightweightPlatform(
-        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
       );
       setProvider("");
       setCustomModel("");
@@ -159,6 +159,12 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                       nextMode !== ONBOARDING_MODE.LIGHTWEIGHT ||
                         hasLightweightVooCloud(lightweightPlatform),
                     );
+                    if (
+                      nextMode === ONBOARDING_MODE.LIGHTWEIGHT &&
+                      hasLightweightVooCloud(lightweightPlatform)
+                    ) {
+                      void applyAccountCloudDefaults({ force: true }).catch(() => {});
+                    }
                   }}
                 />
                 {mode === ONBOARDING_MODE.LIGHTWEIGHT ? (

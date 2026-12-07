@@ -231,6 +231,7 @@ export async function streamGoogleVertexChatTurn({ config, messages, tools, sign
     const parts = event?.candidates?.[0]?.content?.parts;
     if (!Array.isArray(parts)) continue;
     for (const part of parts) {
+      if (part?.thought) continue;
       if (typeof part?.text === "string" && part.text) {
         text += part.text;
         onText?.(text);

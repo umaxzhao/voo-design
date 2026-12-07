@@ -14,7 +14,8 @@ import {
   streamGoogleVertexChatTurn,
 } from "../../src/canvas/agent/google_vertex_chat_stream.js";
 import { AUTH_TOKEN_STORAGE_KEY } from "../../src/shared/auth_storage_keys.js";
-import { DEFAULT_PROVIDER_ID, PROVIDER_ID } from "../../src/shared/providers.js";
+import { DEFAULT_PROVIDER_ID, PROVIDER_ID, API_MEDIA_TYPE } from "../../src/shared/providers.js";
+import { submitRegisteredProviderJob } from "../../src/shared/providers/provider_registry.js";
 import { MODEL_ROUTES_KEY, MODEL_ROUTE_ID } from "../../src/shared/model-routes.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 
@@ -128,7 +129,7 @@ describe("VOO Cloud Vertex AI agent provider", () => {
     expect(body.tools[0].functionDeclarations[0].parameters.additionalProperties).toBeUndefined();
 
     const sse = [
-      'data: {"candidates":[{"content":{"parts":[{"text":"Hello "}]}}]}\n\n',
+      'data: {"candidates":[{"content":{"parts":[{"text":"Internal reasoning","thought":true},{"text":"Hello "}]}}]}\n\n',
       'data: {"candidates":[{"content":{"parts":[{"text":"Neon"},{"functionCall":{"name":"create_frame","args":{"width":320}}}]}}]}\n\n',
     ].join("");
     const encoder = new TextEncoder();
@@ -185,6 +186,69 @@ describe("VOO Cloud Vertex AI agent provider", () => {
         balance: 0,
         required: 143,
       });
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+});
+
+describe("VOO Cloud media provider registry routing", () => {
+  beforeEach(() => {
+    installMemoryStorage();
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "tok_media_test");
+  });
+
+  it("submits OpenAI gpt-image-2.5-sunburst via VOO Cloud credits with output_format png", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          data: [{ b64_json: "iVBORw0KGgo=" }],
+          output_format: "png",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      const result = await submitRegisteredProviderJob({
+        providerId: PROVIDER_ID.OPENAI,
+        mediaType: API_MEDIA_TYPE.IMAGE,
+        request: { model: "gpt-image-2.5-sunburst", prompt: "a minimalist poster" },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://voo.run/v1/ai/openai/v1/images/generations");
+      expect(init.headers.Authorization).toBe("Bearer tok_media_test");
+      const sentBody = JSON.parse(init.body);
+      expect(sentBody.model).toBe("gpt-image-2.5-sunburst");
+      expect(sentBody.output_format).toBe("png");
+      expect(result.urls).toEqual(["data:image/png;base64,iVBORw0KGgo="]);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("submits Volcengine Seedance 2.5 video via VOO Cloud credits Ark gateway", async () => {
+    const fetchMock = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ id: "cgt-20260628-test", status: "queued" }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = fetchMock;
+    try {
+      const result = await submitRegisteredProviderJob({
+        providerId: PROVIDER_ID.VOLCENGINE,
+        mediaType: API_MEDIA_TYPE.VIDEO,
+        request: { model: "doubao-seedance-2-5-260628", prompt: "camera pan over mountains" },
+      });
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const [url, init] = fetchMock.mock.calls[0];
+      expect(url).toBe("https://voo.run/v1/ai/ark/api/v3/contents/generations/tasks");
+      expect(init.headers.Authorization).toBe("Bearer tok_media_test");
+      expect(result.taskId).toBe("ark:cgt-20260628-test");
     } finally {
       globalThis.fetch = origFetch;
     }

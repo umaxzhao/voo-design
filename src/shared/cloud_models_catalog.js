@@ -59,6 +59,9 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
   "doubao-seed-2-1-pro-260628",
   "doubao-seed-2-1-turbo-260628",
   "doubao-pro-32k-241215",
+  "gpt-6-luna",
+  "gpt-6-astra",
+  "gpt-6.2-sol",
   "gpt-4o",
   "gpt-4o-mini",
   "claude-3-5-sonnet-20241022",
@@ -157,12 +160,20 @@ export function filterRecentCloudModels(items, now = new Date()) {
 export const DEFAULT_FALLBACK_CLOUD_MODELS = Object.freeze([
   // Text / Agent
   {
-    id: "gemini-4-neon",
-    label: "Gemini 4 Neon",
+    id: "deepseek-flash",
+    label: "DeepSeek V4.1 Flash",
     kind: "text",
-    upstream: "google",
+    upstream: "deepseek",
     priceUnit: "token",
-    priceCredits: { input: 1.728, output: 10.368 },
+    priceCredits: { input: 0.25, output: 1 },
+  },
+  {
+    id: "deepseek-v4-pro",
+    label: "DeepSeek V4 Pro",
+    kind: "text",
+    upstream: "deepseek",
+    priceUnit: "token",
+    priceCredits: { input: 1, output: 4 },
   },
   {
     id: "deepseek-v4-flash",
@@ -170,7 +181,7 @@ export const DEFAULT_FALLBACK_CLOUD_MODELS = Object.freeze([
     kind: "text",
     upstream: "deepseek",
     priceUnit: "token",
-    priceCredits: { input: 1, output: 2 },
+    priceCredits: { input: 0.25, output: 1 },
   },
   {
     id: "qwen3.8-flash",

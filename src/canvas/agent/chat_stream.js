@@ -1,5 +1,6 @@
 import { abortable } from "./abortable.js";
 import { supportsVision } from "../../shared/providers.js";
+import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -204,6 +205,12 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
     throw Object.assign(
       new Error(`Network error calling ${config.model} at ${config.baseUrl}: ${detail}`),
       { code: "agentNetworkError", cause: error, originalMessage: detail },
+    );
+  }
+  const nextBalance = creditsBalanceFromResponse(response);
+  if (nextBalance !== null && typeof window !== "undefined") {
+    window.dispatchEvent(
+      new CustomEvent("voo-credits-balance", { detail: { balance: nextBalance } }),
     );
   }
   if (!response.ok || !response.body) {

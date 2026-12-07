@@ -420,6 +420,7 @@ export default function CanvasAgentPanel({ onClose }) {
             !isInsufficientCredits &&
             (code === CHAT_ERROR.NOT_CONFIGURED ||
               code === "agentNotConfigured" ||
+              code === "notSignedIn" ||
               code === "agent.connection.desktopOnly");
           setConfigError(wantsConfig);
           setCreditsError(isInsufficientCredits);
