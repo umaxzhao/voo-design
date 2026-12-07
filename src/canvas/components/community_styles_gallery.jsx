@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { Check, Copy, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
+import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
 
@@ -78,26 +79,74 @@ function PhoneStage({ style, tall = false }) {
 
 function StyleDialog({ style, locale, t, onClose, onUse }) {
   const dialogRef = useRef(null);
+  const [promptText, setPromptText] = useState("");
+  const [loadingPrompt, setLoadingPrompt] = useState(Boolean(style?.cardUrl));
+  const [copied, setCopied] = useState(false);
+
   useEffect(() => {
     const dialog = dialogRef.current;
     dialog.showModal();
     return () => dialog.close();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    const controller = typeof AbortController === "function" ? new AbortController() : null;
+    const fallback = typeof style?.designMd === "string" ? style.designMd : "";
+    if (!style?.cardUrl) {
+      setPromptText(fallback);
+      setLoadingPrompt(false);
+      return undefined;
+    }
+    setLoadingPrompt(true);
+    loadStringersCardMd(style, { signal: controller?.signal })
+      .then((md) => {
+        if (!active) return;
+        setPromptText(md || fallback);
+        setLoadingPrompt(false);
+      })
+      .catch(() => {
+        if (!active) return;
+        setPromptText(fallback);
+        setLoadingPrompt(false);
+      });
+    return () => {
+      active = false;
+      controller?.abort();
+    };
+  }, [style]);
+
   const title = displayName(style, locale);
   const colors = Object.values(style.designTokens?.colors ?? {}).slice(0, 6);
   const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
+
+  const handleCopyPrompt = async () => {
+    if (!promptText) return;
+    try {
+      await navigator.clipboard?.writeText(promptText);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
 
   return (
     <dialog
       ref={dialogRef}
       onClose={onClose}
       aria-labelledby="style-dialog-title"
+      data-testid="community-style-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
-      className="m-auto w-[calc(100%-2rem)] max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/70"
+      className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
       <div className="flex items-center justify-between px-5 py-4">
-        <h2 id="style-dialog-title" className="text-xs font-medium">{title}</h2>
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 id="style-dialog-title" className="truncate text-xs font-medium">{title}</h2>
+          <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] text-neutral-300">
+            {style.mode === "dark" ? t("designSystems.modeDark") : t("designSystems.modeLight")}
+          </span>
+        </div>
         <button
           type="button"
           autoFocus
@@ -108,42 +157,47 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <X size={16} strokeWidth={1.5} />
         </button>
       </div>
-      <div className="grid grid-cols-1 gap-5 px-5 pb-5 sm:grid-cols-2">
-        <PhoneStage style={style} tall />
-        <div className="flex flex-col justify-between gap-4">
-          <div className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-center gap-1.5">
-              {colors.map((hex, i) => (
-                <span
-                  key={`${hex}-${i}`}
-                  title={hex}
-                  className="size-4 rounded-full border border-white/15"
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-              <span className="ml-1 rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-neutral-300">
-                {style.mode === "dark" ? t("designSystems.modeDark") : t("designSystems.modeLight")}
-              </span>
-              {style.sourceName && (
-                <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[11px] text-neutral-400">
-                  {style.sourceName}
-                </span>
-              )}
-            </div>
-            {subtitle && <p className="text-xs leading-relaxed text-neutral-200">{subtitle}</p>}
-            {style.fits && <p className="text-[11px] leading-relaxed text-neutral-400">{style.fits}</p>}
+      <div className="grid grid-cols-1 gap-5 px-5 pb-5 md:grid-cols-[260px_minmax(0,1fr)]">
+        <div className="flex flex-col gap-3">
+          <PhoneStage style={style} tall />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {colors.map((hex, i) => (
+              <span
+                key={`${hex}-${i}`}
+                title={hex}
+                className="size-4 rounded-full border border-white/15"
+                style={{ backgroundColor: hex }}
+              />
+            ))}
           </div>
-          <div className="flex items-center justify-between gap-3 pt-2">
-            {style.sourceUrl ? (
-              <a
-                href={style.sourceUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="text-[11px] text-neutral-400 underline decoration-white/20 underline-offset-2 hover:text-neutral-200"
+          {subtitle && <p className="text-xs leading-relaxed text-neutral-200">{subtitle}</p>}
+          {style.fits && <p className="text-[11px] leading-relaxed text-neutral-400">{style.fits}</p>}
+        </div>
+        <div className="flex min-w-0 flex-col justify-between gap-4">
+          <div className="flex min-h-0 flex-1 flex-col rounded-xl bg-neutral-950 p-4">
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
+                PROMPT
+              </span>
+              <button
+                type="button"
+                data-testid="copy-design-style-prompt"
+                disabled={!promptText}
+                onClick={() => void handleCopyPrompt()}
+                className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
               >
-                {t("designSystems.reference", { source: style.sourceName || "Stringers" })}
-              </a>
-            ) : <span />}
+                {copied ? <Check size={11} /> : <Copy size={11} />}
+                <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
+              </button>
+            </div>
+            <pre
+              data-testid="design-style-prompt-content"
+              className="max-h-[420px] overflow-y-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-neutral-200"
+            >
+              {loadingPrompt && !promptText ? t("common.loading") : promptText}
+            </pre>
+          </div>
+          <div className="flex items-center justify-end gap-3 pt-1">
             <button
               type="button"
               data-testid="use-design-style"
