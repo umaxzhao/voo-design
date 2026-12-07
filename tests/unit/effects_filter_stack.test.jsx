@@ -177,4 +177,20 @@ describe("single filter surface", () => {
     expect(html).not.toContain('data-testid="properties-add-liveFilters"');
     expect(html).not.toContain('data-testid="editor-live-filter-section"');
   });
+
+  it("keeps halftone dot spacing proportional to naturalWidth across zoom levels", () => {
+    const entry = createLiveFilterEntry("halftone", { value: 50 });
+    // At natural 64x64 (amount=50 -> naturalCell=10), center of cell (0,0) is ~(5,5).
+    // At 50% zoom (32x32, naturalWidth=64), cell is 5px, so center of cell (0,0) is ~(2.5,2.5)
+    // and cell (1,0) center is ~(7.5,2.5) — dark dot repeats every 5 buffer px, not every 10px.
+    const half = new Uint8ClampedArray(32 * 32 * 4).fill(80);
+    for (let i = 3; i < half.length; i += 4) half[i] = 255;
+    applyLiveFilterStack(half, 32, 32, [entry], 64);
+
+    // Pixel (2,2) is inside cell (0,0)'s dot; pixel (5,2) is on the boundary between cell 0 and 1 (light paper);
+    // pixel (7,2) is inside cell (1,0)'s dot.
+    const lumAt = (x, y) => half[(y * 32 + x) * 4];
+    expect(lumAt(2, 2)).toBeLessThan(lumAt(5, 2));
+    expect(lumAt(7, 2)).toBeLessThan(lumAt(5, 2));
+  });
 });

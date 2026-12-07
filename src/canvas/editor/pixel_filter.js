@@ -43,26 +43,35 @@ export function applyNoise(data, width, height, amount) {
  * Mosaic: replace each `size`-sized block with its average colour, where
  * `size` grows from 2 to MAX_PIXELATE_SIZE with `amount` (0-100).
  */
-export function applyPixelate(data, width, height, amount) {
+export function applyPixelate(data, width, height, amount, naturalWidth = width) {
   if (!(amount > 0)) return data;
   if (!Number.isFinite(amount)) return data;
   const amountC = Math.min(amount, 100);
-  const size = Math.max(
+  const scale = naturalWidth > 0 ? width / naturalWidth : 1;
+  const naturalSize = Math.max(
     2,
     Math.round((amountC / 100) * (MAX_PIXELATE_SIZE - 1)) + 1,
   );
+  const cell = naturalSize * scale;
+  if (cell <= 1.1) return data;
   const src = Uint8ClampedArray.from(data);
-  for (let y = 0; y < height; y += size) {
-    for (let x = 0; x < width; x += size) {
+  const rows = Math.ceil(height / cell);
+  const cols = Math.ceil(width / cell);
+  for (let rowIdx = 0; rowIdx < rows; rowIdx += 1) {
+    const y0 = Math.floor(rowIdx * cell);
+    const y1 = Math.min(height, Math.floor((rowIdx + 1) * cell));
+    if (y1 <= y0) continue;
+    for (let colIdx = 0; colIdx < cols; colIdx += 1) {
+      const x0 = Math.floor(colIdx * cell);
+      const x1 = Math.min(width, Math.floor((colIdx + 1) * cell));
+      if (x1 <= x0) continue;
       let r = 0;
       let g = 0;
       let b = 0;
       let count = 0;
-      for (let dy = 0; dy < size; dy += 1) {
-        const row = Math.min(height - 1, y + dy);
-        for (let dx = 0; dx < size; dx += 1) {
-          const col = Math.min(width - 1, x + dx);
-          const o = (row * width + col) * 4;
+      for (let py = y0; py < y1; py += 1) {
+        for (let px = x0; px < x1; px += 1) {
+          const o = (py * width + px) * 4;
           if (src[o + 3] === 0) continue;
           r += src[o];
           g += src[o + 1];
@@ -74,11 +83,9 @@ export function applyPixelate(data, width, height, amount) {
       const avgR = r / count;
       const avgG = g / count;
       const avgB = b / count;
-      for (let dy = 0; dy < size; dy += 1) {
-        const row = Math.min(height - 1, y + dy);
-        for (let dx = 0; dx < size; dx += 1) {
-          const col = Math.min(width - 1, x + dx);
-          const o = (row * width + col) * 4;
+      for (let py = y0; py < y1; py += 1) {
+        for (let px = x0; px < x1; px += 1) {
+          const o = (py * width + px) * 4;
           if (data[o + 3] === 0) continue;
           data[o] = avgR;
           data[o + 1] = avgG;
@@ -207,10 +214,11 @@ function fbmClouds(x, y, octaves = 5) {
  * Clouds (Photoshop-style Perlin FBM Fractal noise).
  * Blends fractal atmospheric cloud noise over the layer with configurable amount (0-100).
  */
-export function applyClouds(data, width, height, amount) {
+export function applyClouds(data, width, height, amount, naturalWidth = width) {
   if (!(amount > 0)) return data;
   const mix = amount / 100;
-  const scale = 0.015;
+  const invScale = naturalWidth > 0 && width > 0 ? naturalWidth / width : 1;
+  const scale = 0.015 * invScale;
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const idx = (y * width + x) * 4;
@@ -242,22 +250,53 @@ export function applySolarize(data, width, height, amount) {
 }
 
 /**
- * Halftone: simulates newspaper halftone printing grid dots.
+ * Halftone: simulates newspaper halftone printing grid dots in document space
+ * so dot spacing stays locked to the artwork across all viewport zoom levels.
  */
-export function applyHalftone(data, width, height, amount) {
+export function applyHalftone(data, width, height, amount, naturalWidth = width) {
   if (!(amount > 0)) return data;
   if (!Number.isFinite(amount)) return data;
   const amountC = Math.min(amount, 100);
-  const dotSize = Math.max(3, Math.round(4 + (amountC / 100) * 12));
+  const scale = naturalWidth > 0 ? width / naturalWidth : 1;
+  const naturalCell = Math.max(3, Math.round(4 + (amountC / 100) * 12));
+  const cell = naturalCell * scale;
+  const amountFactor = amountC / 100;
+
+  // At very low zoom where each halftone cell is smaller than ~1.5 screen px,
+  // use analytical dot area coverage to avoid moiré flicker or oversized dots.
+  if (cell < 1.5) {
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i + 3] === 0) continue;
+      const lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+      const radiusRatio = (1 - lum / 255) * amountFactor;
+      const cov = Math.min(1, (Math.PI / 4) * radiusRatio * radiusRatio);
+      const paperR = Math.min(255, data[i] + 30);
+      const paperG = Math.min(255, data[i + 1] + 30);
+      const paperB = Math.min(255, data[i + 2] + 30);
+      data[i] = Math.round(paperR * (1 - cov) + 20 * cov);
+      data[i + 1] = Math.round(paperG * (1 - cov) + 20 * cov);
+      data[i + 2] = Math.round(paperB * (1 - cov) + 20 * cov);
+    }
+    return data;
+  }
+
   const src = Uint8ClampedArray.from(data);
-  for (let y = 0; y < height; y += dotSize) {
-    for (let x = 0; x < width; x += dotSize) {
+  const rows = Math.ceil(height / cell);
+  const cols = Math.ceil(width / cell);
+
+  for (let rowIdx = 0; rowIdx < rows; rowIdx += 1) {
+    const y0 = Math.floor(rowIdx * cell);
+    const y1 = Math.min(height, Math.floor((rowIdx + 1) * cell));
+    if (y1 <= y0) continue;
+    const cy = (rowIdx + 0.5) * cell;
+    for (let colIdx = 0; colIdx < cols; colIdx += 1) {
+      const x0 = Math.floor(colIdx * cell);
+      const x1 = Math.min(width, Math.floor((colIdx + 1) * cell));
+      if (x1 <= x0) continue;
       let lumSum = 0;
       let count = 0;
-      for (let dy = 0; dy < dotSize; dy += 1) {
-        const py = Math.min(height - 1, y + dy);
-        for (let dx = 0; dx < dotSize; dx += 1) {
-          const px = Math.min(width - 1, x + dx);
+      for (let py = y0; py < y1; py += 1) {
+        for (let px = x0; px < x1; px += 1) {
           const o = (py * width + px) * 4;
           if (src[o + 3] === 0) continue;
           lumSum += 0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2];
@@ -266,29 +305,33 @@ export function applyHalftone(data, width, height, amount) {
       }
       if (count === 0) continue;
       const avgLum = lumSum / count;
-      const dotRadius = (dotSize / 2) * (1 - avgLum / 255) * (amountC / 100);
-      const cx = x + dotSize / 2;
-      const cy = y + dotSize / 2;
+      const dotRadius = (cell / 2) * (1 - avgLum / 255) * amountFactor;
+      const cx = (colIdx + 0.5) * cell;
 
-      for (let dy = 0; dy < dotSize; dy += 1) {
-        const py = Math.min(height - 1, y + dy);
-        for (let dx = 0; dx < dotSize; dx += 1) {
-          const px = Math.min(width - 1, x + dx);
+      for (let py = y0; py < y1; py += 1) {
+        const dy = py + 0.5 - cy;
+        for (let px = x0; px < x1; px += 1) {
           const o = (py * width + px) * 4;
           if (data[o + 3] === 0) continue;
-          // px/cx and py/cy are bounded by the 16px dot cell, so squaring
-          // cannot overflow and sqrt preserves the same distance predicate.
-          const distanceX = px - cx;
-          const distanceY = py - cy;
-          const dist = Math.sqrt(distanceX * distanceX + distanceY * distanceY);
-          if (dist <= dotRadius) {
+          const dx = px + 0.5 - cx;
+          const dist = Math.sqrt(dx * dx + dy * dy);
+          // 1px anti-aliased transition keeps dot edges stable while zooming.
+          const cov = Math.max(0, Math.min(1, dotRadius + 0.5 - dist));
+          const paperR = Math.min(255, data[o] + 30);
+          const paperG = Math.min(255, data[o + 1] + 30);
+          const paperB = Math.min(255, data[o + 2] + 30);
+          if (cov >= 1) {
             data[o] = 20;
             data[o + 1] = 20;
             data[o + 2] = 20;
+          } else if (cov <= 0) {
+            data[o] = paperR;
+            data[o + 1] = paperG;
+            data[o + 2] = paperB;
           } else {
-            data[o] = Math.min(255, data[o] + 30);
-            data[o + 1] = Math.min(255, data[o + 1] + 30);
-            data[o + 2] = Math.min(255, data[o + 2] + 30);
+            data[o] = Math.round(paperR * (1 - cov) + 20 * cov);
+            data[o + 1] = Math.round(paperG * (1 - cov) + 20 * cov);
+            data[o + 2] = Math.round(paperB * (1 - cov) + 20 * cov);
           }
         }
       }
