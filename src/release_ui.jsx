@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useDesignStore } from './store/design_store.js';
 import { useI18n } from './canvas/use_i18n.js';
 import { version as browserVersion } from '../package.json';
 
@@ -9,6 +10,8 @@ export default function ReleaseUI() {
   const [open, setOpen] = useState(false);
   const [version, setVersion] = useState(browserVersion);
   const [legal, setLegal] = useState(null);
+  const [updateMessage, setUpdateMessage] = useState(null);
+  const [installing, setInstalling] = useState(false);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     const api = window.vooDesktop;
@@ -38,10 +41,31 @@ export default function ReleaseUI() {
     window.addEventListener('keydown', close);
     return () => window.removeEventListener('keydown', close);
   }, [open]);
+  const install = async () => {
+    const api = window.vooDesktop;
+    if (api?.isTauri) {
+      const workspace = useDesignStore.getState();
+      if (workspace.openDocuments.length || workspace.documentLoading) {
+        setUpdateMessage('release.closeProjects');
+        return;
+      }
+    }
+    setInstalling(true);
+    setUpdateMessage(null);
+    try {
+      if (await api.updates.quitAndInstall() === false) setUpdateMessage('release.installFailed');
+    } catch {
+      setUpdateMessage('release.installFailed');
+    } finally {
+      setInstalling(false);
+    }
+  };
+
   return <>
-    {['available', 'downloaded'].includes(status) && dismissed !== status && <div role="status" className="fixed bottom-5 left-5 z-[110] flex items-center gap-4 rounded-xl bg-neutral-900 p-4 text-xs text-white shadow-pop">
-      <span>{t(status === 'downloaded' ? 'release.restartReady' : 'release.downloading')}</span>
-      {status === 'downloaded' && <button onClick={() => window.vooDesktop?.updates?.quitAndInstall().catch(() => {})}>{t('release.restart')}</button>}
+    {['available', 'downloaded', 'installing'].includes(status) && dismissed !== status && <div role="status" className="fixed bottom-5 left-5 z-[110] flex items-center gap-4 rounded-xl bg-neutral-900 p-4 text-xs text-white shadow-pop">
+      <span>{t(updateMessage || (status === 'installing' ? 'release.installing'
+        : status === 'downloaded' ? 'release.restartReady' : 'release.downloading'))}</span>
+      {status === 'downloaded' && <button disabled={installing} onClick={install}>{t('release.restart')}</button>}
       <button onClick={() => setDismissed(status)}>{t('release.dismiss')}</button>
     </div>}
     {open && <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/60" onClick={() => setOpen(false)}>

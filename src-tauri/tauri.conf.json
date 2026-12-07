@@ -26,7 +26,9 @@
     }
   },
   "bundle": {
-    "resources": { "resources/mcp/": "mcp/" },
+    "resources": {
+      "resources/mcp/": "mcp/"
+    },
     "active": true,
     "targets": "all",
     "icon": [
@@ -52,5 +54,14 @@
         }
       }
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEYyMjFERTU0QkRCM0JBMjAKUldRZ3VyTzlWTjRoOGxab05zK2hnL0RWTWZVUTFPUEhrNXRnM2hQYUJpYXZ2RTJTY3pWUDR5dVoK",
+      "endpoints": [
+        "https://github.com/umaxzhao/voo-design/releases/latest/download/tauri-update.json"
+      ],
+      "requireSignedVersion": true
+    }
   }
 }

@@ -13,6 +13,11 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+#[cfg(target_os = "macos")]
+mod desktop_updates;
+#[cfg(target_os = "macos")]
+use desktop_updates::{desktop_update_status, install_desktop_update};
+
 #[derive(Default)]
 struct PendingVooFiles(Mutex<Vec<PathBuf>>);
 
@@ -633,13 +638,28 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
     });
 }
 
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+fn desktop_update_status() -> &'static str { "idle" }
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command]
+fn install_desktop_update() -> Result<(), String> { Err("Updates are not configured for this build".into()) }
+
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(desktop_updates::DesktopUpdates::default());
+    builder
         .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            desktop_updates::start(app.handle().clone());
             start_desktop_mcp_bridge(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -679,6 +699,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             desktop_platform,
             desktop_version,
+            desktop_update_status,
+            install_desktop_update,
             get_hardware_info,
             local_engine_status,
             local_engine_ensure_running,

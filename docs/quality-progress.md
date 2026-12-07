@@ -1,5 +1,15 @@
 # 项目检查总进度
 
+## 2026-12-07 Mac Tauri 应用内更新
+
+`platform.tauri-updates` 从独立 Mac 安装包开始支持在启动后后台检查并下载更新。Rust 使用固定 HTTPS 地址，只接受由应用内公钥验证、且签名绑定目标版本的包。下载完毕后沿用已有更新提示，关闭项目后可在应用内安装并重启。现有 Tauri Beta.16 需要先手动安装支持更新的版本。Windows、Linux 和 Electron 这次没有新增更新通道。
+
+- 2026-12-07 Apple Silicon 实机用隔离身份和本地 HTTPS 更新源验收。1.1.0-beta.1 安装更新后以新进程打开 1.1.0-beta.2 窗口。篡改归档、或把有效 beta.2 包声明成 beta.3 均被拒绝，原应用仍可运行。证据见本地 `/tmp/voo-tauri-updater/native-results.json`。
+- 更新通知、打开项目时的阻止逻辑和失败后重试通过浏览器回放，专项单测 21/21 通过。生产 DMG 与 OTA 归档包含同一应用，更新签名由内置公钥验证。证据见本地 `/tmp/voo-tauri-updater/ui.json`、`artifact-verification.log` 和 `ota-signature-verification.log`。
+- 本次仅有 Apple Silicon 本地候选。最新 GitHub 更新入口、Developer ID、公证和其他平台未验收。完整发布检查在全量单测步停止，基线已有 17 项失败。完整检查的修订与日志见 `/tmp/voo-tauri-updater/final-release.json` 和 `final-release.log`。
+
+构建和发布入口见 [Mac 更新包说明](release-checklist.md#mac-tauri-更新包)。
+
 ## 2026-12-07 Mac Dashboard 项目位置
 
 Mac Tauri 的工作区项目和恢复草稿可以保存在 App 的 IndexedDB。最近文件还可引用其他目录里的真实文件。Dashboard 现在显示保存位置，并可在现有文件菜单中用 Finder 定位磁盘文件，或将 App 内的原始项目字节存为本地文件。新保存对话框以 `Documents/VOO/Projects` 为默认目录。旧数据可继续打开，保存副本后仍可恢复原草稿，同名文件按路径分别显示。专项用例见 [Mac 项目位置](../tests/unit/welcome-project-location.test.js)。

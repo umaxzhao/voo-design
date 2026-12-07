@@ -19,6 +19,12 @@ Web previews and ordinary PR merges are separate from desktop publication.
 Future download lists expose installers only; keep required updater metadata,
 and retain CI/signing reports in Actions evidence. Do not rewrite Beta2 assets.
 
+## Mac Tauri 更新包
+
+通过 `node scripts/build-tauri-mac-update.mjs <新输出目录>` 从干净修订构建。需要 Tauri 更新签名密钥，使用 `TAURI_SIGNING_PRIVATE_KEY` 指定受保护的文件或 CI secret。私钥由发布环境保管。若采用 Developer ID 签名和公证，在打包器启动前配置 Apple 签名环境。
+
+发布时公开列出 Mac DMG 安装包，并上传 `tauri-update.json` 和这个清单引用的签名 `.app.tar.gz`。清单里的 URL 必须对应实际标签和资产。把新版本标为 Latest 后再验证部署地址 `releases/latest/download/tauri-update.json`、归档 SHA-256 和客户端检查。发布回滚保留已备份的原始包。
+
 ## Desktop close recovery
 
 `platform.desktop-close` uses the native unsaved-work prompt when the
