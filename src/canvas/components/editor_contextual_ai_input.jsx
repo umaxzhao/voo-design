@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { memo, useCallback, useMemo, useState } from "react";
-import { Box, Film, Loader2, Type } from "lucide-react";
+import { ArrowUp, Box, Film, Loader2, Type } from "lucide-react";
 import { IconChevronUp, IconFrame, IconImage, IconLayers, IconSection } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { useI18n } from "../use_i18n.js";
@@ -290,16 +290,16 @@ function EditorContextualAiInput({
           data-testid={submitTestId}
           aria-label={t("contextualAi.send") || "Send to AI Agent"}
           disabled={!canSubmit}
-          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors disabled:opacity-35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] ${
+          className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-35 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] ${
             embedded
               ? "bg-[#E5B2FF] text-black hover:bg-white"
-              : "rounded-full bg-neutral-900 text-white hover:bg-neutral-800"
+              : "bg-neutral-900 text-white hover:bg-neutral-800"
           }`}
         >
           {busy ? (
             <Loader2 size={14} strokeWidth={1.75} className="animate-spin" />
           ) : (
-            <IconChevronUp size={14} strokeWidth={1.75} />
+            <ArrowUp size={14} strokeWidth={2} />
           )}
         </button>
 
