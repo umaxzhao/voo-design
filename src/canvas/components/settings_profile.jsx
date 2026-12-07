@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import QRCode from "qrcode";
 import { useI18n } from "../use_i18n.js";
 import { useUserStore } from "../store/user_store.js";
 import {
@@ -54,6 +55,7 @@ function ProfileCreditsRecharge() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [activeOrder, setActiveOrder] = useState(null);
+  const [inlineQrUrl, setInlineQrUrl] = useState("");
   const [paidCredits, setPaidCredits] = useState(0);
   const [pricingOpen, setPricingOpen] = useState(false);
   const [cloudModels, setCloudModels] = useState([]);
@@ -76,6 +78,30 @@ function ProfileCreditsRecharge() {
       active = false;
     };
   }, [refreshCredits]);
+
+  useEffect(() => {
+    let active = true;
+    if (!activeOrder) {
+      setInlineQrUrl("");
+      return undefined;
+    }
+    if (activeOrder.qrImageUrl) {
+      setInlineQrUrl(activeOrder.qrImageUrl);
+      return undefined;
+    }
+    if (activeOrder.payUrl) {
+      QRCode.toDataURL(activeOrder.payUrl, { width: 220, margin: 1 })
+        .then((url) => {
+          if (active) setInlineQrUrl(url);
+        })
+        .catch(() => {
+          if (active) setInlineQrUrl("");
+        });
+    }
+    return () => {
+      active = false;
+    };
+  }, [activeOrder]);
 
   useEffect(() => {
     if (!activeOrder?.outTradeNo || activeOrder.status === "paid") return undefined;
@@ -130,9 +156,6 @@ function ProfileCreditsRecharge() {
         amountYuan: parsedYuan,
       });
       setActiveOrder(order);
-      if (order?.payUrl && typeof window !== "undefined") {
-        window.open(order.payUrl, "_blank", "noopener,noreferrer");
-      }
     } catch (err) {
       setError(err?.message || t("credits.rechargeUnavailable"));
     } finally {
@@ -298,28 +321,43 @@ function ProfileCreditsRecharge() {
             >
               {busy ? t("common.loading") : `${t("credits.rechargeButton")} (Alipay)`}
             </button>
-            {activeOrder?.payUrl ? (
-              <a
-                href={activeOrder.payUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex h-8 items-center rounded-lg bg-white/[0.08] px-3 text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.14]"
-              >
-                {t("credits.goToRecharge") || "打开支付页"}
-              </a>
-            ) : null}
           </div>
 
-          {activeOrder?.qrImageUrl ? (
-            <div className="flex flex-col items-center gap-1.5 rounded-lg bg-black/40 p-3">
-              <img
-                src={activeOrder.qrImageUrl}
-                alt="Alipay QR"
-                className="h-40 w-40 rounded-lg bg-white p-1.5"
-              />
-              <span className="text-[10px] text-neutral-400">
-                ¥{(Number(activeOrder.amountFen || 0) / 100).toFixed(2)} · {activeOrder.credits} pts
+          {activeOrder && (inlineQrUrl || activeOrder.payUrl) ? (
+            <div
+              data-testid="credits-inline-qr"
+              className="flex flex-col items-center gap-2 rounded-xl bg-black/40 p-3"
+            >
+              {inlineQrUrl ? (
+                <img
+                  src={inlineQrUrl}
+                  alt="Alipay QR"
+                  className="h-44 w-44 rounded-lg bg-white p-1.5"
+                />
+              ) : null}
+              <span className="text-[11px] text-neutral-200">
+                {isZh ? "请使用支付宝扫码支付" : "Scan with Alipay to pay"} · ¥
+                {(Number(activeOrder.amountFen || 0) / 100).toFixed(2)} ({activeOrder.credits} pts)
               </span>
+              <div className="flex items-center gap-3 text-[10px] text-neutral-400">
+                {activeOrder.payUrl ? (
+                  <a
+                    href={activeOrder.payUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[#a7ffd4] hover:underline"
+                  >
+                    {isZh ? "无法扫码？打开支付页" : "Open payment page"}
+                  </a>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => setActiveOrder(null)}
+                  className="hover:text-neutral-200"
+                >
+                  {t("common.cancel")}
+                </button>
+              </div>
             </div>
           ) : null}
 
