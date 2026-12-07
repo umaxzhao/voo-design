@@ -164,7 +164,8 @@ export async function vectorizeWithUnlimitedSvg(editor, bitmap, args, assertSour
       const nextNodes = [...baseNodes, ...art.nodes];
       previewNodeIds = new Set(art.nodes.map((n) => n.id));
       editor.setDoc({ ...doc, nodes: nextNodes }, { commit: false });
-      const latest = art.drawings[art.drawings.length - 1];
+      const placedDrawings = art.nodes.filter((n) => n.id !== art.frame.id && n.kind !== NODE_KIND.GROUP);
+      const latest = placedDrawings[placedDrawings.length - 1];
       if (latest && Number.isFinite(latest.x) && Number.isFinite(latest.y)) {
         setAgentCursor({
           x: latest.x + (latest.width || 0) / 2,

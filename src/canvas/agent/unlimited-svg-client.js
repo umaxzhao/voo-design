@@ -152,14 +152,16 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
     body: JSON.stringify({
       model,
       stream: true,
-      temperature: isLocalEngineEndpoint ? 0.1 : 0,
+      temperature: 0,
       top_p: 1,
       top_k: 0,
-      repetition_penalty: isLocalEngineEndpoint ? 1.05 : 1,
+      repetition_penalty: 1,
       max_tokens: 30000,
       messages: [{ role: "user", content: [
         { type: "image_url", image_url: { url: image.url } },
-        { type: "text", text: "<image> SVG:" },
+        // Local llama-server already injects the vision placeholder for image_url;
+        // sending a literal "<image> " prefix corrupts Qwen2.5-VL spatial attention and drops shapes.
+        { type: "text", text: isLocalEngineEndpoint ? "SVG:" : "<image> SVG:" },
       ] }],
     }),
   });
