@@ -66,7 +66,6 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     const layoutIdx = html.indexOf('data-testid="editor-taskbar-ai-layout"');
     const restyleIdx = html.indexOf('data-testid="editor-taskbar-ai-restyle"');
     const timelineIdx = html.indexOf('data-testid="editor-taskbar-frame-timeline"');
-    const playIdx = html.indexOf('data-testid="editor-taskbar-frame-play"');
     const previewIdx = html.indexOf('data-testid="editor-taskbar-frame-preview"');
     const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
     expect(chatgptIdx).toBeGreaterThan(-1);
@@ -75,8 +74,8 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     expect(layoutIdx).toBeGreaterThan(redesignIdx);
     expect(restyleIdx).toBeGreaterThan(layoutIdx);
     expect(timelineIdx).toBeGreaterThan(restyleIdx);
-    expect(playIdx).toBeGreaterThan(timelineIdx);
-    expect(previewIdx).toBeGreaterThan(playIdx);
+    expect(html).not.toContain('data-testid="editor-taskbar-frame-play"');
+    expect(previewIdx).toBeGreaterThan(timelineIdx);
     expect(moreIdx).toBeGreaterThan(previewIdx);
     expect(html.slice(redesignIdx, layoutIdx)).toContain("text-accent-purple");
     expect(html.slice(redesignIdx, layoutIdx)).toContain("hover:text-white");

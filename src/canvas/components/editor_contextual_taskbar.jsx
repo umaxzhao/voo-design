@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, Pause, PenLine, Play, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
+import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkles, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -10,6 +10,7 @@ import AddKindPicker from "./editor_properties/add_kind_picker.jsx";
 import EditorTooltip from "./editor_tooltip.jsx";
 import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskbar_actions.js";
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
+import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -195,8 +196,11 @@ function EditorContextualTaskBar({
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
-  const [motionTimelineOpen, setMotionTimelineOpen] = useState(false);
-  const [framePlaying, setFramePlaying] = useState(false);
+  const [timelineExpanded, setTimelineExpanded] = useState(false);
+  const [timelinePlaying, setTimelinePlaying] = useState(false);
+  const hoverCloseTimerRef = useRef(null);
+  const timelinePlayingRef = useRef(false);
+  timelinePlayingRef.current = timelinePlaying;
   const [position, setPosition] = useState(null);
   const [vectorizeOpen, setVectorizeOpen] = useState(false);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
@@ -227,6 +231,8 @@ function EditorContextualTaskBar({
     setMoreOpen(false);
     setVectorizeOpen(false);
     setImageTo3dOpen(false);
+    setTimelineExpanded(false);
+    setTimelinePlaying(false);
   }, [selectionKey, hasSelection]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
@@ -249,13 +255,8 @@ function EditorContextualTaskBar({
     window.addEventListener("voo:model3d-orbit-state", onOrbitState);
     return () => window.removeEventListener("voo:model3d-orbit-state", onOrbitState);
   }, [node?.id, node?.kind]);
-  useEffect(() => {
-    const onMotionState = (event) => {
-      if (typeof event.detail?.open === "boolean") setMotionTimelineOpen(event.detail.open);
-      if (typeof event.detail?.playing === "boolean") setFramePlaying(event.detail.playing);
-    };
-    window.addEventListener("voo:motion-timeline-state", onMotionState);
-    return () => window.removeEventListener("voo:motion-timeline-state", onMotionState);
+  useEffect(() => () => {
+    if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
   }, []);
   const label = key => t(`editor.taskbar.${key}`);
   const edit = patch => {
@@ -270,6 +271,8 @@ function EditorContextualTaskBar({
       setMoreOpen(false);
       setVectorizeOpen(false);
       setImageTo3dOpen(false);
+      setTimelineExpanded(false);
+      setTimelinePlaying(false);
       if (event.type === "keydown") webGenRequest.current?.abort();
       if (event.type === "keydown" || !webGenBusyRef.current) {
         setAiInputOpen(false);
@@ -388,6 +391,10 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
   };
   const openAiPromptMode = (mode) => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
     if (aiInputOpen && effectiveAiMode === mode) {
       closeAiInput();
       return;
@@ -396,6 +403,8 @@ function EditorContextualTaskBar({
     setAdjustOpen(false);
     setVectorizeOpen(false);
     setImageTo3dOpen(false);
+    setTimelineExpanded(false);
+    setTimelinePlaying(false);
     setWebGenStatus(null);
     setAiInputMode(mode);
     setAiInputOpen(true);
@@ -457,17 +466,23 @@ function EditorContextualTaskBar({
       items,
     };
   };
-  const openWebAiPlatform = (platform) => {
+  const openWebAiPlatform = (platform, { hover = false } = {}) => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
     if (webGenRequest.current) return;
     const nextMode = platform === "gemini" ? "gemini-web" : "chatgpt-web";
     if (aiInputOpen && effectiveAiMode === nextMode) {
-      closeAiInput();
+      if (!hover) closeAiInput();
       return;
     }
     setMoreOpen(false);
     setAdjustOpen(false);
     setVectorizeOpen(false);
     setImageTo3dOpen(false);
+    setTimelineExpanded(false);
+    setTimelinePlaying(false);
     setWebGenStatus(null);
     setAiInputMode(nextMode);
     setAiInputOpen(true);
@@ -555,6 +570,7 @@ function EditorContextualTaskBar({
         label: t("editor.taskbar.chatgptWeb"),
         ai: true,
         active: aiInputOpen && effectiveAiMode === "chatgpt-web",
+        onMouseEnter: () => openWebAiPlatform("chatgpt", { hover: true }),
       })}
       {action("gemini-web", <WebAiBrandIcon providerId="gemini" size={14} />, () => {
         openWebAiPlatform("gemini");
@@ -562,6 +578,7 @@ function EditorContextualTaskBar({
         label: t("editor.taskbar.geminiWeb"),
         ai: true,
         active: aiInputOpen && effectiveAiMode === "gemini-web",
+        onMouseEnter: () => openWebAiPlatform("gemini", { hover: true }),
       })}
       <Divider />
     </>
@@ -675,7 +692,33 @@ function EditorContextualTaskBar({
       active: aiInputOpen && isRepaintInput,
       "aria-expanded": aiInputOpen
     }) : null}{!hasSelection && type === "image" ? moreButton : null}</div>;
-  const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} style={docked ? {
+  const islandDoc = timelineExpanded && type === "frame" ? engine?.getDocument?.() : null;
+  const showEmbeddedTimeline = Boolean(timelineExpanded && type === "frame" && engine && islandDoc);
+  const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
+  const handleIslandMouseEnter = () => {
+    if (hoverCloseTimerRef.current) {
+      clearTimeout(hoverCloseTimerRef.current);
+      hoverCloseTimerRef.current = null;
+    }
+  };
+  const handleIslandMouseLeave = () => {
+    if (!isIslandExpanded) return;
+    if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
+    hoverCloseTimerRef.current = setTimeout(() => {
+      hoverCloseTimerRef.current = null;
+      if (webGenBusyRef.current || repaintBusy || timelinePlayingRef.current) return;
+      const fields = barRef.current?.querySelectorAll?.("input[type='text'], textarea");
+      if (fields) {
+        for (const field of fields) {
+          if (field.value && field.value.trim().length > 0) return;
+        }
+      }
+      setAiInputOpen(false);
+      setAiInputMode("agent");
+      setTimelineExpanded(false);
+    }, 220);
+  };
+  const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} onMouseEnter={handleIslandMouseEnter} onMouseLeave={handleIslandMouseLeave} style={docked ? {
     left: "50%",
     bottom: "3.25rem",
     maxWidth: "calc(100vw - 16px)"
@@ -685,7 +728,104 @@ function EditorContextualTaskBar({
     maxWidth: "calc(100vw - 16px)"
   } : {
     maxWidth: "calc(100vw - 16px)"
-  }} className={`pointer-events-auto z-40 flex items-center gap-0.5 rounded-full bg-neutral-900/95 px-1 py-1 shadow-pop backdrop-blur-md whitespace-nowrap text-[11px] text-neutral-200 select-none ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+  }} className={`pointer-events-auto z-40 flex flex-col items-center bg-neutral-900/95 shadow-pop backdrop-blur-xl text-[11px] text-neutral-200 select-none transition-all duration-200 ${isIslandExpanded ? "rounded-2xl border border-white/[0.08] p-1.5" : "rounded-full px-1 py-1"} ${docked ? "absolute bottom-[3.25rem] left-1/2 -translate-x-1/2" : docRect ? "absolute -translate-x-1/2" : "relative"}`}>
+    {aiInputOpen ? (
+      <div
+        ref={aiPopoverRef}
+        data-testid="editor-taskbar-ai-popover"
+        className="mb-1.5 flex w-full justify-center border-b border-white/[0.08] pb-1.5"
+      >
+        <EditorContextualAiInput
+          embedded
+          selectedNode={node}
+          selectedCount={count}
+          caretLeft={aiCaretLeft}
+          autoFocus
+          busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
+          keepOpenOnSubmit={isWebAiInput}
+          allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
+          expandable={isWebAiInput}
+          status={isWebAiInput ? webGenStatus : null}
+          placeholder={
+            isRepaintInput
+              ? label("repaintPromptPlaceholder")
+              : AI_PROMPT_MODES[effectiveAiMode]
+                ? t(AI_PROMPT_MODES[effectiveAiMode].placeholderKey)
+                : label("askPlaceholder")
+          }
+          inputTestId="editor-taskbar-ai-input"
+          submitTestId="editor-taskbar-ai-submit"
+          onClose={() => {
+            webGenRequest.current?.abort();
+            closeAiInput();
+          }}
+          onDispatch={(prompt, context) => {
+            if (isRepaintInput) {
+              if (repaintBusy) return;
+              void onRepaint(prompt);
+              closeAiInput();
+              return;
+            }
+            if (isWebAiInput) {
+              if (webGenBusy) return;
+              return runWebAiPrompt(prompt);
+            }
+            if (effectiveAiMode === "image-redesign") {
+              const refEntries = extractSelectedReferenceImages();
+              const attachments = refEntries.map((entry, idx) => ({
+                kind: "image",
+                name: idx === 0 ? (node?.name || entry.name || "Image") : entry.name || `Reference ${idx + 1}`,
+                dataUrl: entry.dataUrl,
+                mimeType: "image/png",
+              }));
+              const basePrompt = t("editor.taskbar.imageRedesignPrompt");
+              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              dispatch(finalPrompt, context, "image-redesign", attachments);
+              return;
+            }
+            if (
+              effectiveAiMode === "selection-to-image" ||
+              effectiveAiMode === "selection-to-video" ||
+              effectiveAiMode === "selection-to-html" ||
+              effectiveAiMode === "selection-to-3d"
+            ) {
+              const modeCfg = AI_PROMPT_MODES[effectiveAiMode];
+              const refEntries = extractSelectedReferenceImages(6);
+              const attachments = refEntries.map((entry, idx) => ({
+                kind: "image",
+                name: entry.name || `Frame ${idx + 1}`,
+                dataUrl: entry.dataUrl,
+                mimeType: "image/png",
+              }));
+              const basePrompt = t(modeCfg.defaultPromptKey);
+              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
+              dispatch(finalPrompt, extractSelectionBundleContext(context), modeCfg.intent, attachments);
+              return;
+            }
+            dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);
+          }}
+        />
+      </div>
+    ) : showEmbeddedTimeline ? (
+      <div
+        data-testid="editor-taskbar-timeline-panel"
+        className="mb-1.5 w-full border-b border-white/[0.08] pb-1.5"
+      >
+        <EditorMotionTimeline
+          embedded
+          engine={engine}
+          doc={islandDoc}
+          selectedNode={node}
+          playing={timelinePlaying}
+          onPlayingChange={setTimelinePlaying}
+          onClose={() => {
+            setTimelinePlaying(false);
+            setTimelineExpanded(false);
+          }}
+        />
+      </div>
+    ) : null}
+    <div className="flex w-full items-center justify-center gap-0.5 whitespace-nowrap">
     {canScrollLeft ? (
       <button
         type="button"
@@ -763,20 +903,18 @@ function EditorContextualTaskBar({
             })}
         <Divider />
         {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
-              window.dispatchEvent(new CustomEvent("voo:toggle-motion-timeline", {
-                detail: { nodeId: node?.id },
-              }));
+              setMoreOpen(false);
+              setAdjustOpen(false);
+              setVectorizeOpen(false);
+              setImageTo3dOpen(false);
+              closeAiInput();
+              setTimelineExpanded((open) => {
+                if (open) setTimelinePlaying(false);
+                return !open;
+              });
             }, {
               label: t("editor.motion.timeline"),
-              active: motionTimelineOpen,
-            })}
-        {action("frame-play", framePlaying ? <Pause size={14} strokeWidth={1.5} /> : <Play size={14} strokeWidth={1.5} />, () => {
-              window.dispatchEvent(new CustomEvent("voo:toggle-motion-play", {
-                detail: { nodeId: node?.id },
-              }));
-            }, {
-              label: t(framePlaying ? "editor.motion.pause" : "editor.motion.play"),
-              active: framePlaying,
+              active: timelineExpanded,
             })}
         {action("frame-preview", <IconEye size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:open-frame-preview", {
@@ -925,83 +1063,7 @@ function EditorContextualTaskBar({
         <IconChevronRight size={13} strokeWidth={2} />
       </button>
     ) : null}
-    {aiInputOpen ? (
-      <div
-        ref={aiPopoverRef}
-        data-testid="editor-taskbar-ai-popover"
-        className="absolute bottom-full left-1/2 z-50 mb-2.5 -translate-x-1/2"
-      >
-        <EditorContextualAiInput
-          selectedNode={node}
-          selectedCount={count}
-          caretLeft={aiCaretLeft}
-          autoFocus
-          busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
-          keepOpenOnSubmit={isWebAiInput}
-          allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
-          expandable={isWebAiInput}
-          status={isWebAiInput ? webGenStatus : null}
-          placeholder={
-            isRepaintInput
-              ? label("repaintPromptPlaceholder")
-              : AI_PROMPT_MODES[effectiveAiMode]
-                ? t(AI_PROMPT_MODES[effectiveAiMode].placeholderKey)
-                : label("askPlaceholder")
-          }
-          inputTestId="editor-taskbar-ai-input"
-          submitTestId="editor-taskbar-ai-submit"
-          onClose={() => {
-            webGenRequest.current?.abort();
-            closeAiInput();
-          }}
-          onDispatch={(prompt, context) => {
-            if (isRepaintInput) {
-              if (repaintBusy) return;
-              void onRepaint(prompt);
-              closeAiInput();
-              return;
-            }
-            if (isWebAiInput) {
-              if (webGenBusy) return;
-              return runWebAiPrompt(prompt);
-            }
-            if (effectiveAiMode === "image-redesign") {
-              const refEntries = extractSelectedReferenceImages();
-              const attachments = refEntries.map((entry, idx) => ({
-                kind: "image",
-                name: idx === 0 ? (node?.name || entry.name || "Image") : entry.name || `Reference ${idx + 1}`,
-                dataUrl: entry.dataUrl,
-                mimeType: "image/png",
-              }));
-              const basePrompt = t("editor.taskbar.imageRedesignPrompt");
-              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
-              dispatch(finalPrompt, context, "image-redesign", attachments);
-              return;
-            }
-            if (
-              effectiveAiMode === "selection-to-image" ||
-              effectiveAiMode === "selection-to-video" ||
-              effectiveAiMode === "selection-to-html" ||
-              effectiveAiMode === "selection-to-3d"
-            ) {
-              const modeCfg = AI_PROMPT_MODES[effectiveAiMode];
-              const refEntries = extractSelectedReferenceImages(6);
-              const attachments = refEntries.map((entry, idx) => ({
-                kind: "image",
-                name: entry.name || `Frame ${idx + 1}`,
-                dataUrl: entry.dataUrl,
-                mimeType: "image/png",
-              }));
-              const basePrompt = t(modeCfg.defaultPromptKey);
-              const finalPrompt = prompt ? `${basePrompt}\n${prompt}` : basePrompt;
-              dispatch(finalPrompt, extractSelectionBundleContext(context), modeCfg.intent, attachments);
-              return;
-            }
-            dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);
-          }}
-        />
-      </div>
-    ) : null}
+    </div>
     {adjustOpen && <div className="absolute bottom-full right-0 z-50 mb-2"><AddKindPicker isImage bitmap={getBitmap?.(node) ?? null} imageKey={node?.imageId ?? node?.src ?? null} adjustments={node?.adjustments ?? null} showEffects onPick={(kind, effect) => {
         onAddAdjustmentLayer?.(kind, effect);
         setAdjustOpen(false);

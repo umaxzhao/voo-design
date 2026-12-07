@@ -121,6 +121,7 @@ function EditorContextualAiInput({
   allowEmptySubmit = false,
   expandable = false,
   status = null,
+  embedded = false,
   className = "",
   inputTestId = "editor-contextual-ai-input",
   submitTestId = "editor-contextual-ai-submit",
@@ -227,7 +228,7 @@ function EditorContextualAiInput({
       <form
         onSubmit={handleSubmit}
         data-testid="editor-contextual-ai-form"
-        className={`relative w-[min(460px,calc(100vw-24px))] gap-2 bg-neutral-200 text-black ${expanded ? "grid grid-cols-[1fr_auto] rounded-2xl p-3" : "flex h-10 items-center rounded-full px-1.5"}`}
+        className={`relative ${embedded ? "w-[min(460px,calc(100vw-32px))]" : "w-[min(460px,calc(100vw-24px))]"} gap-2 bg-neutral-200 text-black ${expanded ? "grid grid-cols-[1fr_auto] rounded-xl p-3" : "flex h-10 items-center rounded-full px-1.5"}`}
       >
         {targetLabel ? (
           <span
@@ -282,12 +283,14 @@ function EditorContextualAiInput({
           )}
         </button>
 
-        <span
-          aria-hidden="true"
-          data-testid="editor-contextual-ai-caret"
-          style={caretStyle}
-          className="pointer-events-none absolute -bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-neutral-200"
-        />
+        {!embedded ? (
+          <span
+            aria-hidden="true"
+            data-testid="editor-contextual-ai-caret"
+            style={caretStyle}
+            className="pointer-events-none absolute -bottom-1 h-2.5 w-2.5 -translate-x-1/2 rotate-45 bg-neutral-200"
+          />
+        ) : null}
       </form>
     </div>
   );
@@ -305,6 +308,7 @@ EditorContextualAiInput.propTypes = {
   keepOpenOnSubmit: PropTypes.bool,
   allowEmptySubmit: PropTypes.bool,
   expandable: PropTypes.bool,
+  embedded: PropTypes.bool,
   status: PropTypes.shape({ text: PropTypes.string, error: PropTypes.bool }),
   className: PropTypes.string,
   inputTestId: PropTypes.string,

@@ -73,6 +73,7 @@ export default function EditorMotionTimeline({
   onClose,
   playing: controlledPlaying,
   onPlayingChange,
+  embedded = false,
 }) {
   const { t } = useI18n();
   const [time, setTime] = useState(0);
@@ -134,7 +135,11 @@ export default function EditorMotionTimeline({
     <section
       aria-label={t("editor.motion.timeline")}
       data-testid="editor-motion-timeline"
-      className="pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
+      className={
+        embedded
+          ? "flex max-h-[min(220px,38vh)] w-[min(740px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl text-[11px] text-neutral-100 select-none"
+          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
+      }
     >
       {/* Top Transport & Keyframe Bar */}
       <header className="flex min-h-10 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-1.5">
@@ -379,4 +384,5 @@ EditorMotionTimeline.propTypes = {
   onClose: PropTypes.func.isRequired,
   playing: PropTypes.bool,
   onPlayingChange: PropTypes.func,
+  embedded: PropTypes.bool,
 };
