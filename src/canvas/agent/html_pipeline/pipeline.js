@@ -194,11 +194,18 @@ export async function runHtmlPipeline({ brief, frame, styleKitId = null, designS
 const CREATION_VERB = /\b(?:create|build|design|generate|make|draw|sketch)\b|(?:生成|创建|设计|制作|搭建|构建|绘制|画|做|来一[张个套份])/i;
 const CREATION_NOUN = /\b(?:canvas|ui|layout|form|card|screen|page|website|dashboard|landing|app|interface|poster|modal|home|hero)\b|(?:页面|界面|落地页|首页|官网|网站|看板|仪表盘|大屏|应用|app|海报|移动端|幻灯片|演示文稿|演示|详情页|卡片|表单|导航页|作品集)/i;
 const EDIT_INTENT = /\b(?:edit|refine|fix|update|existing)\b|(?:修改|调整|修复|更新|编辑|修改一下|现有|已有)/i;
+const CONTEXTUAL_REF = /\b(?:this|current|selected)\b|(?:这个|当前|上面|左边|选中)/i;
 
 export function shouldUseHtmlPipeline({ editor, userText, enabled = true }) {
   if (!enabled || !editor || typeof globalThis.document?.createElement !== 'function') return false;
   const doc = editor.getDocument?.() ?? editor.getDoc?.();
-  if (!doc || !Array.isArray(doc.nodes) || doc.nodes.length !== 0) return false;
+  if (!doc || !Array.isArray(doc.nodes)) return false;
   const text = String(userText ?? '');
-  return CREATION_VERB.test(text) && CREATION_NOUN.test(text) && !EDIT_INTENT.test(text);
+  if (!CREATION_VERB.test(text) || !CREATION_NOUN.test(text) || EDIT_INTENT.test(text)) return false;
+  if (doc.nodes.length === 0) return true;
+  // On a populated canvas, allow creating a brand-new artboard side-by-side (maxRight + 120)
+  // when nothing is selected and the prompt is not referring to existing canvas content.
+  const hasSelection = Boolean(editor.getSelected?.() || (editor.getSelectedIds?.()?.length ?? 0) > 0);
+  if (hasSelection || CONTEXTUAL_REF.test(text)) return false;
+  return true;
 }

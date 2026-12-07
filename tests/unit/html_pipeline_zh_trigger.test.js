@@ -30,8 +30,10 @@ describe("HTML pipeline trigger", () => {
     expect(shouldUseHtmlPipeline({ editor: emptyEditor, userText: "refine the existing landing page" })).toBe(false);
   });
 
-  it("only runs on an empty document", () => {
-    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "做一个落地页" })).toBe(false);
+  it("allows creating a new side-by-side artboard on a populated canvas when nothing is selected", () => {
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "做一个落地页" })).toBe(true);
+    expect(shouldUseHtmlPipeline({ editor: filledEditor, userText: "修改这个落地页" })).toBe(false);
+    expect(shouldUseHtmlPipeline({ editor: { ...filledEditor, getSelected: () => ({ id: "n1" }) }, userText: "做一个落地页" })).toBe(false);
   });
 
   it("honours the explicit disable flag", () => {
