@@ -60,13 +60,39 @@ The raw index and icon answer `HTTP 200` directly (no redirect).
    (`plugin-market.indexes`). The previous file is backed up beside it as
    `cordis.patch.yml.bak-voo-market-*`.
 
+## Discover install exercised end to end
+
+An isolated profile (`HOME=/tmp/voo-home`, `DSH_HOME=/tmp/voo-ui-home`, profile
+`ui`) mounted `@deepseek-ai/dsh-experimental-plugin-market-bundle` with
+`plugin-market.indexes` set to the published URL. The DSH Web UI was driven by
+Playwright Chromium 1255 at 1440 × 900:
+
+1. **Plugins → 发现 (Discover)** listed one source, **VOO**, with icon, the
+   `编辑器` and `MCP` labels, the `设计与画布` category, the Chinese description,
+   `1.0.0 · VOO Design · 2026年12月7日`, and an **安装** button
+   ([screenshot](qa-evidence/dsh-market-2026-12-07/discover-card.png)).
+2. Clicking **安装** installed
+   `git+https://github.com/umaxzhao/dsh-voo.git#b4bc27a8…`; the profile recorded
+   `"voo": "github:umaxzhao/dsh-voo#b4bc27a8…"` and the card changed to
+   **已安装**.
+3. The **已安装** tab listed VOO with its bilingual `meta.title` /
+   `meta.description`; turning its switch on appended `voo` to
+   `dsh.profile.bundles` ([screenshot](qa-evidence/dsh-market-2026-12-07/installed-row.png)).
+4. Activation started `node /tmp/voo-ui-home/profiles/ui/node_modules/voo/scripts/mcp-server.mjs`
+   and `[voo-model-bridge] listening on http://127.0.0.1:4399/v1`. The editor
+   panel reported `EADDRINUSE` only because an unrelated process already owned
+   the default 4173 on this machine; the row's port is configurable.
+
+The first attempt failed with `spawn pnpm ENOENT` because that isolated host had
+no package manager on `PATH`; retrying with the bundled pnpm on `PATH`
+succeeded. This is host setup, not an artifact defect.
+
 ## Known limits and pending listings
 
-- **Market UI not visually verified.** The Desktop Web UI requires its session
-  token, which this session cannot read. The index, parser result, and a real
-  Git install were verified instead; the Discover card rendering and one-click
-  install still need a human check in the running Desktop window (restart the
-  app if the new index source is not picked up by HMR).
+- **Desktop Discover not yet checked in the user's own window.** The installed
+  extension bundle and index source were added to the Desktop profile, but the
+  live window was not reloaded in this session. The Discover flow itself was
+  exercised end to end in an isolated profile (below).
 - **awesome-dsh-plugin / dsh-market not submitted yet.** Their CI requires the
   target GitHub repository to be at least one day old; `umaxzhao/dsh-voo` was
   created 2026-12-07T15:15Z. The entry to submit later is

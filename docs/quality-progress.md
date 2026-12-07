@@ -1320,7 +1320,7 @@ Mac Intel/Apple Silicon 已签名、公证；Windows 未签名。
 `node …/node_modules/voo/scripts/mcp-server.mjs` 子进程均实际启动。dshopen 已提交
 [#1027](https://github.com/polang233/dsh-plugin-index/issues/1027)。
 
-未验收：Desktop 的 Discover 卡片与一键安装未做视觉核对（当前会话无法读取 Web UI 令牌）；awesome-dsh-plugin
+未验收：用户本人 Desktop 窗口尚未重载（隔离 profile 已用 Playwright 实测 Discover 卡片、界面安装、启用与 MCP 子进程）；awesome-dsh-plugin
 要求产物仓库创建满 1 天，尚未投稿；dsh.so 按 `dsh-plugin` topic 自动抓取，尚未收录。直接以纯 Node 运行
 `scripts/build-agent-plugin.mjs` 会因已安装的 `lucide-react` 1.59.0 不再导出 `__iconData` 而失败，属既有依赖漂移，
 本次产物用临时解析垫片构建。`docs/quality-progress.md` 顶部当时存在其他并行工作的合并冲突标记，本节只追加在文件末尾。
