@@ -1,5 +1,6 @@
 /** The Live Filter entry stack: toggle / reorder / remove rows and their parameter sliders. */
 
+import { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import ToolSliderField from "./tool_slider_field.jsx";
@@ -41,8 +42,26 @@ export default function LiveFilterStack({
   editAndCommit,
   commitNow = null,
   engine = null,
+  renderFloating = null,
+  popoverSide = "right",
+  onOpenEntry = null,
 }) {
   const { t } = useI18n();
+  const [activeEntryId, setActiveEntryId] = useState(null);
+
+  const activeEntry = liveFilters.find((entry) => entry.id === activeEntryId) ?? null;
+
+  useEffect(() => {
+    if (!activeEntry) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setActiveEntryId(null);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [activeEntry]);
   const blendLabelKey = (mode) =>
     mode === "normal"
       ? "editor.blend.sourceOver"
@@ -136,192 +155,269 @@ export default function LiveFilterStack({
     setStack(liveFilters.filter((entry) => entry.id !== entryId));
   };
 
-  return (
-  <div className="flex flex-col gap-2">
-    {liveFilters.map((entry, index) => {
-      const hasRadius = entry.params?.radius !== undefined;
-      const meta = SIMPLE_ADJUSTMENTS.find((item) => item.kind === entry.kind);
-      const mainParamKey = hasRadius ? "radius" : "value";
-      const mainParamLabel = hasRadius
-        ? "editor.liveFilters.radius"
-        : (PARAM_VALUE_LABELS[entry.kind] ?? "editor.liveFilters.value");
-      const mainParamValue = Math.round(
-        Number(entry.params?.[mainParamKey] ?? entry.params?.value ?? entry.params?.radius ?? DEFAULT_VALUE),
-      );
+  const renderPopover = () => {
+    if (!activeEntry) return null;
+    const entry = activeEntry;
+    const hasRadius = entry.params?.radius !== undefined;
+    const meta = SIMPLE_ADJUSTMENTS.find((item) => item.kind === entry.kind);
+    const mainParamKey = hasRadius ? "radius" : "value";
+    const mainParamLabel = hasRadius
+      ? "editor.liveFilters.radius"
+      : (PARAM_VALUE_LABELS[entry.kind] ?? "editor.liveFilters.value");
+    const mainParamValue = Math.round(
+      Number(entry.params?.[mainParamKey] ?? entry.params?.value ?? entry.params?.radius ?? DEFAULT_VALUE),
+    );
 
-      return (
+    const content = (
+      <>
+        <button
+          type="button"
+          className="fixed inset-0 z-40 cursor-default bg-transparent"
+          aria-label={t("editor.popover.close")}
+          onClick={() => setActiveEntryId(null)}
+        />
         <div
-          key={entry.id}
-          className="flex flex-col gap-1.5 rounded-xl bg-white/[0.03] p-2"
-          data-testid={`live-filter-entry-${entry.kind}`}
+          data-testid={`live-filter-popover-${entry.kind}`}
+          className={`absolute top-1/2 -translate-y-1/2 z-50 w-80 max-w-[calc(100vw-32px)] rounded-3xl bg-neutral-900 p-4 shadow-panel font-mono text-neutral-200 ${
+            popoverSide === "right" ? "right-full mr-3" : "left-full ml-3"
+          } max-md:fixed max-md:left-1/2 max-md:top-1/2 max-md:-translate-x-1/2 max-md:m-0`}
         >
-          <div className="flex min-w-0 items-center gap-1.5">
+          <div className="mb-3 flex items-center justify-between pb-2.5 px-0.5">
+            <div className="flex min-w-0 items-center gap-2">
+              <button
+                type="button"
+                role="switch"
+                aria-checked={entry.enabled}
+                onClick={() => toggleEntry(entry.id)}
+                className={`size-2 shrink-0 rounded-full transition-colors ${
+                  entry.enabled ? "" : "bg-neutral-600"
+                }`}
+                style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
+                aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
+              />
+              <span className="truncate text-[12px] font-medium font-mono text-neutral-100 uppercase tracking-wider">
+                {t(adjustmentLabelKey(entry.kind))}
+              </span>
+            </div>
             <button
               type="button"
-              role="switch"
-              aria-checked={entry.enabled}
-              onClick={() => toggleEntry(entry.id)}
-              className={`size-2 shrink-0 rounded-full transition-colors ${
-                entry.enabled ? "" : "bg-neutral-600"
-              }`}
-              style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
-              aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
-              data-testid={`live-filter-toggle-${entry.kind}`}
-            />
-            <span className="min-w-0 flex-1 truncate text-[10px] font-mono uppercase tracking-wide text-neutral-200">
-              {t(adjustmentLabelKey(entry.kind))}
-            </span>
-            <button
-              type="button"
-              onClick={() => moveEntry(index, -1)}
-              aria-label={t("editor.liveFilters.moveUp")}
-              data-testid={`live-filter-move-up-${entry.kind}`}
-              className="px-1 text-[10px] text-neutral-400 hover:text-white"
+              onClick={() => setActiveEntryId(null)}
+              className="flex h-6 w-6 items-center justify-center rounded-full text-neutral-400 hover:bg-white/10 hover:text-white transition-colors text-[11px] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              aria-label={t("editor.popover.close")}
             >
-              ↑
-            </button>
-            <button
-              type="button"
-              onClick={() => moveEntry(index, 1)}
-              aria-label={t("editor.liveFilters.moveDown")}
-              data-testid={`live-filter-move-down-${entry.kind}`}
-              className="px-1 text-[10px] text-neutral-400 hover:text-white"
-            >
-              ↓
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setEntryMask(
-                  entry,
-                  entry.mask ? null : maskFromSelection(),
-                )
-              }
-              disabled={!entry.mask && selectionContours.length === 0}
-              aria-pressed={Boolean(entry.mask)}
-              aria-label={
-                entry.mask
-                  ? t("editor.liveFilters.maskRemove")
-                  : t("editor.liveFilters.maskFromSelection")
-              }
-              title={
-                entry.mask
-                  ? t("editor.liveFilters.maskRemove")
-                  : t("editor.liveFilters.maskFromSelection")
-              }
-              data-testid={`live-filter-mask-${entry.kind}`}
-              className={`px-1 text-[10px] font-mono disabled:cursor-default disabled:opacity-30 ${
-                entry.mask
-                  ? "text-[#a7ffd4] hover:text-white"
-                  : "text-neutral-400 hover:text-white"
-              }`}
-            >
-              M
-            </button>
-            <button
-              type="button"
-              onClick={() => removeEntry(entry.id)}
-              aria-label={t("editor.liveFilters.remove")}
-              data-testid={`live-filter-remove-${entry.kind}`}
-              className="px-1 text-[11px] text-neutral-400 hover:text-white"
-            >
-              ×
+              ✕
             </button>
           </div>
-
-          {entry.params?.radius !== undefined && entry.params?.value !== undefined ? (
-            <>
+          <div className="no-scrollbar max-h-[65vh] overflow-y-auto flex flex-col gap-2.5">
+            {entry.params?.radius !== undefined && entry.params?.value !== undefined ? (
+              <>
+                <ToolSliderField
+                  label={t("editor.liveFilters.value")}
+                  labelClassName="w-[48px]"
+                  fieldClassName="w-[72px]"
+                  min={0}
+                  max={100}
+                  value={Math.round(Number(entry.params.value))}
+                  onValueChange={(val) =>
+                    patchEntry(entry.id, { params: { ...(entry.params ?? {}), value: val } })
+                  }
+                  onCommit={handleCommit}
+                  ariaLabel={t("editor.liveFilters.value")}
+                  scrubHint={t("editor.props.dragToAdjust")}
+                />
+                <ToolSliderField
+                  label={t("editor.liveFilters.radius")}
+                  labelClassName="w-[48px]"
+                  fieldClassName="w-[72px]"
+                  min={0}
+                  max={100}
+                  value={Math.round(Number(entry.params.radius))}
+                  onValueChange={(val) =>
+                    patchEntry(entry.id, { params: { ...(entry.params ?? {}), radius: val } })
+                  }
+                  onCommit={handleCommit}
+                  ariaLabel={t("editor.liveFilters.radius")}
+                  scrubHint={t("editor.props.dragToAdjust")}
+                />
+              </>
+            ) : (
               <ToolSliderField
-                label={t("editor.liveFilters.value")}
+                label={t(mainParamLabel)}
+                labelClassName="w-[48px]"
+                fieldClassName="w-[72px]"
+                min={hasRadius ? 0 : (meta?.min ?? 0)}
+                max={hasRadius ? 100 : (meta?.max ?? 100)}
+                value={mainParamValue}
+                onValueChange={(val) =>
+                  patchEntry(entry.id, { params: { ...(entry.params ?? {}), [mainParamKey]: val } })
+                }
+                onCommit={handleCommit}
+                ariaLabel={t(mainParamLabel)}
+                scrubHint={t("editor.props.dragToAdjust")}
+              />
+            )}
+
+            {entry.kind === "motionBlur" ? (
+              <ToolSliderField
+                label={t("editor.liveFilters.angle")}
                 labelClassName="w-[48px]"
                 fieldClassName="w-[72px]"
                 min={0}
-                max={100}
-                value={Math.round(Number(entry.params.value))}
+                max={359}
+                value={Math.round(Number(entry.params?.angle ?? 0))}
                 onValueChange={(val) =>
-                  patchEntry(entry.id, { params: { ...(entry.params ?? {}), value: val } })
+                  patchEntry(entry.id, { params: { ...(entry.params ?? {}), angle: val } })
                 }
                 onCommit={handleCommit}
-                ariaLabel={t("editor.liveFilters.value")}
+                ariaLabel={t("editor.liveFilters.angle")}
                 scrubHint={t("editor.props.dragToAdjust")}
               />
-              <ToolSliderField
-                label={t("editor.liveFilters.radius")}
-                labelClassName="w-[48px]"
-                fieldClassName="w-[72px]"
-                min={0}
-                max={100}
-                value={Math.round(Number(entry.params.radius))}
-                onValueChange={(val) =>
-                  patchEntry(entry.id, { params: { ...(entry.params ?? {}), radius: val } })
-                }
-                onCommit={handleCommit}
-                ariaLabel={t("editor.liveFilters.radius")}
-                scrubHint={t("editor.props.dragToAdjust")}
-              />
-            </>
-          ) : (
-            <ToolSliderField
-              label={t(mainParamLabel)}
-              labelClassName="w-[48px]"
-              fieldClassName="w-[72px]"
-              min={hasRadius ? 0 : (meta?.min ?? 0)}
-              max={hasRadius ? 100 : (meta?.max ?? 100)}
-              value={mainParamValue}
-              onValueChange={(val) =>
-                patchEntry(entry.id, { params: { ...(entry.params ?? {}), [mainParamKey]: val } })
-              }
-              onCommit={handleCommit}
-              ariaLabel={t(mainParamLabel)}
-              scrubHint={t("editor.props.dragToAdjust")}
-            />
-          )}
+            ) : null}
 
-          {entry.kind === "motionBlur" ? (
             <ToolSliderField
-              label={t("editor.liveFilters.angle")}
+              label={t("editor.liveFilters.opacity")}
               labelClassName="w-[48px]"
               fieldClassName="w-[72px]"
+              suffix="%"
               min={0}
-              max={359}
-              value={Math.round(Number(entry.params?.angle ?? 0))}
-              onValueChange={(val) =>
-                patchEntry(entry.id, { params: { ...(entry.params ?? {}), angle: val } })
-              }
+              max={100}
+              value={Math.round((Number(entry.opacity ?? 1)) * 100)}
+              onValueChange={(val) => patchEntry(entry.id, { opacity: val / 100 })}
               onCommit={handleCommit}
-              ariaLabel={t("editor.liveFilters.angle")}
+              ariaLabel={t("editor.liveFilters.opacity")}
               scrubHint={t("editor.props.dragToAdjust")}
             />
-          ) : null}
-          <ToolSliderField
-            label={t("editor.liveFilters.opacity")}
-            labelClassName="w-[48px]"
-            fieldClassName="w-[72px]"
-            suffix="%"
-            min={0}
-            max={100}
-            value={Math.round((Number(entry.opacity ?? 1)) * 100)}
-            onValueChange={(val) => patchEntry(entry.id, { opacity: val / 100 })}
-            onCommit={handleCommit}
-            ariaLabel={t("editor.liveFilters.opacity")}
-            scrubHint={t("editor.props.dragToAdjust")}
-          />
-          <div data-testid={`live-filter-blend-${entry.kind}`}>
-            <FlatSelect
-              value={entry.blendMode ?? "normal"}
-              onChange={(next) => setEntryBlend(entry.id, next)}
-              label={t("editor.props.blendMode")}
-              triggerClassName="!h-6 !w-full !rounded-lg !bg-neutral-900 !px-2 !text-[10px] !font-mono !uppercase !text-neutral-200 hover:!bg-neutral-800"
-              options={STACK_BLEND_MODES.map((mode) => ({
-                value: mode,
-                label: t(blendLabelKey(mode)),
-              }))}
-            />
+
+            <div data-testid={`live-filter-blend-${entry.kind}`} className="pt-0.5">
+              <FlatSelect
+                value={entry.blendMode ?? "normal"}
+                onChange={(next) => setEntryBlend(entry.id, next)}
+                label={t("editor.props.blendMode")}
+                triggerClassName="!h-7 !w-full !rounded-xl !bg-neutral-800 !px-2.5 !text-[11px] !font-mono !uppercase !text-neutral-200 hover:!bg-neutral-700"
+                options={STACK_BLEND_MODES.map((mode) => ({
+                  value: mode,
+                  label: t(blendLabelKey(mode)),
+                }))}
+              />
+            </div>
           </div>
         </div>
-      );
-    })}
-  </div>
+      </>
+    );
+
+    return renderFloating ? renderFloating(content) : content;
+  };
+
+  return (
+    <>
+      <div className="flex flex-col gap-1.5">
+        {liveFilters.map((entry, index) => {
+          const isEditing = activeEntryId === entry.id;
+          return (
+            <div
+              key={entry.id}
+              className={`flex h-7 min-w-0 items-center justify-between gap-1.5 rounded-xl px-2.5 transition-all ${
+                isEditing
+                  ? "bg-neutral-800"
+                  : "bg-neutral-900/80 hover:bg-neutral-800/80"
+              }`}
+              data-testid={`live-filter-entry-${entry.kind}`}
+            >
+              <div className="flex min-w-0 flex-1 items-center gap-2">
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={entry.enabled}
+                  onClick={() => toggleEntry(entry.id)}
+                  className={`size-2 shrink-0 rounded-full transition-colors ${
+                    entry.enabled ? "" : "bg-neutral-600"
+                  }`}
+                  style={entry.enabled ? { backgroundColor: accentForFilterKind(entry.kind) } : undefined}
+                  aria-label={`${entry.kind}: ${entry.enabled ? t("editor.liveFilters.enabled") : t("editor.liveFilters.disabled")}`}
+                  data-testid={`live-filter-toggle-${entry.kind}`}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const nextId = isEditing ? null : entry.id;
+                    setActiveEntryId(nextId);
+                    if (nextId) onOpenEntry?.(entry.id);
+                  }}
+                  aria-expanded={isEditing}
+                  className={`min-w-0 flex-1 truncate text-left text-[11px] font-mono uppercase transition-colors focus-visible:outline-none ${
+                    entry.enabled ? "text-neutral-200 hover:text-white" : "text-neutral-500"
+                  }`}
+                >
+                  {t(adjustmentLabelKey(entry.kind))}
+                </button>
+              </div>
+              <div className="flex shrink-0 items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => moveEntry(index, -1)}
+                  aria-label={t("editor.liveFilters.moveUp")}
+                  data-testid={`live-filter-move-up-${entry.kind}`}
+                  className="px-1 text-[10px] text-neutral-400 hover:text-white"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveEntry(index, 1)}
+                  aria-label={t("editor.liveFilters.moveDown")}
+                  data-testid={`live-filter-move-down-${entry.kind}`}
+                  className="px-1 text-[10px] text-neutral-400 hover:text-white"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEntryMask(
+                      entry,
+                      entry.mask ? null : maskFromSelection(),
+                    )
+                  }
+                  disabled={!entry.mask && selectionContours.length === 0}
+                  aria-pressed={Boolean(entry.mask)}
+                  aria-label={
+                    entry.mask
+                      ? t("editor.liveFilters.maskRemove")
+                      : t("editor.liveFilters.maskFromSelection")
+                  }
+                  title={
+                    entry.mask
+                      ? t("editor.liveFilters.maskRemove")
+                      : t("editor.liveFilters.maskFromSelection")
+                  }
+                  data-testid={`live-filter-mask-${entry.kind}`}
+                  className={`px-1 text-[10px] font-mono disabled:cursor-default disabled:opacity-30 ${
+                    entry.mask
+                      ? "text-[#a7ffd4] hover:text-white"
+                      : "text-neutral-400 hover:text-white"
+                  }`}
+                >
+                  M
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeEntryId === entry.id) setActiveEntryId(null);
+                    removeEntry(entry.id);
+                  }}
+                  aria-label={t("editor.liveFilters.remove")}
+                  data-testid={`live-filter-remove-${entry.kind}`}
+                  className="px-1 text-[11px] text-neutral-400 hover:text-white"
+                >
+                  ×
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {renderPopover()}
+    </>
   );
 }
 
@@ -331,4 +427,8 @@ LiveFilterStack.propTypes = {
   edit: PropTypes.func.isRequired,
   editAndCommit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
+  engine: PropTypes.object,
+  renderFloating: PropTypes.func,
+  popoverSide: PropTypes.oneOf(["left", "right"]),
+  onOpenEntry: PropTypes.func,
 };
