@@ -2,15 +2,19 @@
 
 ## 2026-12-07 官网直链和在线编辑器设备提示
 
-- 官网两个下载按钮已切到 LA2，同一公网域名直接提供安装包。Mac Apple Silicon 为 beta1 本地签名测试包，尚未 Apple 公证。Windows x64 与 Linux x64 提供当前已发布的 Beta.16。三份文件的 LA2 源站响应 SHA-256 与源文件一致，公网 Range 请求均返回 206 并匹配源文件字节。安装包目录只有这三份。证据见 `/tmp/voo-beta1-repair/la2-downloads-build/pre-switch-verification.log`。[官网下载](https://voo.run/downloads/)。
+- `platform.desktop-release` 的首页两处下载按钮根据浏览器平台直下安装包。用真实公网首页及六种浏览器配置检查，Mac、Windows、Linux 的两处按钮均发起下载，首页 URL 保持不变。Android、iPad 桌面模式和 ChromeOS 不会自动选取桌面包。公网首页 SHA-256 为 `650492a6d7b4cbec5bf140d7488f18fd84b100e835cb39587f983422c0ec71fd`。证据见 `/tmp/voo-beta1-build/la2-stage/public-download-browser.log`。[官网](https://voo.run/)。
+- 官网首次切到 LA2 时使用 Mac Apple Silicon 的本地签名 beta1 测试包，以及 Windows x64 和 Linux x64 的 Beta.16。三份文件的 LA2 源站响应 SHA-256 与源文件一致，公网 Range 请求均返回 206 并匹配源文件字节。安装包目录只有这三份。证据见 `/tmp/voo-beta1-repair/la2-downloads-build/pre-switch-verification.log`。[官网下载](https://voo.run/downloads/)。
 - `platform.online-editor-desktop-entry` 随 Web 修订 `6c0eb10e3d0694884987cafcb7d34638614b859c` 上线。在线编辑器在手机和平板显示电脑端提示和返回官网链接。部署前生产构建、设计检查和 5,865 项单测通过（4 项跳过）。公网以 iPhone、iPad 桌面模式及 Android 平板浏览器配置验证了提示，桌面 Chrome 打开正常。证据见 `/tmp/voo-beta1-repair/online-editor-public-device-verification.log`。[在线编辑器](https://voo.run/editor/) · [PR #140](https://github.com/umaxzhao/voo-design/pull/140)。
 
 
 ## 2026-12-07 官网和三端 beta1
 
 - Web 版最终部署为 `4893acc81fc2a3b176fb49f688a11a95c4786159`。它保留并发上线的 Bot 面板更新，并通过模块、设计、生产构建和 5,858 项单测（4 项跳过）；首次引导与版本快照的浏览器复测通过。LA2 部署已通过公网 HTML、入口 JS/CSS 字节比对和 WASM MIME 校验。验收日志为 `/tmp/voo-beta1-repair/web-final-public-verification.log`。[官网编辑器](https://voo.run/editor/) · [Web 改动](https://github.com/umaxzhao/voo-design/pull/139)。
-- 桌面构建修订 `77e4ec1accb6ff0768afb84683c2455b8d78a569` 的模块、设计和单测通过。Mac Apple Silicon 本地 DMG 与 OTA 归档含同一应用，完整更新签名通过，DMG 已上传 LA2 非公开暂存区并核对 SHA-256。当前为本地签名候选，尚未公证。证据见 `/tmp/voo-beta1-repair/local-mac-verify.log`、`mac-update-signature.log` 与 `la2-stage-checksum.log`。
-- Windows/Linux 本地无目标平台打包环境，未取得新版安装包。GitHub 原生工作流和备用构建已提交，发布时可直接上传已核验的安装包到 LA2，官网两处下载按钮待三端统一切换。当前 GitHub Release 仍为 Beta.16。完整桌面浏览器门禁仍存在失败，诊断证据见本地 `/tmp/voo-beta1-repair/browser-probes.status`；它记录开发中的探测结果，不能当作正式放行证据。
+- 桌面构建修订 `77e4ec1accb6ff0768afb84683c2455b8d78a569` 通过模块检查、设计检查和 5,854 项单测，4 项跳过。完整桌面浏览器门禁仍有失败项。开发探测日志为 `/tmp/voo-beta1-repair/browser-probes.status`。
+- Mac Apple Silicon 从该修订的应用归档复用原 Developer ID 签名。Apple 公证接受应用与 DMG，Gatekeeper 验收 DMG 和应用通过，签名应用在本机打开可见窗口。公证与签名证据保留在私有工作流，启动日志见 `/tmp/voo-beta1-build/mac-native-smoke/run.log`。[Mac 签名与公证](https://github.com/umaxzhao/voo-run/actions/runs/47820836063)。
+- Windows x64 在用户 PC 原生构建。程序内部版本为 `1.1.0-beta.1`，桌面交互会话确认程序打开 `VOO Create` 窗口。证据见 `/tmp/voo-beta1-build/windows-build.log` 和 `windows-console-smoke.log`。安装向导及 Windows 上的实际版本升级仍待验收。
+- 官网已上线经过上述检查的 Mac、Windows beta1，Linux 暂时保留 Beta.16。LA2 源站返回的两个新版安装包 SHA-256 与构建产物一致，公网 Chrome 的两处按钮触发相应下载。证据见 `/tmp/voo-beta1-build/la2-stage/partial-live/public-browser.log`。[官网](https://voo.run/)。
+- 清理公开仓库中超过 14 天的 383 个 `editor-dist` 构建缓存，共 7,917,614,703 字节，并保留桌面构建和签名证据。日志见 `/tmp/voo-beta1-build/old-editor-artifacts-deletion.jsonl`。
 
 
 ## 2026-12-07 Mac Tauri 应用内更新
