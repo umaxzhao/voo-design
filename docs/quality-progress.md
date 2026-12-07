@@ -1,5 +1,20 @@
 # 项目检查总进度
 
+### voo-create npm package
+
+- Candidate `voo-create@0.2.2` packages the editable MCP handoff from
+  `6735f216` and expands the npm listing with setup and design examples.
+  Its 17-file tarball has SHA-1 `056bf7560a0ae182ac1aa207900d0c095bd48e29`.
+- All 26 MCP and portable connector tests passed. Installation from the
+  packed tarball started an isolated local bridge, returned 76 tool schemas,
+  and exposed the editable editor entry while disconnected.
+  Evidence: `/tmp/voo-npm-release.pUyIrH/unit.log` and
+  `/tmp/voo-npm-release.pUyIrH/mcp-smoke.log`.
+- Direct publication returned npm `EOTP`. The same tarball was uploaded to
+  npm staging for owner approval with 2FA
+  (`2c31e33c-6419-47ec-8d1b-689e97c4a6ed`). Registry publication has yet
+  to be verified. This npm audit does not cover hosted editor deployment.
+
 ### VOO MCP editable handoff
 
 - **Platform, partial.** On base `40f5dfbb`, the new MCP regression failed

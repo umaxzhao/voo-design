@@ -201,17 +201,51 @@ if (cmd === "-h" || cmd === "--help" || cmd === "help") {
 }
 `;
 
-const README_MD = `# voo-create
+const README_MD = `# VOO Create MCP
 
-Connect **VOO Create** to **Claude Code**, **Codex**, and **Antigravity** over MCP — including \`/voo\` and all VOO Design Bot subagents (\`voo-voo\`, \`voo-hex\`, \`voo-milo\`, \`voo-pip\`, \`voo-mint\`, \`voo-mono\`, \`voo-blue\`).
+**An editable design canvas for your AI agent.** VOO Create lets you design interfaces, posters, dashboards, and other visual compositions on a free-form canvas. The \`voo-create\` npm package connects Claude Code, Codex, or Antigravity to the live VOO Create editor through MCP.
 
-## Quick install
+[Open VOO Create](https://voo.run/editor/?mcp=1) · [Website](https://voo.run/) · [Source and support](https://github.com/umaxzhao/voo-design)
+
+## What you can do
+
+- Ask your agent to design a poster, lay out an interface, or refine something already on the canvas.
+- Create native frames, editable text, shapes, and vector paths. Continue editing the same document in VOO Create.
+- Inspect layers and layouts, make targeted changes, and capture a PNG for a visual check.
+- Use the seven included Design Bot presets for general design, UI layout, copywriting, art direction, typography and motion, storyboards, and visual assets.
+
+## Quick start
+
+Requires Node.js 18 or newer and a supported agent client.
 
 \`\`\`sh
-npx -y voo-create install
+npx -y voo-create@latest install
 \`\`\`
 
-Then open VOO Create (desktop app or \`https://voo.run/editor/?mcp=1\` for pure companion canvas mode without the duplicate AI chat panel) and type \`/voo\` in your editor.
+1. Restart or reload your agent client so it discovers the VOO MCP tools.
+2. Open the [web companion editor](https://voo.run/editor/?mcp=1) or use the VOO Create desktop app. The editor hosts your document. The npm process connects your agent to it over a local bridge.
+3. Run \`/voo\` in your client, then describe what you want. If the client doesn't surface slash commands, ask it to use the VOO MCP tools directly.
+
+Try one of these prompts:
+
+- “Create an F1-inspired racing poster in one portrait frame. Keep the headline, car and track editable.”
+- “Inspect the current design. Change only the headline and leave the other layers in place.”
+
+When your client supports opening its own side browser, the VOO workflow asks it to open the editable editor there. If there is no connected canvas, the connector can open the editor in your system browser. After generation, continue in the same editor. Request a read-only live preview explicitly when you need one.
+
+## Manual MCP setup
+
+| Client | Registration |
+| --- | --- |
+| Claude Code | \`claude mcp add voo -- npx -y voo-create@latest\` |
+| Codex | \`codex mcp add voo -- npx -y voo-create@latest\` |
+| Antigravity | Add a stdio server named \`voo\` with command \`npx\` and arguments \`["-y", "voo-create@latest"]\`. |
+
+Manual registration adds the MCP server. The \`install\` command also writes the \`/voo\` workflow and Design Bot presets for detected clients. For another MCP client, use \`npx -y voo-create@latest\` as a stdio server.
+
+If the agent cannot see the canvas, open the intended editor and ask it to run \`voo_status\`. Check that it detects the current canvas before generating.
+
+[Full MCP documentation](https://github.com/umaxzhao/voo-design/blob/feat/design-bots/docs/mcp-server.md) · [Report an issue](https://github.com/umaxzhao/voo-design/issues)
 `;
 
 const require = createRequire(path.join(REPO_ROOT, "package.json"));
@@ -235,10 +269,11 @@ await writeFile(path.join(OUT_DIR, "README.md"), README_MD);
 
 const pkg = {
   name: "voo-create",
-  version: "0.2.1",
-  description: "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
+  version: "0.2.2",
+  description: "Connect AI agents to the editable VOO Create design canvas with MCP, /voo, and seven Design Bot presets.",
   type: "module",
   license: "MIT",
+  keywords: ["mcp", "design", "canvas", "vector", "codex", "claude-code", "antigravity"],
   homepage: "https://voo.run",
   repository: {
     type: "git",
