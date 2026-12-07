@@ -23,11 +23,8 @@ import { LanguageRow } from "./settings_language.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { useEditorTheme } from "../use_editor_theme.js";
 import {
-  EDITOR_AUTOSAVE_SETTING,
   setAgentEnabled,
-  updateEditorSetting,
   useAgentEnabled,
-  useEditorSetting,
 } from "../use_editor_setting.js";
 
 export function getWorkspacePlatformBadge(type, t = defaultTranslate) {
@@ -286,9 +283,6 @@ function EditingSettingsSection() {
           </SettingsRow>
         </div>
         <div className="pt-2">
-          <AutoSaveRow />
-        </div>
-        <div className="pt-2">
           <AgentToggleRow />
         </div>
       </div>
@@ -324,25 +318,6 @@ export function AppearanceSettingsSection() {
         </div>
       </div>
     </SettingsSection>
-  );
-}
-
-function AutoSaveRow() {
-  const { t } = useI18n();
-  const enabled = useEditorSetting(EDITOR_AUTOSAVE_SETTING, true) !== false;
-  const label = t("settings.appearance.autoSaveDrafts");
-  return (
-    <SettingsRow
-      label={label}
-      hint={t("settings.appearance.autoSaveDraftsHint")}
-    >
-      <Switch
-        testId="settings-auto-save-drafts"
-        checked={enabled}
-        onChange={(next) => updateEditorSetting(EDITOR_AUTOSAVE_SETTING, next)}
-        label={label}
-      />
-    </SettingsRow>
   );
 }
 
