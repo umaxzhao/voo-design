@@ -23,7 +23,9 @@ and retain CI/signing reports in Actions evidence. Do not rewrite Beta2 assets.
 
 通过 `node scripts/build-tauri-mac-update.mjs <新输出目录>` 从干净修订构建。需要 Tauri 更新签名密钥，使用 `TAURI_SIGNING_PRIVATE_KEY` 指定受保护的文件或 CI secret。私钥由发布环境保管。若采用 Developer ID 签名和公证，在打包器启动前配置 Apple 签名环境。
 
-发布时公开列出 Mac DMG 安装包，并上传 `tauri-update.json` 和这个清单引用的签名 `.app.tar.gz`。清单里的 URL 必须对应实际标签和资产。把新版本标为 Latest 后再验证部署地址 `releases/latest/download/tauri-update.json`、归档 SHA-256 和客户端检查。发布回滚保留已备份的原始包。
+正式三端包由私有 VOO-Run 的原生工作流分别执行 `node scripts/build-tauri-native-release.mjs <新输出目录>`。发布产物是 macOS Apple Silicon DMG、Windows x64 NSIS 安装包、Linux x64 AppImage。Mac 使用现有 Developer ID 和 Apple 公证。更新私钥留在发布机器，分别对已验收的 Mac 应用归档、Windows 安装包和 Linux AppImage 签名，签名绑定同一个内部版本。
+
+GitHub Release 公开展示三个安装包，并随包上传 `tauri-update.json` 及该清单引用的 Mac `.app.tar.gz`。Latest 切换后用匿名 HTTPS 核对更新清单、三个更新签名及安装包 SHA-256。LA2 官网下载区只镜像最新三端安装包，安装包字节与 GitHub 一致。原生打包回执保留在 Actions。
 
 ## Desktop close recovery
 

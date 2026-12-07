@@ -8,7 +8,7 @@ await withEditorBrowser(async ({ page, errors }) => {
   const editor = page.getByTestId("design-editor");
   const brand = page
     .getByTestId("editor-top-bar")
-    .getByRole("button", { name: "VOO Design", exact: true });
+    .getByTestId("titlebar-home");
   await page.evaluate(() => window.__vooEditor.setTool("text"));
   const before = await page.evaluate(() =>
     JSON.stringify(window.__vooEditor.getDocument()),

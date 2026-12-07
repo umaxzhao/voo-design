@@ -45,7 +45,7 @@ async function importDocument(page, name, document) {
   const scene = value => ({ version: 2, canvasType: "design", canvasId: name, ...value });
   const serialized = document.pages ? { ...document, pages: document.pages.map(item => ({ ...item,
     ...(item.sceneDoc ? { sceneDoc: scene(item.sceneDoc) } : {}) })) } : scene(document);
-  await page.getByTestId("editor-top-bar").getByRole("button", { name: "VOO Design", exact: true }).click();
+  await page.getByTestId("editor-top-bar").getByTestId("titlebar-home").click();
   await page.locator(".welcome-dashboard").waitFor();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
     page.getByTestId("editor-top-bar").getByRole("button", { name: /^Import project file/ }).click()]);

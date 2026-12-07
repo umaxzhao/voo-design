@@ -588,6 +588,10 @@ fn main() {
             child: Mutex::new(None),
         })
         .setup(|app| {
+            #[cfg(target_os = "linux")]
+            if let Some(window) = app.get_webview_window("main") {
+                window.set_decorations(false)?;
+            }
             desktop_updates::start(app.handle().clone());
             #[cfg(not(target_os = "macos"))]
             if let Ok(mut pending) = app.state::<PendingVooFiles>().0.lock() {

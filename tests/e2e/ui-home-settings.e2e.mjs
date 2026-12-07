@@ -46,7 +46,7 @@ await withEditorBrowser(async ({ page, origin }) => {
   // Match the shared fixture's ready boundary before navigating away.
   await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off");
   await settle(page);
-  await page.locator("button").filter({ hasText: "VOO Design" }).first().click();
+  await page.getByTestId("titlebar-home").click();
   await home.waitFor();
   await home.getByRole("button", { name: "Design1.voo", exact: true }).waitFor();
   const file = (name) => home.locator("[data-welcome-file-id]").filter({ has: page.getByRole("button", { name, exact: true }) });
@@ -89,7 +89,7 @@ await withEditorBrowser(async ({ page, origin }) => {
   // Match the shared fixture's ready boundary before navigating away.
   await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off");
   await settle(page);
-  await page.locator("button").filter({ hasText: "VOO Design" }).first().click();
+  await page.getByTestId("titlebar-home").click();
   await home.waitFor();
   await actions("Design1.voo");
   await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
@@ -266,7 +266,7 @@ await withEditorBrowser(async ({ page, origin }) => {
   await page.keyboard.press("Escape");
   await drawer.waitFor({ state: "detached" });
   assert.ok(await settingsOpener.evaluate((element) => element === document.activeElement));
-  await page.locator("button").filter({ hasText: "VOO Design" }).first().click();
+  await page.getByTestId("titlebar-home").click();
   await home.waitFor();
   checks.push("all Settings tabs, roving keyboard tabs, focus boundaries/restore, theme, autosave toggle, bilingual copy, nested select and stacked palette Escape pass");
 

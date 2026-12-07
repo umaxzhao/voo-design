@@ -149,6 +149,7 @@ export default function AppTitleBar() {
           <button
             type="button"
             onClick={() => setWelcomeOpen(!welcomeOpen)}
+            data-testid="titlebar-home"
             className="flex h-7 items-center gap-1.5 font-medium text-black tracking-normal hover:opacity-80 transition-opacity cursor-pointer rounded-lg px-1.5"
             title={
               welcomeOpen ? t("titlebar.backToCanvas") : t("titlebar.home")
