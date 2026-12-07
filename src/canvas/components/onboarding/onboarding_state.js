@@ -79,10 +79,11 @@ export function openOnboardingGuide() {
   }
 }
 
-/** Automatic launch only applies before this guide has been seen or completed. */
+/** Open once for new users and for legacy profiles missing a workspace. */
 export function shouldShowOnboarding() {
-  if (globalThis.navigator?.webdriver) return false;
-  return getSetting(ONBOARDING_SEEN_KEY) !== true && !isOnboardingCompleted();
+  if (globalThis.navigator?.webdriver || getSetting(ONBOARDING_SEEN_KEY) === true) return false;
+  const path = getSetting(ONBOARDING_WORKSPACE_PATH_KEY);
+  return !isOnboardingCompleted() || typeof path !== "string" || !path.trim();
 }
 
 export function markOnboardingSeen() {

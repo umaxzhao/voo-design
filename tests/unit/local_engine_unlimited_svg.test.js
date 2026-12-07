@@ -59,6 +59,7 @@ describe("Unified Local Engine Unlimited-SVG integration", () => {
       userDataDir: tmpRoot,
       env: {
         ...process.env,
+        VOO_LOCAL_ENGINE_STATE_DIR: path.join(tmpRoot, "state"),
         VOO_LOCAL_ENGINE_MODELS_DIR: path.join(tmpRoot, "models"),
         VOO_UNLIMITED_SVG_ENDPOINT: upstreamUrl,
       },

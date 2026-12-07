@@ -174,15 +174,13 @@ describe("applySolarize", () => {
 });
 
 describe("applyHalftone", () => {
-  it("darkens bright cells and lightens dark cells", () => {
-    const data = new Uint8ClampedArray(16 * 4);
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = 255; data[i + 1] = 255; data[i + 2] = 255; data[i + 3] = 255;
-    }
-    applyHalftone(data, 4, 4, 100);
-    // dotRadius is 0 for full white, so no dot cell; every opaque pixel gets +30 clamped to 255.
-    const allWhite = data.every((v, i) => i % 4 === 3 || v === 255);
-    expect(allWhite).toBe(true);
+  it("reproduces white as paper and black as ink without changing opacity", () => {
+    const white = new Uint8ClampedArray(16 * 4).fill(255);
+    const black = white.map((_, index) => index % 4 === 3 ? 255 : 0);
+    applyHalftone(white, 4, 4, 100);
+    applyHalftone(black, 4, 4, 100);
+    expect(white).toEqual(white.map((_, index) => index % 4 === 3 ? 255 : 246));
+    expect(black).toEqual(black.map((_, index) => index % 4 === 3 ? 255 : 0));
   });
 
   it("returns early at amount 0", () => {

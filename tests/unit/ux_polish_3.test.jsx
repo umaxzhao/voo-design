@@ -85,8 +85,9 @@ describe("AI floating button and agent avatars", () => {
     expect(dock).toContain("<DesignBotAvatar");
 
     const panel = read("src/canvas/components/agent-panel/agent_panel_view.jsx");
-    expect(panel).toContain('data-testid="design-bot-hero"');
-    expect(panel).toContain("<DesignBotAvatar");
-    expect(panel).not.toContain(MINT);
+    const hero = panel.match(/<span[^>]*data-testid="design-bot-hero"[^>]*>[\s\S]*?<\/span>/)?.[0];
+    expect(hero).toBeTruthy();
+    expect(hero).toContain("<DesignBotAvatar");
+    expect(hero).not.toContain(MINT);
   });
 });

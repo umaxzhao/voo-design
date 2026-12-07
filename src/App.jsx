@@ -15,6 +15,7 @@ import LoadingModal from "./canvas/components/loading_modal.jsx";
 const CanvasAgentPanel = lazy(() => import("./canvas/components/canvas_agent_panel.jsx"));
 const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/browser_drawer.jsx"));
 import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
+import { markOnboardingSeen, shouldShowOnboarding } from "./canvas/components/onboarding/onboarding_state.js";
 import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
 import {
@@ -112,10 +113,12 @@ export default function App() {
       setMobileCanvasPct((prev) => (prev >= 56 && prev < 70 ? 42 : prev < 56 ? 76 : 64));
     }
   };
-  // Temporarily open the 3-mode onboarding guide on every launch for testing.
   const [onboardingOpen, setOnboardingOpen] = useState(
-    () => !isEmbed && !isMcpCompanion && !globalThis.navigator?.webdriver,
+    () => !isEmbed && !isMcpCompanion && shouldShowOnboarding(),
   );
+  useEffect(() => {
+    if (onboardingOpen) void markOnboardingSeen();
+  }, [onboardingOpen]);
   const [firstRunReopened, setFirstRunReopened] = useState(false);
   const [firstRunOpen, setFirstRunOpen] = useState(
     () =>
