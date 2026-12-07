@@ -8,7 +8,7 @@ import PropTypes from "prop-types";
 import AgentPanelView from "./agent-panel/agent_panel_view.jsx";
 import { usePromptAttachments } from "./use_prompt_attachments.js";
 import { useI18n } from "../use_i18n.js";
-import { getSetting, setSetting } from "../../shared/settings.js";
+import { getSetting, onSettingChange, setSetting } from "../../shared/settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
 import { errorText } from "../error_text.js";
@@ -111,6 +111,11 @@ export default function CanvasAgentPanel({ onClose }) {
   const [selectedModel, setSelectedModel] = useState(
     () => getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL,
   );
+  useEffect(() => {
+    return onSettingChange(AGENT_SETTING.MODEL, () => {
+      setSelectedModel(getSetting(AGENT_SETTING.MODEL) || DEFAULT_AGENT_MODEL);
+    });
+  }, []);
   const [modelMenuOpen, setModelMenuOpen] = useState(false);
   const [activeContext, setActiveContext] = useSelectionContext();
   const turnRef = useRef(null);

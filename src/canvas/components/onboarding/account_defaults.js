@@ -141,6 +141,13 @@ function shouldReplaceAgentModelWithCloud(currentModel) {
   if (!currentModel || typeof currentModel !== "string") return true;
   if (currentModel === DEFAULT_AGENT_MODEL) return true;
   if (currentModel.startsWith(`${PROVIDER_ID.LOCAL}::`)) return true;
+  if (
+    currentModel.startsWith("claude:") ||
+    currentModel.startsWith("codex:") ||
+    currentModel.startsWith("antigravity:")
+  ) {
+    return true;
+  }
   return false;
 }
 
@@ -155,11 +162,11 @@ function shouldReplaceMediaProviderWithCloud(currentProviderId) {
 /**
  * Applies VOO Cloud default LLM (Google Gemini 4 Neon), Image (GPT Image 2.5
  * Sunburst), and Video (Volcengine Seedance 2.5) settings after signing in.
- * Preserves explicit non-local user overrides (e.g. own-key cloud providers).
+ * Preserves explicit non-local user overrides unless `force` is true.
  */
-export async function applyAccountCloudDefaults() {
+export async function applyAccountCloudDefaults({ force = false } = {}) {
   const currentAgentModel = getSetting(AGENT_SETTING.MODEL, "");
-  if (shouldReplaceAgentModelWithCloud(currentAgentModel)) {
+  if (force || shouldReplaceAgentModelWithCloud(currentAgentModel)) {
     setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
     setSetting(AGENT_SETTING.LLM_PROVIDER_ID, PROVIDER_ID.CREDITS);
     setSetting(AGENT_SETTING.LLM_MODEL_ID, VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
@@ -167,13 +174,13 @@ export async function applyAccountCloudDefaults() {
   }
 
   const currentImageProvider = getSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, "");
-  if (shouldReplaceMediaProviderWithCloud(currentImageProvider)) {
+  if (force || shouldReplaceMediaProviderWithCloud(currentImageProvider)) {
     setSetting(AGENT_SETTING.IMAGE_PROVIDER_ID, DEFAULT_PROVIDER_ID);
     setSetting(AGENT_SETTING.IMAGE_MODEL_ID, VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID);
   }
 
   const currentVideoProvider = getSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, "");
-  if (shouldReplaceMediaProviderWithCloud(currentVideoProvider)) {
+  if (force || shouldReplaceMediaProviderWithCloud(currentVideoProvider)) {
     setSetting(AGENT_SETTING.VIDEO_PROVIDER_ID, DEFAULT_PROVIDER_ID);
     setSetting(AGENT_SETTING.VIDEO_MODEL_ID, VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID);
   }

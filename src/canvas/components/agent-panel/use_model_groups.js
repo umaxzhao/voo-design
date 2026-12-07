@@ -70,8 +70,11 @@ export function useModelGroups() {
 
   return useMemo(() => {
     const disabled = new Set(getSetting(DISABLED_CLI_AGENTS_KEY, []) || []);
+    const preferCloudOnly =
+      isVooCloudSignedIn && !service.native && !service.available;
     const baseGroups = availableModelGroups().filter((group) => {
       if (group.cliId && disabled.has(group.cliId)) return false;
+      if (preferCloudOnly && group.cliId === PROVIDER_ID.LOCAL) return false;
       return (
         !["claude", "codex", "antigravity"].includes(group.cliId) ||
         service.native ||

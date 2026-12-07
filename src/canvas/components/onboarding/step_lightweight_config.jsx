@@ -9,18 +9,20 @@ import { TheSvgIcon } from "../thesvg_icon.jsx";
 import { ProviderLogo } from "../provider_icons.jsx";
 import { PROVIDER_ID } from "../../../shared/providers.js";
 import { LIGHTWEIGHT_WEB_PLATFORM } from "./onboarding_state.js";
+import { applyAccountCloudDefaults } from "./account_defaults.js";
 import VooCloudLoginInline from "./voo_cloud_login_inline.jsx";
 
 const FOCUS_CLASS =
   "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white/40";
 
-const PLATFORM_OPTIONS = [
-  {
-    id: LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
-    brand: "voo-cloud",
-    titleKey: "onboardingGuide.lightweight.vooCloud",
-    descKey: "onboardingGuide.lightweight.vooCloudDesc",
-  },
+const VOO_CLOUD_OPTION = {
+  id: LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
+  brand: "voo-cloud",
+  titleKey: "onboardingGuide.lightweight.vooCloud",
+  descKey: "onboardingGuide.lightweight.vooCloudDesc",
+};
+
+const OTHER_PLATFORM_OPTIONS = [
   {
     id: LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
     brand: "gemini",
@@ -97,63 +99,89 @@ export default function StepLightweightConfig({ platform, onSelectPlatform }) {
       item === LIGHTWEIGHT_WEB_PLATFORM.CHATGPT,
   );
 
+  const renderPlatformOption = (option) => {
+    const active = selectedList.includes(option.id);
+    return (
+      <button
+        key={option.id}
+        type="button"
+        role="checkbox"
+        aria-checked={active}
+        data-testid={`onboarding-lightweight-platform-${option.id}`}
+        onClick={() => {
+          const next = toggleLightweightPlatform(platform, option.id);
+          onSelectPlatform(next);
+          if (
+            option.id === LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD &&
+            normalizeLightweightPlatforms(next).includes(LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD)
+          ) {
+            void applyAccountCloudDefaults({ force: true }).catch(() => {});
+          }
+        }}
+        className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
+          active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
+        }`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span
+            aria-hidden="true"
+            className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
+          >
+            {option.brand === "voo-cloud" ? (
+              <ProviderLogo providerId={PROVIDER_ID.CREDITS} size={18} />
+            ) : option.brand ? (
+              <TheSvgIcon brand={option.brand} size={18} />
+            ) : (
+              <FaceSlightlyFrowning size={16} strokeWidth={1.5} />
+            )}
+          </span>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate text-xs font-medium text-neutral-100">
+              {t(option.titleKey)}
+            </span>
+            <span className="truncate text-[10px] text-neutral-400">
+              {t(option.descKey)}
+            </span>
+          </span>
+        </span>
+        <span
+          aria-hidden="true"
+          className={`flex size-4 shrink-0 items-center justify-center rounded-md ${
+            active ? "bg-white text-black" : "bg-white/[0.08]"
+          }`}
+        >
+          {active ? <IconCheck size={10} strokeWidth={3} /> : null}
+        </span>
+      </button>
+    );
+  };
+
   return (
     <div data-testid="onboarding-lightweight-config" className="flex flex-col gap-3">
       <div
         role="group"
         aria-label={t("onboardingGuide.lightweight.platformLabel")}
-        className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]"
+        className="flex flex-col gap-3"
       >
-        {PLATFORM_OPTIONS.map((option) => {
-          const active = selectedList.includes(option.id);
-          return (
-            <button
-              key={option.id}
-              type="button"
-              role="checkbox"
-              aria-checked={active}
-              data-testid={`onboarding-lightweight-platform-${option.id}`}
-              onClick={() => onSelectPlatform(toggleLightweightPlatform(platform, option.id))}
-              className={`flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left transition-colors ${FOCUS_CLASS} ${
-                active ? "bg-white/[0.08]" : "hover:bg-white/[0.04]"
-              }`}
-            >
-              <span className="flex min-w-0 items-center gap-2.5">
-                <span
-                  aria-hidden="true"
-                  className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-black text-neutral-100"
-                >
-                  {option.brand === "voo-cloud" ? (
-                    <ProviderLogo providerId={PROVIDER_ID.CREDITS} size={18} />
-                  ) : option.brand ? (
-                    <TheSvgIcon brand={option.brand} size={18} />
-                  ) : (
-                    <FaceSlightlyFrowning size={16} strokeWidth={1.5} />
-                  )}
-                </span>
-                <span className="flex min-w-0 flex-col">
-                  <span className="truncate text-xs font-medium text-neutral-100">
-                    {t(option.titleKey)}
-                  </span>
-                  <span className="truncate text-[10px] text-neutral-400">
-                    {t(option.descKey)}
-                  </span>
-                </span>
-              </span>
-              <span
-                aria-hidden="true"
-                className={`flex size-4 shrink-0 items-center justify-center rounded-md ${
-                  active ? "bg-white text-black" : "bg-white/[0.08]"
-                }`}
-              >
-                {active ? <IconCheck size={10} strokeWidth={3} /> : null}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+        <div
+          data-testid="onboarding-voo-cloud-card"
+          className="overflow-hidden rounded-2xl bg-white/[0.04]"
+        >
+          {renderPlatformOption(VOO_CLOUD_OPTION)}
+          {vooCloudSelected ? (
+            <div className="border-t border-white/[0.06]">
+              <VooCloudLoginInline
+                embedded
+                onSignedIn={() => void applyAccountCloudDefaults({ force: true }).catch(() => {})}
+              />
+            </div>
+          ) : null}
+        </div>
 
-      {vooCloudSelected ? <VooCloudLoginInline /> : null}
+        <div className="divide-y divide-white/[0.06] overflow-hidden rounded-2xl bg-white/[0.04]">
+          {OTHER_PLATFORM_OPTIONS.map(renderPlatformOption)}
+        </div>
+      </div>
 
       {needsExtension ? (
         <div

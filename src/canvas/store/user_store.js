@@ -191,6 +191,7 @@ export const useUserStore = create((set, get, api) => {
         const local = serverUserToLocal(serverUser);
         saveUser(local);
         set({ user: local });
+        void applyAccountCloudDefaults().catch(() => {});
         const available = await get().probeCreditsAvailability();
         if (authToken() !== sessionToken) return;
         if (available) {

@@ -6,6 +6,7 @@ import {
   fetchCreditOrderStatus,
   fetchCreditsPackages,
 } from "../auth_client.js";
+import { fetchCloudModelsCatalog } from "../../shared/cloud_models_catalog.js";
 import {
   ACCOUNT_AVATAR_COLORS,
   avatarUrl,
@@ -17,8 +18,34 @@ import { initialsFor } from "../collab/presence.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { TheSvgIcon } from "./thesvg_icon.jsx";
 
+function formatModelPrice(item, isZh) {
+  const p = item?.priceCredits;
+  if (p && typeof p === "object") {
+    const inp = Number(p.input ?? 0);
+    const out = Number(p.output ?? 0);
+    const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(2).replace(/\.?0+$/, ""));
+    return isZh
+      ? `输入 ${fmt(inp)} / 输出 ${fmt(out)} 积分 (每1k tokens)`
+      : `${fmt(inp)} in / ${fmt(out)} out pts (per 1k)`;
+  }
+  if (typeof p === "number") {
+    const unit =
+      item?.priceUnit === "image"
+        ? isZh ? "/张" : "/img"
+        : item?.priceUnit === "second"
+          ? isZh ? "/秒" : "/s"
+          : item?.priceUnit === "1m_video_tokens"
+            ? isZh ? "/1M视频tokens" : "/1M vid tokens"
+            : "";
+    const fmt = Number.isInteger(p) ? String(p) : p.toFixed(2).replace(/\.?0+$/, "");
+    return `${fmt} ${isZh ? "积分" : "pts"}${unit}`;
+  }
+  return "-";
+}
+
 function ProfileCreditsRecharge() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
+  const isZh = locale === "zh";
   const creditsBalance = useUserStore((s) => s.creditsBalance);
   const refreshCredits = useUserStore((s) => s.refreshCredits);
   const [packagesData, setPackagesData] = useState(null);
@@ -28,6 +55,9 @@ function ProfileCreditsRecharge() {
   const [error, setError] = useState("");
   const [activeOrder, setActiveOrder] = useState(null);
   const [paidCredits, setPaidCredits] = useState(0);
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [cloudModels, setCloudModels] = useState([]);
+  const [modelsLoading, setModelsLoading] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -110,6 +140,19 @@ function ProfileCreditsRecharge() {
     }
   };
 
+  const togglePricing = () => {
+    const next = !pricingOpen;
+    setPricingOpen(next);
+    if (next && cloudModels.length === 0 && !modelsLoading) {
+      setModelsLoading(true);
+      void fetchCloudModelsCatalog()
+        .then((res) => {
+          if (Array.isArray(res?.items)) setCloudModels(res.items);
+        })
+        .finally(() => setModelsLoading(false));
+    }
+  };
+
   return (
     <div
       data-testid="profile-credits-section"
@@ -125,14 +168,58 @@ function ProfileCreditsRecharge() {
             {typeof creditsBalance === "number" ? `${creditsBalance} pts` : "..."}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={() => void refreshCredits()}
-          className="rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12]"
-        >
-          {t("common.refresh") || "刷新"}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            data-testid="profile-model-pricing-toggle"
+            onClick={togglePricing}
+            className="rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-[#a7ffd4] transition-colors hover:bg-white/[0.12]"
+          >
+            {isZh ? (pricingOpen ? "收起价格表" : "模型价格列表") : (pricingOpen ? "Hide pricing" : "Model pricing")}
+          </button>
+          <button
+            type="button"
+            onClick={() => void refreshCredits()}
+            className="rounded-lg bg-white/[0.06] px-2 py-1 text-[10px] text-neutral-300 transition-colors hover:bg-white/[0.12]"
+          >
+            {isZh ? "刷新" : "Refresh"}
+          </button>
+        </div>
       </div>
+
+      {pricingOpen ? (
+        <div
+          data-testid="profile-model-pricing-list"
+          className="flex max-h-56 flex-col gap-1 overflow-y-auto rounded-lg bg-black/40 p-2.5"
+        >
+          {modelsLoading ? (
+            <span className="text-[11px] text-neutral-400">{t("common.loading")}</span>
+          ) : cloudModels.length === 0 ? (
+            <span className="text-[11px] text-neutral-400">
+              {isZh ? "暂无可用模型价格" : "No model pricing available"}
+            </span>
+          ) : (
+            cloudModels.map((item) => (
+              <div
+                key={item.id}
+                className="flex items-center justify-between gap-2 border-b border-white/[0.05] py-1 last:border-b-0"
+              >
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="rounded-md bg-white/[0.08] px-1.5 py-0.5 font-mono text-[9px] uppercase text-neutral-400">
+                    {item.kind}
+                  </span>
+                  <span className="truncate text-[11px] text-neutral-200">
+                    {item.label || item.id}
+                  </span>
+                </div>
+                <span className="shrink-0 font-mono text-[10px] text-neutral-400">
+                  {formatModelPrice(item, isZh)}
+                </span>
+              </div>
+            ))
+          )}
+        </div>
+      ) : null}
 
       {paymentAvailable && items.length > 0 ? (
         <div className="flex flex-col gap-2">

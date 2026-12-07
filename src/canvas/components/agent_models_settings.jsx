@@ -25,6 +25,17 @@ import {
 import { getStoredCustomProviders } from "../../shared/custom_providers.js";
 import { AGENT_SETTING } from "../agent/agent-settings.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
+import { useLocalService } from "./agent-panel/use_local_service.js";
+import {
+  VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID,
+  VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID,
+} from "./onboarding/account_defaults.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+  hasLightweightVooCloud,
+} from "./onboarding/onboarding_state.js";
 import SettingsSection from "./settings_section.jsx";
 import SettingsRow from "./settings_row.jsx";
 import FlatSelect from "./flat_select.jsx";
@@ -274,7 +285,13 @@ UnifiedMediaModelPicker.propTypes = {
 export default function AgentModelsSettings({ onOpenProviders }) {
   const { t } = useI18n();
   const { configs } = useProviderConfigs();
+  const localService = useLocalService();
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
+  const isVooCloudMode =
+    isVooCloudSignedIn &&
+    ((readSetting(ONBOARDING_MODE_KEY, "") === ONBOARDING_MODE.LIGHTWEIGHT &&
+      hasLightweightVooCloud(readSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, ""))) ||
+      (!localService.native && !localService.available));
   const [cloudItems, setCloudItems] = useState(
     () => loadRecentCachedCloudCatalog()?.items ?? DEFAULT_FALLBACK_CLOUD_MODELS,
   );
@@ -475,8 +492,12 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         modelKey={AGENT_SETTING.IMAGE_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
-        extraOptions={[...cloudImageOptions, ...localImageOptions]}
-        defaultValue={LOCAL_QWEN_IMAGE_VALUE}
+        extraOptions={isVooCloudMode ? cloudImageOptions : [...cloudImageOptions, ...localImageOptions]}
+        defaultValue={
+          isVooCloudMode
+            ? encodeModelChoice(DEFAULT_PROVIDER_ID, VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID)
+            : LOCAL_QWEN_IMAGE_VALUE
+        }
         testId="settings-image-model-picker"
       />
 
@@ -488,8 +509,12 @@ export default function AgentModelsSettings({ onOpenProviders }) {
         modelKey={AGENT_SETTING.VIDEO_MODEL_ID}
         configuredProviders={configuredProviders}
         catalog={catalog}
-        extraOptions={[...cloudVideoOptions, ...localVideoOptions]}
-        defaultValue={LOCAL_LTX_VIDEO_VALUE}
+        extraOptions={isVooCloudMode ? cloudVideoOptions : [...cloudVideoOptions, ...localVideoOptions]}
+        defaultValue={
+          isVooCloudMode
+            ? encodeModelChoice(DEFAULT_PROVIDER_ID, VOO_CLOUD_DEFAULT_VIDEO_MODEL_ID)
+            : LOCAL_LTX_VIDEO_VALUE
+        }
         testId="settings-video-model-picker"
       />
 
