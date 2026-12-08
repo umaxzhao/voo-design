@@ -541,6 +541,39 @@ fn tysh_text(data: &[u8]) -> Option<String> {
     None
 }
 
+fn effect_color(value: &Value) -> String {
+    value.get("Clr ").map(|color| {
+        let channel = |key: &str| color.get(key).and_then(Value::as_f64)
+            .unwrap_or(0.0).round().clamp(0.0, 255.0) as u8;
+        format!("#{:02x}{:02x}{:02x}", channel("Rd  "), channel("Grn "), channel("Bl  "))
+    }).unwrap_or_else(|| "#000000".into())
+}
+
+/// Stroke effects keep their width and inside/outside/center position instead
+/// of a blur and offset.
+fn stroke_effect(value: &Value) -> Value {
+    let enabled = value.get("enab").and_then(Value::as_bool).unwrap_or(false);
+    let width = value.get("Sz  ").and_then(|entry| entry.get("value"))
+        .and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let opacity = value.get("Opct").and_then(|entry| entry.get("value"))
+        .and_then(Value::as_f64).unwrap_or(100.0) as f32;
+    let position = match value.get("Styl").and_then(Value::as_str) {
+        Some(style) if style.ends_with("InsF") => "inside",
+        Some(style) if style.ends_with("OutF") => "outside",
+        _ => "center",
+    };
+    let mut effect = serde_json::Map::new();
+    effect.insert("enabled".into(), Value::from(enabled));
+    effect.insert("color".into(), Value::from(effect_color(value)));
+    effect.insert("width".into(), Value::from(width.max(0.0)));
+    effect.insert("position".into(), Value::from(position));
+    effect.insert("opacity".into(), Value::from(opacity));
+    if let Some(mode) = value.get("Md  ").and_then(Value::as_str) {
+        effect.insert("blendMode".into(), Value::from(blend_from_psd(mode)));
+    }
+    Value::Object(effect)
+}
+
 /// Photoshop's four-character blend keys mapped to the canvas names.
 fn blend_from_psd(mode: &str) -> &'static str {
     match mode.split('.').next_back().unwrap_or(mode).trim() {
@@ -730,7 +763,7 @@ fn effects_from_descriptor(descriptor: &Value) -> (Value, Vec<String>) {
             "IrSh" => Some(("innerShadow", offset_effect(value, false))),
             "IrGl" => Some(("innerGlow", offset_effect(value, true))),
             "SoFi" => Some(("fill", offset_effect(value, true))),
-            "FrFX" => Some(("stroke", offset_effect(value, true))),
+            "FrFX" => Some(("stroke", stroke_effect(value))),
             _ => None,
         };
         match mapped {
@@ -746,11 +779,7 @@ fn effects_from_descriptor(descriptor: &Value) -> (Value, Vec<String>) {
 /// become screen offsets (Photoshop angles are counter-clockwise, y-up).
 fn offset_effect(value: &Value, zero_offset: bool) -> Value {
     let enabled = value.get("enab").and_then(Value::as_bool).unwrap_or(false);
-    let color = value.get("Clr ").map(|color| {
-        let channel = |key: &str| color.get(key).and_then(Value::as_f64)
-            .unwrap_or(0.0).round().clamp(0.0, 255.0) as u8;
-        format!("#{:02x}{:02x}{:02x}", channel("Rd  "), channel("Grn "), channel("Bl  "))
-    }).unwrap_or_else(|| "#000000".into());
+    let color = effect_color(value);
     let unit = |key: &str| value.get(key).and_then(|entry| entry.get("value"))
         .and_then(Value::as_f64).unwrap_or(0.0) as f32;
     let opacity = unit("Opct");
@@ -841,6 +870,24 @@ mod tests {
         // The imported document still renders the shadowed layer.
         let png = crate::view::document_to_png(&document, &[], 2.0).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn imports_stroke_effects_with_position_and_width() {
+        let bytes = fixture("effects-stroke.psd");
+        let (document, _) = import_psd(&bytes).unwrap();
+        let layer = |name: &str| document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some(name))
+            .unwrap_or_else(|| panic!("{name} layer"));
+        let inside = &layer("InsideStroke").extra["effects"]["stroke"];
+        assert_eq!(inside["enabled"], true);
+        assert_eq!(inside["position"], "inside");
+        assert_eq!(inside["width"], 5.0);
+        assert_eq!(inside["color"], "#0000ff");
+        assert_eq!(inside["opacity"], 80.0);
+        let outside = &layer("OutsideStroke").extra["effects"]["stroke"];
+        assert_eq!(outside["position"], "outside");
+        assert_eq!(outside["color"], "#00a000");
     }
 
     #[test]

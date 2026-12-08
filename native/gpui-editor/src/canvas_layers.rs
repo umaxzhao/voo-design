@@ -307,6 +307,7 @@ impl CanvasLayers {
                         set_contents_gravity(layer, "resize");
                     }
                 }
+                apply_effect_stroke(layer, node, state.zoom);
             }
             "ellipse" | "path" => {
                 if let Some(image) = self.shape_bitmap(node, scale) {
@@ -337,6 +338,8 @@ impl CanvasLayers {
                     if stroke_width > 0.0 {
                         set_border(layer, f64::from(stroke_width), css_color(stroke, 1.0));
                     }
+                } else {
+                    apply_effect_stroke(layer, node, state.zoom);
                 }
             }
         }
@@ -586,6 +589,22 @@ impl CanvasLayers {
             set_background_color(guide, (1.0, 0.36, 0.54, 1.0));
             add_sublayer(root, guide);
         }
+    }
+}
+
+/// Border for a PSD stroke effect when the node has no stroke of its own.
+fn apply_effect_stroke(layer: Id, node: &Node, zoom: f32) {
+    if node.extra.get("stroke").and_then(Value::as_str).is_some() {
+        return;
+    }
+    let Some(effect) = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true)) else {
+        return;
+    };
+    let width = effect.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+    let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
+    if width > 0.0 {
+        set_border(layer, f64::from(width), css_color(color_value, 1.0));
     }
 }
 

@@ -33,4 +33,29 @@ const psd = writePsd({
 }, { generateThumbnail: false });
 
 await writeFile(new URL('effects.psd', import.meta.url), new Uint8Array(psd));
-console.log('wrote effects.psd', psd.length, 'bytes');
+
+const strokeEffects = (position, color) => ({
+  stroke: [{
+    enabled: true,
+    position,
+    fillType: 'color',
+    blendMode: 'normal',
+    opacity: 0.8,
+    size: { value: 5, units: 'Pixels' },
+    color,
+  }],
+});
+
+const strokePsd = writePsd({
+  width: 120,
+  height: 80,
+  children: [
+    { name: 'InsideStroke', left: 15, top: 15, imageData: pixels(40, 30, [240, 220, 120, 255]),
+      effects: strokeEffects('inside', { r: 0, g: 0, b: 255 }) },
+    { name: 'OutsideStroke', left: 65, top: 15, imageData: pixels(40, 30, [240, 220, 120, 255]),
+      effects: strokeEffects('outside', { r: 0, g: 160, b: 0 }) },
+  ],
+}, { generateThumbnail: false });
+await writeFile(new URL('effects-stroke.psd', import.meta.url), new Uint8Array(strokePsd));
+
+console.log('wrote effects.psd and effects-stroke.psd');

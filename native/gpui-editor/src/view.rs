@@ -1622,6 +1622,7 @@ impl EditorView {
                     let Some(image) = asset_id.and_then(|id| self.images.get(id)).cloned() else { continue };
                     let paint = |window: &mut Window| {
                         let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
+                        paint_effect_stroke(window, node, node_bounds, self.zoom);
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
@@ -2470,6 +2471,9 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     };
     let mut quad = fill(bounds, background);
     quad.corner_radii = radii;
+    let effect_stroke = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))
+        .filter(|_| node.extra.get("stroke").and_then(Value::as_str).is_none());
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
         let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32 * zoom;
         if width > 0.0 {
@@ -2479,6 +2483,44 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
         }
     }
     window.paint_quad(quad);
+    if effect_stroke.is_some() {
+        paint_effect_stroke(window, node, bounds, zoom);
+    }
+}
+
+/// Paint the PSD stroke effect as a border ring. GPUI borders sit inside the
+/// quad, so outside/center strokes dilate the box by their share of the width.
+fn paint_effect_stroke(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+    if node.extra.get("stroke").and_then(Value::as_str).is_some() {
+        return;
+    }
+    let Some(stroke) = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true)) else {
+        return;
+    };
+    let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+    let opacity = stroke.get("opacity").and_then(Value::as_f64)
+        .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+    if width <= 0.0 {
+        return;
+    }
+    let expand = match stroke.get("position").and_then(Value::as_str).unwrap_or("inside") {
+        "outside" => width,
+        "center" => width / 2.0,
+        _ => 0.0,
+    };
+    let expanded = Bounds::new(
+        point(bounds.origin.x - px(expand), bounds.origin.y - px(expand)),
+        size(bounds.size.width + px(expand * 2.0), bounds.size.height + px(expand * 2.0)),
+    );
+    let mut border = fill(expanded, rgba(0x00000000));
+    border.border_widths = gpui::Edges::all(px(width));
+    border.border_color = with_opacity(
+        color(stroke.get("color").and_then(Value::as_str).unwrap_or("#000000")),
+        node.opacity * opacity,
+    ).into();
+    border.border_style = BorderStyle::Solid;
+    window.paint_quad(border);
 }
 
 /// A hex colour (#rgb, #rrggbb or #rrggbbaa), or None for anything else.
@@ -3031,14 +3073,55 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         let effect = if svg_node_effects(node).is_some() {
             format!(" filter=\"url(#fx-{})\"", node.id)
         } else { String::new() };
+        let node_stroke = node.extra.get("stroke").and_then(Value::as_str).map(|stroke| {
+            (stroke.to_owned(), node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32)
+        });
+        let effect_stroke = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+            .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))
+            .and_then(|stroke| {
+                let color = stroke.get("color").and_then(Value::as_str)?;
+                let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                (width > 0.0).then(|| (color.to_owned(), width))
+            });
+        // The node's own stroke wins so nothing is stroked twice. Only the
+        // effect carries an inside/outside position; SVG strokes are centered.
+        let stroke_info: Option<(String, f32, &str)> = match node_stroke {
+            Some((color, width)) => Some((color, width, "center")),
+            None => effect_stroke.map(|(color, width)| (
+                color,
+                width,
+                node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+                    .and_then(|stroke| stroke.get("position")).and_then(Value::as_str)
+                    .unwrap_or("inside"),
+            )),
+        };
+        let stroke_attrs = match &stroke_info {
+            Some((color, width, _)) => format!(" stroke=\"{}\" stroke-width=\"{}\"" , svg_escape(color), width),
+            None => String::new(),
+        };
         match node.kind.as_str() {
             "image" => {
                 let asset = node.extra.get("imageId").and_then(Value::as_str)
                     .and_then(|id| assets.iter().find(|asset| asset.id == id));
                 match asset {
-                    Some(asset) => out.push_str(&format!(
-                        "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}{effect}/>\n",
-                        node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes))),
+                    Some(asset) => {
+                        out.push_str(&format!(
+                            "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}{effect}/>\n",
+                            node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes)));
+                        if let Some((_, width, position)) = &stroke_info {
+                            // Inset/expand so a centered SVG stroke lands inside
+                            // or outside the node box like the PSD original.
+                            let inset = match *position {
+                                "inside" => *width / 2.0,
+                                "outside" => -*width / 2.0,
+                                _ => 0.0,
+                            };
+                            out.push_str(&format!(
+                                "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"none\"{stroke_attrs}{transform}/>\n",
+                                node.x + inset, node.y + inset,
+                                (node.width - inset * 2.0).max(1.0), (node.height - inset * 2.0).max(1.0)));
+                        }
+                    }
                     None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
                 }
             }
@@ -3075,10 +3158,7 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                 let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
                     " font-style=\"italic\""
                 } else { "" };
-                let stroke = node.extra.get("stroke").and_then(Value::as_str).map(|stroke| {
-                    let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0);
-                    format!(" stroke=\"{}\" stroke-width=\"{}\"", svg_escape(stroke), width)
-                }).unwrap_or_default();
+
                 let decoration = {
                     let underline = node.extra.get("underline").and_then(Value::as_bool).unwrap_or(false);
                     let strikethrough = node.extra.get("strikethrough").and_then(Value::as_bool).unwrap_or(false);
@@ -3100,16 +3180,16 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                 for (index, line) in content.split('\n').enumerate() {
                     let baseline = node.y + index as f32 * line_height + font_size * 0.8;
                     out.push_str(&format!(
-                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
+                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
                         svg_escape(fill), svg_escape(family), svg_escape(line)));
                 }
                 out.push_str("  </g>\n");
             }
             "ellipse" => {
                 out.push_str(&format!(
-                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
+                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}{effect}{stroke_attrs}/>\n",
                     node.x + node.width / 2.0, node.y + node.height / 2.0,
-                    node.width / 2.0, node.height / 2.0, svg_escape(fill)));
+                    node.width / 2.0, node.height / 2.0, svg_escape(fill), stroke_attrs = stroke_attrs));
             }
             "path" => {
                 let data = node.extra.get("svgPath").and_then(Value::as_array)
@@ -3119,13 +3199,13 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     let rule = if node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
                         " fill-rule=\"evenodd\""
                     } else { "" };
-                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{rule}{opacity}{transform}{effect}/>\n",
+                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{rule}{opacity}{transform}{effect}{stroke_attrs}/>\n",
                         path.trim_end(), svg_escape(fill)));
                 }
             }
             _ => {
                 out.push_str(&format!(
-                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}{effect}{stroke_attrs}/>\n",
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
@@ -3618,6 +3698,27 @@ mod tests {
         assert!(fallback_text_width("a b", 20.0) > fallback_text_width("ab", 20.0) - 0.001);
         let (_, height) = text_box(&[], 20.0, |_| 0.0);
         assert_eq!(height, 20.0);
+    }
+
+    #[test]
+    fn svg_export_strokes_effects_once() {
+        let mut document = Document::new(100.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 40.0, 40.0);
+        node.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#0000ff", "width": 5, "position": "inside", "opacity": 80 }
+        }));
+        document.add(node.clone());
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("stroke=\"#0000ff\" stroke-width=\"5\""), "{svg}");
+        // A node stroke takes precedence, so the effect never strokes twice.
+        node.fill = Some("#123456".into());
+        node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
+        node.extra.insert("strokeWidth".into(), Value::from(2.0));
+        let mut document = Document::new(100.0, 100.0);
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert_eq!(svg.matches("stroke-width").count(), 1);
+        assert!(svg.contains("stroke=\"#ff0000\" stroke-width=\"2\""));
     }
 
     #[test]
