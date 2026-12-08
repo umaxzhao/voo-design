@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { getSetting, setSetting } from "../../shared/settings.js";
 import { useI18n } from "../use_i18n.js";
 import { setAgentEnabled } from "../use_editor_setting.js";
@@ -9,6 +9,7 @@ import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
 import StepAgentModeConfig from "./onboarding/step_agent_mode_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
 import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
+import LazyModule from "./lazy_module.jsx";
 import {
   LIGHTWEIGHT_WEB_PLATFORM,
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
@@ -17,7 +18,7 @@ import {
   hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
 
-const SettingsLocalModels = lazy(() => import("./settings_local_models.jsx"));
+const loadSettingsLocalModels = () => import("./settings_local_models.jsx");
 
 export const AI_MODEL_MODE_KEY = "voo.aiModelMode";
 export const AI_ENABLED_MODES_KEY = "voo.aiEnabledModes";
@@ -166,15 +167,14 @@ export default function SettingsAiModels({ initialSection = null }) {
             onOpenLocalModels={() => setShowAllLocalModels((open) => !open)}
           />
           {showAllLocalModels ? (
-            <Suspense
+            <LazyModule
+              loader={loadSettingsLocalModels}
               fallback={
                 <p role="status" className="text-xs text-neutral-400">
                   {t("common.loading")}
                 </p>
               }
-            >
-              <SettingsLocalModels />
-            </Suspense>
+            />
           ) : null}
         </div>
       ) : (

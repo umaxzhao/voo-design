@@ -136,6 +136,7 @@ export default {
   "common.search": "搜索",
   "common.noResults": "无结果",
   "dialog.loadFailed": "无法加载此面板，请重新加载应用后重试。",
+  "lazyModule.loadFailed": "此模块加载失败，请检查网络后重试。",
   "error.jimengModelControlMissing": "找不到即梦的图片模型控件。",
   "error.jimengModelOptionMissing": "即梦页面已不再提供所选图片模型。",
   "error.jimengSettingsControlMissing": "找不到即梦的图片设置控件。",

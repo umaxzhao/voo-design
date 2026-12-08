@@ -136,6 +136,7 @@ export default {
   "common.search": "Search",
   "common.noResults": "No results",
   "dialog.loadFailed": "Could not load this panel. Reload the app and try again.",
+  "lazyModule.loadFailed": "Couldn't load this section. Check your connection, then retry.",
   "error.jimengModelControlMissing":
     "Could not find the Dreamina image-model control.",
   "error.jimengModelOptionMissing":
