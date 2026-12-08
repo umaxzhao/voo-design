@@ -97,6 +97,19 @@ function strokesPaintAnything(element) {
 const PATH_CACHE_LIMIT = 8192;
 /** Beyond this the grid is denser than the screen can show; skip the batch. */
 const GRID_POINT_LIMIT = 400000;
+/** Screen radius of the cursor tint, matching the old voo-create grid focus. */
+const GRID_FOCUS_RADIUS_PX = 190;
+/**
+ * Soft mint mask from the old voo-create grid: solid near the cursor, gone
+ * by 82% of the radius. `distPx` is the distance in CSS pixels.
+ */
+function gridFocusMask(distPx) {
+    const t = distPx / GRID_FOCUS_RADIUS_PX;
+    if (t >= 0.82) return 0;
+    if (t <= 0.3) return 1 + (0.86 - 1) * (t / 0.3);
+    if (t <= 0.56) return 0.86 + (0.44 - 0.86) * ((t - 0.3) / 0.26);
+    return 0.44 * (1 - (t - 0.56) / 0.26);
+}
 export class SkiaScenePainter {
     constructor(canvasKit, resources, fonts) {
         this.canvasKit = canvasKit;
@@ -2331,20 +2344,12 @@ export class SkiaScenePainter {
             }
         }
     }
-    checkerShader(zoom, devicePixelRatio) {
+    checkerImage(tilePx) {
+        if (this.checkerImageTile?.tilePx === tilePx)
+            return this.checkerImageTile.image;
+        this.checkerImageTile?.image?.delete?.();
+        this.checkerImageTile = null;
         const canvasKit = this.canvasKit;
-        const repeat = canvasKit.TileMode.Repeat;
-        const filter = canvasKit.FilterMode?.Nearest ?? canvasKit.FilterMode?.Linear;
-        const mipmap = canvasKit.MipmapMode?.None;
-        if (!repeat || !filter || !mipmap)
-            return null;
-        const tilePx = Math.max(4, Math.round(16 * devicePixelRatio));
-        const key = `${tilePx}`;
-        if (this.checkerTile?.key === key)
-            return this.checkerTile.shader;
-        this.checkerTile?.shader?.delete?.();
-        this.checkerTile?.image?.delete?.();
-        this.checkerTile = null;
         const surface = canvasKit.MakeSurface(tilePx, tilePx);
         if (!surface)
             return null;
@@ -2355,24 +2360,45 @@ export class SkiaScenePainter {
             paint.setAntiAlias(false);
             paint.setStyle(canvasKit.PaintStyle.Fill);
             paint.setColor(canvasKit.parseColorString("#3A3A3A"));
+            // drawRect is [left, top, right, bottom]. Two opposite squares
+            // make one repeating checker cell; a zero-size second rect is what
+            // turned this into a grid of huge isolated blocks.
             const half = tilePx / 2;
             tileCanvas.drawRect([0, 0, half, half], paint);
-            tileCanvas.drawRect([half, half, half, half], paint);
+            tileCanvas.drawRect([half, half, tilePx, tilePx], paint);
             const image = surface.makeImageSnapshot();
-            // World-space tile: the checker scales with the canvas zoom like
-            // Photoshop's transparency grid instead of staying huge at low zoom.
-            const scale = 16 / tilePx;
-            const shader = image.makeShaderOptions?.(repeat, repeat, filter, mipmap, [scale, 0, 0, 0, scale, 0, 0, 0, 1]);
-            if (!shader) {
-                image.delete();
-                return null;
-            }
-            this.checkerTile = { key, shader, image };
-            return shader;
+            this.checkerImageTile = { tilePx, image };
+            return image;
         }
         finally {
             paint.delete();
+            surface.delete();
         }
+    }
+    checkerShader(zoom, devicePixelRatio) {
+        const canvasKit = this.canvasKit;
+        const repeat = canvasKit.TileMode.Repeat;
+        const filter = canvasKit.FilterMode?.Nearest ?? canvasKit.FilterMode?.Linear;
+        const mipmap = canvasKit.MipmapMode?.None;
+        if (!repeat || !filter || !mipmap || !(zoom > 0))
+            return null;
+        const tilePx = Math.max(4, Math.round(16 * devicePixelRatio));
+        const image = this.checkerImage(tilePx);
+        if (!image)
+            return null;
+        // One CSS pixel of the tile stays one CSS pixel at every zoom, so the
+        // checker cannot grow into a large grid when the canvas is zoomed in.
+        const zoomKey = zoom.toFixed(3);
+        const key = `${tilePx}:${zoomKey}`;
+        if (this.checkerTile?.key === key)
+            return this.checkerTile.shader;
+        this.checkerTile?.shader?.delete?.();
+        const scale = (16 / zoom) / tilePx;
+        const shader = image.makeShaderOptions?.(repeat, repeat, filter, mipmap, [scale, 0, 0, 0, scale, 0, 0, 0, 1]);
+        if (!shader)
+            return null;
+        this.checkerTile = { key, shader };
+        return shader;
     }
     /** Fills the visible workspace with a transparency checkerboard. */
     drawTransparencyGrid(canvas, viewport) {
@@ -2391,13 +2417,15 @@ export class SkiaScenePainter {
         this.fillPaint.setShader(null);
     }
     drawCanvasBackground(canvas, viewport, mode, pointerPos) {
-        if (mode === "none")
+        if (mode === "none" || !(viewport.zoom > 0))
             return;
-        let step = 24; // Grid spacing in world units, widened at low zoom
-        // Keep dots readable at any zoom instead of hiding them: below ~10px
-        // on screen the lattice doubles until it is sparse again.
-        while (step * viewport.zoom < 10)
+        // Screen pitch stays near 20px at every zoom. A world-locked 24px step
+        // became a huge lattice once the canvas was zoomed in.
+        let step = 20;
+        while (step * viewport.zoom < 16)
             step *= 2;
+        while (step * viewport.zoom > 24 && step > 0.5)
+            step /= 2;
         const worldLeft = -viewport.x / viewport.zoom;
         const worldTop = -viewport.y / viewport.zoom;
         const worldRight = worldLeft + viewport.width / viewport.zoom;
@@ -2424,19 +2452,16 @@ export class SkiaScenePainter {
             }
             return;
         }
-        // Google Stitch style dot grid with interactive mouse-proximity glow.
-        // When zoomed out < 50% (0.5), disable the per-dot proximity math and
-        // render standard static dots for max performance and zero lag.
-        const enableGlow = viewport.zoom >= 0.5 && Boolean(pointerPos);
-        // Keep the dot a constant 1px on screen at every zoom so the grid
-        // stays a quiet reference instead of growing into design noise.
-        const baseRadius = 0.5 / Math.max(0.2, viewport.zoom);
-        const glowRadiusMax = 200 / viewport.zoom; // Radius of mouse influence in world coordinates
+        // Cursor tint from the old voo-create grid: the same 1px dots, with a
+        // mint copy fading out across 190px around the pointer.
+        const enableGlow = Boolean(pointerPos);
+        // Keep the dot a constant 1px on screen at every zoom.
+        const baseRadius = 0.5 / viewport.zoom;
+        const glowRadiusMax = GRID_FOCUS_RADIUS_PX / viewport.zoom;
         this.fillPaint.setAntiAlias(true);
         this.fillPaint.setStyle(this.canvasKit.PaintStyle.Fill);
         const baseColor = this.canvasKit.parseColorString("#B4B4BB"); // light gray, readable on any canvas colour
-        const greenColor = this.canvasKit.parseColorString("#7FFF7F"); // Voo brand green center
-        const purpleColor = this.canvasKit.parseColorString("#8B5CF6"); // Voo violet/purple outer glow
+        const mintColor = this.canvasKit.parseColorString("#a7ffd4");
         // Only the dots under the cursor's glow disc need individual colours and
         // radii. Everything else is one flat colour, so it goes out as a single
         // batch: one `drawCircle` per dot meant ~16k dots x 3 calls into WASM on a
@@ -2513,24 +2538,15 @@ export class SkiaScenePainter {
                     }
                     continue;
                 }
-                // Mouse proximity glow effect with green-to-purple gradient transition
-                const factor = Math.pow(1 - dist / glow.radius, 2); // Ease-out curve
-                const radius = baseRadius * (1 + factor * 1.5);
-                const alpha = 0.42 + factor * 0.58;
-                if (factor > 0.4) {
-                    // Core mouse zone: Voo green center
-                    this.fillPaint.setColor(greenColor);
+                const mask = gridFocusMask(dist * viewport.zoom);
+                this.fillPaint.setColor(baseColor);
+                this.fillPaint.setAlphaf(0.42);
+                canvas.drawCircle(x, y, baseRadius, this.fillPaint);
+                if (mask > 0) {
+                    this.fillPaint.setColor(mintColor);
+                    this.fillPaint.setAlphaf(0.65 * mask);
+                    canvas.drawCircle(x, y, baseRadius, this.fillPaint);
                 }
-                else if (factor > 0.12) {
-                    // Outer proximity ring: Voo purple gradient transition
-                    this.fillPaint.setColor(purpleColor);
-                }
-                else {
-                    // Far boundary: zinc base
-                    this.fillPaint.setColor(baseColor);
-                }
-                this.fillPaint.setAlphaf(Math.min(1, alpha));
-                canvas.drawCircle(x, y, radius, this.fillPaint);
             }
         }
     }

@@ -84,7 +84,7 @@ export async function createSkiaHost(canvas) {
     if (!frame.hiddenNodeId && rectPreview.draw(instance, frame)) return;
     if (frame.hiddenNodeId || !wasmFrames.draw(instance, frame.docs, frame.nativeIndex, frame.viewport,
         frame.visibleRect, frame.snapshot.backgroundColor, frame.layouts)) {
-      instance.render(frame.snapshot, frame.viewport);
+      instance.render(frame.snapshot, frame.viewport, { pointerPos: frame.pointerPos ?? null });
     }
   }
 
@@ -135,6 +135,7 @@ export async function createSkiaHost(canvas) {
       spatialIndex = null,
       hiddenNodeId = null,
       transparencyGrid = false,
+      pointerPos = null,
     }) {
       const panX = viewport?.panX ?? viewport?.x ?? 0;
       const panY = viewport?.panY ?? viewport?.y ?? 0;
@@ -172,9 +173,9 @@ export async function createSkiaHost(canvas) {
         revision,
         // Fill opaque GPU surfaces with the editor's themed workspace ground.
         backgroundColor: backgroundColor ?? WORKSPACE_BACKGROUND,
-        gridMode: "dots",
-        // The caller decides from the live page: a checkerboard appears only
-        // while the edited page has no background colour of its own.
+        // The checkerboard is the transparency cue, so the dot lattice stays off
+        // while it is showing.
+        gridMode: transparencyGrid === true ? "none" : "dots",
         transparencyGrid: transparencyGrid === true,
         elements: documentsToScene(docs, {
           axis,
@@ -189,7 +190,7 @@ export async function createSkiaHost(canvas) {
         lastScene.docs.length !== docs.length ||
         docs.some((doc, index) => doc !== lastScene.docs[index]);
       lastScene = { revision, docs: [...docs] };
-      latestFrame = { snapshot, viewport: skiaViewport, docs, nativeIndex, visibleRect, layouts, hiddenNodeId };
+      latestFrame = { snapshot, viewport: skiaViewport, docs, nativeIndex, visibleRect, layouts, hiddenNodeId, pointerPos };
       instance.updateResources(snapshot);
       // Present the camera immediately with resources already available. Never
       // hold a zoom frame behind image/font decoding while chrome moves on.

@@ -9,7 +9,8 @@ it("deduplicates repeated chrome notifications but paints camera, scene and surf
   expect(sameWorkspacePaint(base, { ...base, revision: 2 })).toBe(true);
   for (const change of [{ docs: [{}] }, { layouts: {} }, { panX: 20 }, { panY: 20 },
     { zoom: 2 }, { width: 1000 }, { height: 800 }, { dpr: 2 },
-    { backgroundColor: "#ffffff" }, { resolveImageUrl: () => "new-image" }]) {
+    { backgroundColor: "#ffffff" }, { transparencyGrid: true },
+    { pointerX: 12 }, { pointerY: 12 }, { resolveImageUrl: () => "new-image" }]) {
     expect(sameWorkspacePaint(base, { ...base, ...change })).toBe(false);
   }
 });
