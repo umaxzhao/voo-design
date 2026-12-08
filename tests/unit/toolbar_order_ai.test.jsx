@@ -28,7 +28,6 @@ const DESIGN_TOOL_ORDER = [
   "editor.tool.select",
   "editor.tool.hand",
   "editor.tool.frame",
-  "editor.tool.crop",
   "editor.tool.marquee",
   "editor.tool.brush",
   "editor.tool.eraser",
@@ -66,7 +65,7 @@ function buttonMarkup(html, label) {
 }
 
 describe("top toolbar tool order", () => {
-  it("renders select, hand, frame, crop, marquee, brush, eraser, text, pen, fill, AI repair", () => {
+  it("renders select, hand, frame, marquee, brush, eraser, text, pen, fill, AI repair", () => {
     const html = renderToolbar();
     expect(toolLabelsInOrder(html, DESIGN_TOOL_ORDER)).toEqual(DESIGN_TOOL_ORDER);
     expect(html).not.toContain('aria-label="editor.tool.dropper"');
@@ -95,9 +94,9 @@ describe("AI purple accent on the toolbar", () => {
     expect(buttonMarkup(html, "editor.tool.aiRepair")).toContain(AI_PURPLE_CLASS);
   });
 
-  it("does not colour a non-AI icon such as crop", () => {
+  it("does not colour a non-AI icon such as hand", () => {
     const html = renderToolbar();
-    expect(buttonMarkup(html, "editor.tool.crop")).not.toContain(AI_PURPLE_CLASS);
+    expect(buttonMarkup(html, "editor.tool.hand")).not.toContain(AI_PURPLE_CLASS);
   });
 
   it("does not colour the repair icon when a non-AI repair tool is current", () => {

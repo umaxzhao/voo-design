@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   IconChevronDown,
+  IconCrop,
   IconCursor,
   IconDistort,
   IconPerspective,
@@ -54,6 +55,7 @@ PuppetIcon.propTypes = {
  */
 export const SELECT_MENU_ITEMS = Object.freeze([
   { key: "select", tool: TOOL.SELECT, labelKey: "editor.tool.select", Icon: IconCursor },
+  { key: "crop", tool: TOOL.CROP, labelKey: "editor.tool.crop", Icon: IconCrop },
   { key: "distort", tool: TOOL.DISTORT, labelKey: "editor.tool.distort", Icon: IconDistort },
   { key: "perspective", tool: TOOL.PERSPECTIVE, labelKey: "editor.tool.perspective", Icon: IconPerspective },
   { key: "puppet", tool: TOOL.PUPPET_WARP, labelKey: "editor.tool.puppetWarp", Icon: PuppetIcon },
@@ -82,11 +84,14 @@ export default function EditorSelectMenu({ tool, onTool }) {
   const isSelectFamily =
     tool === TOOL.SELECT ||
     tool === TOOL.SELECT_REGION ||
+    tool === TOOL.CROP ||
     tool === TOOL.PERSPECTIVE ||
     tool === TOOL.DISTORT ||
     tool === TOOL.PUPPET_WARP;
   const ActiveIcon =
-    tool === TOOL.PERSPECTIVE
+    tool === TOOL.CROP
+      ? IconCrop
+      : tool === TOOL.PERSPECTIVE
       ? IconPerspective
       : tool === TOOL.DISTORT
         ? IconDistort

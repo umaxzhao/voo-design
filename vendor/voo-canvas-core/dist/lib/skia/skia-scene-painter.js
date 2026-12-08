@@ -2386,16 +2386,16 @@ export class SkiaScenePainter {
             }
             return;
         }
-        // Hide background dots when zoomed out < 30% (0.3) for performance,
+        // Hide background dots when zoomed out < 20% for performance,
         // or when zoomed in > 150% (1.5) so dots don't distract during close-up editing.
-        if (viewport.zoom < 0.3 || viewport.zoom > 1.5) {
+        if (viewport.zoom < 0.2 || viewport.zoom > 1.5) {
             return;
         }
         // Google Stitch style dot grid with interactive mouse-proximity glow.
         // When zoomed out < 50% (0.5), disable the per-dot proximity math and
         // render standard static dots for max performance and zero lag.
         const enableGlow = viewport.zoom >= 0.5 && Boolean(pointerPos);
-        const baseRadius = 0.8 / Math.max(0.5, Math.min(2, viewport.zoom));
+        const baseRadius = Math.min(3.2, 0.8 / Math.max(0.3, Math.min(2, viewport.zoom)));
         const glowRadiusMax = 200 / viewport.zoom; // Radius of mouse influence in world coordinates
         this.fillPaint.setAntiAlias(true);
         this.fillPaint.setStyle(this.canvasKit.PaintStyle.Fill);

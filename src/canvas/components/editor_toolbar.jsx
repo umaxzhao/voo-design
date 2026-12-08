@@ -1,7 +1,6 @@
 import { EDITOR_BETA_ENABLED } from "../editor-beta-features.js";
 import PropTypes from "prop-types";
 import {
-  IconCrop,
   IconEraser,
   IconHand,
   IconText,
@@ -113,14 +112,7 @@ export default function EditorToolbar({
               <EditorFrameMenu tool={tool} onTool={onTool} />
             </div>
 
-            {/* 2. 裁切工具 (Crop) */}
-            {renderTool({
-              id: TOOL.CROP,
-              icon: <IconCrop size={16} />,
-              label: t("editor.tool.crop"),
-            })}
-
-            {/* 3. 选区工具组 (框选 / 椭圆 / 多边形 / 套索 / 魔棒 / 对象选择) */}
+            {/* 2. 选区工具组 (框选 / 椭圆 / 多边形 / 套索 / 魔棒 / 对象选择) */}
             <div
               className="relative flex items-center"
             >
