@@ -15,6 +15,13 @@ import {
 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import {
+  aspectCss,
+  DEFAULT_VIDEO_OUTPUT,
+  VIDEO_ASPECTS,
+  VIDEO_QUALITIES,
+  videoOutputDimensions,
+} from "../storyboard/video_output_presets.js";
+import {
   CAMERA_ANGLES,
   CAMERA_MOVES,
   SHOT_SIZES,
@@ -211,6 +218,8 @@ export default function StoryboardReview({
   movie = null,
   renderProgress = null,
   onCancelRender,
+  output = DEFAULT_VIDEO_OUTPUT,
+  onOutputChange,
   busy = false,
   error = null,
 }) {
@@ -219,6 +228,8 @@ export default function StoryboardReview({
   const [videoIndex, setVideoIndex] = useState(null);
   const seconds = totalDuration(shots);
   const ready = storyboardReady(shots);
+  const outputDims = videoOutputDimensions(output.aspect, output.quality);
+  const previewScale = Math.min(88 / outputDims.width, 48 / outputDims.height);
   return (
     <div
       data-testid="storyboard-review"
@@ -228,6 +239,54 @@ export default function StoryboardReview({
         <span className="font-medium text-neutral-100">{t("node.storyboard.title")}</span>
         <span className="font-mono text-[10px] text-neutral-400">
           {t("node.storyboard.summary", { count: shots.length, seconds })}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-center gap-1 px-1 text-[9px] text-neutral-500">
+        <span>{t("storyboard.output")}</span>
+        {VIDEO_ASPECTS.map((aspect) => (
+          <button
+            key={aspect}
+            type="button"
+            data-testid={`storyboard-aspect-${aspect}`}
+            aria-pressed={output.aspect === aspect}
+            onClick={() => onOutputChange?.({ ...output, aspect })}
+            className={`rounded-md px-1.5 py-0.5 font-mono transition-colors ${output.aspect === aspect ? "bg-white/[0.14] text-white" : "hover:bg-white/10 hover:text-neutral-200"}`}
+          >
+            {aspect}
+          </button>
+        ))}
+        <span className="mx-1 h-3 w-px bg-white/10" aria-hidden="true" />
+        {VIDEO_QUALITIES.map((quality) => (
+          <button
+            key={quality}
+            type="button"
+            data-testid={`storyboard-quality-${quality}`}
+            aria-pressed={output.quality === quality}
+            onClick={() => onOutputChange?.({ ...output, quality })}
+            className={`rounded-md px-1.5 py-0.5 font-mono transition-colors ${output.quality === quality ? "bg-white/[0.14] text-white" : "hover:bg-white/10 hover:text-neutral-200"}`}
+          >
+            {quality}
+          </button>
+        ))}
+        <span className="ml-auto font-mono text-neutral-400">
+          {outputDims.width}×{outputDims.height}
+        </span>
+      </div>
+      <div className="flex items-center gap-2 px-1">
+        <div className="flex h-14 w-24 items-center justify-center rounded-md bg-black">
+          <div
+            data-testid="storyboard-output-preview"
+            data-aspect={output.aspect}
+            className="rounded-md bg-white/10"
+            style={{
+              width: Math.round(outputDims.width * previewScale),
+              height: Math.round(outputDims.height * previewScale),
+            }}
+            title={`${output.aspect} · ${outputDims.width}×${outputDims.height}`}
+          />
+        </div>
+        <span className="font-mono text-[9px] text-neutral-500">
+          {output.aspect} · {output.quality} · {aspectCss(output.aspect)}
         </span>
       </div>
       {error ? (
@@ -476,6 +535,15 @@ export default function StoryboardReview({
                     className={`${FIELD} h-5 w-14 text-right`}
                   />
                   <span className="truncate">/ {max.toFixed(2)}s · {(end - start).toFixed(2)}s</span>
+                  <select
+                    value={shot.fit ?? "cover"}
+                    aria-label={`Fit ${index + 1}`}
+                    onChange={(event) => onChange(index, { fit: event.currentTarget.value })}
+                    className={`${FIELD} ml-auto h-5 w-16 text-[9px]`}
+                  >
+                    <option value="cover">{t("storyboard.fit.cover")}</option>
+                    <option value="contain">{t("storyboard.fit.contain")}</option>
+                  </select>
                 </div>
               );
             })() : null}
@@ -640,6 +708,8 @@ StoryboardReview.propTypes = {
   movie: PropTypes.object,
   renderProgress: PropTypes.object,
   onCancelRender: PropTypes.func,
+  output: PropTypes.shape({ aspect: PropTypes.string, quality: PropTypes.string }),
+  onOutputChange: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };

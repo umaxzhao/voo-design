@@ -17,6 +17,7 @@ import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storybo
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
 import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
+import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -218,6 +219,7 @@ function EditorContextualTaskBar({
   renderedMovieRef.current = renderedMovie;
   const [renderProgress, setRenderProgress] = useState(null);
   const renderAbortRef = useRef(null);
+  const [outputPreset, setOutputPreset] = useState(DEFAULT_VIDEO_OUTPUT);
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
@@ -281,7 +283,12 @@ function EditorContextualTaskBar({
         setAiInputOpen(true);
         const movie = await restoreStoryboardMovie(storyboardProjectId);
         if (cancelled || !movie) return;
-        if (shouldRestoreMovie(movie, shots)) {
+        const movieOutput = {
+          aspect: movie.aspect ?? DEFAULT_VIDEO_OUTPUT.aspect,
+          quality: movie.quality ?? DEFAULT_VIDEO_OUTPUT.quality,
+        };
+        if (shouldRestoreMovie(movie, shots, movieOutput)) {
+          setOutputPreset(movieOutput);
           dropMovie();
           setRenderedMovie(movie);
         } else {
@@ -1072,8 +1079,7 @@ function EditorContextualTaskBar({
     );
     closeAiInput();
   };
-  const attachStoryboardVideo = async (index, asset) => {
-    const target = storyboardRef.current?.[index];
+  const attachStoryboardVideo = async (index, asset) => {    const target = storyboardRef.current?.[index];
     if (!target?.id) return;
     if (pendingShotRef.current?.shotId === target.id) cancelPendingShot();
     const { blob, ...metadata } = asset;
@@ -1101,6 +1107,11 @@ function EditorContextualTaskBar({
       }),
     );
   };
+  const changeOutputPreset = (next) => {
+    setOutputPreset(next);
+    dropMovie();
+    void clearStoryboardMovie(storyboardProjectId);
+  };
   const renderStoryboardMp4 = async () => {
     if (renderAbortRef.current) return;
     if (!storyboard?.length || !storyboardReady(storyboard)) return;
@@ -1110,6 +1121,7 @@ function EditorContextualTaskBar({
     }
     const controller = new AbortController();
     renderAbortRef.current = controller;
+    const output = videoOutputDimensions(outputPreset.aspect, outputPreset.quality);
     setStoryboardBusy(true);
     setStoryboardError(null);
     setRenderProgress({ fraction: 0, shotIndex: 1, shotCount: storyboard.length, frame: 0, totalFrames: 0, etaMs: null });
@@ -1142,8 +1154,8 @@ function EditorContextualTaskBar({
         });
       const result = await assembleStoryboardMp4({
         shots: storyboard,
-        width: 1280,
-        height: 720,
+        width: output.width,
+        height: output.height,
         fps: 30,
         encodedCache: encodedShotCacheRef.current,
         signal: controller.signal,
@@ -1155,19 +1167,14 @@ function EditorContextualTaskBar({
           const video = videos.get(shot.id);
           if (!video) throw new Error("shot video missing");
           await seekVideo(video, (shot.inPoint ?? 0) + localFrame / info.fps);
-          const scale = Math.max(
-            info.width / Math.max(1, video.videoWidth),
-            info.height / Math.max(1, video.videoHeight),
+          const fit = fitVideoRect(
+            video.videoWidth,
+            video.videoHeight,
+            info.width,
+            info.height,
+            shot.fit ?? "cover",
           );
-          const width = video.videoWidth * scale;
-          const height = video.videoHeight * scale;
-          ctx.drawImage(
-            video,
-            (info.width - width) / 2,
-            (info.height - height) / 2,
-            width,
-            height,
-          );
+          ctx.drawImage(video, fit.x, fit.y, fit.width, fit.height);
         },
         renderAudio: async (completed) => {
           const total = completed.reduce((sum, shot) => sum + shotPlayableDuration(shot), 0);
@@ -1204,8 +1211,10 @@ function EditorContextualTaskBar({
         width: result.width,
         height: result.height,
         fps: result.fps,
+        aspect: outputPreset.aspect,
+        quality: outputPreset.quality,
         createdAt: Date.now(),
-        shotsSignature: storyboardSignature(storyboard),
+        shotsSignature: storyboardSignature(storyboard, outputPreset),
         completed: result.completedShots.length,
       };
       dropMovie();
@@ -1322,6 +1331,8 @@ function EditorContextualTaskBar({
             movie={renderedMovie}
             renderProgress={renderProgress}
             onCancelRender={() => renderAbortRef.current?.abort()}
+            output={outputPreset}
+            onOutputChange={changeOutputPreset}
             onUndo={undoStoryboard}
             onRedo={redoStoryboard}
             canUndo={storyboardPastRef.current.length > 0}

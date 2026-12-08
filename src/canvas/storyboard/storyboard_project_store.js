@@ -13,15 +13,16 @@ export function storyboardStorageKey(projectId) {
 }
 
 /** Identity of everything that changes the assembled picture. */
-export function storyboardSignature(shots) {
-  return JSON.stringify(
-    (shots ?? []).map((shot) => [
+export function storyboardSignature(shots, output = null) {
+  return JSON.stringify({
+    output: output ? [output.aspect, output.quality] : null,
+    shots: (shots ?? []).map((shot) => [
       shot.id,
       shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? null,
       shot.inPoint ?? 0,
       shot.outPoint ?? null,
     ]),
-  );
+  });
 }
 
 function serialisableShots(shots) {
@@ -123,8 +124,8 @@ export function readStoryboardMovie(projectId) {
 }
 
 /** The saved render only describes the current shot order and trims. */
-export function shouldRestoreMovie(meta, shots) {
-  return Boolean(meta?.assetId) && meta.shotsSignature === storyboardSignature(shots);
+export function shouldRestoreMovie(meta, shots, output = null) {
+  return Boolean(meta?.assetId) && meta.shotsSignature === storyboardSignature(shots, output);
 }
 
 export async function persistStoryboardMovie(

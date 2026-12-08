@@ -85,6 +85,7 @@ const SHOT_DEFAULTS = Object.freeze({
   retryCount: 0,
   inPoint: 0,
   outPoint: null,
+  fit: "cover",
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -153,6 +154,7 @@ export function normalizeShot(raw = {}) {
     retryCount: Number.isFinite(source.retryCount) ? source.retryCount : 0,
     inPoint: Number.isFinite(source.inPoint) ? Math.max(0, source.inPoint) : 0,
     outPoint: Number.isFinite(source.outPoint) ? Math.max(0, source.outPoint) : null,
+    fit: source.fit === "contain" ? "contain" : "cover",
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";

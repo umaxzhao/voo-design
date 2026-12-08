@@ -26,6 +26,8 @@ describe("storyboard review", () => {
         movie={{ url: "blob:final", filename: "storyboard-abc-20261208-1200.mp4", width: 320, height: 180, duration: 1 }}
         renderProgress={{ fraction: 0.42, shotIndex: 1, shotCount: 2, frame: 12, totalFrames: 30, etaMs: 4200 }}
         onCancelRender={() => {}}
+        output={{ aspect: "9:16", quality: "1080p" }}
+        onOutputChange={() => {}}
       />,
     );
     expect(html).toContain('data-testid="storyboard-review"');
@@ -48,5 +50,8 @@ describe("storyboard review", () => {
     expect(html).toContain('data-testid="storyboard-render-progress"');
     expect(html).toContain('data-testid="storyboard-cancel-render"');
     expect(html).toContain("42%");
+    expect(html).toContain('data-testid="storyboard-output-preview"');
+    expect(html).toContain('data-aspect="9:16"');
+    expect(html).toContain("1080×1920");
   });
 });

@@ -115,7 +115,13 @@ export async function assembleStoryboardMp4({
     });
   };
   const cacheKey = (shot) =>
-    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}`;
+    `${outWidth}x${outHeight}@${rate}:${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}`;
+  if (encodedCache) {
+    const live = new Set(plan.map((item) => cacheKey(item.shot)));
+    for (const key of encodedCache.keys()) {
+      if (!live.has(key)) encodedCache.delete(key);
+    }
+  }
   for (const item of plan) {
     signal?.throwIfAborted();
     const cached = encodedCache?.get(cacheKey(item.shot));

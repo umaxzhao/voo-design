@@ -73,6 +73,7 @@ describe("storyboard project store", () => {
     expect(shouldRestoreMovie(meta, shots)).toBe(true);
     expect(shouldRestoreMovie(meta, [{ ...shots[0], outPoint: 1 }])).toBe(false);
     expect(shouldRestoreMovie(meta, [shots[0], { id: "b" }])).toBe(false);
+    expect(shouldRestoreMovie(meta, shots, { aspect: "9:16", quality: "1080p" })).toBe(false);
   });
 
   it("persists, restores and clears the final movie", async () => {
