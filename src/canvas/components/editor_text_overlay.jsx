@@ -164,6 +164,13 @@ export default function EditorTextOverlay({
           letterSpacing: (node.letterSpacing ?? 0) * viewport.zoom,
           lineHeight,
           caretColor: node.fill,
+          // A drop shadow is part of the layer's silhouette; leaving it out
+          // makes the text look like it jumps up when editing starts.
+          ...(node.shadow?.enabled
+            ? {
+                textShadow: `${(node.shadow.offsetX ?? 0) * viewport.zoom}px ${(node.shadow.offsetY ?? 0) * viewport.zoom}px ${(node.shadow.blur ?? 0) * viewport.zoom}px ${node.shadow.color}`,
+              }
+            : {}),
           // 直排: stack the characters and advance the columns with the same
           // right-to-left flow the canvas painter uses (vertical-rl).
           writingMode: vertical ? "vertical-rl" : "horizontal-tb",
