@@ -115,6 +115,17 @@ export function sceneVideoMimeType(format) {
   return MIME_TYPES[format]?.find((type) => globalThis.MediaRecorder?.isTypeSupported?.(type)) ?? null;
 }
 
+/**
+ * MediaRecorder defaults to a low bitrate, which visibly mushes gradients and
+ * type at export size. Scale with pixels per second, bounded so 4K stays sane
+ * and small canvases do not waste bytes.
+ */
+export function sceneVideoBitrate(width, height, fps) {
+  const pixels = Math.max(1, width) * Math.max(1, height);
+  const rate = Math.max(1, fps);
+  return Math.round(Math.min(40_000_000, Math.max(4_000_000, pixels * rate * 0.12)));
+}
+
 function nextFrame(signal) {
   return new Promise((resolve, reject) => {
     const frame = requestAnimationFrame((time) => {
@@ -162,7 +173,11 @@ export async function exportSceneVideo(engine, { format, resolveCanvas, onProgre
   for (const track of audio?.tracks ?? []) stream.addTrack(track);
   let recorder;
   try {
-    recorder = new MediaRecorder(stream, { mimeType });
+    recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: sceneVideoBitrate(canvas.width, canvas.height, frameRate),
+      ...(audio ? { audioBitsPerSecond: 192_000 } : {}),
+    });
     const chunks = [];
     let recorderError;
     const completed = new Promise((resolve, reject) => {

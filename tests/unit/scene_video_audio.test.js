@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectAudibleLayers } from "../../src/canvas/editor/scene-video-export.js";
+import { collectAudibleLayers, sceneVideoBitrate } from "../../src/canvas/editor/scene-video-export.js";
 
 describe("video export audio", () => {
   it("collects only audible, visible video/audio layers", () => {
@@ -14,5 +14,11 @@ describe("video export audio", () => {
       ],
     };
     expect(collectAudibleLayers(doc).map((node) => node.id)).toEqual(["video", "audio"]);
+  });
+
+  it("scales the recorder bitrate with output pixels and caps it", () => {
+    expect(sceneVideoBitrate(1920, 1080, 30)).toBeGreaterThan(4_000_000);
+    expect(sceneVideoBitrate(3840, 2160, 60)).toBe(40_000_000);
+    expect(sceneVideoBitrate(320, 200, 30)).toBe(4_000_000);
   });
 });
