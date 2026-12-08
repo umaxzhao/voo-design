@@ -2818,6 +2818,14 @@ fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Nod
 }
 
 /// Pixel size of an encoded image, reading only its header.
+/// Characters that need an emoji-capable font: pictographs, variation
+/// selectors and zero-width joiners used by emoji sequences.
+fn is_emoji(character: char) -> bool {
+    let code = character as u32;
+    matches!(code,
+        0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x200D | 0x1F1E6..=0x1F1FF)
+}
+
 fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format().ok()?;
@@ -3288,6 +3296,14 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                 if content.is_empty() { continue; }
                 let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
                 let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif");
+                // usvg fails the whole line when an emoji is missing from the first
+                // family, so emoji text lists the emoji fonts first and falls back
+                // to the node family for everything else.
+                let family = if content.chars().any(is_emoji) {
+                    format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+                } else {
+                    family.to_owned()
+                };
                 let weight = font_weight(node);
                 let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
                     " font-style=\"italic\""
@@ -3315,7 +3331,7 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     let baseline = node.y + index as f32 * line_height + font_size * 0.8;
                     out.push_str(&format!(
                         "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                        svg_escape(fill), svg_escape(family), svg_escape(line)));
+                        svg_escape(fill), svg_escape(&family), svg_escape(line)));
                 }
                 out.push_str("  </g>\n");
             }
@@ -3906,6 +3922,22 @@ mod tests {
             "shadow": { "enabled": false }
         }));
         assert_eq!(text_shadow(&node, 1.0), None);
+    }
+
+    #[test]
+    fn emoji_text_lists_the_emoji_fonts_first() {
+        assert!(is_emoji('🎨'));
+        assert!(is_emoji('\u{fe0f}'));
+        assert!(!is_emoji('中'));
+        assert!(!is_emoji('A'));
+        let mut document = Document::new(200.0, 100.0);
+        let mut emoji = Node::text(0.0, 0.0, "Hi 🎨");
+        emoji.extra.insert("fontFamily".into(), Value::String("Inter".into()));
+        document.add(emoji);
+        document.add(Node::text(0.0, 40.0, "Plain"));
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("font-family=\"Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, Inter\""), "{svg}");
+        assert!(svg.contains("font-family=\"sans-serif\""));
     }
 
     #[test]
