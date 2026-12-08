@@ -12,7 +12,7 @@ import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskba
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import StoryboardReview from "./storyboard_review.jsx";
-import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPromptSummary, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
+import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPlayableDuration, shotPromptSummary, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
@@ -218,6 +218,8 @@ function EditorContextualTaskBar({
   const storyboardRequestRef = useRef(null);
   const pendingShotRef = useRef(null);
   const encodedShotCacheRef = useRef(new Map());
+  const storyboardPastRef = useRef([]);
+  const storyboardFutureRef = useRef([]);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -257,6 +259,8 @@ function EditorContextualTaskBar({
     setTimelinePlaying(false);
     releaseStoryboardAssets();
     cancelPendingShot();
+    storyboardPastRef.current = [];
+    storyboardFutureRef.current = [];
     setStoryboard(null);
     storyboardRequestRef.current = null;
   }, [selectionKey, hasSelection]);
@@ -432,6 +436,30 @@ function EditorContextualTaskBar({
     pendingShotRef.current?.cancel?.();
     pendingShotRef.current = null;
   };
+  const commitStoryboard = (updater) => {
+    const current = storyboardRef.current;
+    const next = typeof updater === "function" ? updater(current) : updater;
+    if (next === current) return;
+    storyboardPastRef.current.push(current);
+    if (storyboardPastRef.current.length > 50) storyboardPastRef.current.shift();
+    storyboardFutureRef.current = [];
+    storyboardRef.current = next;
+    setStoryboard(next);
+  };
+  const undoStoryboard = () => {
+    const previous = storyboardPastRef.current.pop();
+    if (previous === undefined) return;
+    storyboardFutureRef.current.push(storyboardRef.current);
+    storyboardRef.current = previous;
+    setStoryboard(previous);
+  };
+  const redoStoryboard = () => {
+    const next = storyboardFutureRef.current.pop();
+    if (next === undefined) return;
+    storyboardPastRef.current.push(storyboardRef.current);
+    storyboardRef.current = next;
+    setStoryboard(next);
+  };
   const releaseStoryboardAssets = (shots = storyboardRef.current) => {
     for (const shot of shots ?? []) {
       if (shot.videoAsset?.url?.startsWith("blob:")) {
@@ -442,6 +470,8 @@ function EditorContextualTaskBar({
   const closeAiInput = () => {
     cancelPendingShot();
     releaseStoryboardAssets();
+    storyboardPastRef.current = [];
+    storyboardFutureRef.current = [];
     setAiInputOpen(false);
     setAiInputMode("agent");
     setStoryboard(null);
@@ -836,7 +866,7 @@ function EditorContextualTaskBar({
   const showEmbeddedTimeline = Boolean(timelineExpanded && engine && islandDoc);
   const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
   const updateStoryboardShot = (index, patch) => {
-    setStoryboard((shots) =>
+    commitStoryboard((shots) =>
       (shots ?? []).map((shot, i) => (i === index ? { ...shot, ...patch } : shot)),
     );
   };
@@ -849,13 +879,23 @@ function EditorContextualTaskBar({
     if (removed?.videoAsset?.url?.startsWith("blob:")) {
       URL.revokeObjectURL(removed.videoAsset.url);
     }
-    setStoryboard((shots) => (shots ?? []).filter((_, i) => i !== index));
+    commitStoryboard((shots) => (shots ?? []).filter((_, i) => i !== index));
   };
   const addStoryboardShot = () => {
-    setStoryboard((shots) => [
+    commitStoryboard((shots) => [
       ...(shots ?? []),
       createShot({ duration: 5 }),
     ]);
+  };
+  const moveStoryboardShot = (from, to) => {
+    if (from === to) return;
+    commitStoryboard((shots) => {
+      const list = [...(shots ?? [])];
+      if (from < 0 || from >= list.length || to < 0 || to >= list.length) return shots;
+      const [moved] = list.splice(from, 1);
+      list.splice(to, 0, moved);
+      return list;
+    });
   };
   const completeStoryboardText = async (prompt) => {
     const { streamLayoutText } = await import("../store/layout_action_helpers.js");
@@ -872,7 +912,7 @@ function EditorContextualTaskBar({
         totalSeconds: totalSeconds ?? Math.max(5, Math.round(totalDuration(storyboard ?? []) || 20)),
         complete: completeStoryboardText,
       });
-      if (shots.length) setStoryboard(shots);
+      if (shots.length) commitStoryboard(shots);
     } catch {
       setStoryboardError(t("storyboard.error.split"));
     } finally {
@@ -886,7 +926,7 @@ function EditorContextualTaskBar({
     setStoryboardError(null);
     try {
       const next = await regenerateStoryboardShot({ shot, complete: completeStoryboardText });
-      if (next) setStoryboard((shots) => replaceShot(shots, shot.id, next));
+      if (next) commitStoryboard((shots) => replaceShot(shots, shot.id, next));
     } catch {
       setStoryboardError(t("storyboard.error.split"));
     } finally {
@@ -897,7 +937,7 @@ function EditorContextualTaskBar({
     const shot = storyboard?.[index];
     if (!shot || pendingShotRef.current || shot.state === "generating") return;
     const knownIds = videoNodeIds(engine?.getDocument?.());
-    setStoryboard((shots) =>
+    commitStoryboard((shots) =>
       (shots ?? []).map((item) =>
         item.id === shot.id
           ? {
@@ -944,7 +984,7 @@ function EditorContextualTaskBar({
             // The URL still works for this session.
           }
         }
-        setStoryboard((shots) =>
+        commitStoryboard((shots) =>
           (shots ?? []).map((item) =>
             item.id === shot.id
               ? {
@@ -964,7 +1004,7 @@ function EditorContextualTaskBar({
       },
       onFailed: () => {
         pendingShotRef.current = null;
-        setStoryboard((shots) => setShotState(shots, shot.id, "failed"));
+        commitStoryboard((shots) => setShotState(shots, shot.id, "failed"));
         setStoryboardError(t("storyboard.error.generate"));
       },
       timeoutMs: 120_000,
@@ -980,7 +1020,7 @@ function EditorContextualTaskBar({
   const approveStoryboardShot = (index) => {
     const shot = storyboard?.[index];
     if (!shot) return;
-    setStoryboard((shots) =>
+    commitStoryboard((shots) =>
       setShotState(shots, shot.id, shot.state === "approved" ? "generated" : "approved"),
     );
   };
@@ -989,7 +1029,7 @@ function EditorContextualTaskBar({
     const exported = engine?.exportSelectionPng?.([node.id]);
     const thumbnail = typeof exported === "string" ? exported : exported?.dataUrl;
     if (!thumbnail) return;
-    setStoryboard((shots) =>
+    commitStoryboard((shots) =>
       (shots ?? []).map((shot, i) =>
         i === index ? { ...shot, keyframeId: node.id, thumbnail } : shot,
       ),
@@ -1014,7 +1054,7 @@ function EditorContextualTaskBar({
     const assetId = blob
       ? await persistStoryboardVideo(storyboardProjectId, target.id, blob).catch(() => null)
       : metadata.assetId ?? null;
-    setStoryboard((shots) =>
+    commitStoryboard((shots) =>
       (shots ?? []).map((shot, i) => {
         if (i !== index) return shot;
         if (shot.videoAsset?.url?.startsWith("blob:")) {
@@ -1077,7 +1117,7 @@ function EditorContextualTaskBar({
         drawFrame: async (ctx, shot, localFrame, _globalFrame, info) => {
           const video = videos.get(shot.id);
           if (!video) throw new Error("shot video missing");
-          await seekVideo(video, localFrame / info.fps);
+          await seekVideo(video, (shot.inPoint ?? 0) + localFrame / info.fps);
           const scale = Math.max(
             info.width / Math.max(1, video.videoWidth),
             info.height / Math.max(1, video.videoHeight),
@@ -1093,7 +1133,7 @@ function EditorContextualTaskBar({
           );
         },
         renderAudio: async (completed) => {
-          const total = completed.reduce((sum, shot) => sum + shot.duration, 0);
+          const total = completed.reduce((sum, shot) => sum + shotPlayableDuration(shot), 0);
           const context = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * 48000)), 48000);
           let start = 0;
           for (const shot of completed) {
@@ -1106,11 +1146,11 @@ function EditorContextualTaskBar({
               gain.gain.value = Math.min(1, Math.max(0, shot.media?.volume ?? 1));
               source.connect(gain);
               gain.connect(context.destination);
-              source.start(start, 0, Math.min(shot.duration, buffer.duration));
+              source.start(start, shot.inPoint ?? 0, Math.min(shotPlayableDuration(shot), buffer.duration - (shot.inPoint ?? 0)));
             } catch {
               // A clip without decodable audio still contributes picture.
             }
-            start += shot.duration;
+            start += shotPlayableDuration(shot);
           }
           return context.startRendering();
         },
@@ -1225,6 +1265,11 @@ function EditorContextualTaskBar({
             onUseSelection={useSelectionKeyframe}
             onRenderMp4={renderStoryboardMp4}
             onAttachVideo={attachStoryboardVideo}
+            onMove={moveStoryboardShot}
+            onUndo={undoStoryboard}
+            onRedo={redoStoryboard}
+            canUndo={storyboardPastRef.current.length > 0}
+            canRedo={storyboardFutureRef.current.length > 0}
             busy={storyboardBusy}
             error={storyboardError}
           />

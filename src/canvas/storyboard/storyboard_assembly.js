@@ -8,6 +8,7 @@ import {
   pickAvcCodec,
   sceneVideoBitrate,
 } from "../editor/scene-video-export.js";
+import { shotPlayableDuration } from "./storyboard_model.js";
 
 export const STORYBOARD_ASSEMBLY_FAILED = "STORYBOARD_ASSEMBLY_FAILED";
 
@@ -16,7 +17,7 @@ export function planStoryboardFrames(shots, fps = 30) {
   const rate = Math.max(1, Number(fps) || 30);
   let startFrame = 0;
   return (shots ?? []).map((shot, index) => {
-    const duration = Math.max(1 / rate, Number(shot?.duration) || 0);
+    const duration = Math.max(1 / rate, shotPlayableDuration(shot));
     const frameCount = Math.max(1, Math.round(duration * rate));
     const item = { shot, index, startFrame, frameCount, duration: frameCount / rate };
     startFrame += frameCount;
@@ -99,7 +100,7 @@ export async function assembleStoryboardMp4({
   let doneFrames = 0;
   let reused = 0;
   const cacheKey = (shot) =>
-    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}`;
+    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}`;
   for (const item of plan) {
     signal?.throwIfAborted();
     const cached = encodedCache?.get(cacheKey(item.shot));
@@ -149,7 +150,7 @@ export async function assembleStoryboardMp4({
       }
       if (!ok) break;
       const frame = new VideoFrame(canvas, {
-        timestamp: Math.round(((item.startFrame + local) / rate) * 1e6),
+        timestamp: Math.round((local / rate) * 1e6),
         duration: Math.round(1e6 / rate),
       });
       encoder.encode(frame, { keyFrame: local === 0 });
@@ -214,7 +215,22 @@ export async function assembleStoryboardMp4({
     fastStart: "in-memory",
   });
   for (const item of encodedShots) {
-    for (const { chunk, meta } of item.chunks) muxer.addVideoChunk(chunk, meta);
+    const offset = Math.round((item.startFrame / rate) * 1e6);
+    for (const { chunk, meta } of item.chunks) {
+      // Cached chunks carry shot-local timestamps so they survive reordering;
+      // shift them onto the assembled timeline at mux time.
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      muxer.addVideoChunk(
+        new EncodedVideoChunk({
+          type: chunk.type,
+          timestamp: chunk.timestamp + offset,
+          duration: chunk.duration,
+          data,
+        }),
+        meta,
+      );
+    }
   }
   if (audioBuffer) {
     const encoded = await encodeExportAudio(audioBuffer, muxer);
@@ -234,7 +250,7 @@ export async function assembleStoryboardMp4({
     failedError: failed?.error ?? null,
     audioError,
     reusedShots: reused,
-    duration: completedShots.reduce((sum, shot) => sum + (Number(shot.duration) || 0), 0),
+    duration: completedShots.reduce((sum, shot) => sum + shotPlayableDuration(shot), 0),
     frames: encodedShots.reduce((sum, item) => sum + item.frameCount, 0),
     width: outWidth,
     height: outHeight,

@@ -13,6 +13,14 @@ describe("storyboard assembly", () => {
     ]);
   });
 
+  it("follows the shot trim when a real clip is attached", () => {
+    const plan = planStoryboardFrames([
+      { id: "a", duration: 10, videoAsset: { duration: 10 }, inPoint: 2, outPoint: 4 },
+    ], 10);
+    expect(plan[0].frameCount).toBe(20);
+    expect(plan[0].duration).toBe(2);
+  });
+
   it("rejects an empty board before touching the renderer", async () => {
     await expect(
       assembleStoryboardMp4({ shots: [], width: 320, height: 180, drawFrame: () => {} }),

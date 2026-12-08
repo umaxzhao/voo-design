@@ -7,6 +7,7 @@ export default {
   "storyboard.approve": "确认并生成视频",
   "storyboard.renderMp4": "渲染 MP4",
   "storyboard.attachVideo": "接入生成的视频片段",
+  "storyboard.reorderShot": "拖动调整镜头顺序",
   "storyboard.videoReady": "片段",
   "storyboard.error.missingVideo": "拼接前每个镜头都需要真实视频片段；缩略图只用于预览。",
   "storyboard.error.render": "MP4 拼接失败。已完成的镜头会保留，可重试失败镜头。",

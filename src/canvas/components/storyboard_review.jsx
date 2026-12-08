@@ -2,6 +2,7 @@ import PropTypes from "prop-types";
 import { useRef, useState } from "react";
 import {
   Check,
+  GripVertical,
   ImagePlus,
   Play,
   Plus,
@@ -46,6 +47,11 @@ export default function StoryboardReview({
   onUseSelection,
   onRenderMp4,
   onAttachVideo,
+  onMove,
+  onUndo,
+  onRedo,
+  canUndo = false,
+  canRedo = false,
   busy = false,
   error = null,
 }) {
@@ -105,8 +111,28 @@ export default function StoryboardReview({
             data-testid={`storyboard-shot-${index}`}
             title={shot.promptSummary || undefined}
             className="flex flex-col gap-1 rounded-lg bg-white/[0.04] p-1.5"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => {
+              event.preventDefault();
+              const from = Number(event.dataTransfer.getData("text/voo-shot"));
+              if (Number.isInteger(from) && from !== index) onMove?.(from, index);
+            }}
           >
             <div className="flex items-center gap-1.5">
+              <span
+                draggable
+                role="button"
+                tabIndex={-1}
+                aria-label={t("storyboard.reorderShot")}
+                title={t("storyboard.reorderShot")}
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = "move";
+                  event.dataTransfer.setData("text/voo-shot", String(index));
+                }}
+                className="cursor-grab text-neutral-500 hover:text-neutral-300 active:cursor-grabbing"
+              >
+                <GripVertical size={11} />
+              </span>
               <div className="flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-800 text-[10px] font-mono text-neutral-400">
                 {shot.thumbnail ? (
                   <img src={shot.thumbnail} alt="" className="h-full w-full object-cover" />
@@ -198,6 +224,44 @@ export default function StoryboardReview({
                 ))}
               </select>
             </div>
+            {shot.videoAsset ? (() => {
+              const max = Math.max(0, Number(shot.videoAsset.duration) || 0);
+              const start = Math.min(max, Math.max(0, Number(shot.inPoint) || 0));
+              const end = shot.outPoint == null ? max : Math.min(max, Math.max(start, Number(shot.outPoint)));
+              return (
+                <div className="flex items-center gap-1 text-[9px] text-neutral-500">
+                  <span>In</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max={end}
+                    step="0.01"
+                    value={start}
+                    aria-label={`In point ${index + 1}`}
+                    onChange={(event) => {
+                      const next = Math.min(end, Math.max(0, event.currentTarget.valueAsNumber || 0));
+                      onChange(index, { inPoint: next });
+                    }}
+                    className={`${FIELD} h-5 w-14 text-right`}
+                  />
+                  <span>Out</span>
+                  <input
+                    type="number"
+                    min={start}
+                    max={max}
+                    step="0.01"
+                    value={end}
+                    aria-label={`Out point ${index + 1}`}
+                    onChange={(event) => {
+                      const next = Math.min(max, Math.max(start, event.currentTarget.valueAsNumber || max));
+                      onChange(index, { outPoint: next });
+                    }}
+                    className={`${FIELD} h-5 w-14 text-right`}
+                  />
+                  <span className="truncate">/ {max.toFixed(2)}s · {(end - start).toFixed(2)}s</span>
+                </div>
+              );
+            })() : null}
             <div className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9px] text-neutral-500">
               {shot.model ? <span>{shot.model}</span> : null}
               {shot.videoAsset ? (
@@ -282,6 +346,22 @@ export default function StoryboardReview({
         <span className="flex-1" />
         <button
           type="button"
+          onClick={onUndo}
+          disabled={!canUndo || busy}
+          className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+        >
+          ↶
+        </button>
+        <button
+          type="button"
+          onClick={onRedo}
+          disabled={!canRedo || busy}
+          className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+        >
+          ↷
+        </button>
+        <button
+          type="button"
           onClick={onCancel}
           className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
         >
@@ -326,6 +406,11 @@ StoryboardReview.propTypes = {
   onUseSelection: PropTypes.func,
   onRenderMp4: PropTypes.func,
   onAttachVideo: PropTypes.func,
+  onMove: PropTypes.func,
+  onUndo: PropTypes.func,
+  onRedo: PropTypes.func,
+  canUndo: PropTypes.bool,
+  canRedo: PropTypes.bool,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };

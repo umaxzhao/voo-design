@@ -83,6 +83,8 @@ const SHOT_DEFAULTS = Object.freeze({
   assetHash: null,
   generatedAt: null,
   retryCount: 0,
+  inPoint: 0,
+  outPoint: null,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -149,6 +151,8 @@ export function normalizeShot(raw = {}) {
     assetHash: typeof source.assetHash === "string" ? source.assetHash : null,
     generatedAt: Number.isFinite(source.generatedAt) ? source.generatedAt : null,
     retryCount: Number.isFinite(source.retryCount) ? source.retryCount : 0,
+    inPoint: Number.isFinite(source.inPoint) ? Math.max(0, source.inPoint) : 0,
+    outPoint: Number.isFinite(source.outPoint) ? Math.max(0, source.outPoint) : null,
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";
@@ -329,6 +333,27 @@ export function shotPromptSummary(shot, max = 140) {
     .filter(Boolean)
     .join(" · ")
     .slice(0, max);
+}
+
+/** Trimmed length of a shot, clamped to its real clip when one is attached. */
+export function shotPlayableDuration(shot) {
+  const source = Number(shot?.videoAsset?.duration);
+  if (!(Number.isFinite(source) && source > 0)) {
+    return Math.max(0.001, Number(shot?.duration) || 0);
+  }
+  const max = source;
+  const start = Math.min(max, Math.max(0, Number(shot?.inPoint) || 0));
+  const end = Math.min(
+    max,
+    Math.max(
+      start,
+      shot?.outPoint != null && Number.isFinite(Number(shot.outPoint))
+        ? Number(shot.outPoint)
+        : max,
+    ),
+  );
+  const trimmed = end - start;
+  return trimmed > 0 ? trimmed : Math.max(0.001, Number(shot?.duration) || 0);
 }
 
 /** Replace one shot while keeping its stable id. */

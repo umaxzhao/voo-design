@@ -8,6 +8,7 @@ import {
   parseSplitReply,
   replaceShot,
   setShotState,
+  shotPlayableDuration,
   storyboardReady,
   totalDuration,
 } from "../../src/canvas/storyboard/storyboard_model.js";
@@ -65,6 +66,19 @@ describe("storyboard shot model", () => {
     shots = setShotState(shots, shots[1].id, "approved");
     expect(storyboardReady(shots)).toBe(true);
     expect(compileStoryboardPrompt(shots)).toContain("[Shot 2/2");
+  });
+
+  it("uses in/out trim as the playable duration", () => {
+    const trimmed = createShot({
+      duration: 5,
+      videoAsset: { duration: 10 },
+      inPoint: 2,
+      outPoint: 7,
+    });
+    expect(shotPlayableDuration(trimmed)).toBe(5);
+    expect(
+      shotPlayableDuration(createShot({ videoAsset: { duration: 10 }, inPoint: 3 })),
+    ).toBe(7);
   });
 
   it("replaces one shot without changing its row identity", () => {

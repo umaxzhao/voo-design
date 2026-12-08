@@ -7,6 +7,7 @@ export default {
   "storyboard.approve": "Approve & generate video",
   "storyboard.renderMp4": "Render MP4",
   "storyboard.attachVideo": "Attach the generated video clip",
+  "storyboard.reorderShot": "Drag to reorder shot",
   "storyboard.videoReady": "Clip",
   "storyboard.error.missingVideo": "Every shot needs a generated video clip before assembling. Thumbnails are previews only.",
   "storyboard.error.render": "The MP4 assembly failed. Completed shots are kept; retry the failed shot.",
