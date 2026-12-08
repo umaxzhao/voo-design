@@ -145,6 +145,8 @@ export function cycleToolFamily({
 export const TOOL_SHIFT_KEYS = {
   KeyP: TOOL.FREE_PEN,
   KeyL: TOOL.ARROW,
+  // Figma draws a Section with Shift+S. S alone stays the clone stamp.
+  KeyS: TOOL.SECTION,
 };
 
 /**

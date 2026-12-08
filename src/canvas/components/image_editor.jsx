@@ -1288,6 +1288,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onZoomToFit: multi ? fitAll : undefined,
     onZoomToHundred: multi ? zoomSharedHundred : undefined,
     onToggleShortcuts: () => setShortcutsOpen((open) => !open),
+    onRenameSelection: () => {
+      const id = engine?.getSelected?.()?.id ?? engine?.getSelectedIds?.()?.[0];
+      if (id) window.dispatchEvent(new CustomEvent("voo:rename-layer", { detail: { id } }));
+    },
     onToggleRulers: toggleRulers,
     onToggleGuides: toggleGuides,
     onClearGuides: handleClearGuides,
