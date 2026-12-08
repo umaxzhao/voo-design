@@ -514,7 +514,9 @@ impl EditorView {
     fn export_svg(&mut self, cx: &mut Context<Self>) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("SVG", &["svg"]).set_file_name("design.svg").save_file() else { return };
-        self.status = match std::fs::write(&path, document_to_svg(self.history.document(), &self.assets)) {
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let svg = document_to_svg_with(self.history.document(), &self.assets, Some(&measurer));
+        self.status = match std::fs::write(&path, svg) {
             Ok(()) => format!("Exported {}", path.display()),
             Err(error) => format!("{}: {error}", path.display()),
         };
@@ -1535,72 +1537,6 @@ impl EditorView {
                     thickness: decoration_thickness, color: Some(text_color),
                 }),
             };
-            let runs_for_line: Vec<TextRun> = if runs.is_empty() {
-                match selected {
-                    Some((start, end)) => {
-                        let mut line_runs = Vec::new();
-                        if start > 0 { line_runs.push(base_run(start, None)); }
-                        line_runs.push(base_run(end - start, Some(selection_color)));
-                        if end < line_text.len() { line_runs.push(base_run(line_text.len() - end, None)); }
-                        line_runs
-                    }
-                    None => vec![base_run(line_text.len(), None)],
-                }
-            } else {
-                // Inline runs share the line's font size (a GPUI shaped line has
-                // one size); family, weight, style, colour and decoration vary.
-                text_segments(&runs, line_start, line_end).into_iter().map(|(start, end, style)| {
-                    let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
-                    let segment = content.get(start..end).unwrap_or("");
-                    let family = style_value("fontFamily").and_then(Value::as_str)
-                        .map(str::to_owned)
-                        .unwrap_or_else(|| node.extra.get("fontFamily").and_then(Value::as_str)
-                            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned()));
-                    let family = if segment.chars().any(is_emoji) {
-                        format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
-                    } else {
-                        family
-                    };
-                    let mut segment_font = font(SharedString::from(family));
-                    let weight = match style_value("fontWeight") {
-                        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
-                        Some(Value::String(text)) => match text.as_str() {
-                            "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
-                            other => other.parse().unwrap_or(400.0),
-                        },
-                        _ => font_weight(node),
-                    };
-                    segment_font.weight = FontWeight(weight);
-                    let italic = style_value("italic").and_then(Value::as_bool)
-                        .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
-                    if italic { segment_font.style = gpui::FontStyle::Italic; }
-                    let segment_color = style_value("fill").and_then(Value::as_str)
-                        .map(|value| color(value))
-                        .unwrap_or_else(|| color(node.fill.as_deref().unwrap_or("#191919")));
-                    let underlined = style_value("underline").and_then(Value::as_bool).unwrap_or(underline);
-                    let struck = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(strikethrough);
-                    TextRun {
-                        len: end - start,
-                        font: segment_font,
-                        color: segment_color.into(),
-                        background_color: None,
-                        underline: underlined.then(|| gpui::UnderlineStyle {
-                            thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
-                        }),
-                        strikethrough: struck.then(|| gpui::StrikethroughStyle {
-                            thickness: decoration_thickness, color: Some(segment_color.into()),
-                        }),
-                    }
-                }).collect()
-            };
-            let line = window.text_system().shape_line(
-                SharedString::from(line_text.to_owned()), px(font_size), &runs_for_line, None);
-            let x = match align {
-                "center" => px((box_width - f32::from(line.width)) / 2.0),
-                "right" => px(box_width - f32::from(line.width)),
-                _ => px(0.0),
-            };
-            let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
             let plain_run = |run_color: Hsla| TextRun {
                 len: line_text.len(),
                 font: selected_font.clone(),
@@ -1609,17 +1545,128 @@ impl EditorView {
                 underline: None,
                 strikethrough: None,
             };
+
+            if runs.is_empty() {
+                let line_runs: Vec<TextRun> = match selected {
+                    Some((start, end)) => {
+                        let mut line_runs = Vec::new();
+                        if start > 0 { line_runs.push(base_run(start, None)); }
+                        line_runs.push(base_run(end - start, Some(selection_color)));
+                        if end < line_text.len() { line_runs.push(base_run(line_text.len() - end, None)); }
+                        line_runs
+                    }
+                    None => vec![base_run(line_text.len(), None)],
+                };
+                let line = window.text_system().shape_line(
+                    SharedString::from(line_text.to_owned()), px(font_size), &line_runs, None);
+                let x = match align {
+                    "center" => px((box_width - f32::from(line.width)) / 2.0),
+                    "right" => px(box_width - f32::from(line.width)),
+                    _ => px(0.0),
+                };
+                let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
+                if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
+                    let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
+                    let shadow_line = window.text_system().shape_line(
+                        SharedString::from(line_text.to_owned()), px(font_size),
+                        std::slice::from_ref(&run), None);
+                    let _ = shadow_line.paint(
+                        point(origin.x + px(dx), origin.y + px(dy)), line_height, window, cx);
+                }
+                if let Some((stroke_color, width)) = stroke {
+                    // GPUI cannot outline glyphs, so the outline is approximated
+                    // by painting the line in eight directions around it.
+                    let run = plain_run(stroke_color.into());
+                    let stroke_line = window.text_system().shape_line(
+                        SharedString::from(line_text.to_owned()), px(font_size),
+                        std::slice::from_ref(&run), None);
+                    let radius = width / 2.0;
+                    for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
+                        (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                        let _ = stroke_line.paint(
+                            point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                            line_height, window, cx);
+                    }
+                }
+                let _ = line.paint(origin, line_height, window, cx);
+                top += f32::from(line_height);
+                continue;
+            }
+
+            // Inline runs: shape every segment at its own size, then align the
+            // baselines and advance the pen by the real widths.
+            let mut shaped_segments: Vec<(gpui::ShapedLine, f32)> = Vec::new();
+            for (start, end, style) in text_segments(&runs, line_start, line_end) {
+                let segment = content.get(start..end).unwrap_or("");
+                if segment.is_empty() { continue; }
+                let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+                let family = style_value("fontFamily").and_then(Value::as_str).map(str::to_owned)
+                    .unwrap_or_else(|| node.extra.get("fontFamily").and_then(Value::as_str)
+                        .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned()));
+                let family = if segment.chars().any(is_emoji) {
+                    format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+                } else {
+                    family
+                };
+                let mut segment_font = font(SharedString::from(family));
+                let weight = match style_value("fontWeight") {
+                    Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
+                    Some(Value::String(text)) => match text.as_str() {
+                        "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
+                        other => other.parse().unwrap_or(400.0),
+                    },
+                    _ => font_weight(node),
+                };
+                segment_font.weight = FontWeight(weight);
+                let italic = style_value("italic").and_then(Value::as_bool)
+                    .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
+                if italic { segment_font.style = gpui::FontStyle::Italic; }
+                let segment_size = style_value("fontSize").and_then(Value::as_f64)
+                    .map(|value| value as f32 * self.zoom).unwrap_or(font_size);
+                let segment_color = style_value("fill").and_then(Value::as_str).map(color)
+                    .unwrap_or_else(|| color(node.fill.as_deref().unwrap_or("#191919")));
+                let underlined = style_value("underline").and_then(Value::as_bool).unwrap_or(underline);
+                let struck = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(strikethrough);
+                let run = TextRun {
+                    len: segment.len(),
+                    font: segment_font,
+                    color: segment_color.into(),
+                    background_color: None,
+                    underline: underlined.then(|| gpui::UnderlineStyle {
+                        thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
+                    }),
+                    strikethrough: struck.then(|| gpui::StrikethroughStyle {
+                        thickness: decoration_thickness, color: Some(segment_color.into()),
+                    }),
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(segment.to_owned()), px(segment_size),
+                    std::slice::from_ref(&run), None);
+                shaped_segments.push((shaped, segment_size));
+            }
+            if shaped_segments.is_empty() {
+                top += f32::from(line_height);
+                continue;
+            }
+            let ratio = f32::from(line_height) / font_size.max(1.0);
+            let tallest = shaped_segments.iter().map(|(_, size)| *size).fold(font_size, f32::max);
+            let line_height_line = px(tallest * ratio);
+            let total: f32 = shaped_segments.iter().map(|(line, _)| f32::from(line.width)).sum();
+            let x = match align {
+                "center" => px((box_width - total) / 2.0),
+                "right" => px(box_width - total),
+                _ => px(0.0),
+            };
+            let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
             if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
                 let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
                 let shadow_line = window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
                     std::slice::from_ref(&run), None);
                 let _ = shadow_line.paint(
-                    point(origin.x + px(dx), origin.y + px(dy)), line_height, window, cx);
+                    point(origin.x + px(dx), origin.y + px(dy)), line_height_line, window, cx);
             }
             if let Some((stroke_color, width)) = stroke {
-                // GPUI cannot outline glyphs, so the outline is approximated by
-                // painting the line in eight directions around the caret.
                 let run = plain_run(stroke_color.into());
                 let stroke_line = window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
@@ -1629,11 +1676,20 @@ impl EditorView {
                     (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
                     let _ = stroke_line.paint(
                         point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
-                        line_height, window, cx);
+                        line_height_line, window, cx);
                 }
             }
-            let _ = line.paint(origin, line_height, window, cx);
-            top += f32::from(line_height);
+            let baselines: Vec<f32> = shaped_segments.iter().map(|(line, _)| {
+                (f32::from(line_height_line) - f32::from(line.ascent) - f32::from(line.descent)) / 2.0
+                    + f32::from(line.ascent)
+            }).collect();
+            let common = baselines.iter().cloned().fold(0.0f32, f32::max);
+            let mut pen = origin.x;
+            for ((line, _), baseline) in shaped_segments.iter().zip(baselines) {
+                let _ = line.paint(point(pen, origin.y + px(common - baseline)), line_height_line, window, cx);
+                pen += line.width;
+            }
+            top += f32::from(line_height_line);
         }
     }
 
@@ -3141,6 +3197,16 @@ fn svg_mask_shape(node: &Node, assets: &[Asset]) -> Option<String> {
 }
 
 pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
+    document_to_svg_with(document, assets, None)
+}
+
+/// Renders the document as SVG. `measurer` supplies real glyph advances for
+/// positioning inline runs; without it a character estimate is used.
+pub(crate) fn document_to_svg_with(
+    document: &Document,
+    assets: &[Asset],
+    measurer: Option<&crate::text_measure::TextMeasurer>,
+) -> String {
     let expanded = document.has_instances().then(|| document.expanded());
     let document = expanded.as_ref().unwrap_or(document);
     let mut out = format!(
@@ -3412,8 +3478,13 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                         // ignores style attributes on tspans. Positions are
                         // estimated from character advances.
                         let segments = text_segments(&runs, line_start, line_end);
+                        let width_of = |text: &str, size: f32, family: &str, weight: f32, italic: bool| {
+                            measurer.and_then(|measurer| measurer.measure(
+                                text, family, size, weight as u16, italic))
+                                .unwrap_or_else(|| estimated_text_width(text, size))
+                        };
                         let total: f32 = segments.iter()
-                            .map(|(start, end, _)| estimated_text_width(&content[*start..*end], font_size))
+                            .map(|(start, end, _)| width_of(&content[*start..*end], font_size, &family, weight, false))
                             .sum();
                         let mut pen = match align {
                             "center" => node.x + (node.width - total) / 2.0,
@@ -3458,7 +3529,7 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                                 svg_escape(&segment_fill), svg_escape(&segment_family),
                                 if segment_italic { " font-style=\"italic\"" } else { "" },
                                 svg_escape(segment)));
-                            pen += estimated_text_width(segment, segment_size);
+                            pen += width_of(segment, segment_size, &segment_family, segment_weight, segment_italic);
                         }
                     }
                     line_start = line_end + 1;
@@ -3504,7 +3575,8 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
 /// so the document is drawn through the same serializer the CLI uses.
 pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
     let scale = scale.clamp(0.1, 8.0);
-    let svg = document_to_svg(document, assets);
+    let measurer = crate::text_measure::TextMeasurer::new();
+    let svg = document_to_svg_with(document, assets, Some(&measurer));
     let mut options = resvg::usvg::Options::default();
     options.fontdb_mut().load_system_fonts();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
@@ -4089,6 +4161,28 @@ mod tests {
         // The first segment starts at the node origin.
         assert!(svg.contains("<text x=\"20\""));
         assert!(estimated_text_width("中文", 10.0) > estimated_text_width("ab", 10.0));
+    }
+
+    #[test]
+    fn inline_run_positions_use_measured_advances() {
+        let mut document = Document::new(300.0, 100.0);
+        let mut node = Node::text(20.0, 20.0, "ab CD");
+        node.extra.insert("fontSize".into(), Value::from(20.0));
+        node.extra.insert("fontFamily".into(), Value::String("Helvetica".into()));
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 2, "fill": "#ff0000" },
+            { "start": 3, "end": 5, "fontWeight": "bold" }
+        ]));
+        document.add(node);
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let svg = document_to_svg_with(&document, &[], Some(&measurer));
+        let first = measurer.measure("ab", "Helvetica", 20.0, 400, false).unwrap();
+        let space = measurer.measure(" ", "Helvetica", 20.0, 400, false).unwrap();
+        let expected = 20.0 + first + space;
+        assert!(svg.contains(&format!("<text x=\"{expected}\"")), "missing measured x {expected}\n{svg}");
+        // The estimate is still used without a measurer.
+        let estimated = document_to_svg(&document, &[]);
+        assert!(estimated.contains("<text"));
     }
 
     #[test]

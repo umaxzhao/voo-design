@@ -12,6 +12,8 @@ serde_json = "1"
 uuid = { version = "1", features = ["v4"] }
 rfd = "0.15"
 resvg = "0.45"
+fontdb = "0.23"
+rustybuzz = "0.20"
 base64 = "0.22"
 
 # The native canvas layer (blend modes, masks) is built on AppKit and

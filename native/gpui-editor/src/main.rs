@@ -3,6 +3,7 @@ mod document;
 mod psd;
 mod recents;
 mod svg_import;
+mod text_measure;
 mod view;
 mod voo;
 #[cfg(target_os = "macos")]
