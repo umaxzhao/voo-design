@@ -362,7 +362,7 @@ export const EDITOR_MODULES = [
       "tests/unit/color_presets_gradient.test.js", "tests/unit/selection-colours.test.jsx", "tests/unit/figma_panel_parity.test.jsx",
       "src/canvas/components/editor_properties/*", "src/canvas/components/*context*", "src/canvas/components/*taskbar*",
       "src/canvas/components/*toolbar*", "src/canvas/components/editor_pie_menu.jsx", "src/canvas/components/flat_select*",
-      "src/canvas/components/settings*", "src/canvas/components/lazy_module.jsx", "tests/unit/lazy_module.test.jsx", "src/canvas/use_i18n.js", "src/shared/i18n*", "src/shared/i18n/*", "src/canvas/*layout.css",
+      "src/canvas/components/settings*", "src/canvas/components/lazy_module.jsx", "tests/unit/lazy_module.test.jsx", "tests/unit/settings_lazy_tabs.test.jsx", "src/canvas/use_i18n.js", "src/shared/i18n*", "src/shared/i18n/*", "src/canvas/*layout.css",
       "src/canvas/*panels.css", "tests/e2e/inspector-audit-panel.mjs", "src/canvas/components/editor_hooks/use_comments_history_switch.js",
       "tests/e2e/comment-panel-slot-checks.mjs", "src/canvas/components/editor_comments_layout.css", "tests/unit/comments_panel_slot.test.jsx",
       "src/canvas/components/editor_mobile_navigation.css", "src/canvas/components/comment_view_types.js",

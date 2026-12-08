@@ -3,16 +3,28 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
-import SettingsAiModels from "./settings_ai_models.jsx";
-import AgentSettings from "./agent_settings.jsx";
+import LazyModule from "./lazy_module.jsx";
 import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
-import SettingsDesignSystems from "./settings_design_systems.jsx";
-import SettingsMcpSkills from "./settings_mcp_skills.jsx";
-import SettingsRemoteServer from "./settings_remote_server.jsx";
+import { SETTINGS_LAZY_TABS } from "./settings_lazy_tabs.js";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
+
+function SettingsTabSkeleton() {
+  const { t } = useI18n();
+  return (
+    <div
+      role="status"
+      aria-label={t("common.loading")}
+      data-testid="settings-tab-skeleton"
+      className="flex flex-col gap-3"
+    >
+      <div className="h-24 animate-pulse rounded-2xl bg-white/[0.04]" />
+      <div className="h-40 animate-pulse rounded-2xl bg-white/[0.04]" />
+    </div>
+  );
+}
 
 function normalizeInitialTab(tabId) {
   if (tabId === "local-models") return "providers";
@@ -62,6 +74,14 @@ export default function SettingsDrawer({
     window.dispatchEvent(new CustomEvent("voo:open-onboarding"));
   };
   const title = t("settings.drawerTitle");
+  const lazyTab = (tabId, componentProps) => (
+    <LazyModule
+      key={tabId}
+      loader={SETTINGS_LAZY_TABS[tabId]}
+      fallback={<SettingsTabSkeleton />}
+      componentProps={componentProps}
+    />
+  );
 
   return createPortal(
     <div
@@ -151,16 +171,16 @@ export default function SettingsDrawer({
                   </button>
                 )}
               </div>
-              {activeTab === "providers" && (
-                <SettingsAiModels initialSection={aiModelsSection} />
-              )}
-              {activeTab === "remote-server" && <SettingsRemoteServer />}
-              {activeTab === "assistant" && <AgentSettings />}
+              {activeTab === "providers" &&
+                lazyTab("providers", { initialSection: aiModelsSection })}
+              {activeTab === "remote-server" && lazyTab("remote-server")}
+              {activeTab === "assistant" && lazyTab("assistant")}
               {activeTab === "general" && <SettingsGeneral />}
-              {activeTab === "design-systems" && <SettingsDesignSystems />}
-              {activeTab === "mcp-skills" && (
-                <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
-              )}
+              {activeTab === "design-systems" && lazyTab("design-systems")}
+              {activeTab === "mcp-skills" &&
+                lazyTab("mcp-skills", {
+                  initialSection: initialTab === "skills" ? "skills" : "mcp",
+                })}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
             </div>
           </main>
