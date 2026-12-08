@@ -2407,6 +2407,33 @@ fn svg_pen_path(node: &Node) -> Option<String> {
 
 /// Serialize the document to standalone SVG. Coordinates are absolute, so the
 /// flat order maps directly to paint order; frame clipping is not emitted yet.
+fn svg_node_effects(node: &Node) -> Option<String> {
+    let effects = node.extra.get("effects");
+    let mut primitives = String::new();
+    if let Some(shadow) = effects.and_then(|effects| effects.get("shadow")).and_then(Value::as_object)
+        .filter(|shadow| shadow.get("enabled").and_then(Value::as_bool) == Some(true))
+    {
+        let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        primitives.push_str(&format!(
+            "      <feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
+            value("offsetX"), value("offsetY"), (value("blur") / 2.0).max(0.0),
+            shadow.get("color").and_then(Value::as_str).unwrap_or("#000000"),
+            (shadow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+    }
+    if let Some(glow) = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object)
+        .filter(|glow| glow.get("enabled").and_then(Value::as_bool) == Some(true))
+    {
+        let value = |key: &str| glow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+        primitives.push_str(&format!(
+            "      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
+            (value("blur") / 2.0).max(0.0),
+            glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166"),
+            (glow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+    }
+    if primitives.is_empty() { return None; }
+    Some(format!("    <filter id=\"fx-{}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n{primitives}    </filter>\n", node.id))
+}
+
 fn svg_commands(segments: &[Value]) -> String {
     let mut out = String::new();
     for segment in segments {
@@ -2553,6 +2580,16 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         out.push_str(&gradient_defs);
         out.push_str("  </defs>\n");
     }
+    let mut effect_defs = String::new();
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if let Some(filter) = svg_node_effects(node) { effect_defs.push_str(&filter); }
+    }
+    if !effect_defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&effect_defs);
+        out.push_str("  </defs>\n");
+    }
     let clipping: Vec<&Node> = document.nodes.iter()
         .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
         .collect();
@@ -2613,13 +2650,16 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
             format!(" transform=\"rotate({} {} {})\"", rotation,
                 node.x + node.width / 2.0, node.y + node.height / 2.0)
         } else { String::new() };
+        let effect = if svg_node_effects(node).is_some() {
+            format!(" filter=\"url(#fx-{})\"", node.id)
+        } else { String::new() };
         match node.kind.as_str() {
             "image" => {
                 let asset = node.extra.get("imageId").and_then(Value::as_str)
                     .and_then(|id| assets.iter().find(|asset| asset.id == id));
                 match asset {
                     Some(asset) => out.push_str(&format!(
-                        "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}/>\n",
+                        "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}{effect}/>\n",
                         node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes))),
                     None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
                 }
@@ -2637,6 +2677,20 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                 let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
                     " font-style=\"italic\""
                 } else { "" };
+                let stroke = node.extra.get("stroke").and_then(Value::as_str).map(|stroke| {
+                    let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0);
+                    format!(" stroke=\"{}\" stroke-width=\"{}\"", svg_escape(stroke), width)
+                }).unwrap_or_default();
+                let decoration = {
+                    let underline = node.extra.get("underline").and_then(Value::as_bool).unwrap_or(false);
+                    let strikethrough = node.extra.get("strikethrough").and_then(Value::as_bool).unwrap_or(false);
+                    match (underline, strikethrough) {
+                        (true, true) => " text-decoration=\"underline line-through\"",
+                        (true, false) => " text-decoration=\"underline\"",
+                        (false, true) => " text-decoration=\"line-through\"",
+                        _ => "",
+                    }
+                };
                 let line_height = text_line_height(node);
                 let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left");
                 let (x, anchor) = match align {
@@ -2644,18 +2698,18 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     "right" => (node.x + node.width, "end"),
                     _ => (node.x, "start"),
                 };
-                out.push_str(&format!("  <g{opacity}{transform}>\n"));
+                out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
                 for (index, line) in content.split('\n').enumerate() {
                     let baseline = node.y + index as f32 * line_height + font_size * 0.8;
                     out.push_str(&format!(
-                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic} text-anchor=\"{anchor}\">{}</text>\n",
+                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
                         svg_escape(fill), svg_escape(family), svg_escape(line)));
                 }
                 out.push_str("  </g>\n");
             }
             "ellipse" => {
                 out.push_str(&format!(
-                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
                     node.x + node.width / 2.0, node.y + node.height / 2.0,
                     node.width / 2.0, node.height / 2.0, svg_escape(fill)));
             }
@@ -2664,13 +2718,13 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     .map(|segments| svg_commands(segments))
                     .or_else(|| svg_pen_path(node));
                 if let Some(path) = data {
-                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
                         path.trim_end(), svg_escape(fill)));
                 }
             }
             _ => {
                 out.push_str(&format!(
-                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
@@ -3039,6 +3093,29 @@ mod tests {
         legacy.fill = Some("#123456".into());
         assert_eq!(node_paints(&legacy), vec!["#123456"]);
         assert_eq!(hex_color(rgba(0x123456ff)), "#123456");
+    }
+
+    #[test]
+    fn svg_export_emits_effects_and_text_decoration() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 40.0, 20.0);
+        node.kind = "text".into();
+        node.extra.insert("text".into(), Value::String("Glow".into()));
+        node.extra.insert("fontSize".into(), Value::from(12.0));
+        node.extra.insert("underline".into(), Value::Bool(true));
+        node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
+        node.extra.insert("strokeWidth".into(), Value::from(2.0));
+        node.extra.insert("effects".into(), serde_json::json!({
+            "shadow": { "enabled": true, "color": "#000000", "blur": 8, "offsetX": 2, "offsetY": 3, "opacity": 50 },
+            "glow": { "enabled": true, "color": "#ffd166", "blur": 6, "opacity": 100 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<filter id=\"fx-"));
+        assert!(svg.contains("<feDropShadow dx=\"2\" dy=\"3\""));
+        assert!(svg.contains("filter=\"url(#fx-"));
+        assert!(svg.contains("text-decoration=\"underline\""));
+        assert!(svg.contains("stroke=\"#ff0000\" stroke-width=\"2\""));
     }
 
     #[test]
