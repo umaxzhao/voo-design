@@ -77,6 +77,7 @@ const SHOT_DEFAULTS = Object.freeze({
   keyframeId: null,
   state: "draft",
   thumbnail: null,
+  videoAsset: null,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -132,6 +133,10 @@ export function normalizeShot(raw = {}) {
     thumbnail:
       typeof source.thumbnail === "string" && source.thumbnail
         ? source.thumbnail
+        : null,
+    videoAsset:
+      source.videoAsset && typeof source.videoAsset === "object"
+        ? source.videoAsset
         : null,
   };
   for (const field of TEXT_FIELDS) {

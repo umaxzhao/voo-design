@@ -209,6 +209,8 @@ function EditorContextualTaskBar({
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [storyboard, setStoryboard] = useState(null);
+  const storyboardRef = useRef(storyboard);
+  storyboardRef.current = storyboard;
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
@@ -249,6 +251,7 @@ function EditorContextualTaskBar({
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
     setTimelinePlaying(false);
+    releaseStoryboardAssets();
     setStoryboard(null);
     storyboardRequestRef.current = null;
   }, [selectionKey, hasSelection]);
@@ -402,7 +405,15 @@ function EditorContextualTaskBar({
     (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
   const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
   const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
+  const releaseStoryboardAssets = (shots = storyboardRef.current) => {
+    for (const shot of shots ?? []) {
+      if (shot.videoAsset?.url?.startsWith("blob:")) {
+        URL.revokeObjectURL(shot.videoAsset.url);
+      }
+    }
+  };
   const closeAiInput = () => {
+    releaseStoryboardAssets();
     setAiInputOpen(false);
     setAiInputMode("agent");
     setStoryboard(null);
@@ -802,9 +813,12 @@ function EditorContextualTaskBar({
     );
   };
   const removeStoryboardShot = (index) => {
-    setStoryboard((shots) =>
-      (shots ?? []).length <= 1 ? shots : (shots ?? []).filter((_, i) => i !== index),
-    );
+    if ((storyboardRef.current?.length ?? 0) <= 1) return;
+    const removed = storyboardRef.current?.[index];
+    if (removed?.videoAsset?.url?.startsWith("blob:")) {
+      URL.revokeObjectURL(removed.videoAsset.url);
+    }
+    setStoryboard((shots) => (shots ?? []).filter((_, i) => i !== index));
   };
   const addStoryboardShot = () => {
     setStoryboard((shots) => [
@@ -886,53 +900,105 @@ function EditorContextualTaskBar({
     );
     closeAiInput();
   };
+  const attachStoryboardVideo = (index, asset) => {
+    setStoryboard((shots) =>
+      (shots ?? []).map((shot, i) => {
+        if (i !== index) return shot;
+        if (shot.videoAsset?.url?.startsWith("blob:")) {
+          URL.revokeObjectURL(shot.videoAsset.url);
+        }
+        return {
+          ...shot,
+          videoAsset: asset,
+          state: shot.state === "draft" ? "generated" : shot.state,
+        };
+      }),
+    );
+  };
   const renderStoryboardMp4 = async () => {
     if (!storyboard?.length || !storyboardReady(storyboard)) return;
+    if (storyboard.some((shot) => !shot.videoAsset?.url)) {
+      setStoryboardError(t("storyboard.error.missingVideo"));
+      return;
+    }
     setStoryboardBusy(true);
     setStoryboardError(null);
+    const videos = new Map();
     try {
-      const images = new Map();
-      await Promise.all(
-        storyboard.map(async (shot) => {
-          if (!shot.thumbnail) return;
-          const image = new Image();
-          image.src = shot.thumbnail;
-          try {
-            await image.decode();
-            images.set(shot.id, image);
-          } catch {
-            // A broken thumbnail falls back to the shot caption.
-          }
-        }),
-      );
+      for (const shot of storyboard) {
+        const video = document.createElement("video");
+        video.muted = true;
+        video.playsInline = true;
+        video.preload = "auto";
+        video.src = shot.videoAsset.url;
+        await new Promise((resolve, reject) => {
+          video.onloadeddata = resolve;
+          video.onerror = () => reject(new Error("shot video failed"));
+        });
+        videos.set(shot.id, video);
+      }
+      const seekVideo = (video, seconds) =>
+        new Promise((resolve) => {
+          const target = Math.min(Math.max(0, video.duration - 0.001), Math.max(0, seconds));
+          if (Math.abs(video.currentTime - target) < 0.001) return resolve();
+          const done = () => {
+            video.removeEventListener("seeked", done);
+            resolve();
+          };
+          video.addEventListener("seeked", done);
+          video.currentTime = target;
+          setTimeout(done, 800);
+        });
       const result = await assembleStoryboardMp4({
         shots: storyboard,
         width: 1280,
         height: 720,
         fps: 30,
-        drawFrame: (ctx, shot, localFrame, _globalFrame, info) => {
-          ctx.fillStyle = "#0a0a0a";
-          ctx.fillRect(0, 0, info.width, info.height);
-          const image = images.get(shot.id);
-          if (image) {
-            const cover = Math.max(info.width / image.width, info.height / image.height);
-            const progress = localFrame / Math.max(1, Math.round(shot.duration * info.fps) - 1);
-            const zoomDelta = shot.cameraMove === "pushIn" ? 0.06 : shot.cameraMove === "pullOut" ? -0.06 : 0;
-            const scale = cover * (1 + progress * zoomDelta);
-            const width = image.width * scale;
-            const height = image.height * scale;
-            ctx.drawImage(image, (info.width - width) / 2, (info.height - height) / 2, width, height);
-          } else {
-            ctx.fillStyle = "#d4d4d4";
-            ctx.font = "500 24px system-ui, sans-serif";
-            ctx.fillText(String(shot.action || "").slice(0, 64), 40, 60);
+        drawFrame: async (ctx, shot, localFrame, _globalFrame, info) => {
+          const video = videos.get(shot.id);
+          if (!video) throw new Error("shot video missing");
+          await seekVideo(video, localFrame / info.fps);
+          const scale = Math.max(
+            info.width / Math.max(1, video.videoWidth),
+            info.height / Math.max(1, video.videoHeight),
+          );
+          const width = video.videoWidth * scale;
+          const height = video.videoHeight * scale;
+          ctx.drawImage(
+            video,
+            (info.width - width) / 2,
+            (info.height - height) / 2,
+            width,
+            height,
+          );
+        },
+        renderAudio: async (completed) => {
+          const total = completed.reduce((sum, shot) => sum + shot.duration, 0);
+          const context = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * 48000)), 48000);
+          let start = 0;
+          for (const shot of completed) {
+            try {
+              const bytes = await (await fetch(shot.videoAsset.url)).arrayBuffer();
+              const buffer = await context.decodeAudioData(bytes);
+              const source = context.createBufferSource();
+              source.buffer = buffer;
+              const gain = context.createGain();
+              gain.gain.value = Math.min(1, Math.max(0, shot.media?.volume ?? 1));
+              source.connect(gain);
+              gain.connect(context.destination);
+              source.start(start, 0, Math.min(shot.duration, buffer.duration));
+            } catch {
+              // A clip without decodable audio still contributes picture.
+            }
+            start += shot.duration;
           }
+          return context.startRendering();
         },
       });
       const url = URL.createObjectURL(result.blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "storyboard.mp4";
+      link.download = result.failedShot ? "storyboard-partial.mp4" : "storyboard.mp4";
       document.body.appendChild(link);
       link.click();
       link.remove();
@@ -941,6 +1007,11 @@ function EditorContextualTaskBar({
     } catch {
       setStoryboardError(t("storyboard.error.render"));
     } finally {
+      for (const video of videos.values()) {
+        video.pause();
+        video.removeAttribute("src");
+        video.load();
+      }
       setStoryboardBusy(false);
     }
   };
@@ -1015,6 +1086,7 @@ function EditorContextualTaskBar({
             onAdd={addStoryboardShot}
             onApprove={approveStoryboard}
             onCancel={() => {
+              releaseStoryboardAssets();
               setStoryboard(null);
               setStoryboardError(null);
             }}
@@ -1029,6 +1101,7 @@ function EditorContextualTaskBar({
             onApproveShot={approveStoryboardShot}
             onUseSelection={useSelectionKeyframe}
             onRenderMp4={renderStoryboardMp4}
+            onAttachVideo={attachStoryboardVideo}
             busy={storyboardBusy}
             error={storyboardError}
           />

@@ -1,4 +1,5 @@
 import PropTypes from "prop-types";
+import { useRef, useState } from "react";
 import {
   Check,
   ImagePlus,
@@ -7,6 +8,7 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  Video,
 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import {
@@ -41,10 +43,13 @@ export default function StoryboardReview({
   onApproveShot,
   onUseSelection,
   onRenderMp4,
+  onAttachVideo,
   busy = false,
   error = null,
 }) {
   const { t } = useI18n();
+  const videoInputRef = useRef(null);
+  const [videoIndex, setVideoIndex] = useState(null);
   const seconds = totalDuration(shots);
   const ready = storyboardReady(shots);
   return (
@@ -63,6 +68,34 @@ export default function StoryboardReview({
           {error}
         </div>
       ) : null}
+      <input
+        ref={videoInputRef}
+        type="file"
+        accept="video/mp4,video/webm,video/quicktime"
+        className="sr-only"
+        aria-label={t("storyboard.attachVideo")}
+        onChange={async (event) => {
+          const file = event.currentTarget.files?.[0];
+          const index = videoIndex;
+          event.currentTarget.value = "";
+          setVideoIndex(null);
+          if (!file || index === null) return;
+          const url = URL.createObjectURL(file);
+          const video = document.createElement("video");
+          video.preload = "metadata";
+          video.src = url;
+          const meta = await new Promise((resolve) => {
+            video.onloadedmetadata = () =>
+              resolve({ duration: video.duration, width: video.videoWidth, height: video.videoHeight });
+            video.onerror = () => resolve(null);
+          });
+          if (!meta) {
+            URL.revokeObjectURL(url);
+            return;
+          }
+          onAttachVideo?.(index, { url, name: file.name, ...meta });
+        }}
+      />
       <div className="no-scrollbar flex max-h-[42vh] flex-col gap-1 overflow-y-auto">
         {shots.map((shot, index) => (
           <div
@@ -190,6 +223,21 @@ export default function StoryboardReview({
               <button
                 type="button"
                 disabled={busy}
+                onClick={() => {
+                  setVideoIndex(index);
+                  videoInputRef.current?.click();
+                }}
+                data-testid={`storyboard-video-${index}`}
+                title={t("storyboard.attachVideo")}
+                aria-label={t("storyboard.attachVideo")}
+                className={`${MINI} ${shot.videoAsset ? "text-[#b2ffd6]" : "text-neutral-400 hover:bg-white/10 hover:text-white"}`}
+              >
+                <Video size={10} />
+                {shot.videoAsset ? t("storyboard.videoReady") : null}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
                 onClick={() => onUseSelection(index)}
                 title={t("storyboard.useSelection")}
                 aria-label={t("storyboard.useSelection")}
@@ -264,6 +312,7 @@ StoryboardReview.propTypes = {
   onApproveShot: PropTypes.func,
   onUseSelection: PropTypes.func,
   onRenderMp4: PropTypes.func,
+  onAttachVideo: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };
