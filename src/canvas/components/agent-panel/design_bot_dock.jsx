@@ -21,6 +21,7 @@ import DesignBotCanvasDrop, {
   hitTestBotDropTarget,
 } from "./design_bot_canvas_drop.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
+import { CommentLauncherHost } from "../comment_launcher_host.jsx";
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -64,6 +65,8 @@ export default function DesignBotDock({
   agentGenerating = false,
   onOpenPanel,
   onBotClick = undefined,
+  /** Phones hide the top toolbar, so the comments entry lives in this dock. */
+  commentsEnabled = false,
 }) {
   const { t } = useI18n();
   const [dockBots, toggleDockBot] = useDockDesignBots();
@@ -477,6 +480,7 @@ export default function DesignBotDock({
           >
             <Plus size={14} strokeWidth={1.75} />
           </button>
+          <CommentLauncherHost enabled={commentsEnabled} />
         </div>
       </div>
 

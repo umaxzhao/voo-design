@@ -14,9 +14,16 @@ export async function checkCommentPanelSlot(page) {
     assert.equal(await launcher.count(), 1);
     const button = await launcher.boundingBox();
     const bar = await page.getByTestId("editor-toolbar").boundingBox();
-    assert.ok(button.x >= bar.x && button.x + button.width <= bar.x + bar.width + 1);
-    assert.ok(Math.abs(button.y + button.height / 2 - (bar.y + bar.height / 2)) < 8,
-      "Comments sit in the top toolbar");
+    if (width > 640) {
+      assert.ok(button.x >= bar.x && button.x + button.width <= bar.x + bar.width + 1);
+      assert.ok(Math.abs(button.y + button.height / 2 - (bar.y + bar.height / 2)) < 8,
+        "Comments sit in the top toolbar");
+    } else {
+      // The top toolbar is hidden on phones; the entry moves by the mobile tools button.
+      assert.ok(button.width >= 32 && button.height >= 32, `Mobile comments target ${JSON.stringify(button)}`);
+      assert.ok(button.x + button.width <= width && button.y + button.height <= 900,
+        "Comments stay reachable on mobile");
+    }
     if (width === 1600) {
       await page.locator('[data-page-switcher-trigger]').click();
       await page.getByTestId("page-switcher").locator("section").waitFor();

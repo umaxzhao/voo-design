@@ -3100,6 +3100,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             tool={tool}
             onTool={runTool}
             onPlaceMedia={openMediaPicker}
+            commentsEnabled={!isNarrow}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
             onImageTo3d={() => void runDirectImageTo3d()}
