@@ -397,6 +397,7 @@ export default {
   "editor.motion.end": "End",
   "editor.motion.addKeyframe": "Add keyframe",
   "editor.motion.moveKeyframe": "Move keyframe",
+  "editor.motion.duplicateKeyframe": "Duplicate keyframe",
   "editor.motion.removeKeyframe": "Remove keyframe",
   "editor.motion.currentValue": "Value",
   "editor.motion.keyframeHere": "Keyframe here",

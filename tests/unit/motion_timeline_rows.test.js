@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMotionRows, timeAtLaneX } from "../../src/canvas/components/editor_motion_timeline.jsx";
+import { buildMotionRows, snapMotionTime, timeAtLaneX } from "../../src/canvas/components/editor_motion_timeline.jsx";
 
 const animated = {
   id: "animated",
@@ -21,6 +21,12 @@ describe("motion timeline rows", () => {
     expect(timeAtLaneX(rect, 0, 10)).toBe(0);
     expect(timeAtLaneX(rect, 400, 10)).toBe(10);
     expect(timeAtLaneX({ left: 0, width: 0 }, 50, 10)).toBe(0);
+  });
+
+  it("snaps a dragged time to the nearest target inside the threshold", () => {
+    expect(snapMotionTime(1.04, [0, 1, 2], 0.1)).toBe(1);
+    expect(snapMotionTime(1.4, [0, 1, 2], 0.1)).toBe(1.4);
+    expect(snapMotionTime(2.02, [0, 1], 0.1)).toBe(2.02);
   });
 
   it("does not duplicate an existing selected track", () => {

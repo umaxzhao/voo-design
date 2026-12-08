@@ -30,6 +30,21 @@ export function timeAtLaneX(rect, clientX, duration) {
   return Math.min(duration, Math.max(0, raw));
 }
 
+/** Pull a dragged time to the nearest target within `threshold` seconds. */
+export function snapMotionTime(time, targets, threshold) {
+  let best = time;
+  let bestDistance = Math.max(0, Number(threshold) || 0);
+  for (const target of targets ?? []) {
+    if (!Number.isFinite(target)) continue;
+    const distance = Math.abs(time - target);
+    if (distance <= bestDistance) {
+      best = target;
+      bestDistance = distance;
+    }
+  }
+  return best;
+}
+
 function buildRulerTicks(duration) {
   const safe = Math.max(0.5, Number(duration) || 5);
   const step = safe <= 2 ? 0.5 : safe <= 10 ? 1 : safe <= 30 ? 5 : 10;
@@ -224,16 +239,19 @@ export default function EditorMotionTimeline({
     editFrameFor(liveNode, entry.property, at ? null : current);
   }
 
-  /** Move one keyframe in time as a single undoable edit. */
+  /** Move or duplicate one keyframe in time as a single undoable edit. */
   function retimeFrame(drag) {
     const live = engine.getDocument();
     const node = live.nodes.find((item) => item.id === drag.nodeId);
     const track = node?.animations?.find((item) => item.property === drag.property);
     const source = track?.keyframes?.find((frame) => frame.time === drag.fromTime);
     if (!source || drag.time === drag.fromTime) return;
-    let next = changeMotionKeyframe({ ...live, timeline: getMotionTimeline(live) }, drag.nodeId, drag.property, drag.fromTime, null);
+    let next = live;
+    if (!drag.copy) {
+      next = changeMotionKeyframe({ ...next, timeline: getMotionTimeline(next) }, drag.nodeId, drag.property, drag.fromTime, null);
+    }
     next = changeMotionKeyframe(next, drag.nodeId, drag.property, drag.time, source.value);
-    engine.setDoc(next, { name: t("editor.motion.moveKeyframe") });
+    engine.setDoc(next, { name: t(drag.copy ? "editor.motion.duplicateKeyframe" : "editor.motion.moveKeyframe") });
     seek(drag.time);
   }
 
@@ -571,6 +589,7 @@ export default function EditorMotionTimeline({
                                   property: key,
                                   fromTime: frame.time,
                                   time: frame.time,
+                                  copy: event.altKey,
                                   startX: event.clientX,
                                   laneWidth: Math.max(1, lane?.width ?? 1),
                                 };
@@ -582,7 +601,23 @@ export default function EditorMotionTimeline({
                                 const drag = keyDragRef.current;
                                 if (!drag) return;
                                 const delta = ((event.clientX - drag.startX) / drag.laneWidth) * duration;
-                                const next = Math.min(duration, Math.max(0, Math.round((drag.fromTime + delta) * fps) / fps));
+                                const raw = Math.min(duration, Math.max(0, drag.fromTime + delta));
+                                const targets = [
+                                  ...keyframes
+                                    .filter((item) => item.time !== drag.fromTime)
+                                    .map((item) => item.time),
+                                  time,
+                                  0,
+                                  duration,
+                                ];
+                                const threshold = (6 / drag.laneWidth) * duration;
+                                const snapped = event.shiftKey
+                                  ? raw
+                                  : snapMotionTime(raw, targets, threshold);
+                                const next = Math.min(
+                                  duration,
+                                  Math.max(0, Math.round(snapped * fps) / fps),
+                                );
                                 if (next === drag.time) return;
                                 drag.time = next;
                                 setDragFrame({ ...drag });
