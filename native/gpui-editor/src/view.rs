@@ -111,6 +111,10 @@ enum Field {
     Opacity,
     Fill,
     Blend,
+    FontSize,
+    FontWeight,
+    Align,
+    Italic,
 }
 
 impl EditorView {
@@ -425,6 +429,13 @@ impl EditorView {
         let committed = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
+            Field::FontSize => {
+                let size: f32 = draft.trim().parse().map_err(|_| "font size must be a number".to_string())?;
+                document.set_font_size(&id, size)
+            }
+            Field::FontWeight => document.set_font_weight(&id, &draft),
+            Field::Align => document.set_text_align(&id, &draft),
+            Field::Italic => document.set_italic(&id, !matches!(draft.trim(), "0" | "false" | "")),
             Field::Opacity => {
                 let value: f32 = draft.trim().parse().map_err(|_| "opacity must be a number".to_string())?;
                 document.set_opacity(&id, value)
@@ -1281,19 +1292,35 @@ impl Render for EditorView {
         } else if let Some(node) = selected.first().and_then(|id| {
             self.history.document().nodes.iter().find(|node| &node.id == id)
         }) {
-            vec![
-                (Some(Field::X), "X".into(), format!("{:.0}", node.x)),
-                (Some(Field::Y), "Y".into(), format!("{:.0}", node.y)),
-                (Some(Field::W), "W".into(), format!("{:.0}", node.width)),
-                (Some(Field::H), "H".into(), format!("{:.0}", node.height)),
-                (Some(Field::Rotation), "Rotation".into(),
-                    format!("{:.1}", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0))),
-                (Some(Field::Opacity), "Opacity".into(), format!("{:.2}", node.opacity)),
-                (Some(Field::Fill), "Fill".into(), node.fill.clone().unwrap_or_default()),
-                (Some(Field::Blend), "Blend".into(), node.blend_mode().to_owned()),
-                (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
-                (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
-            ]
+            {
+                let mut rows = vec![
+                    (Some(Field::X), "X".into(), format!("{:.0}", node.x)),
+                    (Some(Field::Y), "Y".into(), format!("{:.0}", node.y)),
+                    (Some(Field::W), "W".into(), format!("{:.0}", node.width)),
+                    (Some(Field::H), "H".into(), format!("{:.0}", node.height)),
+                    (Some(Field::Rotation), "Rotation".into(),
+                        format!("{:.1}", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0))),
+                    (Some(Field::Opacity), "Opacity".into(), format!("{:.2}", node.opacity)),
+                    (Some(Field::Fill), "Fill".into(), node.fill.clone().unwrap_or_default()),
+                    (Some(Field::Blend), "Blend".into(), node.blend_mode().to_owned()),
+                    (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
+                    (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
+                ];
+                if node.kind == "text" {
+                    rows.push((Some(Field::FontSize), "Font".into(),
+                        format!("{:.0}", node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0))));
+                    rows.push((Some(Field::FontWeight), "Weight".into(),
+                        node.extra.get("fontWeight").map(|value| match value {
+                            Value::String(text) => text.clone(),
+                            other => other.to_string(),
+                        }).unwrap_or_else(|| "normal".into())));
+                    rows.push((Some(Field::Align), "Align".into(),
+                        node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left").to_owned()));
+                    rows.push((Some(Field::Italic), "Italic".into(),
+                        if node.extra.get("italic").and_then(|value| value.as_bool()).unwrap_or(false) { "1" } else { "0" }.into()));
+                }
+                rows
+            }
         } else {
             vec![(None, String::new(), "No selection".into())]
         };

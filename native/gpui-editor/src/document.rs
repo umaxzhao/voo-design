@@ -484,6 +484,51 @@ impl Document {
         }
     }
 
+    pub fn set_font_size(&mut self, id: &str, size: f32) -> Result<(), String> {
+        if !size.is_finite() || size <= 0.0 {
+            return Err("font size must be positive".into());
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("fontSize".into(), Value::from(size));
+        Ok(())
+    }
+
+    pub fn set_font_weight(&mut self, id: &str, weight: &str) -> Result<(), String> {
+        let weight = weight.trim();
+        let value = match weight {
+            "bold" | "normal" | "medium" | "semibold" => Value::String(weight.to_owned()),
+            other => {
+                let number: f32 = other.parse().map_err(|_| "weight must be a number or bold/normal".to_string())?;
+                if !(1.0..=1000.0).contains(&number) {
+                    return Err("weight must be between 1 and 1000".into());
+                }
+                Value::from(number)
+            }
+        };
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("fontWeight".into(), value);
+        Ok(())
+    }
+
+    pub fn set_text_align(&mut self, id: &str, align: &str) -> Result<(), String> {
+        if !matches!(align, "left" | "center" | "right") {
+            return Err(format!("unknown alignment {align}"));
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("align".into(), Value::String(align.to_owned()));
+        Ok(())
+    }
+
+    pub fn set_italic(&mut self, id: &str, italic: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("italic".into(), Value::Bool(italic));
+        Ok(())
+    }
+
     pub fn set_rotation(&mut self, id: &str, degrees: f32) -> Result<(), String> {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
         let node = self.nodes.iter_mut().find(|node| node.id == id)
@@ -1276,6 +1321,27 @@ mod tests {
         assert!(document.set_clip_to(&a, Some("missing")).is_err());
         document.set_clip_to(&a, None).unwrap();
         assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().clip_to(), None);
+    }
+
+    #[test]
+    fn text_style_setters_validate_and_store() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::text(0.0, 0.0, "Hi"));
+        document.set_font_size(&id, 32.0).unwrap();
+        document.set_font_weight(&id, "bold").unwrap();
+        document.set_text_align(&id, "center").unwrap();
+        document.set_italic(&id, true).unwrap();
+        let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+        assert_eq!(node.extra["fontSize"], 32.0);
+        assert_eq!(node.extra["fontWeight"], "bold");
+        assert_eq!(node.extra["align"], "center");
+        assert_eq!(node.extra["italic"], true);
+        document.set_font_weight(&id, "550").unwrap();
+        assert_eq!(document.nodes[0].extra["fontWeight"], 550.0);
+        assert!(document.set_font_size(&id, 0.0).is_err());
+        assert!(document.set_font_weight(&id, "glitter").is_err());
+        assert!(document.set_text_align(&id, "justify").is_err());
+        assert!(document.set_italic("missing", true).is_err());
     }
 
     #[test]
