@@ -57,6 +57,14 @@ describe("compact text section", () => {
     }
   });
 
+  it("uses direction icons instead of long labels", () => {
+    const html = render();
+    expect(html).toContain('aria-label="editor.props.direction.horizontal"');
+    expect(html).toContain('aria-label="editor.props.direction.vertical"');
+    expect(html).not.toContain(">editor.props.direction.horizontal<");
+    expect(html).not.toContain(">editor.props.direction.vertical<");
+  });
+
   it("folds advanced controls but keeps them mounted for assistive tech", () => {
     const html = render();
     expect(html).toContain("editor.props.moreTextOptions");
