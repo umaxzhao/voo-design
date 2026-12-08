@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name};
+use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -1440,9 +1440,11 @@ impl EditorView {
         };
         let raw = raw_owned.as_str();
         if raw.is_empty() && !editing { return; }
+        let runs = node.text_runs();
         // While editing, show the raw draft so the caret and selection offsets
         // line up with the stored text; the committed preview applies textCase.
-        let content = if editing {
+        // Inline runs also use raw offsets, so a case transform would break them.
+        let content = if editing || !runs.is_empty() {
             raw_owned.clone()
         } else {
             apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()))
@@ -1481,13 +1483,19 @@ impl EditorView {
         let wrap_width = if editing { 0.0 } else {
             node.extra.get("boxWidth").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom
         };
-        let mut lines: Vec<String> = Vec::new();
+        // Every line keeps its byte offset in the source so inline runs and
+        // the caret map back correctly even after wrapping.
+        let mut lines: Vec<(String, usize)> = Vec::new();
+        let mut source = 0;
         for paragraph in content.split('\n') {
+            let paragraph_start = source;
+            source += paragraph.len() + 1;
             if wrap_width <= 0.0 {
-                lines.push(paragraph.to_owned());
+                lines.push((paragraph.to_owned(), paragraph_start));
                 continue;
             }
-            lines.extend(wrap_text(paragraph, wrap_width, |candidate| {
+            let mut search = 0;
+            for wrapped in wrap_text(paragraph, wrap_width, |candidate| {
                 let run = TextRun {
                     len: candidate.len(),
                     font: selected_font.clone(),
@@ -1499,12 +1507,17 @@ impl EditorView {
                 f32::from(window.text_system().shape_line(
                     SharedString::from(candidate.to_owned()), px(font_size),
                     std::slice::from_ref(&run), None).width)
-            }));
+            }) {
+                let found = paragraph[search..].find(&wrapped)
+                    .map(|index| search + index).unwrap_or(search);
+                lines.push((wrapped.clone(), paragraph_start + found));
+                search = found + wrapped.len();
+            }
         }
-        let mut line_start = 0;
         let mut top = 0.0;
-        for (index, line_text) in lines.iter().enumerate() {
+        for (index, (line_text, line_start)) in lines.iter().enumerate() {
             let line_text = line_text.as_str();
+            let line_start = *line_start;
             if index > 0 { top += paragraph_spacing; }
             let line_end = line_start + line_text.len();
             let selected = (selection.0 < selection.1 && selection.0 < line_end && selection.1 > line_start)
@@ -1522,19 +1535,66 @@ impl EditorView {
                     thickness: decoration_thickness, color: Some(text_color),
                 }),
             };
-            let runs: Vec<TextRun> = match selected {
-                Some((start, end)) => {
-                    let mut runs = Vec::new();
-                    if start > 0 { runs.push(base_run(start, None)); }
-                    runs.push(base_run(end - start, Some(selection_color)));
-                    if end < line_text.len() { runs.push(base_run(line_text.len() - end, None)); }
-                    runs
+            let runs_for_line: Vec<TextRun> = if runs.is_empty() {
+                match selected {
+                    Some((start, end)) => {
+                        let mut line_runs = Vec::new();
+                        if start > 0 { line_runs.push(base_run(start, None)); }
+                        line_runs.push(base_run(end - start, Some(selection_color)));
+                        if end < line_text.len() { line_runs.push(base_run(line_text.len() - end, None)); }
+                        line_runs
+                    }
+                    None => vec![base_run(line_text.len(), None)],
                 }
-                None => vec![base_run(line_text.len(), None)],
+            } else {
+                // Inline runs share the line's font size (a GPUI shaped line has
+                // one size); family, weight, style, colour and decoration vary.
+                text_segments(&runs, line_start, line_end).into_iter().map(|(start, end, style)| {
+                    let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+                    let segment = content.get(start..end).unwrap_or("");
+                    let family = style_value("fontFamily").and_then(Value::as_str)
+                        .map(str::to_owned)
+                        .unwrap_or_else(|| node.extra.get("fontFamily").and_then(Value::as_str)
+                            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned()));
+                    let family = if segment.chars().any(is_emoji) {
+                        format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+                    } else {
+                        family
+                    };
+                    let mut segment_font = font(SharedString::from(family));
+                    let weight = match style_value("fontWeight") {
+                        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
+                        Some(Value::String(text)) => match text.as_str() {
+                            "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
+                            other => other.parse().unwrap_or(400.0),
+                        },
+                        _ => font_weight(node),
+                    };
+                    segment_font.weight = FontWeight(weight);
+                    let italic = style_value("italic").and_then(Value::as_bool)
+                        .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
+                    if italic { segment_font.style = gpui::FontStyle::Italic; }
+                    let segment_color = style_value("fill").and_then(Value::as_str)
+                        .map(|value| color(value))
+                        .unwrap_or_else(|| color(node.fill.as_deref().unwrap_or("#191919")));
+                    let underlined = style_value("underline").and_then(Value::as_bool).unwrap_or(underline);
+                    let struck = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(strikethrough);
+                    TextRun {
+                        len: end - start,
+                        font: segment_font,
+                        color: segment_color.into(),
+                        background_color: None,
+                        underline: underlined.then(|| gpui::UnderlineStyle {
+                            thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
+                        }),
+                        strikethrough: struck.then(|| gpui::StrikethroughStyle {
+                            thickness: decoration_thickness, color: Some(segment_color.into()),
+                        }),
+                    }
+                }).collect()
             };
-            line_start = line_end + 1;
             let line = window.text_system().shape_line(
-                SharedString::from(line_text.to_owned()), px(font_size), &runs, None);
+                SharedString::from(line_text.to_owned()), px(font_size), &runs_for_line, None);
             let x = match align {
                 "center" => px((box_width - f32::from(line.width)) / 2.0),
                 "right" => px(box_width - f32::from(line.width)),
@@ -2826,6 +2886,17 @@ fn is_emoji(character: char) -> bool {
         0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x200D | 0x1F1E6..=0x1F1FF)
 }
 
+/// Rough advance width for positioning exported inline runs. resvg measures
+/// the real glyphs; this only decides where each run starts.
+fn estimated_text_width(text: &str, font_size: f32) -> f32 {
+    text.chars().map(|character| {
+        let code = character as u32;
+        if is_emoji(character) || code >= 0x2E80 { 1.0 }
+        else if character.is_whitespace() { 0.3 }
+        else { 0.55 }
+    }).sum::<f32>() * font_size
+}
+
 fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format().ok()?;
@@ -3327,11 +3398,70 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     _ => (node.x, "start"),
                 };
                 out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
+                let runs = node.text_runs();
+                let mut line_start = 0;
                 for (index, line) in content.split('\n').enumerate() {
+                    let line_end = line_start + line.len();
                     let baseline = node.y + index as f32 * line_height + font_size * 0.8;
-                    out.push_str(&format!(
-                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                        svg_escape(fill), svg_escape(&family), svg_escape(line)));
+                    if runs.is_empty() {
+                        out.push_str(&format!(
+                            "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
+                            svg_escape(fill), svg_escape(&family), svg_escape(line)));
+                    } else {
+                        // Inline runs become one text element each; resvg
+                        // ignores style attributes on tspans. Positions are
+                        // estimated from character advances.
+                        let segments = text_segments(&runs, line_start, line_end);
+                        let total: f32 = segments.iter()
+                            .map(|(start, end, _)| estimated_text_width(&content[*start..*end], font_size))
+                            .sum();
+                        let mut pen = match align {
+                            "center" => node.x + (node.width - total) / 2.0,
+                            "right" => node.x + node.width - total,
+                            _ => node.x,
+                        };
+                        for (start, end, style) in segments {
+                            let segment = content.get(start..end).unwrap_or("");
+                            if segment.is_empty() { continue; }
+                            let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+                            let segment_size = style_value("fontSize").and_then(Value::as_f64)
+                                .map(|value| value as f32).unwrap_or(font_size);
+                            let segment_weight = match style_value("fontWeight") {
+                                Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
+                                Some(Value::String(text)) => match text.as_str() {
+                                    "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
+                                    other => other.parse().unwrap_or(400.0),
+                                },
+                                _ => weight,
+                            };
+                            let segment_family = style_value("fontFamily").and_then(Value::as_str)
+                                .map(str::to_owned).unwrap_or_else(|| family.clone());
+                            let segment_family = if segment.chars().any(is_emoji) {
+                                format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {segment_family}")
+                            } else {
+                                segment_family
+                            };
+                            let segment_fill = style_value("fill").and_then(Value::as_str)
+                                .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
+                            let segment_italic = style_value("italic").and_then(Value::as_bool)
+                                .unwrap_or(!italic.is_empty());
+                            let segment_underline = style_value("underline").and_then(Value::as_bool).unwrap_or(false);
+                            let segment_strike = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(false);
+                            let segment_decoration = match (segment_underline, segment_strike) {
+                                (true, true) => " text-decoration=\"underline line-through\"",
+                                (true, false) => " text-decoration=\"underline\"",
+                                (false, true) => " text-decoration=\"line-through\"",
+                                _ => "",
+                            };
+                            out.push_str(&format!(
+                                "    <text x=\"{pen}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{segment_size}\" font-weight=\"{segment_weight}\"{}{segment_decoration} text-anchor=\"start\">{}</text>\n",
+                                svg_escape(&segment_fill), svg_escape(&segment_family),
+                                if segment_italic { " font-style=\"italic\"" } else { "" },
+                                svg_escape(segment)));
+                            pen += estimated_text_width(segment, segment_size);
+                        }
+                    }
+                    line_start = line_end + 1;
                 }
                 out.push_str("  </g>\n");
             }
@@ -3938,6 +4068,27 @@ mod tests {
         let svg = document_to_svg(&document, &[]);
         assert!(svg.contains("font-family=\"Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, Inter\""), "{svg}");
         assert!(svg.contains("font-family=\"sans-serif\""));
+    }
+
+    #[test]
+    fn inline_runs_export_one_text_per_segment() {
+        let mut document = Document::new(300.0, 100.0);
+        let mut node = Node::text(20.0, 20.0, "red bold");
+        node.extra.insert("fontSize".into(), Value::from(20.0));
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 3, "fill": "#ff0000" },
+            { "start": 4, "end": 8, "fontWeight": "bold", "italic": true }
+        ]));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("fill=\"#ff0000\""), "{svg}");
+        assert!(svg.contains("font-weight=\"700\""));
+        assert!(svg.contains("font-style=\"italic\""));
+        // Two runs plus the unstyled space between them.
+        assert_eq!(svg.matches("<text").count(), 3);
+        // The first segment starts at the node origin.
+        assert!(svg.contains("<text x=\"20\""));
+        assert!(estimated_text_width("中文", 10.0) > estimated_text_width("ab", 10.0));
     }
 
     #[test]

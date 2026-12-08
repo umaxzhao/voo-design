@@ -155,6 +155,34 @@ impl Node {
         self.has_blend_mode() || self.mask_id().is_some() || self.clip_to().is_some()
     }
 
+    /// Inline style runs over this text node, in byte offsets. Each run is
+    /// `{ start, end, ...style }` where the style fields override the node's.
+    pub fn text_runs(&self) -> Vec<TextRun> {
+        let Some(runs) = self.extra.get("textRuns").and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        let text = self.extra.get("text").and_then(Value::as_str).unwrap_or("");
+        let length = text.len();
+        // Run offsets come from other editors: snap them to character boundaries.
+        let snap = |offset: usize| {
+            let mut offset = offset.min(length);
+            while offset > 0 && !text.is_char_boundary(offset) { offset -= 1; }
+            offset
+        };
+        let mut parsed: Vec<TextRun> = runs.iter().filter_map(|run| {
+            let object = run.as_object()?;
+            let start = snap(object.get("start").and_then(Value::as_u64)? as usize);
+            let end = snap(object.get("end").and_then(Value::as_u64)? as usize);
+            if start >= end { return None; }
+            let mut style = object.clone();
+            style.remove("start");
+            style.remove("end");
+            Some(TextRun { start, end, style })
+        }).collect();
+        parsed.sort_by_key(|run| run.start);
+        parsed
+    }
+
     /// Source-pixel crop of an image layer: `crop: {x, y, width, height}`.
     pub fn image_crop(&self) -> Option<(f32, f32, f32, f32)> {
         let crop = self.extra.get("crop")?.as_object()?;
@@ -2020,6 +2048,38 @@ fn flatten_pen_points(node: &Node, points: &[Value]) -> Vec<Vec<Point>> {
     polygons
 }
 
+/// One inline style run over a text node.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextRun {
+    pub start: usize,
+    pub end: usize,
+    pub style: Map<String, Value>,
+}
+
+/// Split a line's byte range at run boundaries. Segments are contiguous and
+/// carry the run style that covers their start (or None for the base style).
+pub fn text_segments(runs: &[TextRun], line_start: usize, line_end: usize) -> Vec<(usize, usize, Option<Map<String, Value>>)> {
+    if line_end <= line_start {
+        return Vec::new();
+    }
+    let mut boundaries = vec![line_start, line_end];
+    for run in runs {
+        for edge in [run.start, run.end] {
+            if edge > line_start && edge < line_end {
+                boundaries.push(edge);
+            }
+        }
+    }
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    boundaries.windows(2).filter(|pair| pair[1] > pair[0]).map(|pair| {
+        let style = runs.iter()
+            .find(|run| pair[0] >= run.start && pair[0] < run.end)
+            .map(|run| run.style.clone());
+        (pair[0], pair[1], style)
+    }).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2787,6 +2847,35 @@ mod tests {
         assert_eq!(node.image_crop(), None);
         node.extra.insert("crop".into(), serde_json::json!({ "x": 0, "y": 0, "width": 0, "height": 30 }));
         assert_eq!(node.image_crop(), None);
+    }
+
+    #[test]
+    fn text_runs_parse_and_split_lines() {
+        let mut node = Node::text(0.0, 0.0, "hello world");
+        assert!(node.text_runs().is_empty());
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 6, "end": 9, "fontWeight": "bold" },
+            { "start": 0, "end": 5, "fill": "#ff0000" },
+            { "start": 3, "end": 3, "fill": "#000000" },
+            { "start": 9, "end": 99, "italic": true }
+        ]));
+        let runs = node.text_runs();
+        // Sorted by start, empty runs dropped and ends trimmed to the text.
+        assert_eq!(runs.len(), 3);
+        assert_eq!((runs[0].start, runs[0].end), (0, 5));
+        assert_eq!(runs[0].style["fill"], "#ff0000");
+        assert!(!runs[0].style.contains_key("start"));
+        assert_eq!((runs[2].start, runs[2].end), (9, 11));
+
+        let segments = text_segments(&runs, 0, 11);
+        assert_eq!(segments.len(), 4);
+        assert_eq!(segments[0].2.as_ref().unwrap()["fill"], "#ff0000");
+        assert_eq!(segments[1], (5, 6, None));
+        assert_eq!(segments[2].2.as_ref().unwrap()["fontWeight"], "bold");
+        assert!(segments[3].2.as_ref().unwrap().contains_key("italic"));
+        let tail = text_segments(&runs, 5, 8);
+        assert_eq!(tail.len(), 2);
+        assert_eq!(tail[1].1, 8);
     }
 
     #[test]
