@@ -1,5 +1,7 @@
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { renderImageThumb } from '../../src/canvas/components/editor_layer_thumb.jsx';
+import EditorLayerThumb, { renderImageThumb } from '../../src/canvas/components/editor_layer_thumb.jsx';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -29,4 +31,14 @@ describe('image thumbnail fit-inside scaling', () => {
       expect(x + drawWidth).toBeLessThanOrEqual(canvas.width);
       expect(y + drawHeight).toBeLessThanOrEqual(canvas.height);
     });
+});
+
+describe('layer thumbnail swatches', () => {
+  it('lets a plain rectangle colour fill the whole tile', () => {
+    const html = renderToStaticMarkup(
+      <EditorLayerThumb object={{ kind: 'rect', fill: '#00ff00', opacity: 1 }} />,
+    );
+    expect(html).toContain('background:#00ff00');
+    expect(html).not.toContain('h-3.5 w-5');
+  });
 });
