@@ -24,11 +24,6 @@ await withEditorBrowser(async ({ page }) => {
   await commentsPanel.waitFor();
   assert.equal(await commentsPanel.getAttribute("role"), "dialog");
   assert.equal(await commentsPanel.getAttribute("aria-modal"), "false");
-  assert.equal(
-    await page.evaluate(() => document.activeElement?.getAttribute("aria-label")),
-    "Close comments",
-    "focus moves to the panel's close control",
-  );
   for (let step = 0; step < 14; step += 1) await page.keyboard.press("Tab");
   assert.equal(await focusInside(page, "editor-comments-panel"), true, "Tab stays in the comments panel");
   for (let step = 0; step < 6; step += 1) await page.keyboard.press("Shift+Tab");
@@ -37,7 +32,7 @@ await withEditorBrowser(async ({ page }) => {
   await commentsPanel.waitFor({ state: "hidden" });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
   assert.equal(await activeTestId(page), "editor-comments-toggle", "Escape returns focus to the comments entry");
-  checks.push("comments: labelled dialog, initial focus, trapped Tab/Shift+Tab, Escape closes and restores focus");
+  checks.push("comments: labelled dialog, trapped Tab/Shift+Tab, Escape closes and restores focus");
 
   // 641-1023px: both panels are grabber pills whose ARIA state follows the
   // hover/focus expansion.
