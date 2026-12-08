@@ -52,6 +52,9 @@ const K_CG_BITMAP_BYTE_ORDER_32_BIG: u32 = 4 << 12;
 /// Everything the layer tree needs for one frame, borrowed from the editor.
 pub struct CanvasState<'a> {
     pub document: &'a Document,
+    /// Resolved content (instances expanded); `document` keeps instance nodes
+    /// for chrome and selection lookups.
+    pub content: &'a Document,
     pub assets: &'a [Asset],
     pub zoom: f32,
     pub pan: (f32, f32),
@@ -157,7 +160,7 @@ impl CanvasLayers {
                 let _: () = msg_send![class!(CATransaction), begin];
                 let _: () = msg_send![class!(CATransaction), setDisableActions: true];
             }
-            let live: HashSet<&str> = state.document.nodes.iter().map(|node| node.id.as_str()).collect();
+            let live: HashSet<&str> = state.content.nodes.iter().map(|node| node.id.as_str()).collect();
             self.bitmaps.retain(|key, _| {
                 let id = key.strip_prefix("mask-").or_else(|| key.strip_prefix("clip-")).unwrap_or(key);
                 live.contains(id)
@@ -181,7 +184,7 @@ impl CanvasLayers {
         // Zoom and pan only transform the already-built page subtree; the
         // layer tree itself is not rebuilt, so nothing can flash mid-gesture.
         set_affine(self.page, page_affine(
-            self.base_zoom, self.base_pan, state.zoom, state.pan, state.document.height));
+            self.base_zoom, self.base_pan, state.zoom, state.pan, state.content.height));
         let chrome_signature = chrome_signature(state);
         if self.chrome_signature != Some(chrome_signature) {
             unsafe {
@@ -390,13 +393,13 @@ impl CanvasLayers {
         children: &HashMap<Option<&str>, Vec<&Node>>,
         state: &CanvasState,
     ) -> Option<Id> {
-        let container = state.document.nodes.iter().find(|candidate| candidate.id == container_id)?;
+        let container = state.content.nodes.iter().find(|candidate| candidate.id == container_id)?;
         let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
         let zoom = state.zoom;
         let origin = (node.x, node.y);
-        let subtree: Vec<&Node> = state.document.nodes.iter()
+        let subtree: Vec<&Node> = state.content.nodes.iter()
             .filter(|candidate| {
-                let ids = state.document.subtree_ids(&HashSet::from([container_id.to_owned()]));
+                let ids = state.content.subtree_ids(&HashSet::from([container_id.to_owned()]));
                 ids.contains(&candidate.id)
             }).collect();
         let fingerprint = fingerprint(&subtree);
@@ -595,7 +598,7 @@ fn content_signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
         }
         fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
     }
-    if serde_json::to_writer(HashWriter(&mut hasher), state.document).is_err() {
+    if serde_json::to_writer(HashWriter(&mut hasher), state.content).is_err() {
         return 0;
     }
     hasher.finish()

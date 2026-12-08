@@ -483,6 +483,32 @@ impl EditorView {
         cx.notify();
     }
 
+    fn create_component(&mut self, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let ids = self.selected.iter().cloned().collect();
+        let mut created = None;
+        if self.history.commit(|document| {
+            created = document.create_component(&ids)?;
+            Ok(())
+        }).is_ok() {
+            if let Some(id) = created { self.selected = vec![id]; }
+            cx.notify();
+        }
+    }
+
+    fn detach_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        let mut detached = Vec::new();
+        if self.history.commit(|document| {
+            detached = document.detach_instance(&id)?;
+            Ok(())
+        }).is_ok() {
+            self.selected = detached;
+            cx.notify();
+        }
+    }
+
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
@@ -1004,6 +1030,8 @@ impl EditorView {
                 self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
                 cx.notify();
             }
+            "k" if (modifiers.control || modifiers.platform) && modifiers.alt => self.create_component(cx),
+            "d" if (modifiers.control || modifiers.platform) && modifiers.alt => self.detach_selected(cx),
             "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
             "c" if modifiers.control || modifiers.platform => self.copy_selected(false, cx),
             "x" if modifiers.control || modifiers.platform => self.copy_selected(true, cx),
@@ -1149,6 +1177,10 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
+        // Instances are painted as their resolved component layers; the real
+        // document keeps the instance node so it stays one selectable unit.
+        let expanded = document.has_instances().then(|| document.expanded());
+        let paint_document = expanded.as_ref().unwrap_or(document);
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
@@ -1182,6 +1214,7 @@ impl EditorView {
             if use_layers {
                 let state = crate::canvas_layers::CanvasState {
                     document,
+                    content: paint_document,
                     assets: &self.assets,
                     zoom: self.zoom,
                     pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
@@ -1203,10 +1236,6 @@ impl EditorView {
             }
             self.layer_canvas.detach();
         }
-        // Instances are painted as their resolved component layers; the real
-        // document keeps the instance node so it stays one selectable unit.
-        let expanded = document.has_instances().then(|| document.expanded());
-        let paint_document = expanded.as_ref().unwrap_or(document);
         for node in &paint_document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;

@@ -277,6 +277,90 @@ impl Document {
         Ok(true)
     }
 
+    /// Turn the selected roots into a component and replace them with one
+    /// instance. Returns the instance id, or None for an empty selection.
+    pub fn create_component(&mut self, ids: &HashSet<String>) -> Result<Option<String>, String> {
+        let roots = self.selection_roots(ids);
+        if roots.is_empty() { return Ok(None); }
+        let subtree = self.subtree_ids(&roots);
+        let (left, top, right, bottom) = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .fold((f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY),
+                |(left, top, right, bottom), node| (
+                    left.min(node.x), top.min(node.y),
+                    right.max(node.x + node.width), bottom.max(node.y + node.height)));
+        let width = (right - left).max(1.0);
+        let height = (bottom - top).max(1.0);
+
+        let mut component_nodes: Vec<Node> = self.nodes.iter()
+            .filter(|node| subtree.contains(&node.id)).cloned().collect();
+        for node in &mut component_nodes {
+            node.x -= left;
+            node.y -= top;
+            if node.parent_id.as_ref().is_some_and(|parent| !subtree.contains(parent)) {
+                node.parent_id = None;
+            }
+        }
+        let canvas_id = format!("component-{}", uuid::Uuid::new_v4().simple());
+        let component = serde_json::json!({
+            "canvasId": canvas_id,
+            "name": "Component",
+            "width": width,
+            "height": height,
+            "nodes": component_nodes,
+        });
+        let components = self.extra.entry("components").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(map) = components.as_object_mut() {
+            map.insert(canvas_id.clone(), component);
+        }
+
+        let mut common_parent: Option<Option<String>> = None;
+        for node in self.nodes.iter().filter(|node| roots.contains(&node.id)) {
+            let parent = node.parent_id.clone();
+            common_parent = match common_parent {
+                None => Some(parent),
+                Some(current) if current == parent => Some(current),
+                _ => Some(None),
+            };
+        }
+        let mut instance = Node::frame(left, top, width, height);
+        instance.kind = "canvasInstance".into();
+        instance.is_frame = false;
+        instance.fill = None;
+        instance.parent_id = common_parent.flatten();
+        instance.extra.remove("clipContent");
+        instance.extra.insert("sourceCanvasId".into(), Value::String(canvas_id));
+        let instance_id = instance.id.clone();
+
+        let insert_at = self.nodes.iter().position(|node| roots.contains(&node.id))
+            .unwrap_or(self.nodes.len());
+        let mut result = Vec::with_capacity(self.nodes.len() - subtree.len() + 1);
+        for (index, node) in self.nodes.iter().enumerate() {
+            if index == insert_at { result.push(instance.clone()); }
+            if !subtree.contains(&node.id) { result.push(node.clone()); }
+        }
+        if insert_at >= self.nodes.len() { result.push(instance); }
+        self.nodes = result;
+        Ok(Some(instance_id))
+    }
+
+    /// Replace an instance with the real layers it painted. Returns their ids.
+    pub fn detach_instance(&mut self, id: &str) -> Result<Vec<String>, String> {
+        let index = self.nodes.iter().position(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        if self.nodes[index].kind != "canvasInstance" {
+            return Err("only instances can be detached".into());
+        }
+        let instance = self.nodes[index].clone();
+        let resolved = self.expand_nodes(&[instance], &mut Vec::new());
+        if resolved.len() == 1 && resolved[0].kind == "canvasInstance" {
+            return Err("the instance source is not available".into());
+        }
+        let ids: Vec<String> = resolved.iter().map(|node| node.id.clone()).collect();
+        self.nodes.splice(index..=index, resolved);
+        Ok(ids)
+    }
+
     /// Whether any instance node needs resolving before painting or export.
     pub fn has_instances(&self) -> bool {
         self.nodes.iter().any(|node| node.kind == "canvasInstance")
@@ -2104,6 +2188,38 @@ mod tests {
         let expanded = document.expanded();
         assert_eq!(expanded.nodes.len(), 1);
         assert_eq!(expanded.nodes[0].kind, "canvasInstance");
+    }
+
+    #[test]
+    fn creating_a_component_round_trips_through_an_instance() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(100.0, 100.0, 40.0, 20.0));
+        let b = document.add(Node::rect(160.0, 140.0, 30.0, 30.0));
+        let instance = document.create_component(&HashSet::from([a.clone(), b.clone()])).unwrap().unwrap();
+        assert!(!document.nodes.iter().any(|node| node.id == a || node.id == b));
+        let instance_node = document.nodes.iter().find(|node| node.id == instance).unwrap();
+        assert_eq!((instance_node.x, instance_node.y, instance_node.width, instance_node.height),
+            (100.0, 100.0, 90.0, 70.0));
+        assert_eq!(document.extra["components"].as_object().unwrap().len(), 1);
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes.len(), 2);
+        let boxes: Vec<(f32, f32, f32, f32)> = expanded.nodes.iter()
+            .map(|node| (node.x, node.y, node.width, node.height)).collect();
+        assert!(boxes.contains(&(100.0, 100.0, 40.0, 20.0)));
+        assert!(boxes.contains(&(160.0, 140.0, 30.0, 30.0)));
+    }
+
+    #[test]
+    fn detaching_an_instance_restores_real_nodes() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone()])).unwrap().unwrap();
+        let detached = document.detach_instance(&instance).unwrap();
+        assert_eq!(detached.len(), 1);
+        assert!(!document.nodes.iter().any(|node| node.kind == "canvasInstance"));
+        let node = document.nodes.iter().find(|node| node.id == detached[0]).unwrap();
+        assert_eq!((node.x, node.y, node.width, node.height), (10.0, 10.0, 20.0, 20.0));
+        assert!(document.detach_instance(&detached[0]).is_err());
     }
 
     #[test]
