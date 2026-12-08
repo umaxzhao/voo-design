@@ -2,6 +2,8 @@ mod document;
 mod svg_import;
 mod view;
 mod voo;
+#[cfg(target_os = "macos")]
+mod canvas_layers;
 
 use gpui::{
     App, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions, prelude::*, px, size,

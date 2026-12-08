@@ -5274,9 +5274,15 @@ name = "voo-gpui-editor"
 version = "0.1.0"
 dependencies = [
  "base64",
+ "core-foundation 0.10.0",
+ "core-graphics",
+ "core-text",
  "embed-resource",
+ "foreign-types",
  "gpui",
  "image",
+ "objc",
+ "raw-window-handle",
  "resvg",
  "rfd",
  "serde",

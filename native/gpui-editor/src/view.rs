@@ -56,6 +56,10 @@ pub struct EditorView {
     stage_origin: Option<Bounds<Pixels>>,
     fitted: bool,
     drag: Option<Drag>,
+    /// macOS Core Animation overlay used when a document needs blend modes
+    /// or masks that GPUI's primitives cannot express.
+    #[cfg(target_os = "macos")]
+    layer_canvas: crate::canvas_layers::CanvasLayers,
 }
 
 struct Drag {
@@ -141,6 +145,8 @@ impl EditorView {
             stage_origin: None,
             fitted: false,
             drag: None,
+            #[cfg(target_os = "macos")]
+            layer_canvas: crate::canvas_layers::CanvasLayers::new(),
         }
     }
 
@@ -1101,6 +1107,52 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
+        // Documents with blend modes or masks need a compositing layer GPUI
+        // does not expose. The layer tree paints the page, content and chrome;
+        // GPUI keeps input handling and still paints text while it is edited.
+        #[cfg(target_os = "macos")]
+        {
+            let marquee = self.drag.as_ref()
+                .filter(|drag| matches!(drag.mode, DragMode::Marquee))
+                .map(|drag| {
+                    let marquee = marquee_bounds(drag.start, drag.last);
+                    (f32::from(marquee.origin.x - bounds.origin.x),
+                        f32::from(marquee.origin.y - bounds.origin.y),
+                        f32::from(marquee.size.width), f32::from(marquee.size.height))
+                });
+            let guides: Vec<(bool, f32)> = self.drag.as_ref()
+                .map(|drag| drag.guides.iter().map(|guide| (guide.vertical, guide.position)).collect())
+                .unwrap_or_default();
+            let env = std::env::var("VOO_NATIVE_LAYERS").ok();
+            let use_layers = match env.as_deref() {
+                Some("0") | Some("off") => false,
+                Some(_) => true,
+                None => document.nodes.iter().any(|node| node.needs_compositing()),
+            };
+            if use_layers {
+                let state = crate::canvas_layers::CanvasState {
+                    document,
+                    assets: &self.assets,
+                    zoom: self.zoom,
+                    pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
+                    selection: &self.selected,
+                    editing_text: self.editing_text.as_deref(),
+                    marquee,
+                    guides: &guides,
+                    scale_factor: window.scale_factor(),
+                };
+                if self.layer_canvas.paint(window, bounds, &state) {
+                    if let Some(id) = self.editing_text.clone() {
+                        if let Some(node) = document.nodes.iter().find(|node| node.id == id) {
+                            let node_bounds = self.node_bounds(node, bounds);
+                            self.paint_text(node, node_bounds, window, cx);
+                        }
+                    }
+                    return;
+                }
+            }
+            self.layer_canvas.detach();
+        }
         let page = Bounds::new(
             point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
             size(px(document.width * self.zoom), px(document.height * self.zoom)),
@@ -1745,7 +1797,7 @@ fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, 
 
 /// Greedy word wrap using the caller's width measurement. A single word wider
 /// than the limit stays on its own line rather than being split.
-fn wrap_text(text: &str, max_width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+pub(crate) fn wrap_text(text: &str, max_width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
     if max_width <= 0.0 || text.is_empty() { return vec![text.to_owned()]; }
     let mut lines = Vec::new();
     let mut current = String::new();
@@ -1857,6 +1909,107 @@ fn svg_commands(segments: &[Value]) -> String {
     out
 }
 
+fn svg_image_href(asset: &Asset) -> String {
+    format!("data:{};base64,{}", asset.mime, STANDARD.encode(&asset.bytes))
+}
+
+fn svg_node_transform(node: &Node) -> String {
+    let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    if rotation == 0.0 { String::new() } else {
+        format!(" transform=\"rotate({} {} {})\"", rotation,
+            node.x + node.width / 2.0, node.y + node.height / 2.0)
+    }
+}
+
+/// Mask definition for a node masked by an image asset. Everything outside the
+/// mask image's box stays opaque, matching canvas `destination-in` semantics.
+fn svg_node_mask(node: &Node, assets: &[Asset]) -> Option<String> {
+    let mask_id = node.mask_id()?;
+    let asset = assets.iter().find(|asset| asset.id == mask_id)?;
+    let (x, y, width, height) = node.mask_box();
+    let left = node.x.min(x);
+    let top = node.y.min(y);
+    let right = (node.x + node.width).max(x + width);
+    let bottom = (node.y + node.height).max(y + height);
+    let region_width = (right - left).max(1.0);
+    let region_height = (bottom - top).max(1.0);
+    let kind = node.mask_type();
+    let mut out = format!(
+        "    <mask id=\"mask-{}\" maskUnits=\"userSpaceOnUse\" maskContentUnits=\"userSpaceOnUse\" x=\"{left}\" y=\"{top}\" width=\"{region_width}\" height=\"{region_height}\" mask-type=\"{kind}\" style=\"mask-type:{kind}\">\n",
+        node.id);
+    // Opaque white around the image box; the image supplies coverage inside it.
+    let rect = |x: f32, y: f32, width: f32, height: f32| {
+        if width > 0.0 && height > 0.0 {
+            format!("      <rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" fill=\"#ffffff\"/>\n")
+        } else { String::new() }
+    };
+    out.push_str(&rect(left, top, region_width, y - top));
+    out.push_str(&rect(left, y + height, region_width, top + region_height - (y + height)));
+    out.push_str(&rect(left, y, x - left, height));
+    out.push_str(&rect(x + width, y, left + region_width - (x + width), height));
+    out.push_str(&format!(
+        "      <image x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" preserveAspectRatio=\"none\" href=\"{}\"/>\n",
+        svg_image_href(asset)));
+    out.push_str("    </mask>\n");
+    Some(out)
+}
+
+/// Mask definition clipping `node` to the rendered coverage of `container`.
+fn svg_container_mask(document: &Document, node: &Node, container_id: &str, assets: &[Asset]) -> Option<String> {
+    let container = document.nodes.iter().find(|candidate| candidate.id == container_id)?;
+    let ids = document.subtree_ids(&HashSet::from([container_id.to_owned()]));
+    let mut content = String::new();
+    let mut left = node.x.min(container.x);
+    let mut top = node.y.min(container.y);
+    let mut right = (node.x + node.width).max(container.x + container.width);
+    let mut bottom = (node.y + node.height).max(container.y + container.height);
+    for candidate in &document.nodes {
+        if !ids.contains(&candidate.id) || !candidate.visible || candidate.opacity <= 0.0 { continue; }
+        if let Some(shape) = svg_mask_shape(candidate, assets) {
+            content.push_str(&shape);
+            left = left.min(candidate.x);
+            top = top.min(candidate.y);
+            right = right.max(candidate.x + candidate.width);
+            bottom = bottom.max(candidate.y + candidate.height);
+        }
+    }
+    if content.is_empty() { return None; }
+    let kind = container.mask_type();
+    Some(format!(
+        "    <mask id=\"clipmask-{}\" maskUnits=\"userSpaceOnUse\" maskContentUnits=\"userSpaceOnUse\" x=\"{left}\" y=\"{top}\" width=\"{}\" height=\"{}\" mask-type=\"{kind}\" style=\"mask-type:{kind}\">\n{content}    </mask>\n",
+        node.id, (right - left).max(1.0), (bottom - top).max(1.0)))
+}
+
+/// Shape-only rendering used inside masks: no text or embedded effects.
+fn svg_mask_shape(node: &Node, assets: &[Asset]) -> Option<String> {
+    let fill = node.fill.as_deref().unwrap_or("#808080");
+    let transform = svg_node_transform(node);
+    match node.kind.as_str() {
+        "image" => {
+            let asset = node.extra.get("imageId").and_then(Value::as_str)
+                .and_then(|id| assets.iter().find(|asset| asset.id == id))?;
+            Some(format!(
+                "      <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"{transform}/>\n",
+                node.x, node.y, node.width, node.height, svg_image_href(asset)))
+        }
+        "ellipse" => Some(format!(
+            "      <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{transform}/>\n",
+            node.x + node.width / 2.0, node.y + node.height / 2.0,
+            node.width / 2.0, node.height / 2.0, svg_escape(fill))),
+        "path" => {
+            let data = node.extra.get("svgPath").and_then(Value::as_array)
+                .map(|segments| svg_commands(segments))
+                .or_else(|| svg_pen_path(node))?;
+            Some(format!("      <path d=\"{}\" fill=\"{}\"{transform}/>\n",
+                data.trim_end(), svg_escape(fill)))
+        }
+        "text" | "video" | "model3d" | "adjustment" | "boolean" => None,
+        _ => Some(format!(
+            "      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{transform}/>\n",
+            node.x, node.y, node.width, node.height, svg_escape(fill))),
+    }
+}
+
 pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
@@ -1866,13 +2019,22 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
     let clipping: Vec<&Node> = document.nodes.iter()
         .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
         .collect();
-    if !clipping.is_empty() {
-        out.push_str("  <defs>\n");
-        for frame in &clipping {
-            out.push_str(&format!(
-                "    <clipPath id=\"clip-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
-                frame.id, frame.x, frame.y, frame.width, frame.height));
+    let mut defs = String::new();
+    for frame in &clipping {
+        defs.push_str(&format!(
+            "    <clipPath id=\"clip-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
+            frame.id, frame.x, frame.y, frame.width, frame.height));
+    }
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if let Some(mask) = svg_node_mask(node, assets) { defs.push_str(&mask); }
+        if let Some(container) = node.clip_to() {
+            if let Some(mask) = svg_container_mask(document, node, container, assets) { defs.push_str(&mask); }
         }
+    }
+    if !defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&defs);
         out.push_str("  </defs>\n");
     }
     for node in &document.nodes {
@@ -1881,6 +2043,25 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         let clips = clipping_ancestors(node, document);
         for frame in &clips {
             out.push_str(&format!("  <g clip-path=\"url(#clip-{})\">\n", frame.id));
+        }
+        // The node is masked first, then composited onto the backdrop with its
+        // blend mode, mirroring the canvas renderer's order.
+        let mask_asset = node.mask_id()
+            .is_some_and(|id| assets.iter().any(|asset| asset.id == id));
+        let container_exists = node.clip_to()
+            .is_some_and(|id| document.nodes.iter().any(|candidate| candidate.id == id));
+        let mut wrappers = 0;
+        if node.has_blend_mode() {
+            out.push_str(&format!("  <g style=\"mix-blend-mode: {}\">\n", node.blend_mode()));
+            wrappers += 1;
+        }
+        if container_exists {
+            out.push_str(&format!("  <g mask=\"url(#clipmask-{})\">\n", node.id));
+            wrappers += 1;
+        }
+        if mask_asset {
+            out.push_str(&format!("  <g mask=\"url(#mask-{})\">\n", node.id));
+            wrappers += 1;
         }
         let fill = node.fill.as_deref().unwrap_or("#808080");
         let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
@@ -1950,6 +2131,9 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
+        for _ in 0..wrappers {
+            out.push_str("  </g>\n");
+        }
         for _ in &clips {
             out.push_str("  </g>\n");
         }
@@ -1974,7 +2158,7 @@ pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32)
     pixmap.encode_png().map_err(|error| error.to_string())
 }
 
-fn text_line_height(node: &Node) -> f32 {
+pub(crate) fn text_line_height(node: &Node) -> f32 {
     let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32;
     let value = node.extra.get("lineHeight").and_then(|value| value.as_f64())
         .map(|value| value as f32).unwrap_or(1.25);
@@ -1996,7 +2180,7 @@ fn font_weight(node: &Node) -> f32 {
     }
 }
 
-fn apply_text_case(text: &str, case: Option<&str>) -> String {
+pub(crate) fn apply_text_case(text: &str, case: Option<&str>) -> String {
     match case {
         Some("upper") => text.to_uppercase(),
         Some("lower") => text.to_lowercase(),
@@ -2027,13 +2211,13 @@ fn push_title_word(out: &mut String, word: &str) {
     }
 }
 
-fn with_opacity(color: Rgba, opacity: f32) -> Rgba {
+pub(crate) fn with_opacity(color: Rgba, opacity: f32) -> Rgba {
     let value = u32::from(color);
     let alpha = ((value & 0xff) as f32 * opacity.clamp(0.0, 1.0)).round() as u32;
     rgba((value & 0xffffff00) | alpha)
 }
 
-fn color(value: &str) -> Rgba {
+pub(crate) fn color(value: &str) -> Rgba {
     let hex = value.trim().trim_start_matches('#');
     let value = u32::from_str_radix(hex.get(..6).unwrap_or("808080"), 16).unwrap_or(0x808080);
     let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
@@ -2136,6 +2320,69 @@ mod tests {
         assert!(!svg.contains("missing image asset"));
         let missing = document_to_svg(&document, &[]);
         assert!(missing.contains("missing image asset"));
+    }
+
+    #[test]
+    fn svg_export_applies_blend_modes_and_image_masks() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 50.0, 50.0);
+        node.extra.insert("blendMode".into(), Value::String("multiply".into()));
+        node.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        node.extra.insert("maskBox".into(), serde_json::json!({"dx": 5, "dy": 5, "width": 20, "height": 20}));
+        document.add(node);
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
+        let svg = document_to_svg(&document, &assets);
+        assert!(svg.contains("mix-blend-mode: multiply"));
+        assert!(svg.contains("<mask id=\"mask-"));
+        assert!(svg.contains("mask-type=\"alpha\""));
+        assert!(svg.contains("mask=\"url(#mask-"));
+        assert!(svg.contains("href=\"data:image/png;base64,AQID\""));
+    }
+
+    #[test]
+    fn svg_export_clips_to_container_coverage() {
+        let mut document = Document::new(200.0, 100.0);
+        let base = document.add(Node::ellipse(0.0, 0.0, 80.0, 80.0));
+        let mut child = Node::rect(10.0, 10.0, 100.0, 100.0);
+        child.extra.insert("clipTo".into(), Value::String(base));
+        document.add(child);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<mask id=\"clipmask-"));
+        assert!(svg.contains("mask=\"url(#clipmask-"));
+        assert!(svg.contains("<ellipse"));
+    }
+
+    #[test]
+    fn png_export_hides_pixels_outside_an_image_mask() {
+        let mut document = Document::new(40.0, 40.0);
+        document.background_color = "#ffffff".into();
+        let mut node = Node::rect(0.0, 0.0, 40.0, 40.0);
+        node.fill = Some("#ff0000".into());
+        node.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        document.add(node);
+        // A 1x1 opaque mask stretched over the node would mask everything in;
+        // use a small centered box instead so the corners stay unmasked-opaque
+        // and the middle is covered by the mask.
+        document.nodes[0].extra.insert("maskBox".into(),
+            serde_json::json!({"dx": 10, "dy": 10, "width": 20, "height": 20}));
+        let mut mask = image::RgbaImage::new(2, 2);
+        mask.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 0, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(0, 1, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 1, image::Rgba([0, 0, 0, 0]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(mask)
+            .write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: bytes.into_inner() }];
+        let png = document_to_png(&document, &assets, 1.0).unwrap();
+        let rendered = image::load_from_memory(&png).unwrap().to_rgba8();
+        // Inside the mask box the fully transparent mask clears the red node,
+        // so the white page shows through.
+        let inside = rendered.get_pixel(20, 20);
+        assert!(inside[0] > 240 && inside[1] > 240 && inside[2] > 240, "inside mask: {inside:?}");
+        // Outside the mask box the node stays opaque red.
+        let outside = rendered.get_pixel(2, 2);
+        assert!(outside[0] > 240 && outside[1] < 20 && outside[2] < 20, "outside mask: {outside:?}");
     }
 
     #[test]

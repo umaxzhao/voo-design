@@ -5,6 +5,19 @@ use std::collections::{HashMap, HashSet};
 const DEFAULT_BACKGROUND: &str = "#525252";
 const DEFAULT_FILL: &str = "#3366ff";
 
+pub const DEFAULT_BLEND_MODE: &str = "source-over";
+
+/// Blend modes the JS editor understands. The first sixteen map onto canvas
+/// composite operations; the rest are PSD modes the JS renderer composites
+/// per pixel (see `blend_math.js`).
+pub const BLEND_MODES: &[&str] = &[
+    "source-over", "multiply", "screen", "overlay", "darken", "lighten",
+    "color-dodge", "color-burn", "hard-light", "soft-light", "difference",
+    "exclusion", "hue", "saturation", "color", "luminosity",
+    "dissolve", "linear-burn", "linear-dodge", "vivid-light", "linear-light",
+    "pin-light", "hard-mix", "subtract", "divide",
+];
+
 fn default_background() -> String { DEFAULT_BACKGROUND.into() }
 fn default_opacity() -> f32 { 1.0 }
 fn default_visible() -> bool { true }
@@ -88,6 +101,58 @@ impl Node {
         };
         node.extra.insert("clipContent".into(), Value::Bool(true));
         node
+    }
+
+    /// Canvas blend mode, normalized to the JS editor's spelling. Unknown
+    /// values degrade to the default rather than failing a paint.
+    pub fn blend_mode(&self) -> &str {
+        match self.extra.get("blendMode").and_then(Value::as_str) {
+            Some("normal") | None => DEFAULT_BLEND_MODE,
+            Some(mode) if BLEND_MODES.contains(&mode) => mode,
+            Some(_) => DEFAULT_BLEND_MODE,
+        }
+    }
+
+    /// True when the node composites against its backdrop with a non-normal mode.
+    pub fn has_blend_mode(&self) -> bool {
+        self.blend_mode() != DEFAULT_BLEND_MODE
+    }
+
+    /// Image asset used as this node's alpha mask.
+    pub fn mask_id(&self) -> Option<&str> {
+        self.extra.get("maskId").and_then(Value::as_str).filter(|id| !id.is_empty())
+    }
+
+    /// Mask placement in document space; defaults to the node's own box.
+    pub fn mask_box(&self) -> (f32, f32, f32, f32) {
+        let mask = self.extra.get("maskBox").and_then(Value::as_object);
+        let value = |key: &str, fallback: f32| mask
+            .and_then(|mask| mask.get(key))
+            .and_then(Value::as_f64)
+            .map(|value| value as f32)
+            .unwrap_or(fallback);
+        (self.x + value("dx", 0.0), self.y + value("dy", 0.0),
+            value("width", self.width), value("height", self.height))
+    }
+
+    /// How the mask image's coverage is read: opaque alpha by default, or
+    /// luminance for PSD-derived masks.
+    pub fn mask_type(&self) -> &str {
+        match self.extra.get("maskType").and_then(Value::as_str) {
+            Some("luminance") => "luminance",
+            _ => "alpha",
+        }
+    }
+
+    /// Container node this node is clipped to, if any.
+    pub fn clip_to(&self) -> Option<&str> {
+        self.extra.get("clipTo").and_then(Value::as_str).filter(|id| !id.is_empty())
+    }
+
+    /// True when painting needs a compositing step the direct quad/path
+    /// primitives cannot express.
+    pub fn needs_compositing(&self) -> bool {
+        self.has_blend_mode() || self.mask_id().is_some() || self.clip_to().is_some()
     }
 
     fn contains(&self, x: f32, y: f32) -> bool {
@@ -447,6 +512,66 @@ impl Document {
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.visible = visible;
+        Ok(())
+    }
+
+    #[allow(dead_code)] // mutation API for the inspector and agent
+    pub fn set_blend_mode(&mut self, id: &str, blend: &str) -> Result<(), String> {
+        let blend = if blend == "normal" { DEFAULT_BLEND_MODE } else { blend };
+        if !BLEND_MODES.contains(&blend) {
+            return Err(format!("unknown blend mode {blend}"));
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("blendMode".into(), Value::String(blend.to_owned()));
+        Ok(())
+    }
+
+    /// Attach or clear an image mask. Clearing also drops its placement.
+    #[allow(dead_code)] // mutation API for the inspector and agent
+    pub fn set_mask_id(&mut self, id: &str, mask: Option<&str>) -> Result<(), String> {
+        if mask == Some("") {
+            return Err("mask id cannot be empty".into());
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        match mask {
+            Some(mask) => { node.extra.insert("maskId".into(), Value::String(mask.to_owned())); }
+            None => { node.extra.remove("maskId"); node.extra.remove("maskBox"); node.extra.remove("maskType"); }
+        }
+        Ok(())
+    }
+
+    /// Clip a node to another node's rendered coverage. The container must
+    /// exist and the link must not close a cycle.
+    #[allow(dead_code)] // mutation API for the inspector and agent
+    pub fn set_clip_to(&mut self, id: &str, container: Option<&str>) -> Result<(), String> {
+        if !self.nodes.iter().any(|node| node.id == id) {
+            return Err(format!("missing node {id}"));
+        }
+        if let Some(container) = container {
+            if container == id {
+                return Err("cannot clip a node to itself".into());
+            }
+            let mut current = Some(container);
+            let mut visited = HashSet::new();
+            while let Some(candidate) = current {
+                if candidate == id {
+                    return Err("clip chain would form a cycle".into());
+                }
+                if !visited.insert(candidate) { break; }
+                let Some(node) = self.nodes.iter().find(|node| node.id == candidate) else {
+                    return Err(format!("missing container {candidate}"));
+                };
+                current = node.clip_to();
+            }
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        match container {
+            Some(container) => { node.extra.insert("clipTo".into(), Value::String(container.to_owned())); }
+            None => { node.extra.remove("clipTo"); }
+        }
         Ok(())
     }
 
@@ -1090,6 +1215,66 @@ mod tests {
         assert_eq!((a_node.x, a_node.y, a_node.width, a_node.height), (0.0, 0.0, 100.0, 100.0));
         assert_eq!((b_node.x, b_node.y, b_node.width, b_node.height), (200.0, 0.0, 100.0, 200.0));
         assert!(document.resize_selection(&HashSet::new(), 0.0, 0.0, 10.0, 10.0).is_err());
+    }
+
+    #[test]
+    fn blend_modes_normalize_and_validate() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let node = &document.nodes[0];
+        assert_eq!(node.blend_mode(), "source-over");
+        assert!(!node.has_blend_mode());
+        assert!(!node.needs_compositing());
+
+        document.set_blend_mode(&id, "multiply").unwrap();
+        assert!(document.nodes[0].has_blend_mode());
+        assert!(document.nodes[0].needs_compositing());
+        document.set_blend_mode(&id, "normal").unwrap();
+        assert_eq!(document.nodes[0].blend_mode(), "source-over");
+        assert!(document.set_blend_mode(&id, "glitter").is_err());
+        assert!(document.set_blend_mode("missing", "multiply").is_err());
+
+        // An unknown stored value degrades to the default instead of failing.
+        document.nodes[0].extra.insert("blendMode".into(), Value::String("future-mode".into()));
+        assert_eq!(document.nodes[0].blend_mode(), "source-over");
+    }
+
+    #[test]
+    fn mask_ids_and_boxes_round_trip_through_extra() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(20.0, 30.0, 100.0, 50.0));
+        assert_eq!(document.nodes[0].mask_id(), None);
+        assert_eq!(document.nodes[0].mask_box(), (20.0, 30.0, 100.0, 50.0));
+
+        document.set_mask_id(&id, Some("asset-mask")).unwrap();
+        let node = &mut document.nodes[0];
+        assert_eq!(node.mask_id(), Some("asset-mask"));
+        assert_eq!(node.mask_type(), "alpha");
+        node.extra.insert("maskBox".into(), serde_json::json!({"dx": 5, "dy": -5, "width": 40, "height": 20}));
+        node.extra.insert("maskType".into(), Value::String("luminance".into()));
+        assert_eq!(node.mask_box(), (25.0, 25.0, 40.0, 20.0));
+        assert_eq!(node.mask_type(), "luminance");
+
+        document.set_mask_id(&id, None).unwrap();
+        let node = &document.nodes[0];
+        assert_eq!(node.mask_id(), None);
+        assert!(!node.extra.contains_key("maskBox"));
+        assert_eq!(node.mask_type(), "alpha");
+        assert!(document.set_mask_id(&id, Some("")).is_err());
+    }
+
+    #[test]
+    fn clip_to_links_existing_nodes_without_cycles() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_clip_to(&a, Some(&b)).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().clip_to(), Some(b.as_str()));
+        assert!(document.set_clip_to(&b, Some(&a)).is_err());
+        assert!(document.set_clip_to(&a, Some(&a)).is_err());
+        assert!(document.set_clip_to(&a, Some("missing")).is_err());
+        document.set_clip_to(&a, None).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().clip_to(), None);
     }
 
     #[test]

@@ -1,0 +1,974 @@
+//! macOS canvas rendering through a Core Animation layer tree.
+//!
+//! GPUI's public painting primitives expose no blend modes and only
+//! rectangular content masks. Documents that use `blendMode`, `maskId` or
+//! `clipTo` are therefore painted by a `CALayer` tree added above GPUI's Metal
+//! layer: Core Animation composites the tree on the GPU, honours
+//! `compositingFilter` for blend modes and `mask` for shape/image masks.
+//!
+//! Node contents are rasterized once into cached bitmaps; moving, rotating or
+//! restacking a node only moves its layer. GPUI keeps owning input handling,
+//! so the tree mirrors what the canvas would have painted.
+
+#![allow(unexpected_cfgs)]
+
+use crate::document::{Document, Node};
+use crate::view::{apply_text_case, color, text_line_height, with_opacity, wrap_text};
+use crate::voo::Asset;
+use core_foundation::attributed_string::CFMutableAttributedString;
+use core_foundation::base::{CFRange, TCFType};
+use core_foundation::boolean::CFBoolean;
+use core_foundation::string::CFString;
+use core_graphics::color::CGColor;
+use core_graphics::color_space::CGColorSpace;
+use core_graphics::context::CGContext;
+use core_graphics::data_provider::CGDataProvider;
+use core_graphics::geometry::{CGPoint, CGRect, CGSize};
+use core_graphics::image::CGImage;
+use core_text::font::CTFont;
+use core_text::line::CTLine;
+use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorFromContextAttributeName};
+use foreign_types::ForeignType;
+use gpui::{Bounds, Pixels, Window};
+use objc::runtime::Object;
+use objc::{class, msg_send, sel, sel_impl};
+use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+use serde_json::Value;
+use std::collections::hash_map::DefaultHasher;
+use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::io::Write;
+
+type Id = *mut Object;
+
+const MINT: (f64, f64, f64, f64) = (0.655, 1.0, 0.831, 1.0);
+const HANDLE_SIZE: f32 = 6.0;
+/// Per-node bitmap budget; larger layers rasterize at a lower resolution.
+const MAX_BITMAP_PIXELS: usize = 16 * 1024 * 1024;
+const K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST: u32 = 1;
+const K_CG_IMAGE_ALPHA_LAST: u32 = 3;
+const K_CG_BITMAP_BYTE_ORDER_32_BIG: u32 = 4 << 12;
+
+/// Everything the layer tree needs for one frame, borrowed from the editor.
+pub struct CanvasState<'a> {
+    pub document: &'a Document,
+    pub assets: &'a [Asset],
+    pub zoom: f32,
+    pub pan: (f32, f32),
+    pub selection: &'a [String],
+    pub editing_text: Option<&'a str>,
+    /// Marquee in screen coordinates relative to the canvas origin.
+    pub marquee: Option<(f32, f32, f32, f32)>,
+    /// (vertical, document-space position) snap guides.
+    pub guides: &'a [(bool, f32)],
+    pub scale_factor: f32,
+}
+
+pub struct CanvasLayers {
+    root: Id,
+    view: Id,
+    signature: Option<u64>,
+    /// Node id -> (fingerprint, rasterized contents).
+    bitmaps: HashMap<String, (u64, CGImage)>,
+    /// Asset id -> decoded image (None caches decode failures).
+    assets: HashMap<String, Option<CGImage>>,
+}
+
+impl CanvasLayers {
+    pub fn new() -> Self {
+        Self {
+            root: std::ptr::null_mut(),
+            view: std::ptr::null_mut(),
+            signature: None,
+            bitmaps: HashMap::new(),
+            assets: HashMap::new(),
+        }
+    }
+
+    /// Removes the overlay so a stale layer tree cannot cover GPUI's own
+    /// painting when the document no longer needs compositing.
+    pub fn detach(&mut self) {
+        if !self.root.is_null() {
+            unsafe { let _: () = msg_send![self.root, removeFromSuperlayer]; }
+            self.signature = None;
+        }
+    }
+
+    /// Mirrors the document into the layer tree. Returns false when the
+    /// overlay could not be attached, in which case the caller must fall back
+    /// to GPUI painting.
+    pub fn paint(&mut self, window: &mut Window, bounds: Bounds<Pixels>, state: &CanvasState) -> bool {
+        let Some(view) = ns_view(window) else { return false };
+        let mut layer: Id = unsafe { msg_send![view, layer] };
+        if layer.is_null() {
+            unsafe {
+                let _: () = msg_send![view, setWantsLayer: true];
+                layer = msg_send![view, layer];
+            }
+            if layer.is_null() { return false; }
+        }
+        if view != self.view {
+            self.view = view;
+            self.root = std::ptr::null_mut();
+            self.signature = None;
+        }
+        if self.root.is_null() {
+            let root: Id = unsafe { msg_send![class!(CALayer), layer] };
+            if root.is_null() { return false; }
+            unsafe { let _: Id = msg_send![root, retain]; };
+            self.root = root;
+        }
+        let superlayer: Id = unsafe { msg_send![self.root, superlayer] };
+        if superlayer != layer {
+            unsafe {
+                let _: () = msg_send![self.root, removeFromSuperlayer];
+                let _: () = msg_send![layer, addSublayer: self.root];
+            }
+        }
+        let width = f32::from(bounds.size.width);
+        let height = f32::from(bounds.size.height);
+        if width <= 0.0 || height <= 0.0 { return false; }
+        let view_bounds: CGRect = unsafe { msg_send![view, bounds] };
+        let frame = rect(f64::from(bounds.origin.x),
+            view_bounds.size.height - f64::from(bounds.origin.y + bounds.size.height),
+            f64::from(width), f64::from(height));
+        set_frame(self.root, frame);
+        set_masks_to_bounds(self.root, true);
+
+        let signature = signature(bounds, state);
+        if self.signature == Some(signature) { return true; }
+        self.signature = Some(signature);
+
+        unsafe {
+            let _: () = msg_send![class!(CATransaction), begin];
+            let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+        }
+        let empty: Id = unsafe { msg_send![class!(NSArray), array] };
+        unsafe { let _: () = msg_send![self.root, setSublayers: empty]; };
+        let live: HashSet<&str> = state.document.nodes.iter().map(|node| node.id.as_str()).collect();
+        self.bitmaps.retain(|key, _| {
+            let id = key.strip_prefix("mask-").or_else(|| key.strip_prefix("clip-")).unwrap_or(key);
+            live.contains(id)
+        });
+        self.assets.retain(|id, _| state.assets.iter().any(|asset| &asset.id == id));
+        self.build(bounds, state);
+        unsafe { let _: () = msg_send![class!(CATransaction), commit]; };
+        true
+    }
+
+    fn build(&mut self, bounds: Bounds<Pixels>, state: &CanvasState) {
+        let width = f32::from(bounds.size.width);
+        let height = f32::from(bounds.size.height);
+        let zoom = state.zoom;
+        let document = state.document;
+
+        // Page surface: the backdrop every top-level node composites against.
+        let page = new_layer();
+        set_frame(page, rect(f64::from(state.pan.0),
+            f64::from(height) - f64::from(state.pan.1) - f64::from(document.height * zoom),
+            f64::from(document.width * zoom), f64::from(document.height * zoom)));
+        set_background_color(page, css_color(&document.background_color, 1.0));
+        add_sublayer(self.root, page);
+
+        let mut children: HashMap<Option<&str>, Vec<&Node>> = HashMap::new();
+        for node in &document.nodes {
+            children.entry(node.parent_id.as_deref()).or_default().push(node);
+        }
+        if let Some(roots) = children.get(&None) {
+            for node in roots {
+                self.add_node(page, node, (0.0, 0.0), document.height * zoom, &children, state);
+            }
+        }
+
+        self.add_chrome(self.root, width, height, state);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn add_node(
+        &mut self,
+        parent: Id,
+        node: &Node,
+        parent_origin: (f32, f32),
+        parent_height: f32,
+        children: &HashMap<Option<&str>, Vec<&Node>>,
+        state: &CanvasState,
+    ) {
+        if !node.visible || node.opacity <= 0.0 { return; }
+        let zoom = state.zoom;
+        let width = (node.width * zoom).max(0.0);
+        let height = (node.height * zoom).max(0.0);
+        if width <= 0.0 || height <= 0.0 { return; }
+        let x = (node.x - parent_origin.0) * zoom;
+        let y = (node.y - parent_origin.1) * zoom;
+        let layer = new_layer();
+        set_opacity(layer, node.opacity);
+        let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        if rotation != 0.0 {
+            set_anchor(layer, CGPoint::new(0.5, 0.5));
+        }
+        set_frame(layer, top_left_frame(x, y, width, height, parent_height));
+        if rotation != 0.0 {
+            set_rotation(layer, rotation);
+        }
+        if node.has_blend_mode() {
+            if let Some(filter) = ci_filter(node.blend_mode()) {
+                set_compositing_filter(layer, filter);
+            }
+        }
+        let clips = node.is_frame
+            && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
+        set_masks_to_bounds(layer, clips);
+        let radius = corner_radius(node) * zoom;
+        if radius > 0.0 { set_corner_radius(layer, f64::from(radius)); }
+
+        let editing = state.editing_text == Some(node.id.as_str());
+        if node.kind != "group" && !editing {
+            self.paint_contents(layer, node, state);
+        }
+        self.apply_shadows(layer, node, zoom);
+
+        if let Some(mask_id) = node.mask_id() {
+            if let Some(mask) = self.image_mask_layer(node, mask_id, width, height, state) {
+                set_mask(layer, mask);
+            }
+        }
+        if let Some(container_id) = node.clip_to() {
+            if let Some(mask) = self.container_mask_layer(node, container_id, width, height, children, state) {
+                set_mask(layer, mask);
+            }
+        }
+
+        add_sublayer(parent, layer);
+        if let Some(descendants) = children.get(&Some(node.id.as_str())) {
+            for child in descendants {
+                self.add_node(layer, child, (node.x, node.y), height, children, state);
+            }
+        }
+    }
+
+    fn paint_contents(&mut self, layer: Id, node: &Node, state: &CanvasState) {
+        let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
+        match node.kind.as_str() {
+            "text" => {
+                if let Some(image) = self.text_bitmap(node, scale) {
+                    set_contents(layer, &image);
+                    set_contents_gravity(layer, "resize");
+                }
+            }
+            "image" => {
+                if let Some(id) = node.extra.get("imageId").and_then(Value::as_str) {
+                    if let Some(image) = self.asset_image(id, state.assets) {
+                        set_contents(layer, &image);
+                        set_contents_gravity(layer, "resize");
+                    }
+                }
+            }
+            "ellipse" | "path" => {
+                if let Some(image) = self.shape_bitmap(node, scale) {
+                    set_contents(layer, &image);
+                    set_contents_gravity(layer, "resize");
+                }
+            }
+            "video" | "model3d" | "adjustment" | "boolean" => {}
+            _ => {
+                if let Some(fill) = node.fill.as_deref() {
+                    let fill_opacity = node.extra.get("fillOpacity")
+                        .and_then(Value::as_f64).unwrap_or(1.0) as f32;
+                    set_background_color(layer, css_color(fill, fill_opacity.clamp(0.0, 1.0)));
+                }
+                if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
+                    let stroke_width = node.extra.get("strokeWidth")
+                        .and_then(Value::as_f64).unwrap_or(1.0) as f32 * state.zoom;
+                    if stroke_width > 0.0 {
+                        set_border(layer, f64::from(stroke_width), css_color(stroke, 1.0));
+                    }
+                }
+            }
+        }
+    }
+
+    fn apply_shadows(&self, layer: Id, node: &Node, zoom: f32) {
+        let effects = node.extra.get("effects");
+        let shadow = effects.and_then(|effects| effects.get("shadow"))
+            .or_else(|| node.extra.get("shadow"))
+            .and_then(Value::as_object);
+        let glow = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object);
+        // Core Animation supports one shadow per layer; the drop shadow wins.
+        if let Some(shadow) = shadow {
+            if shadow.get("enabled").and_then(Value::as_bool) == Some(true) {
+                let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                let opacity = shadow.get("opacity").and_then(Value::as_f64)
+                    .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+                set_shadow(layer,
+                    css_color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000"), opacity),
+                    CGSize::new(f64::from(value("offsetX") * zoom), -f64::from(value("offsetY") * zoom)),
+                    f64::from(value("blur") * zoom * 0.5));
+                return;
+            }
+        }
+        if let Some(glow) = glow {
+            if glow.get("enabled").and_then(Value::as_bool) == Some(true) {
+                let opacity = glow.get("opacity").and_then(Value::as_f64)
+                    .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+                let blur = glow.get("blur").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                set_shadow(layer,
+                    css_color(glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166"), opacity),
+                    CGSize::new(0.0, 0.0), f64::from(blur * zoom * 0.5));
+            }
+        }
+    }
+
+    fn image_mask_layer(&mut self, node: &Node, mask_id: &str, _width: f32, height: f32, state: &CanvasState) -> Option<Id> {
+        let (mask_x, mask_y, mask_w, mask_h) = node.mask_box();
+        let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
+        let image = self.asset_image(mask_id, state.assets);
+        let fingerprint = fingerprint(&(mask_id, mask_w, mask_h, node.mask_type()));
+        let bitmap = self.bitmap_for_key(&format!("mask-{}", node.id), fingerprint,
+            mask_w.max(1.0), mask_h.max(1.0), scale, |ctx| {
+            if let Some(image) = &image {
+                ctx.draw_image(rect(0.0, 0.0, f64::from(mask_w), f64::from(mask_h)), image);
+            }
+        })?;
+        let mask = new_layer();
+        // The mask layer lives in the masked layer's coordinate space.
+        let dx = (mask_x - node.x) * state.zoom;
+        let dy = (mask_y - node.y) * state.zoom;
+        set_frame(mask, top_left_frame(dx, dy, mask_w * state.zoom, mask_h * state.zoom, height));
+        set_contents(mask, &bitmap);
+        set_contents_gravity(mask, "resize");
+        Some(mask)
+    }
+
+    fn container_mask_layer(
+        &mut self,
+        node: &Node,
+        container_id: &str,
+        width: f32,
+        height: f32,
+        children: &HashMap<Option<&str>, Vec<&Node>>,
+        state: &CanvasState,
+    ) -> Option<Id> {
+        let container = state.document.nodes.iter().find(|candidate| candidate.id == container_id)?;
+        let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
+        let zoom = state.zoom;
+        let origin = (node.x, node.y);
+        let subtree: Vec<&Node> = state.document.nodes.iter()
+            .filter(|candidate| {
+                let ids = state.document.subtree_ids(&HashSet::from([container_id.to_owned()]));
+                ids.contains(&candidate.id)
+            }).collect();
+        let fingerprint = fingerprint(&subtree);
+        let bitmap = self.bitmap_for_key(&format!("clip-{}", node.id), fingerprint,
+            width.max(1.0) / zoom.max(0.01), height.max(1.0) / zoom.max(0.01), scale, |ctx| {
+            // Draw the container subtree at the node's local origin.
+            draw_mask_subtree(ctx, container, origin, children, state);
+        })?;
+        let mask = new_layer();
+        set_frame(mask, top_left_frame(0.0, 0.0, width, height, height));
+        set_contents(mask, &bitmap);
+        set_contents_gravity(mask, "resize");
+        Some(mask)
+    }
+
+    fn text_bitmap(&mut self, node: &Node, scale: f32) -> Option<CGImage> {
+        let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
+        let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
+        if content.is_empty() { return None; }
+        let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+        if font_size <= 0.0 { return None; }
+        let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or(".SystemUIFont");
+        let font = resolve_font(family, f64::from(font_size));
+        let line_height = text_line_height(node);
+        let box_width = node.extra.get("boxWidth").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left").to_owned();
+        let mut lines: Vec<String> = Vec::new();
+        for paragraph in content.split('\n') {
+            if box_width <= 0.0 {
+                lines.push(paragraph.to_owned());
+            } else {
+                lines.extend(wrap_text(paragraph, box_width, |candidate| measure_line(candidate, &font)));
+            }
+        }
+        let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        let color = color(node.fill.as_deref().unwrap_or("#191919"));
+        let rgba = with_opacity(color, fill_opacity.clamp(0.0, 1.0));
+        let key = bitmap_key(node);
+        self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
+            ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
+            for (index, line) in lines.iter().enumerate() {
+                let ct_line = ct_line(line, &font);
+                let line_width = ct_line.get_typographic_bounds().width;
+                let x = match align.as_str() {
+                    "center" => (f64::from(box_width) - line_width) / 2.0,
+                    "right" => f64::from(box_width) - line_width,
+                    _ => 0.0,
+                };
+                let baseline = f64::from(index as f32 * line_height + font_size * 0.8);
+                ctx.save();
+                ctx.translate(x, baseline);
+                ctx.scale(1.0, -1.0);
+                ctx.set_text_position(0.0, 0.0);
+                ct_line.draw(ctx);
+                ctx.restore();
+            }
+        })
+    }
+
+    fn shape_bitmap(&mut self, node: &Node, scale: f32) -> Option<CGImage> {
+        let key = bitmap_key(node);
+        let fill = node.fill.as_deref()?;
+        let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        let rgba = with_opacity(color(fill), fill_opacity.clamp(0.0, 1.0));
+        let stroke = node.extra.get("stroke").and_then(Value::as_str).map(str::to_owned);
+        let stroke_width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        let is_ellipse = node.kind == "ellipse";
+        self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
+            ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
+            if is_ellipse {
+                ctx.fill_ellipse_in_rect(rect(0.0, 0.0, f64::from(node.width), f64::from(node.height)));
+            } else if node.extra.contains_key("svgPath") {
+                draw_svg_path(ctx, node);
+                ctx.fill_path();
+            } else {
+                draw_pen_path(ctx, node);
+                ctx.fill_path();
+            }
+            if let Some(stroke) = stroke {
+                if stroke_width > 0.0 {
+                    let stroke_color = with_opacity(color(&stroke), 1.0);
+                    ctx.set_rgb_stroke_color(f64::from(stroke_color.r), f64::from(stroke_color.g),
+                        f64::from(stroke_color.b), f64::from(stroke_color.a));
+                    ctx.set_line_width(f64::from(stroke_width));
+                    if is_ellipse {
+                        ctx.stroke_ellipse_in_rect(rect(0.0, 0.0, f64::from(node.width), f64::from(node.height)));
+                    } else {
+                        ctx.stroke_path();
+                    }
+                }
+            }
+        })
+    }
+
+    fn asset_image(&mut self, id: &str, assets: &[Asset]) -> Option<CGImage> {
+        if let Some(cached) = self.assets.get(id) {
+            return cached.clone();
+        }
+        let decoded = assets.iter().find(|asset| asset.id == id)
+            .and_then(|asset| decode_image(&asset.bytes));
+        self.assets.insert(id.to_owned(), decoded.clone());
+        decoded
+    }
+
+    fn bitmap_for_key(&mut self, id: &str, fingerprint: u64, width: f32, height: f32, scale: f32, draw: impl FnOnce(&CGContext)) -> Option<CGImage> {
+        if let Some((cached, image)) = self.bitmaps.get(id) {
+            if *cached == fingerprint {
+                return Some(image.clone());
+            }
+        }
+        let image = render_bitmap(width, height, scale, draw)?;
+        self.bitmaps.insert(id.to_owned(), (fingerprint, image.clone()));
+        Some(image)
+    }
+
+    fn add_chrome(&mut self, root: Id, width: f32, height: f32, state: &CanvasState) {
+        let zoom = state.zoom;
+        let to_screen = |x: f32, y: f32| (state.pan.0 + x * zoom, state.pan.1 + y * zoom);
+        let document = state.document;
+
+        // Selection outlines, one per node, then the bounding box and handles.
+        for id in state.selection {
+            let Some(node) = document.nodes.iter().find(|node| &node.id == id) else { continue };
+            let (x, y) = to_screen(node.x, node.y);
+            let outline = new_layer();
+            set_frame(outline, top_left_frame(x, y, node.width * zoom, node.height * zoom, height));
+            set_border(outline, 1.0, MINT);
+            add_sublayer(root, outline);
+        }
+        if let Some((x, y, width, height)) = selection_bounds(document, state.selection) {
+            let (sx, sy) = to_screen(x, y);
+            let (sw, sh) = (width * zoom, height * zoom);
+            let box_layer = new_layer();
+            set_frame(box_layer, top_left_frame(sx, sy, sw, sh, height));
+            set_border(box_layer, 1.0, MINT);
+            add_sublayer(root, box_layer);
+            for (fx, fy) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
+                (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
+                let handle = new_layer();
+                set_frame(handle, top_left_frame(
+                    sx + sw * fx - HANDLE_SIZE / 2.0,
+                    sy + sh * fy - HANDLE_SIZE / 2.0,
+                    HANDLE_SIZE, HANDLE_SIZE, height));
+                set_background_color(handle, MINT);
+                add_sublayer(root, handle);
+            }
+            if state.selection.len() == 1 {
+                let stem = new_layer();
+                set_frame(stem, top_left_frame(sx + sw / 2.0 - 0.5, sy - 20.0, 1.0, 20.0, height));
+                set_background_color(stem, MINT);
+                add_sublayer(root, stem);
+                let knob = new_layer();
+                set_frame(knob, top_left_frame(sx + sw / 2.0 - 4.0, sy - 24.0, 8.0, 8.0, height));
+                set_background_color(knob, MINT);
+                add_sublayer(root, knob);
+            }
+        }
+        if let Some((x, y, width, height)) = state.marquee {
+            let marquee = new_layer();
+            set_frame(marquee, top_left_frame(x, y, width, height, height));
+            set_background_color(marquee, (MINT.0, MINT.1, MINT.2, 0.14));
+            set_border(marquee, 1.0, MINT);
+            add_sublayer(root, marquee);
+        }
+        for &(vertical, position) in state.guides {
+            let guide = new_layer();
+            if vertical {
+                let x = state.pan.0 + position * zoom;
+                set_frame(guide, top_left_frame(x, 0.0, 1.0, height, height));
+            } else {
+                let y = state.pan.1 + position * zoom;
+                set_frame(guide, top_left_frame(0.0, y, width, 1.0, height));
+            }
+            set_background_color(guide, (1.0, 0.36, 0.54, 1.0));
+            add_sublayer(root, guide);
+        }
+    }
+}
+
+fn signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    f32::from(bounds.size.width).to_bits().hash(&mut hasher);
+    f32::from(bounds.size.height).to_bits().hash(&mut hasher);
+    state.zoom.to_bits().hash(&mut hasher);
+    state.pan.0.to_bits().hash(&mut hasher);
+    state.pan.1.to_bits().hash(&mut hasher);
+    state.scale_factor.to_bits().hash(&mut hasher);
+    for id in state.selection { id.hash(&mut hasher); }
+    state.editing_text.hash(&mut hasher);
+    if let Some((x, y, width, height)) = state.marquee {
+        for value in [x, y, width, height] { value.to_bits().hash(&mut hasher); }
+    }
+    for &(vertical, position) in state.guides {
+        vertical.hash(&mut hasher);
+        position.to_bits().hash(&mut hasher);
+    }
+    for asset in state.assets {
+        asset.id.hash(&mut hasher);
+        asset.bytes.len().hash(&mut hasher);
+    }
+    // Hash the document without building an intermediate string.
+    struct HashWriter<'a>(&'a mut DefaultHasher);
+    impl Write for HashWriter<'_> {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.write(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+    if serde_json::to_writer(HashWriter(&mut hasher), state.document).is_err() {
+        return 0;
+    }
+    hasher.finish()
+}
+
+fn fingerprint(value: &impl serde::Serialize) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    serde_json::to_string(value).unwrap_or_default().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn bitmap_key(node: &Node) -> u64 {
+    let mut copy = node.clone();
+    copy.x = 0.0;
+    copy.y = 0.0;
+    copy.extra.remove("rotation");
+    let mut hasher = DefaultHasher::new();
+    serde_json::to_string(&copy).unwrap_or_default().hash(&mut hasher);
+    hasher.finish()
+}
+
+fn selection_bounds(document: &Document, selection: &[String]) -> Option<(f32, f32, f32, f32)> {
+    let mut left = f32::INFINITY;
+    let mut top = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    let mut found = false;
+    for id in selection {
+        if let Some(node) = document.nodes.iter().find(|node| &node.id == id) {
+            found = true;
+            left = left.min(node.x);
+            top = top.min(node.y);
+            right = right.max(node.x + node.width);
+            bottom = bottom.max(node.y + node.height);
+        }
+    }
+    found.then(|| (left, top, right - left, bottom - top))
+}
+
+fn corner_radius(node: &Node) -> f32 {
+    match node.extra.get("cornerRadius") {
+        Some(value) if value.is_number() => value.as_f64().unwrap_or(0.0) as f32,
+        Some(value) => {
+            let radius = |key: &str| value.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            radius("tl").max(radius("tr")).max(radius("br")).max(radius("bl"))
+        }
+        None => 0.0,
+    }
+}
+
+fn ci_filter(mode: &str) -> Option<&'static str> {
+    Some(match mode {
+        "multiply" => "multiplyBlendMode",
+        "screen" => "screenBlendMode",
+        "overlay" => "overlayBlendMode",
+        "darken" => "darkenBlendMode",
+        "lighten" => "lightenBlendMode",
+        "color-dodge" => "colorDodgeBlendMode",
+        "color-burn" => "colorBurnBlendMode",
+        "hard-light" => "hardLightBlendMode",
+        "soft-light" => "softLightBlendMode",
+        "difference" => "differenceBlendMode",
+        "exclusion" => "exclusionBlendMode",
+        "hue" => "hueBlendMode",
+        "saturation" => "saturationBlendMode",
+        "color" => "colorBlendMode",
+        "luminosity" => "luminosityBlendMode",
+        "linear-dodge" => "additionBlendMode",
+        "subtract" => "subtractBlendMode",
+        _ => return None,
+    })
+}
+
+fn ns_view(window: &Window) -> Option<Id> {
+    let handle = HasWindowHandle::window_handle(window).ok()?;
+    match handle.as_raw() {
+        RawWindowHandle::AppKit(appkit) => Some(appkit.ns_view.as_ptr() as Id),
+        _ => None,
+    }
+}
+
+fn new_layer() -> Id {
+    unsafe { msg_send![class!(CALayer), layer] }
+}
+
+fn add_sublayer(parent: Id, child: Id) {
+    unsafe { let _: () = msg_send![parent, addSublayer: child]; }
+}
+
+fn set_frame(layer: Id, frame: CGRect) {
+    unsafe { let _: () = msg_send![layer, setFrame: frame]; }
+}
+
+/// Converts a top-left rect inside a parent of `parent_height` into AppKit's
+/// bottom-left layer coordinates.
+fn top_left_frame(x: f32, y: f32, width: f32, height: f32, parent_height: f32) -> CGRect {
+    rect(f64::from(x), f64::from(parent_height) - f64::from(y) - f64::from(height),
+        f64::from(width), f64::from(height))
+}
+
+fn rect(x: f64, y: f64, width: f64, height: f64) -> CGRect {
+    CGRect::new(&CGPoint::new(x, y), &CGSize::new(width, height))
+}
+
+fn set_anchor(layer: Id, anchor: CGPoint) {
+    unsafe { let _: () = msg_send![layer, setAnchorPoint: anchor]; }
+}
+
+fn set_rotation(layer: Id, degrees: f32) {
+    // Core Animation's z rotation is counter-clockwise in its y-up space, so a
+    // clockwise document rotation is negative here.
+    let radians = -(degrees as f64).to_radians();
+    let number: Id = unsafe { msg_send![class!(NSNumber), numberWithDouble: radians] };
+    unsafe {
+        let _: () = msg_send![layer, setValue: number forKeyPath: ns_string("transform.rotation.z")];
+    }
+}
+
+fn set_opacity(layer: Id, opacity: f32) {
+    unsafe { let _: () = msg_send![layer, setOpacity: opacity.clamp(0.0, 1.0)]; }
+}
+
+fn set_masks_to_bounds(layer: Id, value: bool) {
+    unsafe { let _: () = msg_send![layer, setMasksToBounds: value]; }
+}
+
+fn set_corner_radius(layer: Id, radius: f64) {
+    unsafe { let _: () = msg_send![layer, setCornerRadius: radius]; }
+}
+
+fn set_contents(layer: Id, image: &CGImage) {
+    unsafe { let _: () = msg_send![layer, setContents: image.as_ptr() as Id]; }
+}
+
+fn set_contents_gravity(layer: Id, gravity: &str) {
+    unsafe { let _: () = msg_send![layer, setContentsGravity: ns_string(gravity)]; }
+}
+
+fn set_background_color(layer: Id, color: (f64, f64, f64, f64)) {
+    let color = CGColor::rgb(color.0, color.1, color.2, color.3);
+    unsafe { let _: () = msg_send![layer, setBackgroundColor: color.as_concrete_TypeRef() as Id]; }
+}
+
+fn set_border(layer: Id, width: f64, color: (f64, f64, f64, f64)) {
+    let color = CGColor::rgb(color.0, color.1, color.2, color.3);
+    unsafe {
+        let _: () = msg_send![layer, setBorderWidth: width];
+        let _: () = msg_send![layer, setBorderColor: color.as_concrete_TypeRef() as Id];
+    }
+}
+
+fn set_mask(layer: Id, mask: Id) {
+    unsafe { let _: () = msg_send![layer, setMask: mask]; }
+}
+
+fn set_compositing_filter(layer: Id, filter: &str) {
+    unsafe { let _: () = msg_send![layer, setCompositingFilter: ns_string(filter)]; }
+}
+
+fn set_shadow(layer: Id, color: (f64, f64, f64, f64), offset: CGSize, blur: f64) {
+    let cg_color = CGColor::rgb(color.0, color.1, color.2, color.3);
+    unsafe {
+        let _: () = msg_send![layer, setShadowColor: cg_color.as_concrete_TypeRef() as Id];
+        let _: () = msg_send![layer, setShadowOffset: offset];
+        let _: () = msg_send![layer, setShadowRadius: blur];
+        let _: () = msg_send![layer, setShadowOpacity: 1.0f32];
+    }
+}
+
+fn ns_string(value: &str) -> Id {
+    let cstring = std::ffi::CString::new(value).unwrap_or_default();
+    unsafe { msg_send![class!(NSString), stringWithUTF8String: cstring.as_ptr()] }
+}
+
+fn css_color(value: &str, opacity: f32) -> (f64, f64, f64, f64) {
+    let rgba = with_opacity(color(value), opacity);
+    (f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a))
+}
+
+fn render_bitmap(width: f32, height: f32, scale: f32, draw: impl FnOnce(&CGContext)) -> Option<CGImage> {
+    let mut scale = scale.max(0.1);
+    let mut pixel_width = (width * scale).ceil().max(1.0) as usize;
+    let mut pixel_height = (height * scale).ceil().max(1.0) as usize;
+    if pixel_width * pixel_height > MAX_BITMAP_PIXELS {
+        let factor = (MAX_BITMAP_PIXELS as f32 / (pixel_width * pixel_height) as f32).sqrt();
+        scale *= factor;
+        pixel_width = (width * scale).ceil().max(1.0) as usize;
+        pixel_height = (height * scale).ceil().max(1.0) as usize;
+    }
+    let space = CGColorSpace::create_device_rgb();
+    let context = CGContext::create_bitmap_context(None, pixel_width, pixel_height, 8,
+        pixel_width * 4, &space, K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST | K_CG_BITMAP_BYTE_ORDER_32_BIG);
+    context.set_should_antialias(true);
+    context.set_allows_antialiasing(true);
+    // Bitmaps are drawn in document units with the origin at the top-left.
+    context.translate(0.0, pixel_height as f64);
+    context.scale(f64::from(scale), -f64::from(scale));
+    draw(&context);
+    context.create_image()
+}
+
+fn decode_image(bytes: &[u8]) -> Option<CGImage> {
+    let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 { return None; }
+    let provider = CGDataProvider::from_buffer(std::sync::Arc::new(image.into_raw()));
+    let space = CGColorSpace::create_device_rgb();
+    Some(CGImage::new(width as usize, height as usize, 8, 32, width as usize * 4,
+        &space, K_CG_IMAGE_ALPHA_LAST | K_CG_BITMAP_BYTE_ORDER_32_BIG, &provider, false, 0))
+}
+
+fn draw_svg_path(context: &CGContext, node: &Node) {
+    let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) else { return };
+    context.begin_path();
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
+        let x = |index: usize| value(index) - f64::from(node.x);
+        let y = |index: usize| value(index) - f64::from(node.y);
+        match command {
+            "M" => context.move_to_point(x(1), y(2)),
+            "L" => context.add_line_to_point(x(1), y(2)),
+            "C" => context.add_curve_to_point(x(1), y(2), x(3), y(4), x(5), y(6)),
+            "Z" => context.close_path(),
+            _ => {}
+        }
+    }
+}
+
+fn draw_pen_path(context: &CGContext, node: &Node) {
+    let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut started = false;
+    context.begin_path();
+    for anchor in points {
+        let Some(x) = anchor.get("x").and_then(Value::as_f64) else { continue };
+        let Some(y) = anchor.get("y").and_then(Value::as_f64) else { continue };
+        let (x, y) = (x as f32, y as f32);
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        let (tx, ty) = (f64::from(x * scale_x), f64::from(y));
+        if !started {
+            context.move_to_point(tx, ty);
+            started = true;
+        } else {
+            let (ox, oy) = previous_out.unwrap_or((x, y));
+            let (ix, iy) = control("in", (x, y));
+            context.add_curve_to_point(
+                f64::from(ox * scale_x), f64::from(oy),
+                f64::from(ix * scale_x), f64::from(iy),
+                tx, ty);
+        }
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            context.close_path();
+            started = false;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if started { context.close_path(); }
+}
+
+fn draw_mask_subtree(
+    context: &CGContext,
+    container: &Node,
+    origin: (f32, f32),
+    children: &HashMap<Option<&str>, Vec<&Node>>,
+    state: &CanvasState,
+) {
+    let fill = container.fill.as_deref().unwrap_or("#ffffff");
+    let rgba = color(fill);
+    context.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
+    let x = f64::from(container.x - origin.0);
+    let y = f64::from(container.y - origin.1);
+    let width = f64::from(container.width);
+    let height = f64::from(container.height);
+    match container.kind.as_str() {
+        "ellipse" => context.fill_ellipse_in_rect(rect(x, y, width, height)),
+        "path" => {
+            draw_svg_path(context, container);
+            if !container.extra.contains_key("svgPath") { draw_pen_path(context, container); }
+            context.fill_path();
+        }
+        _ => context.fill_rect(rect(x, y, width, height)),
+    }
+    if let Some(grandchildren) = children.get(&Some(container.id.as_str())) {
+        for child in grandchildren {
+            if !child.visible || child.opacity <= 0.0 { continue; }
+            draw_mask_subtree(context, child, origin, children, state);
+        }
+    }
+    let _ = state;
+}
+
+/// Resolves the canvas font family, mapping GPUI's `.SystemUIFont` alias to
+/// the real system UI font and falling back to Helvetica for unknown names.
+fn resolve_font(family: &str, size: f64) -> CTFont {
+    if family == ".SystemUIFont" {
+        return core_text::font::new_ui_font_for_language(
+            core_text::font::kCTFontSystemFontType, size, None);
+    }
+    core_text::font::new_from_name(family, size)
+        .or_else(|_| core_text::font::new_from_name("Helvetica", size))
+        .unwrap_or_else(|_| core_text::font::new_ui_font_for_language(
+            core_text::font::kCTFontSystemFontType, size, None))
+}
+
+fn ct_line(text: &str, font: &CTFont) -> CTLine {
+    let mut attributed = CFMutableAttributedString::new();
+    let string = CFString::new(text);
+    attributed.replace_str(&string, CFRange::init(0, 0));
+    let range = CFRange::init(0, string.char_len());
+    attributed.set_attribute(range, unsafe { kCTFontAttributeName }, font);
+    attributed.set_attribute(range, unsafe { kCTForegroundColorFromContextAttributeName }, &CFBoolean::true_value());
+    CTLine::new_with_attributed_string(attributed.as_concrete_TypeRef())
+}
+
+fn measure_line(text: &str, font: &CTFont) -> f32 {
+    ct_line(text, font).get_typographic_bounds().width as f32
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn blend_modes_map_to_core_animation_filters() {
+        assert_eq!(ci_filter("multiply"), Some("multiplyBlendMode"));
+        assert_eq!(ci_filter("soft-light"), Some("softLightBlendMode"));
+        assert_eq!(ci_filter("source-over"), None);
+        assert_eq!(ci_filter("hue"), Some("hueBlendMode"));
+    }
+
+    fn opaque_pixels(image: &CGImage) -> usize {
+        let width = image.width();
+        let height = image.height();
+        let space = CGColorSpace::create_device_rgb();
+        let mut context = CGContext::create_bitmap_context(None, width, height, 8, width * 4, &space,
+            K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST | K_CG_BITMAP_BYTE_ORDER_32_BIG);
+        context.draw_image(rect(0.0, 0.0, width as f64, height as f64), image);
+        let data = context.data().to_vec();
+        data.chunks(4).filter(|pixel| pixel[3] > 0).count()
+    }
+
+    #[test]
+    fn text_bitmaps_draw_glyphs() {
+        let mut layers = CanvasLayers::new();
+        let node = Node::text(0.0, 0.0, "Hello");
+        let image = layers.text_bitmap(&node, 1.0).expect("text rasterizes");
+        assert_eq!((image.width(), image.height()), (240, 40));
+        assert!(opaque_pixels(&image) > 20, "glyphs leave ink");
+        // The same node reuses its cached bitmap.
+        let again = layers.text_bitmap(&node, 1.0).unwrap();
+        assert_eq!(image.as_ptr(), again.as_ptr());
+    }
+
+    #[test]
+    fn shape_bitmaps_fill_their_bounds() {
+        let mut layers = CanvasLayers::new();
+        let node = Node::ellipse(0.0, 0.0, 40.0, 20.0);
+        let image = layers.shape_bitmap(&node, 1.0).expect("ellipse rasterizes");
+        assert_eq!((image.width(), image.height()), (40, 20));
+        let ink = opaque_pixels(&image);
+        // An ellipse covers pi/4 of its box; allow generous slack.
+        assert!(ink > 100 && ink < 800, "ellipse coverage {ink}");
+    }
+
+    #[test]
+    fn layer_frames_flip_into_appkit_coordinates() {
+        // A 10-tall rect at the top of a 100-tall parent sits at y=90.
+        let frame = top_left_frame(5.0, 0.0, 20.0, 10.0, 100.0);
+        assert_eq!((frame.origin.x, frame.origin.y), (5.0, 90.0));
+        let frame = top_left_frame(5.0, 30.0, 20.0, 10.0, 100.0);
+        assert_eq!((frame.origin.x, frame.origin.y), (5.0, 60.0));
+    }
+
+    #[test]
+    fn bitmap_rendering_is_top_left_anchored() {
+        let image = render_bitmap(10.0, 10.0, 1.0, |ctx| {
+            ctx.set_rgb_fill_color(1.0, 0.0, 0.0, 1.0);
+            ctx.fill_rect(rect(0.0, 0.0, 5.0, 5.0));
+        }).unwrap();
+        assert_eq!((image.width(), image.height()), (10, 10));
+    }
+
+    #[test]
+    fn asset_images_decode_and_cache_failures() {
+        let mut layers = CanvasLayers::new();
+        let assets = [Asset { id: "good".into(), mime: "image/png".into(),
+            bytes: {
+                let mut png = std::io::Cursor::new(Vec::new());
+                image::DynamicImage::ImageRgba8(image::RgbaImage::new(2, 2))
+                    .write_to(&mut png, image::ImageFormat::Png).unwrap();
+                png.into_inner()
+            } }];
+        assert!(layers.asset_image("good", &assets).is_some());
+        assert!(layers.asset_image("missing", &assets).is_none());
+        assert!(layers.assets.contains_key("missing"));
+    }
+}

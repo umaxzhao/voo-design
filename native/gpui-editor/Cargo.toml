@@ -14,5 +14,15 @@ rfd = "0.15"
 resvg = "0.45"
 base64 = "0.22"
 
+# The native canvas layer (blend modes, masks) is built on AppKit and
+# Core Animation, which only exist on macOS.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc = "0.2"
+core-foundation = "0.10"
+core-graphics = "0.24"
+core-text = "21"
+raw-window-handle = "0.6"
+foreign-types = "0.5"
+
 [build-dependencies]
 embed-resource = "3.0.12"
