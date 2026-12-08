@@ -56,7 +56,7 @@ export default function EditorLayersTree({
       }
       listRef.current?.focus?.();
     }}
-    className="ui-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 space-y-1 outline-none"
+    className="ui-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 outline-none"
   >
     {listEmpty ? <div
       className="flex min-h-[80px] items-center justify-center px-3 py-4 text-center text-[11px] font-mono text-neutral-500"
@@ -73,7 +73,7 @@ export default function EditorLayersTree({
         }
         return <div
         key={page.id}
-        className="flex flex-col gap-0.5"
+        className="flex flex-col"
       >
         {!page.isFallback && !page.isCanvasRoot ? <EditorCanvasTreeRow
           page={page}
@@ -84,7 +84,7 @@ export default function EditorLayersTree({
           t={t}
         /> : null}
         {isExpanded || page.isFallback ? <div
-          className={`flex flex-col gap-0.5 ${page.isFallback || page.isCanvasRoot ? "" : "pl-2"}`}
+          className={`flex flex-col ${page.isFallback || page.isCanvasRoot ? "" : "pl-2"}`}
         >
           {isActive ? <>
             <EditorWindowedLayerRows model={model} rows={rows} />

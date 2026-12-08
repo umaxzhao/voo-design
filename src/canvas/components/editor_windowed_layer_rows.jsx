@@ -3,7 +3,7 @@ import PropTypes from "prop-types";
 import EditorLayerRow from "./editor_layer_row.jsx";
 import { layerPanelModelType, layerRowType } from "./editor_layers_contract.js";
 const WINDOW_THRESHOLD = 40;
-const ESTIMATED_ROW_HEIGHT = 34;
+const ESTIMATED_ROW_HEIGHT = 32;
 const OVERSCAN = 12;
 function viewportReducer(state, action) {
   if (action.type === "measure") return {
@@ -136,7 +136,7 @@ export default function EditorWindowedLayerRows({
     <div aria-hidden="true" className="shrink-0" style={{
       height: offsets[start]
     }} />
-    {rows.slice(start, end).map(row => <div key={row.node.id} data-layer-window-id={row.node.id} className="shrink-0 pb-0.5" ref={element => {
+    {rows.slice(start, end).map(row => <div key={row.node.id} data-layer-window-id={row.node.id} className="shrink-0" ref={element => {
       const previous = elements.current.get(row.node.id);
       if (previous) observer.current?.unobserve(previous);
       if (element) {

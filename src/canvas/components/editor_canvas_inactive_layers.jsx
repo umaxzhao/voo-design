@@ -67,7 +67,7 @@ export default function EditorCanvasInactiveLayers({
 
   return (
     <div
-      className="flex flex-col gap-0.5"
+      className="flex flex-col"
       data-testid={`inactive-layers-${canvasId}`}
     >
       {rows.map(({ node, index, depth, isGroup, hasChildren, isCollapsed }) => {
