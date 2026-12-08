@@ -24,6 +24,20 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--export-png") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --export-png <input.voo> <output.png> [scale]");
+            return ExitCode::FAILURE;
+        };
+        let scale = args.get(4).and_then(|value| value.parse::<f32>().ok()).unwrap_or(2.0);
+        return match voo::Project::open(input).and_then(|project| {
+            view::document_to_png(&project.document, scale)
+                .and_then(|bytes| std::fs::write(output, bytes).map_err(|error| error.to_string()))
+        }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     let path = std::env::args_os().nth(1).map(PathBuf::from);
     Application::new().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);

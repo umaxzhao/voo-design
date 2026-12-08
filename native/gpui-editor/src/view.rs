@@ -385,6 +385,18 @@ impl EditorView {
         if committed.is_ok() { cx.notify(); }
     }
 
+    fn export_png(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("PNG", &["png"]).set_file_name("design.png").save_file() else { return };
+        self.status = match document_to_png(self.history.document(), 2.0)
+            .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()))
+        {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(error) => error,
+        };
+        cx.notify();
+    }
+
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
@@ -751,6 +763,7 @@ impl EditorView {
             "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
             "s" if modifiers.control || modifiers.platform => self.save(cx),
             "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
+            "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
             "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
             "z" if modifiers.control || modifiers.platform => {
                 if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
@@ -1091,6 +1104,7 @@ impl Render for EditorView {
                     .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
                     .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
                     .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
+                    .child(toolbar_button("Export PNG", cx.listener(|view, _, _, cx| view.export_png(cx))))
                     .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
                     .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
                     .child(div().flex_1())
@@ -1440,6 +1454,22 @@ pub(crate) fn document_to_svg(document: &Document) -> String {
     out
 }
 
+/// Rasterize the SVG export with system fonts. GPUI cannot render offscreen,
+/// so the document is drawn through the same serializer the CLI uses.
+pub(crate) fn document_to_png(document: &Document, scale: f32) -> Result<Vec<u8>, String> {
+    let scale = scale.clamp(0.1, 8.0);
+    let svg = document_to_svg(document);
+    let mut options = resvg::usvg::Options::default();
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+    let width = (document.width * scale).round().max(1.0) as u32;
+    let height = (document.height * scale).round().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| format!("invalid bitmap size {width}x{height}"))?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    pixmap.encode_png().map_err(|error| error.to_string())
+}
+
 fn text_line_height(node: &Node) -> f32 {
     let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32;
     let value = node.extra.get("lineHeight").and_then(|value| value.as_f64())
@@ -1561,6 +1591,17 @@ mod tests {
         assert!(svg.contains("<ellipse cx=\"125\" cy=\"20\" rx=\"25\" ry=\"10\""));
         assert!(svg.contains("a &amp; &lt;b&gt;"));
         assert!(svg.contains("font-size=\"12\""));
+    }
+
+    #[test]
+    fn png_export_encodes_the_document_size_and_scale() {
+        let mut document = Document::new(100.0, 50.0);
+        document.add(Node::rect(10.0, 10.0, 30.0, 20.0));
+        let png = document_to_png(&document, 2.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!((width, height), (200, 100));
     }
 
     #[test]
