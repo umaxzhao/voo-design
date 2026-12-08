@@ -445,6 +445,7 @@ export const EDITOR_MODULES = [
       "src/shared/embed_mode.js", "tests/unit/embed_mode.test.js",
       "tests/unit/voo_editor_panel.test.js", "tests/unit/voo_bridge_lite.test.js", "tests/unit/portable-agent-plugin.test.js",
       "tests/unit/dsh_connector_plugin.test.js", "scripts/smoke-packaged.mjs", ".gitignore", "package.json",
+      "scripts/build-dsh-market.mjs", "tests/unit/dsh_market_bundle.test.js", "docs/dsh-plugin-market.md",
       "tests/unit/lan-loopback-signaling.test.js", "tests/unit/lan-loopback-session.test.js", "tests/unit/lan-loopback-ipc.test.js", "tests/unit/collab-owner-identity.test.js",
       "src/shared/editor_menu_actions.js", "tests/unit/editor_menu_actions.test.js",
       "src/index.css", "src/shared/i18n/welcome-*.js", "src/canvas/components/desktop_window_controls.jsx",
@@ -488,6 +489,7 @@ export const EDITOR_MODULES = [
       "platform.chat-image-clip",
       "platform.lightweight-gemini-design",
       "platform.web-image-batch", "platform.web-prompt-expansion",
+      "platform.dsh-plugin-market",
     ],
     suites: [
       "app-error-recovery", "collab-undo", "onboarding-once",

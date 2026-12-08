@@ -16,6 +16,12 @@ export const DSH_EDITOR_PANEL_ROW_ID = "voo-editor-panel";
 export const DSH_EDITOR_PANEL_ENTRY = "index.js";
 export const DSH_EDITOR_PANEL_PORT = 4173;
 export const ICON_MAX_BYTES = 256 * 1024;
+// The market build is installed from a registry or Git, so the MCP row cannot
+// name a path baked at build time. It resolves the installed package inside the
+// running profile instead (see renderDshPatch).
+export const DSH_ENGINE_RANGE = ">=0.2.1-rc.3";
+export const MARKET_REPOSITORY_URL = "https://github.com/umaxzhao/voo-design";
+export const MARKET_HOMEPAGE_URL = "https://voo.run/";
 
 const defaultRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -38,16 +44,32 @@ function resolvePortableWsPackage(repositoryRoot) {
   return repositoryRequire.resolve("ws/package.json");
 }
 
-export function createConnectorManifest({ wsVersion }) {
+export function createConnectorManifest({ wsVersion, market = false }) {
   return {
     name: CONNECTOR_PACKAGE_NAME,
     version: CONNECTOR_VERSION,
-    private: true,
-    description: "VOO MCP connector for DeepSeek Harness and other MCP clients.",
+    // A market copy is public and installed from its source, so it cannot be
+    // marked private and declares the DSH range installation checks.
+    ...(market
+      ? {
+          description:
+            "VOO in DeepSeek Harness: the design editor in the right sidebar, its canvas MCP tools, and the Harness model bridge.",
+          author: "VOO Design",
+          homepage: MARKET_HOMEPAGE_URL,
+          repository: { type: "git", url: `${MARKET_REPOSITORY_URL}.git` },
+          keywords: ["dsh", "dsh-plugin", "deepseek-harness", "voo", "mcp", "design", "editor"],
+        }
+      : {
+          private: true,
+          description: "VOO MCP connector for DeepSeek Harness and other MCP clients.",
+        }),
     type: "module",
     license: "MIT",
-    engines: { node: ">=18" },
+    engines: market ? { node: ">=18", dsh: DSH_ENGINE_RANGE } : { node: ">=18" },
     dependencies: { ws: wsVersion },
+    // Git and tarball installs need the relay's one runtime dependency without
+    // a network install step; npm pack includes bundledDependencies only.
+    ...(market ? { bundledDependencies: ["ws"] } : {}),
     // Display metadata is read without activating the bundle: Settings and the
     // Plugin Manager resolve ./locale/*.json and ./icon from these exports.
     exports: {
@@ -91,15 +113,13 @@ export function createConnectorManifest({ wsVersion }) {
 // The portable copy is installed as a link: directory, so every runtime path is
 // baked in at build time; rebuild after moving the folder.
 //
-// The model bridge row names a module relative to this patch file: the Loader
-// anchors inserted relative row names beside their patch, so
-// `./lib/model-bridge.js` resolves inside the installed connector without a
-// package subpath export. (`exports` still carries the subpath for
-// Node-resolver consumers.) The panel row uses the same anchoring for its Host
-// half; the MCP row bakes the destination because the client spawns `node` with
-// an absolute script path.
-export function renderDshPatch({ destination }) {
-  const serverEntry = path.join(destination, "scripts/mcp-server.mjs");
+// The market copy is installed from a registry or Git repository into the user's
+// profile, so no build-time path is valid there. Its MCP row waits for
+// `profileContext` and resolves `<profile>/node_modules/<package>/scripts/...`
+// when the row mounts. The model bridge and editor panel rows keep the
+// patch-relative names, which the Loader anchors beside whatever copy it loads.
+export function renderDshPatch({ destination, market = false }) {
+  const serverEntry = `ctx.get('profileContext').dir + '/node_modules/${CONNECTOR_PACKAGE_NAME}/scripts/mcp-server.mjs'`;
   return [
     "- insert:",
     `    - id: ${DSH_EDITOR_PANEL_ROW_ID}`,
@@ -110,13 +130,14 @@ export function renderDshPatch({ destination }) {
     "        bridge: true",
     `    - id: ${DSH_MCP_ROW_ID}`,
     "      name: '@deepseek-ai/dsh-mcp-client'",
+    ...(market ? ["      inject: [profileContext]"] : []),
     "      config:",
     `        serverName: ${DSH_MCP_SERVER_NAME}`,
     "        transport: stdio",
     "        command: node",
     "        args:",
-    `          - ${JSON.stringify(serverEntry)}`,
-    `        cwd: ${JSON.stringify(destination)}`,
+    `          - ${market ? `!!js ${JSON.stringify(serverEntry)}` : JSON.stringify(path.join(destination, "scripts/mcp-server.mjs"))}`,
+    `        cwd: ${market ? "!!js \"ctx.get('profileContext').dir\"" : JSON.stringify(destination)}`,
     "        toolCallTimeoutMs: 65000",
     "        failOnStartupError: false",
     `    - id: ${DSH_MODEL_BRIDGE_ROW_ID}`,
@@ -127,7 +148,7 @@ export function renderDshPatch({ destination }) {
   ].join("\n");
 }
 
-export async function buildPortableConnector({ root = defaultRoot, destination } = {}) {
+export async function buildPortableConnector({ root = defaultRoot, destination, market = false } = {}) {
   if (!destination || !path.isAbsolute(destination)) {
     throw new Error("Usage: node scripts/build-agent-plugin.mjs /absolute/new/plugin-folder");
   }
@@ -161,9 +182,12 @@ export async function buildPortableConnector({ root = defaultRoot, destination }
   await cp(iconSource, path.join(outputDirectory, ".claude-plugin/icon.png"));
   await writeFile(
     path.join(outputDirectory, "package.json"),
-    JSON.stringify(createConnectorManifest({ wsVersion }), null, 2) + "\n",
+    JSON.stringify(createConnectorManifest({ wsVersion, market }), null, 2) + "\n",
   );
-  await writeFile(path.join(outputDirectory, "cordis.patch.yml"), renderDshPatch({ destination: outputDirectory }));
+  await writeFile(
+    path.join(outputDirectory, "cordis.patch.yml"),
+    renderDshPatch({ destination: outputDirectory, market }),
+  );
   return {
     destination: outputDirectory,
     packageJsonPath: path.join(outputDirectory, "package.json"),
