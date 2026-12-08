@@ -29,7 +29,7 @@ use core_text::font::CTFont;
 use core_text::line::CTLine;
 use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorAttributeName, kCTForegroundColorFromContextAttributeName};
 use foreign_types::ForeignType;
-use gpui::{Bounds, Pixels, Rgba, Window};
+use gpui::{Bounds, Pixels, Rgba, Window, rgba};
 use objc::runtime::Object;
 use objc::{class, msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -513,7 +513,7 @@ impl CanvasLayers {
             }
 
             for (index, (line, line_start)) in lines.iter().enumerate() {
-                let ct_line = ct_line_styled(node, line, *line_start, &runs, &font, rgba);
+                let ct_line = ct_line_styled(node, line, *line_start, &runs, &font, font_size, rgba);
                 let line_width = ct_line.get_typographic_bounds().width;
                 let x = match align.as_str() {
                     "center" => (f64::from(box_width) - line_width) / 2.0,
@@ -1120,11 +1120,39 @@ fn glyph_style(node: &Node, runs: &[crate::document::TextRun], offset: usize, fo
     let size = value("fontSize").and_then(Value::as_f64).unwrap_or(f64::from(font_size));
     let fill = value("fill").and_then(Value::as_str)
         .or_else(|| node.fill.as_deref()).unwrap_or("#191919");
-    (resolve_font(family, size), color(fill))
+    let bold = match value("fontWeight") {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) >= 600.0,
+        Some(Value::String(text)) => matches!(text.as_str(), "bold" | "semibold"),
+        _ => node.extra.get("fontWeight").map(|weight| match weight {
+            Value::Number(number) => number.as_f64().unwrap_or(400.0) >= 600.0,
+            Value::String(text) => matches!(text.as_str(), "bold" | "semibold"),
+            _ => false,
+        }).unwrap_or(false),
+    };
+    let italic = value("italic").and_then(Value::as_bool)
+        .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
+    let base = resolve_font(family, size);
+    (styled_font(&base, bold, italic), color(fill))
+}
+
+/// CoreText symbolic trait bits (kCTFontItalicTrait / kCTFontBoldTrait).
+const ITALIC_TRAIT: u32 = 1 << 0;
+const BOLD_TRAIT: u32 = 1 << 1;
+
+/// The same face with bold/italic traits when the family provides them.
+fn styled_font(base: &CTFont, bold: bool, italic: bool) -> CTFont {
+    if !bold && !italic {
+        return base.clone();
+    }
+    let mut value = 0u32;
+    let mut mask = 0u32;
+    if bold { value |= BOLD_TRAIT; mask |= BOLD_TRAIT; }
+    if italic { value |= ITALIC_TRAIT; mask |= ITALIC_TRAIT; }
+    base.clone_with_symbolic_traits(value, mask).unwrap_or_else(|| base.clone())
 }
 
 /// One CoreText line with per-run fonts and colours.
-fn ct_line_styled(node: &Node, text: &str, line_start: usize, runs: &[crate::document::TextRun], font: &CTFont, base: Rgba) -> CTLine {
+fn ct_line_styled(node: &Node, text: &str, line_start: usize, runs: &[crate::document::TextRun], font: &CTFont, font_size: f32, base: Rgba) -> CTLine {
     let mut attributed = CFMutableAttributedString::new();
     let string = CFString::new(text);
     attributed.replace_str(&string, CFRange::init(0, 0));
@@ -1135,7 +1163,7 @@ fn ct_line_styled(node: &Node, text: &str, line_start: usize, runs: &[crate::doc
     if !runs.is_empty() {
         let mut offset = 0;
         while offset < text.len() {
-            let (glyph_font, glyph_color) = glyph_style(node, runs, line_start + offset, f32::from(font.ascent().abs() as f32).max(1.0));
+            let (glyph_font, glyph_color) = glyph_style(node, runs, line_start + offset, font_size);
             let next = runs.iter()
                 .flat_map(|run| [run.start, run.end])
                 .filter(|edge| *edge > line_start + offset && *edge < line_start + text.len())
@@ -1191,6 +1219,32 @@ mod tests {
         ]));
         let image = layers.text_bitmap(&node, 1.0).expect("vertical text rasterizes");
         assert!(opaque_pixels(&image) > 5, "glyphs leave ink");
+    }
+
+    #[test]
+    fn symbolic_traits_pick_real_bold_and_italic_faces() {
+        let base = resolve_font("Helvetica", 20.0);
+        let bold = styled_font(&base, true, false);
+        assert_ne!(bold.postscript_name(), base.postscript_name());
+        let italic = styled_font(&base, false, true);
+        assert_ne!(italic.postscript_name(), base.postscript_name());
+        assert_eq!(styled_font(&base, false, false).postscript_name(), base.postscript_name());
+    }
+
+    #[test]
+    fn styled_lines_measure_the_real_mixed_width() {
+        let mut node = Node::text(0.0, 0.0, "ab");
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 2, "fontSize": 40 }
+        ]));
+        let runs = node.text_runs();
+        let font = resolve_font("Helvetica", 20.0);
+        let small = ct_line_styled(&node, "ab", 0, &[], &font, 20.0, rgba(0x000000ff));
+        let large = ct_line_styled(&node, "ab", 0, &runs, &font, 20.0, rgba(0x000000ff));
+        let small_width = small.get_typographic_bounds().width;
+        let large_width = large.get_typographic_bounds().width;
+        assert!(small_width > 0.0);
+        assert!(large_width > small_width, "{large_width} vs {small_width}");
     }
 
     #[test]

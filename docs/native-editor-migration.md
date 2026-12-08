@@ -79,3 +79,17 @@ the `layout-1.fig` / `layout-3.fig` fixtures: eight layers each, rendered to
 PNG through the native exporter. Running the importer under Node has no text
 measurement, so text layers arrive with a zero box until the shell (which has a
 canvas) performs the conversion.
+
+## Text rendering notes
+
+- Inline `textRuns` (byte ranges with fill, family, weight, italic, size,
+  underline/strikethrough) are painted by GPUI as per-segment shaped lines, by
+  CoreText as attributed spans in the macOS layer canvas, and exported as one
+  `<text>` per segment (resvg ignores tspan styles).
+- Vertical text (`direction: "vertical"`) stacks lines as right-to-left columns.
+  CJK stays upright and Latin rotates in the SVG export and the CoreText path;
+  GPUI cannot rotate glyphs yet and draws them upright.
+- The Latin rotation direction in the CoreText path is best-effort and has not
+  been inspected on a display yet; verify it on a desktop before relying on it.
+- Emoji need an emoji family first in the font list, otherwise usvg renders the
+  whole line as .notdef boxes; the exporter does that automatically.
