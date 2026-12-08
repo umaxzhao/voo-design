@@ -135,48 +135,6 @@ function MoreMenuItem({
   );
 }
 
-/** One entry that opens the prompt-led menu of a type's AI tools. */
-function AiToolsMenu({
-  open,
-  onToggle,
-  title,
-  hint,
-  items,
-}) {
-  return (
-    <div className="relative">
-      <Action
-        id="ai-tools"
-        label={title}
-        icon={<IconSparkles size={14} strokeWidth={1.5} />}
-        ai
-        active={open}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={onToggle}
-      />
-      {open ? (
-        <div
-          role="menu"
-          data-testid="editor-taskbar-ai-tools-menu"
-          className="absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop"
-        >
-          <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
-            <p className="text-[11px] font-medium text-neutral-100">{title}</p>
-            <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{hint}</p>
-          </div>
-          <div className="mx-1.5 mb-1 h-px bg-white/10" />
-          <div className="flex flex-col gap-0.5">
-            {items.map((item) => (
-              <MoreMenuItem key={item.id} {...item} />
-            ))}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
 // Coordinates are in the editor overlay's viewport coordinate system.
 export function clampQuickbar(docRect, width, viewportWidth) {
   const half = Math.min(width, viewportWidth - 16) / 2;
@@ -244,7 +202,7 @@ function EditorContextualTaskBar({
   const [aiInputMode, setAiInputMode] = useState("agent");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [aiToolsOpen, setAiToolsOpen] = useState(true);
+  const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -773,13 +731,39 @@ function EditorContextualTaskBar({
   const aiTools = aiToolItems();
   const ai = aiTools.length ? (
     <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">
-      <AiToolsMenu
-        open={aiToolsOpen}
-        onToggle={toggleAiTools}
-        title={t("editor.taskbar.aiTools")}
-        hint={t("editor.taskbar.aiToolsHint")}
-        items={aiTools}
-      />
+      <div className="relative">
+        <button
+          type="button"
+          id="ai-tools"
+          data-testid="editor-taskbar-ai-tools"
+          aria-label={t("editor.taskbar.aiTools")}
+          title={t("editor.taskbar.aiTools")}
+          aria-pressed={aiToolsOpen}
+          aria-haspopup="menu"
+          aria-expanded={aiToolsOpen}
+          onClick={toggleAiTools}
+          className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
+        >
+          <IconSparkles size={14} strokeWidth={1.5} />
+        </button>
+        <div
+            role="menu"
+            data-testid="editor-taskbar-ai-tools-menu"
+            hidden={!aiToolsOpen}
+            className={`${aiToolsOpen ? "" : "hidden "}absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop`}
+          >
+            <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
+              <p className="text-[11px] font-medium text-neutral-100">{t("editor.taskbar.aiTools")}</p>
+              <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{t("editor.taskbar.aiToolsHint")}</p>
+            </div>
+            <div className="mx-1.5 mb-1 h-px bg-white/10" />
+            <div className="flex flex-col gap-0.5">
+              {aiTools.map((item) => (
+                <MoreMenuItem key={item.id} {...item} />
+              ))}
+            </div>
+          </div>
+      </div>
       {!hasSelection && type === "image" ? moreButton : null}
     </div>
   ) : null;

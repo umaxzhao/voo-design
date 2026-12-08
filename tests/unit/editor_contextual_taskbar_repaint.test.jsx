@@ -84,6 +84,8 @@ describe("EditorContextualTaskBar repaint vs agent dispatch", () => {
 
     // Trigger Generative Fill (repaint) directly from the AI-first taskbar.
     let tree = renderBar(props);
+    findById(tree, "ai-tools").props.onClick();
+    tree = renderBar(props);
     findById(tree, "ai-repaint-btn").props.onClick();
 
     tree = renderBar(props);
@@ -116,6 +118,8 @@ describe("EditorContextualTaskBar repaint vs agent dispatch", () => {
     };
 
     let tree = renderBar(props);
+    findById(tree, "ai-tools").props.onClick();
+    tree = renderBar(props);
     findById(tree, "ai-sparkle").props.onClick();
     tree = renderBar(props);
 
@@ -146,6 +150,8 @@ describe("EditorContextualTaskBar repaint vs agent dispatch", () => {
     };
 
     let tree = renderBar(props);
+    findById(tree, "ai-tools").props.onClick();
+    tree = renderBar(props);
     findById(tree, "ai-rewrite").props.onClick();
     tree = renderBar(props);
 

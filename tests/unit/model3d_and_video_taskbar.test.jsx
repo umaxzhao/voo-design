@@ -98,23 +98,20 @@ describe("Phase 2 & 3: 3D snapshot & video contextual taskbar", () => {
       />,
     );
     expect(html).toContain('data-testid="editor-taskbar-image-actions"');
+    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
+    const menuIdx = html.indexOf('data-testid="editor-taskbar-ai-tools-menu"');
     const vectorizeIdx = html.indexOf('data-testid="editor-taskbar-ai-vectorize"');
     const to3dIdx = html.indexOf('data-testid="editor-taskbar-ai-image-to-3d"');
     const toVideoIdx = html.indexOf('data-testid="editor-taskbar-image-to-video"');
     const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
 
-    expect(vectorizeIdx).toBeGreaterThan(-1);
+    expect(toolsIdx).toBeGreaterThan(-1);
+    expect(menuIdx).toBeGreaterThan(toolsIdx);
+    expect(vectorizeIdx).toBeGreaterThan(menuIdx);
     expect(to3dIdx).toBeGreaterThan(vectorizeIdx);
     expect(toVideoIdx).toBeGreaterThan(to3dIdx);
     expect(moreIdx).toBeGreaterThan(toVideoIdx);
-
-    // Separate divider before the 3D+Video group and after it before More.
-    expect(html.slice(vectorizeIdx, to3dIdx)).toContain("w-[1px]");
-    expect(html.slice(toVideoIdx, moreIdx)).toContain("w-[1px]");
-    expect(html.slice(to3dIdx, toVideoIdx)).not.toContain("w-[1px]");
-
-    // Both icons use AI purple accent.
-    expect(html.slice(to3dIdx, toVideoIdx)).toContain("text-accent-purple");
-    expect(html.slice(toVideoIdx, moreIdx)).toContain("text-accent-purple");
+    expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
+    expect(html.slice(toolsIdx, menuIdx)).toContain("text-accent-purple");
   });
 });

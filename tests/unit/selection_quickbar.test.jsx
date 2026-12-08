@@ -58,11 +58,15 @@ describe("selection quickbar", () => {
     ["frame", "ai-redesign"],
     ["group", "ai-redesign"],
   ])("renders %s contextual AI quick actions", (kind, specific) => {
-    const tree = render({
+    let tree = render({
       selected: {
         id: "one",
         kind,
       },
+    });
+    find(tree, "ai-tools").props.onClick();
+    tree = render({
+      selected: { id: "one", kind },
     });
     expect(find(tree, specific)).toBeTruthy();
     if (kind === "rect") {
@@ -72,11 +76,13 @@ describe("selection quickbar", () => {
     expect(find(tree, "editor-taskbar-ai-input")).toBeFalsy();
   });
   it("leaves text properties in the right panel instead of the taskbar", () => {
-    const tree = render({ selected: { id: "one", kind: "text" } });
+    let tree = render({ selected: { id: "one", kind: "text" } });
     expect(find(tree, "editor-taskbar-font-size")).toBeFalsy();
     expect(find(tree, "editor-taskbar-font-family")).toBeFalsy();
     expect(find(tree, "bold")).toBeFalsy();
     expect(find(tree, "text-align-left")).toBeFalsy();
+    find(tree, "ai-tools").props.onClick();
+    tree = render({ selected: { id: "one", kind: "text" } });
     for (const id of ["ai-rewrite", "ai-polish", "ai-translate"]) {
       expect(find(tree, id)).toBeTruthy();
     }
@@ -90,6 +96,8 @@ describe("selection quickbar", () => {
       },
     };
     let tree = render(props);
+    find(tree, "ai-tools").props.onClick();
+    tree = render(props);
     find(tree, "ai-rewrite").props.onClick();
     tree = render(props);
     const html = renderToStaticMarkup(tree);
@@ -107,25 +115,33 @@ describe("selection quickbar", () => {
       groupSelection: vi.fn(),
       combineSelected: vi.fn(),
     };
-    const tree = render({
+    let tree = render({
       engine,
       selected: {
         id: "a",
         kind: "rect",
       },
     });
+    find(tree, "ai-tools").props.onClick();
+    tree = render({
+      engine,
+      selected: { id: "a", kind: "rect" },
+    });
     for (const id of ["ai-redesign", "ai-layout", "ai-restyle"]) {
       expect(find(tree, id)).toBeTruthy();
     }
   });
   it("renders frame contextual actions safely when APIs are minimal", () => {
-    const tree = render({
+    const props = {
       engine: {},
       selected: {
         id: "f",
         isFrame: true,
       },
-    });
+    };
+    let tree = render(props);
+    find(tree, "ai-tools").props.onClick();
+    tree = render(props);
     for (const id of ["ai-redesign", "ai-layout", "ai-restyle"]) {
       expect(find(tree, id)).toBeTruthy();
     }
@@ -141,13 +157,16 @@ describe("selection quickbar", () => {
       onPortraitRetouch: vi.fn(),
       onSplitLayers: vi.fn(),
     };
-    const tree = render(props);
+    let tree = render(props);
     const aiGroup = find(tree, "editor-taskbar-ai-group");
     expect(aiGroup).toBeTruthy();
+    find(aiGroup, "ai-tools").props.onClick();
+    tree = render(props);
+    const openGroup = find(tree, "editor-taskbar-ai-group");
     for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale", "ai-enhance", "more"]) {
-      expect(find(aiGroup, id)).toBeTruthy();
+      expect(find(openGroup, id)).toBeTruthy();
     }
-    const groupHtml = renderToStaticMarkup(aiGroup);
+    const groupHtml = renderToStaticMarkup(openGroup);
     expect(groupHtml).toContain('data-testid="editor-taskbar-ai-remove-bg"');
     expect(groupHtml).toContain('data-testid="editor-taskbar-more"');
 
