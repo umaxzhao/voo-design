@@ -27,6 +27,8 @@ const NUMBER_FIELDS = {
     ["outPoint", "editor.media.trimOut", 0, 86400, 0.01],
     ["speed", "editor.media.speed", MIN_VIDEO_SPEED, MAX_VIDEO_SPEED, "any"],
     ["volume", "editor.media.volume", 0, 1, 0.01],
+    ["fadeIn", "editor.media.fadeIn", 0, 600, 0.1],
+    ["fadeOut", "editor.media.fadeOut", 0, 600, 0.1],
   ],
   audio: [
     ["inPoint", "editor.media.trimIn", 0, 86400, 0.01],

@@ -12,6 +12,21 @@ export function collectAudibleLayers(doc) {
   );
 }
 
+/** Linear fade-in/out envelope at `local` seconds inside a `span`-second clip. */
+export function mediaEnvelopeAt(local, span, fadeIn = 0, fadeOut = 0) {
+  const time = Math.max(0, Number(local) || 0);
+  const length = Math.max(0.001, Number(span) || 0);
+  const inn = Math.max(0, Number(fadeIn) || 0);
+  const out = Math.max(0, Number(fadeOut) || 0);
+  return Math.max(
+    0,
+    Math.min(
+      inn > 0 ? Math.min(1, time / inn) : 1,
+      out > 0 ? Math.min(1, (length - time) / out) : 1,
+    ),
+  );
+}
+
 function mediaReady(element, signal) {
   return new Promise((resolve, reject) => {
     let timer;
@@ -86,6 +101,16 @@ async function createExportAudio(doc, signal) {
             Math.max(0, time - start) * (layer.media?.speed ?? 1);
           const end = Math.min(layer.media?.outPoint ?? Infinity, element.duration || Infinity);
           const active = time >= start && time < (layer.timing?.end ?? Infinity) && sourceTime < end;
+          const local = Math.max(0, time - start);
+          const span = Math.max(0.001, (layer.timing?.end ?? duration) - start);
+          const envelope = mediaEnvelopeAt(
+            local,
+            span,
+            layer.media?.fadeIn,
+            layer.media?.fadeOut,
+          );
+          entry.gain.gain.value =
+            Math.min(1, Math.max(0, layer.media?.volume ?? 1)) * envelope;
           if (active) {
             if (!entry.active || Math.abs(element.currentTime - sourceTime) > 0.2) {
               element.currentTime = sourceTime;
@@ -169,7 +194,15 @@ async function renderExportAudio(doc, duration, signal) {
       source.buffer = buffer;
       source.playbackRate.value = speed;
       const gain = context.createGain();
-      gain.gain.value = layer.media?.volume ?? 1;
+      const volume = Math.min(1, Math.max(0, layer.media?.volume ?? 1));
+      const fadeIn = Math.min(length, Math.max(0, layer.media?.fadeIn ?? 0));
+      const fadeOut = Math.min(length, Math.max(0, layer.media?.fadeOut ?? 0));
+      gain.gain.setValueAtTime(fadeIn > 0 ? 0 : volume, start);
+      if (fadeIn > 0) gain.gain.linearRampToValueAtTime(volume, start + fadeIn);
+      if (fadeOut > 0) {
+        gain.gain.setValueAtTime(volume, Math.max(start + fadeIn, start + length - fadeOut));
+        gain.gain.linearRampToValueAtTime(0, start + length);
+      }
       source.connect(gain);
       gain.connect(context.destination);
       source.start(start, inPoint, length * speed);

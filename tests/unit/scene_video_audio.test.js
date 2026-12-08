@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { collectAudibleLayers, deterministicExportEligible, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
+import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +30,15 @@ describe("video export audio", () => {
     expect(deterministicExportEligible(silent, "mp4")).toBe(true);
     expect(deterministicExportEligible(audible, "mp4")).toBe(true);
     expect(deterministicExportEligible(silent, "webm")).toBe(false);
+  });
+
+  it("fades audio in and out over the clip span", () => {
+    expect(mediaEnvelopeAt(0, 10, 2, 2)).toBe(0);
+    expect(mediaEnvelopeAt(1, 10, 2, 2)).toBe(0.5);
+    expect(mediaEnvelopeAt(5, 10, 2, 2)).toBe(1);
+    expect(mediaEnvelopeAt(9, 10, 2, 2)).toBe(0.5);
+    expect(mediaEnvelopeAt(10, 10, 2, 2)).toBe(0);
+    expect(mediaEnvelopeAt(5, 10, 0, 0)).toBe(1);
   });
 
   it("lets the export button start when WebCodecs can encode MP4", () => {
