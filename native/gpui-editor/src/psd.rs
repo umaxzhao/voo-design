@@ -563,6 +563,8 @@ mod tests {
             .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Masked")).unwrap();
         assert!(masked.mask_id().is_some());
         assert_eq!(masked.mask_type(), "luminance");
+        // The mask routes the document through the compositing canvas.
+        assert!(document.nodes.iter().any(|node| node.needs_compositing()));
         assert!(assets.iter().all(|asset| asset.mime == "image/png"));
         assert!(assets.len() >= document.nodes.iter().filter(|node| node.kind == "image").count() + 1);
         assert!(assets.iter().all(|asset| asset.bytes.starts_with(b"\x89PNG")));

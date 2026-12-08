@@ -64,6 +64,8 @@ pub struct EditorView {
     /// (instance id, source layer id) currently being overridden.
     override_target: Option<(String, String)>,
     recents: Recents,
+    /// Imported documents may carry unmeasured (zero-sized) text nodes.
+    needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
     playing: bool,
@@ -176,6 +178,7 @@ impl EditorView {
             name_draft: String::new(),
             override_target: None,
             recents: Recents::load(),
+            needs_text_measure: false,
             raster_cache: RefCell::new(None),
             playing: false,
             playhead: 0.0,
@@ -225,6 +228,7 @@ impl EditorView {
                     self.images = decode_images(&assets);
                     self.assets = assets;
                     self.fitted = false;
+                    self.needs_text_measure = true;
                     format!("Imported {}", path.display())
                 }
                 Err(error) => error,
@@ -244,6 +248,7 @@ impl EditorView {
                 self.assets = project.assets;
                 self.drag = None;
                 self.fitted = false;
+                self.needs_text_measure = true;
                 self.status = format!("Opened {}", path.display());
                 self.recents.record(&path);
             }
@@ -1349,6 +1354,52 @@ impl EditorView {
             px(font_size * 1.25), window, cx);
     }
 
+    /// Backfill zero-sized text nodes (FIG imports) with a measured box. Runs
+    /// once per opened document and is not an undoable edit.
+    fn measure_text_nodes(&mut self, window: &mut Window) {
+        let candidates: Vec<(String, String, f32, String, f32, bool)> = self.history.document().nodes.iter()
+            .filter(|node| node.kind == "text" && (node.width <= 0.0 || node.height <= 0.0))
+            .map(|node| {
+                let content = apply_text_case(
+                    node.extra.get("text").and_then(Value::as_str).unwrap_or(""),
+                    node.extra.get("textCase").and_then(Value::as_str));
+                let size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+                let family = node.extra.get("fontFamily").and_then(Value::as_str)
+                    .unwrap_or(".SystemUIFont").to_owned();
+                let italic = node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false);
+                (node.id.clone(), content, size, family, font_weight(node), italic)
+            })
+            .collect();
+        for (id, content, size, family, weight, italic) in candidates {
+            if size <= 0.0 { continue; }
+            let line_height = size * 1.25;
+            let mut selected_font = font(SharedString::from(family));
+            selected_font.weight = FontWeight(weight);
+            if italic {
+                selected_font.style = gpui::FontStyle::Italic;
+            }
+            let lines: Vec<&str> = content.split('\n').collect();
+            let (width, height) = text_box(&lines, line_height, |line| {
+                if line.is_empty() { return 0.0; }
+                let run = TextRun {
+                    len: line.len(),
+                    font: selected_font.clone(),
+                    color: gpui::black(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                f32::from(window.text_system().shape_line(
+                    SharedString::from(line.to_owned()), px(size),
+                    std::slice::from_ref(&run), None).width)
+            });
+            if let Some(node) = self.history.document_mut().nodes.iter_mut().find(|node| node.id == id) {
+                if node.width <= 0.0 { node.width = width; }
+                if node.height <= 0.0 { node.height = height; }
+            }
+        }
+    }
+
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let editing = self.editing_text.as_deref() == Some(node.id.as_str());
         let raw_owned = if editing {
@@ -1463,6 +1514,10 @@ impl EditorView {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if self.needs_text_measure {
+            self.measure_text_nodes(window);
+            self.needs_text_measure = false;
+        }
         self.stage_origin = Some(bounds);
         if !self.fitted {
             self.fit(f32::from(bounds.size.width), f32::from(bounds.size.height));
@@ -2566,6 +2621,27 @@ fn format_time(seconds: f32) -> String {
     format!("{minutes}:{remainder:02}")
 }
 
+/// Box for a block of text: the widest measured line and the stacked height.
+/// A line the text system cannot measure (missing font) falls back to an
+/// explicit glyph-advance estimate instead of collapsing to zero.
+fn text_box(lines: &[&str], line_height: f32, measure: impl Fn(&str) -> f32) -> (f32, f32) {
+    let font_size = (line_height / 1.25).max(1.0);
+    let mut width = 0.0f32;
+    for line in lines {
+        let measured = measure(line);
+        let measured = if measured <= 0.0 { fallback_text_width(line, font_size) } else { measured };
+        width = width.max(measured);
+    }
+    (width.max(1.0), (lines.len().max(1) as f32 * line_height).max(1.0))
+}
+
+/// Average glyph advance used when no font is available.
+fn fallback_text_width(line: &str, font_size: f32) -> f32 {
+    line.chars()
+        .map(|character| if character.is_whitespace() { 0.3 } else { 0.6 })
+        .sum::<f32>() * font_size
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -3527,6 +3603,21 @@ mod tests {
         let png = document_to_png(&document, &[], 1.0).unwrap();
         let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
         assert_ne!(decoded.get_pixel(100, 80).0, decoded.get_pixel(295, 5).0);
+    }
+
+    #[test]
+    fn text_boxes_measure_and_fall_back_when_no_font_is_found() {
+        let (width, height) = text_box(&["hello", "hi"], 20.0, |line| line.len() as f32 * 10.0);
+        assert_eq!(width, 50.0);
+        assert_eq!(height, 40.0);
+        // A missing font measures zero; the fallback still yields a real box.
+        let (width, height) = text_box(&["abc"], 25.0, |_| 0.0);
+        assert!(width > 0.0);
+        assert_eq!(height, 25.0);
+        assert_eq!(fallback_text_width("", 20.0), 0.0);
+        assert!(fallback_text_width("a b", 20.0) > fallback_text_width("ab", 20.0) - 0.001);
+        let (_, height) = text_box(&[], 20.0, |_| 0.0);
+        assert_eq!(height, 20.0);
     }
 
     #[test]
