@@ -3190,6 +3190,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               doc={doc}
               engine={engine}
               startFrameId={framePreviewId}
+              inline
+              resolveCanvas={resolveCanvas}
               onClose={() => setFramePreviewId(null)}
             />
           </Suspense>
