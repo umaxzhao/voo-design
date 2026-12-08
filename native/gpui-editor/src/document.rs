@@ -303,6 +303,62 @@ impl Document {
     /// bottom-first, so `forward` paints the node above its next sibling.
     /// The whole subtree moves with it and stays after its parent.
     /// Returns whether the order changed.
+    /// (id, name) for every page in a v2 project, in stored order.
+    pub fn pages(&self) -> Vec<(String, String)> {
+        self.extra.get("pages").and_then(Value::as_array).map(|pages| {
+            pages.iter().filter_map(|page| {
+                let id = page.get("id").and_then(Value::as_str)?;
+                let name = page.get("name").and_then(Value::as_str).unwrap_or(id);
+                Some((id.to_owned(), name.to_owned()))
+            }).collect()
+        }).unwrap_or_default()
+    }
+
+    pub fn active_page_id(&self) -> Option<String> {
+        self.extra.get("editingNodeId").and_then(Value::as_str).map(str::to_owned)
+            .or_else(|| self.pages().first().map(|(id, _)| id.clone()))
+    }
+
+    /// Copy the live scene back into its page entry before switching or saving.
+    pub fn synchronize_page(&mut self) {
+        let Some(active) = self.active_page_id() else { return };
+        let scene = serde_json::json!({
+            "width": self.width,
+            "height": self.height,
+            "backgroundColor": self.background_color,
+            "isCanvasRoot": self.is_canvas_root,
+            "nodes": self.nodes,
+        });
+        let Some(pages) = self.extra.get_mut("pages").and_then(Value::as_array_mut) else { return };
+        let index = pages.iter()
+            .position(|page| page.get("id").and_then(Value::as_str) == Some(active.as_str()))
+            .unwrap_or(0);
+        if let Some(page) = pages.get_mut(index).and_then(Value::as_object_mut) {
+            page.insert("sceneDoc".into(), scene);
+        }
+    }
+
+    /// Make another page the live scene, saving the current one first.
+    pub fn activate_page(&mut self, id: &str) -> bool {
+        if !self.pages().iter().any(|(page, _)| page == id) { return false; }
+        self.synchronize_page();
+        let scene = self.extra.get("pages").and_then(Value::as_array)
+            .and_then(|pages| pages.iter()
+                .find(|page| page.get("id").and_then(Value::as_str) == Some(id)))
+            .and_then(|page| page.get("sceneDoc")).cloned();
+        let Some(Value::Object(scene)) = scene else { return false };
+        let mut value = match serde_json::to_value(&*self) { Ok(value) => value, Err(_) => return false };
+        let Some(object) = value.as_object_mut() else { return false };
+        for key in ["width", "height", "backgroundColor", "isCanvasRoot", "nodes"] {
+            if let Some(field) = scene.get(key) { object.insert(key.into(), field.clone()); }
+        }
+        object.insert("editingNodeId".into(), Value::String(id.to_owned()));
+        match serde_json::from_value::<Document>(value) {
+            Ok(document) => { *self = document; true }
+            Err(_) => false,
+        }
+    }
+
     pub fn set_rotation(&mut self, id: &str, degrees: f32) -> Result<(), String> {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
         let node = self.nodes.iter_mut().find(|node| node.id == id)
@@ -918,6 +974,35 @@ mod tests {
         assert!(document.hit_test(50.0, -30.0).is_some());
         // Inside the unrotated box but outside the rotated one.
         assert!(document.hit_test(10.0, 10.0).is_none());
+    }
+
+    #[test]
+    fn switching_pages_synchronizes_the_scene_in_both_directions() {
+        let value = serde_json::json!({
+            "width": 100, "height": 100, "editingNodeId": "page-1",
+            "nodes": [{"id": "a", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10}],
+            "pages": [
+                { "id": "page-1", "name": "One", "sceneDoc": {
+                    "width": 100, "height": 100,
+                    "nodes": [{ "id": "a", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10 }] } },
+                { "id": "page-2", "name": "Two", "sceneDoc": {
+                    "width": 200, "height": 200,
+                    "nodes": [{ "id": "b", "kind": "rect", "x": 5, "y": 5, "width": 20, "height": 20 }] } }
+            ]
+        });
+        let mut document: Document = serde_json::from_value(value).unwrap();
+        assert_eq!(document.pages().len(), 2);
+        assert!(document.activate_page("page-2"));
+        assert_eq!((document.width, document.height), (200.0, 200.0));
+        assert_eq!(document.nodes[0].id, "b");
+        document.move_nodes(&HashSet::from(["b".to_string()]), 10.0, 0.0).unwrap();
+        assert!(document.activate_page("page-1"));
+        assert_eq!(document.width, 100.0);
+        assert_eq!(document.nodes[0].id, "a");
+        let pages = document.extra["pages"].as_array().unwrap();
+        let page_two = pages.iter().find(|page| page["id"] == "page-2").unwrap();
+        assert_eq!(page_two["sceneDoc"]["nodes"][0]["x"], 15.0);
+        assert!(!document.activate_page("missing"));
     }
 
     #[test]

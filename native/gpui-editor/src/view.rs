@@ -1036,6 +1036,44 @@ impl Render for EditorView {
         } else {
             vec![(None, String::new(), "No selection".into())]
         };
+        let active_page = self.history.document().active_page_id();
+        let pages: Vec<(String, String, bool)> = self.history.document().pages().into_iter()
+            .map(|(id, name)| {
+                let active = active_page.as_deref() == Some(id.as_str());
+                (id, name, active)
+            }).collect();
+        let page_strip = (pages.len() > 1).then(|| {
+            div()
+                .h(px(28.0))
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .px(px(8.0))
+                .bg(rgb(0x1d1f21))
+                .text_xs()
+                .children(pages.into_iter().map(|(id, name, active)| {
+                    let target = id.clone();
+                    div()
+                        .px(px(8.0))
+                        .py(px(2.0))
+                        .cursor_pointer()
+                        .bg(rgb(if active { SELECTED_ROW } else { 0x242628 }))
+                        .text_color(rgb(if active { MINT } else { 0xb0b0b0 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = target.clone();
+                            if view.history.commit(|document| {
+                                if document.activate_page(&id) { Ok(()) }
+                                else { Err(format!("unknown page {id}")) }
+                            }).is_ok() {
+                                view.selected.clear();
+                                view.fitted = false;
+                                cx.notify();
+                            }
+                        }))
+                        .child(name)
+                }))
+        });
         let rows = self.history.document().nodes.iter().rev().map(|node| {
             let id = node.id.clone();
             let select_id = id.clone();
@@ -1151,6 +1189,7 @@ impl Render for EditorView {
                     .child(toolbar_button("Fit", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
+            .children(page_strip)
             .child(
                 div()
                     .flex_1()
