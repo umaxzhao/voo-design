@@ -126,6 +126,96 @@ export function sceneVideoBitrate(width, height, fps) {
   return Math.round(Math.min(40_000_000, Math.max(4_000_000, pixels * rate * 0.12)));
 }
 
+/** WebCodecs gives frame-exact MP4 output, but cannot mux the Web Audio mix yet. */
+export function deterministicExportEligible(doc, format) {
+  return format === "mp4" && collectAudibleLayers(doc).length === 0;
+}
+
+const AVC_CODECS = Object.freeze(["avc1.42001f", "avc1.4d4028", "avc1.640033"]);
+
+async function pickAvcCodec(config) {
+  for (const codec of AVC_CODECS) {
+    try {
+      const support = await globalThis.VideoEncoder.isConfigSupported({ ...config, codec });
+      if (support?.supported) return codec;
+    } catch {
+      // Try the next profile/level.
+    }
+  }
+  return null;
+}
+
+/**
+ * Encode exact frames with WebCodecs and mux them into MP4. Returns null when
+ * the codec or muxer is unavailable so the caller can keep the recorder path.
+ */
+async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale }) {
+  if (!deterministicExportEligible(engine.getDocument(), format)) return null;
+  if (typeof globalThis.VideoEncoder !== "function" || typeof globalThis.VideoFrame !== "function") return null;
+  const doc = engine.getDocument();
+  const { duration, fps } = getMotionTimeline(doc);
+  const frameRate = Math.min(60, fps);
+  const renderFrame = (time) => engine.exportPngCanvas(scale, resolveCanvas, { time, transparent: false });
+  const initial = renderFrame(0);
+  if (!initial) return null;
+  const width = initial.width + (initial.width % 2);
+  const height = initial.height + (initial.height % 2);
+  const bitrate = sceneVideoBitrate(width, height, frameRate);
+  const codec = await pickAvcCodec({ width, height, bitrate, framerate: frameRate });
+  if (!codec) return null;
+  const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
+  const target = new ArrayBufferTarget();
+  const muxer = new Muxer({
+    target,
+    video: { codec: "avc", width, height },
+    fastStart: "in-memory",
+  });
+  let encoderError = null;
+  const encoder = new VideoEncoder({
+    output: (chunk, meta) => muxer.addVideoChunk(chunk, meta),
+    error: (error) => { encoderError = error; },
+  });
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) return null;
+  const paint = (frame) => {
+    context.fillStyle = "#000000";
+    context.fillRect(0, 0, width, height);
+    if (frame) context.drawImage(frame, 0, 0);
+  };
+  const totalFrames = Math.max(1, Math.round(duration * frameRate));
+  try {
+    encoder.configure({ codec, width, height, bitrate, framerate: frameRate, latencyMode: "quality" });
+    for (let index = 0; index < totalFrames; index += 1) {
+      signal?.throwIfAborted();
+      if (encoderError) throw encoderError;
+      paint(renderFrame(index / frameRate));
+      const frame = new VideoFrame(canvas, {
+        timestamp: Math.round((index * 1e6) / frameRate),
+        duration: Math.round(1e6 / frameRate),
+      });
+      encoder.encode(frame, { keyFrame: index % Math.max(1, frameRate * 2) === 0 });
+      frame.close();
+      if (encoder.encodeQueueSize > 8) {
+        await new Promise((resolve) => {
+          const wait = () => (encoder.encodeQueueSize <= 4 ? resolve() : setTimeout(wait, 4));
+          wait();
+        });
+      }
+      if (index % 4 === 0) onProgress?.(index / totalFrames);
+    }
+    await encoder.flush();
+    if (encoderError) throw encoderError;
+    muxer.finalize();
+    onProgress?.(1);
+    return new Blob([target.buffer], { type: "video/mp4" });
+  } finally {
+    if (encoder.state !== "closed") encoder.close();
+  }
+}
+
 function nextFrame(signal) {
   return new Promise((resolve, reject) => {
     const frame = requestAnimationFrame((time) => {
@@ -143,6 +233,14 @@ function nextFrame(signal) {
 
 /** Adapted from Voo Create's canvas/MediaRecorder exporter, using explicit frame times. */
 export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1 }) {
+  signal?.throwIfAborted();
+  const deterministic = await exportDeterministicVideo(engine, {
+    format, resolveCanvas, onProgress, signal, scale,
+  }).catch((error) => {
+    if (signal?.aborted) throw error;
+    return null;
+  });
+  if (deterministic) return deterministic;
   const mimeType = sceneVideoMimeType(format);
   if (!mimeType) throw new Error("EXPORT_FORMAT_UNSUPPORTED");
   signal?.throwIfAborted();

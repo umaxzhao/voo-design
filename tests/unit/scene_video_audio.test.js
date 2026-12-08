@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { collectAudibleLayers, sceneVideoBitrate } from "../../src/canvas/editor/scene-video-export.js";
+import { collectAudibleLayers, deterministicExportEligible, sceneVideoBitrate } from "../../src/canvas/editor/scene-video-export.js";
 
 describe("video export audio", () => {
   it("collects only audible, visible video/audio layers", () => {
@@ -20,5 +20,13 @@ describe("video export audio", () => {
     expect(sceneVideoBitrate(1920, 1080, 30)).toBeGreaterThan(4_000_000);
     expect(sceneVideoBitrate(3840, 2160, 60)).toBe(40_000_000);
     expect(sceneVideoBitrate(320, 200, 30)).toBe(4_000_000);
+  });
+
+  it("reserves the deterministic MP4 path for silent documents", () => {
+    const silent = { nodes: [{ id: "rect", kind: "rect" }] };
+    const audible = { nodes: [{ id: "clip", kind: "video", src: "clip.mp4", media: {} }] };
+    expect(deterministicExportEligible(silent, "mp4")).toBe(true);
+    expect(deterministicExportEligible(audible, "mp4")).toBe(false);
+    expect(deterministicExportEligible(silent, "webm")).toBe(false);
   });
 });
