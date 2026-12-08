@@ -58,7 +58,7 @@ async function run() {
   // All four sampling densities have whole-pixel dimensions on this extent.
   const bounds = { x, y, width: Math.ceil((contentBounds.x + contentBounds.width - x) / 100) * 100,
     height: Math.ceil((contentBounds.y + contentBounds.height - y) / 100) * 100 };
-  const manifest = { version: 1, ...config, sourcePage, renderer: "system-wkwebview", importMs,
+  const manifest = { version: 1, ...config, sourcePage, renderer: config.renderer ?? "system-wkwebview", importMs,
     missingFonts: result.missingFonts?.map(font => font.family) ?? [], contentBounds, bounds, nodeCount: ids.length, levels: [] };
   for (const [i, scale] of [0.13, 0.52, 1.04, 2.08].entries()) {
     const start = performance.now();

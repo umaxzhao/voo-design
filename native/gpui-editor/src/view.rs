@@ -1,0 +1,2480 @@
+use crate::document::{Clipboard, Document, History, Node, SnapGuide};
+use crate::svg_import;
+use crate::voo::{Asset, Project};
+use base64::{Engine, engine::general_purpose::STANDARD};
+use gpui::prelude::*;
+use gpui::{
+    App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
+    Render, RenderImage, Rgba, ScrollWheelEvent, SharedString, TextRun, Window, canvas, div, fill,
+    font, outline, point, px, rgb, rgba, size,
+};
+use image::Frame;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const MINT: u32 = 0xa7ffd4;
+const STAGE: u32 = 0x0c0c0c;
+const TOOLBAR: u32 = 0x17191b;
+const SELECTED_ROW: u32 = 0x26362f;
+
+struct DragLabel {
+    label: String,
+}
+
+impl Render for DragLabel {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .bg(rgb(0x2b2d30))
+            .text_color(rgb(MINT))
+            .text_sm()
+            .child(self.label.clone())
+    }
+}
+
+pub struct EditorView {
+    history: History,
+    focus_handle: FocusHandle,
+    path: Option<PathBuf>,
+    assets: Vec<Asset>,
+    images: HashMap<String, Arc<RenderImage>>,
+    status: String,
+    selected: Vec<String>,
+    clipboard: Clipboard,
+    editing_text: Option<String>,
+    text_draft: String,
+    text_caret: usize,
+    text_anchor: usize,
+    editing_field: Option<Field>,
+    field_draft: String,
+    zoom: f32,
+    pan: Point<Pixels>,
+    stage_origin: Option<Bounds<Pixels>>,
+    fitted: bool,
+    drag: Option<Drag>,
+    /// macOS Core Animation overlay used when a document needs blend modes
+    /// or masks that GPUI's primitives cannot express.
+    #[cfg(target_os = "macos")]
+    layer_canvas: crate::canvas_layers::CanvasLayers,
+}
+
+struct Drag {
+    mode: DragMode,
+    start: Point<Pixels>,
+    last: Point<Pixels>,
+    snapshot: Document,
+    guides: Vec<SnapGuide>,
+    additive: bool,
+    moved: bool,
+}
+
+#[derive(Clone, Copy)]
+enum DragMode {
+    Move,
+    Resize(Handle),
+    Rotate(RotateState),
+    Marquee,
+    Pan,
+}
+
+#[derive(Clone, Copy)]
+struct RotateState {
+    center_x: f32,
+    center_y: f32,
+    start_angle: f32,
+    start_rotation: f32,
+}
+
+#[derive(Clone, Copy)]
+enum Handle {
+    NorthWest,
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Field {
+    X,
+    Y,
+    W,
+    H,
+    Rotation,
+    Opacity,
+    Fill,
+    Blend,
+    FontSize,
+    FontWeight,
+    Align,
+    Italic,
+}
+
+impl EditorView {
+    pub fn new(cx: &mut Context<Self>, path: Option<PathBuf>) -> Self {
+        let (document, path, assets, status) = match path {
+            Some(path) => match Project::open(&path) {
+                Ok(project) => (project.document, Some(project.path), project.assets,
+                    format!("Opened {}", path.display())),
+                Err(error) => (starter_document(), None, Vec::new(), error),
+            },
+            None => (starter_document(), None, Vec::new(), "New document".into()),
+        };
+        let images = decode_images(&assets);
+        let selected = document.nodes.iter().find(|node| node.is_frame)
+            .map(|node| node.id.clone()).into_iter().collect();
+        Self {
+            history: History::new(document),
+            focus_handle: cx.focus_handle(),
+            path,
+            assets,
+            images,
+            status,
+            selected,
+            clipboard: Clipboard::default(),
+            editing_text: None,
+            text_draft: String::new(),
+            text_caret: 0,
+            text_anchor: 0,
+            editing_field: None,
+            field_draft: String::new(),
+            zoom: 1.0,
+            pan: point(px(0.0), px(0.0)),
+            stage_origin: None,
+            fitted: false,
+            drag: None,
+            #[cfg(target_os = "macos")]
+            layer_canvas: crate::canvas_layers::CanvasLayers::new(),
+        }
+    }
+
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+
+    fn open_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("VOO Create", &["voo"])
+            .add_filter("SVG", &["svg"])
+            .pick_file() else {
+            return;
+        };
+        if path.extension().map(|extension| extension.eq_ignore_ascii_case("svg")).unwrap_or(false) {
+            self.status = match std::fs::read_to_string(&path).map_err(|error| error.to_string())
+                .and_then(|text| svg_import::import_svg(&text))
+            {
+                Ok(document) => {
+                    self.selected.clear();
+                    self.history = History::new(document);
+                    self.path = None;
+                    self.assets.clear();
+                    self.images.clear();
+                    self.fitted = false;
+                    format!("Imported {}", path.display())
+                }
+                Err(error) => error,
+            };
+            cx.notify();
+            return;
+        }
+        match Project::open(&path) {
+            Ok(project) => {
+                self.selected = project.document.nodes.iter()
+                    .find(|node| node.is_frame).map(|node| node.id.clone()).into_iter().collect();
+                self.history = History::new(project.document);
+                self.path = Some(project.path);
+                self.images = decode_images(&project.assets);
+                self.assets = project.assets;
+                self.drag = None;
+                self.fitted = false;
+                self.status = format!("Opened {}", path.display());
+            }
+            Err(error) => self.status = error,
+        }
+        cx.notify();
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let path = self.path.clone().or_else(|| rfd::FileDialog::new()
+            .add_filter("VOO Create", &["voo"]).set_file_name("Untitled.voo").save_file());
+        let Some(path) = path else { return };
+        let project = Project {
+            path: path.clone(),
+            document: self.history.document().clone(),
+            assets: self.assets.clone(),
+        };
+        match project.save() {
+            Ok(()) => {
+                self.path = Some(path.clone());
+                self.status = format!("Saved {}", path.display());
+            }
+            Err(error) => self.status = error,
+        }
+        cx.notify();
+    }
+
+    fn add_rect(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let x = 160.0 + offset % 320.0;
+        let y = 120.0 + offset % 240.0;
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::rect(x, y, 180.0, 120.0)));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn add_frame(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let x = 120.0 + offset % 320.0;
+        let y = 100.0 + offset % 240.0;
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::frame(x, y, 360.0, 260.0)));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn add_ellipse(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let (x, y) = (160.0 + offset % 320.0, 120.0 + offset % 240.0);
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::ellipse(x, y, 160.0, 120.0)));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn add_text(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let (x, y) = (160.0 + offset % 320.0, 120.0 + offset % 240.0);
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::text(x, y, "Text")));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let _ = self.history.commit(|document| document.remove_subtrees(&roots));
+        self.selected.clear();
+        cx.notify();
+    }
+
+    fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        if self.history.commit(|document| document.move_nodes(&roots, dx, dy)).is_ok() {
+            cx.notify();
+        }
+    }
+
+    fn duplicate_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let mut duplicates = None;
+        let committed = self.history.commit(|document| {
+            duplicates = Some(document.duplicate_subtrees(&roots)?);
+            Ok(())
+        });
+        if committed.is_ok() {
+            if let Some(ids) = duplicates {
+                self.selected = ids.into_iter().collect();
+            }
+            cx.notify();
+        }
+    }
+
+    fn replace_text_range(&mut self, range: (usize, usize), insert: &str) {
+        let (start, end) = range;
+        if start >= end && insert.is_empty() { return; }
+        self.text_draft.replace_range(start..end, insert);
+        self.text_caret = start + insert.len();
+        self.text_anchor = self.text_caret;
+    }
+
+    fn begin_text_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id && node.kind == "text") else { return };
+        self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
+        self.text_caret = self.text_draft.len();
+        self.text_anchor = self.text_caret;
+        self.editing_text = Some(id);
+        cx.notify();
+    }
+
+    fn commit_text_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.editing_text.clone() else { return };
+        let draft = self.text_draft.clone();
+        let _ = self.history.commit(move |document| {
+            let node = document.nodes.iter_mut().find(|node| node.id == id)
+                .ok_or_else(|| format!("missing text node {id}"))?;
+            node.extra.insert("text".into(), Value::String(draft));
+            Ok(())
+        });
+        self.editing_text = None;
+        self.text_draft.clear();
+        self.text_caret = 0;
+        self.text_anchor = 0;
+        cx.notify();
+    }
+
+    fn align_selected(&mut self, key: &str, cx: &mut Context<Self>) {
+        let edge = match key { "l" => "left", "r" => "right", "t" => "top", "b" => "bottom", "c" => "center", "m" => "middle", _ => return };
+        let ids = self.selected.iter().cloned().collect();
+        if self.history.commit(|document| document.align_nodes(&ids, edge)).is_ok() { cx.notify(); }
+    }
+
+    fn rotate_selected(&mut self, degrees: f32, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
+    }
+
+    fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let ids = self.selected.iter().cloned().collect();
+        self.clipboard.copy_from(self.history.document(), &ids);
+        if cut {
+            let roots = self.history.document().selection_roots(&ids);
+            let _ = self.history.commit(|document| document.remove_subtrees(&roots));
+            self.selected.clear();
+        }
+        cx.notify();
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.clipboard.is_empty() { return; }
+        let clipboard = self.clipboard.clone();
+        let mut roots = HashSet::new();
+        if self.history.commit(|document| {
+            roots = clipboard.paste_into(document, 16.0, 16.0);
+            Ok(())
+        }).is_ok() {
+            self.selected = roots.into_iter().collect();
+            cx.notify();
+        }
+    }
+
+    fn group_selected(&mut self, cx: &mut Context<Self>) {
+        let ids = self.selected.iter().cloned().collect();
+        let mut grouped = None;
+        if self.history.commit(|document| {
+            grouped = document.group(&ids)?;
+            Ok(())
+        }).is_ok() {
+            if let Some(id) = grouped { self.selected = vec![id]; }
+            cx.notify();
+        }
+    }
+
+    fn ungroup_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        let mut children = Vec::new();
+        if self.history.commit(|document| {
+            children = document.ungroup(&id)?;
+            Ok(())
+        }).is_ok() {
+            self.selected = children;
+            cx.notify();
+        }
+    }
+
+    fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("SVG", &["svg"]).set_file_name("design.svg").save_file() else { return };
+        self.status = match std::fs::write(&path, document_to_svg(self.history.document(), &self.assets)) {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(error) => format!("{}: {error}", path.display()),
+        };
+        cx.notify();
+    }
+
+    fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
+        self.editing_field = Some(field);
+        self.field_draft = value;
+        cx.notify();
+    }
+
+    fn commit_field(&mut self, field: Field, cx: &mut Context<Self>) {
+        let draft = std::mem::take(&mut self.field_draft);
+        self.editing_field = None;
+        if self.selected.len() != 1 { cx.notify(); return; }
+        let id = self.selected[0].clone();
+        let committed = self.history.commit(|document| match field {
+            Field::Fill => document.set_fill(&id, &draft),
+            Field::Blend => document.set_blend_mode(&id, &draft),
+            Field::FontSize => {
+                let size: f32 = draft.trim().parse().map_err(|_| "font size must be a number".to_string())?;
+                document.set_font_size(&id, size)
+            }
+            Field::FontWeight => document.set_font_weight(&id, &draft),
+            Field::Align => document.set_text_align(&id, &draft),
+            Field::Italic => document.set_italic(&id, !matches!(draft.trim(), "0" | "false" | "")),
+            Field::Opacity => {
+                let value: f32 = draft.trim().parse().map_err(|_| "opacity must be a number".to_string())?;
+                document.set_opacity(&id, value)
+            }
+            Field::X | Field::Y | Field::W | Field::H | Field::Rotation => {
+                let value: f32 = draft.trim().parse().map_err(|_| "value must be a number".to_string())?;
+                if !value.is_finite() { return Err("value must be finite".into()); }
+                let (x, y, width, height) = {
+                    let node = document.nodes.iter().find(|node| node.id == id)
+                        .ok_or_else(|| format!("missing node {id}"))?;
+                    (node.x, node.y, node.width, node.height)
+                };
+                match field {
+                    Field::X => document.move_nodes(&HashSet::from([id.clone()]), value - x, 0.0),
+                    Field::Y => document.move_nodes(&HashSet::from([id.clone()]), 0.0, value - y),
+                    Field::W => document.resize_subtree(&id, x, y, value.max(1.0), height),
+                    Field::H => document.resize_subtree(&id, x, y, width, value.max(1.0)),
+                    _ => document.set_rotation(&id, value),
+                }
+            }
+        });
+        if committed.is_ok() { cx.notify(); }
+    }
+
+    fn export_png(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("PNG", &["png"]).set_file_name("design.png").save_file() else { return };
+        self.status = match document_to_png(self.history.document(), &self.assets, 2.0)
+            .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()))
+        {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(error) => error,
+        };
+        cx.notify();
+    }
+
+    fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let mut ordered: Vec<(usize, String)> = roots.into_iter().filter_map(|id| {
+            let index = self.history.document().nodes.iter().position(|node| node.id == id)?;
+            Some((index, id))
+        }).collect();
+        ordered.sort_by_key(|(index, _)| *index);
+        // Forward moves the topmost first so siblings do not leapfrog each other.
+        if forward { ordered.reverse(); }
+        let mut changed = false;
+        let committed = self.history.commit(|document| {
+            for (_, id) in &ordered {
+                if all {
+                    while document.reorder(id, forward)? { changed = true; }
+                } else if document.reorder(id, forward)? {
+                    changed = true;
+                }
+            }
+            Ok(())
+        });
+        if committed.is_ok() && changed { cx.notify(); }
+    }
+
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.history.undo() { self.prune_selection(); cx.notify(); }
+    }
+
+    fn redo(&mut self, cx: &mut Context<Self>) {
+        if self.history.redo() { self.prune_selection(); cx.notify(); }
+    }
+
+    fn prune_selection(&mut self) {
+        let existing: HashSet<String> = self.history.document().nodes.iter()
+            .map(|node| node.id.clone()).collect();
+        self.selected.retain(|id| existing.contains(id));
+    }
+
+    fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        match self.stage_origin {
+            Some(origin) => self.zoom_at(
+                point(origin.origin.x + origin.size.width / 2.0, origin.origin.y + origin.size.height / 2.0),
+                factor),
+            None => self.zoom = (self.zoom * factor).clamp(0.05, 16.0),
+        }
+        cx.notify();
+    }
+
+    fn selection_bounds(&self) -> Option<(f32, f32, f32, f32)> {
+        let mut left = f32::INFINITY;
+        let mut top = f32::INFINITY;
+        let mut right = f32::NEG_INFINITY;
+        let mut bottom = f32::NEG_INFINITY;
+        let mut found = false;
+        for id in &self.selected {
+            if let Some(node) = self.history.document().nodes.iter().find(|node| &node.id == id) {
+                found = true;
+                left = left.min(node.x);
+                top = top.min(node.y);
+                right = right.max(node.x + node.width);
+                bottom = bottom.max(node.y + node.height);
+            }
+        }
+        found.then(|| (left, top, right - left, bottom - top))
+    }
+
+    fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(origin) = self.stage_origin else { return };
+        let Some((x, y, width, height)) = self.selection_bounds() else { return };
+        if width <= 0.0 || height <= 0.0 { return; }
+        let stage_width = f32::from(origin.size.width);
+        let stage_height = f32::from(origin.size.height);
+        self.zoom = (stage_width / (width * 1.2))
+            .min(stage_height / (height * 1.2)).clamp(0.05, 16.0);
+        self.pan = point(
+            px((stage_width - width * self.zoom) / 2.0 - x * self.zoom),
+            px((stage_height - height * self.zoom) / 2.0 - y * self.zoom),
+        );
+        cx.notify();
+    }
+
+    fn fit_view(&mut self, cx: &mut Context<Self>) {
+        if let Some(origin) = self.stage_origin {
+            self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+            cx.notify();
+        }
+    }
+
+    fn fit(&mut self, width: f32, height: f32) {
+        let document = self.history.document();
+        if document.width <= 0.0 || document.height <= 0.0 || width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        self.zoom = (width / document.width).min(height / document.height).min(1.0) * 0.86;
+        self.pan = point(
+            px((width - document.width * self.zoom) / 2.0),
+            px((height - document.height * self.zoom) / 2.0),
+        );
+        self.fitted = true;
+    }
+
+    fn screen_to_document(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> (f32, f32) {
+        (
+            (f32::from(position.x - origin.origin.x) - f32::from(self.pan.x)) / self.zoom,
+            (f32::from(position.y - origin.origin.y) - f32::from(self.pan.y)) / self.zoom,
+        )
+    }
+
+    fn document_to_screen(&self, x: f32, y: f32, origin: Bounds<Pixels>) -> Bounds<Pixels> {
+        Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(1.0), px(1.0)),
+        )
+    }
+
+    fn node_bounds(&self, node: &Node, origin: Bounds<Pixels>) -> Bounds<Pixels> {
+        let top_left = self.document_to_screen(node.x, node.y, origin);
+        Bounds::new(top_left.origin, size(px(node.width * self.zoom), px(node.height * self.zoom)))
+    }
+
+    fn zoom_at(&mut self, position: Point<Pixels>, factor: f32) {
+        let Some(origin) = self.stage_origin else { return };
+        let (before_x, before_y) = self.screen_to_document(position, origin);
+        self.zoom = (self.zoom * factor).clamp(0.05, 16.0);
+        self.pan = point(
+            position.x - origin.origin.x - px(before_x * self.zoom),
+            position.y - origin.origin.y - px(before_y * self.zoom),
+        );
+    }
+
+    fn handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<Handle> {
+        let (x, y, width, height) = self.selection_bounds()?;
+        let bounds = Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(width * self.zoom), px(height * self.zoom)),
+        );
+        let x = position.x - bounds.origin.x;
+        let y = position.y - bounds.origin.y;
+        let width = bounds.size.width;
+        let height = bounds.size.height;
+        let x = f32::from(x);
+        let y = f32::from(y);
+        let width = f32::from(width);
+        let height = f32::from(height);
+        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) { return None; }
+        let (left, right, top, bottom) = (x < 8.0, x > width - 8.0, y < 8.0, y > height - 8.0);
+        let (mid_x, mid_y) = ((x - width / 2.0).abs() < 8.0, (y - height / 2.0).abs() < 8.0);
+        if left && top { Some(Handle::NorthWest) }
+        else if right && top { Some(Handle::NorthEast) }
+        else if left && bottom { Some(Handle::SouthWest) }
+        else if right && bottom { Some(Handle::SouthEast) }
+        else if top && mid_x { Some(Handle::North) }
+        else if bottom && mid_x { Some(Handle::South) }
+        else if left && mid_y { Some(Handle::West) }
+        else if right && mid_y { Some(Handle::East) }
+        else { None }
+    }
+
+    fn rotation_handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<RotateState> {
+        let [selected] = self.selected.as_slice() else { return None };
+        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
+        let bounds = self.node_bounds(node, origin);
+        let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+        let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+        let handle = (center_x, f32::from(bounds.origin.y) - 20.0);
+        let (dx, dy) = (f32::from(position.x) - handle.0, f32::from(position.y) - handle.1);
+        if dx * dx + dy * dy > 100.0 { return None; }
+        Some(RotateState {
+            center_x,
+            center_y,
+            start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
+            start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+        })
+    }
+
+    fn on_middle_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.drag = Some(Drag {
+            mode: DragMode::Pan,
+            start: event.position,
+            last: event.position,
+            snapshot: self.history.document().clone(),
+            guides: Vec::new(),
+            additive: false,
+            moved: false,
+        });
+        cx.notify();
+    }
+
+    fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_handle.focus(window);
+        let Some(origin) = self.stage_origin else { return };
+        if let Some(rotate) = self.rotation_handle_at(event.position, origin) {
+            self.drag = Some(Drag {
+                mode: DragMode::Rotate(rotate),
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                guides: Vec::new(),
+                additive: false,
+                moved: false,
+            });
+            cx.notify();
+            return;
+        }
+        if let Some(handle) = self.handle_at(event.position, origin) {
+            self.drag = Some(Drag {
+                mode: DragMode::Resize(handle),
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                guides: Vec::new(),
+                additive: false,
+                moved: false,
+            });
+            cx.notify();
+            return;
+        }
+        let (x, y) = self.screen_to_document(event.position, origin);
+        let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
+        let additive = event.modifiers.shift;
+        let empty_press = hit.is_none();
+        if event.click_count == 2 {
+            if let Some(id) = hit.as_ref() {
+                if self.history.document().nodes.iter().any(|node| &node.id == id && node.kind == "text") {
+                    self.selected = vec![id.clone()];
+                    self.begin_text_edit(cx);
+                    return;
+                }
+            }
+        }
+        match hit {
+            Some(id) if additive => {
+                if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
+                    self.selected.remove(index);
+                } else {
+                    self.selected.push(id);
+                }
+            }
+            Some(id) if !self.selected.contains(&id) => self.selected = vec![id],
+            Some(_) => {}
+            None if !additive => self.selected.clear(),
+            None => {}
+        }
+        self.drag = if empty_press {
+            // An empty-space press starts a marquee; shift keeps the selection.
+            Some(Drag {
+                mode: DragMode::Marquee,
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                guides: Vec::new(),
+                additive,
+                moved: false,
+            })
+        } else if additive || self.selected.is_empty() {
+            None
+        } else {
+            // Option-drag leaves the original in place and moves a copy.
+            if event.modifiers.alt {
+                self.duplicate_selected(cx);
+            }
+            Some(Drag {
+                mode: DragMode::Move,
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                guides: Vec::new(),
+                additive: false,
+                moved: false,
+            })
+        };
+        cx.notify();
+    }
+
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !event.dragging() { return; }
+        let selection = self.selection_bounds();
+        let Some(drag) = self.drag.as_mut() else { return };
+        let delta = event.position - drag.last;
+        if delta.x == px(0.0) && delta.y == px(0.0) { return; }
+        drag.last = event.position;
+        let dx = f32::from(delta.x) / self.zoom;
+        let dy = f32::from(delta.y) / self.zoom;
+        match drag.mode {
+            DragMode::Marquee => {
+                drag.moved = true;
+                cx.notify();
+            }
+            DragMode::Pan => {
+                self.pan = point(self.pan.x + delta.x, self.pan.y + delta.y);
+                drag.moved = true;
+                cx.notify();
+            }
+            DragMode::Move => {
+                if self.selected.is_empty() { return; }
+                let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                let (snap, roots) = {
+                    let document = self.history.document();
+                    let roots = document.selection_roots(&ids);
+                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
+                };
+                if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
+                    drag.guides = snap.guides;
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
+            DragMode::Resize(handle) => {
+                let Some((left, top, width, height)) = selection else { return };
+                let (mut x, mut y, mut w, mut h) = (left, top, width, height);
+                if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
+                    x += dx; w -= dx;
+                }
+                if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
+                    w += dx;
+                }
+                if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
+                    y += dy; h -= dy;
+                }
+                if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
+                    h += dy;
+                }
+                if w < 1.0 { w = 1.0; }
+                if h < 1.0 { h = 1.0; }
+                let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
+            DragMode::Rotate(state) => {
+                let Some(selected) = self.selected.first().cloned() else { return };
+                let angle = (f32::from(event.position.y) - state.center_y)
+                    .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
+                let mut rotation = state.start_rotation + angle - state.start_angle;
+                if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
+                if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let Some(drag) = self.drag.take() else { return };
+        match drag.mode {
+            DragMode::Marquee => {
+                if drag.moved {
+                    if let Some(origin) = self.stage_origin {
+                        let (x0, y0) = self.screen_to_document(drag.start, origin);
+                        let (x1, y1) = self.screen_to_document(drag.last, origin);
+                        let ids: HashSet<String> = self.history.document()
+                            .nodes_in_rect(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
+                            .into_iter().collect();
+                        let found = self.history.document().selection_roots(&ids);
+                        if drag.additive {
+                            for id in found {
+                                if !self.selected.contains(&id) { self.selected.push(id); }
+                            }
+                        } else {
+                            self.selected = found.into_iter().collect();
+                        }
+                    }
+                }
+                cx.notify();
+            }
+            DragMode::Pan => cx.notify(),
+            _ => {
+                if drag.moved {
+                    self.history.commit_snapshot(drag.snapshot);
+                    cx.notify();
+                }
+            }
+        }
+    }
+
+    fn on_scroll_wheel(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let delta = event.delta.pixel_delta(px(32.0));
+        if event.modifiers.control || event.modifiers.platform {
+            self.zoom_at(event.position, (f32::from(delta.y) / 100.0).exp());
+        } else {
+            self.pan = point(self.pan.x + delta.x, self.pan.y + delta.y);
+        }
+        cx.notify();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        if let Some(field) = self.editing_field {
+            match event.keystroke.key.as_str() {
+                "escape" => self.editing_field = None,
+                "enter" | "return" => self.commit_field(field, cx),
+                "backspace" => { self.field_draft.pop(); }
+                key if key.chars().count() == 1
+                    && key.chars().all(|character| character.is_ascii_alphanumeric() || ".#-_".contains(character)) => {
+                    self.field_draft.push_str(key);
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
+        if self.editing_text.is_some() && (modifiers.control || modifiers.platform)
+            && event.keystroke.key == "a" {
+            self.text_anchor = 0;
+            self.text_caret = self.text_draft.len();
+            cx.notify();
+            return;
+        }
+        if self.editing_text.is_some() && !modifiers.control && !modifiers.platform {
+            let shift = modifiers.shift;
+            let selection = (self.text_anchor.min(self.text_caret), self.text_anchor.max(self.text_caret));
+            match event.keystroke.key.as_str() {
+                "escape" => {
+                    self.editing_text = None;
+                    self.text_draft.clear();
+                    self.text_caret = 0;
+                    self.text_anchor = 0;
+                    cx.notify();
+                }
+                "enter" | "return" => {
+                    self.replace_text_range(selection, "\n");
+                }
+                "left" => {
+                    self.text_caret = previous_boundary(&self.text_draft, self.text_caret);
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "right" => {
+                    self.text_caret = next_boundary(&self.text_draft, self.text_caret);
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "home" => {
+                    self.text_caret = 0;
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "end" => {
+                    self.text_caret = self.text_draft.len();
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "backspace" => {
+                    let range = if selection.0 != selection.1 {
+                        selection
+                    } else {
+                        (previous_boundary(&self.text_draft, self.text_caret), self.text_caret)
+                    };
+                    self.replace_text_range(range, "");
+                }
+                "delete" => {
+                    let range = if selection.0 != selection.1 {
+                        selection
+                    } else {
+                        (self.text_caret, next_boundary(&self.text_draft, self.text_caret))
+                    };
+                    self.replace_text_range(range, "");
+                }
+                key if key.chars().count() == 1 && !modifiers.alt => {
+                    let key = key.to_owned();
+                    self.replace_text_range(selection, &key);
+                }
+                _ => return,
+            }
+            if self.editing_text.is_some() { cx.notify(); }
+            return;
+        }
+        match event.keystroke.key.as_str() {
+            "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
+            "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
+            "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
+            "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
+            "s" if modifiers.control || modifiers.platform => self.save(cx),
+            "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
+            "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
+            "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
+            "z" if modifiers.control || modifiers.platform => {
+                if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
+            }
+            "delete" | "backspace" => self.delete_selected(cx),
+            "left" => self.nudge(-if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
+            "right" => self.nudge(if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
+            "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
+            "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
+            "escape" => {
+                if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
+                else { self.selected.clear(); }
+                cx.notify();
+            }
+            "enter" | "return" if self.editing_text.is_some() => self.commit_text_edit(cx),
+            "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
+            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
+            "," if modifiers.alt => self.rotate_selected(-15.0, cx),
+            "." if modifiers.alt => self.rotate_selected(15.0, cx),
+            "a" if modifiers.control || modifiers.platform => {
+                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
+                cx.notify();
+            }
+            "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
+            "c" if modifiers.control || modifiers.platform => self.copy_selected(false, cx),
+            "x" if modifiers.control || modifiers.platform => self.copy_selected(true, cx),
+            "v" if modifiers.control || modifiers.platform => self.paste(cx),
+            "g" | "G" if modifiers.control || modifiers.platform => {
+                if modifiers.shift { self.ungroup_selected(cx) } else { self.group_selected(cx) }
+            }
+            "]" | "}" if modifiers.control || modifiers.platform => {
+                self.reorder_selected(true, modifiers.shift, cx)
+            }
+            "[" | "{" if modifiers.control || modifiers.platform => {
+                self.reorder_selected(false, modifiers.shift, cx)
+            }
+            "1" if !modifiers.control && !modifiers.platform => { self.zoom = 1.0; cx.notify(); }
+            "2" if !modifiers.control && !modifiers.platform => self.zoom_to_selection(cx),
+            "0" if !modifiers.control && !modifiers.platform => {
+                if let Some(origin) = self.stage_origin {
+                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+                    cx.notify();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let editing = self.editing_text.as_deref() == Some(node.id.as_str());
+        let raw_owned = if editing {
+            self.text_draft.clone()
+        } else {
+            node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned()
+        };
+        let raw = raw_owned.as_str();
+        if raw.is_empty() && !editing { return; }
+        // While editing, show the raw draft so the caret and selection offsets
+        // line up with the stored text; the committed preview applies textCase.
+        let content = if editing {
+            raw_owned.clone()
+        } else {
+            apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()))
+        };
+        if content.is_empty() { return; }
+        let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
+        if font_size <= 0.0 { return; }
+        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let mut selected_font = font(SharedString::from(family));
+        selected_font.weight = FontWeight(font_weight(node));
+        if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
+            selected_font.style = gpui::FontStyle::Italic;
+        }
+        let text_color: Hsla = with_opacity(color(node.fill.as_deref().unwrap_or("#191919")), node.opacity).into();
+        let underline = node.extra.get("underline").and_then(|value| value.as_bool()).unwrap_or(false);
+        let strikethrough = node.extra.get("strikethrough").and_then(|value| value.as_bool()).unwrap_or(false);
+        // The canvas renderer resolves ratio and pixel line heights the same way;
+        // GPUI centers the glyphs inside the line box with identical half-leading.
+        let line_height = px(text_line_height(node) * self.zoom);
+        let paragraph_spacing = node.extra.get("paragraphSpacing").and_then(|value| value.as_f64())
+            .unwrap_or(0.0).max(0.0) as f32 * self.zoom;
+        let box_width = node.width * self.zoom;
+        let align = node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left");
+        let decoration_thickness = px((font_size * 0.07).max(1.0));
+        let selection = if editing {
+            (self.text_anchor.min(self.text_caret), self.text_anchor.max(self.text_caret))
+        } else {
+            (0, 0)
+        };
+        let selection_color: Hsla = rgba(0x3366ff66).into();
+        // A fixed text box wraps like the canvas renderer; point text does not.
+        // While editing, keep one source line per line so caret offsets stay exact.
+        let wrap_width = if editing { 0.0 } else {
+            node.extra.get("boxWidth").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for paragraph in content.split('\n') {
+            if wrap_width <= 0.0 {
+                lines.push(paragraph.to_owned());
+                continue;
+            }
+            lines.extend(wrap_text(paragraph, wrap_width, |candidate| {
+                let run = TextRun {
+                    len: candidate.len(),
+                    font: selected_font.clone(),
+                    color: text_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                f32::from(window.text_system().shape_line(
+                    SharedString::from(candidate.to_owned()), px(font_size),
+                    std::slice::from_ref(&run), None).width)
+            }));
+        }
+        let mut line_start = 0;
+        let mut top = 0.0;
+        for (index, line_text) in lines.iter().enumerate() {
+            let line_text = line_text.as_str();
+            if index > 0 { top += paragraph_spacing; }
+            let line_end = line_start + line_text.len();
+            let selected = (selection.0 < selection.1 && selection.0 < line_end && selection.1 > line_start)
+                .then(|| (selection.0.max(line_start) - line_start, selection.1.min(line_end) - line_start));
+            let base_run = |len: usize, background: Option<Hsla>| TextRun {
+                // The run length is per shaped line, in UTF-8 bytes.
+                len,
+                font: selected_font.clone(),
+                color: text_color,
+                background_color: background,
+                underline: underline.then(|| gpui::UnderlineStyle {
+                    thickness: decoration_thickness, color: Some(text_color), wavy: false,
+                }),
+                strikethrough: strikethrough.then(|| gpui::StrikethroughStyle {
+                    thickness: decoration_thickness, color: Some(text_color),
+                }),
+            };
+            let runs: Vec<TextRun> = match selected {
+                Some((start, end)) => {
+                    let mut runs = Vec::new();
+                    if start > 0 { runs.push(base_run(start, None)); }
+                    runs.push(base_run(end - start, Some(selection_color)));
+                    if end < line_text.len() { runs.push(base_run(line_text.len() - end, None)); }
+                    runs
+                }
+                None => vec![base_run(line_text.len(), None)],
+            };
+            line_start = line_end + 1;
+            let line = window.text_system().shape_line(
+                SharedString::from(line_text.to_owned()), px(font_size), &runs, None);
+            let x = match align {
+                "center" => px((box_width - f32::from(line.width)) / 2.0),
+                "right" => px(box_width - f32::from(line.width)),
+                _ => px(0.0),
+            };
+            let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
+            let _ = line.paint(origin, line_height, window, cx);
+            top += f32::from(line_height);
+        }
+    }
+
+    fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        self.stage_origin = Some(bounds);
+        if !self.fitted {
+            self.fit(f32::from(bounds.size.width), f32::from(bounds.size.height));
+        }
+        window.paint_quad(fill(bounds, rgb(STAGE)));
+        let document = self.history.document();
+        // Paint the page under the compositing overlay too: the Core Animation
+        // tree commits on its own schedule, so a GPUI frame that arrives first
+        // should show the page colour instead of a dark flash while zooming.
+        let page = Bounds::new(
+            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
+            size(px(document.width * self.zoom), px(document.height * self.zoom)),
+        );
+        window.paint_quad(fill(page, color(&document.background_color)));
+        // Documents with blend modes or masks need a compositing layer GPUI
+        // does not expose. The layer tree paints the page, content and chrome;
+        // GPUI keeps input handling and still paints text while it is edited.
+        #[cfg(target_os = "macos")]
+        {
+            let marquee = self.drag.as_ref()
+                .filter(|drag| matches!(drag.mode, DragMode::Marquee))
+                .map(|drag| {
+                    let marquee = marquee_bounds(drag.start, drag.last);
+                    (f32::from(marquee.origin.x - bounds.origin.x),
+                        f32::from(marquee.origin.y - bounds.origin.y),
+                        f32::from(marquee.size.width), f32::from(marquee.size.height))
+                });
+            let guides: Vec<(bool, f32)> = self.drag.as_ref()
+                .map(|drag| drag.guides.iter().map(|guide| (guide.vertical, guide.position)).collect())
+                .unwrap_or_default();
+            let env = std::env::var("VOO_NATIVE_LAYERS").ok();
+            let use_layers = match env.as_deref() {
+                Some("0") | Some("off") => false,
+                Some(_) => true,
+                None => document.nodes.iter().any(|node| node.needs_compositing()),
+            };
+            if use_layers {
+                let state = crate::canvas_layers::CanvasState {
+                    document,
+                    assets: &self.assets,
+                    zoom: self.zoom,
+                    pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
+                    selection: &self.selected,
+                    editing_text: self.editing_text.as_deref(),
+                    marquee,
+                    guides: &guides,
+                    scale_factor: window.scale_factor(),
+                };
+                if self.layer_canvas.paint(window, bounds, &state) {
+                    if let Some(id) = self.editing_text.clone() {
+                        if let Some(node) = document.nodes.iter().find(|node| node.id == id) {
+                            let node_bounds = self.node_bounds(node, bounds);
+                            self.paint_text(node, node_bounds, window, cx);
+                        }
+                    }
+                    return;
+                }
+            }
+            self.layer_canvas.detach();
+        }
+        for node in &document.nodes {
+            if !node.visible || node.opacity <= 0.0 { continue; }
+            let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            if node.kind == "group" && !node.is_frame { continue; }
+            let node_bounds = self.node_bounds(node, bounds);
+            if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
+            let clip = clip_bounds(node, document, bounds, self);
+            match node.kind.as_str() {
+                "text" => {
+                    let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), |window| paint(window, cx)); }
+                    else { paint(window, cx); }
+                }
+                "image" => {
+                    let asset_id = node.extra.get("imageId").and_then(|value| value.as_str());
+                    let Some(image) = asset_id.and_then(|id| self.images.get(id)).cloned() else { continue };
+                    let paint = |window: &mut Window| {
+                        let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
+                    };
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "ellipse" => {
+                    let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
+                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), self.zoom);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "path" => {
+                    let paint = |window: &mut Window| {
+                        if node.extra.contains_key("svgPath") {
+                            paint_svg_path(window, node, node_bounds, self.zoom);
+                        } else {
+                            paint_pen_path(window, node, node_bounds, self.zoom, node.opacity);
+                        }
+                    };
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "video" | "model3d" | "adjustment" | "boolean" => {}
+                _ => {
+                    let paint = |window: &mut Window| {
+                        paint_node_quad(window, node, node_bounds, self.zoom, rotation);
+                    };
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+            }
+        }
+
+        for id in &self.selected {
+            if let Some(selected) = document.nodes.iter().find(|node| &node.id == id) {
+                window.paint_quad(outline(self.node_bounds(selected, bounds), rgb(MINT), BorderStyle::Solid));
+            }
+        }
+        if let Some((x, y, width, height)) = self.selection_bounds() {
+            let selection = Bounds::new(
+                point(
+                    bounds.origin.x + self.pan.x + px(x * self.zoom),
+                    bounds.origin.y + self.pan.y + px(y * self.zoom),
+                ),
+                size(px(width * self.zoom), px(height * self.zoom)),
+            );
+            for (fx, fy) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
+                (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
+                let handle = Bounds::new(
+                    point(selection.origin.x + px(f32::from(selection.size.width) * fx) - px(3.0),
+                        selection.origin.y + px(f32::from(selection.size.height) * fy) - px(3.0)),
+                    size(px(6.0), px(6.0)),
+                );
+                window.paint_quad(fill(handle, rgb(MINT)));
+            }
+            if self.selected.len() == 1 {
+                let top_center = point(
+                    selection.origin.x + selection.size.width / 2.0,
+                    selection.origin.y,
+                );
+                window.paint_quad(fill(
+                    Bounds::new(point(top_center.x, top_center.y - px(20.0)), size(px(1.0), px(20.0))),
+                    rgb(MINT),
+                ));
+                window.paint_quad(fill(
+                    Bounds::new(point(top_center.x - px(4.0), top_center.y - px(24.0)), size(px(8.0), px(8.0))),
+                    rgb(MINT),
+                ));
+            }
+        }
+        if let Some(drag) = self.drag.as_ref() {
+            if matches!(drag.mode, DragMode::Marquee) {
+                let marquee = marquee_bounds(drag.start, drag.last);
+                window.paint_quad(fill(marquee, rgba((MINT << 8) | 0x24)));
+                window.paint_quad(outline(marquee, rgb(MINT), BorderStyle::Solid));
+            }
+            for guide in &drag.guides {
+                let bounds = if guide.vertical {
+                    let x = bounds.origin.x + self.pan.x + px(guide.position * self.zoom);
+                    Bounds::new(point(x, bounds.origin.y), size(px(1.0), bounds.size.height))
+                } else {
+                    let y = bounds.origin.y + self.pan.y + px(guide.position * self.zoom);
+                    Bounds::new(point(bounds.origin.x, y), size(bounds.size.width, px(1.0)))
+                };
+                window.paint_quad(fill(bounds, rgb(0xff5c8a)));
+            }
+        }
+    }
+}
+
+impl Render for EditorView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.focus_handle.is_focused(window) {
+            self.focus_handle.focus(window);
+        }
+        let selected = self.selected.clone();
+        let editing_field = self.editing_field;
+        let field_draft = self.field_draft.clone();
+        let inspector: Vec<(Option<Field>, String, String)> = if selected.len() > 1 {
+            vec![(None, String::new(), format!("{} layers selected", selected.len()))]
+        } else if let Some(node) = selected.first().and_then(|id| {
+            self.history.document().nodes.iter().find(|node| &node.id == id)
+        }) {
+            {
+                let mut rows = vec![
+                    (Some(Field::X), "X".into(), format!("{:.0}", node.x)),
+                    (Some(Field::Y), "Y".into(), format!("{:.0}", node.y)),
+                    (Some(Field::W), "W".into(), format!("{:.0}", node.width)),
+                    (Some(Field::H), "H".into(), format!("{:.0}", node.height)),
+                    (Some(Field::Rotation), "Rotation".into(),
+                        format!("{:.1}", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0))),
+                    (Some(Field::Opacity), "Opacity".into(), format!("{:.2}", node.opacity)),
+                    (Some(Field::Fill), "Fill".into(), node.fill.clone().unwrap_or_default()),
+                    (Some(Field::Blend), "Blend".into(), node.blend_mode().to_owned()),
+                    (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
+                    (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
+                ];
+                if node.kind == "text" {
+                    rows.push((Some(Field::FontSize), "Font".into(),
+                        format!("{:.0}", node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0))));
+                    rows.push((Some(Field::FontWeight), "Weight".into(),
+                        node.extra.get("fontWeight").map(|value| match value {
+                            Value::String(text) => text.clone(),
+                            other => other.to_string(),
+                        }).unwrap_or_else(|| "normal".into())));
+                    rows.push((Some(Field::Align), "Align".into(),
+                        node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left").to_owned()));
+                    rows.push((Some(Field::Italic), "Italic".into(),
+                        if node.extra.get("italic").and_then(|value| value.as_bool()).unwrap_or(false) { "1" } else { "0" }.into()));
+                }
+                rows
+            }
+        } else {
+            vec![(None, String::new(), "No selection".into())]
+        };
+        let active_page = self.history.document().active_page_id();
+        let pages: Vec<(String, String, bool)> = self.history.document().pages().into_iter()
+            .map(|(id, name)| {
+                let active = active_page.as_deref() == Some(id.as_str());
+                (id, name, active)
+            }).collect();
+        let page_strip = (pages.len() > 1).then(|| {
+            div()
+                .h(px(28.0))
+                .w_full()
+                .flex()
+                .items_center()
+                .gap(px(4.0))
+                .px(px(8.0))
+                .bg(rgb(0x1d1f21))
+                .text_xs()
+                .children(pages.into_iter().map(|(id, name, active)| {
+                    let target = id.clone();
+                    div()
+                        .px(px(8.0))
+                        .py(px(2.0))
+                        .cursor_pointer()
+                        .bg(rgb(if active { SELECTED_ROW } else { 0x242628 }))
+                        .text_color(rgb(if active { MINT } else { 0xb0b0b0 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = target.clone();
+                            if view.history.commit(|document| {
+                                if document.activate_page(&id) { Ok(()) }
+                                else { Err(format!("unknown page {id}")) }
+                            }).is_ok() {
+                                view.selected.clear();
+                                view.fitted = false;
+                                cx.notify();
+                            }
+                        }))
+                        .child(name)
+                }))
+        });
+        let rows = self.history.document().nodes.iter().rev().map(|node| {
+            let id = node.id.clone();
+            let select_id = id.clone();
+            let toggle_id = id.clone();
+            let drop_id = id.clone();
+            let drag_id = id.clone();
+            let up_id = id.clone();
+            let down_id = id.clone();
+            let visible = node.visible;
+            let active = selected.contains(&id);
+            let label = node.extra.get("name").and_then(|name| name.as_str())
+                .map(str::to_owned).unwrap_or_else(|| {
+                    if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
+                    else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
+                });
+            div()
+                .h(px(30.0))
+                .flex()
+                .items_center()
+                .text_sm()
+                .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .px(px(8.0))
+                        .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            if event.modifiers.shift {
+                                if let Some(index) = view.selected.iter().position(|selected| selected == &select_id) {
+                                    view.selected.remove(index);
+                                } else {
+                                    view.selected.push(select_id.clone());
+                                }
+                            } else {
+                                view.selected = vec![select_id.clone()];
+                            }
+                            cx.notify();
+                        }))
+                        .id(SharedString::from(format!("layer-{id}")))
+                        .on_drag(drag_id, |id, _, _, cx| {
+                            cx.new(|_| DragLabel { label: id.clone() })
+                        })
+                        .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
+                            let source = source.clone();
+                            let target = drop_id.clone();
+                            if view.history
+                                .commit(|document| document.move_subtree_before(&source, &target).map(|_| ()))
+                                .is_ok()
+                            {
+                                cx.notify();
+                            }
+                        }))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(0x888888))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = up_id.clone();
+                            let _ = view.history.commit(|document| document.reorder(&id, true).map(|_| ()));
+                            cx.notify();
+                        }))
+                        .child("↑"),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(0x888888))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = down_id.clone();
+                            let _ = view.history.commit(|document| document.reorder(&id, false).map(|_| ()));
+                            cx.notify();
+                        }))
+                        .child("↓"),
+                )
+                .child(
+                    div()
+                        .px(px(8.0))
+                        .cursor_pointer()
+                        .text_color(rgb(if visible { 0xc8c8c8 } else { 0x555555 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let _ = view.history.commit(|document| document.set_visible(&toggle_id, !visible));
+                            cx.notify();
+                        }))
+                        .child(if visible { "●" } else { "○" }),
+                )
+        }).collect::<Vec<_>>();
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(STAGE))
+            .track_focus(&self.focus_handle)
+            .key_context("NativeEditor")
+            .on_key_down(cx.listener(Self::on_key_down))
+            .child(
+                div()
+                    .h(px(42.0))
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .bg(rgb(TOOLBAR))
+                    .text_sm()
+                    .text_color(rgb(0xdddddd))
+                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
+                    .child(toolbar_button("Rectangle", cx.listener(|view, _, _, cx| view.add_rect(cx))))
+                    .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
+                    .child(toolbar_button("Ellipse", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
+                    .child(toolbar_button("Text", cx.listener(|view, _, _, cx| view.add_text(cx))))
+                    .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
+                    .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
+                    .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
+                    .child(toolbar_button("Export PNG", cx.listener(|view, _, _, cx| view.export_png(cx))))
+                    .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
+                    .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
+                    .child(div().flex_1())
+                    .child(div().text_xs().text_color(rgb(0x989898)).max_w(px(360.0))
+                        .overflow_hidden().child(self.status.clone()))
+                    .child(toolbar_button("\u{2212}", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
+                    .child(toolbar_button("+", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
+                    .child(toolbar_button("Fit", cx.listener(|view, _, _, cx| view.fit_view(cx))))
+                    .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
+            )
+            .children(page_strip)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_down))
+                            .on_mouse_move(cx.listener(Self::on_mouse_move))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
+                            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                            .child(canvas(
+                                |_, _, _| {},
+                                { let view = cx.weak_entity(); move |bounds, _, window, cx| {
+                                    let _ = view.update(cx, |view, cx| view.paint(bounds, window, cx));
+                                }}
+                            ).size_full()),
+                    )
+                    .child(
+                        div()
+                            .w(px(220.0))
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .bg(rgb(TOOLBAR))
+                            .border_l_1()
+                            .border_color(rgb(0x303030))
+                            .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
+                                .text_xs().text_color(rgb(0x989898)).child("LAYERS"))
+                            .child(div().flex_1().overflow_hidden().flex().flex_col().children(rows))
+                            .child(div()
+                                .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
+                                .text_xs().text_color(rgb(0xb8b8b8))
+                                .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
+                                .children(inspector.into_iter().map(|(field, label, value)| {
+                                    let shown = match field {
+                                        Some(field) if editing_field == Some(field) => format!("{label}  {field_draft}▎"),
+                                        _ if label.is_empty() => value.clone(),
+                                        _ => format!("{label}  {value}"),
+                                    };
+                                    let row = div().px(px(10.0)).py(px(2.0)).child(shown);
+                                    match field {
+                                        Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                            cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
+                                        None => row,
+                                    }
+                                }))),
+                    ),
+            )
+    }
+}
+
+fn starter_document() -> Document {
+    let mut document = Document::new(1200.0, 800.0);
+    let frame = document.add(Node::frame(180.0, 130.0, 620.0, 400.0));
+    let mut header = Node::rect(220.0, 175.0, 260.0, 54.0);
+    header.fill = Some("#3366ff".into());
+    let _ = document.add_to(header, &frame);
+    let mut body = Node::rect(220.0, 260.0, 500.0, 210.0);
+    body.fill = Some("#b2ffd6".into());
+    let _ = document.add_to(body, &frame);
+    let _ = document.validate();
+    document
+}
+
+fn toolbar_button(
+    label: &'static str,
+    listener: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    div()
+        .px(px(9.0))
+        .py(px(4.0))
+        .bg(rgb(0x25272a))
+        .text_color(rgb(0xd8d8d8))
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, listener)
+        .child(label)
+}
+
+fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    let mut clip: Option<Bounds<Pixels>> = None;
+    let mut parent = node.parent_id.as_deref();
+    let mut visited = HashSet::new();
+    while let Some(id) = parent {
+        if !visited.insert(id) { break; }
+        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+        if frame.is_frame && frame.extra.get("clipContent").and_then(|value| value.as_bool()) != Some(false) {
+            let bounds = view.node_bounds(frame, origin);
+            clip = Some(match clip {
+                None => bounds,
+                Some(current) => {
+                    let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
+                    let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
+                    let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
+                        current.origin.x + current.size.width
+                    } else { bounds.origin.x + bounds.size.width };
+                    let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
+                        current.origin.y + current.size.height
+                    } else { bounds.origin.y + bounds.size.height };
+                    Bounds::new(point(left, top), size(px(f32::from(right - left).max(0.0)),
+                        px(f32::from(bottom - top).max(0.0))))
+                }
+            });
+        }
+        parent = frame.parent_id.as_deref();
+    }
+    clip
+}
+
+fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
+    assets.iter().filter_map(|asset| {
+        let mut pixels = image::load_from_memory(&asset.bytes).ok()?.into_rgba8();
+        // GPUI's atlas consumes BGRA bytes.
+        for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
+        Some((asset.id.clone(), Arc::new(RenderImage::new([Frame::new(pixels)]))))
+    }).collect()
+}
+
+fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, zoom: f32) {
+    let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let (rx, ry) = (width / 2.0, height / 2.0);
+    let (cx, cy) = (x + rx, y + ry);
+    let k = 0.552_284_8;
+    let mut path = PathBuilder::fill();
+    path.move_to(point(px(cx), px(cy - ry)));
+    path.cubic_bezier_to(point(px(cx + rx), px(cy)),
+        point(px(cx + rx * k), px(cy - ry)), point(px(cx + rx), px(cy - ry * k)));
+    path.cubic_bezier_to(point(px(cx), px(cy + ry)),
+        point(px(cx + rx), px(cy + ry * k)), point(px(cx + rx * k), px(cy + ry)));
+    path.cubic_bezier_to(point(px(cx - rx), px(cy)),
+        point(px(cx - rx * k), px(cy + ry)), point(px(cx - rx), px(cy + ry * k)));
+    path.cubic_bezier_to(point(px(cx), px(cy - ry)),
+        point(px(cx - rx), px(cy - ry * k)), point(px(cx - rx * k), px(cy - ry)));
+    path.close();
+    let _ = zoom;
+    if let Ok(path) = path.build() { window.paint_path(path, color); }
+}
+
+fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+    let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) else { return };
+    let to_screen = |x: f64, y: f64| point(
+        bounds.origin.x + px((x as f32 - node.x) * zoom),
+        bounds.origin.y + px((y as f32 - node.y) * zoom),
+    );
+    let mut path = PathBuilder::fill();
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
+        match command {
+            "M" => path.move_to(to_screen(value(1), value(2))),
+            "L" => path.line_to(to_screen(value(1), value(2))),
+            "C" => path.cubic_bezier_to(
+                to_screen(value(5), value(6)),
+                to_screen(value(1), value(2)),
+                to_screen(value(3), value(4)),
+            ),
+            "Z" => path.close(),
+            _ => {}
+        }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, with_opacity(color(node.fill.as_deref().unwrap_or("#000000")), node.opacity));
+    }
+}
+
+fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, opacity: f32) {
+    let Some(fill) = node.fill.as_deref() else { return };
+    let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = zoom * if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut path = PathBuilder::fill();
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut started = false;
+    for anchor in points {
+        let Some(x) = anchor.get("x").and_then(Value::as_f64) else { continue };
+        let Some(y) = anchor.get("y").and_then(Value::as_f64) else { continue };
+        let (x, y) = (x as f32, y as f32);
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        let target = point(
+            bounds.origin.x + px(x * scale_x),
+            bounds.origin.y + px(y * zoom),
+        );
+        if !started {
+            path.move_to(target);
+            started = true;
+        } else {
+            let outgoing = previous_out.unwrap_or((x, y));
+            let incoming = control("in", (x, y));
+            path.cubic_bezier_to(
+                target,
+                point(bounds.origin.x + px(outgoing.0 * scale_x),
+                    bounds.origin.y + px(outgoing.1 * zoom)),
+                point(bounds.origin.x + px(incoming.0 * scale_x),
+                    bounds.origin.y + px(incoming.1 * zoom)),
+            );
+        }
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            path.close();
+            started = false;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if started { path.close(); }
+    if let Ok(path) = path.build() { window.paint_path(path, with_opacity(color(fill), opacity)); }
+}
+
+fn node_corner_radii(node: &Node, zoom: f32) -> gpui::Corners<Pixels> {
+    let Some(value) = node.extra.get("cornerRadius") else {
+        return gpui::Corners::all(px(0.0));
+    };
+    if let Some(number) = value.as_f64() {
+        return gpui::Corners::all(px(number as f32 * zoom));
+    }
+    let Some(map) = value.as_object() else {
+        return gpui::Corners::all(px(0.0));
+    };
+    let radius = |key: &str| px(map.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom);
+    gpui::Corners {
+        top_left: radius("tl"),
+        top_right: radius("tr"),
+        bottom_right: radius("br"),
+        bottom_left: radius("bl"),
+    }
+}
+
+fn node_shadows(node: &Node, zoom: f32) -> Vec<gpui::BoxShadow> {
+    let effects = node.extra.get("effects");
+    let mut shadows = Vec::new();
+    let drop_shadow = effects.and_then(|effects| effects.get("shadow"))
+        .or_else(|| node.extra.get("shadow"));
+    if let Some(shadow) = drop_shadow.and_then(Value::as_object) {
+        if shadow.get("enabled").and_then(Value::as_bool) == Some(true) {
+            let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let opacity = shadow.get("opacity").and_then(Value::as_f64)
+                .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+            shadows.push(gpui::BoxShadow {
+                color: with_opacity(
+                    color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000")),
+                    node.opacity * opacity,
+                ).into(),
+                offset: point(px(value("offsetX") * zoom), px(value("offsetY") * zoom)),
+                blur_radius: px(value("blur") * zoom),
+                spread_radius: px(value("spread") * zoom),
+            });
+        }
+    }
+    if let Some(glow) = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object) {
+        if glow.get("enabled").and_then(Value::as_bool) == Some(true) {
+            let value = |key: &str| glow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let opacity = glow.get("opacity").and_then(Value::as_f64)
+                .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+            shadows.push(gpui::BoxShadow {
+                color: with_opacity(
+                    color(glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166")),
+                    node.opacity * opacity,
+                ).into(),
+                offset: point(px(0.0), px(0.0)),
+                blur_radius: px(value("blur") * zoom),
+                spread_radius: px(value("spread") * zoom),
+            });
+        }
+    }
+    shadows
+}
+
+fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
+    let radii = node_corner_radii(node, zoom);
+    if rotation == 0.0 {
+        let shadows = node_shadows(node, zoom);
+        if !shadows.is_empty() {
+            window.paint_shadows(bounds, radii, &shadows);
+        }
+    }
+    let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let alpha = node.opacity * fill_opacity.clamp(0.0, 1.0);
+    if rotation != 0.0 {
+        paint_rotated_quad(window, bounds,
+            with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha), rotation);
+        return;
+    }
+    let mut quad = fill(bounds, with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha));
+    quad.corner_radii = radii;
+    if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
+        let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32 * zoom;
+        if width > 0.0 {
+            quad.border_widths = gpui::Edges::all(px(width));
+            quad.border_color = with_opacity(color(stroke), node.opacity).into();
+            quad.border_style = BorderStyle::Solid;
+        }
+    }
+    window.paint_quad(quad);
+}
+
+fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, degrees: f32) {
+    if degrees == 0.0 {
+        window.paint_quad(fill(bounds, color));
+        return;
+    }
+    let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+    let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let corners = [
+        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+        (f32::from(bounds.origin.x) + f32::from(bounds.size.width), f32::from(bounds.origin.y)),
+        (f32::from(bounds.origin.x) + f32::from(bounds.size.width), f32::from(bounds.origin.y) + f32::from(bounds.size.height)),
+        (f32::from(bounds.origin.x), f32::from(bounds.origin.y) + f32::from(bounds.size.height)),
+    ];
+    let mut path = PathBuilder::fill();
+    for (index, (x, y)) in corners.into_iter().enumerate() {
+        let dx = x - center_x;
+        let dy = y - center_y;
+        let rotated = point(px(center_x + dx * cos - dy * sin), px(center_y + dx * sin + dy * cos));
+        if index == 0 { path.move_to(rotated); } else { path.line_to(rotated); }
+    }
+    path.close();
+    if let Ok(path) = path.build() { window.paint_path(path, color); }
+}
+
+/// Greedy word wrap using the caller's width measurement. A single word wider
+/// than the limit stays on its own line rather than being split.
+pub(crate) fn wrap_text(text: &str, max_width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    if max_width <= 0.0 || text.is_empty() { return vec![text.to_owned()]; }
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for word in text.split_inclusive(' ') {
+        let candidate = format!("{current}{word}");
+        if current.is_empty() || measure(candidate.trim_end()) <= max_width {
+            current = candidate;
+        } else {
+            lines.push(current.trim_end().to_owned());
+            current = word.trim_start().to_owned();
+        }
+    }
+    lines.push(current.trim_end().to_owned());
+    lines
+}
+
+fn previous_boundary(text: &str, index: usize) -> usize {
+    text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
+}
+
+fn next_boundary(text: &str, index: usize) -> usize {
+    text[index.min(text.len())..].char_indices().nth(1)
+        .map(|(offset, _)| index + offset).unwrap_or(text.len())
+}
+
+fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
+    let x = f32::from(start.x).min(f32::from(end.x));
+    let y = f32::from(start.y).min(f32::from(end.y));
+    let width = (f32::from(start.x) - f32::from(end.x)).abs();
+    let height = (f32::from(start.y) - f32::from(end.y)).abs();
+    Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
+}
+
+fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Node> {
+    let mut clips = Vec::new();
+    let mut parent = node.parent_id.as_deref();
+    let mut visited = HashSet::new();
+    while let Some(id) = parent {
+        if !visited.insert(id) { break; }
+        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+        if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+            clips.push(frame);
+        }
+        parent = frame.parent_id.as_deref();
+    }
+    clips.reverse();
+    clips
+}
+
+fn svg_escape(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn svg_pen_path(node: &Node) -> Option<String> {
+    let points = node.extra.get("points").and_then(Value::as_array)?;
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut path = String::new();
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut started = false;
+    for anchor in points {
+        let x = anchor.get("x").and_then(Value::as_f64)? as f32;
+        let y = anchor.get("y").and_then(Value::as_f64)? as f32;
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        let (px, py) = (node.x + x * scale_x, node.y + y);
+        if !started {
+            path.push_str(&format!("M {px} {py} "));
+            started = true;
+        } else {
+            let outgoing = previous_out.unwrap_or((x, y));
+            let incoming = control("in", (x, y));
+            path.push_str(&format!("C {} {} {} {} {px} {py} ",
+                node.x + outgoing.0 * scale_x, node.y + outgoing.1,
+                node.x + incoming.0 * scale_x, node.y + incoming.1));
+        }
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            path.push_str("Z ");
+            started = false;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if started { path.push('Z'); }
+    Some(path)
+}
+
+/// Serialize the document to standalone SVG. Coordinates are absolute, so the
+/// flat order maps directly to paint order; frame clipping is not emitted yet.
+fn svg_commands(segments: &[Value]) -> String {
+    let mut out = String::new();
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
+        match command {
+            "M" => out.push_str(&format!("M {} {} ", value(1), value(2))),
+            "L" => out.push_str(&format!("L {} {} ", value(1), value(2))),
+            "C" => out.push_str(&format!("C {} {} {} {} {} {} ",
+                value(1), value(2), value(3), value(4), value(5), value(6))),
+            "Z" => out.push_str("Z "),
+            _ => {}
+        }
+    }
+    out
+}
+
+fn svg_image_href(asset: &Asset) -> String {
+    format!("data:{};base64,{}", asset.mime, STANDARD.encode(&asset.bytes))
+}
+
+fn svg_node_transform(node: &Node) -> String {
+    let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    if rotation == 0.0 { String::new() } else {
+        format!(" transform=\"rotate({} {} {})\"", rotation,
+            node.x + node.width / 2.0, node.y + node.height / 2.0)
+    }
+}
+
+/// Mask definition for a node masked by an image asset. Everything outside the
+/// mask image's box stays opaque, matching canvas `destination-in` semantics.
+fn svg_node_mask(node: &Node, assets: &[Asset]) -> Option<String> {
+    let mask_id = node.mask_id()?;
+    let asset = assets.iter().find(|asset| asset.id == mask_id)?;
+    let (x, y, width, height) = node.mask_box();
+    let left = node.x.min(x);
+    let top = node.y.min(y);
+    let right = (node.x + node.width).max(x + width);
+    let bottom = (node.y + node.height).max(y + height);
+    let region_width = (right - left).max(1.0);
+    let region_height = (bottom - top).max(1.0);
+    let kind = node.mask_type();
+    let mut out = format!(
+        "    <mask id=\"mask-{}\" maskUnits=\"userSpaceOnUse\" maskContentUnits=\"userSpaceOnUse\" x=\"{left}\" y=\"{top}\" width=\"{region_width}\" height=\"{region_height}\" mask-type=\"{kind}\" style=\"mask-type:{kind}\">\n",
+        node.id);
+    // Opaque white around the image box; the image supplies coverage inside it.
+    let rect = |x: f32, y: f32, width: f32, height: f32| {
+        if width > 0.0 && height > 0.0 {
+            format!("      <rect x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" fill=\"#ffffff\"/>\n")
+        } else { String::new() }
+    };
+    out.push_str(&rect(left, top, region_width, y - top));
+    out.push_str(&rect(left, y + height, region_width, top + region_height - (y + height)));
+    out.push_str(&rect(left, y, x - left, height));
+    out.push_str(&rect(x + width, y, left + region_width - (x + width), height));
+    out.push_str(&format!(
+        "      <image x=\"{x}\" y=\"{y}\" width=\"{width}\" height=\"{height}\" preserveAspectRatio=\"none\" href=\"{}\"/>\n",
+        svg_image_href(asset)));
+    out.push_str("    </mask>\n");
+    Some(out)
+}
+
+/// Mask definition clipping `node` to the rendered coverage of `container`.
+fn svg_container_mask(document: &Document, node: &Node, container_id: &str, assets: &[Asset]) -> Option<String> {
+    let container = document.nodes.iter().find(|candidate| candidate.id == container_id)?;
+    let ids = document.subtree_ids(&HashSet::from([container_id.to_owned()]));
+    let mut content = String::new();
+    let mut left = node.x.min(container.x);
+    let mut top = node.y.min(container.y);
+    let mut right = (node.x + node.width).max(container.x + container.width);
+    let mut bottom = (node.y + node.height).max(container.y + container.height);
+    for candidate in &document.nodes {
+        if !ids.contains(&candidate.id) || !candidate.visible || candidate.opacity <= 0.0 { continue; }
+        if let Some(shape) = svg_mask_shape(candidate, assets) {
+            content.push_str(&shape);
+            left = left.min(candidate.x);
+            top = top.min(candidate.y);
+            right = right.max(candidate.x + candidate.width);
+            bottom = bottom.max(candidate.y + candidate.height);
+        }
+    }
+    if content.is_empty() { return None; }
+    let kind = container.mask_type();
+    Some(format!(
+        "    <mask id=\"clipmask-{}\" maskUnits=\"userSpaceOnUse\" maskContentUnits=\"userSpaceOnUse\" x=\"{left}\" y=\"{top}\" width=\"{}\" height=\"{}\" mask-type=\"{kind}\" style=\"mask-type:{kind}\">\n{content}    </mask>\n",
+        node.id, (right - left).max(1.0), (bottom - top).max(1.0)))
+}
+
+/// Shape-only rendering used inside masks: no text or embedded effects.
+fn svg_mask_shape(node: &Node, assets: &[Asset]) -> Option<String> {
+    let fill = node.fill.as_deref().unwrap_or("#808080");
+    let transform = svg_node_transform(node);
+    match node.kind.as_str() {
+        "image" => {
+            let asset = node.extra.get("imageId").and_then(Value::as_str)
+                .and_then(|id| assets.iter().find(|asset| asset.id == id))?;
+            Some(format!(
+                "      <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"{transform}/>\n",
+                node.x, node.y, node.width, node.height, svg_image_href(asset)))
+        }
+        "ellipse" => Some(format!(
+            "      <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{transform}/>\n",
+            node.x + node.width / 2.0, node.y + node.height / 2.0,
+            node.width / 2.0, node.height / 2.0, svg_escape(fill))),
+        "path" => {
+            let data = node.extra.get("svgPath").and_then(Value::as_array)
+                .map(|segments| svg_commands(segments))
+                .or_else(|| svg_pen_path(node))?;
+            Some(format!("      <path d=\"{}\" fill=\"{}\"{transform}/>\n",
+                data.trim_end(), svg_escape(fill)))
+        }
+        "text" | "video" | "model3d" | "adjustment" | "boolean" => None,
+        _ => Some(format!(
+            "      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{transform}/>\n",
+            node.x, node.y, node.width, node.height, svg_escape(fill))),
+    }
+}
+
+pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
+        document.width, document.height, document.width, document.height);
+    out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
+        document.width, document.height, svg_escape(&document.background_color)));
+    let clipping: Vec<&Node> = document.nodes.iter()
+        .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
+        .collect();
+    let mut defs = String::new();
+    for frame in &clipping {
+        defs.push_str(&format!(
+            "    <clipPath id=\"clip-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
+            frame.id, frame.x, frame.y, frame.width, frame.height));
+    }
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if let Some(mask) = svg_node_mask(node, assets) { defs.push_str(&mask); }
+        if let Some(container) = node.clip_to() {
+            if let Some(mask) = svg_container_mask(document, node, container, assets) { defs.push_str(&mask); }
+        }
+    }
+    if !defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&defs);
+        out.push_str("  </defs>\n");
+    }
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if node.kind == "group" && !node.is_frame { continue; }
+        let clips = clipping_ancestors(node, document);
+        for frame in &clips {
+            out.push_str(&format!("  <g clip-path=\"url(#clip-{})\">\n", frame.id));
+        }
+        // The node is masked first, then composited onto the backdrop with its
+        // blend mode, mirroring the canvas renderer's order.
+        let mask_asset = node.mask_id()
+            .is_some_and(|id| assets.iter().any(|asset| asset.id == id));
+        let container_exists = node.clip_to()
+            .is_some_and(|id| document.nodes.iter().any(|candidate| candidate.id == id));
+        let mut wrappers = 0;
+        if node.has_blend_mode() {
+            out.push_str(&format!("  <g style=\"mix-blend-mode: {}\">\n", node.blend_mode()));
+            wrappers += 1;
+        }
+        if container_exists {
+            out.push_str(&format!("  <g mask=\"url(#clipmask-{})\">\n", node.id));
+            wrappers += 1;
+        }
+        if mask_asset {
+            out.push_str(&format!("  <g mask=\"url(#mask-{})\">\n", node.id));
+            wrappers += 1;
+        }
+        let fill = node.fill.as_deref().unwrap_or("#808080");
+        let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
+        let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let transform = if rotation != 0.0 {
+            format!(" transform=\"rotate({} {} {})\"", rotation,
+                node.x + node.width / 2.0, node.y + node.height / 2.0)
+        } else { String::new() };
+        match node.kind.as_str() {
+            "image" => {
+                let asset = node.extra.get("imageId").and_then(Value::as_str)
+                    .and_then(|id| assets.iter().find(|asset| asset.id == id));
+                match asset {
+                    Some(asset) => out.push_str(&format!(
+                        "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}/>\n",
+                        node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes))),
+                    None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
+                }
+            }
+            "video" | "model3d" | "adjustment" | "boolean" => {
+                out.push_str(&format!("  <!-- skipped {} node {} -->\n", node.kind, node.id));
+            }
+            "text" => {
+                let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
+                let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
+                if content.is_empty() { continue; }
+                let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+                let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif");
+                let weight = font_weight(node);
+                let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
+                    " font-style=\"italic\""
+                } else { "" };
+                let line_height = text_line_height(node);
+                let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left");
+                let (x, anchor) = match align {
+                    "center" => (node.x + node.width / 2.0, "middle"),
+                    "right" => (node.x + node.width, "end"),
+                    _ => (node.x, "start"),
+                };
+                out.push_str(&format!("  <g{opacity}{transform}>\n"));
+                for (index, line) in content.split('\n').enumerate() {
+                    let baseline = node.y + index as f32 * line_height + font_size * 0.8;
+                    out.push_str(&format!(
+                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic} text-anchor=\"{anchor}\">{}</text>\n",
+                        svg_escape(fill), svg_escape(family), svg_escape(line)));
+                }
+                out.push_str("  </g>\n");
+            }
+            "ellipse" => {
+                out.push_str(&format!(
+                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    node.x + node.width / 2.0, node.y + node.height / 2.0,
+                    node.width / 2.0, node.height / 2.0, svg_escape(fill)));
+            }
+            "path" => {
+                let data = node.extra.get("svgPath").and_then(Value::as_array)
+                    .map(|segments| svg_commands(segments))
+                    .or_else(|| svg_pen_path(node));
+                if let Some(path) = data {
+                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                        path.trim_end(), svg_escape(fill)));
+                }
+            }
+            _ => {
+                out.push_str(&format!(
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    node.x, node.y, node.width, node.height, svg_escape(fill)));
+            }
+        }
+        for _ in 0..wrappers {
+            out.push_str("  </g>\n");
+        }
+        for _ in &clips {
+            out.push_str("  </g>\n");
+        }
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
+/// Rasterize the SVG export with system fonts. GPUI cannot render offscreen,
+/// so the document is drawn through the same serializer the CLI uses.
+pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
+    let scale = scale.clamp(0.1, 8.0);
+    let svg = document_to_svg(document, assets);
+    let mut options = resvg::usvg::Options::default();
+    options.fontdb_mut().load_system_fonts();
+    let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+    let width = (document.width * scale).round().max(1.0) as u32;
+    let height = (document.height * scale).round().max(1.0) as u32;
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+        .ok_or_else(|| format!("invalid bitmap size {width}x{height}"))?;
+    resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+    pixmap.encode_png().map_err(|error| error.to_string())
+}
+
+pub(crate) fn text_line_height(node: &Node) -> f32 {
+    let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32;
+    let value = node.extra.get("lineHeight").and_then(|value| value.as_f64())
+        .map(|value| value as f32).unwrap_or(1.25);
+    let ratio = if value > 3.0 && font_size > 0.0 { value / font_size } else { value };
+    font_size * ratio
+}
+
+fn font_weight(node: &Node) -> f32 {
+    match node.extra.get("fontWeight") {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
+        Some(Value::String(value)) => match value.as_str() {
+            "bold" => 700.0,
+            "semibold" => 600.0,
+            "medium" => 500.0,
+            "normal" => 400.0,
+            other => other.parse().unwrap_or(400.0),
+        },
+        _ => 400.0,
+    }
+}
+
+pub(crate) fn apply_text_case(text: &str, case: Option<&str>) -> String {
+    match case {
+        Some("upper") => text.to_uppercase(),
+        Some("lower") => text.to_lowercase(),
+        Some("title") => {
+            let mut out = String::with_capacity(text.len());
+            let mut word = String::new();
+            for character in text.chars() {
+                if character.is_whitespace() {
+                    push_title_word(&mut out, &word);
+                    word.clear();
+                    out.push(character);
+                } else {
+                    word.push(character);
+                }
+            }
+            push_title_word(&mut out, &word);
+            out
+        }
+        _ => text.to_owned(),
+    }
+}
+
+fn push_title_word(out: &mut String, word: &str) {
+    let mut characters = word.chars();
+    if let Some(first) = characters.next() {
+        out.extend(first.to_uppercase());
+        out.extend(characters.flat_map(char::to_lowercase));
+    }
+}
+
+pub(crate) fn with_opacity(color: Rgba, opacity: f32) -> Rgba {
+    let value = u32::from(color);
+    let alpha = ((value & 0xff) as f32 * opacity.clamp(0.0, 1.0)).round() as u32;
+    rgba((value & 0xffffff00) | alpha)
+}
+
+pub(crate) fn color(value: &str) -> Rgba {
+    let hex = value.trim().trim_start_matches('#');
+    let value = u32::from_str_radix(hex.get(..6).unwrap_or("808080"), 16).unwrap_or(0x808080);
+    let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
+    rgba((value << 8) | u32::from(alpha))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_node(extra: Value) -> Node {
+        let mut node = Node::rect(0.0, 0.0, 10.0, 10.0);
+        node.kind = "text".into();
+        if let Value::Object(map) = extra {
+            node.extra = map;
+        }
+        node
+    }
+
+    #[test]
+    fn line_height_accepts_ratio_and_pixel_values() {
+        let ratio = text_node(serde_json::json!({ "fontSize": 20 }));
+        assert_eq!(text_line_height(&ratio), 25.0);
+        let pixel = text_node(serde_json::json!({ "fontSize": 20, "lineHeight": 30 }));
+        assert_eq!(text_line_height(&pixel), 30.0);
+        let multiplier = text_node(serde_json::json!({ "fontSize": 20, "lineHeight": 2 }));
+        assert_eq!(text_line_height(&multiplier), 40.0);
+    }
+
+    #[test]
+    fn text_case_and_weight_match_the_canvas_renderer() {
+        assert_eq!(apply_text_case("hello world", Some("upper")), "HELLO WORLD");
+        assert_eq!(apply_text_case("Hello World", Some("lower")), "hello world");
+        assert_eq!(apply_text_case("hello wORLD", Some("title")), "Hello World");
+        assert_eq!(apply_text_case("Keep as is", None), "Keep as is");
+        let bold = text_node(serde_json::json!({ "fontWeight": "bold" }));
+        assert_eq!(font_weight(&bold), 700.0);
+        let numeric = text_node(serde_json::json!({ "fontWeight": 550 }));
+        assert_eq!(font_weight(&numeric), 550.0);
+    }
+
+    #[test]
+    fn svg_export_serializes_shapes_text_and_escapes_markup() {
+        let mut document = Document::new(200.0, 100.0);
+        document.add(Node::rect(10.0, 20.0, 30.0, 40.0));
+        let mut ellipse = Node::rect(100.0, 10.0, 50.0, 20.0);
+        ellipse.kind = "ellipse".into();
+        document.add(ellipse);
+        let mut text = Node::rect(5.0, 60.0, 120.0, 20.0);
+        text.kind = "text".into();
+        text.fill = Some("#112233".into());
+        text.extra.insert("text".into(), Value::String("a & <b>".into()));
+        text.extra.insert("fontSize".into(), Value::from(12.0));
+        document.add(text);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.starts_with("<svg xmlns"));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        assert!(svg.contains("<rect x=\"10\" y=\"20\" width=\"30\" height=\"40\""));
+        assert!(svg.contains("<ellipse cx=\"125\" cy=\"20\" rx=\"25\" ry=\"10\""));
+        assert!(svg.contains("a &amp; &lt;b&gt;"));
+        assert!(svg.contains("font-size=\"12\""));
+    }
+
+    #[test]
+    fn png_export_encodes_the_document_size_and_scale() {
+        let mut document = Document::new(100.0, 50.0);
+        document.add(Node::rect(10.0, 10.0, 30.0, 20.0));
+        let png = document_to_png(&document, &[], 2.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+        let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
+        let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
+        assert_eq!((width, height), (200, 100));
+    }
+
+    #[test]
+    fn text_boundaries_walk_utf8_characters() {
+        let text = "aé中";
+        assert_eq!(previous_boundary(text, 3), 1);
+        assert_eq!(previous_boundary(text, 1), 0);
+        assert_eq!(previous_boundary(text, 0), 0);
+        assert_eq!(next_boundary(text, 0), 1);
+        assert_eq!(next_boundary(text, 1), 3);
+        assert_eq!(next_boundary(text, 3), 6);
+        assert_eq!(next_boundary(text, 6), 6);
+    }
+
+    #[test]
+    fn svg_export_embeds_images_and_clips_frame_children() {
+        let mut document = Document::new(200.0, 100.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let mut image = Node::rect(10.0, 10.0, 20.0, 20.0);
+        image.kind = "image".into();
+        image.extra.insert("imageId".into(), Value::String("asset-1".into()));
+        document.add_to(image, &frame).unwrap();
+        let assets = [Asset { id: "asset-1".into(), mime: "image/png".into(), bytes: vec![0x89, 0x50] }];
+        let svg = document_to_svg(&document, &assets);
+        assert!(svg.contains(&format!("<clipPath id=\"clip-{frame}\">")));
+        assert!(svg.contains(&format!("clip-path=\"url(#clip-{frame})\"")));
+        assert!(svg.contains("href=\"data:image/png;base64,iVA=\""));
+        assert!(!svg.contains("missing image asset"));
+        let missing = document_to_svg(&document, &[]);
+        assert!(missing.contains("missing image asset"));
+    }
+
+    #[test]
+    fn svg_export_applies_blend_modes_and_image_masks() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 50.0, 50.0);
+        node.extra.insert("blendMode".into(), Value::String("multiply".into()));
+        node.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        node.extra.insert("maskBox".into(), serde_json::json!({"dx": 5, "dy": 5, "width": 20, "height": 20}));
+        document.add(node);
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
+        let svg = document_to_svg(&document, &assets);
+        assert!(svg.contains("mix-blend-mode: multiply"));
+        assert!(svg.contains("<mask id=\"mask-"));
+        assert!(svg.contains("mask-type=\"alpha\""));
+        assert!(svg.contains("mask=\"url(#mask-"));
+        assert!(svg.contains("href=\"data:image/png;base64,AQID\""));
+    }
+
+    #[test]
+    fn svg_export_clips_to_container_coverage() {
+        let mut document = Document::new(200.0, 100.0);
+        let base = document.add(Node::ellipse(0.0, 0.0, 80.0, 80.0));
+        let mut child = Node::rect(10.0, 10.0, 100.0, 100.0);
+        child.extra.insert("clipTo".into(), Value::String(base));
+        document.add(child);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<mask id=\"clipmask-"));
+        assert!(svg.contains("mask=\"url(#clipmask-"));
+        assert!(svg.contains("<ellipse"));
+    }
+
+    #[test]
+    fn png_export_hides_pixels_outside_an_image_mask() {
+        let mut document = Document::new(40.0, 40.0);
+        document.background_color = "#ffffff".into();
+        let mut node = Node::rect(0.0, 0.0, 40.0, 40.0);
+        node.fill = Some("#ff0000".into());
+        node.extra.insert("maskId".into(), Value::String("mask-asset".into()));
+        document.add(node);
+        // A 1x1 opaque mask stretched over the node would mask everything in;
+        // use a small centered box instead so the corners stay unmasked-opaque
+        // and the middle is covered by the mask.
+        document.nodes[0].extra.insert("maskBox".into(),
+            serde_json::json!({"dx": 10, "dy": 10, "width": 20, "height": 20}));
+        let mut mask = image::RgbaImage::new(2, 2);
+        mask.put_pixel(0, 0, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 0, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(0, 1, image::Rgba([0, 0, 0, 0]));
+        mask.put_pixel(1, 1, image::Rgba([0, 0, 0, 0]));
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(mask)
+            .write_to(&mut bytes, image::ImageFormat::Png).unwrap();
+        let assets = [Asset { id: "mask-asset".into(), mime: "image/png".into(), bytes: bytes.into_inner() }];
+        let png = document_to_png(&document, &assets, 1.0).unwrap();
+        let rendered = image::load_from_memory(&png).unwrap().to_rgba8();
+        // Inside the mask box the fully transparent mask clears the red node,
+        // so the white page shows through.
+        let inside = rendered.get_pixel(20, 20);
+        assert!(inside[0] > 240 && inside[1] > 240 && inside[2] > 240, "inside mask: {inside:?}");
+        // Outside the mask box the node stays opaque red.
+        let outside = rendered.get_pixel(2, 2);
+        assert!(outside[0] > 240 && outside[1] < 20 && outside[2] < 20, "outside mask: {outside:?}");
+    }
+
+    #[test]
+    fn corner_radius_reads_scalars_and_per_corner_objects() {
+        let scalar = text_node(serde_json::json!({ "cornerRadius": 8 }));
+        let radii = node_corner_radii(&scalar, 2.0);
+        assert_eq!(f32::from(radii.top_left), 16.0);
+        assert_eq!(f32::from(radii.bottom_right), 16.0);
+        let per_corner = text_node(serde_json::json!({
+            "cornerRadius": { "tl": 1, "tr": 2, "br": 3, "bl": 4 }
+        }));
+        let radii = node_corner_radii(&per_corner, 1.0);
+        assert_eq!(f32::from(radii.top_right), 2.0);
+        assert_eq!(f32::from(radii.bottom_left), 4.0);
+        let none = text_node(serde_json::json!({}));
+        assert_eq!(f32::from(node_corner_radii(&none, 1.0).top_left), 0.0);
+    }
+
+    #[test]
+    fn greedy_wrap_breaks_on_words_that_do_not_fit() {
+        let measure = |line: &str| line.chars().count() as f32 * 10.0;
+        assert_eq!(wrap_text("one two three", 70.0, measure), vec!["one two", "three"]);
+        assert_eq!(wrap_text("one two three", 0.0, measure), vec!["one two three"]);
+        // A single over-long word stays whole instead of being split.
+        assert_eq!(wrap_text("elephant", 30.0, measure), vec!["elephant"]);
+        assert_eq!(wrap_text("", 30.0, measure), vec![""]);
+        assert_eq!(wrap_text("a b c", 100.0, measure), vec!["a b c"]);
+    }
+
+    #[test]
+    fn shadows_read_the_effects_map() {
+        let node = text_node(serde_json::json!({
+            "effects": {
+                "shadow": { "enabled": true, "color": "#000000", "blur": 10,
+                    "offsetX": 4, "offsetY": 6, "spread": 2, "opacity": 50 },
+                "glow": { "enabled": true, "color": "#ffd166", "blur": 12,
+                    "spread": 3, "opacity": 100 }
+            }
+        }));
+        let shadows = node_shadows(&node, 2.0);
+        assert_eq!(shadows.len(), 2);
+        assert_eq!(f32::from(shadows[0].offset.x), 8.0);
+        assert_eq!(f32::from(shadows[0].offset.y), 12.0);
+        assert_eq!(f32::from(shadows[0].blur_radius), 20.0);
+        assert_eq!(f32::from(shadows[0].spread_radius), 4.0);
+        assert!((shadows[0].color.a - 0.5).abs() < 0.01);
+        assert_eq!(f32::from(shadows[1].offset.x), 0.0);
+        assert_eq!(f32::from(shadows[1].spread_radius), 6.0);
+        let plain = text_node(serde_json::json!({ "effects": { "shadow": { "enabled": false } } }));
+        assert!(node_shadows(&plain, 1.0).is_empty());
+    }
+
+    #[test]
+    fn marquee_bounds_normalizes_corner_order() {
+        let bounds = marquee_bounds(point(px(90.0), px(70.0)), point(px(10.0), px(20.0)));
+        assert_eq!(f32::from(bounds.origin.x), 10.0);
+        assert_eq!(f32::from(bounds.origin.y), 20.0);
+        assert_eq!(f32::from(bounds.size.width), 80.0);
+        assert_eq!(f32::from(bounds.size.height), 50.0);
+    }
+}

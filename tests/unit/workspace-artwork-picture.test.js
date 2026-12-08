@@ -70,6 +70,27 @@ describe("bounded workspace zoom pictures", () => {
     expect(f.surfaces.every(canvas => canvas.width === 0 && canvas.height === 0)).toBe(true);
   });
 
+  it("skips disposable zero-margin copies during continuous content updates", () => {
+    const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
+    picture.paint(f.surface);
+    expect(f.surfaces).toHaveLength(1);
+
+    f.invalidate(); picture.paint(f.surface);
+    f.invalidate(); picture.paint(f.surface);
+    expect(f.surfaces).toHaveLength(1);
+    expect(f.canvas.dataset.artworkState).toBe("exact");
+
+    vi.advanceTimersByTime(176);
+    expect(f.surfaces).toHaveLength(2);
+    expect(f.canvas.dataset.artworkWarm).toBe("true");
+
+    // Once quiet warming completed, an isolated edit retains the original
+    // zero-margin preview behavior for a subsequent camera move.
+    f.invalidate(); picture.paint(f.surface);
+    expect(f.surfaces).toHaveLength(3);
+    picture.dispose();
+  });
+
   it("does not allocate a second oversized canvas beyond its memory budget", () => {
     const f = fixture(), picture = createArtworkPicture(f.canvas, f.engine);
     picture.paint({ ...f.surface, stageWidth: 5000, stageHeight: 5000 });

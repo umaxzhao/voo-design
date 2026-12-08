@@ -8,7 +8,7 @@ const [input, output, ...extra] = process.argv.slice(2);
 if (!input || !output || extra.length || !/\.fig$/i.test(input)) {
   throw new Error("Usage: node scripts/gpui-canvas-export.mjs input.fig new-output-directory");
 }
-if (process.platform !== "darwin") throw new Error("The system WebKit exporter requires macOS");
+if (!["darwin", "win32"].includes(process.platform)) throw new Error("The canvas exporter requires macOS or Windows");
 const source = resolve(input), destination = resolve(output);
 const token = randomBytes(32).toString("hex");
 const abort = new AbortController();
@@ -28,14 +28,15 @@ let temp, working;
 try {
   await requireNewDirectory();
   const bytes = await readFile(source);
-  const config = { sourceName: basename(source), sourceSha256: createHash("sha256").update(bytes).digest("hex") };
+  const config = { sourceName: basename(source), sourceSha256: createHash("sha256").update(bytes).digest("hex"),
+    renderer: process.platform === "darwin" ? "system-wkwebview" : "chromium" };
   await mkdir(dirname(destination), { recursive: true });
   working = await mkdtemp(destination + ".building-");
   temp = await mkdtemp(join(tmpdir(), "voo-gpui-webkit-"));
   const tiles = new Set();
   let manifest, timings;
   await withCanvasWebKit({temp, signal: abort.signal, token, async handleRequest(name, req, res) {
-    if (name === "config") console.log("Opening local WebKit export page");
+    if (name === "config") console.log("Opening local canvas export page");
     if (name === "source") console.log("Importing " + config.sourceName);
     if (name === "level-0-0-0.png") console.log("Writing page textures");
     if (req.method === "GET" && name === "source") {
