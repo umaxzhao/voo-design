@@ -1550,7 +1550,7 @@ impl EditorView {
         let rastered = use_raster && self.raster_preview(document, bounds, window);
         if !rastered {
         for node in &paint_document.nodes {
-            if !node.visible || node.opacity <= 0.0 { continue; }
+            if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
@@ -2827,6 +2827,8 @@ fn svg_mask_shape(node: &Node, assets: &[Asset]) -> Option<String> {
                 data.trim_end(), svg_escape(fill)))
         }
         "text" | "video" | "model3d" | "adjustment" | "boolean" => None,
+        // A plain group has no paint of its own; only its children cover area.
+        "group" if !node.is_frame => None,
         _ => Some(format!(
             "      <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{transform}/>\n",
             node.x, node.y, node.width, node.height, svg_escape(fill))),
@@ -2903,7 +2905,7 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
     }
     let mut group_start = out.len();
     for node in &document.nodes {
-        if !node.visible || node.opacity <= 0.0 { continue; }
+        if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
         if node.kind == "adjustment" {
             // An adjustment filters the backdrop painted so far.
             if adjustment_filter(node).is_some() {

@@ -7,7 +7,7 @@
 
 use crate::document::{Document, Node};
 use crate::voo::Asset;
-use resvg::tiny_skia::{Path as TinyPath, PathSegment};
+use resvg::tiny_skia::{Path as TinyPath, PathSegment, Transform};
 use resvg::usvg::{self, ImageKind, Node as UsvgNode, Paint};
 use serde_json::{Value, json};
 
@@ -27,7 +27,19 @@ pub fn import_svg(text: &str) -> Result<(Document, Vec<Asset>), String> {
 fn walk(group: &usvg::Group, document: &mut Document, assets: &mut Vec<Asset>) {
     for node in group.children() {
         match node {
-            UsvgNode::Group(child) => walk(child, document, assets),
+            UsvgNode::Group(child) => {
+                let clip = child.clip_path()
+                    .map(|clip| add_clip_container(child.abs_transform(), clip, document));
+                let start = document.nodes.len();
+                walk(child, document, assets);
+                if let Some(container) = clip {
+                    for node in &mut document.nodes[start..] {
+                        if node.parent_id.is_none() && !node.is_mask() && node.clip_to().is_none() {
+                            node.extra.insert("clipTo".into(), Value::String(container.clone()));
+                        }
+                    }
+                }
+            }
             UsvgNode::Path(path) => add_path(path, document),
             UsvgNode::Image(image) => add_image(image, document, assets),
             UsvgNode::Text(text) => add_text(text, document),
@@ -91,6 +103,47 @@ fn family_name(font: &usvg::Font) -> Option<String> {
     }))
 }
 
+/// Import a clip path as an invisible container that `clipTo` references.
+fn add_clip_container(base: Transform, clip: &usvg::ClipPath, document: &mut Document) -> String {
+    let mut container = Node::frame(0.0, 0.0, 1.0, 1.0);
+    container.kind = "group".into();
+    container.is_frame = false;
+    container.fill = None;
+    container.extra.remove("clipContent");
+    container.extra.insert("isMask".into(), Value::Bool(true));
+    let id = document.add(container);
+    walk_clip(clip.root(), base, document, &id);
+
+    let children: Vec<(f32, f32, f32, f32)> = document.nodes.iter()
+        .filter(|node| node.parent_id.as_deref() == Some(id.as_str()))
+        .map(|node| (node.x, node.y, node.width, node.height))
+        .collect();
+    if !children.is_empty() {
+        let left = children.iter().map(|child| child.0).fold(f32::INFINITY, f32::min);
+        let top = children.iter().map(|child| child.1).fold(f32::INFINITY, f32::min);
+        let right = children.iter().map(|child| child.0 + child.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = children.iter().map(|child| child.1 + child.3).fold(f32::NEG_INFINITY, f32::max);
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == id) {
+            node.x = left;
+            node.y = top;
+            node.width = (right - left).max(1.0);
+            node.height = (bottom - top).max(1.0);
+        }
+    }
+    id
+}
+
+fn walk_clip(group: &usvg::Group, base: Transform, document: &mut Document, parent: &str) {
+    for node in group.children() {
+        match node {
+            UsvgNode::Group(child) => walk_clip(child, base, document, parent),
+            UsvgNode::Path(path) => add_path_with(
+                path, base.pre_concat(path.abs_transform()), document, Some(parent)),
+            _ => {}
+        }
+    }
+}
+
 fn add_image(image: &usvg::Image, document: &mut Document, assets: &mut Vec<Asset>) {
     if !image.is_visible() {
         return;
@@ -117,15 +170,18 @@ fn add_image(image: &usvg::Image, document: &mut Document, assets: &mut Vec<Asse
 }
 
 fn add_path(path: &usvg::Path, document: &mut Document) {
+    add_path_with(path, path.abs_transform(), document, None);
+}
+
+fn add_path_with(path: &usvg::Path, transform: Transform, document: &mut Document, parent: Option<&str>) {
     if !path.is_visible() {
         return;
     }
-    let transform = path.abs_transform();
     if let Some(fill) = path.fill() {
         if let Some(paint) = paint_value(fill.paint()) {
             if let Some(data) = path.data().clone().transform(transform) {
                 if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, &paint, fill.opacity().get());
+                    push_node(document, &segments, &data, &paint, fill.opacity().get(), parent);
                 }
             }
         }
@@ -137,7 +193,7 @@ fn add_path(path: &usvg::Path, document: &mut Document) {
                 .and_then(|data| data.stroke(&outline, 1.0))
             {
                 if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, &paint, stroke.opacity().get());
+                    push_node(document, &segments, &data, &paint, stroke.opacity().get(), parent);
                 }
             }
         }
@@ -207,7 +263,7 @@ fn paint_value(paint: &Paint) -> Option<String> {
     }
 }
 
-fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, paint: &str, opacity: f32) {
+fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, paint: &str, opacity: f32, parent: Option<&str>) {
     let Some(bounds) = data.compute_tight_bounds() else {
         return;
     };
@@ -216,6 +272,7 @@ fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, paint
     node.fill = Some(paint.to_owned());
     node.opacity = opacity.clamp(0.0, 1.0);
     node.extra.insert("svgPath".into(), Value::Array(segments.to_vec()));
+    node.parent_id = parent.map(str::to_owned);
     document.add(node);
 }
 
@@ -252,10 +309,19 @@ mod tests {
         assert_eq!(text_node.extra["fontSize"], 24.0);
         assert!(text_node.fill.is_some());
         // The gradient rect and radial circle are kept, not dropped.
-        let paths: Vec<&Node> = document.nodes.iter().filter(|node| node.kind == "path").collect();
+        let paths: Vec<&Node> = document.nodes.iter()
+            .filter(|node| node.kind == "path" && node.parent_id.is_none())
+            .collect();
         assert_eq!(paths.len(), 2, "expected the gradient rect and circle");
         assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("linear-gradient(")));
         assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("#")));
+        // The <g clip-path> group is imported as an invisible mask container.
+        let container = document.nodes.iter().find(|node| node.is_mask()).expect("mask container");
+        assert!(document.nodes.iter().any(|node| node.clip_to() == Some(container.id.as_str())));
+        assert!(document.hit_test(container.x + 1.0, container.y + 1.0)
+            .map(|node| !node.is_mask()).unwrap_or(true));
+        let svg = crate::view::document_to_svg(&document, &[]);
+        assert!(svg.contains("clipmask-"), "container clip was not exported");
     }
 
     #[test]

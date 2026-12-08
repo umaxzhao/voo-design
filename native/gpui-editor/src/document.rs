@@ -191,6 +191,11 @@ impl Node {
         (read("vertices"), read("faces"))
     }
 
+    /// A helper node that only defines coverage for `clipTo`: it is never painted.
+    pub fn is_mask(&self) -> bool {
+        self.extra.get("isMask").and_then(Value::as_bool) == Some(true)
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
@@ -1560,11 +1565,27 @@ impl Document {
         Ok(children)
     }
 
+    /// True for a mask helper or anything inside one: neither is painted.
+    pub fn is_mask_related(&self, node: &Node) -> bool {
+        if node.is_mask() {
+            return true;
+        }
+        let mut parent = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent {
+            if !visited.insert(id) { break; }
+            let Some(candidate) = self.nodes.iter().find(|candidate| candidate.id == id) else { break };
+            if candidate.is_mask() { return true; }
+            parent = candidate.parent_id.as_deref();
+        }
+        false
+    }
+
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
         self.nodes.iter().rev().find(|node| {
-            node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
         }).or_else(|| self.nodes.iter().rev().find(|node| {
-            node.is_frame && node.contains(x, y) && self.visible_at(node, x, y)
+            !self.is_mask_related(node) && node.is_frame && node.contains(x, y) && self.visible_at(node, x, y)
         }))
     }
 

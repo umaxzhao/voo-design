@@ -238,7 +238,7 @@ impl CanvasLayers {
         children: &HashMap<Option<&str>, Vec<&Node>>,
         state: &CanvasState,
     ) {
-        if !node.visible || node.opacity <= 0.0 { return; }
+        if !node.visible || node.opacity <= 0.0 || state.document.is_mask_related(node) { return; }
         let zoom = state.zoom;
         let width = (node.width * zoom).max(0.0);
         let height = (node.height * zoom).max(0.0);
