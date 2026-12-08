@@ -25,8 +25,82 @@ export function planStoryboardFrames(shots, fps = 30) {
   });
 }
 
-function waitForQueue(encoder) {
-  return new Promise((resolve) => {
+/**
+ * Ordered render segments after transitions: solid shot bodies plus dissolve
+ * ranges that overlap the outgoing tail and incoming head exactly once.
+ */
+export function planStoryboardSegments(shots, fps = 30) {
+  const rate = Math.max(1, Number(fps) || 30);
+  const list = shots ?? [];
+  const durations = list.map((shot) =>
+    Math.max(1, Math.round(shotPlayableDuration(shot) * rate)),
+  );
+  const transitions = list.map((shot, index) => {
+    if (index === 0 || shot?.transitionIn !== "dissolve") return 0;
+    const wanted = Math.round((Number(shot.transitionDuration) || 0) * rate);
+    return Math.max(0, Math.min(wanted, Math.floor(Math.min(durations[index - 1], durations[index]) / 2)));
+  });
+  const starts = [0];
+  for (let index = 1; index < list.length; index += 1) {
+    starts[index] = starts[index - 1] + durations[index - 1] - transitions[index];
+  }
+  const totalFrames = list.length ? starts.at(-1) + durations.at(-1) : 0;
+  const segments = [];
+  for (let index = 0; index < list.length; index += 1) {
+    const head = index > 0 ? transitions[index] : 0;
+    const tail = index < list.length - 1 ? transitions[index + 1] : 0;
+    const bodyFrames = durations[index] - head - tail;
+    if (bodyFrames > 0) {
+      segments.push({
+        kind: "shot",
+        shotIndex: index,
+        startFrame: starts[index] + head,
+        frameCount: bodyFrames,
+        sourceOffset: head,
+      });
+    }
+    if (index < list.length - 1 && transitions[index + 1] > 0) {
+      segments.push({
+        kind: "dissolve",
+        fromIndex: index,
+        toIndex: index + 1,
+        startFrame: starts[index + 1],
+        frameCount: transitions[index + 1],
+        fromOffset: durations[index] - transitions[index + 1],
+        toOffset: 0,
+      });
+    }
+  }
+  return {
+    rate,
+    shots: list,
+    durations,
+    transitions,
+    starts,
+    totalFrames,
+    totalDuration: totalFrames / rate,
+    segments,
+  };
+}
+
+/** Per-layer audio spans matching the encoded picture segments. */
+export function storyboardAudioTimeline(segments, shots, rate = 30) {
+  const fps = Math.max(1, Number(rate) || 30);
+  const entries = [];
+  for (const item of segments ?? []) {
+    const start = item.startFrame / fps;
+    const duration = item.frameCount / fps;
+    if (item.kind === "dissolve") {
+      entries.push({ shot: shots[item.fromIndex], start, sourceStart: item.fromOffset / fps, duration, fadeIn: 0, fadeOut: duration });
+      entries.push({ shot: shots[item.toIndex], start, sourceStart: item.toOffset / fps, duration, fadeIn: duration, fadeOut: 0 });
+    } else {
+      entries.push({ shot: shots[item.shotIndex], start, sourceStart: item.sourceOffset / fps, duration, fadeIn: 0, fadeOut: 0 });
+    }
+  }
+  return entries;
+}
+
+function waitForQueue(encoder) {  return new Promise((resolve) => {
     const wait = () =>
       encoder.encodeQueueSize <= 4 ? resolve() : setTimeout(wait, 4);
     wait();
@@ -71,8 +145,8 @@ export async function assembleStoryboardMp4({
   const outWidth = Math.max(2, Math.round(width) + (Math.round(width) % 2));
   const outHeight = Math.max(2, Math.round(height) + (Math.round(height) % 2));
   const rate = Math.max(1, Number(fps) || 30);
-  const plan = planStoryboardFrames(shots, rate);
-  const totalFrames = plan.reduce((sum, item) => sum + item.frameCount, 0);
+  const plan = planStoryboardSegments(shots, rate);
+  const totalFrames = plan.totalFrames;
   const bitrate = sceneVideoBitrate(outWidth, outHeight, rate);
   const codec = await pickAvcCodec({
     width: outWidth,
@@ -94,6 +168,10 @@ export async function assembleStoryboardMp4({
       code: "STORYBOARD_ASSEMBLY_UNSUPPORTED",
     });
   }
+  const offscreen = document.createElement("canvas");
+  offscreen.width = outWidth;
+  offscreen.height = outHeight;
+  const offContext = offscreen.getContext("2d", { alpha: false });
 
   const encodedShots = [];
   let failed = null;
@@ -105,26 +183,36 @@ export async function assembleStoryboardMp4({
     const elapsedMs = Date.now() - startedAt;
     onProgress?.(fraction, {
       fraction,
-      shotIndex: (item?.index ?? 0) + 1,
-      shotCount: plan.length,
-      shotId: item?.shot?.id ?? null,
+      shotIndex: (item?.kind === "dissolve" ? item.toIndex : item?.shotIndex ?? 0) + 1,
+      shotCount: shots.length,
+      shotId:
+        item?.kind === "dissolve"
+          ? `${shots[item.fromIndex]?.id}->${shots[item.toIndex]?.id}`
+          : shots[item?.shotIndex]?.id ?? null,
       frame: doneFrames + frameInShot,
       totalFrames,
       elapsedMs,
       etaMs: fraction > 0 ? Math.round((elapsedMs * (1 - fraction)) / fraction) : null,
     });
   };
-  const cacheKey = (shot) =>
-    `${outWidth}x${outHeight}@${rate}:${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}`;
+  const shotKey = (shot) =>
+    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}:${shot.fit ?? "cover"}`;
+  const cacheKey = (item) => {
+    const preset = `${outWidth}x${outHeight}@${rate}`;
+    if (item.kind === "dissolve") {
+      return `${preset}:dissolve:${shotKey(shots[item.fromIndex])}:${item.fromOffset}:${item.frameCount}:${shotKey(shots[item.toIndex])}:${item.toOffset}`;
+    }
+    return `${preset}:body:${shotKey(shots[item.shotIndex])}:${item.sourceOffset}:${item.frameCount}`;
+  };
   if (encodedCache) {
-    const live = new Set(plan.map((item) => cacheKey(item.shot)));
+    const live = new Set(plan.segments.map((item) => cacheKey(item)));
     for (const key of encodedCache.keys()) {
       if (!live.has(key)) encodedCache.delete(key);
     }
   }
-  for (const item of plan) {
+  for (const item of plan.segments) {
     signal?.throwIfAborted();
-    const cached = encodedCache?.get(cacheKey(item.shot));
+    const cached = encodedCache?.get(cacheKey(item));
     if (cached) {
       encodedShots.push({ ...item, chunks: cached });
       doneFrames += item.frameCount;
@@ -154,11 +242,18 @@ export async function assembleStoryboardMp4({
         try {
           context.fillStyle = "#000000";
           context.fillRect(0, 0, outWidth, outHeight);
-          await drawFrame(context, item.shot, local, item.startFrame + local, {
-            width: outWidth,
-            height: outHeight,
-            fps: rate,
-          });
+          const info = { width: outWidth, height: outHeight, fps: rate };
+          if (item.kind === "dissolve") {
+            await drawFrame(context, shots[item.fromIndex], item.fromOffset + local, item.startFrame + local, info);
+            offContext.fillStyle = "#000000";
+            offContext.fillRect(0, 0, outWidth, outHeight);
+            await drawFrame(offContext, shots[item.toIndex], item.toOffset + local, item.startFrame + local, info);
+            context.globalAlpha = Math.min(1, Math.max(0, (local + 0.5) / item.frameCount));
+            context.drawImage(offscreen, 0, 0);
+            context.globalAlpha = 1;
+          } else {
+            await drawFrame(context, shots[item.shotIndex], item.sourceOffset + local, item.startFrame + local, info);
+          }
           break;
         } catch (error) {
           attempt += 1;
@@ -197,7 +292,7 @@ export async function assembleStoryboardMp4({
     encoder.close();
     if (!ok) break;
     encodedShots.push({ ...item, chunks });
-    encodedCache?.set(cacheKey(item.shot), chunks);
+    encodedCache?.set(cacheKey(item), chunks);
     doneFrames += item.frameCount;
     report(item);
   }
@@ -211,12 +306,26 @@ export async function assembleStoryboardMp4({
     });
   }
 
-  const completedShots = encodedShots.map((item) => item.shot);
+  const completedShots = [];
+  const seen = new Set();
+  for (const item of encodedShots) {
+    const indexes = item.kind === "dissolve" ? [item.fromIndex, item.toIndex] : [item.shotIndex];
+    for (const index of indexes) {
+      const shot = shots[index];
+      if (shot && !seen.has(shot.id)) {
+        seen.add(shot.id);
+        completedShots.push(shot);
+      }
+    }
+  }
   let audioBuffer = null;
   let audioError = null;
   if (typeof renderAudio === "function") {
     try {
-      audioBuffer = await renderAudio(completedShots);
+      audioBuffer = await renderAudio(
+        storyboardAudioTimeline(encodedShots, shots, rate),
+        completedShots,
+      );
     } catch (error) {
       // A failed mix must not discard the reviewed picture.
       audioError = error;
@@ -266,15 +375,20 @@ export async function assembleStoryboardMp4({
     }
   }
   muxer.finalize();
+  const failedIndex = failed
+    ? failed.kind === "dissolve"
+      ? failed.toIndex
+      : failed.shotIndex
+    : null;
   return {
     blob: new Blob([target.buffer], { type: "video/mp4" }),
     completedShots,
-    failedShot: failed?.shot ?? null,
-    failedIndex: failed?.index ?? null,
+    failedShot: failedIndex === null ? null : shots[failedIndex],
+    failedIndex,
     failedError: failed?.error ?? null,
     audioError,
     reusedShots: reused,
-    duration: completedShots.reduce((sum, shot) => sum + shotPlayableDuration(shot), 0),
+    duration: encodedShots.reduce((sum, item) => sum + item.frameCount, 0) / rate,
     frames: encodedShots.reduce((sum, item) => sum + item.frameCount, 0),
     width: outWidth,
     height: outHeight,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assembleStoryboardMp4, planStoryboardFrames } from "../../src/canvas/storyboard/storyboard_assembly.js";
+import { assembleStoryboardMp4, planStoryboardFrames, planStoryboardSegments, storyboardAudioTimeline } from "../../src/canvas/storyboard/storyboard_assembly.js";
 
 describe("storyboard assembly", () => {
   it("plans contiguous frame ranges on one clock", () => {
@@ -21,8 +21,29 @@ describe("storyboard assembly", () => {
     expect(plan[0].duration).toBe(2);
   });
 
-  it("rejects an empty board before touching the renderer", async () => {
-    await expect(
+  it("overlaps a dissolve once and keeps the audio spans aligned", () => {
+    const shots = [
+      { id: "a", duration: 1, videoAsset: { duration: 1 } },
+      { id: "b", duration: 1, videoAsset: { duration: 1 }, transitionIn: "dissolve", transitionDuration: 0.5 },
+    ];
+    const plan = planStoryboardSegments(shots, 30);
+    expect(plan.totalFrames).toBe(45);
+    expect(plan.totalDuration).toBe(1.5);
+    expect(plan.segments.map((item) => [item.kind, item.startFrame, item.frameCount])).toEqual([
+      ["shot", 0, 15],
+      ["dissolve", 15, 15],
+      ["shot", 30, 15],
+    ]);
+    const audio = storyboardAudioTimeline(plan.segments, shots, 30);
+    expect(audio.map((entry) => [entry.shot.id, Number(entry.start.toFixed(2)), Number(entry.duration.toFixed(2)), Number(entry.fadeIn.toFixed(2)), Number(entry.fadeOut.toFixed(2))])).toEqual([
+      ["a", 0, 0.5, 0, 0],
+      ["a", 0.5, 0.5, 0, 0.5],
+      ["b", 0.5, 0.5, 0.5, 0],
+      ["b", 1, 0.5, 0, 0],
+    ]);
+  });
+
+  it("rejects an empty board before touching the renderer", async () => {    await expect(
       assembleStoryboardMp4({ shots: [], width: 320, height: 180, drawFrame: () => {} }),
     ).rejects.toMatchObject({ code: "STORYBOARD_EMPTY" });
   });

@@ -21,6 +21,9 @@ export function storyboardSignature(shots, output = null) {
       shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? null,
       shot.inPoint ?? 0,
       shot.outPoint ?? null,
+      shot.fit ?? "cover",
+      shot.transitionIn ?? "none",
+      shot.transitionDuration ?? 0,
     ]),
   });
 }

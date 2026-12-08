@@ -12,7 +12,7 @@ import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskba
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import StoryboardReview from "./storyboard_review.jsx";
-import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPlayableDuration, shotPromptSummary, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
+import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPromptSummary, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
@@ -1176,25 +1176,44 @@ function EditorContextualTaskBar({
           );
           ctx.drawImage(video, fit.x, fit.y, fit.width, fit.height);
         },
-        renderAudio: async (completed) => {
-          const total = completed.reduce((sum, shot) => sum + shotPlayableDuration(shot), 0);
+        renderAudio: async (timelineEntries) => {
+          if (!timelineEntries?.length) return null;
+          const total = Math.max(
+            ...timelineEntries.map((entry) => entry.start + entry.duration),
+          );
           const context = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * 48000)), 48000);
-          let start = 0;
-          for (const shot of completed) {
-            try {
-              const bytes = await (await fetch(shot.videoAsset.url)).arrayBuffer();
-              const buffer = await context.decodeAudioData(bytes);
-              const source = context.createBufferSource();
-              source.buffer = buffer;
-              const gain = context.createGain();
-              gain.gain.value = Math.min(1, Math.max(0, shot.media?.volume ?? 1));
-              source.connect(gain);
-              gain.connect(context.destination);
-              source.start(start, shot.inPoint ?? 0, Math.min(shotPlayableDuration(shot), buffer.duration - (shot.inPoint ?? 0)));
-            } catch {
-              // A clip without decodable audio still contributes picture.
+          const buffers = new Map();
+          for (const entry of timelineEntries) {
+            const source = entry.shot?.videoAsset?.url;
+            if (!source) continue;
+            if (!buffers.has(source)) {
+              try {
+                const bytes = await (await fetch(source)).arrayBuffer();
+                buffers.set(source, await context.decodeAudioData(bytes));
+              } catch {
+                buffers.set(source, null);
+              }
             }
-            start += shotPlayableDuration(shot);
+            const buffer = buffers.get(source);
+            if (!buffer) continue;
+            const offset = (entry.shot.inPoint ?? 0) + entry.sourceStart;
+            const duration = Math.min(entry.duration, Math.max(0, buffer.duration - offset));
+            if (!(duration > 0)) continue;
+            const clip = context.createBufferSource();
+            clip.buffer = buffer;
+            const gain = context.createGain();
+            const volume = Math.min(1, Math.max(0, entry.shot.media?.volume ?? 1));
+            const fadeIn = Math.min(entry.fadeIn ?? 0, duration);
+            const fadeOut = Math.min(entry.fadeOut ?? 0, duration);
+            gain.gain.setValueAtTime(fadeIn > 0 ? 0 : volume, entry.start);
+            if (fadeIn > 0) gain.gain.linearRampToValueAtTime(volume, entry.start + fadeIn);
+            if (fadeOut > 0) {
+              gain.gain.setValueAtTime(volume, entry.start + duration - fadeOut);
+              gain.gain.linearRampToValueAtTime(0, entry.start + duration);
+            }
+            clip.connect(gain);
+            gain.connect(context.destination);
+            clip.start(entry.start, offset, duration);
           }
           return context.startRendering();
         },

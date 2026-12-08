@@ -25,6 +25,7 @@ import {
   CAMERA_ANGLES,
   CAMERA_MOVES,
   SHOT_SIZES,
+  shotPlayableDuration,
   storyboardReady,
   totalDuration,
 } from "../storyboard/storyboard_model.js";
@@ -544,6 +545,58 @@ export default function StoryboardReview({
                     <option value="cover">{t("storyboard.fit.cover")}</option>
                     <option value="contain">{t("storyboard.fit.contain")}</option>
                   </select>
+                </div>
+              );
+            })() : null}
+            {index > 0 ? (() => {
+              const maxT = Math.max(
+                0.1,
+                Math.min(shotPlayableDuration(shots[index - 1]), shotPlayableDuration(shot)) / 2,
+              );
+              const mode = shot.transitionIn ?? "none";
+              return (
+                <div className="flex items-center gap-1 text-[9px] text-neutral-500">
+                  <span>{t("storyboard.transition")}</span>
+                  <select
+                    value={mode}
+                    aria-label={`Transition ${index + 1}`}
+                    onChange={(event) => {
+                      const next = event.currentTarget.value;
+                      onChange(index, {
+                        transitionIn: next,
+                        transitionDuration:
+                          next === "dissolve"
+                            ? Math.min(maxT, shot.transitionDuration || 0.3)
+                            : 0,
+                      });
+                    }}
+                    className={`${FIELD} w-20`}
+                  >
+                    <option value="none">{t("storyboard.transition.none")}</option>
+                    <option value="dissolve">{t("storyboard.transition.dissolve")}</option>
+                  </select>
+                  {mode === "dissolve" ? (
+                    <>
+                      <input
+                        type="number"
+                        min="0.1"
+                        max={maxT}
+                        step="0.1"
+                        value={Math.min(maxT, shot.transitionDuration ?? 0.3)}
+                        aria-label={`Transition duration ${index + 1}`}
+                        onChange={(event) =>
+                          onChange(index, {
+                            transitionDuration: Math.min(
+                              maxT,
+                              Math.max(0.1, event.currentTarget.valueAsNumber || 0.1),
+                            ),
+                          })
+                        }
+                        className={`${FIELD} w-14 text-right`}
+                      />
+                      <span>s</span>
+                    </>
+                  ) : null}
                 </div>
               );
             })() : null}
