@@ -2049,14 +2049,15 @@ impl EditorView {
                     };
                     let paint = |window: &mut Window| {
                         let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
-                        paint_effect_stroke(window, node, node_bounds, self.zoom);
+                        paint_shape_stroke(window, node, node_bounds, self.zoom);
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
                 "ellipse" => {
                     let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
-                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation);
+                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation,
+                        path_stroke(node, self.zoom).map(|(stroke, width)| (with_opacity(stroke, node.opacity), width)));
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
@@ -2730,7 +2731,7 @@ fn rotated_point(x: f32, y: f32, cx: f32, cy: f32, sin: f32, cos: f32) -> (f32, 
     (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
 }
 
-fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32) {
+fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32, stroke: Option<(Rgba, f32)>) {
     let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (rx, ry) = (width / 2.0, height / 2.0);
@@ -2742,13 +2743,33 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotat
     };
     let k = 0.552_284_8;
     let mut path = PathBuilder::fill();
-    path.move_to(at(cx, cy - ry));
-    path.cubic_bezier_to(at(cx + rx, cy), at(cx + rx * k, cy - ry), at(cx + rx, cy - ry * k));
-    path.cubic_bezier_to(at(cx, cy + ry), at(cx + rx, cy + ry * k), at(cx + rx * k, cy + ry));
-    path.cubic_bezier_to(at(cx - rx, cy), at(cx - rx * k, cy + ry), at(cx - rx, cy + ry * k));
-    path.cubic_bezier_to(at(cx, cy - ry), at(cx - rx, cy - ry * k), at(cx - rx * k, cy - ry));
+    let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
+    // Four cubic arcs from top to top, fed to both builders.
+    let commands = [
+        (at(cx, cy - ry), None),
+        (at(cx + rx, cy), Some((at(cx + rx * k, cy - ry), at(cx + rx, cy - ry * k)))),
+        (at(cx, cy + ry), Some((at(cx + rx, cy + ry * k), at(cx + rx * k, cy + ry)))),
+        (at(cx - rx, cy), Some((at(cx - rx * k, cy + ry), at(cx - rx, cy + ry * k)))),
+        (at(cx, cy - ry), Some((at(cx - rx, cy - ry * k), at(cx - rx * k, cy - ry)))),
+    ];
+    for (target, controls) in commands {
+        match controls {
+            None => {
+                path.move_to(target);
+                if let Some(builder) = stroke_path.as_mut() { builder.move_to(target); }
+            }
+            Some((first, second)) => {
+                path.cubic_bezier_to(target, first, second);
+                if let Some(builder) = stroke_path.as_mut() { builder.cubic_bezier_to(target, first, second); }
+            }
+        }
+    }
     path.close();
+    if let Some(builder) = stroke_path.as_mut() { builder.close(); }
     if let Ok(path) = path.build() { window.paint_path(path, color); }
+    if let (Some(builder), Some((stroke_color, _))) = (stroke_path, stroke) {
+        if let Ok(path) = builder.build() { window.paint_path(path, stroke_color); }
+    }
 }
 
 fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
@@ -2963,43 +2984,30 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     };
     let mut quad = fill(bounds, background);
     quad.corner_radii = radii;
-    let effect_stroke = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
-        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))
-        .filter(|_| node.extra.get("stroke").and_then(Value::as_str).is_none());
-    if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
-        let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32 * zoom;
-        if width > 0.0 {
+    let stroke = path_stroke(node, zoom);
+    let inside = stroke.is_some() && stroke_position(node) == "inside";
+    if let Some((stroke_color, width)) = stroke {
+        if inside && width > 0.0 {
             quad.border_widths = gpui::Edges::all(px(width));
-            quad.border_color = with_opacity(color(stroke), node.opacity).into();
+            quad.border_color = with_opacity(stroke_color, node.opacity).into();
             quad.border_style = BorderStyle::Solid;
         }
     }
     window.paint_quad(quad);
-    if effect_stroke.is_some() {
-        paint_effect_stroke(window, node, bounds, zoom);
+    if stroke.is_some() && !inside {
+        paint_shape_stroke(window, node, bounds, zoom);
     }
 }
 
-/// Paint the PSD stroke effect as a border ring. GPUI borders sit inside the
-/// quad, so outside/center strokes dilate the box by their share of the width.
-fn paint_effect_stroke(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
-    if node.extra.get("stroke").and_then(Value::as_str).is_some() {
-        return;
-    }
-    let Some(stroke) = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
-        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true)) else {
-        return;
-    };
-    let width = stroke.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
-    let opacity = stroke.get("opacity").and_then(Value::as_f64)
-        .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
-    if width <= 0.0 {
-        return;
-    }
-    let expand = match stroke.get("position").and_then(Value::as_str).unwrap_or("inside") {
+/// Paint a shape's stroke as a border ring. Covers both the node stroke and
+/// the PSD stroke effect, honouring inside/outside/center placement.
+fn paint_shape_stroke(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+    let Some((stroke_color, width)) = path_stroke(node, zoom) else { return };
+    if width <= 0.0 { return; }
+    let expand = match stroke_position(node) {
         "outside" => width,
-        "center" => width / 2.0,
-        _ => 0.0,
+        "inside" => 0.0,
+        _ => width / 2.0,
     };
     let expanded = Bounds::new(
         point(bounds.origin.x - px(expand), bounds.origin.y - px(expand)),
@@ -3007,10 +3015,7 @@ fn paint_effect_stroke(window: &mut Window, node: &Node, bounds: Bounds<Pixels>,
     );
     let mut border = fill(expanded, rgba(0x00000000));
     border.border_widths = gpui::Edges::all(px(width));
-    border.border_color = with_opacity(
-        color(stroke.get("color").and_then(Value::as_str).unwrap_or("#000000")),
-        node.opacity * opacity,
-    ).into();
+    border.border_color = with_opacity(stroke_color, node.opacity).into();
     border.border_style = BorderStyle::Solid;
     window.paint_quad(border);
 }
@@ -3178,6 +3183,17 @@ fn fallback_text_width(line: &str, font_size: f32) -> f32 {
 
 /// Drop shadow of a text node: (dx, dy, colour, opacity). Blur is not
 /// expressible with GPUI glyph painting and is left to the layer canvas.
+/// Where a stroke sits relative to the shape: the PSD effect can say inside,
+/// outside or center; a node stroke is centered like SVG.
+fn stroke_position(node: &Node) -> &str {
+    if node.extra.get("stroke").and_then(Value::as_str).is_some() {
+        return "center";
+    }
+    node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .and_then(|stroke| stroke.get("position")).and_then(Value::as_str)
+        .unwrap_or("center")
+}
+
 /// Stroke paint of a shape: the node's own stroke wins over the PSD effect.
 fn path_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
@@ -4652,6 +4668,24 @@ mod tests {
         let (color_value, width) = path_stroke(&node, 2.0).unwrap();
         assert_eq!(width, 2.0);
         assert_eq!(u32::from(color_value) >> 8, 0xff0000);
+    }
+
+    #[test]
+    fn stroke_position_and_pen_scale_are_shared() {
+        let mut node = Node::rect(0.0, 0.0, 10.0, 10.0);
+        assert_eq!(stroke_position(&node), "center");
+        node.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "width": 2, "position": "outside" }
+        }));
+        assert_eq!(stroke_position(&node), "outside");
+        // A node stroke always wins and is centered.
+        node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
+        assert_eq!(stroke_position(&node), "center");
+        // Imported paths scale anchors by baseWidth when it differs from width.
+        let mut path = Node::rect(0.0, 0.0, 200.0, 100.0);
+        path.kind = "path".into();
+        path.extra.insert("baseWidth".into(), Value::from(100.0));
+        assert_eq!(EditorView::pen_scale(&path), (2.0, 1.0));
     }
 
     #[test]
