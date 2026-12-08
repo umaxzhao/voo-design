@@ -227,17 +227,21 @@ export function useWorkspaceSkia({
         // Drag previews replace the engine document without a React notification.
         // Read the same live document that paints selection chrome in this frame.
         const liveDoc = latest.liveEngine?.getDocument?.();
+        const pageDoc = liveDoc ?? latest.docs.find((doc) => doc.isCanvasRoot) ?? latest.docs[0];
+        const transparencyGrid = Boolean(
+          pageDoc && (!pageDoc.backgroundColor || pageDoc.backgroundColor === "transparent"),
+        );
         const priorDoc = latest.docs.find((doc) => doc.id === latest.livePageId);
         const liveDocs = resolveLiveDocuments(latest.docs, latest.livePageId, liveDoc);
         const liveIndex = liveDoc && priorDoc?.nodes !== liveDoc.nodes ? null : latest.spatialIndex;
         const layoutSignature = JSON.stringify(latest.layouts instanceof Map ? [...latest.layouts] : latest.layouts);
         const hiddenNodeId = latest.liveEngine?.getEditingTextId?.() ?? null;
         const paintIdentity = { docs: liveDocs, layouts: layoutSignature, panX, panY, zoom,
-          width, height, dpr, backgroundColor: ground, revision: latest.revision,
+          width, height, dpr, backgroundColor: ground, transparencyGrid, revision: latest.revision,
           spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl, hiddenNodeId };
         if (sameWorkspacePaint(previousPaint, paintIdentity)) return;
         previousPaint = paintIdentity;
-        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, hiddenNodeId, viewport: {
+        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, transparencyGrid, hiddenNodeId, viewport: {
           x: panX, y: panY, panX, panY, zoom, width, height, devicePixelRatio: dpr,
         } }).catch(fail);
       } catch (error) {

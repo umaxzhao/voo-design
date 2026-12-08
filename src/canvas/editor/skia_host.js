@@ -134,6 +134,7 @@ export async function createSkiaHost(canvas) {
       layouts = null,
       spatialIndex = null,
       hiddenNodeId = null,
+      transparencyGrid = false,
     }) {
       const panX = viewport?.panX ?? viewport?.x ?? 0;
       const panY = viewport?.panY ?? viewport?.y ?? 0;
@@ -172,9 +173,9 @@ export async function createSkiaHost(canvas) {
         // Fill opaque GPU surfaces with the editor's themed workspace ground.
         backgroundColor: backgroundColor ?? WORKSPACE_BACKGROUND,
         gridMode: "dots",
-        transparencyGrid: docs.some(
-          (doc) => doc.isCanvasRoot && (!doc.backgroundColor || doc.backgroundColor === "transparent"),
-        ),
+        // The caller decides from the live page: a checkerboard appears only
+        // while the edited page has no background colour of its own.
+        transparencyGrid: transparencyGrid === true,
         elements: documentsToScene(docs, {
           axis,
           resolveImageUrl,

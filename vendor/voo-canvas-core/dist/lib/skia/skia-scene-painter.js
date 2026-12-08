@@ -2359,8 +2359,9 @@ export class SkiaScenePainter {
             tileCanvas.drawRect([0, 0, half, half], paint);
             tileCanvas.drawRect([half, half, half, half], paint);
             const image = surface.makeImageSnapshot();
-            // Image pixels map to world units; one CSS pixel stays one pixel at any zoom.
-            const scale = 1 / (zoom * devicePixelRatio);
+            // World-space tile: the checker scales with the canvas zoom like
+            // Photoshop's transparency grid instead of staying huge at low zoom.
+            const scale = 16 / tilePx;
             const shader = image.makeShaderOptions?.(repeat, repeat, filter, mipmap, [scale, 0, 0, 0, scale, 0, 0, 0, 1]);
             if (!shader) {
                 image.delete();
