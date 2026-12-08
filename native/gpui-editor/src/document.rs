@@ -277,6 +277,51 @@ impl Document {
         Ok(true)
     }
 
+    /// The display name of a component's variant, when it has one.
+    pub fn variant_name(&self, component: &str) -> Option<&str> {
+        self.extra.get("components")?.get(component)?.get("variantName")?.as_str()
+    }
+
+    /// Every component in the same variant group, as (id, variant name).
+    /// A component without a group returns just itself.
+    pub fn variant_group(&self, component: &str) -> Vec<(String, String)> {
+        let Some(components) = self.extra.get("components").and_then(Value::as_object) else {
+            return Vec::new();
+        };
+        let group = components.get(component)
+            .and_then(|document| document.get("variantGroupId")).and_then(Value::as_str);
+        components.iter().filter(|(_, document)| match group {
+            Some(group) => document.get("variantGroupId").and_then(Value::as_str) == Some(group),
+            None => false,
+        }).map(|(id, document)| (
+            id.clone(),
+            document.get("variantName").and_then(Value::as_str).unwrap_or("").to_owned(),
+        )).collect()
+    }
+
+    /// The first variant whose name contains all given `Key=Value` properties.
+    pub fn match_variant(&self, component: &str, properties: &Map<String, Value>) -> Option<String> {
+        if properties.is_empty() { return None; }
+        self.variant_group(component).into_iter().find_map(|(id, name)| {
+            let parsed = parse_variant_name(&name)?;
+            let matched = properties.iter().all(|(key, value)| {
+                let Some(value) = value.as_str() else { return false };
+                parsed.iter().any(|(candidate, candidate_value)| candidate == key && candidate_value == value)
+            });
+            matched.then_some(id)
+        })
+    }
+
+    /// Point an instance at the variant matching the given properties.
+    pub fn set_instance_variant(&mut self, instance: &str, properties: &Map<String, Value>) -> Result<(), String> {
+        let source = self.instance_node(instance)?
+            .extra.get("sourceCanvasId").and_then(Value::as_str).map(str::to_owned)
+            .ok_or_else(|| "instance has no source".to_string())?;
+        let target = self.match_variant(&source, properties)
+            .ok_or_else(|| "no variant matches those properties".to_string())?;
+        self.swap_instance_source(instance, &target)
+    }
+
     pub fn has_component(&self, id: &str) -> bool {
         self.extra.get("components").and_then(|components| components.get(id)).is_some()
     }
@@ -1689,6 +1734,24 @@ fn instance_fit(instance: &Node, source_width: f32, source_height: f32) -> (f32,
     )
 }
 
+/// Parse "State=Hover, Size=Large" into ordered pairs. Duplicate or empty
+/// keys/values make the name invalid, matching the canvas model.
+pub fn parse_variant_name(name: &str) -> Option<Vec<(String, String)>> {
+    let mut result: Vec<(String, String)> = Vec::new();
+    for part in name.split(',') {
+        let part = part.trim();
+        let index = part.find('=')?;
+        if index < 1 { return None; }
+        let key = part[..index].trim();
+        let value = part[index + 1..].trim();
+        if key.is_empty() || value.is_empty() { return None; }
+        if result.iter().any(|(existing, _)| existing == key) { return None; }
+        result.push((key.to_owned(), value.to_owned()));
+    }
+    if result.is_empty() { return None; }
+    Some(result)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2337,6 +2400,44 @@ mod tests {
         master[0]["fill"] = Value::String("#abcdef".into());
         let expanded = document.expanded();
         assert_eq!(expanded.nodes[0].fill.as_deref(), Some("#abcdef"));
+    }
+
+    #[test]
+    fn variants_match_by_properties_and_switch_an_instance() {
+        assert_eq!(parse_variant_name("State=Hover, Size=Large"),
+            Some(vec![("State".into(), "Hover".into()), ("Size".into(), "Large".into())]));
+        assert_eq!(parse_variant_name("State="), None);
+        assert_eq!(parse_variant_name("State=On, State=Off"), None);
+        assert_eq!(parse_variant_name("garbage"), None);
+
+        let mut document = Document::new(800.0, 600.0);
+        document.extra.insert("components".into(), serde_json::json!({
+            "comp-a": { "canvasId": "comp-a", "variantGroupId": "group-1",
+                "variantName": "State=Default, Size=Small", "width": 100, "height": 100,
+                "nodes": [{ "id": "layer", "kind": "rect", "x": 0, "y": 0, "width": 10, "height": 10 }] },
+            "comp-b": { "canvasId": "comp-b", "variantGroupId": "group-1",
+                "variantName": "State=Hover, Size=Large", "width": 100, "height": 100,
+                "nodes": [{ "id": "layer", "kind": "rect", "x": 0, "y": 0, "width": 20, "height": 20 }] }
+        }));
+        assert_eq!(document.variant_group("comp-a").len(), 2);
+        assert_eq!(document.variant_name("comp-a"), Some("State=Default, Size=Small"));
+
+        let mut instance = Node::rect(0.0, 0.0, 100.0, 100.0);
+        instance.kind = "canvasInstance".into();
+        instance.extra.insert("sourceCanvasId".into(), Value::String("comp-a".into()));
+        let instance = document.add(instance);
+
+        let mut properties = serde_json::Map::new();
+        properties.insert("State".into(), Value::String("Hover".into()));
+        assert_eq!(document.match_variant("comp-a", &properties), Some("comp-b".into()));
+        document.set_instance_variant(&instance, &properties).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"], Value::String("comp-b".into()));
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes[0].width, 20.0);
+
+        properties.insert("State".into(), Value::String("Pressed".into()));
+        assert!(document.set_instance_variant(&instance, &properties).is_err());
     }
 
     #[test]

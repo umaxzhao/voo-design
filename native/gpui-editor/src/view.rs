@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, History, Node, SnapGuide};
+use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name};
 use crate::svg_import;
 use crate::voo::{Asset, Project};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -114,6 +114,7 @@ enum Field {
     Fill,
     Blend,
     Source,
+    Variant,
     FontSize,
     FontWeight,
     Align,
@@ -442,6 +443,12 @@ impl EditorView {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
             Field::Source => document.swap_instance_source(&id, draft.trim()),
+            Field::Variant => {
+                let properties = parse_variant_name(&draft)
+                    .ok_or_else(|| "variant must be Key=Value, ...".to_string())?
+                    .into_iter().map(|(key, value)| (key, Value::String(value))).collect();
+                document.set_instance_variant(&id, &properties)
+            }
             Field::FontSize => {
                 let size: f32 = draft.trim().parse().map_err(|_| "font size must be a number".to_string())?;
                 document.set_font_size(&id, size)
@@ -1373,12 +1380,15 @@ impl Render for EditorView {
                     (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
                 ];
                 if node.kind == "canvasInstance" {
+                    let source = node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("");
+                    let variant = self.history.document().variant_name(source)
+                        .unwrap_or("default").to_owned();
                     let count = node.extra.get("instance")
                         .and_then(|instance| instance.get("overrides"))
                         .and_then(|overrides| overrides.get("nodes"))
                         .and_then(Value::as_object).map(|map| map.len()).unwrap_or(0);
-                    rows.push((Some(Field::Source), "Source".into(),
-                        node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("").to_owned()));
+                    rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
+                    rows.push((Some(Field::Variant), "Variant".into(), variant));
                     rows.push((None, "Overrides".into(), count.to_string()));
                 }
                 if node.kind == "text" {
