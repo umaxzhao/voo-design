@@ -77,12 +77,14 @@ struct LayerRecord {
     name: String,
     mask: Option<(i32, i32, i32, i32)>,
     text: Option<String>,
+    effects: Option<Value>,
+    unsupported_effects: Vec<String>,
 }
 
 pub fn import_psd(bytes: &[u8]) -> Result<(Document, Vec<Asset>), String> {
     let header = parse_header(bytes)?;
     let mut assets = Vec::new();
-    let layers = read_layers(bytes, &mut assets)?;
+    let (layers, warnings) = read_layers(bytes, &mut assets)?;
 
     let mut document = Document::new(header.width as f32, header.height as f32);
     document.background_color = "#00000000".into();
@@ -106,11 +108,15 @@ pub fn import_psd(bytes: &[u8]) -> Result<(Document, Vec<Asset>), String> {
     if imported == 0 {
         import_composite(bytes, &header, &mut document, &mut assets)?;
     }
+    if !warnings.is_empty() {
+        document.extra.insert("importWarnings".into(), serde_json::json!(warnings));
+    }
     document.validate()?;
     Ok((document, assets))
 }
 
-fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Option<(String, i32, i32, i32, i32)>)>, String> {
+fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<(Vec<(Node, Option<(String, i32, i32, i32, i32)>)>, Vec<String>), String> {
+    let mut warnings: Vec<String> = Vec::new();
     let mut reader = Reader::new(bytes);
     reader.skip(26)?;
     for _ in 0..2 {
@@ -119,7 +125,7 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
     }
     let section_length = reader.u32()? as usize;
     if section_length == 0 {
-        return Ok(Vec::new());
+        return Ok((Vec::new(), warnings));
     }
     let layer_info_length = reader.u32()? as usize;
     let layer_info_end = reader.offset + layer_info_length;
@@ -143,6 +149,9 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
 
     let mut layers = Vec::new();
     for record in records {
+        for effect in &record.unsupported_effects {
+            warnings.push(format!("{}: unsupported effect {effect}", record.name));
+        }
         if record.hidden {
             continue;
         }
@@ -207,6 +216,11 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
         node.kind = "image".into();
         node.fill = None;
         node.opacity = record.opacity as f32 / 255.0;
+        if let Some(effects) = record.effects.as_ref().filter(|effects| {
+            effects.as_object().map(|object| !object.is_empty()).unwrap_or(false)
+        }) {
+            node.extra.insert("effects".into(), effects.clone());
+        }
         node.extra.insert("imageId".into(), Value::String(asset_id));
         if !record.name.is_empty() {
             node.extra.insert("name".into(), Value::String(record.name));
@@ -229,9 +243,8 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
         });
         layers.push((node, mask));
     }
-    // PSD stores layers top-first; the document paints bottom-first.
-    layers.reverse();
-    Ok(layers)
+    // Layer records are already stored bottom-first, matching paint order.
+    Ok((layers, warnings))
 }
 
 fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
@@ -280,8 +293,10 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
     let consumed = 1 + name_length;
     reader.skip((4 - consumed % 4) % 4)?;
     let mut text = None;
-    // Remaining additional-layer-info blocks: 'luni' for the unicode name and
-    // 'TySh' for the editable text contents.
+    let mut effects = None;
+    let mut unsupported_effects = Vec::new();
+    // Remaining additional-layer-info blocks: 'luni' for the unicode name,
+    // 'TySh' for the editable text contents and 'lfx2' for layer effects.
     while reader.offset + 12 <= extra_end {
         if reader.take(4)? != b"8BIM" { break; }
         let key = reader.take(4)?.to_vec();
@@ -295,6 +310,15 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
             }
             b"TySh" => {
                 text = tysh_text(reader.take(length)?);
+            }
+            b"lfx2" => {
+                match parse_lfx2(reader.take(length)?) {
+                    Ok((parsed, unsupported)) => {
+                        effects = Some(parsed);
+                        unsupported_effects.extend(unsupported);
+                    }
+                    Err(error) => unsupported_effects.push(format!("lfx2: {error}")),
+                }
             }
             _ => { reader.skip(length)?; }
         }
@@ -311,6 +335,8 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
         name,
         mask,
         text,
+        effects,
+        unsupported_effects,
     })
 }
 
@@ -515,6 +541,30 @@ fn tysh_text(data: &[u8]) -> Option<String> {
     None
 }
 
+/// Photoshop's four-character blend keys mapped to the canvas names.
+fn blend_from_psd(mode: &str) -> &'static str {
+    match mode.split('.').next_back().unwrap_or(mode).trim() {
+        "Mltp" => "multiply",
+        "Scrn" => "screen",
+        "Ovrl" => "overlay",
+        "Drkn" => "darken",
+        "Lghn" => "lighten",
+        "CDdg" => "color-dodge",
+        "CBrn" => "color-burn",
+        "HDlt" => "hard-light",
+        "SDlt" => "soft-light",
+        "Dfrn" => "difference",
+        "Xclu" => "exclusion",
+        "H   " => "hue",
+        "Strt" => "saturation",
+        "Clr " => "color",
+        "Lmns" => "luminosity",
+        "LDrg" => "linear-dodge",
+        "Sbtr" => "subtract",
+        _ => "normal",
+    }
+}
+
 fn average_color(rgba: &[u8]) -> String {
     let mut sums = [0.0f64; 3];
     let mut weight = 0.0f64;
@@ -529,6 +579,205 @@ fn average_color(rgba: &[u8]) -> String {
     if weight == 0.0 { return "#000000".into(); }
     format!("#{:02x}{:02x}{:02x}",
         (sums[0] / weight) as u8, (sums[1] / weight) as u8, (sums[2] / weight) as u8)
+}
+
+fn read_f64(reader: &mut Reader) -> Result<f64, String> {
+    let bytes = reader.take(8)?;
+    Ok(f64::from_be_bytes(bytes.try_into().map_err(|_| "bad double")?))
+}
+
+fn read_f32(reader: &mut Reader) -> Result<f32, String> {
+    let bytes = reader.take(4)?;
+    Ok(f32::from_be_bytes(bytes.try_into().map_err(|_| "bad float")?))
+}
+
+/// PSD unicode string: a UTF-16 unit count then big-endian units.
+fn read_unicode_string(reader: &mut Reader) -> Result<String, String> {
+    let length = reader.i32()?;
+    if length <= 0 {
+        return Ok(String::new());
+    }
+    let data = reader.take(length as usize * 2)?;
+    let units: Vec<u16> = data.chunks_exact(2)
+        .map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
+    Ok(String::from_utf16_lossy(&units))
+}
+
+/// Descriptor names and keys: a length-prefixed ASCII string, where a zero
+/// length means a four-character class id.
+fn read_class_id(reader: &mut Reader) -> Result<String, String> {
+    let length = reader.i32()?;
+    let count = if length <= 0 { 4 } else { length as usize };
+    Ok(String::from_utf8_lossy(reader.take(count)?).to_string())
+}
+
+fn read_descriptor(reader: &mut Reader) -> Result<Value, String> {
+    let _name = read_unicode_string(reader)?;
+    let _class = read_class_id(reader)?;
+    let count = reader.u32()?;
+    let mut object = serde_json::Map::new();
+    for _ in 0..count {
+        let key = read_class_id(reader)?;
+        let kind = reader.take(4)?.to_vec();
+        let value = read_descriptor_value(reader, &kind)?;
+        object.insert(key, value);
+    }
+    Ok(Value::Object(object))
+}
+
+fn read_descriptor_value(reader: &mut Reader, kind: &[u8]) -> Result<Value, String> {
+    match kind {
+        b"Objc" | b"GlbO" => read_descriptor(reader),
+        b"VlLs" => {
+            let count = reader.u32()?;
+            let mut items = Vec::new();
+            for _ in 0..count {
+                let item_kind = reader.take(4)?.to_vec();
+                items.push(read_descriptor_value(reader, &item_kind)?);
+            }
+            Ok(Value::Array(items))
+        }
+        b"doub" => Ok(Value::from(read_f64(reader)?)),
+        b"UntF" => {
+            let units = String::from_utf8_lossy(reader.take(4)?).to_string();
+            Ok(serde_json::json!({ "units": units, "value": read_f64(reader)? }))
+        }
+        b"UnFl" => {
+            let units = String::from_utf8_lossy(reader.take(4)?).to_string();
+            Ok(serde_json::json!({ "units": units, "value": read_f32(reader)? }))
+        }
+        b"TEXT" => Ok(Value::from(read_unicode_string(reader)?)),
+        b"enum" => {
+            let kind = read_class_id(reader)?;
+            let value = read_class_id(reader)?;
+            Ok(Value::from(format!("{kind}.{value}")))
+        }
+        b"long" => Ok(Value::from(reader.i32()?)),
+        b"comp" => {
+            let low = reader.u32()?;
+            let high = reader.u32()?;
+            Ok(serde_json::json!({ "low": low, "high": high }))
+        }
+        b"bool" => Ok(Value::from(reader.u8()? != 0)),
+        b"type" | b"GlbC" => {
+            let _name = read_unicode_string(reader)?;
+            Ok(Value::from(read_class_id(reader)?))
+        }
+        b"alis" => {
+            let length = reader.i32()?.max(0) as usize;
+            Ok(Value::from(String::from_utf8_lossy(reader.take(length)?).to_string()))
+        }
+        b"tdta" => {
+            let length = reader.i32()?.max(0) as usize;
+            reader.skip(length)?;
+            Ok(Value::Null)
+        }
+        b"ObAr" => {
+            let _version = reader.i32()?;
+            let _name = read_unicode_string(reader)?;
+            let _class = read_class_id(reader)?;
+            let count = reader.i32()?.max(0) as usize;
+            let mut items = Vec::new();
+            for _ in 0..count {
+                let kind = read_class_id(reader)?;
+                let _type = reader.take(4)?;
+                let _units = reader.take(4)?;
+                let values_count = reader.i32()?.max(0) as usize;
+                let mut values = Vec::new();
+                for _ in 0..values_count { values.push(read_f64(reader)?); }
+                items.push(serde_json::json!({ "type": kind, "values": values }));
+            }
+            Ok(Value::Array(items))
+        }
+        b"Pth " => {
+            let length = reader.i32()?.max(0) as usize;
+            reader.skip(length)?;
+            Ok(Value::Null)
+        }
+        other => Err(format!("unsupported descriptor type {}", String::from_utf8_lossy(other))),
+    }
+}
+
+/// Parse a layer-effects ('lfx2') block into the effects object the canvas
+/// renderer understands, plus the keys that could not be mapped.
+fn parse_lfx2(data: &[u8]) -> Result<(Value, Vec<String>), String> {
+    let mut reader = Reader::new(data);
+    let version = reader.u32()?;
+    if version != 0 {
+        return Err(format!("invalid lfx2 version {version}"));
+    }
+    let descriptor_version = reader.u32()?;
+    if descriptor_version != 16 {
+        return Err(format!("invalid descriptor version {descriptor_version}"));
+    }
+    let descriptor = read_descriptor(&mut reader)?;
+    Ok(effects_from_descriptor(&descriptor))
+}
+
+const UNSUPPORTED_EFFECT_KEYS: &[&str] = &[
+    "ebbl", "patternFill", "gradientFill", "dropShadowMulti", "innerShadowMulti",
+    "solidFillMulti", "gradientFillMulti", "frameFXMulti",
+];
+
+fn effects_from_descriptor(descriptor: &Value) -> (Value, Vec<String>) {
+    let mut effects = serde_json::Map::new();
+    let mut unsupported = Vec::new();
+    let Some(object) = descriptor.as_object() else { return (Value::Object(effects), unsupported) };
+    for (key, value) in object {
+        let mapped = match key.as_str() {
+            "DrSh" => Some(("shadow", offset_effect(value, false))),
+            "OrGl" => Some(("glow", offset_effect(value, true))),
+            "IrSh" => Some(("innerShadow", offset_effect(value, false))),
+            "IrGl" => Some(("innerGlow", offset_effect(value, true))),
+            "SoFi" => Some(("fill", offset_effect(value, true))),
+            "FrFX" => Some(("stroke", offset_effect(value, true))),
+            _ => None,
+        };
+        match mapped {
+            Some((name, effect)) => { effects.insert(name.into(), effect); }
+            None if UNSUPPORTED_EFFECT_KEYS.contains(&key.as_str()) => unsupported.push(key.clone()),
+            None => {}
+        }
+    }
+    (Value::Object(effects), unsupported)
+}
+
+/// One effect descriptor mapped to the renderer's fields. Angle and distance
+/// become screen offsets (Photoshop angles are counter-clockwise, y-up).
+fn offset_effect(value: &Value, zero_offset: bool) -> Value {
+    let enabled = value.get("enab").and_then(Value::as_bool).unwrap_or(false);
+    let color = value.get("Clr ").map(|color| {
+        let channel = |key: &str| color.get(key).and_then(Value::as_f64)
+            .unwrap_or(0.0).round().clamp(0.0, 255.0) as u8;
+        format!("#{:02x}{:02x}{:02x}", channel("Rd  "), channel("Grn "), channel("Bl  "))
+    }).unwrap_or_else(|| "#000000".into());
+    let unit = |key: &str| value.get(key).and_then(|entry| entry.get("value"))
+        .and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let opacity = unit("Opct");
+    let blur = unit("blur");
+    let spread = unit("Ckmt");
+    let (offset_x, offset_y) = if zero_offset {
+        (0.0, 0.0)
+    } else {
+        let angle = unit("lagl").to_radians();
+        let distance = unit("Dstn");
+        (distance * angle.cos(), -distance * angle.sin())
+    };
+    let mut effect = serde_json::Map::new();
+    effect.insert("enabled".into(), Value::from(enabled));
+    effect.insert("color".into(), Value::from(color));
+    effect.insert("blur".into(), Value::from(blur));
+    effect.insert("spread".into(), Value::from(spread));
+    effect.insert("opacity".into(), Value::from(opacity));
+    effect.insert("offsetX".into(), Value::from(offset_x));
+    effect.insert("offsetY".into(), Value::from(offset_y));
+    // Keep the source values so a future convention fix loses nothing.
+    effect.insert("angle".into(), Value::from(unit("lagl")));
+    effect.insert("distance".into(), Value::from(unit("Dstn")));
+    if let Some(mode) = value.get("Md  ").and_then(Value::as_str) {
+        effect.insert("blendMode".into(), Value::from(blend_from_psd(mode)));
+    }
+    Value::Object(effect)
 }
 
 #[cfg(test)]
@@ -568,6 +817,30 @@ mod tests {
         assert!(assets.iter().all(|asset| asset.mime == "image/png"));
         assert!(assets.len() >= document.nodes.iter().filter(|node| node.kind == "image").count() + 1);
         assert!(assets.iter().all(|asset| asset.bytes.starts_with(b"\x89PNG")));
+    }
+
+    #[test]
+    fn imports_layer_effects_from_the_descriptor_block() {
+        let bytes = fixture("effects.psd");
+        let (document, _) = import_psd(&bytes).unwrap();
+        let node = document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Shadowed"))
+            .expect("shadowed layer");
+        let shadow = &node.extra["effects"]["shadow"];
+        assert_eq!(shadow["enabled"], true);
+        assert_eq!(shadow["color"], "#000000");
+        assert_eq!(shadow["blur"], 6.0);
+        assert_eq!(shadow["spread"], 2.0);
+        assert_eq!(shadow["opacity"], 60.0);
+        assert_eq!(shadow["blendMode"], "multiply");
+        // 12px at 120 degrees: x = cos(120) * 12, y = -sin(120) * 12.
+        let offset_x = shadow["offsetX"].as_f64().unwrap();
+        let offset_y = shadow["offsetY"].as_f64().unwrap();
+        assert!((offset_x - (-6.0)).abs() < 0.01, "{offset_x}");
+        assert!((offset_y - (-10.392)).abs() < 0.01, "{offset_y}");
+        // The imported document still renders the shadowed layer.
+        let png = crate::view::document_to_png(&document, &[], 2.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 
     #[test]
