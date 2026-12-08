@@ -289,6 +289,13 @@ impl Document {
     /// bottom-first, so `forward` paints the node above its next sibling.
     /// The whole subtree moves with it and stays after its parent.
     /// Returns whether the order changed.
+    pub fn set_visible(&mut self, id: &str, visible: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.visible = visible;
+        Ok(())
+    }
+
     pub fn rotate_node(&mut self, root: &str, degrees: f32) -> Result<(), String> {
         if !degrees.is_finite() { return Err("rotation must be finite".into()); }
         let node = self.nodes.iter_mut().find(|node| node.id == root)
@@ -834,6 +841,18 @@ mod tests {
         assert_eq!(text_node.kind, "text");
         assert_eq!(text_node.extra["text"], "Hello");
         assert_eq!(text_node.extra["fontSize"], 24.0);
+    }
+
+    #[test]
+    fn visibility_toggles_are_document_edits() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_visible(&id, false).unwrap();
+        assert!(!document.nodes[0].visible);
+        assert!(document.hit_test(5.0, 5.0).is_none());
+        document.set_visible(&id, true).unwrap();
+        assert!(document.hit_test(5.0, 5.0).is_some());
+        assert!(document.set_visible("missing", true).is_err());
     }
 
     #[test]

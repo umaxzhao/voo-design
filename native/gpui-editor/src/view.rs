@@ -44,6 +44,7 @@ struct Drag {
     last: Point<Pixels>,
     snapshot: Document,
     guides: Vec<SnapGuide>,
+    additive: bool,
     moved: bool,
 }
 
@@ -392,11 +393,34 @@ impl EditorView {
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        if self.history.undo() { self.selected.clear(); cx.notify(); }
+        if self.history.undo() { self.prune_selection(); cx.notify(); }
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.history.redo() { self.selected.clear(); cx.notify(); }
+        if self.history.redo() { self.prune_selection(); cx.notify(); }
+    }
+
+    fn prune_selection(&mut self) {
+        let existing: HashSet<String> = self.history.document().nodes.iter()
+            .map(|node| node.id.clone()).collect();
+        self.selected.retain(|id| existing.contains(id));
+    }
+
+    fn zoom_by(&mut self, factor: f32, cx: &mut Context<Self>) {
+        match self.stage_origin {
+            Some(origin) => self.zoom_at(
+                point(origin.origin.x + origin.size.width / 2.0, origin.origin.y + origin.size.height / 2.0),
+                factor),
+            None => self.zoom = (self.zoom * factor).clamp(0.05, 16.0),
+        }
+        cx.notify();
+    }
+
+    fn fit_view(&mut self, cx: &mut Context<Self>) {
+        if let Some(origin) = self.stage_origin {
+            self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+            cx.notify();
+        }
     }
 
     fn fit(&mut self, width: f32, height: f32) {
@@ -480,6 +504,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: self.history.document().clone(),
                 guides: Vec::new(),
+                additive: false,
                 moved: false,
             });
             cx.notify();
@@ -488,6 +513,7 @@ impl EditorView {
         let (x, y) = self.screen_to_document(event.position, origin);
         let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
         let additive = event.modifiers.shift;
+        let empty_press = hit.is_none();
         match hit {
             Some(id) if additive => {
                 if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
@@ -501,18 +527,19 @@ impl EditorView {
             None if !additive => self.selected.clear(),
             None => {}
         }
-        self.drag = if additive {
-            None
-        } else if self.selected.is_empty() {
-            // An empty-space press starts a marquee instead of a move.
+        self.drag = if empty_press {
+            // An empty-space press starts a marquee; shift keeps the selection.
             Some(Drag {
                 mode: DragMode::Marquee,
                 start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
                 guides: Vec::new(),
+                additive,
                 moved: false,
             })
+        } else if additive || self.selected.is_empty() {
+            None
         } else {
             Some(Drag {
                 mode: DragMode::Move,
@@ -520,6 +547,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: self.history.document().clone(),
                 guides: Vec::new(),
+                additive: false,
                 moved: false,
             })
         };
@@ -590,7 +618,14 @@ impl EditorView {
                         let ids: HashSet<String> = self.history.document()
                             .nodes_in_rect(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
                             .into_iter().collect();
-                        self.selected = self.history.document().selection_roots(&ids).into_iter().collect();
+                        let found = self.history.document().selection_roots(&ids);
+                        if drag.additive {
+                            for id in found {
+                                if !self.selected.contains(&id) { self.selected.push(id); }
+                            }
+                        } else {
+                            self.selected = found.into_iter().collect();
+                        }
                     }
                 }
                 cx.notify();
@@ -874,6 +909,8 @@ impl Render for EditorView {
         let rows = self.history.document().nodes.iter().rev().map(|node| {
             let id = node.id.clone();
             let select_id = id.clone();
+            let toggle_id = id.clone();
+            let visible = node.visible;
             let active = selected.contains(&id);
             let label = node.extra.get("name").and_then(|name| name.as_str())
                 .map(str::to_owned).unwrap_or_else(|| {
@@ -882,25 +919,42 @@ impl Render for EditorView {
                 });
             div()
                 .h(px(30.0))
-                .px(px(8.0))
                 .flex()
                 .items_center()
                 .text_sm()
-                .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                 .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
-                .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
-                    if event.modifiers.shift {
-                        if let Some(index) = view.selected.iter().position(|selected| selected == &select_id) {
-                            view.selected.remove(index);
-                        } else {
-                            view.selected.push(select_id.clone());
-                        }
-                    } else {
-                        view.selected = vec![select_id.clone()];
-                    }
-                    cx.notify();
-                }))
-                .child(label)
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w(px(0.0))
+                        .overflow_hidden()
+                        .px(px(8.0))
+                        .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            if event.modifiers.shift {
+                                if let Some(index) = view.selected.iter().position(|selected| selected == &select_id) {
+                                    view.selected.remove(index);
+                                } else {
+                                    view.selected.push(select_id.clone());
+                                }
+                            } else {
+                                view.selected = vec![select_id.clone()];
+                            }
+                            cx.notify();
+                        }))
+                        .child(label),
+                )
+                .child(
+                    div()
+                        .px(px(8.0))
+                        .cursor_pointer()
+                        .text_color(rgb(if visible { 0xc8c8c8 } else { 0x555555 }))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let _ = view.history.commit(|document| document.set_visible(&toggle_id, !visible));
+                            cx.notify();
+                        }))
+                        .child(if visible { "●" } else { "○" }),
+                )
         }).collect::<Vec<_>>();
 
         div()
@@ -935,6 +989,9 @@ impl Render for EditorView {
                     .child(div().flex_1())
                     .child(div().text_xs().text_color(rgb(0x989898)).max_w(px(360.0))
                         .overflow_hidden().child(self.status.clone()))
+                    .child(toolbar_button("\u{2212}", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
+                    .child(toolbar_button("+", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
+                    .child(toolbar_button("Fit", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
             .child(
