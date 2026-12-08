@@ -154,7 +154,7 @@ export default function CanvasAgentPanel({ onClose }) {
       modelGroups.every((group) => group.cliId === PROVIDER_ID.CREDITS);
     if (
       (inLightweightVooCloud || hasOnlyVooCloud) &&
-      !current.startsWith(`${PROVIDER_ID.CREDITS}::`)
+      !current
     ) {
       setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
