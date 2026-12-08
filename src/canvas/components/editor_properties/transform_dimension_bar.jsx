@@ -5,6 +5,7 @@ import ScrubField from "../scrub_field.jsx";
 import MixedField from "./mixed_field.jsx";
 import { IconLink, IconUnlink } from "../../icons.jsx";
 import EditorTooltip from "../editor_tooltip.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 
 const COORD_LIMIT = 99999;
 
@@ -16,6 +17,7 @@ export default function TransformDimensionBar({
   resizeTo,
   edit,
   commitNow,
+  motionKey = null,
   t,
 }) {
   return (
@@ -41,6 +43,7 @@ export default function TransformDimensionBar({
           ariaLabel="W"
           scrubHint={t("editor.props.dragToAdjust")}
           bare
+          trailing={<MotionKeyframeButton motionKey={motionKey} property="width" />}
         />
       )}
       <EditorTooltip
@@ -91,6 +94,7 @@ export default function TransformDimensionBar({
           ariaLabel="H"
           scrubHint={t("editor.props.dragToAdjust")}
           bare
+          trailing={<MotionKeyframeButton motionKey={motionKey} property="height" />}
         />
       )}
     </div>
@@ -111,5 +115,6 @@ TransformDimensionBar.propTypes = {
   resizeTo: PropTypes.func.isRequired,
   edit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
   t: PropTypes.func.isRequired,
 };

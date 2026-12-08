@@ -1,8 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
 import { Diamond, Pause, Play, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES } from "../editor/scene-motion.js";
+import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
+
+const HEIGHT_STORAGE_KEY = "voo.motionTimelineHeight";
+const readStoredHeight = () => {
+  const value = Number(globalThis.localStorage?.getItem(HEIGHT_STORAGE_KEY));
+  return Number.isFinite(value) && value > 0 ? Math.min(520, Math.max(96, value)) : 168;
+};
 
 const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6] disabled:opacity-35";
 const FIELD = "h-7 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-1 focus:ring-[#b2ffd6]/60";
@@ -94,6 +101,15 @@ export default function EditorMotionTimeline({
 }) {
   const { t } = useI18n();
   const [time, setTime] = useState(0);
+  const [panelHeight, setPanelHeight] = useState(readStoredHeight);
+  const heightDragRef = useRef(null);
+  const resizeTimeline = (pointerY) => {
+    const drag = heightDragRef.current;
+    if (!drag) return;
+    const next = Math.min(520, Math.max(96, drag.startHeight + (drag.startY - pointerY)));
+    drag.height = next;
+    setPanelHeight(next);
+  };
   const [internalPlaying, setInternalPlaying] = useState(false);
   const playing = typeof controlledPlaying === "boolean" ? controlledPlaying : internalPlaying;
   const setPlaying = (next) => {
@@ -113,6 +129,7 @@ export default function EditorMotionTimeline({
   const playheadPct = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0;
 
   useEffect(() => () => engine.setMotionPreviewTime(null), [engine]);
+  useEffect(() => () => setMotionPlayhead(0), []);
   useEffect(() => {
     if (!playing) return;
     let frame;
@@ -123,6 +140,7 @@ export default function EditorMotionTimeline({
       const elapsed = start + (now - started) / 1000;
       const next = loop ? elapsed % duration : Math.min(elapsed, duration);
       engine.setMotionPreviewTime(next);
+      setMotionPlayhead(next);
       setTime(next);
       if (!loop && next >= duration) setPlaying(false);
       else frame = requestAnimationFrame(tick);
@@ -135,6 +153,7 @@ export default function EditorMotionTimeline({
     const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));
     setPlaying(false);
     setTime(next);
+    setMotionPlayhead(next);
     engine.setMotionPreviewTime(next);
   }
 
@@ -172,12 +191,35 @@ export default function EditorMotionTimeline({
       data-testid="editor-motion-timeline"
       className={
         embedded
-          ? "flex max-h-[min(220px,38vh)] w-[min(740px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl text-[11px] text-neutral-100 select-none"
-          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
+          ? "flex min-h-0 w-[min(740px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl text-[11px] text-neutral-100 select-none"
+          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex min-h-0 w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
       }
+      style={{ height: panelHeight }}
     >
+      <div
+        role="separator"
+        aria-orientation="horizontal"
+        aria-label={t("editor.motion.resize")}
+        data-testid="motion-resize-handle"
+        onPointerDown={(event) => {
+          event.preventDefault();
+          heightDragRef.current = { startY: event.clientY, startHeight: panelHeight, height: panelHeight };
+          event.currentTarget.setPointerCapture?.(event.pointerId);
+        }}
+        onPointerMove={(event) => resizeTimeline(event.clientY)}
+        onPointerUp={(event) => {
+          if (!heightDragRef.current) return;
+          globalThis.localStorage?.setItem(HEIGHT_STORAGE_KEY, String(heightDragRef.current.height));
+          heightDragRef.current = null;
+          event.currentTarget.releasePointerCapture?.(event.pointerId);
+        }}
+        onPointerCancel={() => { heightDragRef.current = null; }}
+        className="group/resize flex h-2 shrink-0 cursor-ns-resize items-center justify-center touch-none"
+      >
+        <span className="h-0.5 w-8 rounded-full bg-white/15 transition-colors group-hover/resize:bg-[#b2ffd6]/70" />
+      </div>
       {/* Top Transport & Keyframe Bar */}
-      <header className="flex min-h-10 flex-wrap items-center gap-2 px-3 py-1.5">
+      <header className="no-scrollbar flex min-h-8 shrink-0 flex-nowrap items-center gap-1.5 overflow-x-auto px-2 py-1">
         <div className="flex items-center gap-1.5">
           <h2 className="text-[11px] font-medium tracking-wide text-neutral-200">{t("editor.motion.timeline")}</h2>
           <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
@@ -214,7 +256,7 @@ export default function EditorMotionTimeline({
           >
             {playing ? <Pause size={13} fill="currentColor" /> : <Play size={13} fill="currentColor" className="translate-x-[0.5px]" />}
           </button>
-          <span className="ml-1 font-mono text-[11px] tabular-nums text-neutral-300">
+          <span className="ml-1 font-mono text-[10px] tabular-nums text-neutral-300">
             {formatTimecode(time)}
             <span className="text-neutral-500"> / {formatTimecode(duration)}</span>
           </span>
@@ -225,7 +267,7 @@ export default function EditorMotionTimeline({
           testId="motion-duration"
           label={t("editor.motion.duration")}
           suffix="s"
-          widthClass="w-[54px]"
+          widthClass="w-[48px]"
           onChange={(seconds) => {
             if (seconds <= 0) return;
             const live = engine.getDocument();
@@ -287,7 +329,7 @@ export default function EditorMotionTimeline({
       {/* Ruler & Tracks Area (2-column NLE alignment) */}
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Time Ruler Row */}
-        <div className="mx-2 mt-2 flex h-7 shrink-0 items-stretch rounded-lg bg-white/[0.04]">
+        <div className="mx-2 mt-1 flex h-6 shrink-0 items-stretch rounded-lg bg-white/[0.04]">
           <div className="flex w-44 shrink-0 items-center px-3 text-[10px] font-medium text-neutral-500">
             {t("editor.motion.tracksCount", { count: rows.length })}
           </div>

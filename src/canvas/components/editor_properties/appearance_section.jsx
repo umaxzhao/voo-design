@@ -9,6 +9,7 @@ import FlatSelect from "../flat_select.jsx";
 import { BLEND_MODES, DEFAULT_BLEND_MODE, normalizeBlendMode } from "../../editor/scene_model_core.js";
 import { commonValue, MIXED } from "../../editor/selection_values.js";
 import { IconMix } from "../../icons.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 
 const blendModeLabelKey = (mode) =>
   `editor.blend.${mode.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}`;
@@ -19,6 +20,7 @@ export default function AppearanceSection({
   edit,
   editAndCommit,
   commitNow = undefined,
+  motionKey = null,
 }) {
   const { t } = useI18n();
   const opacity =
@@ -55,6 +57,7 @@ export default function AppearanceSection({
             onCommit={commitNow}
             ariaLabel={t("editor.props.opacity")}
             scrubHint={t("editor.props.dragToAdjust")}
+            trailing={<MotionKeyframeButton motionKey={motionKey} property="opacity" />}
           />
         )}
         <FlatSelect
@@ -80,4 +83,5 @@ AppearanceSection.propTypes = {
   edit: PropTypes.func.isRequired,
   editAndCommit: PropTypes.func.isRequired,
   commitNow: PropTypes.func,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
 };

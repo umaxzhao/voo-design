@@ -123,6 +123,7 @@ export default {
   "editor.motion.appearance": "Appearance",
   "editor.motion.opacity": "Opacity",
   "editor.motion.timeline": "Timeline",
+  "editor.motion.resize": "Resize timeline",
   "editor.motion.loop": "Loop",
   "editor.three.viewGizmo": "View gizmo",
   "editor.three.view.front": "Front view",

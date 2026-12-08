@@ -24,6 +24,7 @@ import EditorTooltip from "../editor_tooltip.jsx";
 import AnchorPointGrid from "./transform_anchor_grid.jsx";
 import TransformDimensionBar from "./transform_dimension_bar.jsx";
 import TransformRadiusControls from "./transform_radius_controls.jsx";
+import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 import { dimensionFieldPatch, positionFieldPatchInFrame, positionPointInFrame } from "./transform-field-patches.js";
 export { AnchorPointGrid, TransformDimensionBar, TransformRadiusControls };
 /** Largest value the position/size fields accept — comfortably past any doc. */
@@ -92,6 +93,7 @@ export default function TransformSection({
   parentIsFrame = false,
   onRotate90 = null,
   positionAction = null,
+  motionKey = null,
 }) {
   const { t } = useI18n();
   const [lockRatioState, setLockRatioState] = useState({
@@ -199,6 +201,7 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonX.value}
                   onValueChange={(value) => editPosition("x", value)} onCommit={commitNow}
                   ariaLabel="X" scrubHint={t("editor.props.dragToAdjust")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="x" />}
                 />
               )}
               {commonY.mixed ? (
@@ -217,6 +220,7 @@ export default function TransformSection({
                   min={-COORD_LIMIT} max={COORD_LIMIT} value={commonY.value}
                   onValueChange={(value) => editPosition("y", value)} onCommit={commitNow}
                   ariaLabel="Y" scrubHint={t("editor.props.dragToAdjust")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="y" />}
                 />
               )}
             </div>
@@ -230,6 +234,7 @@ export default function TransformSection({
                 resizeTo={resizeTo}
                 edit={edit}
                 commitNow={commitNow}
+                motionKey={motionKey}
                 t={t}
               />
             ) : null}
@@ -254,6 +259,7 @@ export default function TransformSection({
                   min={-180} max={180} value={commonR.value}
                   onValueChange={(value) => edit({ rotation: value })} onCommit={commitNow}
                   ariaLabel={t("editor.props.rotation")} scrubHint={t("editor.props.dragToAdjust")}
+                  trailing={<MotionKeyframeButton motionKey={motionKey} property="rotation" />}
                 />
               )}
               {commonS.mixed ? (
@@ -406,6 +412,7 @@ TransformSection.propTypes = {
   parentIsFrame: PropTypes.bool,
   transformActions: PropTypes.shape({ pending: PropTypes.bool, onTransform: PropTypes.func }),
   onMode: PropTypes.func,
+  motionKey: PropTypes.shape({ engine: PropTypes.object, node: PropTypes.object }),
   maskActions: PropTypes.shape({
     busy: PropTypes.bool,
     supported: PropTypes.bool,

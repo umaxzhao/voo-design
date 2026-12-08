@@ -120,6 +120,7 @@ export default {
   "editor.motion.appearance": "外观",
   "editor.motion.opacity": "不透明度",
   "editor.motion.timeline": "时间线",
+  "editor.motion.resize": "调整时间线高度",
   "editor.motion.loop": "循环播放",
   "editor.three.viewGizmo": "视图方向",
   "editor.three.view.front": "前视图",

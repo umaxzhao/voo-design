@@ -81,6 +81,10 @@ export default function PropertiesPanelSections({
   const positionAction = has("layoutChild") && parentLayout ? (
     <AutoLayoutPositionToggle object={object} editAndCommit={editAndCommit} />
   ) : null;
+  const motionKey =
+    engine && object?.id && (selectionCount ?? 1) === 1
+      ? { engine, node: object }
+      : null;
   const frameFallbackFill =
     object.isFrame &&
     !(Array.isArray(object.fills) && object.fills.length) &&
@@ -196,6 +200,7 @@ export default function PropertiesPanelSections({
           parentIsFrame={parentIsFrame}
           positionAction={positionAction}
           onRotate90={onRotate90}
+          motionKey={motionKey}
         />
       ) : null}
 
@@ -273,6 +278,7 @@ export default function PropertiesPanelSections({
           edit={edit}
           editAndCommit={editAndCommit}
           commitNow={commitNow}
+          motionKey={motionKey}
         />
       ) : null}
 

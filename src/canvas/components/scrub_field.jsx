@@ -130,6 +130,7 @@ export default function ScrubField({
   disabled = false,
   showRange = false,
   rangeTestId,
+  trailing = null,
   className = undefined,
 }) {
   const inputRef = useRef(null);
@@ -152,10 +153,10 @@ export default function ScrubField({
   });
 
   const fieldClass = showRange
-    ? "flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700"
+    ? "group/field flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700"
     : bare
-    ? `flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
-    : `flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
+    ? `group/field flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
+    : `group/field flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
 
   const field = (
     <div
@@ -209,6 +210,11 @@ export default function ScrubField({
           {suffix}
         </span>
       ) : null}
+      {trailing ? (
+        <span data-inspector-part="motion" className="flex shrink-0 items-center pr-1.5">
+          {trailing}
+        </span>
+      ) : null}
     </div>
   );
   if (!showRange) return field;
@@ -247,5 +253,7 @@ ScrubField.propTypes = {
   disabled: PropTypes.bool,
   showRange: PropTypes.bool,
   rangeTestId: PropTypes.string,
+  /** Optional control rendered inside the field, after the unit suffix. */
+  trailing: PropTypes.node,
   className: PropTypes.string,
 };
