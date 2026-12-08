@@ -264,7 +264,11 @@ impl CanvasLayers {
             && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
         set_masks_to_bounds(layer, clips);
         let radius = corner_radius(node) * zoom;
-        if radius > 0.0 { set_corner_radius(layer, f64::from(radius)); }
+        if radius > 0.0 {
+            set_corner_radius(layer, f64::from(radius));
+            // The radius must also clip bitmap contents, not just the border.
+            set_masks_to_bounds(layer, true);
+        }
 
         let editing = state.editing_text == Some(node.id.as_str());
         if node.kind != "group" && !editing {

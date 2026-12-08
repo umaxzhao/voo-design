@@ -3014,6 +3014,9 @@ fn paint_shape_stroke(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, 
         size(bounds.size.width + px(expand * 2.0), bounds.size.height + px(expand * 2.0)),
     );
     let mut border = fill(expanded, rgba(0x00000000));
+    if stroke_position(node) == "inside" {
+        border.corner_radii = node_corner_radii(node, zoom);
+    }
     border.border_widths = gpui::Edges::all(px(width));
     border.border_color = with_opacity(stroke_color, node.opacity).into();
     border.border_style = BorderStyle::Solid;
@@ -3342,6 +3345,22 @@ pub(crate) fn vertical_glyphs(lines: &[(String, usize)], font_size: f32, line_he
     glyphs
 }
 
+/// Rounded rectangle as SVG path commands (per-corner radii).
+fn rounded_rect_path(x: f32, y: f32, width: f32, height: f32, tl: f32, tr: f32, br: f32, bl: f32) -> String {
+    let width = width.max(1.0);
+    let height = height.max(1.0);
+    let clamp = |radius: f32| radius.max(0.0).min(width / 2.0).min(height / 2.0);
+    let (tl, tr, br, bl) = (clamp(tl), clamp(tr), clamp(br), clamp(bl));
+    format!(
+        "M {} {} H {} A {tr},{tr} 0 0 1 {} {} V {} A {br},{br} 0 0 1 {} {} H {} A {bl},{bl} 0 0 1 {} {} V {} A {tl},{tl} 0 0 1 {} {} Z",
+        x + tl, y,
+        x + width - tr, x + width, y + tr,
+        y + height - br, x + width - br, y + height,
+        x + bl, x, y + height - bl,
+        y + tl, x + tl, y,
+    )
+}
+
 fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format().ok()?;
@@ -3625,7 +3644,17 @@ pub(crate) fn document_to_svg_with(
     }
     let mut crop_defs = String::new();
     for node in &document.nodes {
-        if node.kind == "image" && node.image_crop().is_some() {
+        if node.kind != "image" { continue; }
+        let radii = node_corner_radii(node, 1.0);
+        let (tl, tr, br, bl) = (
+            f32::from(radii.top_left), f32::from(radii.top_right),
+            f32::from(radii.bottom_right), f32::from(radii.bottom_left));
+        if tl.max(tr).max(br).max(bl) > 0.0 {
+            crop_defs.push_str(&format!(
+                "    <clipPath id=\"round-{}\"><path d=\"{}\"/></clipPath>\n",
+                node.id, rounded_rect_path(node.x, node.y, node.width, node.height, tl, tr, br, bl)));
+        }
+        if node.image_crop().is_some() {
             crop_defs.push_str(&format!(
                 "    <clipPath id=\"crop-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
                 node.id, node.x, node.y, node.width, node.height));
@@ -3756,6 +3785,12 @@ pub(crate) fn document_to_svg_with(
         };
         match node.kind.as_str() {
             "image" => {
+                let radii = node_corner_radii(node, 1.0);
+                let rounded = f32::from(radii.top_left).max(f32::from(radii.top_right))
+                    .max(f32::from(radii.bottom_right)).max(f32::from(radii.bottom_left)) > 0.0;
+                if rounded {
+                    out.push_str(&format!("  <g clip-path=\"url(#round-{})\">\n", node.id));
+                }
                 let asset = node.extra.get("imageId").and_then(Value::as_str)
                     .and_then(|id| assets.iter().find(|asset| asset.id == id));
                 match asset {
@@ -3776,6 +3811,7 @@ pub(crate) fn document_to_svg_with(
                                 "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"{opacity}{transform}{effect}/>\n",
                                 node.x, node.y, node.width, node.height, href)),
                         }
+                        if rounded { out.push_str("  </g>\n"); }
                         if let Some((_, width, position)) = &stroke_info {
                             // Inset/expand so a centered SVG stroke lands inside
                             // or outside the node box like the PSD original.
@@ -3792,6 +3828,7 @@ pub(crate) fn document_to_svg_with(
                     }
                     None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
                 }
+                if rounded && asset.is_none() { out.push_str("  </g>\n"); }
             }
             "video" => {
                 out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
@@ -4686,6 +4723,18 @@ mod tests {
         path.kind = "path".into();
         path.extra.insert("baseWidth".into(), Value::from(100.0));
         assert_eq!(EditorView::pen_scale(&path), (2.0, 1.0));
+    }
+
+    #[test]
+    fn rounded_rect_paths_clamp_and_emit_arcs() {
+        let uniform = rounded_rect_path(0.0, 0.0, 100.0, 50.0, 10.0, 10.0, 10.0, 10.0);
+        assert!(uniform.starts_with("M 10 0 H 90 A 10,10 0 0 1 100 10 V 40"));
+        assert!(uniform.ends_with("A 10,10 0 0 1 10 0 Z"));
+        // Radii are clamped to half the smaller side.
+        let clamped = rounded_rect_path(0.0, 0.0, 100.0, 50.0, 400.0, 0.0, 0.0, 0.0);
+        assert!(clamped.starts_with("M 25 0"));
+        let square = rounded_rect_path(0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0);
+        assert!(square.contains("A 0,0"));
     }
 
     #[test]
