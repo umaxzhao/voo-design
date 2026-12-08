@@ -785,7 +785,32 @@ export { Layers2 as IconLayers2 } from "lucide-react";
 export { CornerDownRight as IconClipMask } from "lucide-react";
 export { Lock as IconLock } from "lucide-react";
 export { Unlock as IconUnlock } from "lucide-react";
-export { Grid3x3 as IconTransparency } from "lucide-react";
+/** Locked pixels: a 2×2 grid with only the top-left and bottom-right cells filled. */
+export function IconTransparency({
+  size = 16,
+  className = "",
+  strokeWidth = ICON_STROKE_WIDTH,
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden="true"
+    >
+      <rect x="4" y="4" width="7" height="7" fill="currentColor" stroke="none" />
+      <rect x="13" y="4" width="7" height="7" />
+      <rect x="4" y="13" width="7" height="7" />
+      <rect x="13" y="13" width="7" height="7" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
 export { Move as IconMove } from "lucide-react";
 export { Link2 as IconLink } from "lucide-react";
 export { Unlink2 as IconUnlink } from "lucide-react";
