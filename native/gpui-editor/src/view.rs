@@ -954,8 +954,7 @@ impl EditorView {
                 "video" | "model3d" | "adjustment" | "boolean" => {}
                 _ => {
                     let paint = |window: &mut Window| {
-                        paint_rotated_quad(window, node_bounds,
-                            with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation);
+                        paint_node_quad(window, node, node_bounds, self.zoom, rotation);
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
@@ -1382,6 +1381,67 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
     if let Ok(path) = path.build() { window.paint_path(path, with_opacity(color(fill), opacity)); }
 }
 
+fn node_corner_radii(node: &Node, zoom: f32) -> gpui::Corners<Pixels> {
+    let Some(value) = node.extra.get("cornerRadius") else {
+        return gpui::Corners::all(px(0.0));
+    };
+    if let Some(number) = value.as_f64() {
+        return gpui::Corners::all(px(number as f32 * zoom));
+    }
+    let Some(map) = value.as_object() else {
+        return gpui::Corners::all(px(0.0));
+    };
+    let radius = |key: &str| px(map.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom);
+    gpui::Corners {
+        top_left: radius("tl"),
+        top_right: radius("tr"),
+        bottom_right: radius("br"),
+        bottom_left: radius("bl"),
+    }
+}
+
+fn node_shadow(node: &Node, zoom: f32) -> Option<gpui::BoxShadow> {
+    let shadow = node.extra.get("shadow")?.as_object()?;
+    if shadow.get("enabled").and_then(Value::as_bool) != Some(true) { return None; }
+    let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    Some(gpui::BoxShadow {
+        color: with_opacity(
+            color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000")),
+            node.opacity,
+        ).into(),
+        offset: point(px(value("offsetX") * zoom), px(value("offsetY") * zoom)),
+        blur_radius: px(value("blur") * zoom),
+        spread_radius: px(0.0),
+    })
+}
+
+fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
+    let radii = node_corner_radii(node, zoom);
+    if rotation == 0.0 {
+        if let Some(shadow) = node_shadow(node, zoom) {
+            window.paint_shadows(bounds, radii, &[shadow]);
+        }
+    }
+    let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+    let alpha = node.opacity * fill_opacity.clamp(0.0, 1.0);
+    if rotation != 0.0 {
+        paint_rotated_quad(window, bounds,
+            with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha), rotation);
+        return;
+    }
+    let mut quad = fill(bounds, with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha));
+    quad.corner_radii = radii;
+    if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
+        let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32 * zoom;
+        if width > 0.0 {
+            quad.border_widths = gpui::Edges::all(px(width));
+            quad.border_color = with_opacity(color(stroke), node.opacity).into();
+            quad.border_style = BorderStyle::Solid;
+        }
+    }
+    window.paint_quad(quad);
+}
+
 fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, degrees: f32) {
     if degrees == 0.0 {
         window.paint_quad(fill(bounds, color));
@@ -1761,6 +1821,22 @@ mod tests {
         assert!(!svg.contains("missing image asset"));
         let missing = document_to_svg(&document, &[]);
         assert!(missing.contains("missing image asset"));
+    }
+
+    #[test]
+    fn corner_radius_reads_scalars_and_per_corner_objects() {
+        let scalar = text_node(serde_json::json!({ "cornerRadius": 8 }));
+        let radii = node_corner_radii(&scalar, 2.0);
+        assert_eq!(f32::from(radii.top_left), 16.0);
+        assert_eq!(f32::from(radii.bottom_right), 16.0);
+        let per_corner = text_node(serde_json::json!({
+            "cornerRadius": { "tl": 1, "tr": 2, "br": 3, "bl": 4 }
+        }));
+        let radii = node_corner_radii(&per_corner, 1.0);
+        assert_eq!(f32::from(radii.top_right), 2.0);
+        assert_eq!(f32::from(radii.bottom_left), 4.0);
+        let none = text_node(serde_json::json!({}));
+        assert_eq!(f32::from(node_corner_radii(&none, 1.0).top_left), 0.0);
     }
 
     #[test]
