@@ -5,6 +5,7 @@ import { useI18n } from "../use_i18n.js";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
 import { setAutoKeyEnabled, useAutoKeyEnabled } from "./editor_properties/motion_auto_key.js";
+import BezierEasingEditor from "./bezier_easing_editor.jsx";
 
 const HEIGHT_STORAGE_KEY = "voo.motionTimelineHeight";
 const readStoredHeight = () => {
@@ -127,6 +128,7 @@ export default function EditorMotionTimeline({
   const autoKey = useAutoKeyEnabled();
   const [time, setTime] = useState(0);
   const [panelHeight, setPanelHeight] = useState(readStoredHeight);
+  const [easingOpen, setEasingOpen] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [scroll, setScroll] = useState(0);
   const [dragFrame, setDragFrame] = useState(null);
@@ -174,6 +176,9 @@ export default function EditorMotionTimeline({
   useEffect(() => {
     if (zoom === 1) setScroll(0);
   }, [zoom]);
+  useEffect(() => {
+    if (!currentFrame) setEasingOpen(false);
+  }, [currentFrame]);
   useEffect(() => () => setMotionPlayhead(0), []);
   useEffect(() => {
     if (!playing) return;
@@ -252,17 +257,31 @@ export default function EditorMotionTimeline({
     editFrameFor(selectedNode, property, nextValue);
   }
 
-  function setCurrentEasing(easing) {
+  function applyEasing(easing, { commit = true } = {}) {
     if (!canEdit || !currentFrame) return;
+    const currentKey = keyId(selectedNode.id, property, currentFrame.time);
+    const targets = selectedKeysRef.current.has(currentKey)
+      ? [...selectedKeysRef.current.values()]
+      : [{ nodeId: selectedNode.id, property, time: currentFrame.time }];
     const live = engine.getDocument();
-    const next = setMotionKeyframeEasing(
-      { ...live, timeline: getMotionTimeline(live) },
-      selectedNode.id,
-      property,
-      currentFrame.time,
-      easing,
-    );
-    engine.setDoc(next, { name: t("editor.motion.easing") });
+    let next = live;
+    for (const target of targets) {
+      next = setMotionKeyframeEasing(
+        { ...next, timeline: getMotionTimeline(next) },
+        target.nodeId,
+        target.property,
+        target.time,
+        easing,
+      );
+    }
+    if (next !== live) {
+      engine.setDoc(next, commit
+        ? { name: t("editor.motion.easing") }
+        : { commit: false, preview: true });
+    } else if (commit) {
+      // A live preview already wrote this value; land that preview now.
+      engine.commit?.(t("editor.motion.easing"));
+    }
   }
 
   function toggleRowKeyframe(entry) {
@@ -561,20 +580,19 @@ export default function EditorMotionTimeline({
               <Diamond size={12} fill={currentFrame ? "currentColor" : "none"} />
             </button>
             {currentFrame ? (
-              <select
-                data-testid="motion-easing"
+              <button
+                type="button"
+                data-testid="motion-easing-trigger"
                 aria-label={t("editor.motion.easing")}
+                aria-expanded={easingOpen}
                 title={t("editor.motion.easing")}
-                value={currentFrame.easing ?? "linear"}
-                onChange={(event) => setCurrentEasing(event.currentTarget.value)}
-                className={`${FIELD} h-6 w-[78px] bg-neutral-900/80 px-1 text-[10px]`}
+                onClick={() => setEasingOpen((open) => !open)}
+                className={`${FIELD} h-6 max-w-[98px] truncate bg-neutral-900/80 px-1.5 text-left text-[10px] ${easingOpen ? "text-[#b2ffd6]" : ""}`}
               >
-                {["linear", "ease-in", "ease-out", "ease-in-out", "hold"].map((easing) => (
-                  <option key={easing} value={easing}>
-                    {t(`editor.motion.easing.${easing}`)}
-                  </option>
-                ))}
-              </select>
+                {String(currentFrame.easing ?? "linear").startsWith("cubic-bezier")
+                  ? t("editor.motion.easing.custom")
+                  : t(`editor.motion.easing.${currentFrame.easing ?? "linear"}`)}
+              </button>
             ) : null}
           </div>
         ) : null}
@@ -589,6 +607,15 @@ export default function EditorMotionTimeline({
           <X size={14} />
         </button>
       </header>
+
+      {easingOpen && currentFrame ? (
+        <div className="shrink-0 px-2 pb-1">
+          <BezierEasingEditor
+            value={currentFrame.easing ?? "linear"}
+            onChange={applyEasing}
+          />
+        </div>
+      ) : null}
 
       {/* Ruler & Tracks Area (2-column NLE alignment) */}
       <div className="flex min-h-0 flex-1 flex-col">
