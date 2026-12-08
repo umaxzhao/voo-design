@@ -76,6 +76,7 @@ struct LayerRecord {
     hidden: bool,
     name: String,
     mask: Option<(i32, i32, i32, i32)>,
+    text: Option<String>,
 }
 
 pub fn import_psd(bytes: &[u8]) -> Result<(Document, Vec<Asset>), String> {
@@ -180,6 +181,24 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
         if rgba.chunks(4).all(|pixel| pixel[3] == 0) {
             continue;
         }
+        if let Some(text) = record.text.as_deref().filter(|text| !text.trim().is_empty()) {
+            // Editable text: the layer box comes from Photoshop's rendered
+            // bounds, the colour from the rendered pixels. Font size is
+            // approximate because the full type engine data is not parsed.
+            let font_size = (height as f32 * 0.75).max(8.0);
+            let mut node = Node::text(record.left as f32, record.top as f32, text);
+            node.width = width as f32;
+            node.height = height as f32;
+            node.fill = Some(average_color(&rgba));
+            node.opacity = record.opacity as f32 / 255.0;
+            if !record.name.is_empty() {
+                node.extra.insert("name".into(), Value::String(record.name));
+            }
+            node.extra.insert("fontSize".into(), Value::from(font_size));
+            node.extra.insert("textSource".into(), Value::String("psd".into()));
+            layers.push((node, None));
+            continue;
+        }
         let png = encode_png(width as u32, height as u32, rgba)?;
         let asset_id = format!("psd-layer-{}", assets.len());
         assets.push(Asset { id: asset_id.clone(), mime: "image/png".into(), bytes: png });
@@ -210,6 +229,8 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Optio
         });
         layers.push((node, mask));
     }
+    // PSD stores layers top-first; the document paints bottom-first.
+    layers.reverse();
     Ok(layers)
 }
 
@@ -255,12 +276,32 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
     let ranges = reader.u32()? as usize;
     reader.skip(ranges)?;
     let name_length = reader.u8()? as usize;
-    let name = String::from_utf8_lossy(reader.take(name_length)?).to_string();
+    let mut name = String::from_utf8_lossy(reader.take(name_length)?).to_string();
     let consumed = 1 + name_length;
     reader.skip((4 - consumed % 4) % 4)?;
-    if reader.offset < extra_end {
-        reader.offset = extra_end;
+    let mut text = None;
+    // Remaining additional-layer-info blocks: 'luni' for the unicode name and
+    // 'TySh' for the editable text contents.
+    while reader.offset + 12 <= extra_end {
+        if reader.take(4)? != b"8BIM" { break; }
+        let key = reader.take(4)?.to_vec();
+        let length = reader.u32()? as usize;
+        let block_end = reader.offset + length;
+        match key.as_slice() {
+            b"luni" => {
+                if let Some(unicode) = unicode_string(reader.take(length)?) {
+                    if !unicode.is_empty() { name = unicode; }
+                }
+            }
+            b"TySh" => {
+                text = tysh_text(reader.take(length)?);
+            }
+            _ => { reader.skip(length)?; }
+        }
+        reader.offset = block_end + (4 - length % 4) % 4;
     }
+    // Always realign on the declared extra length, even if a block overshot.
+    reader.offset = extra_end;
     Ok(LayerRecord {
         top, left, bottom, right,
         channels,
@@ -269,6 +310,7 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
         hidden: flags & 0x02 != 0,
         name,
         mask,
+        text,
     })
 }
 
@@ -444,6 +486,51 @@ fn unpack_bits(input: &[u8], expected: usize, out: &mut Vec<u8>) -> Result<(), S
     Ok(())
 }
 
+/// A PSD unicode string: u32 UTF-16 unit count then big-endian units.
+fn unicode_string(data: &[u8]) -> Option<String> {
+    if data.len() < 4 { return None; }
+    let count = u32::from_be_bytes([data[0], data[1], data[2], data[3]]) as usize;
+    let bytes = data.get(4..4 + count.checked_mul(2)?)?;
+    let units: Vec<u16> = bytes.chunks_exact(2)
+        .map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
+    String::from_utf16(&units).ok()
+}
+
+/// Text contents from the 'TySh' type-engine block. Full descriptor parsing is
+/// out of scope, so this reads the 'Txt ' key followed by a 'TEXT' unicode
+/// string, which is how Photoshop writes the layer's characters.
+fn tysh_text(data: &[u8]) -> Option<String> {
+    let key = b"Txt ";
+    let mut offset = 0;
+    while let Some(index) = data[offset..].windows(4).position(|window| window == key) {
+        let start = offset + index;
+        if data.get(start + 4..start + 8) == Some(b"TEXT") {
+            if let Some(text) = unicode_string(data.get(start + 8..)?) {
+                let text = text.replace('\r', "\n").trim_end_matches('\0').to_owned();
+                if !text.is_empty() { return Some(text); }
+            }
+        }
+        offset = start + 4;
+    }
+    None
+}
+
+fn average_color(rgba: &[u8]) -> String {
+    let mut sums = [0.0f64; 3];
+    let mut weight = 0.0f64;
+    for pixel in rgba.chunks_exact(4) {
+        if pixel[3] < 16 { continue; }
+        let alpha = f64::from(pixel[3]) / 255.0;
+        for channel in 0..3 {
+            sums[channel] += f64::from(pixel[channel]) * alpha;
+        }
+        weight += alpha;
+    }
+    if weight == 0.0 { return "#000000".into(); }
+    format!("#{:02x}{:02x}{:02x}",
+        (sums[0] / weight) as u8, (sums[1] / weight) as u8, (sums[2] / weight) as u8)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,13 +552,19 @@ mod tests {
         assert!(names.contains(&"Accent".to_string()), "{names:?}");
         assert!(names.contains(&"Caption".to_string()), "{names:?}");
         assert!(names.contains(&"Masked".to_string()), "{names:?}");
-        assert!(document.nodes.iter().all(|node| node.kind == "image"));
+        let caption = document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Caption"))
+            .expect("caption layer");
+        assert_eq!(caption.kind, "text");
+        assert_eq!(caption.extra["text"], "Poster 1");
+        assert_eq!(caption.extra["textSource"], "psd");
+        assert!(document.nodes.iter().all(|node| node.kind == "image" || node.kind == "text"));
         let masked = document.nodes.iter()
             .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Masked")).unwrap();
         assert!(masked.mask_id().is_some());
         assert_eq!(masked.mask_type(), "luminance");
         assert!(assets.iter().all(|asset| asset.mime == "image/png"));
-        assert!(assets.len() >= document.nodes.len() + 1);
+        assert!(assets.len() >= document.nodes.iter().filter(|node| node.kind == "image").count() + 1);
         assert!(assets.iter().all(|asset| asset.bytes.starts_with(b"\x89PNG")));
     }
 
