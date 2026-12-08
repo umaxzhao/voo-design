@@ -13,7 +13,7 @@
 #![allow(unexpected_cfgs)]
 
 use crate::document::{Document, Node};
-use crate::view::{apply_text_case, color, text_line_height, with_opacity, wrap_text};
+use crate::view::{apply_text_case, color, text_line_height, text_stroke, with_opacity, wrap_text};
 use crate::voo::Asset;
 use core_foundation::attributed_string::CFMutableAttributedString;
 use core_foundation::base::{CFRange, TCFType};
@@ -21,7 +21,7 @@ use core_foundation::boolean::CFBoolean;
 use core_foundation::string::CFString;
 use core_graphics::color::CGColor;
 use core_graphics::color_space::CGColorSpace;
-use core_graphics::context::CGContext;
+use core_graphics::context::{CGContext, CGLineJoin, CGTextDrawingMode};
 use core_graphics::data_provider::CGDataProvider;
 use core_graphics::geometry::{CGAffineTransform, CGPoint, CGRect, CGSize};
 use core_graphics::image::CGImage;
@@ -464,6 +464,13 @@ impl CanvasLayers {
         let key = bitmap_key(node);
         self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
             ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
+            let stroke = text_stroke(node, 1.0).filter(|(_, width)| *width > 0.0);
+            if let Some((stroke_color, width)) = stroke {
+                ctx.set_rgb_stroke_color(f64::from(stroke_color.r), f64::from(stroke_color.g),
+                    f64::from(stroke_color.b), f64::from(stroke_color.a));
+                ctx.set_line_width(f64::from(width));
+                ctx.set_line_join(CGLineJoin::CGLineJoinRound);
+            }
             for (index, line) in lines.iter().enumerate() {
                 let ct_line = ct_line(line, &font);
                 let line_width = ct_line.get_typographic_bounds().width;
@@ -477,6 +484,11 @@ impl CanvasLayers {
                 ctx.translate(x, baseline);
                 ctx.scale(1.0, -1.0);
                 ctx.set_text_position(0.0, 0.0);
+                if stroke.is_some() {
+                    ctx.set_text_drawing_mode(CGTextDrawingMode::CGTextStroke);
+                    ct_line.draw(ctx);
+                    ctx.set_text_drawing_mode(CGTextDrawingMode::CGTextFill);
+                }
                 ct_line.draw(ctx);
                 ctx.restore();
             }

@@ -1468,6 +1468,8 @@ impl EditorView {
         let box_width = node.width * self.zoom;
         let align = node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left");
         let decoration_thickness = px((font_size * 0.07).max(1.0));
+        let shadow = text_shadow(node, self.zoom);
+        let stroke = text_stroke(node, self.zoom);
         let selection = if editing {
             (self.text_anchor.min(self.text_caret), self.text_anchor.max(self.text_caret))
         } else {
@@ -1539,6 +1541,37 @@ impl EditorView {
                 _ => px(0.0),
             };
             let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
+            let plain_run = |run_color: Hsla| TextRun {
+                len: line_text.len(),
+                font: selected_font.clone(),
+                color: run_color,
+                background_color: None,
+                underline: None,
+                strikethrough: None,
+            };
+            if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
+                let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
+                let shadow_line = window.text_system().shape_line(
+                    SharedString::from(line_text.to_owned()), px(font_size),
+                    std::slice::from_ref(&run), None);
+                let _ = shadow_line.paint(
+                    point(origin.x + px(dx), origin.y + px(dy)), line_height, window, cx);
+            }
+            if let Some((stroke_color, width)) = stroke {
+                // GPUI cannot outline glyphs, so the outline is approximated by
+                // painting the line in eight directions around the caret.
+                let run = plain_run(stroke_color.into());
+                let stroke_line = window.text_system().shape_line(
+                    SharedString::from(line_text.to_owned()), px(font_size),
+                    std::slice::from_ref(&run), None);
+                let radius = width / 2.0;
+                for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
+                    (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                    let _ = stroke_line.paint(
+                        point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                        line_height, window, cx);
+                }
+            }
             let _ = line.paint(origin, line_height, window, cx);
             top += f32::from(line_height);
         }
@@ -2719,6 +2752,38 @@ fn fallback_text_width(line: &str, font_size: f32) -> f32 {
         .sum::<f32>() * font_size
 }
 
+/// Drop shadow of a text node: (dx, dy, colour, opacity). Blur is not
+/// expressible with GPUI glyph painting and is left to the layer canvas.
+fn text_shadow(node: &Node, zoom: f32) -> Option<(f32, f32, Rgba, f32)> {
+    let shadow = node.extra.get("effects").and_then(|effects| effects.get("shadow"))
+        .or_else(|| node.extra.get("shadow"))?;
+    if shadow.get("enabled").and_then(Value::as_bool) != Some(true) { return None; }
+    let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let opacity = shadow.get("opacity").and_then(Value::as_f64)
+        .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+    let shadow_color = try_color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000"))
+        .unwrap_or_else(|| color("#000000"));
+    Some((value("offsetX") * zoom, value("offsetY") * zoom, shadow_color, opacity))
+}
+
+/// Text outline: the node's own stroke wins over the PSD stroke effect.
+pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
+    if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
+        let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        return (width > 0.0).then(|| (
+            try_color(stroke).unwrap_or_else(|| color("#000000")), width * zoom));
+    }
+    let effect = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))?;
+    let width = effect.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    if width <= 0.0 { return None; }
+    Some((
+        try_color(effect.get("color").and_then(Value::as_str).unwrap_or("#000000"))
+            .unwrap_or_else(|| color("#000000")),
+        width * zoom,
+    ))
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -3815,6 +3880,32 @@ mod tests {
         assert!(svg.contains("x=\"-30\""), "{svg}");
         let png = document_to_png(&document, &[], 1.0).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn text_shadow_and_stroke_read_effects_with_precedence() {
+        let mut node = Node::text(0.0, 0.0, "Hi");
+        assert_eq!(text_shadow(&node, 1.0), None);
+        assert_eq!(text_stroke(&node, 1.0), None);
+        node.extra.insert("effects".into(), serde_json::json!({
+            "shadow": { "enabled": true, "color": "#000000", "offsetX": 4, "offsetY": -2, "opacity": 50 },
+            "stroke": { "enabled": true, "color": "#0000ff", "width": 3 }
+        }));
+        let (dx, dy, _, opacity) = text_shadow(&node, 2.0).unwrap();
+        assert_eq!((dx, dy), (8.0, -4.0));
+        assert!((opacity - 0.5).abs() < 0.001);
+        let (_, width) = text_stroke(&node, 2.0).unwrap();
+        assert_eq!(width, 6.0);
+        // A node stroke wins over the effect.
+        node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
+        node.extra.insert("strokeWidth".into(), Value::from(1.0));
+        let (color_value, width) = text_stroke(&node, 1.0).unwrap();
+        assert_eq!(width, 1.0);
+        assert_eq!(u32::from(color_value) >> 8, 0xff0000);
+        node.extra.insert("effects".into(), serde_json::json!({
+            "shadow": { "enabled": false }
+        }));
+        assert_eq!(text_shadow(&node, 1.0), None);
     }
 
     #[test]
