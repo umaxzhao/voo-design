@@ -123,6 +123,12 @@ describe("Agent Panel Model Selector & CLI Groups", () => {
 
       expect(html).toContain('data-testid="agent-composer-model-pill"');
       expect(html.match(/aria-haspopup="menu"/g)).toHaveLength(1);
+      // Model selection leads the composer row; the attachment action follows it.
+      const modelIndex = html.indexOf('data-testid="agent-composer-model-pill"');
+      const attachmentIndex = html.indexOf("welcome.prompt.addAttachment");
+      expect(attachmentIndex).toBeGreaterThan(modelIndex);
+      expect(html).toContain("lucide-plus");
+      expect(html).not.toContain("lucide-paperclip");
     });
 
     it("renders with chosen model when setting is changed", () => {

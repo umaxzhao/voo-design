@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
-import { ArrowUp, ChevronDown, History, PanelLeft, Paperclip, Plus } from "lucide-react";
+import { ArrowUp, ChevronDown, History, PanelLeft, Plus } from "lucide-react";
 import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
@@ -363,8 +363,6 @@ export default function AgentPanelView({
           className="w-full resize-none bg-transparent text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
         />
         <div className="flex items-center gap-2 pt-2">
-          {references && <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Paperclip size={15} /></button>}
-          <span className="min-w-0 flex-1" aria-hidden="true" />
           {currentModel && (
             <button
               type="button"
@@ -385,6 +383,8 @@ export default function AgentPanelView({
               <AgentModelLabel modelId={currentModel} size={12} />
             </button>
           )}
+          {references && <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>}
+          <span className="min-w-0 flex-1" aria-hidden="true" />
           <ReasoningEffortControl
             efforts={reasoningEfforts}
             value={reasoningEffort}
