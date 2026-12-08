@@ -25,7 +25,7 @@ pub struct EditorView {
     assets: Vec<Asset>,
     images: HashMap<String, Arc<RenderImage>>,
     status: String,
-    selected: Option<String>,
+    selected: Vec<String>,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -69,7 +69,8 @@ impl EditorView {
             None => (starter_document(), None, Vec::new(), "New document".into()),
         };
         let images = decode_images(&assets);
-        let selected = document.nodes.iter().find(|node| node.is_frame).map(|node| node.id.clone());
+        let selected = document.nodes.iter().find(|node| node.is_frame)
+            .map(|node| node.id.clone()).into_iter().collect();
         Self {
             history: History::new(document),
             focus_handle: cx.focus_handle(),
@@ -97,7 +98,7 @@ impl EditorView {
         match Project::open(&path) {
             Ok(project) => {
                 self.selected = project.document.nodes.iter()
-                    .find(|node| node.is_frame).map(|node| node.id.clone());
+                    .find(|node| node.is_frame).map(|node| node.id.clone()).into_iter().collect();
                 self.history = History::new(project.document);
                 self.path = Some(project.path);
                 self.images = decode_images(&project.assets);
@@ -140,7 +141,7 @@ impl EditorView {
             id = Some(document.add(Node::rect(x, y, 180.0, 120.0)));
             Ok(())
         });
-        self.selected = id;
+        self.selected = id.into_iter().collect();
         cx.notify();
     }
 
@@ -154,30 +155,51 @@ impl EditorView {
             id = Some(document.add(Node::frame(x, y, 360.0, 260.0)));
             Ok(())
         });
-        self.selected = id;
+        self.selected = id.into_iter().collect();
         cx.notify();
     }
 
     fn delete_selected(&mut self, cx: &mut Context<Self>) {
-        let Some(id) = self.selected.clone() else { return };
-        let _ = self.history.commit(|document| document.remove_subtree(&id));
-        self.selected = None;
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let _ = self.history.commit(|document| document.remove_subtrees(&roots));
+        self.selected.clear();
         cx.notify();
     }
 
     fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
-        let Some(id) = self.selected.clone() else { return };
-        if self.history.commit(|document| document.move_nodes(&HashSet::from([id]), dx, dy)).is_ok() {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        if self.history.commit(|document| document.move_nodes(&roots, dx, dy)).is_ok() {
+            cx.notify();
+        }
+    }
+
+    fn duplicate_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let mut duplicates = None;
+        let committed = self.history.commit(|document| {
+            duplicates = Some(document.duplicate_subtrees(&roots)?);
+            Ok(())
+        });
+        if committed.is_ok() {
+            if let Some(ids) = duplicates {
+                self.selected = ids.into_iter().collect();
+            }
             cx.notify();
         }
     }
 
     fn undo(&mut self, cx: &mut Context<Self>) {
-        if self.history.undo() { self.selected = None; cx.notify(); }
+        if self.history.undo() { self.selected.clear(); cx.notify(); }
     }
 
     fn redo(&mut self, cx: &mut Context<Self>) {
-        if self.history.redo() { self.selected = None; cx.notify(); }
+        if self.history.redo() { self.selected.clear(); cx.notify(); }
     }
 
     fn fit(&mut self, width: f32, height: f32) {
@@ -226,7 +248,7 @@ impl EditorView {
     }
 
     fn handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<Handle> {
-        let selected = self.selected.as_ref()?;
+        let [selected] = self.selected.as_slice() else { return None };
         let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
         let bounds = self.node_bounds(node, origin);
         let x = position.x - bounds.origin.x;
@@ -266,19 +288,34 @@ impl EditorView {
         }
         let (x, y) = self.screen_to_document(event.position, origin);
         let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
-        self.selected = hit;
-        self.drag = self.selected.as_ref().map(|_| Drag {
-            mode: DragMode::Move,
-            last: event.position,
-            snapshot: self.history.document().clone(),
-            moved: false,
-        });
+        let additive = event.modifiers.shift;
+        match hit {
+            Some(id) if additive => {
+                if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
+                    self.selected.remove(index);
+                } else {
+                    self.selected.push(id);
+                }
+            }
+            Some(id) if !self.selected.contains(&id) => self.selected = vec![id],
+            Some(_) => {}
+            None if !additive => self.selected.clear(),
+            None => {}
+        }
+        self.drag = if additive || self.selected.is_empty() { None } else {
+            Some(Drag {
+                mode: DragMode::Move,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                moved: false,
+            })
+        };
         cx.notify();
     }
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if !event.dragging() { return; }
-        let Some(selected) = self.selected.clone() else { return };
+        if self.selected.is_empty() { return; }
         let Some(drag) = self.drag.as_mut() else { return };
         let delta = event.position - drag.last;
         if delta.x == px(0.0) && delta.y == px(0.0) { return; }
@@ -286,8 +323,15 @@ impl EditorView {
         let dx = f32::from(delta.x) / self.zoom;
         let dy = f32::from(delta.y) / self.zoom;
         let changed = match drag.mode {
-            DragMode::Move => self.history.document_mut().move_nodes(&HashSet::from([selected]), dx, dy).is_ok(),
+            DragMode::Move => {
+                let roots = {
+                    let ids = self.selected.iter().cloned().collect();
+                    self.history.document().selection_roots(&ids)
+                };
+                self.history.document_mut().move_nodes(&roots, dx, dy).is_ok()
+            }
             DragMode::Resize(handle) => {
+                let Some(selected) = self.selected.first().cloned() else { return };
                 let Some(node) = self.history.document().nodes.iter().find(|node| node.id == selected) else { return };
                 let (mut x, mut y, mut width, mut height) = (node.x, node.y, node.width, node.height);
                 if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
@@ -347,7 +391,12 @@ impl EditorView {
             "right" => self.nudge(if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
-            "escape" => { self.selected = None; cx.notify(); }
+            "escape" => { self.selected.clear(); cx.notify(); }
+            "a" if modifiers.control || modifiers.platform => {
+                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
+                cx.notify();
+            }
+            "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
             "0" if !modifiers.control && !modifiers.platform => {
                 if let Some(origin) = self.stage_origin {
                     self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
@@ -459,9 +508,11 @@ impl EditorView {
             }
         }
 
-        if let Some(selected) = self.selected.as_ref().and_then(|id| document.nodes.iter().find(|node| &node.id == id)) {
+        for id in &self.selected {
+            let Some(selected) = document.nodes.iter().find(|node| &node.id == id) else { continue };
             let selection = self.node_bounds(selected, bounds);
             window.paint_quad(outline(selection, rgb(MINT), BorderStyle::Solid));
+            if self.selected.len() != 1 { continue; }
             for (x, y) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
                 (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
                 let handle = Bounds::new(
@@ -481,20 +532,24 @@ impl Render for EditorView {
             self.focus_handle.focus(window);
         }
         let selected = self.selected.clone();
-        let inspector = selected.as_ref().and_then(|id| {
-            self.history.document().nodes.iter().find(|node| &node.id == id)
-        }).map(|node| {
-            vec![
-                format!("X  {:.0}    Y  {:.0}", node.x, node.y),
-                format!("W  {:.0}    H  {:.0}", node.width, node.height),
-                format!("Fill  {}", node.fill.as_deref().unwrap_or("—")),
-                format!("Rotation  {:.1}°", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0)),
-            ]
-        });
+        let inspector = if selected.len() > 1 {
+            Some(vec![format!("{} layers selected", selected.len())])
+        } else {
+            selected.first().and_then(|id| {
+                self.history.document().nodes.iter().find(|node| &node.id == id)
+            }).map(|node| {
+                vec![
+                    format!("X  {:.0}    Y  {:.0}", node.x, node.y),
+                    format!("W  {:.0}    H  {:.0}", node.width, node.height),
+                    format!("Fill  {}", node.fill.as_deref().unwrap_or("—")),
+                    format!("Rotation  {:.1}°", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0)),
+                ]
+            })
+        };
         let rows = self.history.document().nodes.iter().rev().map(|node| {
             let id = node.id.clone();
             let select_id = id.clone();
-            let active = selected.as_deref() == Some(id.as_str());
+            let active = selected.contains(&id);
             let label = node.extra.get("name").and_then(|name| name.as_str())
                 .map(str::to_owned).unwrap_or_else(|| {
                     if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
@@ -508,8 +563,16 @@ impl Render for EditorView {
                 .text_sm()
                 .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                 .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
-                .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
-                    view.selected = Some(select_id.clone());
+                .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                    if event.modifiers.shift {
+                        if let Some(index) = view.selected.iter().position(|selected| selected == &select_id) {
+                            view.selected.remove(index);
+                        } else {
+                            view.selected.push(select_id.clone());
+                        }
+                    } else {
+                        view.selected = vec![select_id.clone()];
+                    }
                     cx.notify();
                 }))
                 .child(label)

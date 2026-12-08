@@ -157,6 +157,24 @@ impl Document {
         }).collect()
     }
 
+    /// Keep only the selected ids that have no ancestor among the selected ids.
+    /// Group edits then never apply twice to a nested node.
+    pub fn selection_roots(&self, ids: &HashSet<String>) -> HashSet<String> {
+        let parents: HashMap<&str, Option<&str>> = self.nodes.iter()
+            .map(|node| (node.id.as_str(), node.parent_id.as_deref()))
+            .collect();
+        ids.iter().filter(|id| {
+            let mut parent = parents.get(id.as_str()).copied().flatten();
+            let mut visited = HashSet::new();
+            while let Some(current) = parent {
+                if ids.contains(current) { return false; }
+                if !visited.insert(current) { return false; }
+                parent = parents.get(current).copied().flatten();
+            }
+            true
+        }).cloned().collect()
+    }
+
     pub fn move_nodes(&mut self, roots: &HashSet<String>, dx: f32, dy: f32) -> Result<(), String> {
         if !dx.is_finite() || !dy.is_finite() {
             return Err("movement must be finite".into());
@@ -205,6 +223,7 @@ impl Document {
         Ok(())
     }
 
+    #[allow(dead_code)] // kept as the single-root convenience API
     pub fn remove_subtree(&mut self, root: &str) -> Result<(), String> {
         if !self.nodes.iter().any(|node| node.id == root) {
             return Err(format!("missing node {root}"));
@@ -212,6 +231,43 @@ impl Document {
         let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
         self.nodes.retain(|node| !ids.contains(&node.id));
         Ok(())
+    }
+
+    pub fn remove_subtrees(&mut self, roots: &HashSet<String>) -> Result<(), String> {
+        if roots.iter().any(|id| !self.nodes.iter().any(|node| &node.id == id)) {
+            return Err("cannot remove a missing node".into());
+        }
+        let ids = self.subtree_ids(roots);
+        self.nodes.retain(|node| !ids.contains(&node.id));
+        Ok(())
+    }
+
+    /// Clone the subtrees of `roots`, assigning fresh ids while keeping
+    /// structure: parents inside the selection point at their clone, ancestors
+    /// outside it stay shared. Returns the ids of the cloned roots.
+    pub fn duplicate_subtrees(&mut self, roots: &HashSet<String>) -> Result<HashSet<String>, String> {
+        if roots.is_empty() { return Ok(HashSet::new()); }
+        if roots.iter().any(|id| !self.nodes.iter().any(|node| &node.id == id)) {
+            return Err("cannot duplicate a missing node".into());
+        }
+        let ids = self.subtree_ids(roots);
+        let mut mapping: HashMap<String, String> = HashMap::new();
+        let mut clones = Vec::new();
+        for node in &self.nodes {
+            if !ids.contains(&node.id) { continue; }
+            let mut clone = node.clone();
+            clone.id = new_id(&node.kind);
+            mapping.insert(node.id.clone(), clone.id.clone());
+            clones.push(clone);
+        }
+        for clone in &mut clones {
+            if let Some(parent) = clone.parent_id.as_ref().and_then(|parent| mapping.get(parent)) {
+                clone.parent_id = Some(parent.clone());
+            }
+        }
+        let duplicated_roots = roots.iter().filter_map(|id| mapping.get(id).cloned()).collect();
+        self.nodes.extend(clones);
+        Ok(duplicated_roots)
     }
 
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
@@ -324,6 +380,61 @@ mod tests {
         let text_node = document.nodes.iter().find(|node| node.id == text).unwrap();
         assert_eq!((text_node.x, text_node.y, text_node.width, text_node.height), (150.0, 130.0, 100.0, 50.0));
         assert_eq!(text_node.extra["fontSize"], 40.0);
+    }
+
+    #[test]
+    fn moving_several_selected_roots_moves_shared_descendants_once() {
+        let mut document = Document::new(800.0, 600.0);
+        let outer = document.add(Node::frame(0.0, 0.0, 400.0, 400.0));
+        let inner = document.add_to(Node::frame(50.0, 50.0, 100.0, 100.0), &outer).unwrap();
+        let leaf = document.add_to(Node::rect(60.0, 60.0, 20.0, 20.0), &inner).unwrap();
+        let sibling = document.add(Node::rect(500.0, 500.0, 50.0, 50.0));
+        let roots = document.selection_roots(&HashSet::from([
+            outer.clone(), inner.clone(), sibling.clone(),
+        ]));
+        assert_eq!(roots, HashSet::from([outer.clone(), sibling.clone()]));
+        document.move_nodes(&roots, 10.0, 20.0).unwrap();
+        let position = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.x, node.y)
+        };
+        assert_eq!(position(&document, &outer), (10.0, 20.0));
+        assert_eq!(position(&document, &inner), (60.0, 70.0));
+        assert_eq!(position(&document, &leaf), (70.0, 80.0));
+        assert_eq!(position(&document, &sibling), (510.0, 520.0));
+    }
+
+    #[test]
+    fn removing_selected_roots_drops_their_subtrees_and_rejects_missing_ids() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 200.0, 200.0));
+        let child = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &frame).unwrap();
+        let keep = document.add(Node::rect(300.0, 300.0, 40.0, 40.0));
+        document.remove_subtrees(&HashSet::from([frame.clone(), child.clone()])).unwrap();
+        assert_eq!(document.nodes.len(), 1);
+        assert_eq!(document.nodes[0].id, keep);
+        assert!(document.remove_subtrees(&HashSet::from([frame])).is_err());
+    }
+
+    #[test]
+    fn duplicating_a_frame_clones_its_children_with_fresh_ids() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 200.0, 200.0));
+        let child = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &frame).unwrap();
+        let copies = document.duplicate_subtrees(&HashSet::from([frame.clone()])).unwrap();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(document.nodes.len(), 4);
+        let copy = copies.iter().next().unwrap();
+        assert_ne!(copy, &frame);
+        let copied_child = document.nodes.iter().find(|node| {
+            node.parent_id.as_deref() == Some(copy.as_str()) && node.id != frame
+        }).unwrap();
+        assert_ne!(copied_child.id, child);
+        assert_eq!(copied_child.width, 20.0);
+        assert!(document.validate().is_ok());
+        document.move_nodes(&HashSet::from([copy.clone()]), 5.0, 5.0).unwrap();
+        let original = document.nodes.iter().find(|node| node.id == child).unwrap();
+        assert_eq!((original.x, original.y), (10.0, 10.0));
     }
 
     #[test]
