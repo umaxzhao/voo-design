@@ -4,7 +4,7 @@ import { countOpen, listOpenComments, normalizeComments, sortedComments } from "
 import { loadIdentity } from "../../collab/identity.js";
 import { docToScreen, screenToDoc } from "../../editor/rulers_geometry.js";
 import { registerCommentEscapeLayer } from "../comment_escape_layers.js";
-import { clampSize } from "../comment_view_helpers.jsx";
+import { clampSize, focusCommentThreadRow } from "../comment_view_helpers.jsx";
 import { dispatchCommentToBot } from "../comment_bot_dispatch.js";
 import { useDesignStore } from "../../../store/design_store.js";
 
@@ -151,7 +151,9 @@ export function useEditorCommentsSurface({ open = false, addMode = false, commen
         return true;
       }
       if (state.selectedId) {
+        const commentId = state.selectedId;
         state.closeThread();
+        focusCommentThreadRow(commentId);
         return true;
       }
       if (state.addMode) {

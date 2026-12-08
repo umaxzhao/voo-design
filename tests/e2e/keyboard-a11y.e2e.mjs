@@ -43,10 +43,18 @@ await withEditorBrowser(async ({ page }) => {
   await page.getByTestId("editor-comment-thread").waitFor({ state: "hidden" });
   await page.waitForFunction(() =>
     document.activeElement?.getAttribute("data-comment-id") === "a11y-comment");
+  // Escape from a thread goes back to the list first, then closes the panel.
+  await page.locator('[data-testid="editor-comment-pin"][data-comment-id="a11y-comment"]').click();
+  await page.getByTestId("editor-comment-thread").waitFor();
+  await page.keyboard.press("Escape");
+  await page.getByTestId("editor-comment-thread").waitFor({ state: "hidden" });
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute("data-comment-id") === "a11y-comment");
+  assert.equal(await commentsPanel.count(), 1, "first Escape keeps the panel open");
   await page.keyboard.press("Escape");
   await commentsPanel.waitFor({ state: "hidden" });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
-  assert.equal(await activeTestId(page), "editor-comments-toggle", "Escape returns focus to the comments entry");
+  assert.equal(await activeTestId(page), "editor-comments-toggle", "second Escape returns focus to the comments entry");
   checks.push("comments: labelled dialog, trapped Tab/Shift+Tab, Escape closes and restores focus");
 
   // 641-1023px: both panels are grabber pills whose ARIA state follows the

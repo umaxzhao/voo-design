@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { ArrowLeft, Check, RotateCcw, Trash2, X } from "lucide-react";
-import { label, authorName, formatWhen, CommentAvatar, PostButton } from "./comment_view_helpers.jsx";
+import { label, authorName, formatWhen, CommentAvatar, PostButton, focusCommentThreadRow } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
 import CommentBotMentionBar from "./comment_bot_mention_bar.jsx";
 import { insertBotMention } from "./comment_bot_dispatch.js";
@@ -12,11 +12,7 @@ export default function EditorCommentThread({ model, t }) {
     const commentId = selected.id;
     closeThread?.();
     // The list is the thread's origin: put the keyboard back on its row.
-    requestAnimationFrame(() => {
-      document
-        .querySelector(`[data-testid="editor-comments-list"] [data-comment-id="${commentId.replace(/"/g, '\\"')}"]`)
-        ?.focus?.();
-    });
+    focusCommentThreadRow(commentId);
   };
   return <>
       {selected && !draft ? (
