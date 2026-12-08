@@ -5,6 +5,7 @@ if (typeof globalThis.window === "undefined") {
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { importHtmlSnippetToCanvas } from "../../src/canvas/components/browser_drawer/browser_import_helpers.js";
+import { buildImportSrcdoc } from "../../src/canvas/components/browser_drawer/browser_fullpage_import.js";
 import { INJECTED_PICKER_CODE } from "../../src/canvas/components/browser_drawer/browser_picker_script.js";
 
 describe("Browser Drawer HTML Import & Helpers", () => {
@@ -20,6 +21,23 @@ describe("Browser Drawer HTML Import & Helpers", () => {
     expect(INJECTED_PICKER_CODE).toContain("__voo_picker_overlay__");
     expect(INJECTED_PICKER_CODE).toContain("serializeNodeWithStyles");
     expect(INJECTED_PICKER_CODE).toContain("ESSENTIAL_CSS_PROPS");
+  });
+
+  it("builds a same-origin srcdoc with the source base URL and no scripts", () => {
+    const srcdoc = buildImportSrcdoc(
+      '<html><head><meta http-equiv="refresh" content="0;url=https://evil.test"><script>window.pwned = true</script><link rel="stylesheet" href="site.css"></head><body><h1>Page</h1></body></html>',
+      'https://t3.codes/',
+    );
+    expect(srcdoc).toContain('<base href="https://t3.codes/">');
+    expect(srcdoc).toContain('<link rel="stylesheet" href="site.css">');
+    expect(srcdoc).not.toContain('<script');
+    expect(srcdoc).not.toContain('http-equiv="refresh"');
+  });
+
+  it("prepends the base when the fetched page has no head element", () => {
+    expect(buildImportSrcdoc('<body>plain</body>', 'https://example.test/a?b=1&c=2')).toBe(
+      '<base href="https://example.test/a?b=1&amp;c=2"><body>plain</body>',
+    );
   });
 
   it("handles empty or blank HTML gracefully without crashing", async () => {
