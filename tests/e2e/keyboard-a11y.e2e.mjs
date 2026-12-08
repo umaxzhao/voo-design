@@ -39,6 +39,19 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await activeTestId(page), "editor-comments-toggle", "Escape returns focus to the comments entry");
   checks.push("comments: labelled dialog, initial focus, trapped Tab/Shift+Tab, Escape closes and restores focus");
 
+  // 641-1023px: both panels are grabber pills whose ARIA state follows the
+  // hover/focus expansion.
+  await page.setViewportSize({ width: 800, height: 700 });
+  await page.waitForFunction(() =>
+    document.querySelector('[data-testid="design-editor"]')?.classList.contains("editor-compact-rail"));
+  const layersRail = page.getByTestId("editor-layers-panel");
+  assert.equal(await layersRail.getAttribute("aria-expanded"), "false");
+  assert.ok(await layersRail.getAttribute("aria-controls"));
+  await layersRail.hover();
+  await page.waitForFunction(() =>
+    document.querySelector('[data-testid="editor-layers-panel"]')?.getAttribute("aria-expanded") === "true");
+  checks.push("compact rail: aria-expanded/aria-controls mirror the hover expansion");
+
   // Phone layout: the tools drawer is a modal with the same keyboard contract.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForFunction(() =>
