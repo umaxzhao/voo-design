@@ -186,6 +186,32 @@ impl Document {
         }).collect()
     }
 
+    /// Move a subtree so it sits immediately before `target`, adopting the
+    /// target's parent. Refuses to move a node into its own subtree.
+    pub fn move_subtree_before(&mut self, root: &str, target: &str) -> Result<bool, String> {
+        if root == target { return Ok(false); }
+        let block_ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        if block_ids.contains(target) {
+            return Err("cannot move a node into its own subtree".into());
+        }
+        let parent = self.nodes.iter().find(|node| node.id == target)
+            .ok_or_else(|| format!("missing node {target}"))?
+            .parent_id.clone();
+        let mut block = Vec::new();
+        let mut rest = Vec::new();
+        for node in self.nodes.drain(..) {
+            if block_ids.contains(&node.id) { block.push(node); } else { rest.push(node); }
+        }
+        let target_index = rest.iter().position(|node| node.id == target)
+            .ok_or_else(|| format!("missing node {target}"))?;
+        for node in &mut block {
+            if node.id == root { node.parent_id = parent.clone(); }
+        }
+        rest.splice(target_index..target_index, block);
+        self.nodes = rest;
+        Ok(true)
+    }
+
     /// Keep only the selected ids that have no ancestor among the selected ids.
     /// Group edits then never apply twice to a nested node.
     pub fn selection_roots(&self, ids: &HashSet<String>) -> HashSet<String> {
@@ -1003,6 +1029,21 @@ mod tests {
         let page_two = pages.iter().find(|page| page["id"] == "page-2").unwrap();
         assert_eq!(page_two["sceneDoc"]["nodes"][0]["x"], 15.0);
         assert!(!document.activate_page("missing"));
+    }
+
+    #[test]
+    fn moving_a_subtree_before_a_target_reparents_it() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let a = document.add(Node::rect(10.0, 10.0, 10.0, 10.0));
+        let b = document.add_to(Node::rect(20.0, 20.0, 10.0, 10.0), &frame).unwrap();
+        assert!(document.move_subtree_before(&a, &b).unwrap());
+        assert!(document.validate().is_ok());
+        assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().parent_id.as_deref(), Some(frame.as_str()));
+        let a_index = document.nodes.iter().position(|node| node.id == a).unwrap();
+        let b_index = document.nodes.iter().position(|node| node.id == b).unwrap();
+        assert!(a_index < b_index);
+        assert!(document.move_subtree_before(&frame, &b).is_err());
     }
 
     #[test]

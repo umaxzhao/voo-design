@@ -19,6 +19,22 @@ const STAGE: u32 = 0x0c0c0c;
 const TOOLBAR: u32 = 0x17191b;
 const SELECTED_ROW: u32 = 0x26362f;
 
+struct DragLabel {
+    label: String,
+}
+
+impl Render for DragLabel {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(8.0))
+            .py(px(4.0))
+            .bg(rgb(0x2b2d30))
+            .text_color(rgb(MINT))
+            .text_sm()
+            .child(self.label.clone())
+    }
+}
+
 pub struct EditorView {
     history: History,
     focus_handle: FocusHandle,
@@ -1196,6 +1212,8 @@ impl Render for EditorView {
             let id = node.id.clone();
             let select_id = id.clone();
             let toggle_id = id.clone();
+            let drop_id = id.clone();
+            let drag_id = id.clone();
             let up_id = id.clone();
             let down_id = id.clone();
             let visible = node.visible;
@@ -1229,6 +1247,20 @@ impl Render for EditorView {
                                 view.selected = vec![select_id.clone()];
                             }
                             cx.notify();
+                        }))
+                        .id(SharedString::from(format!("layer-{id}")))
+                        .on_drag(drag_id, |id, _, _, cx| {
+                            cx.new(|_| DragLabel { label: id.clone() })
+                        })
+                        .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
+                            let source = source.clone();
+                            let target = drop_id.clone();
+                            if view.history
+                                .commit(|document| document.move_subtree_before(&source, &target).map(|_| ()))
+                                .is_ok()
+                            {
+                                cx.notify();
+                            }
                         }))
                         .child(label),
                 )
