@@ -368,27 +368,30 @@ export default function App() {
                 </div>
               )}
               {!hideAgentUi && isMobileViewport && !welcomeOpen && !browserDrawerOpen && (
-                mobileToolsOpen ? (
-                  <DesignBotDock
-                    activeBot={activeBot}
-                    agentGenerating={agentGenerating}
-                    onOpenPanel={() => setMobileToolsOpen(false)}
-                    onBotClick={() => setMobileToolsOpen(false)}
-                    commentsEnabled={isMobileViewport}
-                  />
-                ) : (
+                <>
+                  {mobileToolsOpen ? (
+                    <DesignBotDock
+                      activeBot={activeBot}
+                      agentGenerating={agentGenerating}
+                      onOpenPanel={() => setMobileToolsOpen(false)}
+                      onBotClick={() => setMobileToolsOpen(false)}
+                      commentsEnabled={isMobileViewport}
+                    />
+                  ) : null}
+                  {/* Kept mounted while the drawer is open so Escape can restore focus to it. */}
                   <button
                     type="button"
                     data-testid="mobile-tools-toggle"
-                    aria-pressed={false}
+                    aria-pressed={mobileToolsOpen}
+                    aria-expanded={mobileToolsOpen}
                     aria-label={t("titlebar.mobileTools")}
                     title={t("titlebar.mobileTools")}
                     onClick={() => setMobileToolsOpen(true)}
-                    className="absolute bottom-3 right-3 z-[60] flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900/95 text-neutral-100 shadow-menu backdrop-blur-md outline-none transition-colors hover:bg-neutral-800 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    className={`absolute bottom-3 right-3 z-[60] flex h-10 w-10 items-center justify-center rounded-full bg-neutral-900/95 text-neutral-100 shadow-menu backdrop-blur-md outline-none transition-colors hover:bg-neutral-800 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${mobileToolsOpen ? "hidden" : ""}`}
                   >
                     <Pencil size={16} strokeWidth={1.75} aria-hidden="true" />
                   </button>
-                )
+                </>
               )}
             </div>
           </div>
@@ -453,7 +456,7 @@ export default function App() {
           )}
         {mobileEditSplit && (
           <aside className="relative flex w-full shrink-0 flex-col">
-            <MobileEditSheet />
+            <MobileEditSheet onClose={() => setMobileToolsOpen(false)} />
           </aside>
         )}
         {!welcomeOpen && !browserDrawerOpen && !mobileSplit && <PageSwitcher />}

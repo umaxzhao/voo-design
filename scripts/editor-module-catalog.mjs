@@ -495,7 +495,7 @@ export const EDITOR_MODULES = [
       "app-error-recovery", "collab-undo", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
-      "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle",
+      "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
     ],
