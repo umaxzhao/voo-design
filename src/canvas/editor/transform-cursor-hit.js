@@ -3,9 +3,13 @@ import { unrotatePointAroundCenterRad } from "./box_transform_math.js";
 import { HANDLE_GRAB_RADIUS, ROTATION_CORNER_RADIUS } from "./render_canvas_base.js";
 
 /** Return the nearest corner in the outer rotation band, including on narrow boxes. */
+const CORNER_HANDLES = new Set(["nw", "ne", "se", "sw"]);
+
+/** Return the nearest corner in the outer rotation band, including on narrow boxes. */
 export function rotationCornerAt(corners, point, inner, outer) {
   let nearest = null, best = Infinity;
   for (const corner of corners) {
+    if (!CORNER_HANDLES.has(corner.handle)) continue;
     const distance = Math.hypot(point.x - corner.x, point.y - corner.y);
     if (distance > inner && distance <= outer && distance < best) {
       nearest = corner.handle;

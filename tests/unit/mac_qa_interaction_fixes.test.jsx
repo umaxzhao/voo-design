@@ -173,7 +173,7 @@ describe("Mac QA interaction defect regression tests", () => {
   });
 
   describe("hasHandleUnder hit testing and routing", () => {
-    it("detects single selection top rotation grip and corner rotation rings", () => {
+    it("detects corner rotation rings without a top grip", () => {
       const node = { id: "box-1", kind: "rect", x: 100, y: 100, width: 200, height: 100, locked: false };
       const doc = { nodes: [node] };
       const api = {
@@ -189,9 +189,9 @@ describe("Mac QA interaction defect regression tests", () => {
       const screenPoint = (e) => ({ x: e.clientX, y: e.clientY });
       const hitTester = createPointerHitTester({ api, stage: null, screenPoint });
 
-      // 1. Top grip is at center X (200), Y is 100 - (20 + 7) = 73
+      // 1. No top rotation grip; rotation lives on the corner rings.
       const topGripHit = hitTester.hasHandleUnder({ clientX: 200, clientY: 73 });
-      expect(topGripHit).toBe(true);
+      expect(topGripHit).toBe(false);
 
       // 2. Corner rotation proximity at NW corner (100, 100) -> (88, 88)
       const cornerRotHit = hitTester.hasHandleUnder({ clientX: 88, clientY: 88 });
@@ -206,7 +206,7 @@ describe("Mac QA interaction defect regression tests", () => {
       expect(farHit).toBe(false);
 
       // 5. Standalone exported hasHandleUnder works as well
-      expect(hasHandleUnder({ clientX: 200, clientY: 73 }, hitTester)).toBe(true);
+      expect(hasHandleUnder({ clientX: 88, clientY: 88 }, hitTester)).toBe(true);
     });
 
     it("never shows or detects top rotation grip for Frame nodes", () => {
@@ -225,8 +225,9 @@ describe("Mac QA interaction defect regression tests", () => {
       const screenPoint = (e) => ({ x: e.clientX, y: e.clientY });
       const hitTester = createPointerHitTester({ api, stage: null, screenPoint });
 
-      // Frames have no top grip at all; asserting the geometry is enough.
+      // Frames and text have no top grip at all; asserting the geometry is enough.
       expect(rotationHandleGeometry(frameNode, 1)).toBeNull();
+      expect(rotationHandleGeometry({ id: "tb", kind: "text", x: 0, y: 0, width: 80, height: 20 }, 1)).toBeNull();
     });
 
     it("detects multi-selection multiHandle and corner rotation proximity", () => {
