@@ -996,9 +996,35 @@ impl EditorView {
             (0, 0)
         };
         let selection_color: Hsla = rgba(0x3366ff66).into();
+        // A fixed text box wraps like the canvas renderer; point text does not.
+        // While editing, keep one source line per line so caret offsets stay exact.
+        let wrap_width = if editing { 0.0 } else {
+            node.extra.get("boxWidth").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom
+        };
+        let mut lines: Vec<String> = Vec::new();
+        for paragraph in content.split('\n') {
+            if wrap_width <= 0.0 {
+                lines.push(paragraph.to_owned());
+                continue;
+            }
+            lines.extend(wrap_text(paragraph, wrap_width, |candidate| {
+                let run = TextRun {
+                    len: candidate.len(),
+                    font: selected_font.clone(),
+                    color: text_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                f32::from(window.text_system().shape_line(
+                    SharedString::from(candidate.to_owned()), px(font_size),
+                    std::slice::from_ref(&run), None).width)
+            }));
+        }
         let mut line_start = 0;
         let mut top = 0.0;
-        for (index, line_text) in content.split('\n').enumerate() {
+        for (index, line_text) in lines.iter().enumerate() {
+            let line_text = line_text.as_str();
             if index > 0 { top += paragraph_spacing; }
             let line_end = line_start + line_text.len();
             let selected = (selection.0 < selection.1 && selection.0 < line_end && selection.1 > line_start)
@@ -1620,6 +1646,25 @@ fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, 
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
+/// Greedy word wrap using the caller's width measurement. A single word wider
+/// than the limit stays on its own line rather than being split.
+fn wrap_text(text: &str, max_width: f32, measure: impl Fn(&str) -> f32) -> Vec<String> {
+    if max_width <= 0.0 || text.is_empty() { return vec![text.to_owned()]; }
+    let mut lines = Vec::new();
+    let mut current = String::new();
+    for word in text.split_inclusive(' ') {
+        let candidate = format!("{current}{word}");
+        if current.is_empty() || measure(candidate.trim_end()) <= max_width {
+            current = candidate;
+        } else {
+            lines.push(current.trim_end().to_owned());
+            current = word.trim_start().to_owned();
+        }
+    }
+    lines.push(current.trim_end().to_owned());
+    lines
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -1990,6 +2035,17 @@ mod tests {
         assert_eq!(f32::from(radii.bottom_left), 4.0);
         let none = text_node(serde_json::json!({}));
         assert_eq!(f32::from(node_corner_radii(&none, 1.0).top_left), 0.0);
+    }
+
+    #[test]
+    fn greedy_wrap_breaks_on_words_that_do_not_fit() {
+        let measure = |line: &str| line.chars().count() as f32 * 10.0;
+        assert_eq!(wrap_text("one two three", 70.0, measure), vec!["one two", "three"]);
+        assert_eq!(wrap_text("one two three", 0.0, measure), vec!["one two three"]);
+        // A single over-long word stays whole instead of being split.
+        assert_eq!(wrap_text("elephant", 30.0, measure), vec!["elephant"]);
+        assert_eq!(wrap_text("", 30.0, measure), vec![""]);
+        assert_eq!(wrap_text("a b c", 100.0, measure), vec!["a b c"]);
     }
 
     #[test]
