@@ -289,6 +289,31 @@ impl Document {
     /// bottom-first, so `forward` paints the node above its next sibling.
     /// The whole subtree moves with it and stays after its parent.
     /// Returns whether the order changed.
+    pub fn set_rotation(&mut self, id: &str, degrees: f32) -> Result<(), String> {
+        if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("rotation".into(), Value::from(((degrees % 360.0) + 360.0) % 360.0));
+        Ok(())
+    }
+
+    pub fn set_fill(&mut self, id: &str, fill: &str) -> Result<(), String> {
+        let fill = fill.trim();
+        if fill.is_empty() { return Err("fill cannot be empty".into()); }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.fill = Some(fill.to_owned());
+        Ok(())
+    }
+
+    pub fn set_opacity(&mut self, id: &str, opacity: f32) -> Result<(), String> {
+        if !opacity.is_finite() { return Err("opacity must be finite".into()); }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.opacity = opacity.clamp(0.0, 1.0);
+        Ok(())
+    }
+
     pub fn set_visible(&mut self, id: &str, visible: bool) -> Result<(), String> {
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
@@ -853,6 +878,21 @@ mod tests {
         document.set_visible(&id, true).unwrap();
         assert!(document.hit_test(5.0, 5.0).is_some());
         assert!(document.set_visible("missing", true).is_err());
+    }
+
+    #[test]
+    fn style_setters_clamp_and_validate() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_fill(&id, "#123456").unwrap();
+        document.set_opacity(&id, 1.5).unwrap();
+        document.set_rotation(&id, -90.0).unwrap();
+        let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+        assert_eq!(node.fill.as_deref(), Some("#123456"));
+        assert_eq!(node.opacity, 1.0);
+        assert_eq!(node.extra["rotation"], 270.0);
+        assert!(document.set_fill(&id, "  ").is_err());
+        assert!(document.set_opacity(&id, f32::NAN).is_err());
     }
 
     #[test]

@@ -52,7 +52,16 @@ struct Drag {
 enum DragMode {
     Move,
     Resize(Handle),
+    Rotate(RotateState),
     Marquee,
+}
+
+#[derive(Clone, Copy)]
+struct RotateState {
+    center_x: f32,
+    center_y: f32,
+    start_angle: f32,
+    start_rotation: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -74,6 +83,8 @@ enum Field {
     W,
     H,
     Rotation,
+    Opacity,
+    Fill,
 }
 
 impl EditorView {
@@ -346,22 +357,29 @@ impl EditorView {
     fn commit_field(&mut self, field: Field, cx: &mut Context<Self>) {
         let draft = std::mem::take(&mut self.field_draft);
         self.editing_field = None;
-        let Ok(value) = draft.trim().parse::<f32>() else { cx.notify(); return };
-        if !value.is_finite() || self.selected.len() != 1 { cx.notify(); return; }
+        if self.selected.len() != 1 { cx.notify(); return; }
         let id = self.selected[0].clone();
-        let committed = self.history.commit(|document| {
-            let (x, y, width, height, rotation) = {
-                let node = document.nodes.iter().find(|node| node.id == id)
-                    .ok_or_else(|| format!("missing node {id}"))?;
-                (node.x, node.y, node.width, node.height,
-                    node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32)
-            };
-            match field {
-                Field::X => document.move_nodes(&HashSet::from([id.clone()]), value - x, 0.0),
-                Field::Y => document.move_nodes(&HashSet::from([id.clone()]), 0.0, value - y),
-                Field::W => document.resize_subtree(&id, x, y, value.max(1.0), height),
-                Field::H => document.resize_subtree(&id, x, y, width, value.max(1.0)),
-                Field::Rotation => document.rotate_node(&id, value - rotation),
+        let committed = self.history.commit(|document| match field {
+            Field::Fill => document.set_fill(&id, &draft),
+            Field::Opacity => {
+                let value: f32 = draft.trim().parse().map_err(|_| "opacity must be a number".to_string())?;
+                document.set_opacity(&id, value)
+            }
+            Field::X | Field::Y | Field::W | Field::H | Field::Rotation => {
+                let value: f32 = draft.trim().parse().map_err(|_| "value must be a number".to_string())?;
+                if !value.is_finite() { return Err("value must be finite".into()); }
+                let (x, y, width, height) = {
+                    let node = document.nodes.iter().find(|node| node.id == id)
+                        .ok_or_else(|| format!("missing node {id}"))?;
+                    (node.x, node.y, node.width, node.height)
+                };
+                match field {
+                    Field::X => document.move_nodes(&HashSet::from([id.clone()]), value - x, 0.0),
+                    Field::Y => document.move_nodes(&HashSet::from([id.clone()]), 0.0, value - y),
+                    Field::W => document.resize_subtree(&id, x, y, value.max(1.0), height),
+                    Field::H => document.resize_subtree(&id, x, y, width, value.max(1.0)),
+                    _ => document.set_rotation(&id, value),
+                }
             }
         });
         if committed.is_ok() { cx.notify(); }
@@ -494,9 +512,39 @@ impl EditorView {
         else { None }
     }
 
+    fn rotation_handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<RotateState> {
+        let [selected] = self.selected.as_slice() else { return None };
+        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
+        let bounds = self.node_bounds(node, origin);
+        let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+        let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+        let handle = (center_x, f32::from(bounds.origin.y) - 20.0);
+        let (dx, dy) = (f32::from(position.x) - handle.0, f32::from(position.y) - handle.1);
+        if dx * dx + dy * dy > 100.0 { return None; }
+        Some(RotateState {
+            center_x,
+            center_y,
+            start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
+            start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+        })
+    }
+
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
         let Some(origin) = self.stage_origin else { return };
+        if let Some(rotate) = self.rotation_handle_at(event.position, origin) {
+            self.drag = Some(Drag {
+                mode: DragMode::Rotate(rotate),
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                guides: Vec::new(),
+                additive: false,
+                moved: false,
+            });
+            cx.notify();
+            return;
+        }
         if let Some(handle) = self.handle_at(event.position, origin) {
             self.drag = Some(Drag {
                 mode: DragMode::Resize(handle),
@@ -514,6 +562,15 @@ impl EditorView {
         let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
         let additive = event.modifiers.shift;
         let empty_press = hit.is_none();
+        if event.click_count == 2 {
+            if let Some(id) = hit.as_ref() {
+                if self.history.document().nodes.iter().any(|node| &node.id == id && node.kind == "text") {
+                    self.selected = vec![id.clone()];
+                    self.begin_text_edit(cx);
+                    return;
+                }
+            }
+        }
         match hit {
             Some(id) if additive => {
                 if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
@@ -604,6 +661,17 @@ impl EditorView {
                     cx.notify();
                 }
             }
+            DragMode::Rotate(state) => {
+                let Some(selected) = self.selected.first().cloned() else { return };
+                let angle = (f32::from(event.position.y) - state.center_y)
+                    .atan2(f32::from(event.position.x) - state.center_x).to_degrees();
+                let mut rotation = state.start_rotation + angle - state.start_angle;
+                if event.modifiers.shift { rotation = (rotation / 15.0).round() * 15.0; }
+                if self.history.document_mut().set_rotation(&selected, rotation).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
         }
     }
 
@@ -657,7 +725,7 @@ impl EditorView {
                 "enter" | "return" => self.commit_field(field, cx),
                 "backspace" => { self.field_draft.pop(); }
                 key if key.chars().count() == 1
-                    && key.chars().all(|character| character.is_ascii_digit() || character == '.' || character == '-') => {
+                    && key.chars().all(|character| character.is_ascii_alphanumeric() || ".#-_".contains(character)) => {
                     self.field_draft.push_str(key);
                 }
                 _ => {}
@@ -860,6 +928,18 @@ impl EditorView {
                 );
                 window.paint_quad(fill(handle, rgb(MINT)));
             }
+            let top_center = point(
+                selection.origin.x + selection.size.width / 2.0,
+                selection.origin.y,
+            );
+            window.paint_quad(fill(
+                Bounds::new(point(top_center.x, top_center.y - px(20.0)), size(px(1.0), px(20.0))),
+                rgb(MINT),
+            ));
+            window.paint_quad(fill(
+                Bounds::new(point(top_center.x - px(4.0), top_center.y - px(24.0)), size(px(8.0), px(8.0))),
+                rgb(MINT),
+            ));
         }
         if let Some(drag) = self.drag.as_ref() {
             if matches!(drag.mode, DragMode::Marquee) {
@@ -901,7 +981,8 @@ impl Render for EditorView {
                 (Some(Field::H), "H".into(), format!("{:.0}", node.height)),
                 (Some(Field::Rotation), "Rotation".into(),
                     format!("{:.1}", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0))),
-                (None, "Fill".into(), node.fill.as_deref().unwrap_or("—").to_owned()),
+                (Some(Field::Opacity), "Opacity".into(), format!("{:.2}", node.opacity)),
+                (Some(Field::Fill), "Fill".into(), node.fill.clone().unwrap_or_default()),
             ]
         } else {
             vec![(None, String::new(), "No selection".into())]
@@ -910,6 +991,8 @@ impl Render for EditorView {
             let id = node.id.clone();
             let select_id = id.clone();
             let toggle_id = id.clone();
+            let up_id = id.clone();
+            let down_id = id.clone();
             let visible = node.visible;
             let active = selected.contains(&id);
             let label = node.extra.get("name").and_then(|name| name.as_str())
@@ -943,6 +1026,30 @@ impl Render for EditorView {
                             cx.notify();
                         }))
                         .child(label),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(0x888888))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = up_id.clone();
+                            let _ = view.history.commit(|document| document.reorder(&id, true).map(|_| ()));
+                            cx.notify();
+                        }))
+                        .child("↑"),
+                )
+                .child(
+                    div()
+                        .px(px(4.0))
+                        .cursor_pointer()
+                        .text_color(rgb(0x888888))
+                        .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                            let id = down_id.clone();
+                            let _ = view.history.commit(|document| document.reorder(&id, false).map(|_| ()));
+                            cx.notify();
+                        }))
+                        .child("↓"),
                 )
                 .child(
                     div()
