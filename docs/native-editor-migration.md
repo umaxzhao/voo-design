@@ -42,3 +42,24 @@ Replace the production editor with a native Rust + GPUI application on Windows a
 - Collaboration, presentation and desktop release/signing.
 
 Each phase ships only when its tests pass on both desktop families. Features not yet migrated remain explicitly listed as unavailable rather than silently falling back to the WebView editor.
+
+## Current native status (2026-12-08)
+
+Implemented in `native/gpui-editor`:
+
+- `.voo` binary open/save (v1/v2), multi-page switching, validation and immutable history.
+- Selection by click, shift-click and marquee; move, resize (single and multi), rotate, nudge, snapping with guides, layer drag reorder.
+- Clipboard copy/cut/paste/duplicate and grouping.
+- Auto Layout: direction, wrap, gap/crossGap, padding, justify/align/align-content, hug/fill sizing and min/max clamps.
+- Text: shaping, wrapping, text case, weight, italic, underline/strikethrough, paragraph spacing and caret-aware editing.
+- Inspector: position, size, rotation, opacity, fill, blend mode and text style fields.
+- SVG import; SVG and PNG export, including the `--export-svg` / `--export-png` / `--render-svg` CLI modes.
+- macOS compositing layer for blend modes, image masks and container clips, plus drop shadows and outer glows.
+
+Not migrated yet:
+
+- Components/variants/instances, boolean/video/3d/adjustment layers, the full effect set.
+- FIG/PSD import; SVG text and bitmap import.
+- Windows compositing: blend modes and masks fall back to GPUI painting there.
+- IME input, mouse text selection and mixed-style text runs.
+- Collaboration, agent/MCP workflows, recents/file associations and release signing.

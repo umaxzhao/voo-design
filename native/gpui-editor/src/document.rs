@@ -839,6 +839,13 @@ impl Document {
         Ok(())
     }
 
+    pub fn set_name(&mut self, id: &str, name: &str) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("name".into(), Value::String(name.to_owned()));
+        Ok(())
+    }
+
     pub fn set_visible(&mut self, id: &str, visible: bool) -> Result<(), String> {
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
@@ -1882,6 +1889,15 @@ mod tests {
         assert_eq!(node.x, 10.0);
         assert!(history.undo());
         assert_eq!(history.document().nodes.iter().find(|node| node.id == child).unwrap().x, 0.0);
+    }
+
+    #[test]
+    fn names_are_stored_in_extra() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_name(&id, "Hero card").unwrap();
+        assert_eq!(document.nodes[0].extra["name"], "Hero card");
+        assert!(document.set_name("missing", "x").is_err());
     }
 
     #[test]

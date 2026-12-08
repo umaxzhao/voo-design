@@ -51,6 +51,8 @@ pub struct EditorView {
     text_anchor: usize,
     editing_field: Option<Field>,
     field_draft: String,
+    editing_name: Option<String>,
+    name_draft: String,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -145,6 +147,8 @@ impl EditorView {
             text_anchor: 0,
             editing_field: None,
             field_draft: String::new(),
+            editing_name: None,
+            name_draft: String::new(),
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -868,6 +872,22 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if let Some(id) = self.editing_name.clone() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.editing_name = None,
+                "enter" | "return" => {
+                    let draft = self.name_draft.clone();
+                    let _ = self.history.commit(move |document| document.set_name(&id, &draft));
+                    self.editing_name = None;
+                }
+                "backspace" => { self.name_draft.pop(); }
+                key if key.chars().count() == 1 && !modifiers.alt
+                    && !modifiers.control && !modifiers.platform => self.name_draft.push_str(key),
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if let Some(field) = self.editing_field {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_field = None,
@@ -1198,16 +1218,16 @@ impl EditorView {
                 }
                 "ellipse" => {
                     let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
-                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), self.zoom);
+                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation);
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
                 "path" => {
                     let paint = |window: &mut Window| {
                         if node.extra.contains_key("svgPath") {
-                            paint_svg_path(window, node, node_bounds, self.zoom);
+                            paint_svg_path(window, node, node_bounds, self.zoom, rotation);
                         } else {
-                            paint_pen_path(window, node, node_bounds, self.zoom, node.opacity);
+                            paint_pen_path(window, node, node_bounds, self.zoom, node.opacity, rotation);
                         }
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
@@ -1364,6 +1384,8 @@ impl Render for EditorView {
                         .child(name)
                 }))
         });
+        let editing_name = self.editing_name.clone();
+        let name_draft = self.name_draft.clone();
         let rows = self.history.document().nodes.iter().rev().map(|node| {
             let id = node.id.clone();
             let select_id = id.clone();
@@ -1374,11 +1396,15 @@ impl Render for EditorView {
             let down_id = id.clone();
             let visible = node.visible;
             let active = selected.contains(&id);
-            let label = node.extra.get("name").and_then(|name| name.as_str())
-                .map(str::to_owned).unwrap_or_else(|| {
-                    if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
-                    else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
-                });
+            let label = if editing_name.as_deref() == Some(id.as_str()) {
+                format!("{}▎", name_draft)
+            } else {
+                node.extra.get("name").and_then(|name| name.as_str())
+                    .map(str::to_owned).unwrap_or_else(|| {
+                        if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
+                        else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
+                    })
+            };
             div()
                 .h(px(30.0))
                 .flex()
@@ -1393,6 +1419,15 @@ impl Render for EditorView {
                         .px(px(8.0))
                         .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            if event.click_count == 2 {
+                                view.editing_name = Some(select_id.clone());
+                                view.name_draft = view.history.document().nodes.iter()
+                                    .find(|node| node.id == select_id)
+                                    .and_then(|node| node.extra.get("name"))
+                                    .and_then(Value::as_str).unwrap_or("").to_owned();
+                                cx.notify();
+                                return;
+                            }
                             if event.modifiers.shift {
                                 if let Some(index) = view.selected.iter().position(|selected| selected == &select_id) {
                                     view.selected.remove(index);
@@ -1621,33 +1656,45 @@ fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
     }).collect()
 }
 
-fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, zoom: f32) {
+/// Rotates a point clockwise around a center, matching the document's
+/// positive rotation convention.
+fn rotated_point(x: f32, y: f32, cx: f32, cy: f32, sin: f32, cos: f32) -> (f32, f32) {
+    let (dx, dy) = (x - cx, y - cy);
+    (cx + dx * cos - dy * sin, cy + dx * sin + dy * cos)
+}
+
+fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, rotation: f32) {
     let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
     let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
     let (rx, ry) = (width / 2.0, height / 2.0);
     let (cx, cy) = (x + rx, y + ry);
+    let (sin, cos) = rotation.to_radians().sin_cos();
+    let at = |px_: f32, py_: f32| {
+        let (rx_, ry_) = rotated_point(px_, py_, cx, cy, sin, cos);
+        point(px(rx_), px(ry_))
+    };
     let k = 0.552_284_8;
     let mut path = PathBuilder::fill();
-    path.move_to(point(px(cx), px(cy - ry)));
-    path.cubic_bezier_to(point(px(cx + rx), px(cy)),
-        point(px(cx + rx * k), px(cy - ry)), point(px(cx + rx), px(cy - ry * k)));
-    path.cubic_bezier_to(point(px(cx), px(cy + ry)),
-        point(px(cx + rx), px(cy + ry * k)), point(px(cx + rx * k), px(cy + ry)));
-    path.cubic_bezier_to(point(px(cx - rx), px(cy)),
-        point(px(cx - rx * k), px(cy + ry)), point(px(cx - rx), px(cy + ry * k)));
-    path.cubic_bezier_to(point(px(cx), px(cy - ry)),
-        point(px(cx - rx), px(cy - ry * k)), point(px(cx - rx * k), px(cy - ry)));
+    path.move_to(at(cx, cy - ry));
+    path.cubic_bezier_to(at(cx + rx, cy), at(cx + rx * k, cy - ry), at(cx + rx, cy - ry * k));
+    path.cubic_bezier_to(at(cx, cy + ry), at(cx + rx, cy + ry * k), at(cx + rx * k, cy + ry));
+    path.cubic_bezier_to(at(cx - rx, cy), at(cx - rx * k, cy + ry), at(cx - rx, cy + ry * k));
+    path.cubic_bezier_to(at(cx, cy - ry), at(cx - rx, cy - ry * k), at(cx - rx * k, cy - ry));
     path.close();
-    let _ = zoom;
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
-fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
     let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) else { return };
-    let to_screen = |x: f64, y: f64| point(
-        bounds.origin.x + px((x as f32 - node.x) * zoom),
-        bounds.origin.y + px((y as f32 - node.y) * zoom),
-    );
+    let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+    let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+    let (sin, cos) = rotation.to_radians().sin_cos();
+    let to_screen = |x: f64, y: f64| {
+        let screen_x = f32::from(bounds.origin.x) + (x as f32 - node.x) * zoom;
+        let screen_y = f32::from(bounds.origin.y) + (y as f32 - node.y) * zoom;
+        let (rx, ry) = rotated_point(screen_x, screen_y, center_x, center_y, sin, cos);
+        point(px(rx), px(ry))
+    };
     let mut path = PathBuilder::fill();
     for segment in segments {
         let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
@@ -1669,8 +1716,15 @@ fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
     }
 }
 
-fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, opacity: f32) {
+fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, opacity: f32, rotation: f32) {
     let Some(fill) = node.fill.as_deref() else { return };
+    let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+    let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+    let (sin, cos) = rotation.to_radians().sin_cos();
+    let rotate = |p: Point<Pixels>| {
+        let (rx, ry) = rotated_point(f32::from(p.x), f32::from(p.y), center_x, center_y, sin, cos);
+        point(px(rx), px(ry))
+    };
     let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
     let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
     let scale_x = zoom * if base_width > 0.0 { node.width / base_width } else { 1.0 };
@@ -1687,10 +1741,10 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
                     fallback.1 + offset.get(1)?.as_f64()? as f32))
             }).unwrap_or(fallback)
         };
-        let target = point(
+        let target = rotate(point(
             bounds.origin.x + px(x * scale_x),
             bounds.origin.y + px(y * zoom),
-        );
+        ));
         if !started {
             path.move_to(target);
             started = true;
@@ -1699,10 +1753,10 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
             let incoming = control("in", (x, y));
             path.cubic_bezier_to(
                 target,
-                point(bounds.origin.x + px(outgoing.0 * scale_x),
-                    bounds.origin.y + px(outgoing.1 * zoom)),
-                point(bounds.origin.x + px(incoming.0 * scale_x),
-                    bounds.origin.y + px(incoming.1 * zoom)),
+                rotate(point(bounds.origin.x + px(outgoing.0 * scale_x),
+                    bounds.origin.y + px(outgoing.1 * zoom))),
+                rotate(point(bounds.origin.x + px(incoming.0 * scale_x),
+                    bounds.origin.y + px(incoming.1 * zoom))),
             );
         }
         if anchor.get("close").and_then(Value::as_bool) == Some(true) {
