@@ -1580,6 +1580,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                         ? streamingLayout
                         : null
                     }
+                    generating={Boolean(agentGenerating && streamingPageId === nodeId)}
                     onGeneratedOutput={handleGroupGeneratedOutput}
                     onVisibility={handleVisibility}
                     onRegionCutout={
@@ -1764,6 +1765,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
                 streamingLayout={
                   streamingLayout?.nodeId === nodeId ? streamingLayout : null
                 }
+                generating={Boolean(agentGenerating && streamingPageId === nodeId)}
                 onGeneratedOutput={handleGroupGeneratedOutput}
                 onVisibility={handleVisibility}
                 onRegionCutout={localMattingSupported ? runRegionCutout : null}

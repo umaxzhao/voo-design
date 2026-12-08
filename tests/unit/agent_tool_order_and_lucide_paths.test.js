@@ -154,5 +154,33 @@ describe("Agent multi-tool response order and Lucide subpath separation", () => 
       const svgMCount = (svgD.match(/M/g) || []).length;
       expect(svgMCount).toBeGreaterThanOrEqual(4);
     });
+
+    it("parses compact W3C SVG arc flags without spaces (e.g. a4 4 0 00-4-4, a2 2 0 002 2, a8 8 0 015.66 2.34)", () => {
+      const userShoulders = "M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2";
+      const bagBody = "M6 2L3 6v14a2 2 0 002 2h14a2 2 0 002-2V6l-3-4z";
+      const bagHandle = "M16 10a4 4 0 01-8 0";
+      const wifiSignal = "M8 2a8 8 0 015.66 2.34l-1.42 1.42A6 6 0 008 4a6 6 0 00-4.24 1.76L2.34 4.34A8 8 0 018 2zm0 8a1.5 1.5 0 110 3 1.5 1.5 0 010-3z";
+
+      for (const d of [userShoulders, bagBody, bagHandle, wifiSignal]) {
+        const anchors = parseSvgPath(d);
+        expect(anchors.length).toBeGreaterThanOrEqual(3);
+        expect(anchors.every((pt) => Number.isFinite(pt.x) && Number.isFinite(pt.y))).toBe(true);
+      }
+
+      const shouldersAnchors = parseSvgPath(userShoulders);
+      expect(shouldersAnchors.at(-1)).toMatchObject({ x: 4, y: 21 });
+      const handleAnchors = parseSvgPath(bagHandle);
+      expect(handleAnchors.at(-1)).toMatchObject({ x: 8, y: 10 });
+    });
+
+    it("parses smooth quadratic Bezier T/t waveform curves without throwing", () => {
+      const wave = "M0,100 Q50,20 100,100 T200,100 T300,100 T400,100";
+      const anchors = parseSvgPath(wave);
+      expect(anchors).toHaveLength(5);
+      expect(anchors[0]).toMatchObject({ x: 0, y: 100 });
+      expect(anchors[2]).toMatchObject({ x: 200, y: 100 });
+      expect(anchors[4]).toMatchObject({ x: 400, y: 100 });
+      expect(anchors[1].out[1]).toBeGreaterThan(0); // reflected control goes downward past y=100
+    });
   });
 });

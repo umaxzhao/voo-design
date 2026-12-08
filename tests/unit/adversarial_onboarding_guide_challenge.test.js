@@ -155,6 +155,13 @@ describe("Adversarial Challenge: Onboarding Workspace Guide Flow", () => {
       expect(!isOnboardingCompleted()).toBe(false);
     });
 
+    it.each([null, "", "   "])("does not reopen a completed guide with path %j", (path) => {
+      markOnboardingCompleted("2.2.0");
+      setSetting("voo.workspace.path", path);
+      expect(isOnboardingCompleted()).toBe(true);
+      expect(shouldShowOnboarding()).toBe(false);
+    });
+
     it("EMPIRICAL: persistOnboardingConfig with empty or null path still marks onboarding complete", () => {
       // If user reaches ready step and workspaceConfig.path is null or empty:
       persistOnboardingConfig({
@@ -167,8 +174,7 @@ describe("Adversarial Challenge: Onboarding Workspace Guide Flow", () => {
       expect(getSetting("voo.workspace.path")).toBeNull();
       // But onboarding was marked completed
       expect(isOnboardingCompleted()).toBe(true);
-      // And due to App.jsx checking !isOnboardingCompleted(), guide will never open again on refresh
-      expect(!isOnboardingCompleted()).toBe(false);
+      expect(shouldShowOnboarding()).toBe(false);
     });
   });
 

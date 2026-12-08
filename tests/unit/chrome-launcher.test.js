@@ -56,6 +56,13 @@ describe("chromeExecutable", () => {
 });
 
 describe("ensureChrome", () => {
+  it("starts Chrome without opening a tab when a URL is omitted", () => {
+    const spawn = vi.fn(() => ({ unref() {}, on() {} }));
+    const result = ensureChrome({ platform: "darwin", env: {}, exists: (candidate) => candidate === DARWIN, spawn });
+    expect(result.args).toEqual(["--no-startup-window"]);
+    expect(usesAutomationFlags(result.args)).toBe(false);
+  });
+
   it("spawns the real browser with the url and no automation flags", () => {
     const spawn = vi.fn(() => ({ unref() {}, on() {} }));
     const result = ensureChrome({

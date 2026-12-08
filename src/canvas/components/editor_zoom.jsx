@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Eye, EyeOff, ImagePlus, Ruler, Trash2 } from "lucide-react";
+import { Eye, EyeOff, ImagePlus, Ruler, Timer, Trash2 } from "lucide-react";
 import {
   IconAdd,
   IconGrid3x3,
@@ -44,6 +44,8 @@ export function EditorZoom({
   onClearGuides = null,
   onAddCanvas = null,
   onImportMedia = null,
+  motionOpen = false,
+  onToggleMotion = null,
   children = null,
 }) {
   const { t } = useI18n();
@@ -229,6 +231,15 @@ export function EditorZoom({
                 {t("editor.menu.importMedia")}
               </button>
             ) : null}
+            {onToggleMotion && (
+              <button type="button" role="menuitemcheckbox" aria-checked={motionOpen}
+                data-testid="editor-toggle-motion"
+                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-neutral-200 outline-none hover:bg-neutral-800 focus-visible:bg-neutral-800"
+                onClick={() => { onToggleMotion(); setMoreOpen(false); }}>
+                <Timer size={13} aria-hidden="true" />
+                {t("editor.motion.timeline")}
+              </button>
+            )}
             {onAddCanvas ? (
               <button
                 type="button"
@@ -348,6 +359,8 @@ export function EditorZoom({
 
 EditorZoom.propTypes = {
   onAddCanvas: PropTypes.func,
+  motionOpen: PropTypes.bool,
+  onToggleMotion: PropTypes.func,
   zoom: PropTypes.number.isRequired,
   canUndo: PropTypes.bool,
   canRedo: PropTypes.bool,

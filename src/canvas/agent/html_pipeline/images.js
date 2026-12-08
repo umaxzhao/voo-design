@@ -58,7 +58,13 @@ function referenceSizeForFrame(frame, isLocal = false) {
   return ratio > 1.15 ? '640x512' : ratio < 0.87 ? '512x640' : '512x512';
 }
 
-async function resolveImageTarget() {
+async function resolveImageTarget({ preferLocal = false } = {}) {
+  if (preferLocal) {
+    const local = await resolveLocalEngineImageConfig().catch(() => null);
+    if (local?.providerId && local?.modelId) {
+      return { providerId: local.providerId, model: local.modelId, isLocal: true };
+    }
+  }
   const providerId = getSetting('agent.imageProviderId');
   const model = getSetting('agent.imageModelId');
   if (providerId && model) {
@@ -88,17 +94,25 @@ async function fetchImageDataUrl(url, signal) {
   return toDataUrl(await response.blob());
 }
 
+function compactReferenceBrief(brief) {
+  const raw = String(brief ?? '');
+  const cut = raw.search(/\n\s*(?:Active design skills\b|###\s*Skill:|Style notes:)/i);
+  const head = (cut >= 0 ? raw.slice(0, cut) : raw).replace(/\s+/g, ' ').trim();
+  return head.slice(0, 360);
+}
+
 /** Creates the visual reference that the editable design is reconstructed from. */
 export async function generateDesignReference({ brief, frame, signal }) {
   const target = await resolveImageTarget();
   if (!target) return null;
   signal?.throwIfAborted();
+  const cleanBrief = compactReferenceBrief(brief);
   const prompt = [
     'Create one polished visual reference image for a design editor to reconstruct as editable layers.',
     `Canvas ratio ${frame.width}:${frame.height}.`,
     'Show the finished composition only, with clear hierarchy, precise spacing, and intentional details.',
     'Keep text short and legible. Use image areas only for photographs or complex illustrations.',
-    `Design brief: ${brief}`,
+    `Design brief: ${cleanBrief}`,
   ].join('\n');
   const { urls } = await runImageJob({
     providerId: target.providerId,
@@ -112,8 +126,8 @@ export async function generateDesignReference({ brief, frame, signal }) {
 }
 
 /** Reuses the configured image provider (or local Qwen Image 2.1 / FLUX.2) for independent image layers. */
-export async function resolveConfiguredImageGenerator() {
-  const target = await resolveImageTarget();
+export async function resolveConfiguredImageGenerator(options = {}) {
+  const target = await resolveImageTarget(options);
   if (!target) return null;
   const gen = async ({ prompt, frame, signal }) => {
     signal.throwIfAborted();

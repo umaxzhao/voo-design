@@ -17,7 +17,7 @@ import EditorProperties from "../../src/canvas/components/editor_properties/inde
 import { TOOL } from "../../src/canvas/editor/editor_constants.js";
 
 describe("brush size controls", () => {
-  it("omits quick size buttons and keeps one combined width field", () => {
+  it("omits quick size buttons and pairs the width slider with a numeric input", () => {
     const html = renderToStaticMarkup(
       <EditorProperties
         tool={TOOL.BRUSH}
@@ -27,9 +27,8 @@ describe("brush size controls", () => {
 
     expect(html).not.toMatch(/<button[^>]*>\s*(?:4|8|16|24|48|96|160)\s*<\/button>/);
     expect(html).not.toContain("editor.props.size");
-    // One combined scrubbable field: no separate range bar beside a number box.
-    expect(html).not.toContain('type="range"');
-    expect(html).toContain('inputMode="decimal"');
+    expect(html).toMatch(/<input[^>]+type="range"[^>]+aria-label="editor.brushWidth"/);
+    expect(html).toMatch(/<input[^>]+role="spinbutton"[^>]+aria-label="editor.brushWidth"/);
     expect(html).toContain("editor.brushWidth");
   });
 });

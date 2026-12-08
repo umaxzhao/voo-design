@@ -48,14 +48,22 @@ export default function ToolCallCard({ call }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const failed = call.status === "failed";
+  const running = call.status === "in_progress";
   const StatusIcon = STATUS_ICON[call.status] ?? Circle;
 
   return (
     <div
-      className={`rounded-xl px-3 py-2 text-[12px] ${
+      className={`relative rounded-xl px-3 py-2 text-[12px] ${
         failed ? "bg-rose-500/10 text-rose-400" : "bg-white/[0.035] text-neutral-300"
       }`}
     >
+      {running && (
+        <span
+          data-testid="tool-call-generating-border"
+          aria-hidden="true"
+          className="voo-generating-border voo-generating-border-thin pointer-events-none absolute inset-0 rounded-xl"
+        />
+      )}
       <button
         type="button"
         aria-expanded={expanded}

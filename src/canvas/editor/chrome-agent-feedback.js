@@ -4,9 +4,11 @@ import { drawBotAvatar2d, hexToRgba, resolveBotIdentity } from "./chrome-bot-ava
 const FALLBACK_ACCENT = "#E5B2FF";
 const FOCUS_DURATION_MS = 1400;
 const STATUS_MAX_WIDTH = 168;
+const BORDER_CYCLE_MS = 3200;
 
 let focus = null;
 let cursor = null;
+let generatingFrame = null;
 let focusTimer;
 let cursorTimer;
 let animationFrame;
@@ -94,6 +96,47 @@ function repaint(editor) {
 }
 function reducedMotion() {
   return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+function cancelFeedbackAnimationIfIdle() {
+  if (!cursor && !focus && !generatingFrame && animationFrame !== undefined) {
+    globalThis.cancelAnimationFrame?.(animationFrame);
+    animationFrame = undefined;
+  }
+}
+function scheduleFeedbackAnimation(editor) {
+  if (animationFrame !== undefined || globalThis.document?.hidden) return;
+  animationFrame = globalThis.requestAnimationFrame?.(() => {
+    animationFrame = undefined;
+    const activeEditor = editor ?? cursor?.editor ?? focus?.editor ?? generatingFrame?.editor;
+    if (cursor || focus || generatingFrame) repaint(activeEditor);
+  });
+}
+function createAnimatedBorderStrokeStyle(ctx, rx, ry, rw, rh, now, isReduced, fallbackAccent) {
+  const phase = isReduced ? 0 : (now % BORDER_CYCLE_MS) / BORDER_CYCLE_MS;
+  const angle = phase * Math.PI * 2 - Math.PI / 2;
+  if (typeof ctx.createConicGradient === "function") {
+    const grad = ctx.createConicGradient(angle, rx + rw / 2, ry + rh / 2);
+    grad.addColorStop(0, "#a7ffd4");
+    grad.addColorStop(0.18, "#b2ccff");
+    grad.addColorStop(0.38, "#E5B2FF");
+    grad.addColorStop(0.58, "rgba(229, 178, 255, 0.24)");
+    grad.addColorStop(0.8, "rgba(167, 255, 212, 0.24)");
+    grad.addColorStop(1, "#a7ffd4");
+    return grad;
+  }
+  if (typeof ctx.createLinearGradient === "function") {
+    const cx = rx + rw / 2;
+    const cy = ry + rh / 2;
+    const radius = Math.max(1, Math.hypot(rw, rh) / 2);
+    const dx = Math.cos(angle) * radius;
+    const dy = Math.sin(angle) * radius;
+    const grad = ctx.createLinearGradient(cx - dx, cy - dy, cx + dx, cy + dy);
+    grad.addColorStop(0, "#a7ffd4");
+    grad.addColorStop(0.5, "#b2ccff");
+    grad.addColorStop(1, "#E5B2FF");
+    return grad;
+  }
+  return fallbackAccent;
 }
 
 /** Pick a natural starting point on the canvas (selection center or upper-center of doc). */
@@ -220,8 +263,39 @@ export function clearAgentCursor(owner) {
   const editor = cursor?.editor;
   cursor = null;
   clearTimeout(cursorTimer);
-  if (animationFrame !== undefined) globalThis.cancelAnimationFrame?.(animationFrame);
-  animationFrame = undefined;
+  cancelFeedbackAnimationIfIdle();
+  repaint(editor);
+}
+
+export function setAgentGeneratingFrame(frame, options = {}) {
+  const editor = options.editor ?? hostEditor();
+  if (!frame || !Number.isFinite(frame.width) || frame.width <= 0 || !Number.isFinite(frame.height) || frame.height <= 0) {
+    clearAgentGeneratingFrame(options.owner);
+    return;
+  }
+  generatingFrame = {
+    layerId: frame.id ?? null,
+    x: Number(frame.x) || 0,
+    y: Number(frame.y) || 0,
+    width: frame.width,
+    height: frame.height,
+    cornerRadius: Number(frame.cornerRadius) || 0,
+    editor,
+    owner: options.owner,
+    canvasId: readDocument(editor)?.canvasId,
+  };
+  repaint(editor);
+}
+
+export function getAgentGeneratingFrame(doc) {
+  return ownsDocument(generatingFrame, doc) ? generatingFrame : null;
+}
+
+export function clearAgentGeneratingFrame(owner) {
+  if (owner !== undefined && generatingFrame?.owner !== owner) return;
+  const editor = generatingFrame?.editor;
+  generatingFrame = null;
+  cancelFeedbackAnimationIfIdle();
   repaint(editor);
 }
 
@@ -235,6 +309,7 @@ export function setAgentFocusNode(node, status = "", options = {}) {
   const identity = resolveBotIdentity(options.bot);
   const accent = identity.color || FALLBACK_ACCENT;
   const cleanStatus = typeof status === "string" ? status.replace(/^AI:\s*/, "") : "";
+  const focusDurationMs = options.durationMs ?? FOCUS_DURATION_MS;
   focus = {
     layerId: node.id,
     x: node.x ?? 0,
@@ -244,7 +319,7 @@ export function setAgentFocusNode(node, status = "", options = {}) {
     status,
     accent,
     timestamp: Date.now(),
-    durationMs: FOCUS_DURATION_MS,
+    durationMs: focusDurationMs,
     editor,
     owner: options.owner,
     canvasId: readDocument(editor)?.canvasId,
@@ -262,7 +337,7 @@ export function setAgentFocusNode(node, status = "", options = {}) {
       durationMs: options.durationMs ?? 3000,
     });
   }
-  focusTimer = setTimeout(() => clearAgentFocusNode(options.owner), FOCUS_DURATION_MS);
+  focusTimer = setTimeout(() => clearAgentFocusNode(options.owner), focusDurationMs);
   focusTimer.unref?.();
   repaint(editor);
 }
@@ -276,6 +351,7 @@ export function clearAgentFocusNode(owner) {
   const editor = focus?.editor;
   focus = null;
   clearTimeout(focusTimer);
+  cancelFeedbackAnimationIfIdle();
   repaint(editor);
 }
 
@@ -300,6 +376,44 @@ function truncateText(ctx, text, maxWidth) {
   return `${trimmed}…`;
 }
 
+export function drawAgentGeneratingFrameOverlay(ctx, value, viewport, doc) {
+  if (!value || !viewport) return;
+  if (
+    doc &&
+    !doc.isCanvasRoot &&
+    Math.abs(value.x) < 2 &&
+    Math.abs(value.y) < 2 &&
+    Math.abs(value.width - (doc.width || 0)) < 4 &&
+    Math.abs(value.height - (doc.height || 0)) < 4
+  ) {
+    return;
+  }
+  const { zoom, panX, panY } = viewport;
+  const rx = value.x * zoom + panX;
+  const ry = value.y * zoom + panY;
+  const rw = Math.max(0, value.width * zoom);
+  const rh = Math.max(0, value.height * zoom);
+  if (rw <= 0 || rh <= 0) return;
+
+  const now = Date.now();
+  const isReduced = reducedMotion();
+  const radius = Math.max(0, (value.cornerRadius || 0) * zoom);
+
+  ctx.save();
+  ctx.strokeStyle = createAnimatedBorderStrokeStyle(ctx, rx, ry, rw, rh, now, isReduced, FALLBACK_ACCENT);
+  ctx.lineWidth = 2;
+  if (radius > 0 && typeof ctx.roundRect === "function") {
+    ctx.beginPath();
+    ctx.roundRect(rx, ry, rw, rh, radius);
+    ctx.stroke();
+  } else {
+    ctx.strokeRect(rx, ry, rw, rh);
+  }
+  ctx.restore();
+
+  if (!isReduced) scheduleFeedbackAnimation(value.editor);
+}
+
 export function drawAgentFocusOverlay(ctx, value, viewport) {
   if (!value || !viewport) return;
   const { zoom, panX, panY } = viewport;
@@ -308,22 +422,26 @@ export function drawAgentFocusOverlay(ctx, value, viewport) {
   const ry = value.y * zoom + panY;
   const rw = Math.max(0, value.width * zoom);
   const rh = Math.max(0, value.height * zoom);
-  const elapsed = Date.now() - (value.timestamp ?? 0);
+  const now = Date.now();
+  const isReduced = reducedMotion();
+  const elapsed = now - (value.timestamp ?? 0);
   const duration = value.durationMs || FOCUS_DURATION_MS;
   const fade = elapsed > duration - 350 ? Math.max(0, (duration - elapsed) / 350) : 1;
 
   ctx.save();
   ctx.globalAlpha = fade;
-  ctx.fillStyle = hexToRgba(accent, 0.07);
+  ctx.fillStyle = hexToRgba(accent, 0.06);
   ctx.fillRect(rx, ry, rw, rh);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = createAnimatedBorderStrokeStyle(ctx, rx, ry, rw, rh, now, isReduced, accent);
+  ctx.lineWidth = 2;
   ctx.strokeRect(rx, ry, rw, rh);
 
   // Subtle corner handles for a crisp design-tool authoring cue
   if (rw >= 12 && rh >= 12) {
     const size = 4;
     ctx.fillStyle = "#FFFFFF";
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
     const corners = [
       [rx, ry],
       [rx + rw, ry],
@@ -336,6 +454,8 @@ export function drawAgentFocusOverlay(ctx, value, viewport) {
     }
   }
   ctx.restore();
+
+  if (!isReduced && fade > 0) scheduleFeedbackAnimation(value.editor);
 }
 
 export function drawAgentCursorOverlay(ctx, value, viewport) {
@@ -462,10 +582,5 @@ export function drawAgentCursorOverlay(ctx, value, viewport) {
 
   // Keep animating smoothly while gliding or pulsing in thinking/working mood
   const needsFrame = position.moving || (isActive && !isReduced);
-  if (needsFrame && animationFrame === undefined && !globalThis.document?.hidden) {
-    animationFrame = globalThis.requestAnimationFrame?.(() => {
-      animationFrame = undefined;
-      if (cursor === value) repaint(value.editor);
-    });
-  }
+  if (needsFrame) scheduleFeedbackAnimation(value.editor);
 }

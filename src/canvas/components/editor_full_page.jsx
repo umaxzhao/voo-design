@@ -18,7 +18,7 @@ export default function EditorFullPage({ page }) {
   const {
     doc, viewport, rootRef, nodeId,
     onFocus, stageRef, releaseNestedPointerFocus, finishAdjustmentOutside,
-    handleAdjustmentKey, openInstanceAtPoint, canvases, streamingContent,
+    handleAdjustmentKey, openInstanceAtPoint, canvases, streamingContent, generating,
     streamRectRef, ready, pageError, t,
     retryPage, readOnly, pageRingRef, titleRef,
     focused, startRename, iconTone, renaming,
@@ -108,12 +108,20 @@ export default function EditorFullPage({ page }) {
             <div data-ui-guide="artwork"
               ref={pageRingRef}
               aria-hidden
-              className="pointer-events-none absolute ring-1 ring-white/15"
+              data-testid={generating && !streamingContent && !doc?.isCanvasRoot ? "generating-card-border" : undefined}
+              className={`pointer-events-none absolute ${
+                generating && !streamingContent && !doc?.isCanvasRoot
+                  ? "z-20 voo-generating-border"
+                  : streamingContent && !doc?.isCanvasRoot
+                    ? ""
+                    : "ring-1 ring-white/15"
+              }`}
               style={{
                 left: docRect.x,
                 top: docRect.y,
                 width: docRect.width,
                 height: docRect.height,
+                borderRadius: doc?.cornerRadius ? `${doc.cornerRadius}px` : undefined,
               }}
             />
             {/* Page header: frame icon + title + canvas-type switch, pinned to the

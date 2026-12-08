@@ -102,15 +102,19 @@ it('replaces complex visual placeholders with independent image layers', async (
 
 it('restores history entry points after aborted generation', async () => {
   const controller = new AbortController(); const commit = vi.fn();
-  const editor = { getDocument: () => ({ nodes: [] }), setDoc: vi.fn(), beginBatch: vi.fn(), endBatch: vi.fn(), commit };
+  const editor = { getDocument: () => ({ nodes: [] }), setDoc: vi.fn(), beginBatch: vi.fn(), endBatch: vi.fn(), commit, removeNode: vi.fn() };
   const streamStep = vi.fn().mockResolvedValueOnce({ text: JSON.stringify(directions) }).mockImplementationOnce(() => { controller.abort(); throw new DOMException('Aborted', 'AbortError'); });
   await expect(runHtmlPipeline({ brief: 'page', frame: { width: 800, height: 600 }, editor, streamStep, signal: controller.signal })).rejects.toThrow('Aborted');
   expect(editor.commit).toBe(commit); expect(editor.endBatch).toHaveBeenCalledOnce();
+  expect(editor.removeNode).toHaveBeenCalledWith('1');
+  expect(commit).not.toHaveBeenCalled();
 });
 it('requires a browser, explicit generation intent and empty document', () => {
   const previous = globalThis.document; globalThis.document = { createElement() {} };
   const editor = { getDocument: () => ({ nodes: [] }) };
   expect(shouldUseHtmlPipeline({ editor, userText: 'Create a landing page' })).toBe(true);
+  expect(shouldUseHtmlPipeline({ editor, userText: 'Use build_layout to create a card' })).toBe(false);
+  expect(shouldUseHtmlPipeline({ editor, userText: '调用 build_layout 创建卡片' })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor, userText: 'Fix the existing page' })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor, userText: 'Create a page', enabled: false })).toBe(false);
   expect(shouldUseHtmlPipeline({ editor: { getDocument: () => ({ nodes: [{ kind: 'text' }] }) }, userText: 'Create a page' })).toBe(true);

@@ -4,14 +4,7 @@ import PropTypes from "prop-types";
 import ScrubField from "../scrub_field.jsx";
 import { useScrubDrag } from "../use_scrub_drag.js";
 
-/**
- * One tool-property row: a micro label and ONE numeric field.
- *
- * The field is the slider: drag it (or its label) horizontally to scrub, click
- * to type, and the thin track under the number shows where the value sits in
- * its range. The old separate range bar + number box pair duplicated the same
- * value and ate a row's worth of space, so it is gone.
- */
+/** Caption, parameter slider, and a compact value input. */
 export default function ToolSliderField({
   label,
   icon = null,
@@ -28,8 +21,7 @@ export default function ToolSliderField({
   disabled = false,
   labelClassName = "w-[84px]",
 }) {
-  // Dragging the caption is the Figma habit: the value lives in the field, the
-  // label is the handle. The field's own suffix stays draggable too.
+  // Keep the caption as an additional drag target for established workflows.
   const scrub = useScrubDrag({
     value,
     step,

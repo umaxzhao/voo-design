@@ -4,8 +4,27 @@ import { createWasmScene } from '../../src/engine-wasm/wasm.js';
 import { ReferenceScene } from '../../src/engine-wasm/reference.js';
 import { buildSpatialIndex } from '../../src/canvas/editor/viewport_culling.js';
 import { EditorWasmIndex, wasmEngineEnabled } from '../../src/engine-wasm/editor-index.js';
+import { documentsToScene, supportsSkiaVectorCulling } from '../../src/canvas/editor/skia_scene_adapter.js';
+import { createPenNode } from '../../src/canvas/editor/scene_model_paths.js';
 const bytes = readFileSync(new URL('../../src/engine-wasm/generated/voo_engine_bg.wasm', import.meta.url));
 describe('native scene parity', () => {
+  it('uses native viewport candidates for flat paths in document order', async () => {
+    const pen = createPenNode([{ x: 0, y: 0, out: [2, 4] }, { x: 15, y: 10 }], '#222222', 2);
+    const nodes = Array.from({ length: 20 }, (_, z) => ({ ...pen, id: `pen-${z}`, x: 100 * z, y: 10 }));
+    const doc = { id: 'root', width: 2100, height: 100, isCanvasRoot: true, nodes };
+    const native = new EditorWasmIndex(await createWasmScene(bytes)).sync(nodes);
+    const js = buildSpatialIndex(nodes);
+    try {
+      expect(supportsSkiaVectorCulling(doc)).toBe(true);
+      expect(supportsSkiaVectorCulling({ ...doc, nodes: [{ ...nodes[0], maskId: 'mask' }] })).toBe(false);
+      const visibleRect = { minX: 90, minY: 0, maxX: 225, maxY: 100 };
+      const scene = documentsToScene([doc], { spatialIndex: native, visibleRect });
+      expect(scene.map(({ id, zIndex }) => [id, zIndex])).toEqual([['pen-1', 2], ['pen-2', 3]]);
+      expect(scene).toEqual(documentsToScene([doc], { spatialIndex: js, visibleRect }));
+    } finally {
+      native.free();
+    }
+  });
   it('matches incremental edits, deletion, z order, giant bounds and dirty consumption', async () => {
     const a = new ReferenceScene(), b = await createWasmScene(bytes);
     const batches = [

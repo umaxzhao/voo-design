@@ -2,7 +2,7 @@ import { elementFor } from '../canvas/editor/skia_adapter_elements.js';
 import { wasmEngineEnabled, loadEditorWasmIndex } from './editor-index.js';
 import { TilePictures } from './tile-pictures.js';
 import { isPlainRectList } from '../canvas/editor/render_plain_rects.js';
-import { documentToScene } from '../canvas/editor/skia_scene_adapter.js';
+import { documentToScene, supportsSkiaVectorCulling } from '../canvas/editor/skia_scene_adapter.js';
 // Intentionally narrow: complex clipping, effects, media, multi-page layouts and
 // resource-dependent content retain the authoritative Skia composition path.
 export function createWasmSkiaFrames() {
@@ -23,7 +23,8 @@ export function createWasmSkiaFrames() {
   return {
     async prepare(docs, supplied) {
       if (supplied?.drawList) return docs.length === 1 ? supplied.sync(docs[0].nodes) : supplied;
-      if (disposed || !wasmEngineEnabled() || docs.length !== 1 || !eligible(docs[0])) return supplied;
+      if (disposed || !wasmEngineEnabled() || docs.length !== 1 ||
+          !(eligible(docs[0]) || supportsSkiaVectorCulling(docs[0]))) return supplied;
       try {
         loading ??= loadEditorWasmIndex();
         const index = await loading;

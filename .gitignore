@@ -36,3 +36,7 @@ default.profraw
 src-tauri/target/
 src-tauri/gen/
 src-tauri/resources/mcp/*.mjs
+
+# local build output and browser profiles
+native_studio/build/
+website/.taste-skill/

@@ -31,8 +31,10 @@ import {
   drawMarquee,
   drawSelectionTransformBox,
   drawTextDraftRect,
+  drawAgentGeneratingFrameOverlay,
   drawAgentFocusOverlay,
   drawAgentCursorOverlay,
+  getAgentGeneratingFrame,
   getAgentFocusNode,
   getAgentCursor,
 } from "./chrome_stage_overlays.js";
@@ -354,6 +356,9 @@ function drawUncached(
   }
 
   if (guides && guides.length > 0) drawGuides(ctx, guides, viewport, dpr);
+
+  const generatingFrame = getAgentGeneratingFrame(doc);
+  if (generatingFrame) drawAgentGeneratingFrameOverlay(ctx, generatingFrame, viewport, doc);
 
   const focus = getAgentFocusNode(doc);
   if (focus) drawAgentFocusOverlay(ctx, focus, viewport);

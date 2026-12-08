@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "VOO Design",
+  "name": "Voo Create",
   "description": "Connects your signed-in ChatGPT, Gemini, and Pinterest tabs with VOO Design (Desktop App & Web).",
-  "version": "0.2.0",
+  "version": "0.2.9",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7kfgbQ+pdIlmCV9/omeYV7K0RpdPMw+WFGbykxcod3ODzA3PE0qSwMeMEEz2QMOayRUQO6ouw9VWmw/eKRaX+ugENZXzusR1ydhyIBaeN2lXlfJPqU8q6fzDGXm+SJ95M2Lv+IW7lE1b+TnzpPsWojAVlAEDJ1U6CS/ZbQbyL+77uhj6pZcgeOPPorrdZCG7zOdq7o0ujTJAONT2nBdUOCi1aq6zze6uR+qEglYxh1hAU1RQj+cuO4bgloPt3Paep2z4LuavYhZ7Lyn7YHDrYGO77CHdl2d8ODCgOtz5FEBjCYXzGdBVnKZ+tXh7X0XHTSsnC/XpBEMVrww7c+c0LwIDAQAB",
   "icons": {
     "16": "icons/icon-16.png",
@@ -11,7 +11,7 @@
     "128": "icons/icon-128.png"
   },
   "action": {
-    "default_title": "Open VOO Design",
+    "default_title": "Voo Create",
     "default_icon": {
       "16": "icons/icon-16.png",
       "32": "icons/icon-32.png",
@@ -23,7 +23,16 @@
     "service_worker": "dist/background.js",
     "type": "module"
   },
-  "permissions": ["tabs"],
+  "permissions": ["tabs", "alarms", "scripting"],
+  "externally_connectable": {
+    "matches": ["https://voo.run/*"]
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["canvas-panel.html"],
+      "matches": ["https://chatgpt.com/*", "https://chat.openai.com/*", "https://gemini.google.com/*"]
+    }
+  ],
   "host_permissions": [
     "http://127.0.0.1/*",
     "http://localhost/*",

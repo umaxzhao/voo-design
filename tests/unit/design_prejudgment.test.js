@@ -51,11 +51,39 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
       width: 1440,
       height: 960,
     });
+    expect(prejudgeDesignBrief("设计一个京都爵士酒吧官网首页：首屏大图、中段唱片表、底部页脚")).toMatchObject({
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      width: 1440,
+      height: 2400,
+    });
     expect(prejudgeDesignBrief("Create a 1440x3200 full product website")).toMatchObject({
       archetype: DESIGN_ARCHETYPE.PAGE,
       width: 1440,
       height: 3200,
     });
+  });
+
+  it("pre-judges diverse design formats: App home, square vinyl sleeve, keynote slide, VI brand board, and dashboard", async () => {
+    const { detectDesignFormat } = await import("../../src/canvas/agent/html_pipeline/generate_html.js");
+    const app = prejudgeDesignBrief("做一个极简精品咖啡点单 App 首页");
+    expect(app).toMatchObject({ archetype: DESIGN_ARCHETYPE.MOBILE, width: 390, height: 844 });
+    expect(detectDesignFormat("做一个极简精品咖啡点单 App 首页", app)).toBe("mobile");
+
+    const cover = prejudgeDesignBrief("设计一张独立电子音乐黑胶唱片封面");
+    expect(cover).toMatchObject({ archetype: DESIGN_ARCHETYPE.POSTER, width: 1080, height: 1080 });
+    expect(detectDesignFormat("设计一张独立电子音乐黑胶唱片封面", cover)).toBe("poster");
+
+    const slide = prejudgeDesignBrief("做一个 16:9 工业设计发布会 PPT 封面页");
+    expect(slide).toMatchObject({ archetype: DESIGN_ARCHETYPE.SLIDE, width: 1440, height: 810 });
+    expect(detectDesignFormat("做一个 16:9 工业设计发布会 PPT 封面页", slide)).toBe("slide");
+
+    const board = prejudgeDesignBrief("做一个独立烘焙品牌的品牌 VI 视觉识别规范板");
+    expect(board).toMatchObject({ archetype: DESIGN_ARCHETYPE.POSTER, width: 1440, height: 1080 });
+    expect(detectDesignFormat("做一个独立烘焙品牌的品牌 VI 视觉识别规范板", board)).toBe("brandBoard");
+
+    const dash = prejudgeDesignBrief("做一个暗黑极简智能音频硬件控制仪表盘");
+    expect(dash).toMatchObject({ archetype: DESIGN_ARCHETYPE.PAGE, width: 1440, height: 960 });
+    expect(detectDesignFormat("做一个暗黑极简智能音频硬件控制仪表盘", dash)).toBe("dashboard");
   });
 
   it("includes zero-waste and non-vision guardrails in formatted prompt", () => {
@@ -146,6 +174,45 @@ describe("design_prejudgment (Juice-style one-shot pre-judgment)", () => {
     });
     expect(promptWithCustom).toContain("My Brand");
     expect((promptWithCustom.match(/### Skill:/g) || []).length).toBe(3);
+
+    // Custom motion skills should lead on motion briefs, not hijack static page prompts.
+    const vooDesign = {
+      id: "voo-design-custom",
+      name: "VOO Design Skill",
+      description: "Editable VOO designs and web pages with distinct composition.",
+      content: "Editorial layout rules.",
+      enabled: true,
+    };
+    const vooMotion = {
+      id: "voo-motion-custom",
+      name: "VOO Motion Skill",
+      description: "Storyboard composition, shot pacing, motion, and video delivery.",
+      content: "Expo-out bezier timing.",
+      enabled: true,
+    };
+    const lottieMotion = {
+      id: "lottie-motion-custom",
+      name: "LottieFiles Motion Design",
+      description: "Motion design and animation choreography. 动效、分镜、关键帧。",
+      content: "Keyframe easing.",
+      enabled: true,
+    };
+    const staticPageSkills = selectRelevantSkills([lottieMotion, vooDesign, vooMotion, ...allEnabled], {
+      userText: "设计一个京都黑胶爵士酒吧官网首页",
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      maxSkills: 3,
+    });
+    expect(staticPageSkills.map((s) => s.id)).toContain("voo-design-custom");
+    expect(staticPageSkills.map((s) => s.id)).not.toContain("voo-motion-custom");
+    expect(staticPageSkills.map((s) => s.id)).not.toContain("lottie-motion-custom");
+
+    const motionBriefSkills = selectRelevantSkills([lottieMotion, vooDesign, vooMotion, ...allEnabled], {
+      userText: "做一个 9 秒产品宣传片动效分镜和关键帧动画",
+      archetype: DESIGN_ARCHETYPE.PAGE,
+      maxSkills: 3,
+    });
+    expect(motionBriefSkills.map((s) => s.id)).toContain("voo-motion-custom");
+    expect(motionBriefSkills.map((s) => s.id)).toContain("lottie-motion-custom");
   });
 
   it("slims irrelevant specialized tool schemas per turn while preserving core tools", () => {

@@ -64,6 +64,7 @@ function EditorProperties({
   mobileExpanded = false,
   onMobileToggleExpanded = null,
   bottomInset = 0,
+  resolveCanvas,
   engine = null,
   mediaError = null,
   tool = null,
@@ -348,6 +349,7 @@ function EditorProperties({
         {maskToolbar}
           <PropertiesPanelSections
             sections={context.sections}
+            resolveCanvas={resolveCanvas}
             object={object}
             engine={engine}
             parentLayout={parentLayout}

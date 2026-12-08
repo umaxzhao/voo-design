@@ -23,17 +23,23 @@ export const DESIGN_ARCHETYPE = Object.freeze({
 const CARD_RE =
   /\b(?:card|widget|player|modal|dialog|popover|toast|badge|button|form|login|pricing card|component)\b|(?:卡片|组件|播放器|弹窗|对话框|登录框|表单|按钮|小组件|挂件)/i;
 const MOBILE_RE =
-  /\b(?:mobile|ios|iphone|android|phone|app screen)\b|(?:手机|移动端|小程序|App界面|手机端)/i;
+  /\b(?:mobile|ios|iphone|android|phone|app\s+(?:screen|home|ui|page|design))\b|(?:手机|移动端|小程序|App\s*(?:界面|首页|页面|端)|手机端)/i;
+const SQUARE_COVER_RE =
+  /\b(?:album cover|vinyl(?:\s+sleeve|\s+cover)?|record sleeve|square post|1:1)\b|(?:唱片封面|专辑封面|黑胶封面|方形海报|1:1)/i;
+const BRAND_BOARD_RE =
+  /\b(?:brand\s+(?:board|sheet|identity|guidelines|manual|system)|vi\s*(?:board|sheet|manual|system))\b|(?:品牌\s*VI|视觉识别|品牌规范|品牌手册|规范板|设计规范板|VI\s*规范)/i;
 const POSTER_RE =
-  /\b(?:poster|flyer|cover|banner|invitation|social post)\b|(?:海报|封面|传单|邀请函|小红书|配图)/i;
+  /\b(?:poster|flyer|cover|banner|invitation|social post|editorial card)\b|(?:海报|展讯|封面|传单|邀请函|小红书|配图)/i;
 const SLIDE_RE =
-  /\b(?:slide|deck|presentation|pitch|keynote)\b|(?:幻灯片|演示|PPT|汇报)/i;
+  /\b(?:slide|deck|presentation|pitch|keynote)\b|(?:幻灯片|演示文稿|演示|PPT|汇报|发布会.*页|路演)/i;
 const PAGE_RE =
-  /\b(?:landing|website|homepage|dashboard|web app|portal|admin|full page|screen)\b|(?:首页|官网|网站|落地页|看板|仪表盘|大屏|后台|详情页|作品集|整页)/i;
+  /\b(?:landing|website|homepage|dashboard|web app|portal|admin|full page|screen|console)\b|(?:首页|官网|网站|落地页|看板|仪表盘|控制台|大屏|后台|详情页|作品集|整页)/i;
 const LONG_PAGE_RE =
   /\b(?:landing|website|homepage|full page|long page|detail page|product page|portfolio)\b|(?:官网|网站|落地页|首页|详情页|作品集|整页|长页)/i;
 const SINGLE_VIEW_RE =
-  /\b(?:hero|above the fold|dashboard|admin|console|single screen)\b|(?:首屏|看板|仪表盘|后台|大屏|单屏)/i;
+  /\b(?:hero|above the fold|dashboard|admin|console|single screen)\b|(?:首屏|看板|仪表盘|控制台|后台|大屏|单屏)/i;
+const MULTI_SECTION_HINT_RE =
+  /\b(?:footer|multi[- ]?section|sections|long page|full website|full page)\b|(?:页脚|中段|下段|多区块|长页|完整.*(?:页面|官网|首页|网站))/i;
 
 const DARK_RE = /\b(?:dark|night|obsidian|noir|black|oled|midnight)\b|(?:深色|暗色|暗黑|黑底|夜间)/i;
 const LIGHT_RE = /\b(?:light|white|paper|editorial|clean white|ivory)\b|(?:浅色|亮色|白底|极简白|纸感)/i;
@@ -54,7 +60,7 @@ export function prejudgeDesignBrief(userText, doc = null) {
   let width = 1440;
   let height = 960;
 
-  if (CARD_RE.test(text) && !PAGE_RE.test(text)) {
+  if (CARD_RE.test(text) && !PAGE_RE.test(text) && !BRAND_BOARD_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.CARD;
     width = 360;
     height = 460;
@@ -62,16 +68,24 @@ export function prejudgeDesignBrief(userText, doc = null) {
     archetype = DESIGN_ARCHETYPE.MOBILE;
     width = 390;
     height = /(?:长页|详情页|feed|scroll|long page|product page)/i.test(text) && !SINGLE_VIEW_RE.test(text) ? 1400 : 844;
-  } else if (POSTER_RE.test(text)) {
+  } else if (BRAND_BOARD_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.POSTER;
-    width = 900;
-    height = 1200;
+    width = 1440;
+    height = 1080;
   } else if (SLIDE_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.SLIDE;
     width = 1440;
     height = 810;
-  } else if (LONG_PAGE_RE.test(text) && !SINGLE_VIEW_RE.test(text)) {
-    // Full landing pages / websites / product detail pages need multi-section vertical height, not a single viewport.
+  } else if (SQUARE_COVER_RE.test(text)) {
+    archetype = DESIGN_ARCHETYPE.POSTER;
+    width = 1080;
+    height = 1080;
+  } else if (POSTER_RE.test(text)) {
+    archetype = DESIGN_ARCHETYPE.POSTER;
+    width = 900;
+    height = 1200;
+  } else if (LONG_PAGE_RE.test(text) && (!SINGLE_VIEW_RE.test(text) || MULTI_SECTION_HINT_RE.test(text))) {
+    // Full landing pages / websites / product detail pages flow vertically across multiple sections.
     height = 2400;
   }
 

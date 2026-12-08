@@ -13,6 +13,17 @@ use std::sync::Mutex;
 use std::time::Duration;
 use tauri::{Manager, State};
 
+mod workspace;
+
+#[derive(Default)]
+struct PendingVooFiles(Mutex<Vec<PathBuf>>);
+
+#[tauri::command]
+fn take_pending_voo_files(state: State<'_, PendingVooFiles>) -> Result<Vec<PathBuf>, String> {
+    state.0.lock().map(|mut paths| std::mem::take(&mut *paths))
+        .map_err(|error| error.to_string())
+}
+
 struct ManagedEngine {
     child: Mutex<Option<Child>>,
 }
@@ -362,72 +373,26 @@ struct DialogOptions {
 
 #[tauri::command]
 fn pick_directory(options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let prompt = options
-            .and_then(|o| o.prompt)
-            .unwrap_or_else(|| "Choose folder".to_string())
-            .replace('"', "\\\"");
-        let script = format!("POSIX path of (choose folder with prompt \"{prompt}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() { None } else { Some(path) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = options;
-        None
-    }
+    let prompt = options
+        .and_then(|o| o.prompt)
+        .unwrap_or_else(|| "Choose folder".to_string());
+    workspace::pick_directory_native(&prompt)
 }
 
 #[tauri::command]
 fn pick_open_file(options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let prompt = options
-            .and_then(|o| o.prompt)
-            .unwrap_or_else(|| "Open file".to_string())
-            .replace('"', "\\\"");
-        let script = format!("POSIX path of (choose file with prompt \"{prompt}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() { None } else { Some(path) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = options;
-        None
-    }
+    let prompt = options
+        .and_then(|o| o.prompt)
+        .unwrap_or_else(|| "Open file".to_string());
+    workspace::pick_open_file_native(&prompt)
 }
 
 #[tauri::command]
 fn pick_save_file(options: Option<DialogOptions>) -> Option<String> {
-    #[cfg(target_os = "macos")]
-    {
-        let default_name = options
-            .as_ref()
-            .and_then(|o| o.default_name.clone())
-            .unwrap_or_else(|| "design.voo".to_string())
-            .replace('"', "\\\"");
-        let script = format!("POSIX path of (choose file name default name \"{default_name}\")");
-        let out = Command::new("osascript").args(["-e", &script]).output().ok()?;
-        if !out.status.success() {
-            return None;
-        }
-        let path = String::from_utf8_lossy(&out.stdout).trim().to_string();
-        if path.is_empty() { None } else { Some(path) }
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = options;
-        None
-    }
+    let default_name = options
+        .and_then(|o| o.default_name)
+        .unwrap_or_else(|| "design.voo".to_string());
+    workspace::pick_save_file_native(&default_name)
 }
 
 #[tauri::command]
@@ -549,12 +514,42 @@ fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
     Ok(true)
 }
 
+fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
+    use tauri::path::BaseDirectory;
+    let packaged = app.path().resolve("mcp/cli-bridge.mjs", BaseDirectory::Resource).ok();
+    let script = packaged.filter(|path| path.is_file());
+    #[cfg(debug_assertions)]
+    let script = script.or_else(|| {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/cli-bridge.mjs");
+        path.is_file().then_some(path)
+    });
+    let Some(script) = script else { return };
+    std::thread::spawn(move || {
+        let Some(node) = find_binary("node") else { return };
+        let mut command = Command::new(node);
+        if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
+            command.env("PATH", search_path);
+        }
+        if let Err(error) = command
+            .arg(script)
+            .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+        {
+            eprintln!("VOO MCP bridge could not start: {error}");
+        }
+    });
+}
+
 fn main() {
     tauri::Builder::default()
+        .manage(PendingVooFiles::default())
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
         .setup(|app| {
+            start_desktop_mcp_bridge(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // Auto-start Local Engine + Extension Bridge + Local App HTTP host on launch
@@ -604,15 +599,53 @@ fn main() {
             read_file_text,
             write_file_text,
             read_file_bytes,
+            take_pending_voo_files,
             write_file_bytes,
+            workspace::workspace_get_default_directory,
+            workspace::workspace_get_config,
+            workspace::workspace_set_directory,
+            workspace::workspace_scan_files,
+            workspace::workspace_list_folders,
+            workspace::workspace_create_folder,
+            workspace::workspace_delete_folder,
+            workspace::workspace_move_to_folder,
+            workspace::workspace_read_file_bytes,
+            workspace::workspace_write_file_bytes,
+            workspace::workspace_rename_file,
+            workspace::workspace_move_to_trash,
+            workspace::workspace_restore_from_trash,
+            workspace::workspace_delete_permanently,
+            workspace::workspace_empty_trash,
+            workspace::workspace_reveal_in_finder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building VOO Create Tauri app")
-        .run(|app_handle, event| {
-            if let tauri::RunEvent::Exit = event {
+        .run(|app_handle, event| match event {
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Opened { urls } => {
+                let paths = urls
+                    .into_iter()
+                    .filter_map(|url| url.to_file_path().ok())
+                    .filter(|path| path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("voo")))
+                    .collect::<Vec<_>>();
+                if paths.is_empty() {
+                    return;
+                }
+                // Finder can send the event before the renderer has mounted.
+                // Queue the paths in Rust and send a wake-up without interpolating them into JS.
+                let pending = app_handle.state::<PendingVooFiles>();
+                if let Ok(mut queue) = pending.0.lock() {
+                    queue.extend(paths);
+                }
+                if let Some(window) = app_handle.get_webview_window("main") {
+                    let _ = window.eval("window.dispatchEvent(new Event('voo:tauri-open-files'))");
+                }
+            }
+            tauri::RunEvent::Exit => {
                 if let Some(engine) = app_handle.try_state::<ManagedEngine>() {
                     engine.stop_inner();
                 }
             }
+            _ => {}
         });
 }

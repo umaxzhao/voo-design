@@ -1,0 +1,29 @@
+{
+  "name": "voo-create",
+  "version": "0.2.1",
+  "description": "VOO Create MCP server, /voo command, and Design Bot subagents for Claude Code, Codex, and Antigravity",
+  "type": "module",
+  "license": "MIT",
+  "homepage": "https://voo.run",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/umaxzhao/voo-design.git"
+  },
+  "bin": {
+    "voo-create": "bin/voo-create.mjs"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.22.0"
+  },
+  "files": [
+    "bin",
+    "scripts",
+    "electron",
+    "src/shared",
+    "README.md",
+    "LICENSE"
+  ]
+}

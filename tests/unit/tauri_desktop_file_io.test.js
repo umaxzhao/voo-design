@@ -70,6 +70,16 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
     expect(canceled).toBeNull();
   });
 
+  it("drains Finder-open paths from the native queue without using the picker", async () => {
+    const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
+    const paths = ["/Users/test/Desktop/设计草稿.voo"];
+    invoke.mockResolvedValueOnce(paths);
+    installTauriDesktopBridge();
+    expect(await globalThis.window.vooDesktop.takePendingVooFiles()).toEqual(paths);
+    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke).toHaveBeenCalledWith("take_pending_voo_files", {});
+  });
+
   it("serializes Uint8Array bytes cleanly in writeFileBytes", async () => {
     const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
     invoke.mockResolvedValueOnce(true);

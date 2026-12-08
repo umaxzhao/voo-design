@@ -9,6 +9,8 @@ import {
   IconChevronDown,
 } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
+import { getSetting } from "../../shared/settings.js";
+import { useEditorSetting, VERSION_HISTORY_SETTING } from "../use_editor_setting.js";
 import { isMacPlatform } from "../use_window_controls.js";
 import {
   listVersions,
@@ -52,7 +54,9 @@ export default function EditorHistoryPanel({
   const isMac = isMacPlatform();
   const sideClass = swapSide ? "left-4" : "right-4";
 
-  const [activeTab, setActiveTab] = useState("actions"); // "actions" | "versions"
+  const versionHistoryEnabled = useEditorSetting(VERSION_HISTORY_SETTING) === true;
+  const [selectedTab, setSelectedTab] = useState("actions");
+  const activeTab = versionHistoryEnabled ? selectedTab : "actions";
   const [versions, setVersions] = useState([]);
   const [namingOpen, setNamingOpen] = useState(false);
   const [versionName, setVersionName] = useState("");
@@ -75,7 +79,7 @@ export default function EditorHistoryPanel({
     setSaving(true);
     try {
       const snapshot = await onCaptureSnapshot();
-      if (snapshot) {
+      if (snapshot && getSetting(VERSION_HISTORY_SETTING) === true) {
         await createVersionRecord({
           documentId,
           name: versionName.trim() || undefined,
@@ -142,31 +146,32 @@ export default function EditorHistoryPanel({
         ) : null}
       </div>
 
-      {/* Mode Tabs */}
-      <div className="flex rounded-xl bg-white/[0.04] p-0.5 mb-2 select-none text-[10px]">
-        <button
-          type="button"
-          onClick={() => setActiveTab("actions")}
-          className={`flex-1 py-1 rounded-lg text-center transition-colors cursor-pointer ${
-            activeTab === "actions"
-              ? "bg-white/15 text-white font-medium"
-              : "text-neutral-400 hover:text-neutral-200"
-          }`}
-        >
-          {t("editor.history.tabActions")}
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab("versions")}
-          className={`flex-1 py-1 rounded-lg text-center transition-colors cursor-pointer ${
-            activeTab === "versions"
-              ? "bg-white/15 text-white font-medium"
-              : "text-neutral-400 hover:text-neutral-200"
-          }`}
-        >
-          {t("editor.history.tabVersions")}
-        </button>
-      </div>
+      {versionHistoryEnabled ? (
+        <div className="flex rounded-xl bg-white/[0.04] p-0.5 mb-2 select-none text-[10px]">
+          <button
+            type="button"
+            onClick={() => setSelectedTab("actions")}
+            className={`flex-1 py-1 rounded-lg text-center transition-colors cursor-pointer ${
+              activeTab === "actions"
+                ? "bg-white/15 text-white font-medium"
+                : "text-neutral-400 hover:text-neutral-200"
+            }`}
+          >
+            {t("editor.history.tabActions")}
+          </button>
+          <button
+            type="button"
+            onClick={() => setSelectedTab("versions")}
+            className={`flex-1 py-1 rounded-lg text-center transition-colors cursor-pointer ${
+              activeTab === "versions"
+                ? "bg-white/15 text-white font-medium"
+                : "text-neutral-400 hover:text-neutral-200"
+            }`}
+          >
+            {t("editor.history.tabVersions")}
+          </button>
+        </div>
+      ) : null}
 
       {activeTab === "actions" ? (
         <>

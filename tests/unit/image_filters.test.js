@@ -185,6 +185,20 @@ describe("applyHalftone", () => {
     expect(allPaper).toBe(true);
   });
 
+  it.each([
+    [25, 64], // Screened rendering, with some cell centers close to pixel centers.
+    [100, 64],
+    [100, 2048], // At low zoom, use the analytical coverage path.
+  ])("leaves white artwork as uniform paper at amount %i and natural width %i", (amount, naturalWidth) => {
+    const data = new Uint8ClampedArray(64 * 64 * 4).fill(255);
+    data.set([13, 24, 35, 0]);
+
+    applyHalftone(data, 64, 64, amount, naturalWidth);
+
+    expect(Array.from(data.subarray(0, 4))).toEqual([13, 24, 35, 0]);
+    expect(data.subarray(4).every((value, index) => value === (index % 4 === 3 ? 255 : 246))).toBe(true);
+  });
+
   it("returns early at amount 0", () => {
     const data = rgba(10, 20, 30, 255);
     const before = Array.from(data);

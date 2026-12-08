@@ -125,6 +125,19 @@ it('rescues dark default text over full-bleed dark photo scrim while preserving 
   expect(nodes.find((n) => n.key === 'card-title').fill).toBe('#111111');
 });
 
+it('preserves crisp white hero text over photo + dark scrim inside light-mode pages (never falls through to light body)', () => {
+  const frame = { x: 0, y: 0, width: 1440, height: 2400 };
+  const raw = [
+    { key: 'page-root', type: 'frame', x: 0, y: 0, width: 1440, height: 2400, fill: '#F4EFE6', fillOpacity: 1 },
+    { key: 'hero-section', type: 'frame', parentKey: 'page-root', x: 0, y: 80, width: 1440, height: 680, fill: 'transparent', fillOpacity: 0 },
+    { key: 'hero-photo', type: 'rect', parentKey: 'hero-section', x: 0, y: 80, width: 1440, height: 680, imagePrompt: 'Sunlit Lisbon ceramic studio' },
+    { key: 'hero-scrim', type: 'rect', parentKey: 'hero-section', x: 0, y: 80, width: 1440, height: 680, fill: 'linear-gradient(to top, #000000b3, #00000033, #00000000)', fillOpacity: 1 },
+    { key: 'hero-title', type: 'text', parentKey: 'hero-section', x: 56, y: 420, width: 640, height: 84, fontSize: 72, fill: '#ffffff', fillOpacity: 1, text: '手工陶艺与线香' },
+  ];
+  const { nodes } = validateAndRepairNodes(raw, frame);
+  expect(nodes.find((n) => n.key === 'hero-title').fill).toBe('#ffffff');
+});
+
 it('wraps multi-path SVG icons in a fixed-size non-autoLayout frame so button flex gaps never split arrow strokes', () => {
   const baseStyle = {
     display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '8px', visibility: 'visible', opacity: '1',
@@ -154,4 +167,45 @@ it('wraps multi-path SVG icons in a fixed-size non-autoLayout frame so button fl
   expect(iconFrame.autoLayout).toBeUndefined();
   expect(paths).toHaveLength(2);
   expect(paths.every((p) => p.parentKey === 'arrow-icon' && p.layoutPosition === 'absolute')).toBe(true);
+});
+
+it('preserves white hero text over dark photo and scrim even inside a light-background page root', () => {
+  const frame = { x: 0, y: 0, width: 1440, height: 2400 };
+  const raw = [
+    { key: 'root', type: 'frame', x: 0, y: 0, width: 1440, height: 2400, fill: '#F4EFE6', fillOpacity: 1 },
+    { key: 'hero-sec', type: 'frame', parentKey: 'root', x: 0, y: 88, width: 1440, height: 680, fill: 'transparent', fillOpacity: 0 },
+    { key: 'hero-photo', type: 'rect', parentKey: 'hero-sec', x: 0, y: 88, width: 1440, height: 680, imagePrompt: 'Sunlit Lisbon pottery atelier' },
+    { key: 'hero-scrim', type: 'rect', parentKey: 'hero-sec', x: 0, y: 88, width: 1440, height: 680, fill: 'linear-gradient(to top, #000000b3, #00000033, #00000000)', fillOpacity: 1 },
+    { key: 'hero-title', type: 'text', parentKey: 'hero-sec', x: 56, y: 520, width: 640, height: 76, fontSize: 72, fill: '#FFFFFF', fillOpacity: 1, text: 'Handmade Ceramics' },
+  ];
+  const { nodes } = validateAndRepairNodes(raw, frame);
+  expect(nodes.find((n) => n.key === 'hero-title').fill).toBe('#FFFFFF');
+});
+
+it('preserves giant low-opacity watermarks, shifts right-aligned mono text left, and avoids slicing fill-width CJK paragraphs', () => {
+  const frame = { x: 0, y: 0, width: 1440, height: 1200 };
+  const raw = [
+    { key: 'bg', type: 'frame', x: 0, y: 0, width: 1440, height: 1200, fill: '#FFF8F0', fillOpacity: 1 },
+    { key: 'watermark', type: 'text', text: '1987', x: 80, y: 200, width: 420, height: 200, fontSize: 200, fill: '#FFFFFF', fillOpacity: 0.2 },
+    { key: 'meta-right', type: 'text', text: 'MODEL: CNC-84', x: 1240, y: 120, width: 120, height: 16, fontSize: 12, fontFamily: '"Space Mono", monospace', align: 'right', fill: '#999999', fillOpacity: 1 },
+    { key: 'fill-para', type: 'text', text: '在特茹河畔的古老工坊里，泥土与烟雾编织着葡萄牙南部的古老记忆。', x: 80, y: 460, width: 520, height: 72, boxWidth: 520, layoutWidth: 'fill', fontSize: 16, fill: '#222222', fillOpacity: 1 },
+  ];
+  const { nodes } = validateAndRepairNodes(raw, frame);
+  expect(nodes.find((n) => n.key === 'watermark').fill).toBe('#FFFFFF');
+  const rightMeta = nodes.find((n) => n.key === 'meta-right');
+  expect(rightMeta.width).toBeGreaterThan(120);
+  expect(rightMeta.x).toBeLessThan(1240);
+  const para = nodes.find((n) => n.key === 'fill-para');
+  expect(para.boxWidth).toBe(520);
+  expect(para.height).toBeGreaterThan(72);
+
+  // Multiline centered pull quote inside max-w-[1000px] container must keep boxWidth=1000 (never inflate past clipping parent!)
+  const quoteRun = validateAndRepairNodes([
+    { key: 'quote-wrap', type: 'frame', x: 220, y: 100, width: 1000, height: 260, fill: '#1A1A1A', fillOpacity: 1 },
+    { key: 'quote-text', type: 'text', parentKey: 'quote-wrap', x: 220, y: 180, width: 1000, height: 106, boxWidth: 1000, layoutWidth: 'fixed', fontSize: 44, align: 'center', fill: '#FFFFFF', fillOpacity: 1, text: '好的甜甜圈和好的汽水一样，不需要复杂配方，只需要新鲜的材料和一点固执' },
+  ], frame);
+  const quoteNode = quoteRun.nodes.find((n) => n.key === 'quote-text');
+  expect(quoteNode.boxWidth).toBe(1000);
+  expect(quoteNode.width).toBe(1000);
+  expect(quoteNode.height).toBeGreaterThan(106);
 });

@@ -81,6 +81,7 @@ export default function EditorPage({
   onCancelAdjustView = null,
   onCanvasTypeChanged = null,
   streamingLayout = null,
+  generating = false,
   /** Gizmo mode for a 3D page, controlled by the editor's 3D toolbar. */
   /** (stageWidth) => { left, right }: stage the fit keeps clear. */
   getFitInsets = null,
@@ -99,7 +100,7 @@ export default function EditorPage({
     upscaleBusy, onAddAdjustmentLayer, onApplyPreset, getBitmap, componentUses,
     onRenamePage, titlePanHandlers, onBodyPointerDown, pageTitleActions, resolveCanvas,
     selectedInstanceChild, onSelectInstanceChild, onOpenCanvasSource, adjustingInstanceId, onAdjustView,
-    onFinishAdjustView, onCancelAdjustView, onCanvasTypeChanged, streamingLayout, getFitInsets,
+    onFinishAdjustView, onCancelAdjustView, onCanvasTypeChanged, streamingLayout, generating, getFitInsets,
   };
   const state = useEditorPageEngine({ props, refs, free, t });
   const { engine, selected, selectedIds, tool, doc } = state;

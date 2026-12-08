@@ -40,6 +40,7 @@ export default function PropertiesPanelSections({
   object,
   sections = null,
   engine,
+  resolveCanvas,
   parentLayout,
   parentIsFrame = false,
   parentNode = null,
@@ -333,7 +334,7 @@ export default function PropertiesPanelSections({
         />
       ) : null}
       {!isWarpTool ? (
-        <SelectionColorsSection selectedNodes={selectedNodes} engine={engine} />
+        <SelectionColorsSection selectedNodes={selectedNodes} engine={engine} resolveCanvas={resolveCanvas} />
       ) : null}
       {eligible.export ? (
         <ExportSection object={object} selectedNodes={selectedNodes} engine={engine} />
@@ -346,6 +347,7 @@ PropertiesPanelSections.propTypes = {
   object: PropTypes.object.isRequired,
   sections: PropTypes.arrayOf(PropTypes.string),
   engine: PropTypes.object,
+  resolveCanvas: PropTypes.func,
   parentLayout: PropTypes.object,
   parentIsFrame: PropTypes.bool,
   parentNode: PropTypes.object,

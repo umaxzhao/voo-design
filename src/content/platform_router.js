@@ -16,6 +16,7 @@ export const PLATFORM_URLS = Object.freeze({
 });
 
 const RECEIVER_MISSING = /Receiving end does not exist|Could not establish connection/i;
+const pendingTabSelections = new WeakMap();
 
 export function platformFromUrl(url) {
   try {
@@ -28,28 +29,47 @@ export function platformFromUrl(url) {
   }
 }
 
-function matchesPattern(url, pattern) {
-  if (!url || !pattern) return false;
-  const prefix = pattern.endsWith("*") ? pattern.slice(0, -1) : pattern;
-  return url.startsWith(prefix);
+async function findOrCreatePlatformTab(tabs, platform, { activate, allowCreate, windows }) {
+  const matches = (await tabs.query({})).filter((tab) =>
+    tab.id != null && platformFromUrl(tab.pendingUrl || tab.url) === platform,
+  );
+  matches.sort((a, b) => Number(Boolean(b.active)) - Number(Boolean(a.active)) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0));
+  if (matches.length) return { tabId: matches[0].id, created: false };
+  if (!allowCreate) throw codedError("platformTabMissing");
+
+  const url = PLATFORM_URLS[platform];
+  const browserWindows = await windows?.getAll({ windowTypes: ["normal"] });
+  const tab = browserWindows?.length === 0
+    ? (await windows.create({ url, focused: activate, type: "normal" }))?.tabs?.[0]
+    : await tabs.create({ url, active: activate });
+  if (tab?.id == null) throw codedError("platformTabMissing");
+  return { tabId: tab.id, created: true };
 }
 
 export async function ensurePlatformTab(tabs, platform, {
   allowCreate = true,
   activate = true,
+  windows,
 } = {}) {
-  const home = PLATFORM_URLS[platform];
-  if (!home) throw codedError("noPlatform");
-  const origin = new URL(home).origin;
-  const existing = (await tabs.query({ url: `${origin}/*` }))?.find((tab) => tab?.id);
-  if (existing) {
-    if (activate) await tabs.update(existing.id, { active: true });
-    return { tabId: existing.id, created: false };
+  if (!Object.hasOwn(PLATFORM_URLS, platform)) throw codedError("noPlatform");
+  let selection;
+  if (allowCreate) {
+    // Overlapping requests must share the lookup as well as the creation.
+    let selections = pendingTabSelections.get(tabs);
+    if (!selections) {
+      selections = new Map();
+      pendingTabSelections.set(tabs, selections);
+    }
+    if (!selections.has(platform)) {
+      const pending = findOrCreatePlatformTab(tabs, platform, { activate, allowCreate, windows });
+      selections.set(platform, pending.finally(() => selections.delete(platform)));
+    }
+    selection = await selections.get(platform);
+  } else {
+    selection = await findOrCreatePlatformTab(tabs, platform, { activate, allowCreate, windows });
   }
-  if (!allowCreate) throw codedError("platformTabMissing");
-  const created = await tabs.create({ url: home, active: true });
-  if (!created?.id) throw codedError("platformTabMissing");
-  return { tabId: created.id, created: true };
+  if (activate) await tabs.update(selection.tabId, { active: true });
+  return selection;
 }
 
 /**
@@ -84,7 +104,7 @@ export async function deliverJob(tabs, tabId, message, {
       }
       return reply ?? { ok: true };
     } catch (error) {
-      if (error?.code && !RECEIVER_MISSING.test(error.message || "")) throw error;
+      if (!RECEIVER_MISSING.test(error?.message || "")) throw error;
       last = error;
       if (attempt + 1 < attempts) await sleep(200);
     }
@@ -98,9 +118,24 @@ export async function deliverJob(tabs, tabId, message, {
  */
 export async function routePlatformJob({ platform, envelope, jobId, activate = true, allowCreate = true }, tabs, {
   sleep,
+  onTab,
+  windows,
+  injectContentScript,
 } = {}) {
   if (!platform || !envelope?.method || !jobId) throw codedError("invalidPlatformRequest");
-  const { tabId } = await ensurePlatformTab(tabs, platform, { allowCreate, activate });
+  const { tabId } = await ensurePlatformTab(tabs, platform, { allowCreate, activate, windows });
+  const message = { ...envelope, jobId };
   await waitForTabLoad(tabs, tabId, { sleep });
-  return deliverJob(tabs, tabId, { ...envelope, jobId }, { sleep });
+  onTab?.(tabId);
+  try {
+    return await deliverJob(tabs, tabId, message, { sleep });
+  } catch (error) {
+    if (!injectContentScript || error?.code !== "platformTabNotReady") throw error;
+    try {
+      await injectContentScript(tabId);
+    } catch {
+      throw error;
+    }
+    return deliverJob(tabs, tabId, message, { sleep });
+  }
 }

@@ -32,6 +32,9 @@ import AgentMcpSettings from "../../src/canvas/components/agent_mcp_settings.jsx
 import { CanvasSettingsSection } from "../../src/canvas/components/settings_general.jsx";
 import DesignSystemCards from "../../src/canvas/components/design_system_cards.jsx";
 import SettingsDrawer from "../../src/canvas/components/settings_drawer.jsx";
+import EditorHistoryPanel from "../../src/canvas/components/editor_history_panel.jsx";
+import { setSetting } from "../../src/shared/settings.js";
+import { VERSION_HISTORY_SETTING } from "../../src/canvas/use_editor_setting.js";
 import { SETTINGS_TABS } from "../../src/canvas/components/settings_tabs.js";
 import { listDesignSystems } from "../../src/canvas/editor/design_system_registry.js";
 import en from "../../src/shared/i18n/en.js";
@@ -112,17 +115,35 @@ describe("compact settings", () => {
     const html = renderToStaticMarkup(<SettingsDrawer open initialTab="general" onClose={() => {}} />);
     const appearanceIndex = html.indexOf("settings-light-theme");
     const rulersIndex = html.indexOf("settings-show-rulers");
-    const versionHistoryIndex = html.indexOf("settings-version-history");
+    const versionIndex = html.indexOf("settings-version-history");
     const workspaceIndex = html.indexOf("settings-workspace-section");
     const profileIndex = html.indexOf("settings-profile-section");
     expect(appearanceIndex).toBeGreaterThan(-1);
     expect(rulersIndex).toBeGreaterThan(appearanceIndex);
-    expect(versionHistoryIndex).toBeGreaterThan(rulersIndex);
+    expect(versionIndex).toBeGreaterThan(rulersIndex);
+    expect(html).not.toContain("settings-auto-save-drafts");
     expect(workspaceIndex).toBeGreaterThan(-1);
     expect(profileIndex).toBeGreaterThan(-1);
     expect(html).toContain('data-testid="profile-auth-toggle"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("collab.nameField");
     expect(html).not.toContain('type="password"');
+  });
+
+  it("keeps version history off by default and shows it only when enabled", () => {
+    const settings = () => renderToStaticMarkup(<SettingsDrawer open initialTab="general" onClose={() => {}} />);
+    const history = () => renderToStaticMarkup(<EditorHistoryPanel canUndo={false} canRedo={false} />);
+    setSetting(VERSION_HISTORY_SETTING, null);
+    try {
+      expect(settings()).toMatch(/data-testid="settings-version-history" aria-checked="false"/);
+      expect(history()).not.toContain("editor.history.tabVersions");
+      expect(history()).toContain("editor.undo");
+
+      setSetting(VERSION_HISTORY_SETTING, true);
+      expect(settings()).toMatch(/data-testid="settings-version-history" aria-checked="true"/);
+      expect(history()).toContain("editor.history.tabVersions");
+    } finally {
+      setSetting(VERSION_HISTORY_SETTING, null);
+    }
   });
 });

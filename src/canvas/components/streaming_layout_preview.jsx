@@ -190,7 +190,6 @@ export default function StreamingLayoutPreview({
           <div className="voo-stitch-blob-mint pointer-events-none absolute -left-1/4 -top-1/4 h-[85%] w-[85%] rounded-full motion-safe:animate-pulse" />
           <div className="voo-stitch-blob-violet pointer-events-none absolute -bottom-1/4 -right-1/4 h-[85%] w-[85%] rounded-full" />
           <div className="voo-stitch-sheen pointer-events-none absolute inset-y-0 left-0 w-1/2" />
-          <div className="pointer-events-none absolute inset-0 border border-white/[0.06]" />
           <span className="sr-only">{t("agent.authoring.generation")}</span>
         </div>
       )}
@@ -200,6 +199,11 @@ export default function StreamingLayoutPreview({
         role="img"
         aria-label={t("node.layout.preview")}
         className={`h-full w-full object-contain ${ready ? "opacity-100" : "opacity-0"}`}
+      />
+      <div
+        data-testid="streaming-generating-border"
+        aria-hidden="true"
+        className="voo-generating-border pointer-events-none absolute inset-0 z-20"
       />
       <div
         ref={cursorRef}

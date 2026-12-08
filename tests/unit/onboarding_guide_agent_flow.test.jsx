@@ -27,7 +27,8 @@ import StepAgentModeConfig from "../../src/canvas/components/onboarding/step_age
 import StepLightweightConfig from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
 import StepWorkspace from "../../src/canvas/components/onboarding/step_workspace.jsx";
 import AgentModelsSettings from "../../src/canvas/components/agent_models_settings.jsx";
-import { ONBOARDING_MODE, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
+import { setSetting } from "../../src/shared/settings.js";
+import { ONBOARDING_MODE, ONBOARDING_MODE_KEY, resetOnboarding } from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 function elements(node) {
   if (!node || typeof node !== "object") return [];
@@ -44,10 +45,19 @@ describe("onboarding guide agent selection flow", () => {
   };
   beforeEach(() => {
     resetOnboarding();
+    setSetting(ONBOARDING_MODE_KEY, null);
     hooks.active = true; hooks.values = []; hooks.refs = [];
     draw();
   });
-  afterEach(() => { hooks.active = false; });
+  afterEach(() => { hooks.active = false; setSetting(ONBOARDING_MODE_KEY, null); });
+
+  it("selects Local by default and restores a saved mode", () => {
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LOCAL);
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    hooks.values = [];
+    draw();
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LIGHTWEIGHT);
+  });
 
   it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
     expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LOCAL);

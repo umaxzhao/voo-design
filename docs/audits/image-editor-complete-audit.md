@@ -28,6 +28,71 @@ The isolated browser opens a new document through a private MCP relay. Native
 tests set private user-data, Documents and workspace directories before starting
 Electron. No test edits the user's current document, workspace or OS Trash.
 
+## Top tools, 2026-12-06
+
+The audit covers the floating Design toolbar in Chromium 156.0.8078.4 on
+macOS 26.5.2, at 1440 × 1000 with mouse and keyboard. The toolbar exposed
+12 primary controls and 8 dropdowns, representing 39 distinct operations.
+The audit used an isolated worktree at
+`4ae6f0f2c1edf9c5002715c687b14286937c551d` plus the captured local renderer
+patch (SHA-256 `dca61c46f4949c4877b50c83942b6a8076a6428686478e56443817b3b7cc38f0`).
+The clean commit's editor failed to load because its contextual taskbar
+imports `detectHostedWebImageBridge` without a matching export. The captured
+patch includes the existing workspace change that supplies that export.
+
+| Toolbar controls | Observed result |
+| --- | --- |
+| Select, Distort, Perspective, Puppet | Pointer selects the intended layer. Warp handles and puppet pins alter exported pixels. One undo restores the input in each warp case. |
+| Hand, Frame, Crop | Pointer pans the camera and draws Frames on the intended page. Crop Apply changes visible dimensions, Undo/Redo round-trip the result, and Escape preserves the original. |
+| Rectangle and ellipse selection, wand, polygon and magnetic lasso | Actual pointer input creates contours on the selected image. |
+| Freehand lasso | Pointer input creates a pending contour. Inspector Erase Inside changes the painted pixel count from 8,960 to 6,980. One undo restores the image. A separate probe exercises the mask command. |
+| Text, 3 pens, 6 shapes | Text content and rendered glyphs are present after committing. Pen, Curvature Pen and Freeform Pen produce rendered paths. Rectangle, Ellipse, Line, Polygon, Star and Arrow produce painted artwork. |
+| Paint, Smudge, Blur, Sharpen, Dodge, Burn, Sponge, Eraser | Actual strokes change pixels. Undo is unreliable when draft autosave flushes in the middle of a stroke. |
+| Fill, Gradient, Spot, Patch, Clone | Pointer input changes exported pixels and one undo restores the input. Clone sets its source first, and Patch uses a contour and a source drag. |
+| Remove Background, Object, AI Repair | Real downloaded weights execute in Chromium. Remove Background changes the painted pixel count from 49,152 to 40,091, Object creates a contour after the scribble, and AI Repair changes pixels. One undo restores the image after Remove Background and AI Repair. |
+
+`images.retouch` and `documents.autosave` remain partial. A probe wrapped
+the existing `flushPaints` method to record its call stack while the
+pointer was held, then called through to the original method. Three
+ordinary brush strokes each produced **two** history entries and left
+the same partial stroke after a single UI undo. The input PNG pixel
+hash was `421919775`, and the hash after one undo was `1705123354`.
+Each trace includes `flushEditorPendingWrites` from the draft autosave
+path. Retouch mode failures vary with the timing of that flush.
+
+The responsive geometry suite stopped at a 28 × 28 px Home/Welcome button
+at 320 px. A follow-up measurement found that the floating toolbar is
+hidden at 320 and 390 px in the mobile layout. At 768 px the 12 primary
+buttons measured 32 × 32 px for mouse input, below that suite's 48 px
+expectation. The geometry checks did not exercise tool gestures in the
+mobile editing surface.
+
+Evidence is in `/private/tmp/voo-toolbar-4ae6f0f2/snapshot/`. The main
+receipts are `toolbar.json`, `toolbar-pointer.json`, `toolbar-models.json`,
+`toolbar-lasso-text.json`, and `paint-persistence-diagnostic.log`.
+The Frame and hover suites passed. The menu suite failed on retouch undo,
+and the adapted selection suite failed where it expected the freehand mask
+lasso to produce a pixel selection. The separate lasso probe passed.
+The browser probes
+changed activation to toolbar clicks where the existing suite had used
+the engine API. No product code was changed during this audit. Packaged
+desktop hosts, physical touch and stylus, published Web, and full release
+verification require separate evidence.
+
+## macOS DeepSeek and local image generation
+
+The web editor ran in headless Chromium on macOS 26.5.2, Apple M4 Pro with 24 GB unified memory. The source snapshot used HEAD `aced7839c6c89ed6594096292e2327668d7b536a` with the existing working-tree changes. [Source fingerprint](../../tmp/mac-local-generation-2026-12-06/source-revision.txt). DeepSeek Flash served real requests through a loopback relay with thinking disabled. The image tests used the Mac's local engine and downloaded model weights.
+
+| Capability | Entry and result | Evidence |
+| --- | --- | --- |
+| `platform.streaming-authoring` | The Agent produced a landing page with 48 nodes, a mobile screen with 79, and a poster with 65. Each produced an editable Frame and text, supported a text edit with undo, and passed the VOO project binary decode round-trip. The landing page PNG clips the description after the first line. The source paragraph occupies 44 pixels at a 22-pixel line height. The source mobile navigation is at y=736 and the exported canvas puts it at the top, with its three labels at y=37.5. | [Landing page](../../tmp/mac-local-generation-2026-12-06/design.png), [mobile](../../tmp/mac-local-generation-2026-12-06/mobile.png), [poster](../../tmp/mac-local-generation-2026-12-06/poster-browser-report.json) |
+| `platform.streaming-authoring` | The first dashboard response reached the relay's 8,500-token budget and included an explanatory prefix and a Markdown fence. The visible canvas rendered the prefix. Dashboard content began beyond x=1,100. A second run with a compact brief and a 16,000-token allowance produced 211 editable nodes and a visible dashboard. The orders heading moved from y=284 in the source HTML to y=696 in the 690-pixel-high canvas. The third KPI card was hidden behind the chart. | [First response](../../tmp/mac-local-generation-2026-12-06/dashboard-raw.html), [first PNG](../../tmp/mac-local-generation-2026-12-06/dashboard.png), [second PNG](../../tmp/mac-local-generation-2026-12-06/dashboard-second.png), [HTML measurements](../../tmp/mac-local-generation-2026-12-06/dashboard-replay-browser-report.json) |
+| `platform.agent-contracts` | The Agent called `generate_vector`, created eight editable shapes and paths, and exported a valid SVG with no raster elements. Undo restored the baseline and redo restored all nodes. | [SVG](../../tmp/mac-local-generation-2026-12-06/aurora.svg), [assertions](../../tmp/mac-local-generation-2026-12-06/svg-browser-report.json) |
+| `images.local-models` | FLUX.2 Klein 4B Q4 generated a 512 × 512 ceramic lamp through the local engine in 201.42 seconds. The editor's `generate_image` attempt timed out at 180.41 seconds and that backend job eventually returned `fetch failed`. The engine's FLUX download exited with `ERR_STREAM_DESTROYED`. A separate ranged transfer verified the weights against their source SHA-256 hashes. | [Inference](../../tmp/mac-local-generation-2026-12-06/flux2-klein-4b-q4-direct-report.json), [PNG](../../tmp/mac-local-generation-2026-12-06/flux2-klein-4b-q4-direct.png), [editor attempt](../../tmp/mac-local-generation-2026-12-06/flux2-klein-4b-q4-browser-report.json), [download failure](../../tmp/mac-local-generation-2026-12-06/engine.log) |
+| `images.local-models` | Qwen Image 2.1 Q4 generated a 512 × 512 ceramic lamp in 258.01 seconds using the same prompt and seed as FLUX. FLUX finished 56.59 seconds sooner and had more distinct ceramic highlights, sharper edges, and a clearer cast shadow. Recommend FLUX.2 Klein 4B Q4 for local product photos on this Mac. One prompt provides no comparison for other styles or text rendering. | [Inference](../../tmp/mac-local-generation-2026-12-06/qwen-image-2.1-q4-direct-report.json), [Qwen PNG](../../tmp/mac-local-generation-2026-12-06/qwen-image-2.1-q4-direct.png), [weight checksums](../../tmp/mac-local-generation-2026-12-06/qwen-image-resume.log) |
+
+Coverage was limited to the source web build, one prompt per design format, and one photographic prompt per image model. The VOO round-trip used the codec during the test. Native desktop, production deployment, UI provider selection, and Unlimited-SVG raster conversion remain outside this run.
+
 ## Unlimited-SVG image vectorization
 
 **Capability** `images.unlimited-svg`. The command palette and explicit `vectorize_image` method send the selected raster layer, including its edits, to a configured vLLM service. The default tracer runs offline. One insertion adds a clipped frame containing editable artwork beside the original. Undo and redo reuse the same result.

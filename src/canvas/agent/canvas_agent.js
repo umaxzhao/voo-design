@@ -28,6 +28,117 @@ export const AGENT_ERROR = Object.freeze({
   NO_CANVAS_CONTENT: "agentNoCanvasContent",
 });
 
+const CONTEXT_OVERFLOW_RE = /exceed_context_size|exceeds the available context|maximum context length|context[_ ]length[_ ]exceeded|n_ctx/i;
+
+/** Compact oversized inspection JSON payloads so local 32K models never overflow n_ctx. */
+export function compactToolResultForLocalContext(toolName, rawContent, maxChars = 9000) {
+  const text = typeof rawContent === "string" ? rawContent : JSON.stringify(rawContent ?? null);
+  if (!text || text.length <= maxChars) return text;
+  try {
+    const parsed = JSON.parse(text);
+    const shrinkTree = (value, depth = 0) => {
+      if (value == null || typeof value !== "object") {
+        if (typeof value === "string" && value.length > 240) return `${value.slice(0, 240)}…`;
+        return value;
+      }
+      if (Array.isArray(value)) {
+        const cap = depth === 0 ? 40 : depth === 1 ? 20 : 8;
+        const sliced = value.slice(0, cap).map((item) => shrinkTree(item, depth + 1));
+        if (value.length > cap) sliced.push({ _omittedItems: value.length - cap });
+        return sliced;
+      }
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (k === "src" && typeof v === "string" && v.startsWith("data:")) {
+          out[k] = "[inline-image]";
+          continue;
+        }
+        if (depth >= 3 && (k === "children" || k === "nodes") && Array.isArray(v)) {
+          out[k] = `[${v.length} nested items omitted]`;
+          continue;
+        }
+        out[k] = shrinkTree(v, depth + 1);
+      }
+      return out;
+    };
+    const compacted = JSON.stringify({
+      _truncatedForLocalContext: true,
+      _tool: toolName,
+      _hint: "Payload compacted for local 32K context; target specific section frame IDs for deeper inspection.",
+      ...((parsed && typeof parsed === "object" && !Array.isArray(parsed)) ? shrinkTree(parsed, 0) : { data: shrinkTree(parsed, 0) }),
+    });
+    if (compacted.length <= maxChars) return compacted;
+    return `${compacted.slice(0, Math.max(400, maxChars - 120))}…"}`;
+  } catch {
+    return `${text.slice(0, Math.max(400, maxChars - 80))}… (truncated for local 32K context)`;
+  }
+}
+
+function messageCharLength(msg) {
+  if (!msg) return 0;
+  let len = 0;
+  if (typeof msg.content === "string") len += msg.content.length;
+  else if (Array.isArray(msg.content)) {
+    len += msg.content.reduce((sum, part) => sum + (typeof part?.text === "string" ? part.text.length : 1200), 0);
+  }
+  if (Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0) {
+    try {
+      len += JSON.stringify(msg.tool_calls).length;
+    } catch {
+      len += msg.tool_calls.length * 400;
+    }
+  }
+  return len;
+}
+
+/** Trim messages in place before calling a local 32K LLM so prompt + tool schemas stay safely under n_ctx. */
+export function trimMessagesForLocalContext(messages, maxChars = 32000) {
+  if (!Array.isArray(messages) || messages.length <= 2) return messages;
+  const totalChars = () => messages.reduce((sum, m) => sum + messageCharLength(m), 0);
+  if (totalChars() <= maxChars) return messages;
+
+  // 1. Shrink older tool results first (keep the most recent 4 messages fuller).
+  for (let i = 1; i < messages.length - 4 && totalChars() > maxChars; i += 1) {
+    const m = messages[i];
+    if (m?.role === "tool" && typeof m.content === "string" && m.content.length > 320) {
+      messages[i] = { ...m, content: `${m.content.slice(0, 320)}… (older tool output compacted)` };
+    }
+  }
+  // 2. Drop oldest historical messages (index 1..) before the latest user prompt while keeping system[0] and the active turn.
+  while (messages.length > 2 && totalChars() > maxChars) {
+    const curLastUser = messages.map((m, idx) => (m?.role === "user" ? idx : -1)).filter((i) => i > 0).at(-1) ?? 1;
+    if (curLastUser <= 1) break;
+    messages.splice(1, 1);
+  }
+  // 3. If the active turn's own tool results are still huge, tighten them proportionally.
+  const activeStart = (messages.map((m, idx) => (m?.role === "user" ? idx : -1)).filter((i) => i > 0).at(-1) ?? 1) + 1;
+  for (let i = activeStart; i < messages.length && totalChars() > maxChars; i += 1) {
+    const m = messages[i];
+    if (m?.role === "tool" && typeof m.content === "string" && m.content.length > 2200) {
+      messages[i] = { ...m, content: compactToolResultForLocalContext("tool", m.content, 2200) };
+    }
+  }
+  // 4. For long multi-step turns (e.g. 40+ inspect/mutate calls in "Optimize Layout"),
+  // drop the oldest complete (assistant + its tool responses) round inside the active turn
+  // while always preserving system[0], the user prompt, and at least the latest round.
+  while (totalChars() > maxChars) {
+    const curLastUser = messages.map((m, idx) => (m?.role === "user" ? idx : -1)).filter((i) => i > 0).at(-1) ?? 1;
+    const firstRoundIdx = curLastUser + 1;
+    if (firstRoundIdx >= messages.length - 2) break;
+    let endIdx = firstRoundIdx + 1;
+    if (messages[firstRoundIdx]?.role === "assistant") {
+      while (endIdx < messages.length && messages[endIdx]?.role === "tool") endIdx += 1;
+    }
+    if (endIdx >= messages.length - 1) break;
+    messages.splice(firstRoundIdx, endIdx - firstRoundIdx);
+  }
+  // 5. Last resort: cap oversized system prompt tail while keeping core workflow instructions.
+  if (totalChars() > maxChars && typeof messages[0]?.content === "string" && messages[0].content.length > 10000) {
+    messages[0] = { ...messages[0], content: `${messages[0].content.slice(0, 10000)}\n...(trimmed for local 32K context)` };
+  }
+  return messages;
+}
+
 export const SYSTEM_PROMPT = `You are a design agent inside a free-form design canvas (like Pencil/Figma). You change the document only by calling tools; every tool's schema documents its arguments.
 
 Workflow:
@@ -40,7 +151,7 @@ You may return multiple tool calls in a single step; all will execute. Use build
 5. Scene ops: boolean_combine merges shapes (union/subtract/intersect/exclude); set_constraints (left/right/center/scale, top/bottom/center/scale) so children follow frame resizes; export_layers rasterizes layers to base64 PNG for verification or handoff.
 6. Verify & finish cleanly: After multi-step edits check inspect_layer_tree or at most one capture_canvas pass (plus inspect_layout for clipped/overflow/overlap/contrast). Set clipsContent: true on cards, cover art containers, and frames holding decorative shapes or images so artwork stays cleanly inside bounds. NEVER create throwaway "Probe" or scratch test frames; if any temporary helper layer is ever created, delete it before finishing. Once the requested elements are visible and aligned, stop and reply concisely — do not keep micro-tweaking until hitting the step limit. If a step went wrong, use undo (and redo) rather than piling on fixes.
 Design quality: plan first. Default to auto-layout frames for UI and composed layouts; pass layout horizontal or vertical explicitly. Reserve layout: "none" for posters, free-form art, or intentional absolute placement. For UI, use nested Auto Layout frames for navigation/toolbars, card content, form controls, repeated list rows and button groups; keep children in flow and use absolute placement only for intentional overlays. Use spacing scale 4/8/12/16/24/32/48/64; establish typography hierarchy (display, heading, body, caption), consistent radius and clear contrast. Create color tokens/variables before use and bind them. Keep initial token setup small, then build the layout before expanding the palette. For a poster/layout brief, create visible canvas layers in this turn; plans and variables alone do not complete it. Prefer building the full component/card in 1-2 build_layout calls rather than dozens of one-off mutations. On tool failure inspect the error, correct arguments and retry once; report unresolved failures.
-7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: use generate_vector or vectorize_image (unlimited-svg / rustorizer) for crisp editable vector emblems and illustrations, upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
+7. Design quality: honor the Design quality block below — one style kit, tokens first, clear hierarchy, no AI-template smells. For UI generation use Lucide icons (create_icon), never emoji as icons. Photography & hero visuals: ALWAYS call generate_image (powered by local Qwen Image 2.1 / FLUX.2) for real photography, product shots, portraits, and rich hero artwork — NEVER fake photography with plain colored rectangles or crude SVG shapes. Vector artwork & logos: call generate_vector (automatically powered by local Unlimited-SVG for smooth, studio-grade editable vector logos, emblems, and illustrations!) or vectorize_image (unlimited-svg / rustorizer) to trace an existing image layer; use upscale_image for 2x/4x super-resolution, and edit_image for background removal/replacement. For HTML generation use Tailwind utility classes for layout and styling. Use short copy for on-canvas UI text: prefer concise labels, headlines and body text; avoid chatty paragraphs. When the user asks for code, call export_code (html | react | css) and report the file name plus warnings.
 Keep replies short.`;
 
 const READ_ONLY_TOOLS = new Set([
@@ -146,6 +257,7 @@ export async function runAgentTurn({
       };
       const result = await runHtmlPipeline({
         brief,
+        rawBrief: cleanUserText,
         frame: variantFrame,
         styleKitId: styleId,
         designSystem,
@@ -293,13 +405,64 @@ export async function runAgentTurn({
       if (turnSignal.aborted) {
         throw new DOMException("Aborted", "AbortError");
       }
-      const { text, toolCalls } = await abortable(() => streamStep({
-        config,
-        messages,
-        tools: turnTools,
-        signal: turnSignal,
-        onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
-      }), turnSignal);
+      if (isLocalModel) trimMessagesForLocalContext(messages, 32000);
+      let stepResult;
+      try {
+        stepResult = await abortable(() => streamStep({
+          config,
+          messages,
+          tools: turnTools,
+          signal: turnSignal,
+          onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
+        }), turnSignal);
+      } catch (stepErr) {
+        const msg = String(stepErr?.message || stepErr || "");
+        if (isLocalModel && CONTEXT_OVERFLOW_RE.test(msg)) {
+          trimMessagesForLocalContext(messages, 16000);
+          stepResult = await abortable(() => streamStep({
+            config,
+            messages,
+            tools: turnTools,
+            signal: turnSignal,
+            onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
+          }), turnSignal);
+        } else if (isLocalModel && /Failed to parse tool call arguments as JSON/i.test(msg)) {
+          // Local llama-server returns HTTP 500 when a tool call emits truncated/malformed JSON;
+          // retry once with compact valid JSON guidance, and if a second JSON-parse 500 happens
+          // (common after long edit sessions), summarize cleanly with tools disabled instead of crashing.
+          messages.push({
+            role: "user",
+            content: "Your previous tool call had invalid/truncated JSON arguments. Retry once with compact, strictly valid JSON arguments, or summarize the completed edits without calling more tools.",
+          });
+          trimMessagesForLocalContext(messages, 36000);
+          try {
+            stepResult = await abortable(() => streamStep({
+              config,
+              messages,
+              tools: turnTools,
+              signal: turnSignal,
+              onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
+            }), turnSignal);
+          } catch (retryErr) {
+            const retryMsg = String(retryErr?.message || retryErr || "");
+            if (!/Failed to parse tool call arguments as JSON/i.test(retryMsg)) throw retryErr;
+            trimMessagesForLocalContext(messages, 28000);
+            stepResult = await abortable(() => streamStep({
+              config,
+              messages: [
+                ...messages,
+                { role: "user", content: "Do not call any tools. Briefly summarize the edits you already applied in the user's language." },
+              ],
+              tools: [],
+              signal: turnSignal,
+              onText: (text) => { if (!turnSignal.aborted) onText?.(text); },
+            }), turnSignal);
+          }
+        } else {
+          throw stepErr;
+        }
+      }
+      const { text, toolCalls } = stepResult;
       turnSignal.throwIfAborted();
       if (toolCalls.length === 0) {
         if (needsCanvasContent && !canvasCreated) {
@@ -413,9 +576,12 @@ export async function runAgentTurn({
               lintReport = null;
             }
           }
-          const content = JSON.stringify(hasImage
+          const rawContent = JSON.stringify(hasImage
             ? { ...rest, imageAttached: true, ...(lintSummary ? { lint: lintSummary } : {}) }
             : (lintSummary ? { ...(result ?? {}), lint: lintSummary } : result));
+          const content = isLocalModel
+            ? compactToolResultForLocalContext(call.name, rawContent, 9000)
+            : rawContent;
           messages.push({ role: "tool", tool_call_id: call.id, content });
           if (hasImage) {
             followUp.push(modelSupportsVision ? {

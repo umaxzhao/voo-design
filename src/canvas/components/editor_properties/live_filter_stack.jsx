@@ -1,6 +1,7 @@
 /** The Live Filter entry stack: toggle / reorder / remove rows and their parameter sliders. */
 
 import { useEffect, useState } from "react";
+import { IconChevronDown, IconChevronUp } from "../../icons.jsx";
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import ToolSliderField from "./tool_slider_field.jsx";
@@ -359,7 +360,7 @@ export default function LiveFilterStack({
                   data-testid={`live-filter-move-up-${entry.kind}`}
                   className="px-1 text-[10px] text-neutral-400 hover:text-white"
                 >
-                  ↑
+                  <IconChevronUp size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -368,7 +369,7 @@ export default function LiveFilterStack({
                   data-testid={`live-filter-move-down-${entry.kind}`}
                   className="px-1 text-[10px] text-neutral-400 hover:text-white"
                 >
-                  ↓
+                  <IconChevronDown size={14} strokeWidth={1.5} aria-hidden="true" />
                 </button>
                 <button
                   type="button"

@@ -38,4 +38,24 @@ it('keeps text-only generation when no visual references are available', async (
   });
 
   expect(streamStep.mock.calls[0][0].messages[1].content).toBe('Create a concert poster');
+  expect(streamStep.mock.calls[0][0].messages[0].content).toContain('Fixed print/frame viewport 600x900px');
+});
+
+it('uses flexible Auto Layout vertical flow (height:auto) for scrolling web pages instead of rigid fixed height', async () => {
+  const html = '<html><body><section data-voo-id="hero"><h1>Hello</h1></section></body></html>';
+  const streamStep = vi.fn().mockResolvedValue({ text: html });
+
+  await generateHtml({
+    brief: 'Design a studio landing page for a Kyoto vinyl bar',
+    frame: { width: 1440, height: 2400 },
+    direction,
+    streamStep,
+    config: {},
+  });
+
+  const system = streamStep.mock.calls[0][0].messages[0].content;
+  expect(system).toContain('height:auto');
+  expect(system).toContain('NEVER lock body, content sections, cards, footers, or buttons to rigid fixed pixel heights');
+  expect(system).toContain('Awwwards Craft Signatures');
+  expect(system).not.toContain('--ds-spacing-scale-12');
 });

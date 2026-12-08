@@ -22,6 +22,44 @@ Set `localStorage.setItem("voo.mcpLink", "off")` and reload to disable the page
 link; remove that key and reload to return to the defaults. Calls time out after 60 seconds
 in the relay and fail if the selected canvas disconnects or is replaced.
 
+## Tauri desktop
+
+The Tauri app starts the loopback CLI bridge at launch when Node.js is available.
+It bundles the bridge and the stdio connector with the app. The bridge accepts
+the desktop WebView's exact origin and requires the bridge token for native
+MCP clients. Keep an editor document open while using the connector.
+
+On macOS, the packaged Codex configuration is:
+
+```toml
+[mcp_servers.voo]
+command = "node"
+args = ["/Applications/VOO Create.app/Contents/Resources/mcp/mcp-server.mjs"]
+```
+
+For a source checkout, use the `scripts/mcp-server.mjs` entry below. If Codex
+asks for consent to call the VOO tools, approve the operations you want to run
+on the active document.
+
+## Tauri desktop
+
+The Tauri app starts the loopback CLI bridge at launch when Node.js is available.
+It bundles the bridge and the stdio connector with the app. The bridge accepts
+the desktop WebView's exact origin and requires the bridge token for native
+MCP clients. Keep an editor document open while using the connector.
+
+On macOS, the packaged Codex configuration is:
+
+```toml
+[mcp_servers.voo]
+command = "node"
+args = ["/Applications/VOO Create.app/Contents/Resources/mcp/mcp-server.mjs"]
+```
+
+For a source checkout, use the `scripts/mcp-server.mjs` entry below. If Codex
+asks for consent to call the VOO tools, approve the operations you want to run
+on the active document.
+
 ## Electron desktop
 
 Open the desktop app with `npm run electron:dev` or launch the packaged app.
@@ -282,3 +320,4 @@ documentation and the installed 0.2.1-rc.3 runtime's isolated `sdk-minimal`
 schema; model API execution requires the user's configured Harness profile and
 was not exercised. The Web profile's schema dump currently reports unrelated
 native Loader carrier errors.
+

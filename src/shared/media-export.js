@@ -8,6 +8,9 @@ const FORMATS = Object.freeze({
   fig: { extension: "fig", mime: "application/octet-stream" },
   psd: { extension: "psd", mime: "image/vnd.adobe.photoshop" },
   pdf: { extension: "pdf", mime: "application/pdf" },
+  mp4: { extension: "mp4", mime: "video/mp4" },
+  webm: { extension: "webm", mime: "video/webm" },
+  zip: { extension: "zip", mime: "application/zip" },
   html: { extension: "html", mime: "text/html" },
   glb: { extension: "glb", mime: "model/gltf-binary" },
   pptx: {
@@ -32,7 +35,7 @@ export function mediaExportFilename(name, format) {
   const basename = /^data:/i.test(rawName)
     ? "export"
     : rawName.split(/[\\/]/).pop().trim();
-  return `${basename.replace(/\.(?:voo|png|jpe?g|webp|svg|fig|psd|pdf|html|glb|pptx)$/i, "")}.${extension}`;
+  return `${basename.replace(/\.(?:voo|png|jpe?g|webp|svg|fig|psd|pdf|html|glb|pptx|mp4|webm|zip)$/i, "")}.${extension}`;
 }
 
 export function bytesToDataUrl(bytes, mime) {

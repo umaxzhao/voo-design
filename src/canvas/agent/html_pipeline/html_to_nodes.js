@@ -76,6 +76,26 @@ function gradientPaint(value, parse) {
   });
   return count >= 2 && normalized.every(Boolean) ? value.slice(0, value.indexOf('(') + 1) + normalized.join(', ') + ')' : null;
 }
+export function parseCssRotation(transform) {
+  const raw = String(transform || '').trim();
+  if (!raw || raw === 'none') return 0;
+  const mat = raw.match(/^matrix\(\s*([-\d.e+]+)\s*,\s*([-\d.e+]+)/i);
+  if (mat) {
+    const a = Number.parseFloat(mat[1]);
+    const b = Number.parseFloat(mat[2]);
+    if (Number.isFinite(a) && Number.isFinite(b)) {
+      const deg = Math.round((Math.atan2(b, a) * 180 / Math.PI) * 100) / 100;
+      return Math.abs(deg) >= 0.5 ? deg : 0;
+    }
+  }
+  const rot = raw.match(/rotate\(\s*(-?[\d.]+)deg\s*\)/i);
+  if (rot) {
+    const deg = Number.parseFloat(rot[1]);
+    return Number.isFinite(deg) && Math.abs(deg) >= 0.5 ? deg : 0;
+  }
+  return 0;
+}
+
 export function elementKey(el) {
   if (el.dataset?.vooSrc) return el.dataset.vooSrc;
   if (el.dataset?.vooId) return el.dataset.vooId;
@@ -100,7 +120,8 @@ export function htmlToNodes(doc, frame = {}) {
     });
     let inferredVerticalBlock = false;
     let inferredBlockGap = 0;
-    if (!isFlexOrGrid && el !== doc.body && css.display === 'block' && elementChildren.length >= 2) {
+    let inferredAutoLayoutSafe = false;
+    if (!isFlexOrGrid && css.display === 'block' && elementChildren.length >= 2) {
       const rects = elementChildren.map((c) => c.getBoundingClientRect());
       let stacked = true;
       const gaps = [];
@@ -110,8 +131,12 @@ export function htmlToNodes(doc, frame = {}) {
         gaps.push(Math.max(0, Math.round(g)));
       }
       if (stacked) {
-        inferredVerticalBlock = true;
+        inferredVerticalBlock = el !== doc.body;
         inferredBlockGap = gaps.length ? Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length) : 0;
+        const innerLeft = r.x + number(css.borderLeftWidth) + number(css.paddingLeft);
+        const uniformGaps = gaps.length === 0 || (Math.max(...gaps) - Math.min(...gaps) <= 4);
+        const leftAligned = rects.every((cr) => Math.abs(cr.x - innerLeft) <= 2);
+        inferredAutoLayoutSafe = uniformGaps && leftAligned;
       }
     }
     const overlay = ['absolute', 'fixed'].includes(css.position);
@@ -119,13 +144,29 @@ export function htmlToNodes(doc, frame = {}) {
       if (['SCRIPT', 'STYLE', 'META', 'LINK', 'HEAD'].includes(c.tagName)) return false;
       return ['absolute', 'fixed'].includes(view.getComputedStyle(c).position);
     });
+    // Only pin height when an element anchors absolute overlays (e.g. full-bleed photo hero + scrim).
+    // Regular Auto Layout <section>/<header>/<footer>/<main> blocks hug content naturally so vertical flow never clips!
     const isFixedHeightSection =
       el !== doc.body &&
       r.height > 0 &&
-      (hasAbsoluteChildren || ['SECTION', 'HEADER', 'FOOTER', 'MAIN'].includes(el.tagName));
+      hasAbsoluteChildren;
+    const isActionEl = ['BUTTON', 'A'].includes(el.tagName);
+    const classStr = typeof el.className === 'string' ? el.className : '';
+    const hasExplicitBoxWidth =
+      !isActionEl &&
+      el !== doc.body &&
+      el.tagName !== 'SPAN' &&
+      r.width > 0 &&
+      (/(?:^|\s)(?:w-(?:\d+(?:\.\d+)?|\d+\/\d+|\[[^\]]+\])|basis-(?:\d+(?:\.\d+)?|\d+\/\d+|\[[^\]]+\]))(?:\s|$)/.test(classStr) ||
+        Boolean(el.style?.width && !/^(?:auto|100%|fit-content|max-content|min-content)$/i.test(String(el.style.width).trim())));
+    const hasExplicitBoxHeight =
+      el !== doc.body &&
+      r.height > 0 &&
+      (/(?:^|\s)(?:h-(?:\d+(?:\.\d+)?|\d+\/\d+|\[[^\]]+\]|screen|full)|min-h-\[[^\]]+\]|aspect-\S+)(?:\s|$)/.test(classStr) ||
+        Boolean(el.style?.height && !/^(?:auto|fit-content|max-content|min-content)$/i.test(String(el.style.height).trim())));
     Object.assign(base, { parentKey, layoutPosition: overlay ? 'absolute' : 'auto',
-      layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : 'hug',
-      layoutHeight: css.height === '100%' ? 'fill' : isFixedHeightSection ? 'fixed' : 'hug' });
+      layoutWidth: number(css.flexGrow) > 0 || css.alignSelf === 'stretch' || css.width === '100%' ? 'fill' : hasExplicitBoxWidth ? 'fixed' : 'hug',
+      layoutHeight: css.height === '100%' ? 'fill' : (isFixedHeightSection || hasExplicitBoxHeight) ? 'fixed' : 'hug' });
     el.setAttribute?.('data-voo-src', key);
     const gradient = gradientPaint(css.backgroundImage, parseColor);
     const textClip = (css.backgroundClip || css.webkitBackgroundClip) === 'text';
@@ -133,7 +174,95 @@ export function htmlToNodes(doc, frame = {}) {
     const decoration = (css.maskImage && css.maskImage !== 'none') || (css.webkitMaskImage && css.webkitMaskImage !== 'none') || /blur\(/.test(css.filter || '');
     const bg = parseColor(css.backgroundColor);
     const background = !textClip && !decoration ? gradient || (bg?.alpha > 0 ? bg.color : null) : null;
-    const imagePrompt = el.dataset?.imagePrompt;
+    const rawImagePrompt = typeof el.dataset?.imagePrompt === 'string' ? el.dataset.imagePrompt.trim() : '';
+    const rawVectorPrompt = typeof el.dataset?.vectorPrompt === 'string' ? el.dataset.vectorPrompt.trim() : '';
+    const isPlaceholderLabelOnly = (container) => {
+      const stack = Array.from(container.children || []);
+      if (stack.length === 0 || stack.length > 2) return false;
+      let count = 0;
+      let text = '';
+      while (stack.length) {
+        const node = stack.pop();
+        count += 1;
+        if (count > 3) return false;
+        const tag = String(node.tagName || '').toUpperCase();
+        if (!['DIV', 'SPAN', 'P', 'SMALL', 'EM'].includes(tag)) return false;
+        if (node.dataset?.imagePrompt || node.getAttribute?.('data-image-prompt') || node.dataset?.vectorPrompt || node.getAttribute?.('data-vector-prompt')) return false;
+        const nCss = view.getComputedStyle(node);
+        const nBg = parseColor(nCss?.backgroundColor);
+        if (nBg && nBg.alpha > 0.05) return false;
+        if (number(nCss?.borderWidth) > 0 && nCss?.borderStyle !== 'none' && nCss?.borderStyle !== 'hidden') return false;
+        for (const ch of Array.from(node.childNodes || [])) {
+          if (ch.nodeType === 3) text += ch.textContent || '';
+          else if (ch.nodeType === 1) stack.push(ch);
+        }
+      }
+      const trimmed = text.replace(/\s+/g, ' ').trim();
+      return trimmed.length > 0 && trimmed.length <= 24 && !/[。！？.!?].+/.test(trimmed);
+    };
+    const isPhotoPlaceholderSlot = elementChildren.length > 0 && isPlaceholderLabelOnly(el);
+    const hasFallbackSvgOnly =
+      elementChildren.length === 1 && String(elementChildren[0]?.tagName || '').toLowerCase() === 'svg';
+    let rescuedExternalImgPrompt = '';
+    if (!rawImagePrompt && !rawVectorPrompt && el.tagName === 'IMG') {
+      const imgSrc = String(el.getAttribute?.('src') || '').trim();
+      if (!imgSrc || /^https?:\/\//i.test(imgSrc)) {
+        const altDesc = String(
+          el.getAttribute?.('alt') ||
+          el.getAttribute?.('aria-label') ||
+          el.getAttribute?.('title') ||
+          '',
+        ).trim();
+        const urlText = imgSrc.match(/[?&]text=([^&]+)/i)?.[1];
+        const decodedText = urlText ? decodeURIComponent(urlText.replace(/\+/g, ' ')).trim() : '';
+        const subject = altDesc.length >= 3 ? altDesc : decodedText.length >= 3 ? decodedText : 'minimalist editorial studio subject';
+        rescuedExternalImgPrompt = `${subject}, high-resolution art-directed editorial photography, crisp balanced natural lighting, no text in image`;
+      }
+    }
+    const imagePrompt =
+      rawImagePrompt.length >= 4 &&
+      !/^(?:none|null|undefined|false|n\/a|na|empty|placeholder|-)$/i.test(rawImagePrompt) &&
+      el !== doc.body &&
+      (elementChildren.length === 0 || isPhotoPlaceholderSlot)
+        ? rawImagePrompt
+        : rescuedExternalImgPrompt || undefined;
+    const vectorPrompt =
+      !imagePrompt &&
+      rawVectorPrompt.length >= 4 &&
+      !/^(?:none|null|undefined|false|n\/a|na|empty|placeholder|-)$/i.test(rawVectorPrompt) &&
+      el !== doc.body &&
+      (elementChildren.length === 0 || isPhotoPlaceholderSlot || hasFallbackSvgOnly)
+        ? rawVectorPrompt
+        : undefined;
+    // In CSS, `height: 100%` (`h-full`) inside a parent that only has `min-h-[680px]` (without explicit `height`)
+    // collapses to `auto` -> 120px placeholder sliver. When a sole image/vector slot asks to fill its parent,
+    // inherit the parent's exact inner content box so full-height hero photos never clip to a 120px strip!
+    if ((imagePrompt || vectorPrompt) && el.parentElement && el.parentElement !== doc.body) {
+      const parentKids = Array.from(el.parentElement.children || []).filter(
+        (c) => !['SCRIPT', 'STYLE', 'META', 'LINK', 'HEAD'].includes(c.tagName),
+      );
+      const wantsFillParent =
+        css.height === '100%' ||
+        /(?:^|\s)(?:h-full|inset-0)(?:\s|$)/.test(classStr);
+      if (parentKids.length === 1 && wantsFillParent) {
+        const pRect = el.parentElement.getBoundingClientRect?.();
+        const pCss = view.getComputedStyle(el.parentElement);
+        if (pRect && pCss) {
+          const pLeft = number(pCss.borderLeftWidth) + number(pCss.paddingLeft);
+          const pRight = number(pCss.borderRightWidth) + number(pCss.paddingRight);
+          const pTop = number(pCss.borderTopWidth) + number(pCss.paddingTop);
+          const pBottom = number(pCss.borderBottomWidth) + number(pCss.paddingBottom);
+          const innerW = Math.ceil(Math.max(0, pRect.width - pLeft - pRight));
+          const innerH = Math.ceil(Math.max(0, pRect.height - pTop - pBottom));
+          if (innerW > 0 && innerH > 0 && (innerH > base.height + 4 || innerW > base.width + 4)) {
+            base.x = Math.round(pRect.x + pLeft + (frame.x || 0));
+            base.y = Math.round(pRect.y + pTop + (frame.y || 0));
+            base.width = Math.max(base.width, innerW);
+            base.height = Math.max(base.height, innerH);
+          }
+        }
+      }
+    }
     const isSvg = el.tagName.toLowerCase() === 'svg';
     if (isSvg) { emitSvg(el, base, key, view, parseColor, nodes); return; }
     const sides = ['Top', 'Right', 'Bottom', 'Left'].map(side => {
@@ -162,64 +291,140 @@ export function htmlToNodes(doc, frame = {}) {
       hasVisibleBox &&
       elementChildren.length > 0 &&
       r.width > 0 && r.height > 0;
-    const hasChildMargins = elementChildren.some((c) => {
+    const hasHorizontalChildMargins = elementChildren.some((c) => {
       const cCss = view.getComputedStyle(c);
-      return (
-        number(cCss.marginTop) !== 0 ||
-        number(cCss.marginRight) !== 0 ||
-        number(cCss.marginBottom) !== 0 ||
-        number(cCss.marginLeft) !== 0
-      );
+      return number(cCss.marginLeft) !== 0 || number(cCss.marginRight) !== 0;
     });
+    const hasChildMargins = hasHorizontalChildMargins || elementChildren.some((c) => {
+      const cCss = view.getComputedStyle(c);
+      return number(cCss.marginTop) !== 0 || number(cCss.marginBottom) !== 0;
+    });
+    const isBodySectionStack =
+      el === doc.body &&
+      elementChildren.length >= 2 &&
+      elementChildren.every((c) => ['HEADER', 'NAV', 'MAIN', 'SECTION', 'ARTICLE', 'FOOTER', 'DIV'].includes(c.tagName));
+    // Vertical block margins (e.g. h3.mb-2 + p) are already captured in inferredBlockGap,
+    // so only horizontal child margins disqualify a uniform left-aligned vertical stack.
+    const isAutoLayoutBlock =
+      inferredAutoLayoutSafe &&
+      (inferredVerticalBlock || isBodySectionStack) &&
+      !hasAbsoluteChildren &&
+      !hasHorizontalChildMargins;
     const isGrid = Boolean(css.display?.includes('grid'));
     const isSemanticFrame =
       el !== doc.body &&
       !imagePrompt &&
       r.width > 0 && r.height > 0 &&
       (hasAbsoluteChildren ||
-        (['SECTION', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ARTICLE', 'ASIDE'].includes(el.tagName) &&
+        (['SECTION', 'HEADER', 'FOOTER', 'MAIN', 'NAV', 'ARTICLE', 'ASIDE', 'TR', 'THEAD', 'TBODY'].includes(el.tagName) &&
           (elementChildren.length > 0 || hasDirectText)));
-    const isContainerFrame = isFlexOrGrid || inferredVerticalBlock || isTextBadge || isBoxedContainer || isSemanticFrame;
+    const isSizedColumnCell =
+      !isFlexOrGrid &&
+      !inferredVerticalBlock &&
+      hasExplicitBoxWidth &&
+      !imagePrompt &&
+      (hasDirectText || elementChildren.length > 0) &&
+      r.width > 0 && r.height > 0;
+    const isContainerFrame = Boolean(vectorPrompt) || (!imagePrompt && (isFlexOrGrid || inferredVerticalBlock || isAutoLayoutBlock || isTextBadge || isBoxedContainer || isSizedColumnCell || isSemanticFrame));
     // Only enable native Auto Layout when VOO's flex-only reflow matches DOM geometry 100%:
-    // multi-child CSS Grid, mixed-absolute Hero overlays, and containers with CSS margins (mt/mb/mx-auto)
+    // multi-child CSS Grid, mixed-absolute Hero overlays, vector slots, and containers with CSS margins (mt/mb/mx-auto)
     // stay as clean nested Frames preserving exact Chromium pixel coordinates (zero overlap / jumble).
+    const gridColsRaw = isGrid && typeof css.gridTemplateColumns === 'string' ? css.gridTemplateColumns.trim() : '';
+    const gridColTracks = gridColsRaw && gridColsRaw !== 'none' ? gridColsRaw.split(/\s+/).length : 0;
+    const isMultiColGrid = isGrid && (elementChildren.length >= 2 || gridColTracks >= 2 || /\bgrid-cols-(?:[2-9]|1[0-2]|\[)/.test(classStr));
     const useAutoLayout =
+      !imagePrompt && !vectorPrompt && (
       isTextBadge ||
-      (isFlexOrGrid && !hasAbsoluteChildren && !hasChildMargins && !(isGrid && elementChildren.length >= 2));
+      isAutoLayoutBlock ||
+      (isSizedColumnCell && hasDirectText && elementChildren.length === 0) ||
+      (isFlexOrGrid && !hasAbsoluteChildren && !hasChildMargins && !isMultiColGrid));
     const uniform = sides.every(s => s.width === sides[0].width && s.paint?.color === sides[0].paint?.color && s.paint?.alpha === sides[0].paint?.alpha);
-    if (r.width > 0 && r.height > 0 && (isContainerFrame || background || sides.some(s => s.width && s.paint) || imagePrompt)) {
+    if (base.width > 0 && base.height > 0 && (isContainerFrame || background || sides.some(s => s.width && s.paint) || imagePrompt || vectorPrompt)) {
       const border = uniform ? sides[0] : { width: 0 };
-      const node = { ...base, key, htmlKey: key, type: isContainerFrame ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : bg?.alpha ?? 1, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false } };
+      const node = {
+        ...base,
+        // Plain non-AutoLayout frames (CSS grid, overlay wrappers, vector slots) must stay fixed-size so parent
+        // Auto Layout reflow never collapses them to 0 or clips child text/photos/vectors.
+        ...(isContainerFrame && !useAutoLayout
+          ? {
+              layoutWidth: base.layoutWidth === 'fill' ? 'fill' : 'fixed',
+              layoutHeight: base.layoutHeight === 'fill' ? 'fill' : 'fixed',
+            }
+          : {}),
+        key, htmlKey: key, type: isContainerFrame ? 'frame' : css.borderRadius === '50%' ? 'ellipse' : 'rect', fill: background || (imagePrompt ? '#E5E7EB' : 'transparent'), fillOpacity: gradient ? 1 : background ? (bg?.alpha ?? 1) : imagePrompt ? 1 : 0, stroke: border.paint?.color || 'transparent', strokeOpacity: border.paint?.alpha ?? 1, strokeWidth: border.width, cornerRadius: number(css.borderRadius), shadow: { enabled: false },
+      };
       if (useAutoLayout) {
-        const isActionEl = ['BUTTON', 'A'].includes(el.tagName);
-        const vertical = !isTextBadge && (css.flexDirection?.startsWith('column') || isGrid && css.gridAutoFlow?.startsWith('column'));
+        const isSingleTextBox = isTextBadge || (isSizedColumnCell && hasDirectText && elementChildren.length === 0);
+        const vertical = !isSingleTextBox && (isAutoLayoutBlock || css.flexDirection?.startsWith('column') || isGrid && css.gridAutoFlow?.startsWith('column'));
         const alignItemsMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', baseline: 'center', start: 'start', center: 'center', end: 'end', stretch: 'stretch' }[value] || 'start');
         const justifyMap = value => ({ 'flex-start': 'start', 'flex-end': 'end', normal: 'start', start: 'start', center: 'center', end: 'end', 'space-between': 'space-between', 'space-around': 'space-around', 'space-evenly': 'space-evenly' }[value] || 'start');
         const badgeJustify = css.textAlign === 'left' ? 'start' : css.textAlign === 'right' ? 'end' : 'center';
+        const hasFlowContent = elementChildren.length > 0 || hasDirectText;
+        const parentCss = el.parentElement ? view.getComputedStyle(el.parentElement) : null;
+        const parentIsFlexRow = Boolean(
+          parentCss &&
+          /^(inline-)?flex$/.test(parentCss.display || '') &&
+          !(parentCss.flexDirection || '').startsWith('column'),
+        );
+        const isJustifySpread = /^(?:space-between|space-around|space-evenly)$/.test(css.justifyContent || '');
+        const isSectionTag = ['SECTION', 'HEADER', 'FOOTER', 'MAIN', 'NAV'].includes(el.tagName);
+        const hugAutoWidth =
+          hasFlowContent &&
+          !hasExplicitBoxWidth &&
+          base.layoutWidth !== 'fill' &&
+          !isJustifySpread &&
+          !isSectionTag &&
+          (isTextBadge || isActionEl || css.display === 'inline-flex' || parentIsFlexRow);
+        const hugAutoHeight =
+          hasFlowContent &&
+          !isFixedHeightSection &&
+          !hasExplicitBoxHeight &&
+          base.layoutHeight !== 'fill';
         node.autoLayout = { direction: vertical ? 'vertical' : 'horizontal',
-          gap: isTextBadge ? 6 : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
-          crossGap: isTextBadge ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
+          gap: isSingleTextBox ? 6 : isAutoLayoutBlock ? inferredBlockGap : number(vertical ? css.rowGap : css.columnGap, number(css.gap)),
+          crossGap: isSingleTextBox ? 0 : isAutoLayoutBlock ? 0 : number(vertical ? css.columnGap : css.rowGap, number(css.gap)),
           padding: Object.fromEntries(['Top', 'Right', 'Bottom', 'Left'].map(side => [side.toLowerCase(), number(css[`padding${side}`])])),
-          alignItems: isTextBadge || isActionEl ? 'center' : alignItemsMap(css.alignItems),
-          justifyContent: isTextBadge ? badgeJustify : justifyMap(css.justifyContent),
-          ...(isFixedHeightSection ? { heightMode: 'fixed' } : {}),
-          wrap: !isTextBadge && (isGrid || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
+          alignItems: isSingleTextBox || isActionEl ? 'center' : alignItemsMap(css.alignItems),
+          justifyContent: isSingleTextBox ? badgeJustify : justifyMap(css.justifyContent),
+          widthMode: hugAutoWidth ? 'hug' : 'fixed',
+          heightMode: hugAutoHeight ? 'hug' : 'fixed',
+          wrap: !isSingleTextBox && !isAutoLayoutBlock && (isGrid || css.flexWrap === 'wrap' || css.flexWrap === 'wrap-reverse') };
       }
       if (imagePrompt) node.imagePrompt = imagePrompt;
+      if (vectorPrompt) node.vectorPrompt = vectorPrompt;
       if (css.boxShadow && css.boxShadow !== 'none') {
         const color = css.boxShadow.match(/rgba?\([^)]*\)|#[\da-f]+/i)?.[0] || '#000000';
         const lengths = css.boxShadow.replace(color, '').match(/-?[\d.]+px/g)?.map(Number.parseFloat) || [];
         const paint = parseColor(color);
         node.shadow = { enabled: !!paint, color: paint?.color, offsetX: lengths[0] || 0, offsetY: lengths[1] || 0, blur: lengths[2] || 0, opacity: paint?.alpha ?? 0 };
       }
-      if (isContainerFrame || background || imagePrompt || border.width) nodes.push(node);
+      if (isContainerFrame || background || imagePrompt || vectorPrompt || border.width) nodes.push(node);
       if (!uniform) sides.forEach((side, i) => {
         if (!side.width || !side.paint) return;
         const horizontal = i % 2 === 0;
         const sideKey = `${key}/border:${i}`;
-        nodes.push({ ...base, key: sideKey, htmlKey: sideKey, type: 'rect', x: base.x + (i === 1 ? r.width - side.width : 0), y: base.y + (i === 2 ? r.height - side.width : 0), width: horizontal ? r.width : side.width, height: horizontal ? side.width : r.height, fill: side.paint.color, fillOpacity: side.paint.alpha, stroke: 'transparent', strokeWidth: 0 });
+        nodes.push({
+          ...base,
+          key: sideKey,
+          htmlKey: sideKey,
+          type: 'rect',
+          parentKey: isContainerFrame ? key : parentKey,
+          layoutPosition: 'absolute',
+          layoutWidth: 'fixed',
+          layoutHeight: 'fixed',
+          x: base.x + (i === 1 ? r.width - side.width : 0),
+          y: base.y + (i === 2 ? r.height - side.width : 0),
+          width: horizontal ? r.width : side.width,
+          height: horizontal ? side.width : r.height,
+          fill: side.paint.color,
+          fillOpacity: side.paint.alpha,
+          stroke: 'transparent',
+          strokeWidth: 0,
+        });
       });
     }
+    // Strip dummy placeholder captions (e.g. "作品照片" / "品牌徽标") nested inside a data-image-prompt or data-vector-prompt slot.
+    if (imagePrompt || (vectorPrompt && !hasFallbackSvgOnly)) return;
     const children = Array.from(el.childNodes || []);
     const runs = children.flatMap((child, index) => child.nodeType === 3 ? [{ child, index, text: child.textContent }] : []);
     for (const { child, index, text } of runs) {
@@ -243,16 +448,78 @@ export function htmlToNodes(doc, frame = {}) {
       // half the leading also preserves the browser's button/flex alignment.
       const top = first.y - (lineHeight - first.height) / 2;
       const height = (lines || Math.max(1, Math.round(rect.height / lineHeight))) * lineHeight;
+      const normalizedText = css.whiteSpace?.startsWith('pre') ? text : text.replace(/\s+/g, ' ').trim();
+      let resolvedFontFamily = css.fontFamily;
+      if (/[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(normalizedText) && typeof resolvedFontFamily === 'string' && resolvedFontFamily.trim()) {
+        const hasCjkFace = /(?:Noto\s+(?:Sans|Serif)\s+SC|Source\s+Han|PingFang|Microsoft\s+YaHei|Songti|Heiti|Hiragino)/i.test(resolvedFontFamily);
+        if (!hasCjkFace) {
+          const isSerifStack = /\b(?:Playfair|Bitter|Instrument\s+Serif|Libre\s+Baskerville|Fraunces|Georgia|Times\s+New\s+Roman|serif)\b/i.test(resolvedFontFamily) && !/\bsans-serif\b/i.test(resolvedFontFamily);
+          const isMonoStack = /\b(?:Mono|monospace|Consolas|Menlo|Courier)\b/i.test(resolvedFontFamily);
+          resolvedFontFamily = isSerifStack
+            ? `${resolvedFontFamily.replace(/,?\s*serif\s*$/i, '')}, "Noto Serif SC", "Source Han Serif SC", "Songti SC", serif`
+            : isMonoStack
+              ? `${resolvedFontFamily.replace(/,?\s*(?:ui-)?monospace\s*$/gi, '')}, "Source Han Sans CN", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-monospace, monospace`
+              : `${resolvedFontFamily.replace(/,?\s*sans-serif\s*$/i, '')}, "Source Han Sans CN", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif`;
+        }
+      }
+      const textColor = parseColor(css.color);
+      const textStrokeW = number(css.webkitTextStrokeWidth);
+      const textStrokePaint = textStrokeW > 0 ? parseColor(css.webkitTextStrokeColor) : null;
+      const hasVisibleTextStroke = Boolean(textStrokeW > 0 && textStrokePaint && textStrokePaint.alpha > 0);
+      const elRotation = parseCssRotation(css.transform);
+      let textX = (multiline ? blockRect.x + number(blockCss.borderLeftWidth) + number(blockCss.paddingLeft) : rect.x) + (frame.x || 0);
+      let textY = top + (frame.y || 0);
+      let textWidth = multiline ? boxWidth : fontSize >= 28 ? Math.ceil(rect.width + fontSize * 0.12) : rect.width;
+      let textHeight = height;
+      let textBoxWidth = boxWidth;
+      if (elRotation) {
+        const cx = rect.x + rect.width / 2;
+        const cy = rect.y + rect.height / 2;
+        const offW = Number(el.offsetWidth) || 0;
+        const offH = Number(el.offsetHeight) || 0;
+        const isQuarterTurn = Math.abs(Math.abs(elRotation) - 90) <= 15;
+        const unrotW = offW > 0 ? offW : (isQuarterTurn ? rect.height : rect.width);
+        const unrotH = offH > 0 ? offH : lineHeight;
+        textWidth = fontSize >= 28 ? Math.ceil(unrotW + fontSize * 0.12) : Math.ceil(unrotW);
+        textHeight = Math.ceil(Math.max(unrotH, lineHeight));
+        textX = Math.round(cx - textWidth / 2 + (frame.x || 0));
+        textY = Math.round(cy - textHeight / 2 + (frame.y || 0));
+        textBoxWidth = 0;
+      }
       nodes.push({ ...base, key: `${key}/text:${index}`, htmlKey: `${key}/text:${index}`, type: 'text', parentKey: isContainerFrame ? key : parentKey, layoutPosition: isContainerFrame ? 'auto' : base.layoutPosition,
-        x: (multiline ? blockRect.x + number(blockCss.borderLeftWidth) + number(blockCss.paddingLeft) : rect.x) + (frame.x || 0),
-        y: top + (frame.y || 0),
-        width: multiline ? boxWidth : fontSize >= 28 ? Math.ceil(rect.width + fontSize * 0.12) : rect.width, height, boxWidth,
-        text: css.whiteSpace?.startsWith('pre') ? text : text.replace(/\s+/g, ' ').trim(),
-        fontFamily: css.fontFamily, fontSize, fontWeight: css.fontWeight || '400', fill: textClip && gradient ? gradient : parseColor(css.color)?.color || 'transparent', fillOpacity: textClip && gradient ? 1 : parseColor(css.color)?.alpha ?? 0,
+        // Keep single-line text in true Auto Width (boxWidth: 0, layoutWidth: 'hug') so titles, labels,
+        // nav links, and buttons never stretch to fill their parent container; preserve wrapping width for multiline paragraphs.
+        layoutWidth: (!elRotation && multiline) ? (base.layoutWidth === 'fill' ? 'fill' : 'fixed') : 'hug',
+        layoutHeight: 'hug',
+        x: textX,
+        y: textY,
+        width: textWidth, height: textHeight, boxWidth: textBoxWidth,
+        ...(elRotation ? { rotation: elRotation } : {}),
+        text: normalizedText,
+        fontFamily: resolvedFontFamily, fontSize, fontWeight: css.fontWeight || '400',
+        fill: textClip && gradient ? gradient : textColor?.color || 'transparent',
+        fillOpacity: textClip && gradient ? 1 : textColor?.alpha ?? 0,
+        ...(hasVisibleTextStroke ? { stroke: textStrokePaint.color, strokeOpacity: textStrokePaint.alpha, strokeWidth: textStrokeW } : {}),
         letterSpacing: number(css.letterSpacing), lineHeight: lineHeight / fontSize,
         align: ['center', 'right'].includes(css.textAlign) ? css.textAlign : 'left' });
     }
-    for (const child of children) if (child.nodeType === 1) walk(child, base.opacity, isContainerFrame ? key : parentKey);
+    const elementChildrenToWalk = children
+      .filter((child) => child.nodeType === 1)
+      .map((child, domIndex) => {
+        const cCss = view.getComputedStyle(child);
+        const z = Number.parseInt(cCss.zIndex, 10);
+        const positioned = cCss.position && cCss.position !== 'static';
+        const outOfFlow = cCss.position === 'absolute' || cCss.position === 'fixed';
+        return { child, domIndex, outOfFlow, zOrder: positioned && Number.isFinite(z) ? z : 0 };
+      })
+      .sort((a, b) => {
+        // Inside an Auto Layout container, in-flow flex/block children MUST stay in strict DOM order;
+        // CSS z-index on `position: relative` / `sticky` only affects paint stacking, never flex order.
+        if (useAutoLayout && !a.outOfFlow && !b.outOfFlow) return a.domIndex - b.domIndex;
+        if (useAutoLayout && a.outOfFlow !== b.outOfFlow) return a.outOfFlow ? 1 : -1;
+        return (a.zOrder - b.zOrder) || (a.domIndex - b.domIndex);
+      });
+    for (const { child } of elementChildrenToWalk) walk(child, base.opacity, isContainerFrame ? key : parentKey);
   }
   walk(doc.body);
   return nodes;

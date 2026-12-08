@@ -7,6 +7,13 @@ import {
 } from "../../src/canvas/agent/web_image_gen.js";
 
 describe("generateImageWeb", () => {
+  it("distinguishes explicit editable design requests from image redesign prompts", () => {
+    expect(webImage.isEditableWebDesignPrompt("帮我生成成设计")).toBe(true);
+    expect(webImage.isEditableWebDesignPrompt("Rebuild as editable HTML")).toBe(true);
+    expect(webImage.isEditableWebDesignPrompt("帮我重新设计这张图片")).toBe(false);
+    expect(webImage.isEditableWebDesignPrompt("Make a website mockup image")).toBe(false);
+  });
+
   it("selects the desktop transport without requiring Chrome runtime in the renderer", async () => {
     const bridge = { webImageGenerate: vi.fn() };
     expect(await webImage.resolveWebImageBridge(bridge)).toBe(bridge);

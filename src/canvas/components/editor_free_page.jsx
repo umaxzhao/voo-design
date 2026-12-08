@@ -13,7 +13,7 @@ export default function EditorFreePage({ page }) {
     rootRef, nodeId, onFocus, onBodyPointerDown,
     focused, rect, stageRef, releaseNestedPointerFocus,
     finishAdjustmentOutside, handleAdjustmentKey, openInstanceAtPoint, doc,
-    free, workspaceRendererReady, canvases, streamingContent,
+    free, workspaceRendererReady, canvases, streamingContent, generating,
     overlays, active, frameLabels, titleRef,
     pageTitleActions, titlePanHandlers, startRename, t,
     iconTone, renaming, setRenaming, title,
@@ -63,13 +63,15 @@ export default function EditorFreePage({ page }) {
           className={`absolute inset-0 touch-none ${doc?.isCanvasRoot ? "overflow-visible" : "overflow-hidden"} transition-colors ${
             doc?.isCanvasRoot
               ? ""
-              : free && workspaceRendererReady
-                ? focused
-                  ? ""
-                  : "ring-1 ring-white/10"
-                : focused
-                  ? "ring-1 ring-[#b2ffd6]/60"
-                  : "ring-1 ring-white/10"
+              : generating || streamingContent
+                ? ""
+                : free && workspaceRendererReady
+                  ? focused
+                    ? ""
+                    : "ring-1 ring-white/10"
+                  : focused
+                    ? "ring-1 ring-[#b2ffd6]/60"
+                    : "ring-1 ring-white/10"
           }`}
           style={{
             borderRadius: doc?.cornerRadius ? `${doc.cornerRadius}px` : undefined,
@@ -83,6 +85,13 @@ export default function EditorFreePage({ page }) {
             <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
               {streamingContent}
             </div>
+          ) : null}
+          {generating && !streamingContent && !doc?.isCanvasRoot ? (
+            <div
+              data-testid="generating-card-border"
+              aria-hidden="true"
+              className="voo-generating-border pointer-events-none absolute inset-0 z-20"
+            />
           ) : null}
           {focused ? (
             <div aria-hidden className="pointer-events-none absolute inset-0" />

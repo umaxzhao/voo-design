@@ -836,8 +836,20 @@ export function buildEngineGenerationBody({ request = {}, image, mask } = {}) {
     negative_prompt: request.negative_prompt ?? "",
     output_format: "png",
   };
+  if (typeof request.model === "string" && request.model.trim()) {
+    body.model = request.model.trim();
+  }
+  const sizeMatch =
+    typeof request.size === "string"
+      ? request.size.trim().match(/^(\d+)\s*x\s*(\d+)$/i)
+      : null;
   if (Number.isFinite(request.width)) body.width = Math.round(request.width);
+  else if (sizeMatch) body.width = Math.round(Number(sizeMatch[1]));
   if (Number.isFinite(request.height)) body.height = Math.round(request.height);
+  else if (sizeMatch) body.height = Math.round(Number(sizeMatch[2]));
+  if (sizeMatch) {
+    body.size = `${Math.round(Number(sizeMatch[1]))}x${Math.round(Number(sizeMatch[2]))}`;
+  }
   if (Number.isFinite(request.seed)) body.seed = Math.round(request.seed);
   if (Number.isFinite(request.n)) {
     body.batch_count = Math.max(1, Math.round(request.n));

@@ -1,0 +1,1420 @@
+<!doctype html>
+<html lang="zh-CN" data-type="software" data-radius="soft" data-buttons="pill" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>VOO Create: AI驱动的创意平台</title>
+<meta name="description" content="AI驱动的创意平台。召唤你的专属Design Bot，和你一起产出好的作品。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="VOO Create: AI驱动的创意平台">
+<meta property="og:description" content="召唤你的专属Design Bot，和你一起产出好的作品。">
+<meta property="og:image" content="share.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/voo-mark.svg" type="image/svg+xml">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://voo.run/">
+<meta name="site-kind" content="software">
+<meta name="page-type" content="software">
+<link rel="preload" href="assets/fonts/intel-one-mono-regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/intel-one-mono-medium.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/voo-editor-real.png?v=4" as="image" fetchpriority="high">
+<link rel="stylesheet" href="assets/system.css">
+<link rel="stylesheet" href="assets/ui/cards.css">
+<link rel="stylesheet" href="assets/motion/motion.css">
+<link rel="stylesheet" href="assets/backgrounds/backgrounds.css">
+<link rel="stylesheet" href="assets/layout/layout.css">
+<link rel="stylesheet" href="assets/icons/icon.css">
+<style>
+@font-face {
+  font-family: "Intel One Mono";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("assets/fonts/intel-one-mono-regular.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Intel One Mono";
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url("assets/fonts/intel-one-mono-medium.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Intel One Mono";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("assets/fonts/intel-one-mono-bold.woff2") format("woff2");
+}
+
+:root {
+  --p-bg: #000000;
+  --p-surface: #0b0b0b;
+  --p-ink: #ffffff;
+  --p-muted: #9a9a9a;
+  --p-accent: #b2ffd6;
+  --p-accent-ink: #000000;
+  --p-action: #ffffff;
+  --p-action-ink: #000000;
+  --p-inv-bg: #ffffff;
+  --p-inv-surface: #ececec;
+  --p-inv-ink: #000000;
+  --p-inv-muted: #5a5a5a;
+  --p-inv-accent: #000000;
+  --p-inv-accent-ink: #ffffff;
+  --p-inv-action: #000000;
+  --p-inv-action-ink: #ffffff;
+  --font-display: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-text: "Intel One Mono", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --font-mono: "Intel One Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --display-weight: 500;
+  --display-tracking: -0.025em;
+  --display-tracking-xl: -0.035em;
+  --ly-scale: 1;
+  --nav: 64px;
+  --voo-mint: #b2ffd6;
+  --voo-line: rgba(255, 255, 255, 0.08);
+  --voo-line-strong: rgba(255, 255, 255, 0.16);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* Strict 3-size body scale below the hero */
+  --text-heading: clamp(30px, 2.4vw + 14px, 44px);
+  --text-body: 16px;
+  --text-sm: 14px;
+}
+
+/* Borderless header at y = 0; gains surface separation once scrolled */
+.nav {
+  background: transparent;
+  border-bottom: 1px solid transparent;
+  transition: background-color 220ms var(--ease-out), border-color 220ms var(--ease-out);
+}
+.nav.is-scrolled {
+  background: rgba(0, 0, 0, 0.88);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom-color: var(--voo-line);
+}
+.nav__logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--p-ink);
+}
+.voo-logo-icon {
+  width: 22px;
+  height: 22px;
+  color: #ffffff;
+  display: inline-block;
+  flex: none;
+}
+.nav__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.nav__actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.lang-btn {
+  min-width: 44px;
+  height: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: var(--p-muted);
+  font: 400 var(--text-sm)/1 var(--font-text);
+  cursor: pointer;
+  transition: color 180ms var(--ease-out);
+}
+.lang-btn:hover {
+  color: var(--p-ink);
+}
+.nav-icon-link {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  display: inline-grid;
+  place-items: center;
+  color: var(--p-muted);
+  transition: color 180ms var(--ease-out), background-color 180ms var(--ease-out);
+}
+.nav-icon-link:hover {
+  color: var(--p-ink);
+  background: rgba(255, 255, 255, 0.06);
+}
+.nav-icon-link svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+}
+.lang-btn:focus-visible,
+.nav-icon-link:focus-visible,
+.bot-orb:focus-visible,
+.desktop-link:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 4px;
+}
+
+/* Primary & Secondary Pills (flat surface fills, no border strokes) */
+.btn--primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #ffffff;
+  color: #000000;
+  border: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+  transition: background-color 180ms var(--ease-out), transform 180ms var(--ease-out);
+}
+.btn--primary::after {
+  content: none !important;
+  display: none !important;
+}
+.btn--primary svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+}
+.btn--primary:hover {
+  background: #e6e6e6;
+}
+.desktop-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 20px;
+  border-radius: 999px;
+  border: 0;
+  background: #171717;
+  color: var(--p-ink);
+  font-size: var(--text-body);
+  font-weight: 400;
+  text-decoration: none;
+  transition: background-color 180ms var(--ease-out);
+}
+.desktop-link svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: block;
+}
+.desktop-link:hover {
+  background: #242424;
+}
+
+/* SCREEN 1: Centered Monumental Slogan + Crisp Framed Real VOO Editor */
+.hero--architect {
+  --h: 1;
+  --hm: 1;
+  height: auto !important;
+  min-height: 100svh;
+  background-color: #000000;
+  overflow-x: clip;
+  padding-top: calc(var(--nav) + 96px);
+  padding-bottom: 84px;
+}
+.hero--architect > .wrap > .hero-text {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 72px;
+  height: auto;
+}
+.hero-masthead {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 18px;
+  max-width: 1120px;
+  flex: none;
+}
+.hero-masthead h1 {
+  margin: 0;
+  font-size: clamp(32px, 3.6vw + 10px, 56px);
+  line-height: 1.06;
+  letter-spacing: var(--display-tracking-xl);
+  font-weight: 500;
+  color: var(--p-ink);
+  text-wrap: balance;
+}
+.hero-masthead p {
+  margin: 0;
+  max-width: 56ch;
+  font-size: var(--text-body);
+  line-height: 1.6;
+  color: var(--p-muted);
+  text-wrap: pretty;
+}
+.hero-masthead p strong {
+  color: var(--p-ink);
+  font-weight: 400;
+}
+.hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+/* One-click CLI install command bar (flat surface, no border stroke) */
+.cli-wrap {
+  margin-top: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+.cli-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  min-width: min(460px, 100%);
+  height: 46px;
+  padding: 0 8px 0 20px;
+  border-radius: 999px;
+  background: #141414;
+  border: 0;
+  color: var(--p-muted);
+  font: 400 14px/1 var(--font-mono);
+  transition: background-color 180ms var(--ease-out);
+}
+.cli-bar:hover {
+  background: #1b1b1b;
+}
+.cli-bar__prompt {
+  color: var(--p-muted);
+  user-select: none;
+}
+.cli-bar__code {
+  color: var(--p-ink);
+  font-family: inherit;
+  font-size: inherit;
+  user-select: all;
+}
+.cli-bar__copy {
+  margin-left: auto;
+  height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #242424;
+  color: var(--p-ink);
+  font: 400 13px/1 var(--font-text);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: background-color 180ms var(--ease-out), color 180ms var(--ease-out);
+}
+.cli-bar__copy:hover {
+  background: #303030;
+}
+.cli-bar__copy.is-copied {
+  background: #ffffff;
+  color: #000000;
+}
+.cli-bar__copy:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.45);
+  outline-offset: 2px;
+}
+.cli-bar__copy svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: none;
+}
+.hero-masthead .cli-note {
+  margin: 0;
+  max-width: none;
+  white-space: nowrap;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--p-muted);
+}
+.cli-note code {
+  color: var(--p-ink);
+  font-family: var(--font-mono);
+}
+
+/* Real VOO Editor Stage: tight aspect-ratio frame with radial-masked grid halo around the screenshot */
+.voo-real-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.voo-real-stage::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(1320px, 120vw);
+  height: 158%;
+  min-height: 540px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 0;
+  background-image:
+    linear-gradient(to right, rgba(255, 255, 255, 0.11) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.11) 1px, transparent 1px),
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.065), transparent 62%);
+  background-size: 28px 28px, 28px 28px, 100% 100%;
+  background-position: center center;
+  -webkit-mask-image: radial-gradient(ellipse 50% 52% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.72) 52%, transparent 76%);
+  mask-image: radial-gradient(ellipse 50% 52% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.72) 52%, transparent 76%);
+}
+.voo-frame {
+  position: relative;
+  z-index: 1;
+  width: min(1160px, 100%);
+  aspect-ratio: 2478 / 1548;
+  overflow: visible;
+  background: transparent;
+}
+.voo-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  filter: drop-shadow(0 24px 64px rgba(0, 0, 0, 0.85));
+}
+
+/* Collaborative AI Bot Cursors overlaid on the real canvas */
+.voo-cursors {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+}
+.ai-cursor {
+  position: absolute;
+  left: var(--cx);
+  top: var(--cy);
+  display: inline-flex;
+  align-items: flex-start;
+  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+  will-change: transform;
+}
+.ai-cursor__arrow {
+  width: 16px;
+  height: 18px;
+  display: block;
+  flex: none;
+}
+.ai-cursor__tag {
+  margin-top: 12px;
+  margin-left: -2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 999px;
+  background: var(--cc);
+  color: #ffffff;
+  font: 500 11px/1 var(--font-mono);
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
+}
+.ai-cursor__tag svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+  flex: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ai-cursor--voo {
+    animation: cursor-voo 7.5s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+  }
+  .ai-cursor--hex {
+    animation: cursor-hex 9s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+  }
+  .ai-cursor--mint {
+    animation: cursor-mint 8.2s cubic-bezier(0.42, 0, 0.25, 1) infinite;
+  }
+}
+@keyframes cursor-voo {
+  0%, 100% { transform: translate(0, 0); }
+  35% { transform: translate(22px, -10px); }
+  70% { transform: translate(-12px, 8px); }
+}
+@keyframes cursor-hex {
+  0%, 100% { transform: translate(0, 0); }
+  40% { transform: translate(-24px, -12px); }
+  75% { transform: translate(14px, 6px); }
+}
+@keyframes cursor-mint {
+  0%, 100% { transform: translate(0, 0); }
+  45% { transform: translate(16px, 12px); }
+  80% { transform: translate(-10px, -8px); }
+}
+@media (max-width: 639px) {
+  .ai-cursor__arrow { width: 12px; height: 14px; }
+  .ai-cursor__tag { margin-top: 9px; padding: 2px 6px 2px 3px; font-size: 10px; }
+  .ai-cursor__tag svg { width: 12px; height: 12px; }
+}
+
+/* SCREEN 2: Clustered Organic Bot Ensemble (hover to reveal) + Concise Notes + Quiet Footer */
+footer.closing.architect-screen-2 {
+  --h: 1;
+  --hm: 1;
+  height: auto !important;
+  min-height: 0 !important;
+  position: relative;
+  background: #050505;
+  padding-top: 72px;
+  padding-bottom: 56px;
+}
+footer.closing.architect-screen-2 > .wrap {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 48px;
+  height: auto;
+}
+.squad-stage {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+}
+.squad-head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 10px;
+}
+.squad-head h2 {
+  margin: 0;
+  font-size: var(--text-heading);
+  line-height: 1.08;
+  letter-spacing: var(--display-tracking);
+  font-weight: 500;
+  color: var(--p-ink);
+}
+.squad-head p {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.6;
+  color: var(--p-muted);
+  max-width: 52ch;
+}
+.squad-head p strong {
+  color: var(--p-ink);
+  font-weight: 400;
+}
+
+/* Clustered Bot Constellation: pure expressive avatars at rest, hover/focus reveals name & bio */
+.bot-cluster-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding: 12px 0 4px;
+}
+.bot-cluster {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.bot-orb {
+  position: relative;
+  width: var(--orb-size, 76px);
+  height: var(--orb-size, 76px);
+  margin: 0 -4px;
+  padding: 0;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--p-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transform: translateY(var(--orb-y, 0px)) rotate(var(--orb-rot, 0deg));
+  transition: transform 220ms var(--ease-out), opacity 220ms var(--ease-out), filter 220ms var(--ease-out);
+  z-index: var(--orb-z, 1);
+}
+.bot-orb svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55));
+}
+.bot-orb--custom {
+  width: 66px;
+  height: 66px;
+  margin-left: 10px;
+  border-radius: 20px;
+  border: 0;
+  background: #1a1a1a;
+  color: var(--p-ink);
+}
+.bot-orb--custom svg {
+  width: 26px;
+  height: 26px;
+  filter: none;
+}
+
+/* Hover / Active focal depth */
+.bot-cluster.has-active .bot-orb:not(.is-active) {
+  opacity: 0.48;
+  transform: translateY(var(--orb-y, 0px)) rotate(var(--orb-rot, 0deg)) scale(0.92);
+}
+.bot-orb.is-active,
+.bot-orb:hover,
+.bot-orb:focus-visible {
+  opacity: 1 !important;
+  z-index: 10;
+  transform: translateY(calc(var(--orb-y, 0px) - 10px)) rotate(0deg) scale(1.14) !important;
+}
+.bot-orb.is-active svg {
+  filter: drop-shadow(0 16px 28px rgba(0, 0, 0, 0.65));
+}
+.bot-orb--custom.is-active,
+.bot-orb--custom:hover {
+  background: #2a2a2a;
+  color: #ffffff;
+}
+
+/* Centered Hover-Reveal Info Slot (fixed height prevents any layout shift) */
+.bot-reveal {
+  min-height: 54px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  max-width: 60ch;
+}
+.bot-reveal__hint {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--p-muted);
+}
+.bot-reveal__title {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--p-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.bot-reveal__role {
+  color: var(--bot-accent, #ffffff);
+  font-weight: 500;
+  font-size: var(--text-sm);
+}
+.bot-reveal__desc {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  color: var(--p-muted);
+}
+
+/* 3 Concise Capability Notes */
+.squad-notes {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--gutter);
+}
+.squad-note h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-body);
+  font-weight: 500;
+  color: var(--p-ink);
+  line-height: 1.4;
+}
+.squad-note p {
+  margin: 0;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  color: var(--p-muted);
+}
+
+/* Quiet Closing & Legal Footer */
+.closing-foot {
+  padding-top: 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+.closing-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+}
+.closing-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  font-size: var(--text-sm);
+  color: var(--p-muted);
+}
+.closing-links a {
+  color: var(--p-muted);
+  text-decoration: none;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  transition: color 180ms var(--ease-out);
+}
+.closing-links a:hover {
+  color: var(--p-ink);
+}
+
+/* Tablet (640px - 1023px) */
+@media (max-width: 1023px) {
+  .nav .nav__actions > .lang-btn,
+  .nav .nav__actions > .nav-icon-link {
+    display: inline-grid !important;
+    place-items: center;
+  }
+  .voo-frame {
+    height: auto;
+    width: 100%;
+  }
+  .squad-notes {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  footer.closing.architect-screen-2 {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+}
+
+/* Mobile (<= 639px) */
+@media (max-width: 639px) {
+  :root {
+    --nav: 56px;
+    --text-heading: 26px;
+    --text-body: 15px;
+    --text-sm: 13px;
+  }
+  .nav__logo {
+    font-size: 16px;
+    gap: 8px;
+  }
+  .nav__actions {
+    display: flex !important;
+    align-items: center;
+    gap: 2px;
+  }
+  .lang-btn {
+    min-width: 38px;
+    height: 38px;
+    font-size: 13px;
+  }
+  .nav-icon-link {
+    width: 38px;
+    height: 38px;
+  }
+  .voo-logo-icon {
+    width: 20px;
+    height: 20px;
+  }
+  .hero--architect {
+    height: auto !important;
+    min-height: 0 !important;
+    padding-top: calc(var(--nav) + 40px);
+    padding-bottom: 48px;
+  }
+  .hero--architect > .wrap > .hero-text {
+    height: auto;
+    gap: 44px;
+  }
+  .hero-masthead {
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+    width: 100%;
+  }
+  .hero-masthead h1 {
+    font-size: 30px;
+    line-height: 1.14;
+    letter-spacing: -0.03em;
+  }
+  .hero-masthead p {
+    font-size: 15px;
+    line-height: 1.6;
+    max-width: 32ch;
+    text-wrap: balance;
+  }
+  .hero-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 10px;
+    margin-top: 6px;
+  }
+  .hero-actions .btn,
+  .hero-actions .desktop-link {
+    width: 100%;
+    min-height: 44px;
+    padding: 0 14px;
+    font-size: 14px;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .cli-wrap {
+    margin-top: 12px;
+    gap: 10px;
+    width: 100%;
+  }
+  .cli-bar {
+    width: 100%;
+    min-width: 0;
+    height: 44px;
+    padding: 0 6px 0 14px;
+    gap: 8px;
+    font-size: 12.5px;
+  }
+  .cli-bar__code {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .cli-bar__copy {
+    height: 32px;
+    padding: 0 12px;
+    font-size: 12.5px;
+    flex: none;
+  }
+  .hero-masthead .cli-note {
+    font-size: 12.5px;
+    line-height: 1.55;
+    max-width: 34ch;
+    white-space: normal;
+  }
+  .voo-real-stage {
+    flex: none;
+    container-type: normal;
+    width: 100%;
+  }
+  .voo-real-stage::before {
+    width: 112vw;
+    height: 185%;
+    min-height: 270px;
+    background-size: 22px 22px, 22px 22px, 100% 100%;
+    -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, rgba(0, 0, 0, 0.65) 45%, transparent 72%);
+    mask-image: radial-gradient(circle at 50% 50%, #000 0%, rgba(0, 0, 0, 0.65) 45%, transparent 72%);
+  }
+  .voo-frame {
+    width: 100%;
+    height: auto;
+  }
+  footer.closing.architect-screen-2 {
+    --hm: 1;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible;
+    padding-top: 56px;
+    padding-bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+  }
+  footer.closing.architect-screen-2 > .wrap {
+    height: auto;
+    justify-content: flex-start;
+    gap: 40px;
+  }
+  .squad-stage {
+    gap: 28px;
+  }
+  .squad-head {
+    gap: 8px;
+  }
+  .squad-head h2 {
+    font-size: 26px;
+    line-height: 1.15;
+  }
+  .squad-head p {
+    font-size: 14.5px;
+    max-width: 30ch;
+    text-wrap: balance;
+  }
+  .bot-cluster-wrap {
+    gap: 18px;
+    padding: 4px 0 0;
+    width: 100%;
+  }
+  .bot-cluster {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    justify-items: center;
+    gap: 14px 12px;
+    width: 100%;
+    max-width: 312px;
+  }
+  .bot-orb {
+    width: 60px !important;
+    height: 60px !important;
+    margin: 0;
+    border-radius: 18px;
+    transform: none;
+  }
+  .bot-orb--custom {
+    margin-left: 0;
+    border-radius: 18px;
+  }
+  .bot-orb.is-active,
+  .bot-orb:hover,
+  .bot-orb:focus-visible {
+    transform: translateY(-4px) scale(1.08) !important;
+  }
+  .bot-cluster.has-active .bot-orb:not(.is-active) {
+    transform: scale(0.94);
+  }
+  .bot-reveal {
+    width: 100%;
+    min-height: 76px;
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: #101010;
+    gap: 6px;
+  }
+  .bot-reveal__title {
+    font-size: 15px;
+    gap: 8px;
+  }
+  .bot-reveal__role {
+    font-size: 13px;
+  }
+  .bot-reveal__desc {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .squad-notes {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .squad-note {
+    padding: 16px 18px;
+    border-radius: 16px;
+    background: #0e0e0e;
+    text-align: left;
+  }
+  .squad-note h3 {
+    margin: 0 0 6px;
+    font-size: 15px;
+  }
+  .squad-note p {
+    font-size: 13.5px;
+    line-height: 1.55;
+  }
+  .closing-foot {
+    padding-top: 24px;
+    border-top: 1px solid var(--voo-line);
+  }
+  .closing-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .closing-links {
+    gap: 6px 16px;
+    font-size: 13px;
+  }
+  .closing-links a {
+    min-height: 32px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav,
+  .bot-orb {
+    transition: none;
+  }
+  .bot-orb.is-active,
+  .bot-orb:hover {
+    transform: translateY(var(--orb-y, 0px)) !important;
+  }
+}
+</style>
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/moments/moments.js">
+<link rel="modulepreload" href="assets/moments/lib.js">
+<link rel="modulepreload" href="assets/moments/cursor-spotlight/moment.js">
+<script src="assets/backgrounds/backgrounds.js"></script>
+</head>
+<body>
+<!-- type: software
+     deal: Centered monumental slogan + framed real VOO Design editor + clustered hover-reveal Bot ensemble, Intel One Mono, 2 screens total -->
+
+<header class="nav" id="site-nav">
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top" data-i18n="skip">跳到主要内容</a>
+    <a class="nav__logo" href="#top" aria-label="VOO Create">
+      <svg class="voo-logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <path d="M21 6.25V16.75L11.5 22L2 16.75V6.25L11.5 1L21 6.25ZM11.5 22L21 6.25H2L11.5 22ZM11.5 6.66016C14.2777 6.66016 16.5294 8.82703 16.5294 11.5C16.5294 14.173 14.2777 16.3398 11.5 16.3398C8.72233 16.3398 6.47059 14.173 6.47059 11.5C6.47059 8.82703 8.72233 6.66016 11.5 6.66016Z" fill="currentColor"/>
+      </svg>
+      <span>VOO Create</span>
+    </a>
+    <div class="nav__actions">
+      <button type="button" class="lang-btn" id="lang-toggle" aria-label="Switch language">EN</button>
+      <a class="nav-icon-link" href="https://github.com/umaxzhao/voo-design" target="_blank" rel="noopener noreferrer" aria-label="GitHub">
+        <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.53 1.032 1.53 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0 1 12 6.844a9.59 9.59 0 0 1 2.504.337c1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.02 10.02 0 0 0 22 12.017C22 6.484 17.522 2 12 2Z"/>
+        </svg>
+      </a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <!-- SCREEN 1: MONUMENTAL SLOGAN + CRISP FRAMED REAL VOO EDITOR -->
+  <section class="hero hero--architect" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text">
+        <div class="hero-masthead">
+          <h1 id="hero-h" data-i18n="heroTitle">AI驱动的创意平台</h1>
+          <p data-i18n="heroLead"><strong>召唤你的专属Design Bot，</strong>和你一起产出好的作品。</p>
+          <div class="hero-actions">
+            <a class="btn btn--primary" data-download-cta href="/downloads/">下载客户端</a>
+            <a class="desktop-link" href="https://voo.run/editor/" data-i18n="ctaPrimary">在线体验</a>
+          </div>
+          <div class="cli-wrap">
+            <div class="cli-bar" role="group" aria-label="命令行安装插件">
+              <span class="cli-bar__prompt" aria-hidden="true">$</span>
+              <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
+              <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                <span id="cli-copy-label">复制</span>
+              </button>
+            </div>
+            <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
+          </div>
+        </div>
+
+        <div class="voo-real-stage">
+          <div class="voo-frame">
+            <img src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" alt="VOO Create 真实编辑器界面：薄荷绿外框、深色图层树、属性面板、画布上的 Solaris Horizon 海报与右下角 Design Bot 交互坞站">
+            <div class="voo-cursors" aria-hidden="true">
+              <div class="ai-cursor ai-cursor--voo" style="--cx:45%;--cy:41%;--cc:#9B5CFF;">
+                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#9B5CFF" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                <span class="ai-cursor__tag">
+                  <svg viewBox="0 0 64 64" fill="none"><path d="M 32 4 C 52 4 60 12 60 32 C 60 52 52 60 32 60 C 12 60 4 52 4 32 C 4 12 12 4 32 4 Z" fill="rgba(0,0,0,0.22)"/><rect x="21" y="21" width="5.2" height="15" rx="2.6" fill="#FFFFFF" transform="rotate(-14 23.6 28.5)"/><rect x="37.8" y="21" width="5.2" height="15" rx="2.6" fill="#FFFFFF" transform="rotate(14 40.4 28.5)"/></svg>
+                  <span>Voo</span>
+                </span>
+              </div>
+              <div class="ai-cursor ai-cursor--hex" style="--cx:56%;--cy:64%;--cc:#FF6B00;">
+                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#FF6B00" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                <span class="ai-cursor__tag">
+                  <svg viewBox="0 0 64 64" fill="none"><path d="M 28.5 5.8 C 30.7 4.5 33.3 4.5 35.5 5.8 L 53.5 16.2 C 55.7 17.5 57 19.8 57 22.3 L 57 41.7 C 57 44.2 55.7 46.5 53.5 47.8 L 35.5 58.2 C 33.3 59.5 30.7 59.5 28.5 58.2 L 10.5 47.8 C 8.3 46.5 7 44.2 7 41.7 L 7 22.3 C 7 19.8 8.3 17.5 10.5 16.2 Z" fill="rgba(0,0,0,0.22)"/><rect x="21" y="27.5" width="6" height="6" rx="1.2" fill="#FFFFFF"/><rect x="37" y="27.5" width="6" height="6" rx="1.2" fill="#FFFFFF"/></svg>
+                  <span>Hex</span>
+                </span>
+              </div>
+              <div class="ai-cursor ai-cursor--mint" style="--cx:35%;--cy:52%;--cc:#0FA990;">
+                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#0FA990" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
+                <span class="ai-cursor__tag">
+                  <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" fill="rgba(0,0,0,0.22)"/><circle cx="24" cy="29" r="3.5" fill="#FFFFFF"/><circle cx="40" cy="29" r="3.5" fill="#FFFFFF"/></svg>
+                  <span>Mint</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<!-- SCREEN 2: CLUSTERED BOT ENSEMBLE (HOVER TO REVEAL) + CONCISE NOTES + QUIET FOOTER -->
+<footer class="footer closing architect-screen-2" id="bots">
+  <div class="wrap">
+    <div class="squad-stage">
+      <div class="squad-head">
+        <h2 data-i18n="squadTitle">把画布交给它们</h2>
+        <p data-i18n="squadLead"><strong>每个Bot都有自己的角色，</strong>它的职责由你定义。</p>
+      </div>
+
+      <div class="bot-cluster-wrap">
+        <div class="bot-cluster" id="bot-cluster" role="group" aria-label="Design Bot角色"></div>
+        <div class="bot-reveal" id="bot-reveal" aria-live="polite"></div>
+      </div>
+
+      <div class="squad-notes" id="capabilities">
+        <div class="squad-note">
+          <h3 data-i18n="fact1Title">拖上去就干活</h3>
+          <p data-i18n="fact1Desc">框选一块区域，直接画出能改字、能调结构的原生图层。</p>
+        </div>
+        <div class="squad-note">
+          <h3 data-i18n="fact2Title">本地模型和MCP</h3>
+          <p data-i18n="fact2Desc">支持本地Flux生图和抠图，也能接上Claude Code和Codex。</p>
+        </div>
+        <div class="squad-note">
+          <h3 data-i18n="fact3Title">桌面和网页都能用</h3>
+          <p data-i18n="fact3Desc">有macOS、Windows、Linux客户端，文件用.voo存在本地。</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="closing-foot">
+      <div class="closing-bar">
+        <a class="nav__logo" href="#top" aria-label="返回顶部 VOO Create">
+          <svg class="voo-logo-icon" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+            <path d="M21 6.25V16.75L11.5 22L2 16.75V6.25L11.5 1L21 6.25ZM11.5 22L21 6.25H2L11.5 22ZM11.5 6.66016C14.2777 6.66016 16.5294 8.82703 16.5294 11.5C16.5294 14.173 14.2777 16.3398 11.5 16.3398C8.72233 16.3398 6.47059 14.173 6.47059 11.5C6.47059 8.82703 8.72233 6.66016 11.5 6.66016Z" fill="currentColor"/>
+          </svg>
+          <span>VOO Create</span>
+        </a>
+        <div class="closing-links">
+          <span>&copy; 2026 VOO.run</span>
+          <a href="https://github.com/umaxzhao/voo-design" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://voo.run/privacy" data-i18n="privacy">隐私政策</a>
+          <a href="https://voo.run/terms" data-i18n="terms">服务条款</a>
+          <a href="mailto:hello@taitag.net">hello@taitag.net</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/system.js"></script>
+<script type="module" src="assets/motion/motion.js"></script>
+<script type="module" src="assets/layout/layout.js"></script>
+<script>
+(() => {
+  const SHAPE_PATHS = {
+    squircle: "M 32 4 C 52 4 60 12 60 32 C 60 52 52 60 32 60 C 12 60 4 52 4 32 C 4 12 12 4 32 4 Z",
+    blob: "M 32 7 C 50 7 59 15 58 31 C 57 46 47 56 32 56 C 17 56 7 46 6 31 C 5 15 14 7 32 7 Z",
+    ghost: "M 32 6 C 48 6 54 16 54 32 L 54 54 C 54 57 50 58 48 55.5 C 46 53 43 53 41 55.5 C 39 58 35 58 33 55.5 C 32.3 54.7 31.7 54.7 31 55.5 C 29 58 25 58 23 55.5 C 21 53 18 53 16 55.5 C 14 58 10 57 10 54 L 10 32 C 10 16 16 6 32 6 Z",
+    triangle: "M 14 14.5 C 14 8.5 20.5 5 25.8 8 L 53.5 25.5 C 58.6 28.7 58.6 35.3 53.5 38.5 L 25.8 56 C 20.5 59 14 55.5 14 49.5 Z",
+    hexagon: "M 28.5 5.8 C 30.7 4.5 33.3 4.5 35.5 5.8 L 53.5 16.2 C 55.7 17.5 57 19.8 57 22.3 L 57 41.7 C 57 44.2 55.7 46.5 53.5 47.8 L 35.5 58.2 C 33.3 59.5 30.7 59.5 28.5 58.2 L 10.5 47.8 C 8.3 46.5 7 44.2 7 41.7 L 7 22.3 C 7 19.8 8.3 17.5 10.5 16.2 Z"
+  };
+
+  function renderBotSvg(bot) {
+    if (bot.isCustom) {
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
+    }
+    const dx = bot.shape === "triangle" ? -3.5 : 0;
+    const dy = bot.shape === "ghost" ? -1 : 0;
+    const body = bot.shape === "circle"
+      ? `<circle cx="32" cy="32" r="27" fill="${bot.color}"/>`
+      : `<path d="${SHAPE_PATHS[bot.shape]}" fill="${bot.color}"/>`;
+    let eyes = "";
+    if (bot.eyeStyle === "angled") {
+      eyes = `<rect x="${21 + dx}" y="${21 + dy}" width="5.2" height="15" rx="2.6" fill="${bot.eyeColor}" transform="rotate(-14 ${23.6 + dx} ${28.5 + dy})"/>`
+           + `<rect x="${37.8 + dx}" y="${21 + dy}" width="5.2" height="15" rx="2.6" fill="${bot.eyeColor}" transform="rotate(14 ${40.4 + dx} ${28.5 + dy})"/>`;
+    } else if (bot.eyeStyle === "sleepy") {
+      eyes = `<path d="M ${19.5 + dx} ${29 + dy} Q ${23.5 + dx} ${33.5 + dy} ${27.5 + dx} ${29 + dy}" fill="none" stroke="${bot.eyeColor}" stroke-width="3.4" stroke-linecap="round"/>`
+           + `<path d="M ${36.5 + dx} ${29 + dy} Q ${40.5 + dx} ${33.5 + dy} ${44.5 + dx} ${29 + dy}" fill="none" stroke="${bot.eyeColor}" stroke-width="3.4" stroke-linecap="round"/>`;
+    } else if (bot.eyeStyle === "square") {
+      eyes = `<rect x="${21 + dx}" y="${27.5 + dy}" width="6" height="6" rx="1.2" fill="${bot.eyeColor}"/>`
+           + `<rect x="${37 + dx}" y="${27.5 + dy}" width="6" height="6" rx="1.2" fill="${bot.eyeColor}"/>`;
+    } else {
+      eyes = `<circle cx="${24 + dx}" cy="${29 + dy}" r="3.5" fill="${bot.eyeColor}"/>`
+           + `<circle cx="${40 + dx}" cy="${29 + dy}" r="3.5" fill="${bot.eyeColor}"/>`;
+    }
+    return `<svg viewBox="0 0 64 64" fill="none" aria-hidden="true">${body}${eyes}</svg>`;
+  }
+
+  /* Organic staggered constellation layout (Voo centered at peak) */
+  const BOTS = [
+    {
+      id: "video_director", codename: "Blue", shape: "squircle", color: "#0F8BFF", eyeStyle: "sleepy", eyeColor: "#FFFFFF",
+      size: 68, y: 10, rot: -5, z: 2,
+      zh: { role: "镜头导演", detail: "写分镜、拆镜头，帮你把想法排成故事板。" },
+      en: { role: "Scene Director", detail: "Breaks ideas into clear shots and storyboards." }
+    },
+    {
+      id: "photographer", codename: "Mono", shape: "blob", color: "#DEDEDE", eyeStyle: "dot", eyeColor: "#181818",
+      size: 74, y: -4, rot: 3, z: 3,
+      zh: { role: "棚拍视觉", detail: "跑本地Flux生图，用RMBG干净抠图。" },
+      en: { role: "Studio Visuals", detail: "Runs local Flux renders and clean RMBG cutouts." }
+    },
+    {
+      id: "art_director", codename: "Milo", shape: "ghost", color: "#F5B82E", eyeStyle: "sleepy", eyeColor: "#181818",
+      size: 78, y: 8, rot: -3, z: 4,
+      zh: { role: "美术指导", detail: "定配色和画面基调，不让页面越改越乱。" },
+      en: { role: "Art Director", detail: "Sets color and tone so pages stay cohesive." }
+    },
+    {
+      id: "general", codename: "Voo", shape: "squircle", color: "#9B5CFF", eyeStyle: "angled", eyeColor: "#FFFFFF",
+      size: 88, y: -10, rot: 0, z: 6,
+      zh: { role: "默认主力", detail: "排版、海报、界面都能接，拿来就能用。" },
+      en: { role: "Lead Bot", detail: "Handles layouts, posters, and UI out of the box." }
+    },
+    {
+      id: "motion_designer", codename: "Pip", shape: "triangle", color: "#FF2E88", eyeStyle: "square", eyeColor: "#FFFFFF",
+      size: 78, y: 8, rot: 4, z: 4,
+      zh: { role: "动效排版", detail: "调过渡手感和字体节奏，让交互更跟手。" },
+      en: { role: "Motion & Type", detail: "Tunes transitions and typography rhythm." }
+    },
+    {
+      id: "designer", codename: "Hex", shape: "hexagon", color: "#FF6B00", eyeStyle: "square", eyeColor: "#FFFFFF",
+      size: 74, y: -4, rot: -4, z: 3,
+      zh: { role: "界面布局", detail: "搭组件、对齐栅格，把页面理顺。" },
+      en: { role: "UI & Grid", detail: "Builds clean components and aligns grids." }
+    },
+    {
+      id: "copywriter", codename: "Mint", shape: "circle", color: "#0FA990", eyeStyle: "dot", eyeColor: "#FFFFFF",
+      size: 68, y: 10, rot: 5, z: 2,
+      zh: { role: "文案", detail: "把标题和按钮写清楚，不说空话。" },
+      en: { role: "Copywriter", detail: "Writes plain headlines and buttons without fluff." }
+    },
+    {
+      id: "custom", codename: "自定义", codenameEn: "Custom", isCustom: true,
+      size: 66, y: 2, rot: 0, z: 2,
+      zh: { role: "新建角色", detail: "写下你的习惯和提示词，配好模型，变成自己的常驻Bot。" },
+      en: { role: "New Bot", detail: "Add your own prompt, model, and MCP tools anytime." }
+    }
+  ];
+
+  const COPY = {
+    zh: {
+      skip: "跳到主要内容",
+      ctaPrimary: "在线体验",
+      ctaDownload: "下载客户端",
+      heroTitle: "AI驱动的创意平台",
+      heroLead: "<strong>召唤你的专属Design Bot，</strong>和你一起产出好的作品。",
+      cliNote: "也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用",
+      squadTitle: "把画布交给它们",
+      squadLead: "<strong>每个Bot都有自己的角色，</strong>它的职责由你定义。",
+      hoverHint: "鼠标移上去看看每个Bot会做什么",
+      tapHint: "点选任意Bot看看它会做什么",
+      fact1Title: "拖上去就干活",
+      fact1Desc: "框选一块区域，直接画出能改字、能调结构的原生图层。",
+      fact2Title: "本地模型和MCP",
+      fact2Desc: "支持本地Flux生图和抠图，也能接上Claude Code和Codex。",
+      fact3Title: "桌面和网页都能用",
+      fact3Desc: "有macOS、Windows、Linux客户端，文件用.voo存在本地。",
+      closingSub: "AI驱动的创意平台",
+      privacy: "隐私政策",
+      terms: "服务条款"
+    },
+    en: {
+      skip: "Skip to content",
+      ctaPrimary: "Try online",
+      ctaDownload: "Download app",
+      heroTitle: "The AI-powered creative platform",
+      heroLead: "<strong>Summon your own Design Bot</strong> to create great work together.",
+      cliNote: "Or install into Claude Code, Codex, or Antigravity and type <code>/voo</code>",
+      squadTitle: "Hand off the canvas",
+      squadLead: "<strong>Each Bot handles its own craft,</strong> or build your own anytime.",
+      hoverHint: "Hover over any Bot to see what it does",
+      tapHint: "Tap any Bot to see what it does",
+      fact1Title: "Drop and go",
+      fact1Desc: "Select any region on canvas and get real layers you can edit right away.",
+      fact2Title: "Local models & MCP",
+      fact2Desc: "Run Flux and RMBG locally, or hook up Claude Code and Codex over MCP.",
+      fact3Title: "Desktop and web",
+      fact3Desc: "Runs on macOS, Windows, Linux, and the browser with local .voo files.",
+      closingSub: "The AI-powered creative platform",
+      privacy: "Privacy",
+      terms: "Terms"
+    }
+  };
+
+  let lang = "zh";
+  let hoveredId = null;
+  let pinnedId = null;
+
+  const navEl = document.getElementById("site-nav");
+  const clusterEl = document.getElementById("bot-cluster");
+  const revealEl = document.getElementById("bot-reveal");
+  const langBtn = document.getElementById("lang-toggle");
+
+  function syncNav() {
+    navEl.classList.toggle("is-scrolled", window.scrollY > 16);
+  }
+  window.addEventListener("scroll", syncNav, { passive: true });
+  syncNav();
+
+  function displayName(b) {
+    return lang === "en" && b.codenameEn ? b.codenameEn : b.codename;
+  }
+
+  function currentId() {
+    return hoveredId || pinnedId;
+  }
+
+  function renderCluster() {
+    clusterEl.innerHTML = BOTS.map((b) => `
+      <button
+        type="button"
+        class="bot-orb ${b.isCustom ? "bot-orb--custom" : ""}"
+        data-bot-id="${b.id}"
+        aria-label="${displayName(b)} ${b[lang].role}"
+        style="--orb-size:${b.size}px;--orb-y:${b.y}px;--orb-rot:${b.rot}deg;--orb-z:${b.z};"
+      >
+        ${renderBotSvg(b)}
+      </button>
+    `).join("");
+    syncActiveState();
+  }
+
+  function syncActiveState() {
+    const id = currentId();
+    clusterEl.classList.toggle("has-active", Boolean(id));
+    clusterEl.querySelectorAll(".bot-orb").forEach((el) => {
+      const isAct = el.dataset.botId === id;
+      el.classList.toggle("is-active", isAct);
+      el.setAttribute("aria-pressed", String(isAct));
+    });
+
+    if (!id) {
+      const isNarrow = window.matchMedia && window.matchMedia("(max-width: 639px)").matches;
+      const hint = isNarrow ? COPY[lang].tapHint : COPY[lang].hoverHint;
+      revealEl.innerHTML = `<p class="bot-reveal__hint">${hint}</p>`;
+      return;
+    }
+    const b = BOTS.find((x) => x.id === id);
+    if (!b) return;
+    const d = b[lang];
+    const accent = b.color || "#ffffff";
+    revealEl.innerHTML = `
+      <p class="bot-reveal__title"><span>${displayName(b)}</span><span class="bot-reveal__role" style="--bot-accent:${accent}">${d.role}</span></p>
+      <p class="bot-reveal__desc">${d.detail}</p>
+    `;
+  }
+
+  const OS_ICONS = {
+    mac: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.96 6.32c.67-.81 1.12-1.94 1-3.07-.96.04-2.13.64-2.82 1.45-.61.7-.11 1.85-.01 2.96 1.08.08 2.16-.54 2.83-1.34z"/></svg>`,
+    win: `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 5.55 10.35 4.5v7.1H3V5.55zm0 12.9 7.35 1.05v-7.1H3v6.05zm8.3 1.18L21 21v-8.6h-9.7v7.23zm0-15.26V11.6H21V3l-9.7 1.37z"/></svg>`,
+    linux: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="m7 9 3 3-3 3"/><path d="M13 15h4"/></svg>`,
+    other: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>`
+  };
+
+  function detectOS() {
+    const userAgent = navigator.userAgent || "";
+    const platform = navigator.userAgentData?.platform || navigator.platform || userAgent;
+    if (navigator.userAgentData?.mobile ||
+        /iphone|ipad|ipod|android|cros/i.test(`${platform} ${userAgent}`) ||
+        (/^mac/i.test(platform) && navigator.maxTouchPoints > 1)) return "other";
+    if (/mac/i.test(platform)) return "mac";
+    if (/win/i.test(platform)) return "win";
+    if (/linux/i.test(platform)) return "linux";
+    return "other";
+  }
+
+  const USER_OS = detectOS();
+
+  const DOWNLOAD_LABELS = {
+    zh: { mac: "下载Mac版", win: "下载Windows版", linux: "下载Linux版", other: "下载客户端" },
+    en: { mac: "Download for Mac", win: "Download for Windows", linux: "Download for Linux", other: "Download app" }
+  };
+
+  function renderDownloadButtons() {
+    const icon = OS_ICONS[USER_OS] || OS_ICONS.other;
+    const label = DOWNLOAD_LABELS[lang][USER_OS] || DOWNLOAD_LABELS[lang].other;
+    const downloadPaths = {"mac": "/downloads/VOO-Create-1.1.0-beta.1-tauri-mac-arm64.dmg", "win": "/downloads/VOO-Create-1.1.0-beta.1-tauri-win-x64-setup.exe", "linux": "/downloads/VOO-Create-1.1.0-beta.1-tauri-linux-x64.AppImage"};
+    document.querySelectorAll("[data-download-cta]").forEach((el) => {
+      const installer = downloadPaths[USER_OS];
+      el.href = installer || "/downloads/";
+      el.toggleAttribute("download", Boolean(installer));
+      if (USER_OS === "mac") el.title = lang === "zh" ? "适用于 Apple 芯片" : "For Apple Silicon";
+      el.innerHTML = `${icon}<span>${label}</span>`;
+    });
+  }
+
+  function applyLang() {
+    document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
+    langBtn.textContent = lang === "zh" ? "EN" : "中文";
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.dataset.i18n;
+      if (COPY[lang][k]) el.innerHTML = COPY[lang][k];
+    });
+    renderDownloadButtons();
+    renderCluster();
+  }
+
+  clusterEl.addEventListener("pointerover", (e) => {
+    const btn = e.target.closest(".bot-orb");
+    if (btn && btn.dataset.botId !== hoveredId) {
+      hoveredId = btn.dataset.botId;
+      syncActiveState();
+    }
+  });
+
+  clusterEl.addEventListener("pointerleave", () => {
+    if (hoveredId !== null) {
+      hoveredId = null;
+      syncActiveState();
+    }
+  });
+
+  clusterEl.addEventListener("focusin", (e) => {
+    const btn = e.target.closest(".bot-orb");
+    if (btn) {
+      hoveredId = btn.dataset.botId;
+      syncActiveState();
+    }
+  });
+
+  clusterEl.addEventListener("focusout", (e) => {
+    if (!clusterEl.contains(e.relatedTarget)) {
+      hoveredId = null;
+      syncActiveState();
+    }
+  });
+
+  clusterEl.addEventListener("click", (e) => {
+    const btn = e.target.closest(".bot-orb");
+    if (btn) {
+      pinnedId = pinnedId === btn.dataset.botId ? null : btn.dataset.botId;
+      syncActiveState();
+    }
+  });
+
+  const cliCopyBtn = document.getElementById("cli-copy-btn");
+  const cliCopyLabel = document.getElementById("cli-copy-label");
+  const cliCmdEl = document.getElementById("cli-cmd");
+  let copyTimer = 0;
+
+  function resetCopyLabel() {
+    cliCopyBtn.classList.remove("is-copied");
+    cliCopyLabel.textContent = lang === "zh" ? "复制" : "Copy";
+  }
+
+  cliCopyBtn.addEventListener("click", async () => {
+    const text = cliCmdEl.textContent.trim();
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    cliCopyBtn.classList.add("is-copied");
+    cliCopyLabel.textContent = lang === "zh" ? "已复制" : "Copied";
+    clearTimeout(copyTimer);
+    copyTimer = setTimeout(resetCopyLabel, 1800);
+  });
+
+  langBtn.addEventListener("click", () => {
+    lang = lang === "zh" ? "en" : "zh";
+    applyLang();
+    resetCopyLabel();
+  });
+
+  applyLang();
+  resetCopyLabel();
+})();
+</script>
+</body>
+</html>

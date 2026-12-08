@@ -37,7 +37,19 @@ function harness({ linked = true, route, ensureChrome } = {}) {
 const image = { dataUrl: "data:image/png;base64,aaa", width: 512, height: 512, mimeType: "image/png" };
 
 describe("createWebImageService", () => {
-  it("launches Chrome, routes the job, and returns relayed images", async () => {
+  it("routes selected references to Gemini and returns HTML without an image", async () => {
+    const html = "<main><h1>Design</h1></main>";
+    const route = vi.fn(async ({ jobId }) => box.emit(BG.PLATFORM_JOB_DONE, { jobId, ok: true, result: { html } }));
+    const box = harness({ route });
+    const result = await box.service.generate({
+      provider: "gemini", prompt: "Build editable HTML", medium: "html", images: [image.dataUrl],
+    });
+    expect(route.mock.calls[0][0].envelope.payload).toMatchObject({ medium: "html", images: [image.dataUrl] });
+    expect(result).toMatchObject({ ok: true, html });
+    expect(result).not.toHaveProperty("images");
+  });
+
+  it("routes through the connected Chrome extension without launching another page", async () => {
     const ensureChrome = vi.fn(async () => ({ args: ["https://chatgpt.com/"] }));
     let emit = () => {};
     const route = vi.fn(async () => {
@@ -52,11 +64,10 @@ describe("createWebImageService", () => {
       jobId: "job-1",
       timeoutMs: 500,
     });
-    expect(ensureChrome).toHaveBeenCalledWith({ url: "https://chatgpt.com/" });
+    expect(ensureChrome).not.toHaveBeenCalled();
     expect(route).toHaveBeenCalledWith(expect.objectContaining({ platform: "chatgpt", jobId: "job-1" }));
     expect(result.images).toEqual([image]);
     expect(box.progress.map((event) => event.stage)).toEqual([
-      "launching",
       "opening",
       "submitting",
       "generating",
@@ -102,10 +113,12 @@ describe("createWebImageService", () => {
 
   it("reports extensionNotLinked without routing a job", async () => {
     const route = vi.fn();
-    const { service } = harness({ linked: false, route });
+    const ensureChrome = vi.fn();
+    const { service } = harness({ linked: false, route, ensureChrome });
     await expect(
       service.generate({ provider: "chatgpt", prompt: "hi", jobId: "job-off" }),
     ).rejects.toMatchObject({ code: "extensionNotLinked" });
     expect(route).not.toHaveBeenCalled();
+    expect(ensureChrome).toHaveBeenCalledWith({});
   });
 });

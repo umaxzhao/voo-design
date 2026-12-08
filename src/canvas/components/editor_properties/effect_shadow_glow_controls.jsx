@@ -13,7 +13,7 @@ export default function EffectShadowGlowControls({
   t,
 }) {
   const twoUp = (fields) => (
-    <div className="grid grid-cols-2 gap-2">{fields}</div>
+    <div className="flex flex-col gap-2">{fields}</div>
   );
 
   const shadowFields = (effect) => [
@@ -50,7 +50,7 @@ export default function EffectShadowGlowControls({
   ];
 
   const colourAndOpacity = (effect, fallbackColor) => (
-    <div className="grid grid-cols-2 gap-2 items-center">
+    <div className="flex flex-col gap-2">
       <ColourRow
         label={title}
         value={effect.color}
@@ -75,7 +75,7 @@ export default function EffectShadowGlowControls({
       return (
         <div className="flex flex-col gap-2">
           {colourAndOpacity(current, "#000000")}
-          <div className="grid grid-cols-3 gap-2">{shadowFields(current)}</div>
+          <div className="flex flex-col gap-2">{shadowFields(current)}</div>
         </div>
       );
 
@@ -148,7 +148,7 @@ export default function EffectShadowGlowControls({
       return (
         <div className="flex flex-col gap-2">
           {colourAndOpacity(current, "#000000")}
-          <div className="grid grid-cols-2 gap-2 items-center">
+          <div className="flex flex-col gap-2">
             <div className="flex items-center justify-between rounded-xl bg-[#222222] p-1">
               {["inside", "center", "outside"].map((position) => (
                 <button

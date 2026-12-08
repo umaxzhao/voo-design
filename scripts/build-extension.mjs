@@ -62,3 +62,18 @@ await build({
     },
   },
 });
+
+await build({
+  configFile: false,
+  publicDir: false,
+  logLevel: "warn",
+  build: {
+    outDir: "extension/dist",
+    emptyOutDir: false,
+    target: "esnext",
+    rollupOptions: {
+      input: "extension/canvas_panel_main.js",
+      output: { format: "es", entryFileNames: "canvas-panel.js" },
+    },
+  },
+});

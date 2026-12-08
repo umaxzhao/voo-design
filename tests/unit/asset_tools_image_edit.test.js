@@ -4,6 +4,12 @@ vi.mock("../../src/canvas/agent/image_generation.js", () => ({
   runImageJob: vi.fn(async () => ({ taskId: "task-1", urls: ["https://cdn.example.com/edited.png"] })),
 }));
 
+vi.mock("../../src/shared/voo_engine_client.js", async (importOriginal) => ({
+  ...await importOriginal(),
+  resolveLocalEngineImageConfig: vi.fn(),
+}));
+
+import { resolveLocalEngineImageConfig } from "../../src/shared/voo_engine_client.js";
 import { editImage } from "../../src/canvas/agent/canvas_tools_assets.js";
 import { runImageJob } from "../../src/canvas/agent/image_generation.js";
 import { setSetting } from "../../src/shared/settings.js";
@@ -34,6 +40,7 @@ function installEditor(nodes = [IMAGE_NODE]) {
 describe("edit_image", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resolveLocalEngineImageConfig.mockResolvedValue(null);
     setSetting("agent.imageProviderId", "dashscope");
     setSetting("agent.imageModelId", "qwen-image-edit");
   });
@@ -46,6 +53,7 @@ describe("edit_image", () => {
     const result = await editImage({ operation: "remove-background", layerId: "img" });
     expect(result).toMatchObject({ ok: true, layerId: "edited-image", operation: "remove-background", sourceLayerId: "img" });
     expect(runImageJob).toHaveBeenCalledTimes(1);
+    expect(resolveLocalEngineImageConfig).not.toHaveBeenCalled();
     const call = runImageJob.mock.calls[0][0];
     expect(call.providerId).toBe("dashscope");
     expect(call.request).toMatchObject({
@@ -85,6 +93,21 @@ describe("edit_image", () => {
     await expect(editImage({ operation: "remove-background", layerId: "img" })).rejects.toMatchObject({
       code: "agentNoImageModel",
     });
+  });
+
+  it("uses the local image model when no provider is selected", async () => {
+    installEditor();
+    setSetting("agent.imageProviderId", "");
+    setSetting("agent.imageModelId", "");
+    resolveLocalEngineImageConfig.mockResolvedValue({ providerId: "local", modelId: "qwen-image-2.1-q4" });
+
+    await editImage({ operation: "remove-background", layerId: "img" });
+
+    expect(resolveLocalEngineImageConfig).toHaveBeenCalledOnce();
+    expect(runImageJob).toHaveBeenCalledWith(expect.objectContaining({
+      providerId: "local",
+      request: expect.objectContaining({ model: "qwen-image-2.1-q4" }),
+    }));
   });
 
   it("rejects an unknown operation", async () => {

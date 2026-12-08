@@ -25,6 +25,123 @@ export function installTauriDesktopBridge() {
   if (window.vooDesktop && window.electronAPI) return false;
 
   const platform = detectPlatform();
+  const workspaceListeners = new Set();
+  const emitWorkspaceChanged = (type, extra = {}) => {
+    const event = { type, ...extra, at: Date.now() };
+    for (const cb of workspaceListeners) {
+      try {
+        cb(event);
+      } catch {
+        // ignore subscriber errors
+      }
+    }
+  };
+  const toByteArray = (bytes) => {
+    if (bytes instanceof Uint8Array) return Array.from(bytes);
+    if (bytes instanceof ArrayBuffer) return Array.from(new Uint8Array(bytes));
+    if (ArrayBuffer.isView(bytes)) {
+      return Array.from(new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength));
+    }
+    if (typeof bytes === "string") {
+      return Array.from(new TextEncoder().encode(bytes));
+    }
+    return Array.isArray(bytes) ? bytes : [];
+  };
+
+  let setLocalEngineStorageDir = null;
+
+  const workspaceBridge = {
+    getDefaultDirectory: () => tauriInvoke("workspace_get_default_directory"),
+    getConfig: () => tauriInvoke("workspace_get_config"),
+    chooseDirectory: async () => {
+      const path = await tauriInvoke("pick_directory", {
+        options: { prompt: "Choose VOO projects folder" },
+      });
+      return path ? { ok: true, path, canceled: false } : { ok: false, canceled: true };
+    },
+    setDirectory: async (dirPath) => {
+      const res = await tauriInvoke("workspace_set_directory", { dirPath });
+      if (res?.ok) {
+        if (res.modelsDirExists && res.modelsDir && setLocalEngineStorageDir) {
+          void setLocalEngineStorageDir(res.modelsDir).catch(() => {});
+        }
+        emitWorkspaceChanged("directory-changed", { path: res.path });
+      }
+      return res;
+    },
+    scanFiles: () => tauriInvoke("workspace_scan_files"),
+    listFolders: () => tauriInvoke("workspace_list_folders"),
+    createFolder: async (name) => {
+      const res = await tauriInvoke("workspace_create_folder", { name });
+      if (res?.ok) emitWorkspaceChanged("folder-created", { name });
+      return res;
+    },
+    deleteFolder: async (name) => {
+      const res = await tauriInvoke("workspace_delete_folder", { name });
+      if (res?.ok) emitWorkspaceChanged("folder-deleted", { name });
+      return res;
+    },
+    moveToFolder: async (filePath, folderName) => {
+      const res = await tauriInvoke("workspace_move_to_folder", {
+        filePath,
+        folderName: folderName ?? null,
+      });
+      if (res?.ok) emitWorkspaceChanged("file-moved", { filePath, folderName });
+      return res;
+    },
+    readFileBytes: async (filePath) => {
+      const res = await tauriInvoke("workspace_read_file_bytes", { filePath });
+      if (res?.ok && Array.isArray(res.bytes)) {
+        return { ...res, bytes: new Uint8Array(res.bytes) };
+      }
+      return res;
+    },
+    writeFileBytes: async (name, bytes, options = {}) => {
+      const res = await tauriInvoke("workspace_write_file_bytes", {
+        name,
+        bytes: toByteArray(bytes),
+        options: {
+          overwrite: Boolean(options?.overwrite),
+          folder: options?.folder ?? null,
+        },
+      });
+      if (res?.ok) emitWorkspaceChanged("file-written", { path: res.file?.path });
+      return res;
+    },
+    renameFile: async (filePath, newName) => {
+      const res = await tauriInvoke("workspace_rename_file", { filePath, newName });
+      if (res?.ok) emitWorkspaceChanged("file-renamed", { filePath, newPath: res.newPath });
+      return res;
+    },
+    moveToTrash: async (filePath) => {
+      const res = await tauriInvoke("workspace_move_to_trash", { filePath });
+      if (res?.ok) emitWorkspaceChanged("file-trashed", { filePath });
+      return res;
+    },
+    restoreFromTrash: async (filePath) => {
+      const res = await tauriInvoke("workspace_restore_from_trash", { filePath });
+      if (res?.ok) emitWorkspaceChanged("file-restored", { filePath });
+      return res;
+    },
+    deletePermanently: async (filePath) => {
+      const res = await tauriInvoke("workspace_delete_permanently", { filePath });
+      if (res?.ok) emitWorkspaceChanged("file-deleted", { filePath });
+      return res;
+    },
+    emptyTrash: async () => {
+      const res = await tauriInvoke("workspace_empty_trash");
+      if (res?.ok) emitWorkspaceChanged("trash-emptied");
+      return res;
+    },
+    revealInFinder: (filePath) => tauriInvoke("workspace_reveal_in_finder", { filePath: filePath || "" }),
+    onChanged: (callback) => {
+      if (typeof callback !== "function") return () => {};
+      workspaceListeners.add(callback);
+      return () => {
+        workspaceListeners.delete(callback);
+      };
+    },
+  };
 
   if (!window.vooDesktop) {
     const LOCAL_ENGINE_ENDPOINT = "http://127.0.0.1:1234";
@@ -70,10 +187,15 @@ export function installTauriDesktopBridge() {
       return resp.json();
     };
 
+    setLocalEngineStorageDir = (modelsRoot) =>
+      callRemoteServer("/models/storage", "POST", { modelsRoot });
+
     window.vooDesktop = {
       platform,
       isTauri: true,
-      version: async () => "1.0.0-beta.12",
+      workspace: workspaceBridge,
+      takePendingVooFiles: () => tauriInvoke("take_pending_voo_files"),
+      version: async () => "1.0.0-beta.16",
       getHardwareInfo: () => tauriInvoke("get_hardware_info"),
       remoteServer: {
         status: () => callRemoteServer("/remote-server/status", "GET"),
@@ -104,14 +226,7 @@ export function installTauriDesktopBridge() {
           });
           return path ? { ok: true, path, canceled: false } : { ok: false, canceled: true };
         },
-        setStorageDir: async (modelsRoot) => {
-          const resp = await fetch("http://127.0.0.1:1234/models/storage", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ modelsRoot }),
-          });
-          return resp.json();
-        },
+        setStorageDir: (modelsRoot) => setLocalEngineStorageDir(modelsRoot),
       },
       localCli: {
         checkAll: async () => {
@@ -186,6 +301,7 @@ export function installTauriDesktopBridge() {
       isElectron: false,
       isTauri: true,
       platform,
+      workspace: workspaceBridge,
       openFileDialog: async (options = {}) => {
         const filePath = await tauriInvoke("pick_open_file", {
           options: { prompt: options?.title || "Open file" },

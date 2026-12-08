@@ -137,7 +137,7 @@ export function extractPartialSvg(text) {
 }
 
 /** Submit only this bitmap to its configured image-to-SVG endpoint. */
-export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPartialSvg } = {}) {
+export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPartialSvg, maxTokens } = {}) {
   const deadline = AbortSignal.timeout(UNLIMITED_SVG_TIMEOUT_MS);
   const signal = callerSignal ? AbortSignal.any([callerSignal, deadline]) : deadline;
   const { url, apiKey, model } = await abortable(modelEndpoint, signal);
@@ -149,6 +149,10 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
     ? Math.max(256, Math.min(1024, Math.max(bitmap?.width || 512, bitmap?.height || 512)))
     : INPUT_SIZE;
   const image = prepareImage(bitmap, targetInputSize);
+  const resolvedMaxTokens =
+    Number.isFinite(Number(maxTokens)) && Number(maxTokens) >= 1024
+      ? Math.min(30000, Math.round(Number(maxTokens)))
+      : (isLocalEngineEndpoint ? 16000 : 30000);
   const headers = { "Content-Type": "application/json" };
   if (apiKey) headers.Authorization = "Bearer " + apiKey;
   const response = await fetch(url, {
@@ -160,7 +164,7 @@ export async function requestUnlimitedSvg(bitmap, { signal: callerSignal, onPart
       top_p: 1,
       top_k: 0,
       repetition_penalty: 1,
-      max_tokens: isLocalEngineEndpoint ? 16000 : 30000,
+      max_tokens: resolvedMaxTokens,
       messages: [{ role: "user", content: [
         { type: "image_url", image_url: { url: image.url } },
         // Local llama-server already injects the vision placeholder for image_url;

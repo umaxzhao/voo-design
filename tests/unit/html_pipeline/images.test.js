@@ -3,11 +3,13 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   settings: new Map(),
   runImageJob: vi.fn(),
+  resolveLocalEngineImageConfig: vi.fn(),
 }));
 vi.mock('../../../src/shared/settings.js', () => ({ getSetting: (key) => mocks.settings.get(key) }));
 vi.mock('../../../src/canvas/agent/image_generation.js', () => ({ runImageJob: (...args) => mocks.runImageJob(...args) }));
+vi.mock('../../../src/shared/voo_engine_client.js', () => ({ resolveLocalEngineImageConfig: (...args) => mocks.resolveLocalEngineImageConfig(...args) }));
 
-import { computeCoverCrop, configuredImageGenerator, generateDesignReference, imageSizeForFrame } from '../../../src/canvas/agent/html_pipeline/images.js';
+import { computeCoverCrop, configuredImageGenerator, generateDesignReference, imageSizeForFrame, resolveConfiguredImageGenerator } from '../../../src/canvas/agent/html_pipeline/images.js';
 
 beforeEach(() => {
   mocks.settings.clear();
@@ -85,4 +87,21 @@ it('matches local image dimensions to slot aspect ratio and computes zero-stretc
   expect(Math.abs((tallCrop.width / tallCrop.height) - (300 / 600))).toBeLessThan(0.01);
 
   expect(computeCoverCrop(768, 1024, 390, 520)).toBeNull();
+});
+
+it('prefers local GPU image models in Local Mode even when cloud default provider (e.g. 302ai) is configured', async () => {
+  mocks.settings.set('agent.imageProviderId', '302ai');
+  mocks.settings.set('agent.imageModelId', 'gpt-image-2.5-sunburst');
+  mocks.settings.set('agent.confirmBeforeImage', false);
+  mocks.resolveLocalEngineImageConfig.mockResolvedValue({ providerId: 'local', modelId: 'flux2-klein-4b-q4' });
+  mocks.runImageJob.mockResolvedValue({ urls: ['data:image/png;base64,BBBB'] });
+
+  const gen = await resolveConfiguredImageGenerator({ preferLocal: true });
+  expect(gen).toEqual(expect.any(Function));
+  expect(gen.isLocal).toBe(true);
+  await gen({ prompt: 'Sunlit ceramic vase', frame: { width: 800, height: 800 }, signal: new AbortController().signal });
+  expect(mocks.runImageJob).toHaveBeenCalledWith(expect.objectContaining({
+    providerId: 'local',
+    request: expect.objectContaining({ model: 'flux2-klein-4b-q4' }),
+  }));
 });

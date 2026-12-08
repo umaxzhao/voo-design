@@ -4,18 +4,56 @@
  * Extracted from editor_svg.js to keep both modules under 400 lines.
  */
 
-/** Splits an SVG path `d` into command letters and numeric arguments. */
+/**
+ * Splits an SVG path `d` into command letters and numeric arguments.
+ *
+ * Follows W3C SVG 1.1 §8.3.9 / SVG 2 §9.3.9 arc grammar: the `large-arc-flag`
+ * (arg 3) and `sweep-flag` (arg 4) of `A`/`a` are single binary digits (`0`/`1`)
+ * that do not require whitespace or comma separators before the next flag or
+ * coordinate (e.g. `a4 4 0 00-4-4`, `a2 2 0 002 2`, `a8 8 0 015.66 2.34`).
+ */
 export function tokenizePath(d) {
   const tokens = [];
-  const re =
-    /([AaCcHhLlMmQqSsTtVvZz])|(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/g;
-  let match;
-  while ((match = re.exec(d)) !== null) {
-    if (match[1]) {
-      tokens.push({ type: "cmd", value: match[1] });
-    } else {
-      tokens.push({ type: "num", value: parseFloat(match[2]) });
+  const str = String(d ?? "");
+  const len = str.length;
+  const numRe = /^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/;
+  let i = 0;
+  let activeCmd = null;
+  let arcArgIdx = 0;
+
+  while (i < len) {
+    while (i < len && (str[i] === "," || str[i] <= " ")) i += 1;
+    if (i >= len) break;
+
+    const ch = str[i];
+    if (/[AaCcHhLlMmQqSsTtVvZz]/.test(ch)) {
+      tokens.push({ type: "cmd", value: ch });
+      activeCmd = ch;
+      arcArgIdx = 0;
+      i += 1;
+      continue;
     }
+
+    if ((activeCmd === "A" || activeCmd === "a") && (arcArgIdx === 3 || arcArgIdx === 4)) {
+      if (ch === "0" || ch === "1") {
+        tokens.push({ type: "num", value: ch === "1" ? 1 : 0 });
+        arcArgIdx = (arcArgIdx + 1) % 7;
+        i += 1;
+        continue;
+      }
+    }
+
+    const match = numRe.exec(str.slice(i));
+    if (match) {
+      tokens.push({ type: "num", value: parseFloat(match[0]) });
+      i += match[0].length;
+      if (activeCmd === "A" || activeCmd === "a") {
+        arcArgIdx = (arcArgIdx + 1) % 7;
+      }
+      continue;
+    }
+
+    i += 1;
   }
   return tokens;
 }
@@ -121,7 +159,7 @@ export function parseSvgPath(d) {
 
   const SUPPORTED_CMDS = new Set([
     "M", "m", "L", "l", "H", "h", "V", "v",
-    "C", "c", "S", "s", "Q", "q", "A", "a", "Z", "z",
+    "C", "c", "S", "s", "Q", "q", "T", "t", "A", "a", "Z", "z",
   ]);
 
   while (i < tokens.length) {
@@ -309,6 +347,26 @@ export function parseSvgPath(d) {
         const qy = from.y + dqy;
         const ex = from.x + dx;
         const ey = from.y + dy;
+        const cp1x = from.x + (2 / 3) * (qx - from.x);
+        const cp1y = from.y + (2 / 3) * (qy - from.y);
+        const cp2x = ex + (2 / 3) * (qx - ex);
+        const cp2y = ey + (2 / 3) * (qy - ey);
+        from.out = [cp1x - from.x, cp1y - from.y];
+        anchors.push({ x: ex, y: ey, in: [cp2x - ex, cp2y - ey] });
+        cur = { x: ex, y: ey };
+        lastControl = { x: qx, y: qy };
+        break;
+      }
+      case "T":
+      case "t": {
+        const rawX = requireNum();
+        const rawY = requireNum();
+        const from = last();
+        if (!from) throw new Error(`parseSvgPath: ${cmd} command has no anchor to attach to`);
+        const ex = cmd === "t" ? from.x + rawX : rawX;
+        const ey = cmd === "t" ? from.y + rawY : rawY;
+        const qx = lastControl ? 2 * from.x - lastControl.x : from.x;
+        const qy = lastControl ? 2 * from.y - lastControl.y : from.y;
         const cp1x = from.x + (2 / 3) * (qx - from.x);
         const cp1y = from.y + (2 / 3) * (qy - from.y);
         const cp2x = ex + (2 / 3) * (qx - ex);

@@ -1,5 +1,40 @@
 # Panel Control Audit Report (WB-02)
 
+## Right properties panel 2026-12-06
+
+在干净源码 `bcd9b678b6ae252ab9aedd3b3b903a768a95a550` 的隔离 macOS
+Chromium 中复验。范围是挂在画布右侧的 Design 属性面板。桌面基准为
+1440 × 1000，另测 1024、900、768、390、320 px 视口和中英文状态。
+`matrix.json` 盘点 39 个工具状态、15 个选区状态，含每个状态显示的区块、
+控件名、尺寸和可用性。另用真实鼠标、键盘、画布手势和属性读回验证目标
+对象、历史或像素。工具状态用引擎设定的场景属于盘点，不能代替用户入口测试。
+
+| 优先级 | 问题与证据 | 建议 |
+| --- | --- | --- |
+| 高 | 在选中的图片上切矩形工具，再在右栏输入圆角 31、描边 7。原图片被改圆角和描边，新矩形采用描边 7，但圆角仍为 0。空选区时设矩形圆角 27，新矩形仍为 0。多边形设 8 边，新建为 6 边。星形内外半径比设 72%，新建对象实际为 38.2%。 | 先明确属性针对当前选区还是下一次绘制。限制针对已有对象的写入范围，并用实际新建的几何验证工具默认值。 |
+| 高 | 让「设计」页签获得焦点后按右方向键。焦点未离开该页签，当前矩形 X 从 60 变成 61，历史从 3 变成 4。进入「原型」后选中不支持原型的根图层，设计内容出现，但两个页签的 `aria-selected` 都为 false。 | 属性页签处理左右键和焦点，切换到不支持的对象时同步回设计页，避免修改文档。 |
+| 中 | 新文档选中普通矩形，属性面板找不到「添加属性」及变量管理入口。接入变量管理器的测试在该入口处超时，即便先明确切回选择工具也一致。源码计算了变量、样式和槽位的添加项，但未挂载通用添加菜单。 | 从一个共用入口恢复按当前对象可用的变量、样式和槽位入口，并统一已有独立加号的归属。 |
+| 中 | 同时选择矩形和文字，按矩形→文字的顺序会出现排版区，修改字号只写文字。反选顺序后，同一批图层没有字号入口。中文多选 X 和不透明度的空值提示仍为 `Mixed`、`Mixed %`。 | 混选展示跟随对象集合，可编辑的子集需标明范围。把混合值提示纳入中英文翻译。 |
+| 中 | 填充色输入 `bad-color` 后失焦，输入框仍显示 `bad-color`，图层实际保持 `#ba2727`。 | 无效值失焦时恢复当前色值，或保留输入并明确显示错误。 |
+| 低 | 排版图标规范检查测得首个实际图标 13 px，用例要求 16 px。Frame 默认出现 7 个区块，288 px 面板宽、706 px 高。抓手只有「无工具选项」提示。 | 统一排版控件的规格。保留高频位置、尺寸和外观，收起尚未配置的低频项。抓手状态可沿用最近一次属性视图。 |
+
+| 面板范围 | 已取得的功能证据与待覆盖范围 |
+| --- | --- |
+| 空画布、选择、Frame、组、单选与混选 | 盘点背景、页面颜色、约束、对齐、几何和图层外观。图片、矩形及 Frame 的几何字段与图片翻转/旋转共 23 项通过。约束六个针脚的实际点击、键盘和撤销通过。Auto Layout 的拉伸通过右栏像素和一次撤销/重做复测。背景色和全部深层组、混选对齐组合尚未逐一执行。 |
+| 形状、画框、文字及钢笔 | 六类新建形状、三类钢笔及画框入口已盘点。iPhone 16 Pro 预设生成 393 × 852 Frame；箭头尺寸 36 和文字默认字号 40 均随实际新建生效。钢笔粗细和两种曲线参数通过状态读回。桌面独立回放通过字号、行高、字距、字体、字重、格式、对齐、文本框宽度及高级排版。矩形圆角、多边形边数、星形比例见上表。 |
+| 画笔、橡皮擦、修复、选区、吸管及裁切 | 默认画笔及六种修饰模式、橡皮擦、四种修复模式、裁切、吸管及各选区模式已盘点。真实右栏输入验证大小、强度、曝光、流量、硬度、羽化、磁性套索宽度和容差，含两类钢笔等共 19 项有存储状态读回。选区、变形、平移和裁切的 14 个浏览器用例通过。全家族笔画测试有六个修饰模式在单次撤销后像素不同。AI 部分仅包括模型提示和取消语义，真实推理与手写笔未重跑。 |
+| 填充、渐变、描边、效果、蒙版、调整 | 实际右栏验证四种填充入口、图像解码和替换、叠加填充独立值、纹理、切换选区后的异步保护；独立用例对描边宽度和对齐、阴影添加、蒙版和调整像素有代表性断言。渐变角度 135→42 写入工具状态。色彩调整、图层样式、滤镜共 77 项像素用例通过，其中包含引擎入口。描边独立套件的截图像素断言受本机截图方式限制，没计为通过。 |
+| 导出、样式、变量、原型和代码 | 导出 12 组预览和 PNG 尺寸一致，独立挂载的属性区块验证 PNG/JPEG/WebP 下载。旧「未配置时隐藏整个导出区」断言失败，当前会预先展示 Export 标题和加号，属布局差异。变量和样式的添加入口另有缺失。原型和代码本轮只扫页签及切换，连线、复制和外部代码结果待验。 |
+| 窄屏与可访问性 | 桌面和 768 px 状态记录面板宽度及可见区块。390/320 px 下默认桌面属性栏隐藏，现有响应式回归在旧面板入口停止。手机编辑面板、实机触控、屏幕阅读器、原生宿主未验收。 |
+
+原始资料在 `/private/tmp/voo-right-properties/`。重点对照
+`matrix.json`、`interaction-probes.json`、`tool-behavior.json`、
+`tool-followup.json`、`fill-replay.log`、`geometry-replay.log`、
+`typography-functional.log`、`stretch-layout.log` 和各套件的退出状态。
+专项单测为 92 通过、1 失败；失败是右栏图像操作入口的历史断言，保留原日志。
+测试宿主没有项目指定的 X11 截图工具，本轮用 DOM、状态、尺寸及导出像素取证。
+源树保持干净。本轮仅更新审查记录，应用源码和线上预览没有变更。
+
 ## Docked panel dividers
 
 On source base `b730806f`, the new `editor-layers-composition` assertion measured 0px at both edges of the layer tree. After the change, a selected shape has two 1px layer boundaries and five 1px boundaries between six inspector groups. The same Layers panel has zero manual design-check buttons in both dock positions. Browser evidence is in `/private/tmp/voo-panel-dividers/{red,green,local-ui}.log`. The preview receipt in that directory records the exact deployed commit and bundle. The owning capabilities are `layers.panel-group-dividers` and `inspector.section-dividers`.
@@ -15,6 +50,54 @@ With selected digits in an existing number field, Chromium X11 began a native te
 ## Manual design check removal
 
 The Layers panel no longer mounts the manual check, issue list or canvas markers. The retired capability was `inspector.design-issue-review`. The independent Agent lint tool keeps its existing tests. On baseline `758561e8`, the new absence assertion found one button. The `editor-layers-composition` browser suite verifies zero on document open and after switching back from Assets, followed by layer interactions. Local evidence is in `/private/tmp/voo-remove-layer-check/red.log` and `green-final.log`. The clean gate records its exact Git revision and execution status in `/private/tmp/voo-remove-layer-check/release.json`. Physical touch and native desktop interaction are outside this panel check.
+
+## Settings connectivity 2026-12-06
+
+截图和首轮审查以 `6d5d46a4f5cfef4045b7ceda836f7752a1cf095e` 为基线。干净快照构建在 `editor_contextual_taskbar.jsx:23` 缺少 `detectHostedWebImageBridge` 导出时停止。浏览器改用该提交叠加原工作区 `src/` 改动的隔离构建，入口 `index-Bp2y_vpC.js`，源码差异 SHA-256 为 `53b605e78f7dd042743be7c4e292d5003fa4eea09b915d4ead7ee2051ca10ddd`，未跟踪的 `thesvg_icon.jsx` SHA-256 为 `aa23314641db1cd8334c88ab3b252d1066c2f4a2a20a567e94c5b350e5431895`。分支更新后用 `e67dad5e6e3c5a4c39cef2521d57acc7d65a7d83` 叠加当时的 `src/` 改动复验。复验入口 `index-DpFRnQVZ.js`，源码差异 SHA-256 为 `dca61c46f4949c4877b50c83942b6a8076a6428686478e56443817b3b7cc38f0`。审查没有修改原工作区应用源码。
+
+| 步骤 | 已验证 | 发现与待验收 |
+| --- | --- | --- |
+| 1. 主页、编辑器进入常规偏好 | 主页按钮、编辑器齿轮、`Ctrl+,` 均可打开；键盘可切顶级分类，Esc 返回入口焦点；中英文即时切换、标尺立即显示或隐藏、访客名重载仍在。编辑草稿开关在切页后保留，工作区改目录／重扫／显示文件夹有适配器测试。 | **产品规则冲突**。点击「浅色界面」后根节点 `data-theme` 从 `dark` 改为 `light`。实际崩溃恢复、原生选择目录和真实账号登录、注册、OAuth、退出待验。 |
+| 2. AI Bot | 切换默认 Bot，修改风格备注和开关，切页返回后保留；步数 `999` 失焦后收敛到 `128`；下拉菜单 Esc 只关闭当前菜单。 | Bot 快捷入口及设置对真实生成请求、付费确认和提示词的影响待端到端验收。 |
+| 3. 模型 | 鼠标可切本地／云端。自定义供应商拒绝非法 URL、允许合法 URL，切页后保留。模拟 `/v1/models` 返回 `200` 时显示已连接。 | **连接误报**。重测时 `/v1/models` 实际收到模拟 `401`，界面仍显示已连接。`provider_generic_factory.js:138` 的通用探测在请求成功和失败时都返回 `connected: true`。「配置供应商」点击前后面板 `scrollTop` 都为 0，目标在下方。焦点在本地模型时按右方向键，云端的 `aria-selected` 仍是 `false`。真实云端凭证、默认模型路由、CLI 登录、模型下载和推理待验。`local-service` 与 `agent-model-catalog` 都在旧主页模型入口等待设置抽屉时超时。 |
+| 4. 远程服务器 | 缺配对码有提示，模拟 `401` 显示错误，模拟 `200` 新增并保留服务器。后端回环套件通过真实 HTTP/WS 连接，使用模拟引擎和隧道进程。 | 未填配对码且只有地址时「连接」仍可点，提交后才提示。实际跨设备 LAN、Tailscale、Cloudflare 与原生宿主启停待验。 |
+| 5. MCP 与 Skills | 浏览器自定义 MCP 校验无效 JSON，可添加并跨子页保留。测试夹具可调用真实本地 stdio 和本地 HTTP/SSE MCP。自定义 Skill 可以导入和移除。 | **自定义 Skill 无法停用**。导入 `audit.md`、点击自定义条目开关，`aria-checked` 仍是 `true` 并抛出 `TypeError`。子页重挂后仍开启。`agent_skills_settings.jsx:293` 传入 `onCheckedChange`，通用 `Switch` 在 `ui/switch.jsx:24` 调用 `onChange`。第三方 MCP 登录和实际 Agent 工具调用待验。 |
+| 6. 设计系统 | 搜索及空状态、复制、重命名、保存、关闭分类再查找均可用。有文档时「用于当前文档」写入 `gd-anthropic` 并显示使用中，主页给出需打开文档的提示。 | **未保存编辑可以静默丢失**。保存 `# Saved audit brief`，再输入 `# Unsaved audit brief`，切到常规偏好后返回，只剩已保存文字。设置切页会卸载编辑面板。所有预设、跨文档重开和 Agent 应用组合待验。 |
+| 7. 快捷键与窄屏 | 搜索 `Union`、空结果、清除及双语搜索更新均通过；320px 对话框在视口内。 | 320px 英文导航中，Remote Server、MCP & Skills、Design Systems 可用标签宽度均为 59px，完整文字分别需 83、73、91px。屏幕阅读器、实机触控、原生键盘路径待验。 |
+
+**相关入口。** 主页生成类型目前显示为输入框上方的八个选项。`welcome-model-menu` 和 `pending-integration` 仍断言选项仅在高级设置内，分别在 8 对 0、1 对 0 处停止。`ui-home-settings` 的行为断言在主页文件复制阶段等待 `AuditHomeCopy.voo` 超时，未进入设置步骤。另跑独立真实设置流程覆盖上表。`settings-i18n` 和 `locale-lifecycle` 通过。
+
+**单测执行。** 干净基线专项 53 文件，394 通过、5 失败、4 跳过。失败为 Unlimited-SVG 回环代理返回 `500`、Agent 视频供应商持久化用了测试自造的 ID、设计系统卡片封面尺寸断言、旧六分类顺序断言，以及旧供应商标签断言。远程服务 7 项、Agent/MCP 11 项、Workspace Electron IPC 21 项通过。较新复验快照的 55 文件专项加入品牌图标及中文空格检查，397 通过、10 失败、4 跳过。多出的失败涉及 DeepSeek 标识、DeepSeek 中文文案和 3 个工作区平台徽标文本。原始结果见 `clean-units.log` 和 `latest-units.log`。
+
+**独立的 macOS Native Studio。** 同提交整合模式编译通过。按 `Settings`、`Draft-Autosave`、`Native-ViewAids`、`Theme` 筛选的测试分别通过 3、1、5、12 项，覆盖尺寸、入口命中、草稿保存、视图辅助和主题行为。源码的设置分类为常规、AI 助手、设计系统、AI 供应商和快捷键。设计系统标签绘制空状态，供应商列表固定显示未配置并提供重新运行引导的入口，远程服务器与 MCP／Skills 没有相应分类。常规页源码仍有浅色切换。原生抽屉五页的 GUI 实测和截图待验，项目要求 X11 窗口截图，AppKit 窗口无法用该方式获得。Electron 或打包版本的原生交互也须单独验收。
+
+**证据。** 外部目录 `/private/tmp/voo-settings-audit.kPngAu/` 中的 `latest-results/headless-results.json` 记录复验的浏览器状态值、响应状态和异常堆栈。`latest/settings-audit.mjs` 可重跑复现，`source-digests.txt`、`latest-digests.txt` 及构建日志记录源码和构建。`01-general.png` 至 `08-narrow-320.png` 为 Linux X11 Chrome 的设置窗口，使用 `xdotool` 定位窗口并以 `import -window` 截取。另附 320 × 730 的 `08-narrow-320-viewport.png`。本次为审查，应用版本没有变更。
+
+### 设置修复验收
+
+修复提交 `bdc6455f6dec5791b2c8ca261405211136f247b6` 归属 `inspector.settings-navigation`、`inspector.design-system-drafts` 和 `platform.settings-connectivity`。模型页使用共享标签导航，配置按钮把焦点带到云端标签。接口拒绝或返回无效内容都会显示错误。自定义 Skill 开关保存状态。设计系统以卡片为单位保留草稿，切卡片、切分类、关闭再打开可找回，保存后清除该草稿。配对表单要求有效地址及配对凭证，完整分享链接可直接提供凭证。Web 和独立 macOS 原生设置移除浅色入口，历史浅色偏好启动时回到深色。
+
+修复证据位于 `/private/tmp/voo-settings-fix.2rHCcj/`。浏览器 `browser-release.log` 验证上述交互，`i18n-final.log` 验证中英文，`x11-check.log` 记录 320px 七个分类溢出均为 0，配套截图为 `settings-320-fixed.png` 和 `settings-provider-focus.png`。`units-accepted.log` 的 43 项设置单测通过，`native-settings-release.log` 的 4 项原生设置测试通过，包含历史浅色偏好启动实测。全量发布门禁 `release.json` 在单测步骤失败，5,724 通过、45 失败、4 跳过。`baseline-release-failures.log` 在基线 `c1f05bad` 复现同名 45 项失败。真实账号、模型推理、跨设备和安装包交互待验。设置草稿保留在当前应用会话。
+
+### 移动端设置图标导航
+
+`inspector.settings-navigation` 在小于 768px 时显示七个横排图标，以无障碍名称和内容标题表达分类，关闭按钮移到标题区。提交 `444d484fe5194c64ca3f6f59d7fdeff12662dc19`。Chromium 模拟触控在 320px 和 390px 逐一打开七页，验证目标不重叠，768px 仍显示标签。Linux X11 在 320px 的实测点击区为 40 × 48px。实机和屏幕阅读器待验。
+
+`/private/tmp/voo-settings-fix.2rHCcj/` 保存原始复现 `mobile-repro.log` 与 `mobile-touch-repro.log`、通过的浏览器回归 `mobile-browser.log`、14 项专项单测 `mobile-unit-final.log`、窗口截图 `settings-mobile-icons-320.png` 和点击区域测量 `mobile-visual-final.log`。完整门禁 `mobile-release.json` 的目录、构建、设计 lint 三步通过，单测 5,724 通过、45 失败、4 跳过。45 项失败与 `baseline-release-failures.log` 的基线同名失败一致。预览没有更新。
+
+### Remote server recheck 2026-12-06
+
+`platform.native-collaboration` 和模型转发为部分验证。源码基线 `fe978840b2e0da4cefce774ba4fca59972dd4180`。活动的 `/Applications/VOO Design.app` 进程是 Tauri Beta 12。Tauri 桌面桥可初始化本地引擎，但没有 `remoteServer` 宿主接口，设置会显示 Web 客户端提示。另查工作区存档的 Electron Beta 12 包，其 preload 也没有远程宿主命令。使用当前源码构建并隔离运行的 Electron 则有该接口。
+
+从 Electron 设置启动 LAN，共享链接在 Chromium 自动配对，另一个独立浏览器会话从不同本地 Origin 手动配对。错误码被拒绝，正确码加入，未配对请求收到 401。配对后设置里的本地模型页实际请求宿主目录并返回 200，宿主有 22 个模型条目，其中 8 个已安装。宿主和客户端 WebSocket 已连接，停止共享后测试端口关闭。默认 4188 端口被测试占用时 IPC 返回 `remoteServer.startFailed` 与 `EADDRINUSE`，共享面板没有错误反馈。宿主下线后客户端仍显示「所有模型在该服务器运行」，因为标签只跟踪已选 ID。
+
+证据目录 `/private/tmp/voo-remote-recheck.W9mPaH/` 包含 `runtime-availability.json`、`runtime-results.json`、`runtime-details.json`、`port-conflict.json` 和 7 项通过的 `remote-units.log`。授权与实际 HTTP/WS 及目录请求已验收为本机回环。真实跨设备 LAN、Tailscale、Cloudflare、已认证推理、Tauri 宿主待验。[Orca 的宿主访问链接和客户端连接流程](https://orca.dev/docs/remote-servers)。
+
+### Settings choice style 2026-12-06
+
+`inspector.settings-choice-style` 以 `98cf06766a2925ad91a8a5c3a9d75fb77ff0b245` 为基线，复验提交 `36fd8b3e5826eb6749c057b47f372f23b39521c3`。设置切换默认使用 `#171717`，选中使用 `#262626`，统一悬停及键盘焦点样式。设计预览照常展示各自配色。浏览器回归覆盖主分类、语言、Bot、模型、下载源、供应商与协议、MCP 和 Skills、设计系统筛选与远程方式，并保留手机图标导航的点按和桌面标签检查。
+
+证据目录 `/private/tmp/voo-settings-style.PiffSV` 内的 `style-repro.log`、`style-browser-final.log`、`style-units-final.log` 和 `style-visual.log` 记录复现、颜色计算、36 项专项单测和 Linux X11 截图。全量门禁 `style-release.json` 在单测阶段阻断，5,724 通过、57 失败、4 跳过，`baseline-style-failures.log` 复现全部同名失败。预览未部署，实机触控与屏幕阅读器待验。
 
 ## Welcome settings entry — 2026-10-31
 
@@ -540,3 +623,48 @@ are hash-verified in
 This does not certify the entire dirty workspace or the private generic UI
 audit/baseline collection. Native packages, physical devices, WebKit/IME, paid
 services, live multi-peer networking and hardware performance remain unverified.
+
+
+## Inspector SVG and full export entry
+
+`inspector.selection-vector-export` restores SVG in the configured layer Export dropdown. SVG uses the shared selection exporter, retains the preset suffix, and omits raster scale and quality controls. More formats opens the existing export panel already set to the selected layers when a selection is available. This action does not change any preset. Presets are still opt-in. On macOS Tauri the shared media writer uses the native path picker and byte writer, including cancellation.
+
+The parent `d519ad9f` was reproduced with only PNG, JPEG, and WebP. Chromium clicked the existing inspector dropdown, downloaded `Export rectangle-vector.svg`, verified a red vector rectangle in the file, and verified opening More formats retains the preset. Unit checks cover SVG preset normalization and Tauri save/cancel. Evidence: `/private/tmp/voo-inspector-export-baseline.log`, `/private/tmp/voo-inspector-export-browser.log`, and `/private/tmp/voo-inspector-export-units.log`. Native picker interaction, mobile layout and every layer/effect combination require separate evidence.
+
+The existing inspector-controls suite stopped at the same brightness/contrast assertion on both baseline and candidate. The focused export regression also verifies the exact 80 × 60 PNG dimensions and the original @1x filename. The signed local bundle was replaced while the previous session remained open. Install evidence: `/private/tmp/voo-inspector-install.log`.
+
+
+## Split parameter sliders and numeric inputs
+
+`inspector.parameter-sliders` replaces the combined meter/field with a native range input at left and a compact editable numeric field at right. Existing slider-enabled controls share the component. Coverage includes adjustment, stroke tool, mask, brush, gradient, layer effects, opacity and timeline controls, plus the mobile opacity row. Coordinates and unbounded dimension fields remain numeric. Dragging previews changes; releasing commits once. Keyboard adjustments, numeric entry, and cancellation use the same value.
+
+Parent `7ebbb92b` reproduced the missing separate slider on desktop opacity. Desktop Chromium verified the 141 px track and 47 px number input, live previews, keyboard changes, undo/redo, cancellation and timeline seek/playback in `/private/tmp/voo-parameter-sliders-browser.log`. The mobile opacity workflow passed at 390 px before moving its label above the track. The final layout was measured in a Chromium component fixture at 106 px for the track and 47 px for the input in `/private/tmp/voo-parameter-mobile-layout-final.log`. The full editor replay of that last layout did not finish opening its fixture. Native WebKit interactions, physical touch and effect-specific combinations remain unverified. Clean product revision `302aff88` passed the build and design checks. Unit verification reported the same 82 failures as the previous gate. Preview was held. The install record is `/private/tmp/voo-parameter-native-install.log`, and the gate report is `/private/tmp/voo-parameter-sliders-release.json`.
+
+
+## First-visit guide and Pen overlay colors
+
+`platform.onboarding-once` records the automatic guide display separately from workspace completion. A browser refresh before completing the guide does not reopen it. Existing completed configurations remain quiet even without a selected directory, and the existing manual guide event still opens it. Chromium acceptance is in `tests/e2e/onboarding-once.e2e.mjs` and `/private/tmp/voo-onboarding-once-browser.log`.
+
+`vectors.pen-overlay-color` uses the existing purple accent for placed pen segments, the cursor preview and the curve while editing. Tool chrome is separate from the saved stroke; normal layer rendering and exports retain the configured stroke. The rendering unit tests and Chromium Canvas pixel comparison cover the white-to-purple regression. See `/private/tmp/voo-onboarding-pen-units.log` and `/private/tmp/voo-onboarding-pen-baseline.log`. Native input devices and all zoom levels remain unverified. The release report records the source revision in `/private/tmp/voo-onboarding-pen-release.json`.
+
+
+<a id="onboarding-default-local-mode"></a>
+
+## 2026-12-07 首次引导默认本地模式
+
+`platform.onboarding-default-mode` 覆盖自动工作区引导与备用首次设置入口。没有已选模式时，两个入口都选中「本地模式」。已有选择在刷新后恢复，工作区引导优先读取会话草稿。进入引导时只展示默认选中状态，完成设置时走现有写入流程。
+
+候选基线为 `e14b9904a41fbd60a325ce39106b74ee244dd09f`，[候选补丁](/private/tmp/voo-onboarding-local-mode-20261207/candidate.diff) SHA-256 为 `cc477e9879ac413360e5090e0b51b90da1d81ef142a861348f9f1c52b6ce11e2`。Mac 无界面 Chromium 在改前复现本地模式未选中，改后两个引导入口都通过，并验证明确选定的智能体模式和轻量模式跨刷新保留。66 项专项单测、模块目录检查、设计 lint 与构建通过。原生桌面未验收。[改前](/private/tmp/voo-onboarding-local-mode-20261207/browser-before.log) · [改后](/private/tmp/voo-onboarding-local-mode-20261207/browser-after.log) · [专项单测](/private/tmp/voo-onboarding-local-mode-20261207/target-unit-final.log)
+
+全量单测 5,826 通过、3 失败、4 跳过。三项失败在基线定向复验中逐项重现，涉及本机图像服务探测、Unlimited-SVG 转发和仍指向已移除自动保存开关的设置测试。发布门禁停在单测，未推送或部署。[全量单测](/private/tmp/voo-onboarding-local-mode-20261207/unit-final.log) · [失败对照](/private/tmp/voo-onboarding-local-mode-20261207/failure-comparison.json)
+
+
+<a id="version-history-opt-in"></a>
+
+## 2026-12-07 版本历史开关
+
+`documents.version-history-preference` 在「设置 → 常规 → 画布」加入默认关闭的「版本历史」。开启后可在历史面板保存命名版本并恢复。关闭时已有版本保留，操作历史与自动保存沿用原有逻辑。沿用项目打开流程修复了命名版本恢复时传入空文件的问题。
+
+Mac 无界面 Chromium 验证默认关闭、设置启停、关闭后保留已存版本、命名版本恢复到原图形位置、刷新保留设置和操作历史入口。13 项相关单测、生产构建、设计 lint、模块目录检查通过。原生桌面待验。基线 `56b355cf6f779e5f7c45baa268a1b19503d7f95a`，候选文件清单 SHA-256 为 `c0f26b15888a18da5cdaca92d1035cd2197b72773b70554f64927daa24ef8172`。[候选清单](/private/tmp/voo-version-history-setting-20261207/candidate.json) · [浏览器回归](/private/tmp/voo-version-history-setting-20261207/browser-registered.log) · [相关单测](/private/tmp/voo-version-history-setting-20261207/target-unit.log)
+
+候选全量单测 5,823 通过、8 失败、4 跳过，8 项失败在基线定向复验逐项重现。发布门禁未通过。[全量单测](/private/tmp/voo-version-history-setting-20261207/unit-final.log) · [基线失败对照](/private/tmp/voo-version-history-setting-20261207/comparison.json)

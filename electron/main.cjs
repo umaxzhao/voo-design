@@ -198,7 +198,7 @@ ipcMain.handle("fs:writeFile", async (_, filePath, content) => {
 // Export dialog: native save dialog with a clean title (fixes #13 blob: URL title)
 ipcMain.handle("dialog:chooseExportPath", async (_, { name, format, title } = {}) => {
   const ext = (format || "png").replace(/^jpeg$/i, "jpg");
-  const filterName = ext.toUpperCase() + " Image";
+  const filterName = ext.toUpperCase();
   const result = await dialog.showSaveDialog(mainWindow, {
     title: title || "Export",
     defaultPath: name || `export.${ext}`,

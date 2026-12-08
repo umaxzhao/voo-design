@@ -331,7 +331,7 @@ export function applyHalftone(data, width, height, amount, naturalWidth = width)
     const avgR = count > 0 ? rSum / count : PAPER;
     const avgG = count > 0 ? gSum / count : PAPER;
     const avgB = count > 0 ? bSum / count : PAPER;
-    const avgLum = (0.299 * avgR + 0.587 * avgG + 0.114 * avgB) / 255;
+    const avgLum = (299 * avgR + 587 * avgG + 114 * avgB) / 255000;
     // Area-proportional radius: pi * r^2 ~ (1 - lum) -> r ~ sqrt(1 - lum).
     const radius = maxRadius * Math.sqrt(Math.max(0, 1 - avgLum));
     const entry = {
@@ -361,7 +361,7 @@ export function applyHalftone(data, width, height, amount, naturalWidth = width)
       const dist = Math.sqrt(du * du + dv * dv);
 
       const { radius, inkR, inkG, inkB } = sampleCell(cu, cv);
-      const cov = Math.max(0, Math.min(1, radius + 0.5 - dist));
+      const cov = radius > 0 ? Math.max(0, Math.min(1, radius + 0.5 - dist)) : 0;
       if (cov <= 0) {
         data[o] = PAPER;
         data[o + 1] = PAPER;

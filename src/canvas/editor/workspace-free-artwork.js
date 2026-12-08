@@ -80,7 +80,7 @@ export function attachFreeCanvasArtwork({
       pointerEvents: "none"
     });
     Object.assign(hits.style, style);
-    const doc = engine.getDocument();
+    const doc = engine.getPresentedDocument?.() ?? engine.getDocument();
     const tool = engine.getTool?.() ?? TOOL.SELECT;
     const creation = tool !== TOOL.SELECT && tool !== TOOL.HAND;
     const creationPath = creation ? creationHitPath(hits, workspace) : null;

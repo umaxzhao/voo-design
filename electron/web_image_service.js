@@ -36,7 +36,7 @@ function clampCount(count) {
 
 /**
  * @param {object} deps
- * @param {(args: {url: string}) => Promise<unknown>|unknown} deps.ensureChrome
+ * @param {(args: {url?: string}) => Promise<unknown>|unknown} deps.ensureChrome
  * @param {{ linked: boolean, route: Function }} deps.bridge
  * @param {(listener: (name: string, payload: object) => void) => () => void} deps.subscribeRelay
  */
@@ -47,7 +47,7 @@ export function createWebImageService({
   sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   now = () => Date.now(),
   onProgress = () => {},
-  linkWaitMs = 20000,
+  linkWaitMs = 40000,
   loginWaitMs = 5 * 60 * 1000,
 } = {}) {
   const controllers = new Map();
@@ -72,6 +72,7 @@ export function createWebImageService({
     prompt,
     count = 1,
     images: referenceImages = [],
+    medium = "image",
     timeoutMs = 240000,
     jobId,
   } = {}) {
@@ -79,6 +80,7 @@ export function createWebImageService({
     if (!prompt || !String(prompt).trim()) throw codedError("promptRequired");
     const id = jobId || `webimg-${now().toString(36)}`;
     const imagesWanted = clampCount(count);
+    const htmlJob = provider === "gemini" && medium === "html";
     const controller = new AbortController();
     controllers.set(id, controller);
     const progress = (stage, extra = {}) => {
@@ -102,11 +104,13 @@ export function createWebImageService({
     });
 
     try {
-      progress("launching");
-      try {
-        await ensureChrome({ url: PROVIDER_URLS[provider] });
-      } catch (error) {
-        fail(error?.code === "chromeLaunchFailed" ? "chromeLaunchFailed" : "chromeLaunchFailed");
+      if (!bridge.linked) {
+        progress("launching");
+        try {
+          await ensureChrome({});
+        } catch {
+          fail("chromeLaunchFailed");
+        }
       }
 
       progress("opening");
@@ -130,7 +134,7 @@ export function createWebImageService({
               prompt: String(prompt),
               count: imagesWanted,
               ...(Array.isArray(referenceImages) && referenceImages.length ? { images: referenceImages } : {}),
-              medium: "image",
+              medium: htmlJob ? "html" : "image",
               timeoutMs,
               settleMs: 3000,
               loginWaitMs,
@@ -161,6 +165,12 @@ export function createWebImageService({
       if (!outcome.ok) {
         const code = outcome.error || "timeout";
         fail(code === "loginRequired" ? "loginRequired" : code);
+      }
+      if (htmlJob) {
+        const html = outcome.result?.html;
+        if (typeof html !== "string" || !html.trim()) fail("noHtml");
+        progress("done");
+        return { ok: true, provider, jobId: id, html };
       }
       const images = Array.isArray(outcome.result?.images) ? outcome.result.images.slice(0, imagesWanted) : [];
       if (images.length === 0) fail("noImages");

@@ -80,4 +80,5 @@ export const editorPagePropTypes = {
     width: PropTypes.number.isRequired,
     height: PropTypes.number.isRequired,
   }),
+  generating: PropTypes.bool,
 };

@@ -7,7 +7,9 @@ function editorDocument(sender) {
   return path === "/editor" || path.startsWith("/editor/") ? sender.documentId : null;
 }
 
-export function attachHostedWebImage({ runtime, tabs }) {
+export function attachHostedWebImage({ runtime, tabs }, {
+  routeJob = (job, options) => routePlatformJob(job, tabs, options),
+} = {}) {
   const ports = new Map();
   const jobs = new Map();
   let keepAlive;
@@ -43,7 +45,7 @@ export function attachHostedWebImage({ runtime, tabs }) {
       return;
     }
     const port = ports.get(documentId);
-    const { type, jobId, platform, prompt, count, images } = message ?? {};
+    const { type, jobId, platform, prompt, count, images, medium } = message ?? {};
     if (type === BG.CANCEL_JOB) {
       if (port && jobs.get(jobId)?.port === port) removeJob(jobId);
       respond({ ok: true });
@@ -63,10 +65,10 @@ export function attachHostedWebImage({ runtime, tabs }) {
       prompt,
       count: Math.min(4, Math.max(1, Math.round(Number(count) || 1))),
       ...(Array.isArray(images) && images.length ? { images } : {}),
+      ...(platform === "gemini" && medium === "html" ? { medium } : {}),
       loginWaitMs: 0,
     });
-    routePlatformJob({ platform, envelope, jobId }, tabs, {
-      reopenMissingReceiver: true,
+    routeJob({ platform, envelope, jobId }, {
       onTab: (tabId) => { job.tabId = tabId; },
     }).then(
       () => respond({ ok: true }),

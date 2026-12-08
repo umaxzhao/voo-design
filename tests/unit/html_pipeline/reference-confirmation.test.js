@@ -50,7 +50,7 @@ function streamFixture() {
   // Each variant repeats the real direction/HTML pipeline, while only the
   // external model and browser layout measurement are replaced by fixtures.
   return vi.fn(async ({ messages }) => ({ text:
-    messages[0].content.includes('Reconstruct the visual references') ? html : JSON.stringify(directions),
+    messages[0].content.includes('Output ONLY raw HTML') ? html : JSON.stringify(directions),
   }));
 }
 
@@ -108,7 +108,7 @@ it.each([undefined, true, false])('shares references across actual agent variant
   expect(mocks.runImageJob).toHaveBeenCalledTimes(confirmation === false ? 1 : 0);
   expect(editor.getDocument().nodes.filter(node => node.type === 'text')).toHaveLength(3);
   const htmlRequests = streamStep.mock.calls.map(([request]) => request)
-    .filter(request => request.messages[0].content.includes('Reconstruct the visual references'));
+    .filter(request => request.messages[0].content.includes('Output ONLY raw HTML'));
   expect(htmlRequests).toHaveLength(3);
   for (const request of htmlRequests) {
     if (confirmation !== false) {

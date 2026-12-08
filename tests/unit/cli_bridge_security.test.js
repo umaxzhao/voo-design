@@ -34,6 +34,13 @@ describe("CLI bridge security", () => {
     socket.close();
   });
 
+  it("accepts the Tauri WebKit origin and rejects lookalikes", async () => {
+    const server = await startServer();
+    const socket = await connect(server.port, { origin: "tauri://localhost" });
+    socket.close();
+    await expectRefused(server.port, { origin: "http://tauri.localhost.example" });
+  });
+
   it("refuses a localhost port outside the origin allowlist", async () => {
     const server = await startServer();
     await expectRefused(server.port, { origin: "http://localhost:3000" });

@@ -18,6 +18,7 @@ import {
 } from "../dom-utils.js";
 import { codedError } from "../errors.js";
 import { imagePrompt, collectGeneratedImages } from "../result_collection.js";
+import { collectGeneratedHtml, editableHtmlPrompt, htmlFromTurn } from "../html_result.js";
 import { findSendButton, isEnabled } from "../send-control.js";
 import { verifiedSubmit } from "../verified-submit.js";
 
@@ -137,6 +138,7 @@ export class PlatformAdapter {
     prompt,
     count = 1,
     images = [],
+    medium = "image",
     timeoutMs = 240000,
     settleMs = 3000,
     loginWaitMs = 5 * 60 * 1000,
@@ -159,16 +161,19 @@ export class PlatformAdapter {
     if (!composer) throw codedError("composerMissing");
     onProgress({ stage: "submitting" });
     await this.attachReferenceImages(composer, images, sleep);
-    await setComposerText(composer, imagePrompt(prompt));
-    const known = this.snapshotSources();
-    const baselineTurns = this.getAssistantTurns().length;
+    const htmlJob = medium === "html" && this.platform === "gemini";
+    await setComposerText(composer, htmlJob ? editableHtmlPrompt(prompt) : imagePrompt(prompt));
+    const turns = this.getAssistantTurns();
+    const baseline = htmlJob ? new Map(turns.map((turn) => [turn, htmlFromTurn(turn)])) : null;
+    const known = htmlJob ? null : this.snapshotSources();
     const button = await this.waitForComposerReady(15000);
     if (!button) throw codedError("composerMissing");
     await this.triggerSend(button);
     onProgress({ stage: "generating" });
+    if (htmlJob) return collectGeneratedHtml(this, { baseline, timeoutMs, settleMs, sleep, now });
     return collectGeneratedImages(this, {
       known,
-      baselineTurns,
+      baselineTurns: turns.length,
       count,
       timeoutMs,
       settleMs,

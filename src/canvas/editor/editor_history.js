@@ -246,6 +246,15 @@ export function createHistory({
       }
     },
 
+    rebaseDocuments(rebase) {
+      entries = entries.map((entry) => {
+        const snapshot = entry.snapshot;
+        if (!snapshot?.doc || typeof snapshot.doc !== "object") return entry;
+        const doc = rebase(snapshot.doc);
+        return doc === snapshot.doc ? entry : { ...entry, snapshot: { ...snapshot, doc } };
+      });
+    },
+
     captureSession() {
       return { entries: entries.slice(), currentIndex };
     },

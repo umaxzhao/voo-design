@@ -1,8 +1,11 @@
 // Vector pen bezier paths, variable-width ribbons, and selection tints.
 
+import { isCssGradient } from "../color_picker/gradient_fill.js";
 import { NODE_KIND } from "./scene_model.js";
 import {
   STROKE_ALIGN,
+  STROKE_DASH,
+  WIDTH_PROFILE,
   buildStrokeRibbon,
   dashPatternFor,
   effectiveStrokeAlign,
@@ -19,9 +22,8 @@ import { arrowheadSize } from "./render_path_node.js";
  * being a straight line. Shared by the fill/stroke pass and by the selection
  * tint, which re-strokes the same outline in green.
  */
-// Outlines are rebuilt only when the anchors or the box they are scaled into
-// change. Pan and zoom reuse the cached Path2D, which is what a pen node draws.
 const outlineCache = new WeakMap();
+const localOutlineCache = new WeakMap();
 
 export function penOutlinePath(node) {
   const points = node.points;
@@ -34,14 +36,25 @@ export function penOutlinePath(node) {
   return path;
 }
 
-function buildPenOutline(node) {
+function localPenOutline(node) {
+  const { points, width, height, baseWidth, baseHeight } = node;
+  const scaleX = baseWidth ? width / baseWidth : 1;
+  const scaleY = baseHeight ? height / baseHeight : 1;
+  const cached = localOutlineCache.get(points);
+  if (cached?.scaleX === scaleX && cached.scaleY === scaleY) return cached.path;
+  const path = buildPenOutline(node, 0, 0);
+  localOutlineCache.set(points, { scaleX, scaleY, path });
+  return path;
+}
+
+function buildPenOutline(node, x = node.x, y = node.y) {
   const points = node.points;
 
   const scaleX = node.baseWidth ? node.width / node.baseWidth : 1;
   const scaleY = node.baseHeight ? node.height / node.baseHeight : 1;
   const P = (anchor, offset) => ({
-    x: node.x + (anchor.x + (offset ? offset[0] : 0)) * scaleX,
-    y: node.y + (anchor.y + (offset ? offset[1] : 0)) * scaleY,
+    x: x + (anchor.x + (offset ? offset[0] : 0)) * scaleX,
+    y: y + (anchor.y + (offset ? offset[1] : 0)) * scaleY,
   });
 
   const outline = new Path2D();
@@ -106,7 +119,8 @@ export function drawPenSelectionTint(ctx, node) {
   ctx.lineWidth = Math.max(1, node.strokeWidth ?? 1);
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.stroke(penOutlinePath(node));
+  ctx.translate(node.x, node.y);
+  ctx.stroke(localPenOutline(node));
   ctx.restore();
 }
 
@@ -204,10 +218,30 @@ function drawPenArrowhead(ctx, node, points, index, direction = 1) {
  * evenodd inverse — the same trick the Skia painter uses.
  */
 export function drawPenNode(ctx, node) {
+  if (!node.points.length) return;
+  const style = normalizeStrokeProps(node);
+  const hasComplexPaint = [node.fill, node.stroke].some((paint) =>
+    paint && (typeof paint !== "string" || isCssGradient(paint)));
+  if (hasComplexPaint || node.arrow || style.profile !== WIDTH_PROFILE.UNIFORM ||
+      style.dash !== STROKE_DASH.SOLID || style.align === STROKE_ALIGN.OUTSIDE) {
+    drawPenOutline(ctx, node, penOutlinePath(node), node.x, node.y, style);
+    return;
+  }
+  // Keep paint, clips and geometry in the same coordinate space while the
+  // unchanged path is reused for each translated drag preview.
+  const { x, y } = node;
+  ctx.save();
+  try {
+    ctx.translate(x, y);
+    drawPenOutline(ctx, node, localPenOutline(node), 0, 0, style);
+  } finally {
+    ctx.restore();
+  }
+}
+
+function drawPenOutline(ctx, node, outline, paintX, paintY, style) {
   const points = node.points;
-  if (points.length === 0) return;
   const closed = points[points.length - 1]?.close === true;
-  const outline = penOutlinePath(node);
 
   // Closed outlines fill first, then stroke over the seam.
   const fillAlpha = node.fillOpacity ?? 1;
@@ -224,8 +258,8 @@ export function drawPenNode(ctx, node) {
     ctx.fillStyle = resolvePaintStyle(
       ctx,
       fill,
-      node.x,
-      node.y,
+      paintX,
+      paintY,
       node.width,
       node.height,
       fillAlpha,
@@ -233,7 +267,6 @@ export function drawPenNode(ctx, node) {
     ctx.fill(outline, node.fillRule ?? "evenodd");
   }
   if (strokeAlpha > 0 && node.strokeWidth) {
-    const style = normalizeStrokeProps(node);
     // A variable-width profile strokes as a triangulated ribbon (canvas2d has
     // no variable-width stroke); cap/join/dash/align do not apply to it, the
     // same restriction Figma imposes.
@@ -242,8 +275,8 @@ export function drawPenNode(ctx, node) {
       ctx.fillStyle = resolvePaintStyle(
         ctx,
         node.stroke,
-        node.x,
-        node.y,
+        paintX,
+        paintY,
         node.width,
         node.height,
         strokeAlpha,
@@ -265,8 +298,8 @@ export function drawPenNode(ctx, node) {
     ctx.strokeStyle = resolvePaintStyle(
       ctx,
       node.stroke,
-      node.x,
-      node.y,
+      paintX,
+      paintY,
       node.width,
       node.height,
       strokeAlpha,

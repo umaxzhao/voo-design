@@ -172,6 +172,44 @@ export function mergeEditorDocuments(base, local, remote) {
 }
 
 /**
+ * Carry the accepted remote delta into local undo snapshots. A snapshot keeps
+ * its own layer order and the remote delta wins where it changed a field.
+ */
+export function createEditorDocumentRebase(before, after) {
+  const previous = indexById(before.nodes);
+  const incoming = indexById(after.nodes);
+  const changed = new Map();
+  for (const [id, node] of incoming) {
+    if (!unchanged(previous.get(id), node)) changed.set(id, node);
+  }
+  const added = after.nodes.filter((node) => !previous.has(node.id));
+  const removed = new Set([...previous.keys()].filter((id) => !incoming.has(id)));
+  const fields = [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((key) => key !== "nodes" && !unchanged(before[key], after[key]));
+
+  const layersChanged = changed.size || removed.size;
+
+  return (document) => {
+    if (document === before) return after;
+    if (!layersChanged && !fields.length) return document;
+    const result = { ...document };
+    if (layersChanged) {
+      const ids = new Set(document.nodes.map((node) => node.id));
+      const nodes = document.nodes.filter((node) => !removed.has(node.id)).map((node) => {
+        const update = changed.get(node.id);
+        return update ? mergeNode(previous.get(node.id), update, node) : node;
+      });
+      result.nodes = [...nodes, ...added.filter((node) => !ids.has(node.id))];
+    }
+    for (const field of fields) {
+      if (Object.hasOwn(after, field)) result[field] = after[field];
+      else delete result[field];
+    }
+    return result;
+  };
+}
+
+/**
  * Merges a stored document into the local copy.
  *
  * @param {object} base - the document as both copies last saw it

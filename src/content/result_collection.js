@@ -27,7 +27,7 @@ function sourceOf(element) {
   return element?.currentSrc || element?.src || element?.getAttribute?.("src") || "";
 }
 
-function isReady(element) {
+export function isReadyResultImage(element) {
   const width = element?.naturalWidth || 0;
   const height = element?.naturalHeight || 0;
   return width >= MIN_EDGE && height >= MIN_EDGE;
@@ -38,7 +38,7 @@ function freshImages(adapter, known, root) {
   const images = adapter.collectImageElements(root);
   return images.filter((element) => {
     const src = sourceOf(element);
-    if (!src || known?.has(src) || seen.has(src) || !isReady(element)) return false;
+    if (!src || known?.has(src) || seen.has(src) || !isReadyResultImage(element)) return false;
     seen.add(src);
     return true;
   });

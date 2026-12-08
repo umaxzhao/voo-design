@@ -366,6 +366,33 @@ async function extractArchiveToDir(archivePath, destDir, format = "zip", binaryN
   }
 }
 
+/**
+ * Returns optimal default sd-server sampling flags for the installed image model.
+ * Distilled FLUX.2 Klein 4B requires cfg_scale=1.0 & steps=4 (running it at
+ * sd-server's default cfg_scale=7.0 & steps=20 severely crushes shadows/exposure
+ * into dark images and runs ~10x slower).
+ */
+export function sdServerSamplingArgsForModel(files) {
+  const id = String(files?.modelId || "").toLowerCase();
+  const mainFile = path.basename(String(files?.mainPath || "")).toLowerCase();
+  if ((id.includes("flux2-klein") || mainFile.includes("flux-2-klein") || mainFile.includes("flux2-klein")) && !id.includes("base") && !mainFile.includes("base")) {
+    return ["--cfg-scale", "1.0", "--steps", "4", "--sampling-method", "euler"];
+  }
+  if (id.includes("flux1-schnell") || id.includes("flux-schnell") || mainFile.includes("schnell")) {
+    return ["--cfg-scale", "1.0", "--steps", "4", "--sampling-method", "euler"];
+  }
+  if (id.includes("flux1-dev") || id.includes("flux-dev") || mainFile.includes("flux1-dev")) {
+    return ["--cfg-scale", "1.0", "--guidance", "3.5", "--steps", "20", "--sampling-method", "euler"];
+  }
+  if ((id.includes("qwen-image-2.1") || mainFile.includes("qwen_image_2.1")) && (id.includes("turbo") || mainFile.includes("turbo"))) {
+    return ["--cfg-scale", "1.0", "--steps", "8", "--sigmas", "qwen-image-2.1-turbo", "--sampling-method", "euler"];
+  }
+  if (id.includes("qwen-image") || mainFile.includes("qwen_image")) {
+    return ["--cfg-scale", "2.5", "--steps", "20", "--sampling-method", "euler"];
+  }
+  return [];
+}
+
 function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
   const imageModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "sd-server");
   const ordered = [];
@@ -376,8 +403,8 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
     );
     if (exact) ordered.push(exact);
   } else {
-    // Primary preference: Qwen Image 2.1 first, then FLUX.2 Klein 4B.
-    for (const preferredId of ["qwen-image-2.1-q4", "flux2-klein-4b-q4"]) {
+    // Primary preference: fast 4-step FLUX.2 Klein 4B first (matches client auto-route), then Qwen Image 2.1.
+    for (const preferredId of ["flux2-klein-4b-q4", "qwen-image-2.1-q4"]) {
       const match = imageModels.find((m) => m.id === preferredId);
       if (match && !ordered.includes(match)) ordered.push(match);
     }
@@ -660,14 +687,59 @@ export function createLocalEngineServer({
   const activePairCode = effectivePairCode || crypto.randomInt(100000, 999999).toString();
   const sessionTokens = new Map(); // token -> { origin, client, createdAt, expiresAt }
 
+  const KNOWN_MODEL_SUBDIRS = [
+    "sd-server",
+    "llama-server",
+    "video",
+    "hunyuan3d-2.1",
+    "hunyuan3d-mlx",
+    "unlimited-svg",
+    "assets",
+    "bin",
+  ];
+
+  function hasPopulatedModels(dir) {
+    if (!isDirSafe(dir)) return false;
+    try {
+      for (const sub of KNOWN_MODEL_SUBDIRS) {
+        const subDir = path.join(dir, sub);
+        if (isDirSafe(subDir) && fs.readdirSync(subDir).some((n) => !n.startsWith("."))) {
+          return true;
+        }
+      }
+      return fs.readdirSync(dir).some((n) => /\.(gguf|safetensors|onnx|bin|ckpt)$/i.test(n));
+    } catch {
+      return false;
+    }
+  }
+
+  function defaultUnifiedModelsDir() {
+    const docsRoot = sanitizePath(env.VOO_DOCUMENTS_ROOT) || path.join(os.homedir(), "Documents");
+    return path.join(docsRoot, "VOO", "Models");
+  }
+
   function defaultModelsRoot() {
     if (sanitizePath(effectiveModelsRootOption)) {
       return path.resolve(sanitizePath(effectiveModelsRootOption));
     }
-    if (isDirSafe(VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR)) {
-      return VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR;
+    const unified = defaultUnifiedModelsDir();
+    if (hasPopulatedModels(unified)) {
+      return unified;
     }
-    return path.join(effectiveStateDir, "models");
+    // Preserve backwards compatibility for machines that already hold downloaded models in legacy paths.
+    const legacyExternal =
+      env.VOO_LOCAL_ENGINE_LEGACY_EXTERNAL_DIR !== undefined
+        ? sanitizePath(env.VOO_LOCAL_ENGINE_LEGACY_EXTERNAL_DIR)
+        : VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR;
+    if (legacyExternal && hasPopulatedModels(legacyExternal)) {
+      return legacyExternal;
+    }
+    const legacyStateModels = path.join(effectiveStateDir, "models");
+    if (hasPopulatedModels(legacyStateModels)) {
+      return legacyStateModels;
+    }
+    // Unified default sibling of ~/Documents/VOO/Projects so projects and models live together.
+    return unified;
   }
 
   function loadStorageConfig() {
@@ -1176,19 +1248,63 @@ export function createLocalEngineServer({
   // Tracks active/warm models in memory for LRU eviction & idle unload
   const loadedModels = new Map(); // key -> { modelId, capability, estimatedBytes, loadedAt, lastUsedAt, unload }
 
-  function touchLoadedModel({ modelId, capability, estimatedBytes = 0, unload = null }) {
+  async function terminateRuntimeChild(child) {
+    if (!child || child.exitCode !== null || child.signalCode !== null) return;
+    await new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(killTimer);
+        clearTimeout(hardTimer);
+        child.off?.("exit", done);
+        child.off?.("close", done);
+        resolve();
+      };
+      child.once?.("exit", done);
+      child.once?.("close", done);
+      const killTimer = setTimeout(() => {
+        if (settled || child.exitCode !== null) return;
+        try {
+          child.kill("SIGKILL");
+        } catch {
+          done();
+        }
+      }, 2500);
+      const hardTimer = setTimeout(done, 4000);
+      try {
+        if (!child.killed) child.kill("SIGTERM");
+        else if (child.exitCode !== null) done();
+      } catch {
+        done();
+      }
+    });
+    // Windows WDDM / Vulkan drivers take a brief moment after process exit to release 20+ GB VRAM page tables.
+    if (platform === "win32") {
+      await new Promise((resolve) => setTimeout(resolve, 350));
+    }
+  }
+
+  async function touchLoadedModel({ modelId, capability, estimatedBytes = 0, unload = null }) {
     const key = `${capability}:${modelId}`;
     const now = Date.now();
-    // Evict other heavy models before loading a new heavy model to prevent OOM
+    // Evict and await other heavy models before loading a new heavy model so GPU VRAM is genuinely freed
+    // (prevents Windows WDDM from spilling sd-server or llama-server into slow PCIe shared system memory).
+    const evictions = [];
     for (const [existingKey, entry] of loadedModels.entries()) {
       if (existingKey !== key) {
-        try {
-          entry.unload?.();
-        } catch {
-          // ignore
-        }
         loadedModels.delete(existingKey);
+        if (typeof entry.unload === "function") {
+          evictions.push(
+            Promise.resolve()
+              .then(() => entry.unload())
+              .catch(() => {}),
+          );
+        }
       }
+    }
+    if (evictions.length > 0) {
+      await Promise.all(evictions);
     }
     loadedModels.set(key, {
       modelId,
@@ -1340,13 +1456,7 @@ export function createLocalEngineServer({
   async function stopUnlimitedSvgRuntime() {
     const child = unlimitedSvgRuntime.child;
     unlimitedSvgRuntime = { child: null, endpoint: null, starting: null };
-    if (child && !child.killed) {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    }
+    await terminateRuntimeChild(child);
   }
 
   let sdServerRuntime = {
@@ -1359,13 +1469,7 @@ export function createLocalEngineServer({
   async function stopSdServerRuntime() {
     const child = sdServerRuntime.child;
     sdServerRuntime = { child: null, endpoint: null, modelId: null, starting: null };
-    if (child && !child.killed) {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    }
+    await terminateRuntimeChild(child);
   }
 
   async function ensureSdServerUpstream(requestedModelId = "") {
@@ -1388,13 +1492,11 @@ export function createLocalEngineServer({
       !sdServerRuntime.child.killed &&
       sdServerRuntime.modelId === files.modelId
     ) {
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: files.modelId,
         capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
         estimatedBytes: 6_000_000_000,
-        unload: () => {
-          void stopSdServerRuntime();
-        },
+        unload: () => stopSdServerRuntime(),
       });
       return sdServerRuntime.endpoint;
     }
@@ -1419,13 +1521,11 @@ export function createLocalEngineServer({
         throw err;
       }
 
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: files.modelId,
         capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
         estimatedBytes: 6_000_000_000,
-        unload: () => {
-          void stopSdServerRuntime();
-        },
+        unload: () => stopSdServerRuntime(),
       });
 
       const port = await pickEphemeralPort();
@@ -1456,6 +1556,7 @@ export function createLocalEngineServer({
       } else {
         args.push("-m", files.mainPath, "--vae-tiling");
       }
+      args.push(...sdServerSamplingArgsForModel(files));
 
       const child = spawn(sdBinary, args, {
         stdio: "ignore",
@@ -1520,13 +1621,7 @@ export function createLocalEngineServer({
   async function stopLlamaLlmRuntime() {
     const child = llamaLlmRuntime.child;
     llamaLlmRuntime = { child: null, endpoint: null, modelId: null, starting: null };
-    if (child && !child.killed) {
-      try {
-        child.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-    }
+    await terminateRuntimeChild(child);
   }
 
   async function ensureLlamaLlmUpstream(requestedModelId = "") {
@@ -1547,13 +1642,11 @@ export function createLocalEngineServer({
       !llamaLlmRuntime.child.killed &&
       llamaLlmRuntime.modelId === found.modelId
     ) {
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: found.modelId,
         capability: VOO_LOCAL_CAPABILITY_ID.LLM,
-        estimatedBytes: 5_000_000_000,
-        unload: () => {
-          void stopLlamaLlmRuntime();
-        },
+        estimatedBytes: 22_000_000_000,
+        unload: () => stopLlamaLlmRuntime(),
       });
       return llamaLlmRuntime.endpoint;
     }
@@ -1578,13 +1671,11 @@ export function createLocalEngineServer({
         throw err;
       }
 
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: found.modelId,
         capability: VOO_LOCAL_CAPABILITY_ID.LLM,
-        estimatedBytes: 5_000_000_000,
-        unload: () => {
-          void stopLlamaLlmRuntime();
-        },
+        estimatedBytes: 22_000_000_000,
+        unload: () => stopLlamaLlmRuntime(),
       });
 
       const port = await pickEphemeralPort();
@@ -1670,13 +1761,11 @@ export function createLocalEngineServer({
     if (external) return external.replace(/\/+$/, "");
 
     if (unlimitedSvgRuntime.endpoint && unlimitedSvgRuntime.child && !unlimitedSvgRuntime.child.killed) {
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: "unlimited-svg",
         capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
         estimatedBytes: 3_950_000_000,
-        unload: () => {
-          void stopUnlimitedSvgRuntime();
-        },
+        unload: () => stopUnlimitedSvgRuntime(),
       });
       return unlimitedSvgRuntime.endpoint;
     }
@@ -1701,13 +1790,11 @@ export function createLocalEngineServer({
         throw err;
       }
 
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: "unlimited-svg",
         capability: VOO_LOCAL_CAPABILITY_ID.VECTORIZE,
         estimatedBytes: 3_950_000_000,
-        unload: () => {
-          void stopUnlimitedSvgRuntime();
-        },
+        unload: () => stopUnlimitedSvgRuntime(),
       });
 
       const port = await pickEphemeralPort();
@@ -1925,15 +2012,11 @@ export function createLocalEngineServer({
           return;
         }
       }
-      touchLoadedModel({
-        modelId: job.model || sdServerRuntime.modelId || "sd-server",
+      await touchLoadedModel({
+        modelId: sdServerRuntime.modelId || job.model || "sd-server",
         capability: VOO_LOCAL_CAPABILITY_ID.IMAGE,
         estimatedBytes: 11 * 1024 ** 3,
-        unload: autoSpawned
-          ? () => {
-              void stopSdServerRuntime();
-            }
-          : null,
+        unload: autoSpawned ? () => stopSdServerRuntime() : null,
       });
       const targetUrl = autoSpawned
         ? `${sdEndpoint.replace(/\/+$/, "")}/v1/images/generations`
@@ -2010,7 +2093,7 @@ export function createLocalEngineServer({
         return;
       }
 
-      touchLoadedModel({
+      await touchLoadedModel({
         modelId: job.model || "minimax-h3-pruned-q4",
         capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
         estimatedBytes: 14 * 1024 ** 3,
@@ -2657,6 +2740,15 @@ export function createLocalEngineServer({
   }
 
   function sendJson(res, statusCode, payload) {
+    if (res.writableEnded || res.destroyed) return;
+    if (res.headersSent) {
+      try {
+        res.end();
+      } catch {
+        // ignore closed stream
+      }
+      return;
+    }
     const body = JSON.stringify(payload);
     res.statusCode = statusCode;
     res.setHeader("Content-Type", "application/json; charset=utf-8");

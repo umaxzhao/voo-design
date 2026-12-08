@@ -1,20 +1,26 @@
 import React from "react";
+import { readFileSync } from "node:fs";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   clearAgentCursor,
   clearAgentFocusNode,
+  clearAgentGeneratingFrame,
   computeInitialAgentCursorPoint,
   drawAgentCursorOverlay,
   drawAgentFocusOverlay,
+  drawAgentGeneratingFrameOverlay,
   getAgentCursor,
   getAgentFocusNode,
+  getAgentGeneratingFrame,
   setAgentCursor,
   setAgentFocusNode,
+  setAgentGeneratingFrame,
   updateAgentCursorStatus,
 } from "../../src/canvas/editor/chrome-agent-feedback.js";
 import { drawBotAvatar2d, hexToRgba, resolveBotIdentity } from "../../src/canvas/editor/chrome-bot-avatar.js";
 import StreamingLayoutPreview from "../../src/canvas/components/streaming_layout_preview.jsx";
+import ToolCallCard from "../../src/canvas/components/tool_call_card.jsx";
 import { BUILTIN_PERSONAS, setActiveDesignBot } from "../../src/shared/agent_persona.js";
 
 function createMockCtx() {
@@ -56,6 +62,7 @@ function createMockCtx() {
 afterEach(() => {
   clearAgentCursor();
   clearAgentFocusNode();
+  clearAgentGeneratingFrame();
   setActiveDesignBot("general");
   vi.unstubAllGlobals();
 });
@@ -143,8 +150,61 @@ describe("Agent in-canvas presence & bot avatar cursor", () => {
       <StreamingLayoutPreview previewHtml="" width={640} height={720} t={(key) => key} />,
     );
     expect(html).toContain('data-testid="streaming-agent-cursor"');
+    expect(html).toContain('data-testid="streaming-generating-border"');
+    expect(html).toContain("voo-generating-border");
     expect(html).toContain(mintBot.bot.color);
     expect(html).toContain(mintBot.bot.codename);
     expect(html).toContain("agent.authoring.generation");
+  });
+
+  it("draws an animated conic-gradient border on generating canvas frames and skips redundant full-page bounded frames", () => {
+    const stops = [];
+    const gradient = { addColorStop: vi.fn((offset, color) => stops.push([offset, color])) };
+    const ctx = {
+      ...createMockCtx(),
+      createConicGradient: vi.fn(() => gradient),
+    };
+    const editor = { getDocument: () => ({ canvasId: "c4", isCanvasRoot: true, width: 1440, height: 900, nodes: [] }), requestRender: vi.fn() };
+    const viewport = { zoom: 1, panX: 0, panY: 0 };
+    const owner = Symbol("streamer");
+
+    setAgentGeneratingFrame({ id: "f1", x: 40, y: 60, width: 1200, height: 800, cornerRadius: 12 }, { editor, owner });
+    const active = getAgentGeneratingFrame({ canvasId: "c4" });
+    expect(active).toMatchObject({ layerId: "f1", x: 40, y: 60, width: 1200, height: 800 });
+
+    drawAgentGeneratingFrameOverlay(ctx, active, viewport, { canvasId: "c4", isCanvasRoot: true, width: 1440, height: 900 });
+    expect(ctx.createConicGradient).toHaveBeenCalledTimes(1);
+    expect(ctx.roundRect).toHaveBeenCalledWith(40, 60, 1200, 800, 12);
+    expect(ctx.stroke).toHaveBeenCalledTimes(1);
+    expect(stops.map(([, color]) => color)).toEqual(expect.arrayContaining(["#a7ffd4", "#b2ccff", "#E5B2FF"]));
+
+    // Bounded full-page artboards render the DOM .voo-generating-border instead, so Canvas 2D skips doubling.
+    const boundedCtx = { ...createMockCtx(), createConicGradient: vi.fn(() => gradient) };
+    setAgentGeneratingFrame({ id: "f2", x: 0, y: 0, width: 1440, height: 900 }, { editor, owner });
+    drawAgentGeneratingFrameOverlay(boundedCtx, getAgentGeneratingFrame({ canvasId: "c4" }), viewport, { canvasId: "c4", isCanvasRoot: false, width: 1440, height: 900 });
+    expect(boundedCtx.createConicGradient).not.toHaveBeenCalled();
+
+    clearAgentGeneratingFrame(owner);
+    expect(getAgentGeneratingFrame({ canvasId: "c4" })).toBeNull();
+  });
+
+  it("renders an animated gradient border on in-progress ToolCallCard only", () => {
+    const runningHtml = renderToStaticMarkup(
+      <ToolCallCard call={{ name: "generate_image", status: "in_progress" }} />,
+    );
+    const doneHtml = renderToStaticMarkup(
+      <ToolCallCard call={{ name: "generate_image", status: "completed" }} />,
+    );
+    expect(runningHtml).toContain('data-testid="tool-call-generating-border"');
+    expect(runningHtml).toContain("voo-generating-border");
+    expect(doneHtml).not.toContain('data-testid="tool-call-generating-border"');
+  });
+
+  it("defines reduced-motion-safe animated gradient border CSS primitives in src/index.css", () => {
+    const css = readFileSync(new URL("../../src/index.css", import.meta.url), "utf8");
+    expect(css).toContain("@property --voo-generating-border-angle");
+    expect(css).toContain(".voo-generating-border");
+    expect(css).toContain(".node-card.is-running::after");
+    expect(css).toContain("@media (prefers-reduced-motion: no-preference)");
   });
 });

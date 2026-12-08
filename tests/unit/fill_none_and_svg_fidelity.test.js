@@ -65,6 +65,7 @@ function createMockCtx() {
       miterLimit: 10,
       save() {},
       restore() {},
+      translate() {},
       beginPath() {},
       closePath() {},
       moveTo() {},
@@ -159,6 +160,20 @@ describe("fill='none' rendering and Skia adapter fidelity", () => {
     // The stroke must be painted
     expect(paintedStrokes.length).toBeGreaterThanOrEqual(1);
     expect(paintedStrokes[0].strokeStyle).toBe("#334155");
+  });
+
+  it("reuses local pen geometry across translations and rebuilds it after a resize", () => {
+    const node = createPenNode(parseSvgPath("M10 20 C15 30 25 30 30 20 Z"), "#334155", 2);
+    const { ctx } = createMockCtx();
+    const paths = [];
+    ctx.stroke = (path) => paths.push(path);
+    ctx.translate = vi.fn();
+    drawPenNode(ctx, node);
+    drawPenNode(ctx, { ...node, x: 100, y: 80 });
+    drawPenNode(ctx, { ...node, width: node.width * 2 });
+    expect(paths[1]).toBe(paths[0]);
+    expect(paths[2]).not.toBe(paths[0]);
+    expect(ctx.translate).toHaveBeenNthCalledWith(2, 100, 80);
   });
 
   it("does not call ctx.fill in drawPathNode, drawRectNode, drawEllipseNode, drawBooleanNode when fill is 'none'", () => {

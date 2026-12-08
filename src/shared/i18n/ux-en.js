@@ -7,6 +7,7 @@ export default {
   "agent.authoring.critique": "Checking the composition…",
   "agent.authoring.repair": "Refining the details…",
   "agent.authoring.images": "Adding image assets…",
+  "agent.authoring.vectors": "Generating vector artwork…",
   "agent.authoring.cancelled": "Generation stopped",
   "agent.authoring.failed": "Generation could not finish",
   "agent.canvas.thinking": "Thinking…",

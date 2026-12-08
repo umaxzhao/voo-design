@@ -7,6 +7,7 @@ export default {
   "agent.authoring.critique": "正在检查整体设计…",
   "agent.authoring.repair": "正在完善细节…",
   "agent.authoring.images": "正在添加图片素材…",
+  "agent.authoring.vectors": "正在生成矢量图形…",
   "agent.authoring.cancelled": "已停止生成",
   "agent.authoring.failed": "生成未能完成",
   "agent.canvas.thinking": "思考中…",

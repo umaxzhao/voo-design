@@ -12,10 +12,10 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
     descriptionKey: "agent.skills.preset.frontendDesign",
     description: "Distinctive editorial UI direction, expressive typography, and cohesive craft.",
     content: [
-      "- Commit to a bold, intentional visual direction before placing elements; never default to generic SaaS card templates.",
-      "- Pair expressive display typography with crisp body copy and clear optical hierarchy.",
-      "- Use a cohesive 2-3 token palette (dominant surface, secondary ink, one sharp accent) with generous negative space.",
-      "- Treat every frame as a crafted composition with deliberate rhythm and focal balance.",
+      "- Commit to ONE radically distinct architectural archetype suited to the subject (50/50 split-screen atelier, type-first Swiss broadsheet, airy centered museum lookbook, modular studio bento stage, contact-sheet specimen grid, neo-brutalist poster web, or widescreen cinema chapters) — NEVER recycle the same dark-photo-hero -> numbered-list -> 2-col-split -> dark-footer skeleton.",
+      "- Push display-to-body scale contrast hard (5:1 to 8:1 on heroes/posters, tight -0.035em tracking, 0.95-1.05 leading) paired with calm, concise body copy and crisp optical hierarchy.",
+      "- Vary hero alignment, navigation form (centered masthead, corner minimal, split index, utility bar), polarity (light/warm/stone/bold/dark), and section cadence with generous 35-60% negative space.",
+      "- Use a cohesive 2-3 token palette (dominant surface, secondary ink, one sharp signal accent <=10% area); zero middle-dot chains, short kicker dashes, or decorative eyebrow pills.",
     ].join("\n"),
   }),
   Object.freeze({
@@ -97,10 +97,10 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
     descriptionKey: "agent.skills.preset.improveAnimations",
     description: "Purposeful spring physics, fast easing curves, and zero-jank UI transitions.",
     content: [
-      "- Keep UI transitions snappy (150-250ms) with strong ease-out or critically damped spring curves; never sluggish.",
-      "- Animate only GPU-friendly properties (transform, opacity) and respect prefers-reduced-motion.",
-      "- Ensure motion clarifies spatial continuity (where elements enter from and return to) rather than decorating.",
-      "- Avoid bouncing or looping animations on static utility controls.",
+      "- Use one weighted easing family instead of flat linear or generic CSS ease: expo-out cubic-bezier(0.16, 1, 0.3, 1) for entrances, sharp-in cubic-bezier(0.7, 0, 0.84, 0) for exits, weighted cubic-bezier(0.65, 0, 0.35, 1) for on-screen camera/layout transitions, and tactile cubic-bezier(0.22, 1.15, 0.36, 1) for small emblem pops.",
+      "- Match duration to scale: micro feedback 140-220ms, panels/cards 320-480ms, hero editorial reveals 650-900ms, final lockup hold >=1.4s.",
+      "- Prefer masked line-by-line reveals (overflow:hidden + translateY), clip-path photo curtains, and inner media scale-settle (1.08 -> 1.0) over repetitive opacity+translateY fades on every card.",
+      "- Animate only GPU-friendly properties (transform, opacity, clip-path), respect prefers-reduced-motion, and never put idle bouncing or pulsing on static utility controls.",
     ].join("\n"),
   }),
   Object.freeze({
@@ -113,10 +113,10 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
     descriptionKey: "agent.skills.preset.antiUiSlop",
     description: "Eliminate generic AI-generated clichés: purple gradients, bloated cards, and fake metrics.",
     content: [
-      "- Ban generic AI UI clichés: random purple-blue gradients, redundant sparkle icons, oversized hero badges, and padded empty cards.",
-      "- Replace filler copy and fake dashboards with real, domain-specific content and purposeful hierarchy.",
-      "- Strip decorative borders, redundant wrappers, and unnecessary shadows until only essential structure remains.",
-      "- Check every section: if removing a box or badge makes the layout cleaner, remove it.",
+      "- Ban generic AI UI clichés: random purple-blue gradients, redundant sparkle icons, decorative short horizontal dashes before eyebrows, unrequested pill tags above titles, middle-dot separator chains (A · B · C), and empty placeholder gray boxes.",
+      "- Ban cliché placeholder names (Elara Voss, Alex Mercer, Elena Vance/Vasquez, Julian Sterling) and formulaic hype ('We did not just X, we Y', 'Next-Gen', 'Defy gravity', 'Everything you need'). Write grounded, specific, human copy.",
+      "- Strip decorative borders, redundant wrappers, footnote disclaimers, and unnecessary shadows until only essential structure (1 title + 1 subtitle + real content) remains.",
+      "- Check every section: if removing a box, line, pill, or dot makes the layout cleaner and more human, remove it.",
     ].join("\n"),
   }),
   Object.freeze({
@@ -344,10 +344,10 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
     descriptionKey: "agent.skills.preset.editorialType",
     description: "Magazine-grade display/body scale contrast, optical leading, and balanced 45-65ch reading rhythm.",
     content: [
-      "- Pair an authoritative display headline (tight tracking -0.03em, line-height 1.05-1.15) with calm, readable body copy (1.5-1.65 leading).",
-      "- Keep paragraph measure within 45-65 characters; never stretch body text across a full 1440px viewport.",
-      "- Use deliberate typographic hierarchy (kicker, display title, deck, body, caption) with clear weight and opacity contrast.",
-      "- Treat whitespace around headlines as an active framing device rather than empty space to fill.",
+      "- Pair a monumental display headline (5:1+ ratio over body, tracking -0.035em to -0.05em, leading 0.94-1.08) with calm body copy (1.5-1.65 leading) and tightened monospace word-spacing when using mono display.",
+      "- Keep paragraph measure within 42-64 characters; use deliberate line breaks so the headline reads as graphic form, never stretching body text across 1440px.",
+      "- Separate content with quiet negative space, hairline index tables, or aligned columns—never middle-dot separator chains, short decorative dashes before kickers, or unrequested eyebrow pills.",
+      "- Treat whitespace (35-55%) around headlines as active compositional tension rather than empty padding to fill.",
     ].join("\n"),
   }),
   Object.freeze({
@@ -494,10 +494,10 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
     descriptionKey: "agent.skills.preset.choreograph",
     description: "Coordinate multi-element motion choreography: entrance order, stagger overlap, and spatial continuity.",
     content: [
-      "- Sequence related UI elements with deliberate entrance order (container first, primary content next, secondary chrome last).",
-      "- Keep stagger offsets tight (20-40ms) and overlapping so transitions feel fluid and unified rather than slow.",
-      "- Anchor motion to spatial origin (menus emerge from triggers, panels slide along logical axes) for effortless orientation.",
-      "- Restrain choreography on frequent utility interactions so power users are never slowed down.",
+      "- Establish ONE focal hero motion mechanic per sequence (masked line push, curtain wipe, opposing column parallax, cursor relay, or morphing headline slot); contrast fast transitional beats with calm reading holds.",
+      "- Sequence related layers with deliberate cause-and-effect order (stage/frame first, primary typography next, supporting photography/metadata last) and tight overlapping stagger (40-100ms, total spread <450ms).",
+      "- Anchor motion to spatial origin (elements emerge from masks or triggers along one committed axis) with subtle secondary follow-through (inner image settle 1.08->1.0, ambient parallax 0.15x-0.3x).",
+      "- Restrain choreography on frequent utility interactions and verify distinct opening, mid-action, peak, and final hold poses.",
     ].join("\n"),
   }),
   Object.freeze({
@@ -664,6 +664,12 @@ const ARCHETYPE_BOOSTS = Object.freeze({
   page: ["preset-frontend-design", "preset-bento-layout", "preset-vercel-guidelines", "preset-refero-design", "preset-baseline-ui", "preset-taste-skill"],
 });
 
+const MOTION_INTENT_RE =
+  /\b(?:motion|animat\w*|lottie|storyboard|keyframe|timeline|transition|choreograph\w*|parallax|promo\s*video|video|reel|film|kinetic|cubic-bezier|easing|fps|scroll[- ]?(?:trigger|driven))\b|(?:动效|动画|分镜|关键帧|时间线|转场|宣传片|宣传视频|视频|编排|缓动|视差|微交互)/i;
+
+const MOTION_SKILL_META_RE =
+  /\b(?:motion|lottie|storyboard|animat\w*|choreograph\w*|video\s+delivery|keyframe)\b|(?:动效|动画|分镜|关键帧|宣传视频)/i;
+
 /**
  * Selects only the most relevant enabled skills for the current user brief
  * (0 ms, 0 extra tokens) so installing many skills never bloats prompts or
@@ -681,15 +687,24 @@ export function selectRelevantSkills(
   if (!text || active.length <= maxSkills) return active;
 
   const lower = text.toLowerCase();
+  const wantsMotion = MOTION_INTENT_RE.test(text);
   const boosted = new Set(ARCHETYPE_BOOSTS[archetype] ?? []);
 
   const scored = active.map((skill, index) => {
     let score = 0;
     const isCustom = !String(skill.id || "").startsWith("preset-");
-    // User-imported / custom SKILL.md always gets strong priority
-    if (isCustom) score += 60;
+    const explicitMention = Boolean(skill.name && lower.includes(skill.name.toLowerCase()));
+    const isMotionCustom =
+      isCustom &&
+      MOTION_SKILL_META_RE.test(`${skill.name || ""} ${skill.description || ""}`);
+    // User-imported / custom SKILL.md gets strong priority when relevant to the turn's domain.
+    // Motion/video custom skills lead on motion prompts, but yield to design skills on static layouts.
+    if (isCustom) {
+      if (isMotionCustom) score += wantsMotion ? 65 : 0;
+      else score += 60;
+    }
     // Explicit mention of the skill name in the prompt guarantees selection
-    if (skill.name && lower.includes(skill.name.toLowerCase())) score += 100;
+    if (explicitMention) score += 100;
     const rule = SKILL_MATCH_RULES[skill.id];
     if (rule) {
       if (rule.source === ".*") score += 10;

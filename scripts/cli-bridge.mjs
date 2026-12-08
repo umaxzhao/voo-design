@@ -42,5 +42,20 @@ const shutdown = () => {
     },
   );
 };
+// Tauri owns this server without keeping Node attached to a terminal.
+const parentPid = Number(process.env.VOO_CLI_BRIDGE_PARENT_PID);
+if (Number.isSafeInteger(parentPid) && parentPid > 0) {
+  const monitor = setInterval(() => {
+    try { process.kill(parentPid, 0); }
+    catch (error) {
+      if (error.code === "ESRCH") {
+        clearInterval(monitor);
+        shutdown();
+      }
+    }
+  }, 1000);
+  monitor.unref();
+}
+
 process.once("SIGINT", shutdown);
 process.once("SIGTERM", shutdown);

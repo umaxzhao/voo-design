@@ -140,12 +140,16 @@ export async function firstConnectedExtension(candidates, ping) {
  */
 export async function detectBridge({
   timeoutMs = DEFAULT_PING_TIMEOUT_MS,
+  requireWebImage = false,
 } = {}) {
   if (!hasExternalMessaging()) return null;
 
   const winner = await firstConnectedExtension(
     candidateExtensionIds(),
-    (candidate) => pingExtension(candidate, timeoutMs),
+    async (candidate) => {
+      const response = await pingExtension(candidate, timeoutMs);
+      return requireWebImage && !response?.webImage ? null : response;
+    },
   );
   if (!winner) return null;
   const { extensionId, version: extensionVersion } = winner;
@@ -195,7 +199,7 @@ export async function detectBridge({
       port = null;
       if (invalidated) return;
       const lastError = chrome.runtime?.lastError?.message ?? "";
-      if (CONTEXT_GONE.test(lastError)) {
+      if (requireWebImage || CONTEXT_GONE.test(lastError)) {
         markInvalidated();
         return;
       }
@@ -284,17 +288,16 @@ export async function detectBridge({
     type,
     payload,
     doneType,
-    { timeout = DEFAULT_JOB_TIMEOUT_MS } = {},
+    { timeout = DEFAULT_JOB_TIMEOUT_MS, jobId = crypto.randomUUID() } = {},
   ) {
     if (invalidated) {
       throw new BridgeError("extensionReloaded");
     }
-    const jobId = crypto.randomUUID();
-    let unsubscribe = () => {};
+    const subscriptions = [];
     let timer;
     const cleanup = () => {
       if (timer) clearTimeout(timer);
-      unsubscribe();
+      for (const unsubscribe of subscriptions) unsubscribe();
     };
     const outcome = new Promise((resolve, reject) => {
       timer = setTimeout(() => {
@@ -316,7 +319,8 @@ export async function detectBridge({
             ),
           );
       };
-      unsubscribe = onEvent(doneType, listener);
+      subscriptions.push(onEvent(doneType, listener));
+      subscriptions.push(onEvent(EVENTS.BRIDGE_INVALIDATED, () => reject(new BridgeError("extensionReloaded"))));
     });
     ensurePort();
     try {
@@ -335,7 +339,11 @@ export async function detectBridge({
   function onEvent(name, listener) {
     if (!eventListeners.has(name)) eventListeners.set(name, new Set());
     eventListeners.get(name).add(listener);
-    return () => eventListeners.get(name)?.delete(listener);
+    return () => {
+      const listeners = eventListeners.get(name);
+      listeners?.delete(listener);
+      if (listeners?.size === 0) eventListeners.delete(name);
+    };
   }
 
   ensurePort();

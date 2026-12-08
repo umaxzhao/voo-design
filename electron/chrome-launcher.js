@@ -2,7 +2,8 @@
  * Opens the user's own Google Chrome. No automation flags, no remote
  * debugging port, no separate user-data-dir: a debug-port browser is rejected
  * by Google sign-in, and a fresh profile would not be the session that is
- * already signed in. Chrome hands a bare URL to the running instance.
+ * already signed in. Without a URL, Chrome starts its extension worker
+ * without opening a browser window.
  *
  * `--load-extension` is intentionally absent. Chrome removed it on stable
  * (137+); the extension is loaded unpacked by the user. See
@@ -75,9 +76,9 @@ export function chromeExecutable({
   );
 }
 
-/** The only argument is the page to open. */
+/** An explicit URL opens a page; an omitted URL starts Chrome in the background. */
 export function chromeLaunchArgs(url) {
-  return [url];
+  return url ? [url] : ["--no-startup-window"];
 }
 
 export function usesAutomationFlags(args) {
@@ -87,8 +88,8 @@ export function usesAutomationFlags(args) {
 }
 
 /**
- * Spawns Chrome detached with a single URL. Shell is off so the URL cannot
- * be re-parsed into flags.
+ * Spawns Chrome detached. Shell is off so an explicit URL cannot be
+ * re-parsed into flags.
  */
 export function ensureChrome({
   url,
@@ -97,7 +98,7 @@ export function ensureChrome({
   exists = existsSync,
   spawn: spawnImpl = spawn,
 } = {}) {
-  if (!url || typeof url !== "string") throw coded("chromeLaunchFailed");
+  if (url !== undefined && (typeof url !== "string" || !url.trim())) throw coded("chromeLaunchFailed");
   const executable = chromeExecutable({ platform, env, exists });
   if (!executable) throw coded("chromeLaunchFailed");
   const args = chromeLaunchArgs(url);

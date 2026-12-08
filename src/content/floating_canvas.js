@@ -1,0 +1,196 @@
+import { VOO_BRAND_MARK_PATH, VOO_BRAND_MARK_VIEW_BOX } from "../shared/voo_brand_mark.js";
+
+const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
+const HOVER_OPEN_DELAY = 140;
+const HOVER_CLOSE_DELAY = 500;
+
+import { mediaUrlToDataUrl } from "./dom-utils.js";
+import { isReadyResultImage } from "./result_collection.js";
+
+export function conversationKey(url) {
+  const { hostname, pathname } = new URL(url);
+  const match = hostname === "gemini.google.com"
+    ? pathname.match(/^\/(?:u\/\d+\/)?app\/([a-zA-Z0-9_-]+)\/?$/)
+    : pathname.match(/\/c\/([a-zA-Z0-9_-]+)\/?$/);
+  return match ? (hostname === "gemini.google.com" ? "gemini-" : "chatgpt-") + match[1] : null;
+}
+
+function attachStyles(shadow) {
+  const styles = new CSSStyleSheet();
+  styles.replaceSync(`
+    :host {
+      --panel-inset: 12px;
+      --launcher-gutter: 68px;
+      --panel-width: min(760px, max(420px, 50vw), calc(100vw - var(--launcher-gutter) - var(--panel-inset)));
+    }
+    button {
+      position: fixed;
+      top: 50%;
+      right: 20px;
+      transform: translateY(-50%);
+      display: grid;
+      place-items: center;
+      box-sizing: border-box;
+      width: 40px;
+      height: 40px;
+      padding: 0;
+      border: 1px solid rgb(255 255 255 / 0.32);
+      border-radius: 50%;
+      background: linear-gradient(135deg, rgb(255 255 255 / 0.38), transparent 48%, rgb(0 0 0 / 0.10)) #b3ccff;
+      color: #000000;
+      cursor: pointer;
+      animation: launcher-palette 12s linear infinite;
+    }
+    button:hover { transform: translateY(-50%) scale(1.08); }
+    iframe {
+      position: fixed;
+      top: var(--panel-inset);
+      right: var(--launcher-gutter);
+      box-sizing: border-box;
+      width: var(--panel-width);
+      height: calc(100% - 2 * var(--panel-inset));
+      border: 2px solid #b2ffd6;
+      border-radius: 16px;
+      background: #171717;
+    }
+    svg { animation: voo-loading-turn 1.8s linear infinite; }
+    @keyframes voo-loading-turn { to { transform: rotate(360deg); } }
+    @keyframes launcher-palette {
+      0% { background-color: #b3ccff; }
+      8.333%, 33.333% { background-color: #e5b2ff; }
+      41.666%, 66.666% { background-color: #b2ffd6; }
+      75%, 100% { background-color: #b3ccff; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      button, svg { animation: none; }
+      button:hover { transform: translateY(-50%); }
+    }
+  `);
+  shadow.adoptedStyleSheets = [styles];
+}
+
+function createLauncherLogo(document) {
+  const logo = document.createElementNS(SVG_NAMESPACE, "svg");
+  logo.setAttribute("viewBox", VOO_BRAND_MARK_VIEW_BOX);
+  logo.setAttribute("width", "28");
+  logo.setAttribute("height", "28");
+  logo.setAttribute("aria-hidden", "true");
+  const mark = document.createElementNS(SVG_NAMESPACE, "path");
+  mark.setAttribute("d", VOO_BRAND_MARK_PATH);
+  mark.setAttribute("fill", "currentColor");
+  logo.append(mark);
+  return logo;
+}
+
+/** Mount the Voo Create launcher without inheriting the chat page's styles. */
+export function mountFloatingCanvas({ document, panelUrl, adapter }) {
+  if (!document.body || document.getElementById("voo-create-floating-canvas")) return;
+
+  const host = document.createElement("div");
+  host.id = "voo-create-floating-canvas";
+  Object.assign(host.style, {
+    all: "initial",
+    position: "fixed",
+    zIndex: "2147483647",
+  });
+  const shadow = host.attachShadow({ mode: "open" });
+  attachStyles(shadow);
+  const toggle = document.createElement("button");
+  toggle.type = "button";
+  toggle.title = "Voo Create";
+  toggle.append(createLauncherLogo(document));
+  toggle.setAttribute("aria-label", "Voo Create");
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", "voo-create-panel");
+  toggle.setAttribute("aria-pressed", "false");
+
+  const panel = document.createElement("iframe");
+  panel.id = "voo-create-panel";
+  panel.title = "Voo Create";
+  panel.hidden = true;
+  let pinned = false;
+  let showTimer;
+  let hideTimer;
+  const view = document.defaultView;
+  const extensionOrigin = panelUrl.split("/").slice(0, 3).join("/");
+  let session;
+  let delivered = new Set();
+  let pending;
+  let previousImages = new Map();
+  const previews = () => adapter?.collectGeneratedPreviews().filter(isReadyResultImage) ?? [];
+  const src = (image) => image.currentSrc || image.src;
+  function syncRoute() {
+    const next = conversationKey(view.location.href);
+    if (next === session) return;
+    if (session !== undefined) previousImages = new Map(lastScan);
+    session = next;
+    delivered = new Set();
+    pending = null;
+    panel.src = next ? panelUrl + "?session=" + encodeURIComponent(next) : panelUrl;
+  }
+  let lastScan = [];
+  view.addEventListener("message", async (event) => {
+    if (event.source !== panel.contentWindow || event.origin !== extensionOrigin ||
+        !["voo-session-pull", "voo-session-ack"].includes(event.data?.type) || panel.hidden) return;
+    syncRoute();
+    if (!session || event.data.session !== session) return;
+    if (event.data.type === "voo-session-ack") {
+      if (pending && pending.token === event.data.token) {
+        delivered.add(pending.url);
+        pending = null;
+      }
+      return;
+    }
+    if (pending && Date.now() - pending.started < 12000) return;
+    const route = session;
+    const seen = delivered;
+    lastScan = previews().map(image => [image, src(image)]);
+    for (const [image, url] of lastScan) {
+      if (seen.has(url) || previousImages.get(image) === url) continue;
+      const task = { url, started: Date.now(), token: crypto.randomUUID() };
+      pending = task;
+      try {
+        const dataUrl = await mediaUrlToDataUrl(url, adapter.backgroundFetch, image);
+        if (conversationKey(view.location.href) !== route || !image.isConnected || pending !== task) return;
+        panel.contentWindow.postMessage({ type: "voo-session-image", session: route, token: task.token, dataUrl }, extensionOrigin);
+      } catch { if (pending === task) pending = null; }
+      break;
+    }
+  });
+  view.setInterval(() => { if (!panel.hidden && panel.isConnected) syncRoute(); }, 500);
+  function setOpen(open) {
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    panel.hidden = !open;
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-pressed", String(pinned));
+    if (open) {
+      syncRoute();
+      if (!panel.isConnected) shadow.append(panel);
+    }
+  }
+
+  toggle.addEventListener("pointerenter", (event) => {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(hideTimer);
+    if (panel.hidden) showTimer = setTimeout(() => setOpen(true), HOVER_OPEN_DELAY);
+  });
+  function scheduleHide(event) {
+    if (event.pointerType !== "mouse") return;
+    clearTimeout(showTimer);
+    clearTimeout(hideTimer);
+    if (pinned || panel.hidden) return;
+    hideTimer = setTimeout(() => {
+      if (!panel.matches(":hover") && !toggle.matches(":hover")) setOpen(false);
+    }, HOVER_CLOSE_DELAY);
+  }
+  toggle.addEventListener("pointerleave", scheduleHide);
+  panel.addEventListener("pointerenter", () => clearTimeout(hideTimer));
+  panel.addEventListener("pointerleave", scheduleHide);
+  toggle.addEventListener("click", () => {
+    pinned = !pinned;
+    setOpen(pinned);
+  });
+  shadow.append(toggle);
+  document.body.append(host);
+}

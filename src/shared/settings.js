@@ -57,6 +57,7 @@ const STORAGE_KEYS = [
   "voo.globalMemory.brands",
   "voo.globalMemory.preferences",
   "voo.onboarding.completedVersion",
+  "voo.onboarding.seen",
   "voo.firstRun.status",
   "voo.agent.experimental.antigravity",
   "voo.workspace.path",
@@ -78,6 +79,7 @@ const STORAGE_KEYS = [
   "voo.editor.theme",
   // Optional background draft saver for saved documents (crash recovery).
   "voo.editor.autoSaveDrafts",
+  "voo.editor.versionHistory",
   // User-created design systems; built-in presets are code, not settings.
   "voo.designSystems.custom",
   // Default design system for new generations ("auto" = crafted per brief).

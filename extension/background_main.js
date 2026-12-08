@@ -19,15 +19,19 @@ import {
 } from "../src/shared/messages.js";
 import { handleLinkFrame, relayJobProgress } from "../src/content/desktop_link.js";
 import { ensurePlatformTab, routePlatformJob } from "../src/content/platform_router.js";
+import { attachHostedWebImage } from "./hosted_web_image.js";
+import { importChatImage } from "./chat_image_import.js";
 
 const PING_MS = 20000;
 const RETRY_MS = 4000;
+const RECONNECT_ALARM = "voo-desktop-reconnect";
 const LOCAL_APP_ORIGIN = `http://127.0.0.1:${DESKTOP_EDITOR_PORT}`;
 const REMOTE_APP_URL = "https://voo.run/editor/";
 
 let socket = null;
 let pingTimer = null;
 let retryTimer = null;
+let imageImportQueue = Promise.resolve();
 
 function send(message) {
   if (!socket || socket.readyState !== WebSocket.OPEN) return false;
@@ -107,17 +111,19 @@ async function openOrFocusVooTab(targetUrl) {
 
 function connect() {
   if (socket && socket.readyState <= WebSocket.OPEN) return;
+  let connection;
   try {
-    socket = new WebSocket(`ws://127.0.0.1:${DESKTOP_LINK_PORT}/`);
+    connection = new WebSocket(`ws://127.0.0.1:${DESKTOP_LINK_PORT}/`);
   } catch {
     scheduleRetry();
     return;
   }
-  socket.addEventListener("open", () => {
+  socket = connection;
+  connection.addEventListener("open", () => {
     clearInterval(pingTimer);
     pingTimer = setInterval(() => send({ type: LINK.PING }), PING_MS);
   });
-  socket.addEventListener("message", (event) => {
+  connection.addEventListener("message", (event) => {
     let frame;
     try {
       frame = JSON.parse(event.data);
@@ -126,17 +132,29 @@ function connect() {
     }
     handleLinkFrame(frame, {
       send,
-      openPlatform: (platform) => ensurePlatformTab(chrome.tabs, platform),
-      routeJob: (job) => routePlatformJob(job, chrome.tabs),
+      openPlatform: (platform) => ensurePlatformTab(chrome.tabs, platform, { windows: chrome.windows }),
+      routeJob: routeChromeJob,
     });
   });
   const drop = () => {
+    if (socket !== connection) return;
     clearInterval(pingTimer);
     socket = null;
     scheduleRetry();
   };
-  socket.addEventListener("close", drop);
-  socket.addEventListener("error", drop);
+  connection.addEventListener("close", drop);
+  connection.addEventListener("error", drop);
+}
+
+function routeChromeJob(job, options) {
+  return routePlatformJob(job, chrome.tabs, {
+    ...options,
+    windows: chrome.windows,
+    injectContentScript: (tabId) => chrome.scripting.executeScript({
+      target: { tabId },
+      files: ["dist/content.js"],
+    }),
+  });
 }
 
 function scheduleRetry() {
@@ -188,7 +206,22 @@ globalThis.chrome?.action?.onClicked?.addListener(async () => {
   await openOrFocusVooTab(targetUrl);
 });
 
-globalThis.chrome?.runtime?.onMessage?.addListener((message, _sender, sendResponse) => {
+const relayHostedWebImage = globalThis.chrome?.runtime?.onMessageExternal
+  ? attachHostedWebImage(globalThis.chrome, { routeJob: routeChromeJob })
+  : null;
+
+globalThis.chrome?.runtime?.onMessage?.addListener((message, sender, sendResponse) => {
+  if (message?.type === BG.CANVAS_PANEL_URL && sender.url === chrome.runtime.getURL("canvas-panel.html")) {
+    probeLocalDesktopApp().then((online) => {
+      sendResponse({ url: online ? `${LOCAL_APP_ORIGIN}/` : REMOTE_APP_URL });
+    });
+    return true;
+  }
+  if (message?.type === BG.DESKTOP_LINKED) {
+    connect();
+    sendResponse({ linked: socket?.readyState === WebSocket.OPEN });
+    return undefined;
+  }
   if (message?.type === BG.FETCH_AS_DATA_URL) {
     (async () => {
       try {
@@ -211,12 +244,30 @@ globalThis.chrome?.runtime?.onMessage?.addListener((message, _sender, sendRespon
     })();
     return true;
   }
+  if (message?.type === BG.IMPORT_CHAT_IMAGE) {
+    const job = imageImportQueue.then(() => importChatImage(chrome, sender, message, resolvePreferredVooUrl));
+    imageImportQueue = job.catch(() => {});
+    job.then(
+      sendResponse,
+      () => sendResponse({ ok: false, error: "import_failed" }),
+    );
+    return true;
+  }
   if (message?.type === BG.PLATFORM_JOB_DONE || message?.type === EVENTS.RUN_PROGRESS) {
+    relayHostedWebImage?.(message, sender);
     relayJobProgress(send, message);
   }
   return undefined;
 });
 
 if (typeof globalThis.chrome !== "undefined" && typeof WebSocket !== "undefined") {
+  // Chrome can suspend disconnected workers along with their retry timers.
+  chrome.alarms?.onAlarm.addListener(({ name }) => {
+    if (name === RECONNECT_ALARM) connect();
+  });
+  void chrome.alarms?.get(RECONNECT_ALARM).then((alarm) => {
+    if (!alarm) return chrome.alarms.create(RECONNECT_ALARM, { periodInMinutes: 0.5 });
+  }).catch(() => {});
+  chrome.runtime?.onStartup.addListener(connect);
   connect();
 }

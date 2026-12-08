@@ -75,6 +75,10 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
   const stats = { total: input.length, repaired: 0, dropped: 0, autoLayoutFrames: 0 };
   const validKeys = new Set();
   const nodes = [];
+  const inputByKey = new Map();
+  for (const item of input) {
+    if (item && typeof item === 'object' && item.key) inputByKey.set(item.key, item);
+  }
 
   for (const raw of input) {
     if (!raw || typeof raw !== 'object' || !raw.key) {
@@ -134,24 +138,37 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
           node.height = minHeight;
           stats.repaired += 1;
         }
-        // Single-line Canvas2D overhang/tracking slack: prevents last-letter clipping on tracked uppercase logos & bold labels
+        // Single-line Canvas2D overhang/tracking slack: prevents last-letter clipping on tracked uppercase logos, monospace metrics, CJK, & bold labels
+        const hasCjk = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/.test(String(node.text || ''));
+        const isMonoFont = /\b(?:mono|monospace|consolas|courier|menlo)\b/i.test(String(node.fontFamily || ''));
         if ((!isFiniteNum(node.boxWidth) || node.boxWidth === 0) && isFiniteNum(node.width) && node.text) {
           const tracking = Math.max(0, Number(node.letterSpacing) || 0);
-          const extraW = Math.ceil(Math.max(4, fontSize * 0.08 + tracking * Math.max(1, String(node.text).length) * 0.25));
+          const ratioSlack = isMonoFont ? node.width * 0.16 : hasCjk ? node.width * 0.06 : 0;
+          const extraW = Math.ceil(Math.max(4, ratioSlack, fontSize * (hasCjk ? 0.14 : 0.08) + tracking * Math.max(1, String(node.text).length) * 0.25));
           if (!hasFrameBounds || (isFiniteNum(node.x) && node.width + extraW <= fw - 8)) {
+            if (node.align === 'right' && isFiniteNum(node.x)) {
+              node.x = Math.max(fx, node.x - extraW);
+            }
             node.width += extraW;
           }
         }
         // Single-line text with explicit boxWidth (e.g. centered subtitles, footer links, pill button labels):
-        // Canvas2D/Skia glyphs often render 5-8% wider than headless DOM measurements; pad boxWidth so text never clips.
+        // Canvas2D/Skia glyphs often render 5-8% wider than headless DOM measurements; pad boxWidth within parent bounds so text never clips.
         if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height < fontSize * 1.9) {
-          const slackW = Math.ceil(Math.max(12, node.boxWidth * 0.08));
-          const maxAllowedW = hasFrameBounds ? Math.max(node.boxWidth, fw - 16) : Infinity;
+          const parentNode = node.parentKey ? inputByKey.get(node.parentKey) : null;
+          const parentMaxW = parentNode && isFiniteNum(parentNode.width) && parentNode.width > 0
+            ? Math.max(node.boxWidth, parentNode.width - 8)
+            : Infinity;
+          const frameMaxW = hasFrameBounds ? Math.max(node.boxWidth, fw - 16) : Infinity;
+          const maxAllowedW = Math.min(parentMaxW, frameMaxW);
+          const slackW = Math.ceil(Math.max(12, node.boxWidth * (hasCjk ? 0.12 : 0.08)));
           const nextBoxW = Math.min(maxAllowedW, node.boxWidth + slackW);
           const delta = nextBoxW - node.boxWidth;
           if (delta > 0) {
             if (node.align === 'center' && isFiniteNum(node.x)) {
               node.x = Math.max(fx + 4, node.x - delta / 2);
+            } else if (node.align === 'right' && isFiniteNum(node.x)) {
+              node.x = Math.max(fx + 4, node.x - delta);
             }
             if (hasFrameBounds && isFiniteNum(node.x) && node.x + nextBoxW > fRight - 4) {
               node.x = Math.max(fx + 4, fRight - nextBoxW - 4);
@@ -160,14 +177,11 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
             if (isFiniteNum(node.width)) node.width = Math.max(node.width, nextBoxW);
           }
         }
-        // Multiline Canvas2D safety margin: prevent last-line descender clipping and extra wrap lines
+        // Multiline Canvas2D safety margin: keep exact DOM boxWidth (never inflate horizontally past clipping
+        // Auto Layout columns like max-w-[1000px], which slices characters off the right edge!) and add vertical
+        // height slack so extra wrapped CJK lines expand downward cleanly inside heightMode:'hug' containers.
         if (isFiniteNum(node.boxWidth) && node.boxWidth > 0 && isFiniteNum(node.height) && node.height >= fontSize * 1.9) {
-          const slackW = Math.ceil(Math.max(8, node.boxWidth * 0.04));
-          const slackH = Math.ceil(fontSize * 0.35);
-          if (!hasFrameBounds || (isFiniteNum(node.x) && node.x + node.boxWidth + slackW <= fRight)) {
-            node.boxWidth += slackW;
-            if (isFiniteNum(node.width)) node.width = Math.max(node.width, node.boxWidth);
-          }
+          const slackH = Math.ceil(fontSize * (hasCjk ? 1.15 : 0.45));
           if (!hasFrameBounds || (isFiniteNum(node.y) && node.y + node.height + slackH <= fBottom)) {
             node.height += slackH;
           }
@@ -175,8 +189,8 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
       }
     }
 
-    // 4. Canvas bounds containment (pull/clamp overflowing elements cleanly inside artboard)
-    if (hasFrameBounds && isFiniteNum(node.x) && isFiniteNum(node.y) && isFiniteNum(node.width) && isFiniteNum(node.height)) {
+    // 4. Canvas bounds containment (pull/clamp overflowing elements cleanly inside artboard; skip rotated nodes whose unrotated box extends past the frame while its rotated footprint fits cleanly)
+    if (hasFrameBounds && !node.rotation && isFiniteNum(node.x) && isFiniteNum(node.y) && isFiniteNum(node.width) && isFiniteNum(node.height)) {
       let clamped = false;
       const isFullBleedBg = node.key === 'body' || (node.width >= fw - 2 && node.height >= fh - 2);
       if (isFullBleedBg) {
@@ -288,32 +302,42 @@ export function validateAndRepairNodes(rawNodes, frame = {}) {
   for (let i = 0; i < nodes.length; i++) {
     const node = nodes[i];
     if (node.type !== 'text') continue;
+    // Preserve intentional giant low-opacity background watermark text (e.g. "1987" text-white/20).
+    if ((node.fontSize || 0) >= 96 && (node.fillOpacity ?? 1) <= 0.35) continue;
     const textLum = hexLuminance(node.fill);
     if (textLum == null) continue;
-    let cur = node.parentKey ? byKey.get(node.parentKey) : null;
+    // Scan strictly in reverse paint order first so a photo or dark scrim directly behind hero text
+    // takes precedence over a light-colored ancestor (#root / body) and never turns white hero text black.
     let bgLum = null;
-    while (cur) {
-      if ((cur.fillOpacity ?? 1) >= 0.75) {
-        const lum = hexLuminance(cur.fill);
+    let coveredByPhoto = false;
+    for (let j = i - 1; j >= 0; j--) {
+      const behind = nodes[j];
+      if (behind.type === 'text' || !coversRect(behind, node)) continue;
+      if (isDarkGradientScrim(behind.fill)) {
+        bgLum = 0.015;
+        break;
+      }
+      if (behind.imagePrompt || behind.type === 'image') {
+        coveredByPhoto = true;
+        if (hasFullBleedDarkScrim && textLum < 0.04) bgLum = 0.015;
+        break;
+      }
+      if ((behind.fillOpacity ?? 1) >= 0.75) {
+        const lum = hexLuminance(behind.fill);
         if (lum != null) { bgLum = lum; break; }
       }
-      if (isDarkGradientScrim(cur.fill)) { bgLum = 0.015; break; }
-      cur = cur.parentKey ? byKey.get(cur.parentKey) : null;
     }
-    // If ancestors were transparent, inspect the top-most painted surface directly behind this text node.
-    if (bgLum == null) {
-      for (let j = i - 1; j >= 0; j--) {
-        const behind = nodes[j];
-        if (behind.type === 'text' || !coversRect(behind, node)) continue;
-        if ((behind.fillOpacity ?? 1) >= 0.75) {
-          const lum = hexLuminance(behind.fill);
+    // Fallback to ancestor chain only when no covering surface (and no photograph) was found in paint order.
+    if (bgLum == null && !coveredByPhoto) {
+      let cur = node.parentKey ? byKey.get(node.parentKey) : null;
+      while (cur) {
+        if (isDarkGradientScrim(cur.fill)) { bgLum = 0.015; break; }
+        if (cur.imagePrompt || cur.type === 'image') break;
+        if ((cur.fillOpacity ?? 1) >= 0.75) {
+          const lum = hexLuminance(cur.fill);
           if (lum != null) { bgLum = lum; break; }
         }
-        if (isDarkGradientScrim(behind.fill)) { bgLum = 0.015; break; }
-        if ((behind.imagePrompt || behind.type === 'image') && hasFullBleedDarkScrim && textLum < 0.04) {
-          bgLum = 0.015;
-          break;
-        }
+        cur = cur.parentKey ? byKey.get(cur.parentKey) : null;
       }
     }
     if (bgLum != null && contrastRatio(textLum, bgLum) < 1.8) {

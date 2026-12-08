@@ -19,6 +19,8 @@ export default {
   "settings.appearance.lightThemeHint": "Switch the panels and chrome to a light theme. The canvas keeps its own colors.",
   "settings.canvas.title": "Canvas",
   "settings.canvas.showRulers": "Show rulers",
+  "settings.canvas.versionHistory": "Version history",
+  "settings.canvas.versionHistoryHint": "Save named versions and restore them from the History panel.",
   "settings.canvas.rulersHint": "Hidden by default. You can also toggle rulers with Shift+R (⇧R).",
   "editor.rulers.toggle": "Show/hide rulers",
   "editor.rulers.show": "Show rulers",

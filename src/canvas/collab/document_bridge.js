@@ -67,6 +67,9 @@ export function createDocumentBridge({
   let base = createBase(engine.getDocument());
   let lastSeen = JSON.stringify(base);
   let applyingRemote = false;
+  let detached = false;
+  let assetDocument;
+  let sharedImageIds = new Set();
   let pushTimer = 0;
   let wantTimer = 0;
   let wantsPending = new Set();
@@ -105,16 +108,31 @@ export function createDocumentBridge({
     }, delay);
   }
 
+  function sharedImages() {
+    const document = engine.getDocument();
+    if (document !== assetDocument) {
+      assetDocument = document;
+      sharedImageIds = new Set(imageIds(document));
+    }
+    return sharedImageIds;
+  }
+
+  function canShareImage(id) {
+    return !detached && sharedImages().has(id);
+  }
+
   function announceHave() {
-    const ids = Object.keys(store.getState?.().images ?? {});
+    const ids = Object.keys(store.getState?.().images ?? {}).filter(canShareImage);
     if (ids.length) session.broadcast(MSG.BLOB_HAVE, { ids });
   }
 
   async function sendImages(peerId, ids) {
-    const available = await db.getImageBlobMap?.(ids);
+    const requested = [...new Set((ids ?? []).filter(canShareImage))];
+    if (!requested.length) return;
     if (session.peerSupports?.(peerId, CAP_BINARY_BLOBS)) {
+      const available = await db.getImageBlobMap?.(requested);
       for (const [id, blob] of available ?? []) {
-        if (!blob) continue;
+        if (!blob || !requested.includes(id) || !canShareImage(id)) continue;
         const bytes = new Uint8Array(await blob.arrayBuffer());
         const total = Math.max(
           1,
@@ -122,6 +140,7 @@ export function createDocumentBridge({
         );
         for (let seq = 0; seq < total; seq += 1) {
           await session.whenWritable?.(peerId);
+          if (!canShareImage(id)) break;
           session.sendRaw?.(
             peerId,
             encodeBinaryFrame(
@@ -143,10 +162,12 @@ export function createDocumentBridge({
       }
       return;
     }
-    const urls = await db.getImageDataUrls(ids);
+    const urls = await db.getImageDataUrls(requested);
     for (const [id, dataUrl] of Object.entries(urls ?? {})) {
+      if (!requested.includes(id) || !canShareImage(id)) continue;
       for (const chunk of splitPayload(dataUrl, CHUNK_SIZE)) {
         await session.whenWritable?.(peerId);
+        if (!canShareImage(id)) break;
         session.sendTo(peerId, MSG.BLOB_DATA, {
           id,
           dataUrl: chunk.chunk,
@@ -164,7 +185,7 @@ export function createDocumentBridge({
     if (!wantsPending.size || wantTimer) return;
     wantTimer = schedule(() => {
       wantTimer = 0;
-      const request = [...wantsPending].filter((id) => !held.has(id));
+      const request = [...wantsPending].filter((id) => !held.has(id) && canShareImage(id));
       wantsPending = new Set();
       request.forEach((id) => wanted.set(id, peerId));
       if (request.length)
@@ -176,6 +197,7 @@ export function createDocumentBridge({
     receiving.delete(id);
     wanted.delete(id);
     incoming.delete(id);
+    if (!canShareImage(id)) return;
     imagesDone += 1;
     await db.putImages([[id, payload]]);
     const dataUrl = (await db.getImageDataUrls([id]))?.[id];
@@ -185,7 +207,7 @@ export function createDocumentBridge({
   }
 
   async function canAbsorb(id, peerId) {
-    if (!wanted.has(id) || wanted.get(id) !== peerId) return false;
+    if (!canShareImage(id) || !wanted.has(id) || wanted.get(id) !== peerId) return false;
     if (receiving.has(id)) return receiving.get(id) === peerId;
     receiving.set(id, peerId);
     const stored = await db.getImageBlobMap?.([id]);
@@ -219,7 +241,8 @@ export function createDocumentBridge({
       applyingRemote = true;
       try {
         const merged = mergeEditorDocuments(base, local, remote);
-        engine.setDoc(merged, { name: "collab.remote", commit: false });
+        if (engine.applyRemoteDocument) engine.applyRemoteDocument(merged, local);
+        else engine.setDoc(merged, { name: "collab.remote", commit: false });
         base = createBase(merged);
         lastSeen = JSON.stringify(remote);
         if (JSON.stringify(merged) !== JSON.stringify(remote)) schedulePush();
@@ -240,10 +263,10 @@ export function createDocumentBridge({
       );
     },
     onBlobWant(ids, peerId) {
-      void sendImages(peerId, ids);
+      return sendImages(peerId, ids).catch((error) => console.warn("collab: image transfer failed", error));
     },
     onBlobWantOriginal(ids, peerId) {
-      void sendImages(peerId, ids);
+      return sendImages(peerId, ids).catch((error) => console.warn("collab: image transfer failed", error));
     },
     async onBlobData(message, peerId) {
       if (!(await canAbsorb(message.id, peerId))) return;
@@ -267,6 +290,7 @@ export function createDocumentBridge({
   );
 
   return () => {
+    detached = true;
     onUnsubscribe?.();
     onStroke?.();
     if (pushTimer) unschedule(pushTimer);

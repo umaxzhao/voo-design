@@ -56,7 +56,7 @@ describe("Unified Local Engine Unlimited-SVG integration", () => {
 
     const engine = createLocalEngineServer({
       port: 0,
-      userDataDir: tmpRoot,
+      stateDir: tmpRoot,
       env: {
         ...process.env,
         VOO_LOCAL_ENGINE_MODELS_DIR: path.join(tmpRoot, "models"),

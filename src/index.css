@@ -671,6 +671,37 @@
   overflow: hidden;
 }
 
+.node-card.is-running {
+  border-color: transparent;
+}
+
+.node-card.is-running::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  box-sizing: border-box;
+  background: conic-gradient(
+    from var(--voo-generating-border-angle),
+    #a7ffd4 0deg,
+    #b2ccff 64deg,
+    #E5B2FF 132deg,
+    rgba(229, 178, 255, 0.24) 204deg,
+    rgba(167, 255, 212, 0.24) 292deg,
+    #a7ffd4 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
 .node-card.is-running .node-card-body {
   padding: 0 !important;
   overflow: hidden !important;
@@ -1553,6 +1584,67 @@ select {
     transparent 100%
   );
   animation: voo-stitch-sheen 3.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@property --voo-generating-border-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+@keyframes voo-generating-border-spin {
+  to {
+    --voo-generating-border-angle: 360deg;
+  }
+}
+
+.voo-generating-border {
+  border-radius: inherit;
+  padding: var(--voo-generating-border-width, 2px);
+  box-sizing: border-box;
+  background: conic-gradient(
+    from var(--voo-generating-border-angle),
+    #a7ffd4 0deg,
+    #b2ccff 64deg,
+    #E5B2FF 132deg,
+    rgba(229, 178, 255, 0.24) 204deg,
+    rgba(167, 255, 212, 0.24) 292deg,
+    #a7ffd4 360deg
+  );
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+.voo-generating-border-thin {
+  --voo-generating-border-width: 1.5px;
+}
+
+@supports (background: conic-gradient(from 0deg in oklab, white, black)) {
+  .voo-generating-border,
+  .node-card.is-running::after {
+    background: conic-gradient(
+      from var(--voo-generating-border-angle) in oklab,
+      #a7ffd4 0deg,
+      #b2ccff 64deg,
+      #E5B2FF 132deg,
+      rgba(229, 178, 255, 0.24) 204deg,
+      rgba(167, 255, 212, 0.24) 292deg,
+      #a7ffd4 360deg
+    );
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .voo-generating-border,
+  .node-card.is-running::after {
+    animation: voo-generating-border-spin 3.2s linear infinite;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

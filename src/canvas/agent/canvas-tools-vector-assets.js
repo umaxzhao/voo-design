@@ -1,13 +1,20 @@
 import { commitAssetExpansion } from "./agent-asset-transaction.js";
 import { parseSvgToNodes } from "./svg_to_nodes.js";
 import { TOOL_ERROR, assetTargetGuard, requireEditor, invalidArgs, toolError, finiteOrNull, placementFor, createVectorNodes, groupNodes } from "./canvas-asset-shared.js";
+import { resolveConfiguredImageGenerator } from "./html_pipeline/images.js";
+import {
+  buildVectorConceptPrompt,
+  dataUrlToRgbaBitmap,
+  isUnlimitedSvgReady,
+  vectorizeConceptBitmap,
+} from "./vector_generation.js";
 /* ------------------------------------------------------------------ generate_vector */
 
 export const GENERATE_VECTOR_SCHEMA = Object.freeze({
   type: "function",
   function: {
     name: "generate_vector",
-    description: "Generate original vector artwork (logo, icon, illustration, abstract mark) for a prompt and " + "place it on the canvas as editable paths. Requires an API agent model (local CLI models cannot " + "run nested text completions). Returns {layerIds, groupId, width, height, warnings}.",
+    description: "Generate original vector artwork (logo, emblem, icon, editorial illustration, mascot) for a prompt and place it on the canvas as crisp editable vector paths. Automatically uses Unlimited-SVG (via flat concept raster + Unlimited-SVG local vector model) when installed for studio-grade curves and clean layers, falling back to LLM SVG when unavailable. Returns {layerIds, groupId, width, height, method, warnings}.",
     parameters: {
       type: "object",
       properties: {
@@ -34,6 +41,11 @@ export const GENERATE_VECTOR_SCHEMA = Object.freeze({
         name: {
           type: "string",
           description: "Optional group/layer name."
+        },
+        method: {
+          type: "string",
+          enum: ["auto", "unlimited-svg", "llm"],
+          description: "Vector generation engine: 'auto' (default, prefers Unlimited-SVG when installed), 'unlimited-svg', or 'llm'."
         }
       },
       required: ["prompt"]
@@ -55,11 +67,75 @@ export async function generateVector(args = {}, context = {}) {
   const assertTarget = assetTargetGuard(editor, context.signal);
   const prompt = String(args.prompt ?? "").trim();
   if (!prompt) invalidArgs(TOOL_ERROR.INVALID_ARGS, "prompt is required.");
+  const width = Math.max(16, Math.min(2048, finiteOrNull(args.width) ?? 400));
+  const height = Math.max(16, Math.min(2048, finiteOrNull(args.height) ?? 400));
+  const method = ["auto", "unlimited-svg", "llm"].includes(args.method) ? args.method : "auto";
+  const origin = {
+    x: finiteOrNull(args.x) ?? placementFor(editor, width, height).x,
+    y: finiteOrNull(args.y) ?? 0
+  };
+
+  // Prefer Unlimited-SVG (FLUX.2 flat concept raster -> Unlimited-SVG vectorization) when installed for pro-grade vector curves.
+  if (method !== "llm") {
+    const readyState = context.unlimitedSvgReady !== undefined
+      ? { ready: Boolean(context.unlimitedSvgReady) }
+      : await isUnlimitedSvgReady();
+    if (readyState.ready || method === "unlimited-svg") {
+      try {
+        const imageGen = context.imageGenerator ?? await resolveConfiguredImageGenerator({ preferLocal: true });
+        if (!imageGen) throw new Error("No local or configured image generator available for Unlimited-SVG concept rendering.");
+        const concept = await imageGen({
+          prompt: buildVectorConceptPrompt(prompt),
+          frame: { width, height },
+          signal: context.signal ?? new AbortController().signal,
+        });
+        assertTarget();
+        const decode = context.decodeBitmap ?? dataUrlToRgbaBitmap;
+        const bitmap = await decode(concept?.src, 512);
+        if (!bitmap) throw new Error("Could not decode concept image into RGBA bitmap.");
+        const bounds = { x: origin.x, y: origin.y, width, height };
+        const art = await vectorizeConceptBitmap({
+          bitmap,
+          bounds,
+          name: args.name ?? "Vector art",
+          transparentBackdrop: true,
+          maxTokens: Math.max(width, height) <= 180 ? 8000 : 14000,
+          signal: context.signal,
+          requestSvg: context.requestUnlimitedSvg,
+        });
+        assertTarget();
+        if (typeof editor.insertPreparedSvg === "function") {
+          editor.insertPreparedSvg(art, { x: bounds.x + width / 2, y: bounds.y + height / 2 });
+          editor.selectExactly?.([art.frame.id]);
+        } else {
+          const doc = editor.getDocument?.() ?? editor.getDoc?.();
+          if (doc && Array.isArray(doc.nodes)) {
+            editor.setDoc?.({ ...doc, nodes: [...doc.nodes, ...art.nodes] }, { commit: true });
+          }
+        }
+        return {
+          ok: true,
+          method: "unlimited-svg",
+          layerIds: art.drawings.map((node) => node.id),
+          groupId: art.frame.id,
+          x: bounds.x,
+          y: bounds.y,
+          width,
+          height,
+          warnings: art.warnings,
+          note: "Layered editable vector artwork from Unlimited-SVG is already placed and selected on canvas. Do not redraw crude primitive shapes over it.",
+        };
+      } catch (err) {
+        if (context.signal?.aborted) throw err;
+        if (method === "unlimited-svg") throw err;
+        // Graceful fallback to LLM SVG when auto mode encounters an unavailable/failed local runtime.
+      }
+    }
+  }
+
   if (!context.llm?.complete) {
     throw toolError(TOOL_ERROR.VECTOR_NEEDS_API_MODEL, "Vector generation needs an in-app API agent model. Switch to an API provider, or use build_layout path nodes with SVG d data to create editable vectors from an external MCP client; vectorize_image can trace a flat raster layer.");
   }
-  const width = Math.max(16, Math.min(2048, finiteOrNull(args.width) ?? 400));
-  const height = Math.max(16, Math.min(2048, finiteOrNull(args.height) ?? 400));
   const text = await context.llm.complete({
     system: VECTOR_SYSTEM_PROMPT,
     user: `Draw this as vector artwork: ${prompt}\nCanvas: ${width}x${height}. Use viewBox="0 0 ${width} ${height}".`,
@@ -73,16 +149,13 @@ export async function generateVector(args = {}, context = {}) {
     targetHeight: height
   });
   if (!parsed.nodes.length) throw toolError(TOOL_ERROR.VECTOR_EMPTY, parsed.warnings.join("; ") || "SVG had no drawable elements.");
-  const origin = {
-    x: finiteOrNull(args.x) ?? placementFor(editor, width, height).x,
-    y: finiteOrNull(args.y) ?? 0
-  };
   return commitAssetExpansion(editor, () => {
     const layerIds = createVectorNodes(editor, parsed.nodes, origin);
     if (!layerIds.length) throw toolError(TOOL_ERROR.VECTOR_EMPTY, "Could not create any vector layer.");
     const groupId = groupNodes(editor, layerIds, args.name ?? "Vector art");
     return {
       ok: true,
+      method: "llm",
       layerIds,
       groupId,
       x: origin.x,

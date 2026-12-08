@@ -10,6 +10,23 @@ afterEach(() => {
 });
 
 describe("chatgpt turns", () => {
+  it("finds the current labelled composer and send button without IDs or a form", () => {
+    const composer = el("div", { contenteditable: "true", role: "textbox", "aria-label": "询问 ChatGPT" });
+    const send = el("button", { "aria-label": "发送" });
+    installDocument([composer, send]);
+    const adapter = new ChatGptAdapter();
+    expect(adapter.getComposer()).toBe(composer);
+    expect(adapter.getSendButton()).toBe(send);
+  });
+
+  it("collects an assistant preview without returning a newly uploaded reference", () => {
+    const reference = el("img", { src: "blob:https://chatgpt.com/reference", alt: "用户附件" });
+    const result = el("img", { src: "blob:https://chatgpt.com/result", alt: "已生成图像 1" });
+    installDocument([reference, el("button", { "data-testid": "generated-image-preview" }, [result])]);
+    const adapter = new ChatGptAdapter();
+    expect(adapter.collectImageElements()).toEqual([result]);
+  });
+
   it("requires login on the auth path and the logged-out button", () => {
     installDocument([], { hostname: "chatgpt.com", pathname: "/auth/login" });
     expect(new ChatGptAdapter().isLoginRequired()).toBe(true);

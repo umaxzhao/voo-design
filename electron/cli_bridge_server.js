@@ -19,6 +19,9 @@ import { registerLocalCliIpc } from "./local_backend_bridge.js";
 
 export const DEFAULT_CLI_BRIDGE_ORIGINS = Object.freeze([
   "null", // Opaque Origin sent by packaged Electron pages loaded with file://.
+  "tauri://localhost",
+  "http://tauri.localhost",
+  "https://tauri.localhost",
   "http://localhost:5173",
   "http://127.0.0.1:5173",
   "http://localhost:4173",

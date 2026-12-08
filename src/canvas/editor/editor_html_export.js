@@ -148,11 +148,13 @@ function nodeCss(node, parent, bounds, { maskSourceOf = null } = {}) {
       transforms.push(`scale(${flipH ? -1 : 1}, ${flipV ? -1 : 1})`);
     rules.push(`transform:${transforms.join(" ")}`);
   }
-  const maskUrl = maskSourceOf?.(node) ?? node.maskSrc;
-  if (maskUrl && !maskUrl.startsWith("#")) {
-    const formattedUrl = maskUrl.startsWith("url(")
-      ? maskUrl
-      : `url(${maskUrl})`;
+  const rawMask = maskSourceOf?.(node) ?? node.maskSrc;
+  const wrappedMask = typeof rawMask === "string"
+    ? /^url\((?:"([^"]+)"|'([^']+)'|([^\s)]+))\)$/.exec(rawMask)
+    : null;
+  const maskUrl = safeImageSource(wrappedMask ? wrappedMask[1] ?? wrappedMask[2] ?? wrappedMask[3] : rawMask);
+  if (maskUrl) {
+    const formattedUrl = `url("${maskUrl}")`;
     rules.push(
       `-webkit-mask-image:${formattedUrl}`,
       `mask-image:${formattedUrl}`,

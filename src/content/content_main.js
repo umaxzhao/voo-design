@@ -6,6 +6,8 @@
 import { ChatGptAdapter } from "./adapters/chatgpt.js";
 import { GeminiAdapter } from "./adapters/gemini.js";
 import { platformFromUrl } from "./platform_router.js";
+import { mountFloatingCanvas } from "./floating_canvas.js";
+import { mountImageClips } from "./image_clips.js";
 import { BG, EVENTS, RPC } from "../shared/messages.js";
 
 export function adapterForUrl(url, options = {}) {
@@ -18,8 +20,14 @@ export function adapterForUrl(url, options = {}) {
 export function attachContentScript({ chrome, adapter }) {
   const runtime = chrome?.runtime;
   if (!runtime?.onMessage || !adapter) return;
+  let running = false;
   runtime.onMessage.addListener((message, _sender, sendResponse) => {
     if (message?.method !== RPC.GENERATE) return undefined;
+    if (running) {
+      sendResponse({ error: { code: "platformBusy" } });
+      return undefined;
+    }
+    running = true;
     const jobId = message.jobId;
     const payload = message.payload ?? {};
     sendResponse({ ok: true });
@@ -33,6 +41,7 @@ export function attachContentScript({ chrome, adapter }) {
     };
     adapter.submit({ ...payload, onProgress }).then(
       (result) => {
+        running = false;
         runtime.sendMessage?.({
           type: BG.PLATFORM_JOB_DONE,
           jobId,
@@ -41,6 +50,7 @@ export function attachContentScript({ chrome, adapter }) {
         })?.catch?.(() => {});
       },
       (error) => {
+        running = false;
         runtime.sendMessage?.({
           type: BG.PLATFORM_JOB_DONE,
           jobId,
@@ -49,7 +59,7 @@ export function attachContentScript({ chrome, adapter }) {
         })?.catch?.(() => {});
       },
     );
-    return true;
+    return undefined;
   });
 }
 
@@ -63,6 +73,13 @@ function backgroundFetch(url) {
 }
 
 const pageAdapter = adapterForUrl(globalThis.location?.href ?? "", { backgroundFetch });
-if (pageAdapter && globalThis.chrome?.runtime?.onMessage) {
+if (pageAdapter && globalThis.chrome?.runtime?.onMessage && !globalThis.__vooCreateContentAttached) {
+  // Both the manifest and on-demand recovery can load this isolated script.
+  globalThis.__vooCreateContentAttached = true;
   attachContentScript({ chrome: globalThis.chrome, adapter: pageAdapter });
+  mountFloatingCanvas({ document, adapter: pageAdapter, panelUrl: globalThis.chrome.runtime.getURL("canvas-panel.html") });
+  mountImageClips(document, pageAdapter, (dataUrl, name) =>
+    globalThis.chrome.runtime.sendMessage({ type: BG.IMPORT_CHAT_IMAGE, dataUrl, name }),
+  );
+  void globalThis.chrome.runtime.sendMessage({ type: BG.DESKTOP_LINKED }).catch(() => {});
 }

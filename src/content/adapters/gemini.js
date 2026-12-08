@@ -88,4 +88,14 @@ export class GeminiAdapter extends PlatformAdapter {
     if (!src) return false;
     return !BLOCKED_SRC.some((fragment) => src.includes(fragment));
   }
+
+  collectGeneratedPreviews() {
+    return this.getAssistantTurns().flatMap((turn) =>
+      this.collectImageElements(turn).filter((image) => {
+        if (image.closest("user-query, uploaded-file, uploader-file-preview, file-preview, [data-testid*='attachment']")) return false;
+        if (image.closest("generated-image, image-generation-result, [data-test-id='generated-image'], [data-testid='generated-image']")) return true;
+        return /^https:\/\/[^/]+\.googleusercontent\.com\/(?:image_generation_content|gg-dl|gg)\//i.test(sourceOf(image));
+      }),
+    );
+  }
 }
