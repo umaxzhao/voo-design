@@ -593,6 +593,64 @@ impl Document {
         Some((width, height, nodes))
     }
 
+    /// Combine selected roots with a boolean operation. The bottom-most root
+    /// is the base; the result replaces them with one editable path node.
+    pub fn boolean_selection(&mut self, ids: &HashSet<String>, operation: &str) -> Result<Option<String>, String> {
+        let operation = match operation {
+            "union" => crate::boolean::BoolOp::Union,
+            "subtract" => crate::boolean::BoolOp::Subtract,
+            "intersect" => crate::boolean::BoolOp::Intersect,
+            "exclude" => crate::boolean::BoolOp::Exclude,
+            other => return Err(format!("unknown boolean operation {other}")),
+        };
+        let roots = self.selection_roots(ids);
+        if roots.len() < 2 { return Ok(None); }
+        let operands: Vec<(String, Vec<Vec<crate::boolean::Point>>)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node_polygons(node)))
+            .collect();
+        let mut result = operands[0].1.clone();
+        for (_, polygons) in &operands[1..] {
+            result = crate::boolean::boolean(&result, polygons, operation);
+        }
+        if result.is_empty() {
+            return Err("the boolean operation produced an empty result".into());
+        }
+        let mut segments: Vec<Value> = Vec::new();
+        let (mut left, mut top) = (f32::INFINITY, f32::INFINITY);
+        let (mut right, mut bottom) = (f32::NEG_INFINITY, f32::NEG_INFINITY);
+        for polygon in &result {
+            for (index, (x, y)) in polygon.iter().enumerate() {
+                left = left.min(*x);
+                top = top.min(*y);
+                right = right.max(*x);
+                bottom = bottom.max(*y);
+                segments.push(if index == 0 { serde_json::json!(["M", x, y]) } else { serde_json::json!(["L", x, y]) });
+            }
+            segments.push(serde_json::json!(["Z"]));
+        }
+        let base = self.nodes.iter().find(|node| node.id == operands[0].0);
+        let fill = base.and_then(|node| node.fill.clone());
+        let parent = base.and_then(|node| node.parent_id.clone());
+        let mut result_node = Node::rect(left, top, (right - left).max(1.0), (bottom - top).max(1.0));
+        result_node.kind = "path".into();
+        result_node.fill = fill;
+        result_node.parent_id = parent;
+        result_node.extra.insert("svgPath".into(), Value::Array(segments));
+        result_node.extra.insert("fillRule".into(), Value::String("evenodd".into()));
+        let id = result_node.id.clone();
+        let insert_at = self.nodes.iter().position(|node| roots.contains(&node.id))
+            .unwrap_or(self.nodes.len());
+        let mut kept = Vec::with_capacity(self.nodes.len());
+        for (index, node) in self.nodes.iter().enumerate() {
+            if index == insert_at { kept.push(result_node.clone()); }
+            if !roots.contains(&node.id) { kept.push(node.clone()); }
+        }
+        if insert_at >= self.nodes.len() { kept.push(result_node); }
+        self.nodes = kept;
+        Ok(Some(id))
+    }
+
     /// Reflow every frame that opts into Auto Layout, mirroring the canvas
     /// renderer: a bottom-up measuring pass resolves hug sizes, then a top-down
     /// arrange pass assigns fill/stretch sizes and places children.
@@ -1775,6 +1833,125 @@ pub fn parse_variant_name(name: &str) -> Option<Vec<(String, String)>> {
     Some(result)
 }
 
+const CURVE_STEPS: usize = 12;
+
+fn cubic_point(p0: Point, p1: Point, p2: Point, p3: Point, t: f32) -> (f32, f32) {
+    let u = 1.0 - t;
+    (
+        u * u * u * p0.0 + 3.0 * u * u * t * p1.0 + 3.0 * u * t * t * p2.0 + t * t * t * p3.0,
+        u * u * u * p0.1 + 3.0 * u * u * t * p1.1 + 3.0 * u * t * t * p2.1 + t * t * t * p3.1,
+    )
+}
+
+type Point = (f32, f32);
+
+/// Flatten a node into closed polygons in document coordinates.
+fn node_polygons(node: &Node) -> Vec<Vec<Point>> {
+    if node.kind == "path" {
+        if let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) {
+            let polygons = flatten_svg_segments(segments);
+            if !polygons.is_empty() { return polygons; }
+        }
+        if let Some(points) = node.extra.get("points").and_then(Value::as_array) {
+            let polygons = flatten_pen_points(node, points);
+            if !polygons.is_empty() { return polygons; }
+        }
+    }
+    if node.kind == "ellipse" {
+        let (center_x, center_y) = (node.x + node.width / 2.0, node.y + node.height / 2.0);
+        let (rx, ry) = (node.width / 2.0, node.height / 2.0);
+        return vec![(0..64).map(|step| {
+            let angle = step as f32 / 64.0 * std::f32::consts::TAU;
+            (center_x + rx * angle.cos(), center_y + ry * angle.sin())
+        }).collect()];
+    }
+    vec![vec![
+        (node.x, node.y),
+        (node.x + node.width, node.y),
+        (node.x + node.width, node.y + node.height),
+        (node.x, node.y + node.height),
+    ]]
+}
+
+fn flatten_svg_segments(segments: &[Value]) -> Vec<Vec<Point>> {
+    let value = |segment: &Value, index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let mut polygons = Vec::new();
+    let mut current: Vec<Point> = Vec::new();
+    let mut cursor = (0.0f32, 0.0f32);
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        match command {
+            "M" => {
+                if current.len() >= 3 { polygons.push(std::mem::take(&mut current)); } else { current.clear(); }
+                cursor = (value(segment, 1), value(segment, 2));
+                current.push(cursor);
+            }
+            "L" => {
+                cursor = (value(segment, 1), value(segment, 2));
+                current.push(cursor);
+            }
+            "C" => {
+                let first = (value(segment, 1), value(segment, 2));
+                let second = (value(segment, 3), value(segment, 4));
+                let target = (value(segment, 5), value(segment, 6));
+                for step in 1..=CURVE_STEPS {
+                    current.push(cubic_point(cursor, first, second, target, step as f32 / CURVE_STEPS as f32));
+                }
+                cursor = target;
+            }
+            "Z" => {
+                if current.len() >= 3 { polygons.push(std::mem::take(&mut current)); } else { current.clear(); }
+            }
+            _ => {}
+        }
+    }
+    if current.len() >= 3 { polygons.push(current); }
+    polygons
+}
+
+fn flatten_pen_points(node: &Node, points: &[Value]) -> Vec<Vec<Point>> {
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut polygons = Vec::new();
+    let mut current: Vec<Point> = Vec::new();
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut previous: Option<Point> = None;
+    for anchor in points {
+        let Some(x) = anchor.get("x").and_then(Value::as_f64) else { continue };
+        let Some(y) = anchor.get("y").and_then(Value::as_f64) else { continue };
+        let (x, y) = (x as f32, y as f32);
+        let target = (node.x + x * scale_x, node.y + y);
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        match previous {
+            None => current.push(target),
+            Some(start) => {
+                let outgoing = previous_out.unwrap_or((x, y));
+                let incoming = control("in", (x, y));
+                let first = (node.x + outgoing.0 * scale_x, node.y + outgoing.1);
+                let second = (node.x + incoming.0 * scale_x, node.y + incoming.1);
+                for step in 1..=CURVE_STEPS {
+                    current.push(cubic_point(start, first, second, target, step as f32 / CURVE_STEPS as f32));
+                }
+            }
+        }
+        previous = Some(target);
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            if current.len() >= 3 { polygons.push(std::mem::take(&mut current)); } else { current.clear(); }
+            previous = None;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if current.len() >= 3 { polygons.push(current); }
+    polygons
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2481,6 +2658,23 @@ mod tests {
         let layer = document.instance_layer(&instance, &text).unwrap();
         assert_eq!(layer.extra["text"], "Changed");
         assert!(document.instance_layer(&instance, "missing").is_none());
+    }
+
+    #[test]
+    fn boolean_selection_merges_rectangles_into_one_path() {
+        let mut document = Document::new(400.0, 400.0);
+        let a = document.add(Node::rect(0.0, 0.0, 100.0, 100.0));
+        let b = document.add(Node::rect(50.0, 0.0, 100.0, 100.0));
+        let result = document.boolean_selection(&HashSet::from([a.clone(), b.clone()]), "union")
+            .unwrap().unwrap();
+        assert!(!document.nodes.iter().any(|node| node.id == a || node.id == b));
+        let node = document.nodes.iter().find(|node| node.id == result).unwrap();
+        assert_eq!(node.kind, "path");
+        assert_eq!((node.x, node.y, node.width, node.height), (0.0, 0.0, 150.0, 100.0));
+        assert_eq!(node.extra["fillRule"], "evenodd");
+        assert!(node.extra["svgPath"].as_array().unwrap().len() > 4);
+        assert!(document.boolean_selection(&HashSet::from([result.clone()]), "union").unwrap().is_none());
+        assert!(document.boolean_selection(&HashSet::from([result]), "glitter").is_err());
     }
 
     #[test]

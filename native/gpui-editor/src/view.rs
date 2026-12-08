@@ -604,6 +604,18 @@ impl EditorView {
         }
     }
 
+    fn boolean_selected(&mut self, operation: &str, cx: &mut Context<Self>) {
+        let ids = self.selected.iter().cloned().collect();
+        let mut result = None;
+        if self.history.commit(|document| {
+            result = document.boolean_selection(&ids, operation)?;
+            Ok(())
+        }).is_ok() {
+            if let Some(id) = result { self.selected = vec![id]; }
+            cx.notify();
+        }
+    }
+
     fn create_component(&mut self, cx: &mut Context<Self>) {
         if self.selected.is_empty() { return; }
         let ids = self.selected.iter().cloned().collect();
@@ -1190,6 +1202,10 @@ impl EditorView {
             "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
             "h" if modifiers.alt => self.distribute_selected(true, cx),
             "v" if modifiers.alt => self.distribute_selected(false, cx),
+            "u" if modifiers.alt => self.boolean_selected("union", cx),
+            "s" if modifiers.alt => self.boolean_selected("subtract", cx),
+            "i" if modifiers.alt => self.boolean_selected("intersect", cx),
+            "x" if modifiers.alt => self.boolean_selected("exclude", cx),
             "," if modifiers.alt => self.rotate_selected(-15.0, cx),
             "." if modifiers.alt => self.rotate_selected(15.0, cx),
             "a" if modifiers.control || modifiers.platform => {
@@ -2104,6 +2120,10 @@ fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
         point(px(rx), px(ry))
     };
     let mut path = PathBuilder::fill();
+    if node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+        path = path.with_style(gpui::PathStyle::Fill(
+            gpui::FillOptions::default().with_fill_rule(gpui::FillRule::EvenOdd)));
+    }
     for segment in segments {
         let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
         let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
@@ -2861,7 +2881,10 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     .map(|segments| svg_commands(segments))
                     .or_else(|| svg_pen_path(node));
                 if let Some(path) = data {
-                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}{effect}/>\n",
+                    let rule = if node.extra.get("fillRule").and_then(Value::as_str) == Some("evenodd") {
+                        " fill-rule=\"evenodd\""
+                    } else { "" };
+                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{rule}{opacity}{transform}{effect}/>\n",
                         path.trim_end(), svg_escape(fill)));
                 }
             }
@@ -3297,6 +3320,20 @@ mod tests {
         assert!(svg.contains("filter=\"url(#adjust-"));
         let adjusted = average(&document_to_png(&document, &[], 1.0).unwrap());
         assert!(adjusted < plain - 5.0, "adjusted {adjusted} vs plain {plain}");
+    }
+
+    #[test]
+    fn boolean_holes_render_unfilled() {
+        let mut document = Document::new(20.0, 20.0);
+        let outer = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let inner = document.add(Node::rect(5.0, 5.0, 10.0, 10.0));
+        document.boolean_selection(&HashSet::from([outer, inner]), "subtract").unwrap();
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        let pixel = |x: u32, y: u32| decoded.get_pixel(x, y).0;
+        // The hole is transparent over the page background, the ring is filled.
+        assert_ne!(pixel(10, 10), pixel(2, 2));
+        assert_eq!(pixel(2, 2)[3], 255);
     }
 
     #[test]

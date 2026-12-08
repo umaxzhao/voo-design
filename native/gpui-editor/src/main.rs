@@ -1,3 +1,4 @@
+mod boolean;
 mod document;
 mod recents;
 mod svg_import;
