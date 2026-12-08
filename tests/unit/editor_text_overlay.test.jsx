@@ -30,4 +30,11 @@ describe("missing-font text editing", () => {
   it("clears the warning when the user chooses an available family despite import metadata", () => {
     expect(render({ fontFamily: "'Inter', sans-serif" })).not.toContain('role="status"');
   });
+  it("keeps the layer drop shadow while editing so the text does not jump", () => {
+    const html = render({
+      fontFamily: "system-ui, sans-serif",
+      shadow: { enabled: true, color: "#ff0000", blur: 4, offsetX: 2, offsetY: 6 },
+    });
+    expect(html).toContain("text-shadow:2px 6px 4px #ff0000");
+  });
 });
