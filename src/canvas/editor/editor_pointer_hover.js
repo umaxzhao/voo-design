@@ -61,7 +61,8 @@ export function createHoverCursorController({
   function updateHoverCursor(event) {
     lastPointerEvent = event;
     if (isSpaceDown()) {
-      stage.style.cursor = "grab";
+      // Space only arms a pan. The hand cursor appears once the drag starts.
+      stage.style.cursor = "default";
       return;
     }
     const transform = api.getSelectionTransform?.();
@@ -72,15 +73,14 @@ export function createHoverCursorController({
         const degrees = (transform.rotation ?? 0) * 180 / Math.PI;
         if (target.action === "resize") stage.style.cursor = cursorForHandle(target.handle, degrees);
         else if (target.action === "rotate") stage.style.cursor = rotationCursorForHandle(target.handle, degrees);
-        else stage.style.cursor = "move";
+        else stage.style.cursor = "default";
         return;
       }
     }
     const tool = api.getTool();
     if (tool === TOOL.HAND) {
-      // The hand tool always reads as a grab handle; startPan switches to
-      // "grabbing" while the drag is in flight.
-      stage.style.cursor = "grab";
+      // Stay an arrow until the pan actually starts; that drag sets grabbing.
+      stage.style.cursor = "default";
       return;
     }
     if (
@@ -126,7 +126,7 @@ export function createHoverCursorController({
         api.toDocPoint(event.clientX, event.clientY),
       )
     ) {
-      stage.style.cursor = "move";
+      stage.style.cursor = "default";
       return;
     }
     const crop = api.getCropRect();
@@ -208,7 +208,7 @@ export function createHoverCursorController({
       const point = api.toDocPoint(event.clientX, event.clientY);
       const hit = api.nodeAtPoint(point);
       if (hit?.id === selected.id) {
-        stage.style.cursor = "move";
+        stage.style.cursor = "default";
         api.setClonePreview?.(null);
         return;
       }

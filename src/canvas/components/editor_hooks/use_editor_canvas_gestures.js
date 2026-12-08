@@ -40,7 +40,7 @@ export function useEditorCanvasGestures({
     const isTyping = (t) => t instanceof HTMLElement && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
     const setHand = (active) => {
       spaceRef.current = active;
-      if (freeStageRef.current) freeStageRef.current.style.cursor = active ? "grab" : "default";
+      if (freeStageRef.current && !active) freeStageRef.current.style.cursor = "default";
     };
     const onKeyDown = (e) => {
       if (e.code !== "Space" || e.target.closest?.("[data-presentation-overlay]") || isTyping(e.target)) return;
@@ -282,7 +282,7 @@ export function useEditorCanvasGestures({
         drawingGestureRef.current = null;
         try { freeStageRef.current?.releasePointerCapture?.(event.pointerId); } catch {}
         const stage = freeStageRef.current;
-        if (stage) stage.style.cursor = spaceRef.current ? "grab" : "default";
+        if (stage) stage.style.cursor = "default";
         const node = drawing.engine.getDocument()?.nodes?.find?.((n) => n.id === drawing.id);
         const tooSmall = !node || node.width < 4 || node.height < 4;
         if (tooSmall) {
@@ -329,7 +329,7 @@ export function useEditorCanvasGestures({
 
       try { freeStageRef.current?.releasePointerCapture?.(event.pointerId); } catch {}
       const stage = freeStageRef.current;
-      if (stage) stage.style.cursor = spaceRef.current ? "grab" : "default";
+      if (stage) stage.style.cursor = "default";
 
       // A bare left-click on empty canvas (never dragged) deselects the focused
       // page and its selection when there are multiple pages.

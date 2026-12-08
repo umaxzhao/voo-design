@@ -76,7 +76,7 @@ export function createPointerKeyboard({ stage, shared, getGesture, getLastPointe
     const target = event.target;
     if (target instanceof HTMLElement && (["INPUT", "TEXTAREA"].includes(target.tagName) || target.isContentEditable)) return;
     event.preventDefault(); setSpaceDown(true);
-    if (!gesture) stage.style.cursor = "grab";
+    if (!gesture) stage.style.cursor = "default";
   };
   const onKeyUp = event => {
     updateModifiers(event, false);

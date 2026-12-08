@@ -47,7 +47,7 @@ export default function EditorPageFrameLabels({ page }) {
         data-frame-id={frame.id}
         aria-pressed={isSelected}
         tabIndex={interactive ? 0 : -1}
-        className={`${interactive ? "pointer-events-auto cursor-move" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex overflow-hidden touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${labelColorClass}`}
+        className={`${interactive ? "pointer-events-auto cursor-default" : "pointer-events-none cursor-default"} absolute z-40 origin-top-left [transform-box:content-box] ${FRAME_TITLE_HIT_AREA} flex overflow-hidden touch-none items-center gap-1.5 text-left text-[11px] font-mono leading-none ${labelColorClass}`}
         onPointerDown={(event) => {
           if (!interactive) return;
           const liveTool = page.engine?.getTool?.() ?? chromeTool;
