@@ -393,6 +393,28 @@ export function sdServerSamplingArgsForModel(files) {
   return [];
 }
 
+/**
+ * Shared LoRA folder for every sd-server image model. Users drop their
+ * `.safetensors` / `.gguf` LoRA files here and sd-server loads the directory.
+ */
+export function sdServerLoraDir(modelsRoot) {
+  return modelsRoot ? path.join(modelsRoot, "sd-server", "loras") : "";
+}
+
+export function listSdServerLoras(modelsRoot) {
+  const dir = sdServerLoraDir(modelsRoot);
+  if (!dir) return [];
+  try {
+    return fs
+      .readdirSync(dir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.(safetensors|gguf|ckpt|pt)$/i.test(entry.name))
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b));
+  } catch {
+    return [];
+  }
+}
+
 function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
   const imageModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "sd-server");
   const ordered = [];
@@ -577,6 +599,7 @@ export function createLocalEngineServer({
   spawnImpl = spawn,
   hy3dManager: injectedHy3dManager = null,
   jobHandlers = {},
+  jobTimeoutMs = 0,
   idleUnloadMs,
   idleCheckIntervalMs = DEFAULT_IDLE_CHECK_MS,
   allowCustomSourceUrls = false,
@@ -1557,6 +1580,15 @@ export function createLocalEngineServer({
         args.push("-m", files.mainPath, "--vae-tiling");
       }
       args.push(...sdServerSamplingArgsForModel(files));
+      const loraDir = sdServerLoraDir(storageConfig.modelsRoot);
+      if (loraDir) {
+        try {
+          fs.mkdirSync(loraDir, { recursive: true });
+          args.push("--lora-model-dir", loraDir);
+        } catch {
+          // A read-only or unavailable models folder just means no LoRAs.
+        }
+      }
 
       const child = spawn(sdBinary, args, {
         stdio: "ignore",
@@ -2291,12 +2323,37 @@ export function createLocalEngineServer({
       return;
     }
     activeJob = next;
+    const timeout =
+      next.timeoutMs > 0
+        ? setTimeout(() => {
+            next.abortController.abort(
+              Object.assign(new Error("jobTimeout"), {
+                code: "localEngine.jobTimeout",
+              }),
+            );
+          }, next.timeoutMs)
+        : null;
     Promise.resolve()
       .then(() => runJob(next))
+      .then(() => {
+        if (next.abortController.signal.aborted) {
+          throw next.abortController.signal.reason;
+        }
+      })
       .catch((error) => {
         if (next.abortController.signal.aborted) {
-          next.status = "cancelled";
-          next.phase = "cancelled";
+          const reason = next.abortController.signal.reason;
+          if (reason?.code === "localEngine.jobTimeout") {
+            next.status = "failed";
+            next.phase = "failed";
+            next.error = {
+              code: "localEngine.jobTimeout",
+              message: "Job timed out",
+            };
+          } else {
+            next.status = "cancelled";
+            next.phase = "cancelled";
+          }
         } else {
           next.status = "failed";
           next.phase = "failed";
@@ -2308,6 +2365,7 @@ export function createLocalEngineServer({
         next.completedAt = Date.now();
       })
       .finally(() => {
+        if (timeout) clearTimeout(timeout);
         const key = `${next.capability}:${next.model || next.capability}`;
         const loaded = loadedModels.get(key);
         if (loaded) loaded.lastUsedAt = Date.now();
@@ -2333,6 +2391,7 @@ export function createLocalEngineServer({
       result: null,
       error: null,
       abortController: new AbortController(),
+      timeoutMs: Number.isFinite(jobTimeoutMs) && jobTimeoutMs > 0 ? jobTimeoutMs : 0,
     };
     jobs.set(id, job);
     jobQueue.push(job);
@@ -2828,6 +2887,15 @@ export function createLocalEngineServer({
 
       if (method === "GET" && pathname === "/models") {
         sendJson(res, 200, getModelsSnapshot());
+        return;
+      }
+
+      if (method === "GET" && pathname === "/loras") {
+        sendJson(res, 200, {
+          ok: true,
+          dir: sdServerLoraDir(storageConfig.modelsRoot),
+          files: listSdServerLoras(storageConfig.modelsRoot),
+        });
         return;
       }
 

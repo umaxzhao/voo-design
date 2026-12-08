@@ -5,7 +5,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createLocalEngineServer } from "../../electron/local_engine_server.js";
+import { createLocalEngineServer, listSdServerLoras, sdServerLoraDir } from "../../electron/local_engine_server.js";
 import {
   createLocalEngineManager,
   registerLocalEngineIpc,
@@ -61,6 +61,18 @@ afterEach(async () => {
 });
 
 describe("VOO Local Engine unified daemon", () => {
+  it("discovers LoRA files in the shared sd-server folder", () => {
+    const root = makeTempDir();
+    const dir = sdServerLoraDir(root);
+    expect(dir).toBe(path.join(root, "sd-server", "loras"));
+    expect(listSdServerLoras(root)).toEqual([]);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, "zeta.safetensors"), "");
+    fs.writeFileSync(path.join(dir, "alpha.gguf"), "");
+    fs.writeFileSync(path.join(dir, "notes.txt"), "");
+    fs.mkdirSync(path.join(dir, "nested.pt"));
+    expect(listSdServerLoras(root)).toEqual(["alpha.gguf", "zeta.safetensors"]);
+  });
   it("prioritizes case-accurate /Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d while keeping lowercase fallback", () => {
     expect(HY3D_DEFAULT_BINARY_CANDIDATES[0]).toBe("/Volumes/TD/env/Hunyuan3D-Swift/bin/hy3d");
     expect(HY3D_DEFAULT_BINARY_CANDIDATES).toContain("/Volumes/TD/env/hunyuan3d-swift/bin/hy3d");
@@ -368,6 +380,70 @@ describe("VOO Local Engine unified daemon", () => {
     const unloaded = server.sweepIdleModels(Date.now() + 1000);
     expect(unloaded).toBe(1);
     expect(server.getLoadedModelsCount()).toBe(0);
+  });
+
+  it("times out a running async job, cancels another, and keeps the queue usable", async () => {
+    const stateDir = makeTempDir();
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot: path.join(stateDir, "models"),
+      jobTimeoutMs: 40,
+      jobHandlers: {
+        image: async (input, { signal }) => {
+          if (input.tag === "fast") return { ok: true };
+          await new Promise((resolve, reject) => {
+            const timer = setTimeout(resolve, 500);
+            signal.addEventListener("abort", () => {
+              clearTimeout(timer);
+              reject(signal.reason);
+            }, { once: true });
+          });
+          return { ok: true };
+        },
+      },
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const headers = { Authorization: `Bearer ${started.token}` };
+    const post = async (tag) => {
+      const res = await fetch(`${started.endpoint}/jobs`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ capability: "image", model: "qwen", input: { tag } }),
+      });
+      return (await res.json()).job;
+    };
+    const read = async (id) => {
+      const res = await fetch(`${started.endpoint}/jobs/${id}`, { headers });
+      return (await res.json()).job;
+    };
+    const waitFor = async (id, status) => {
+      let job;
+      for (let i = 0; i < 80; i += 1) {
+        job = await read(id);
+        if (job.status === status) return job;
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      return job;
+    };
+
+    const timedOut = await post("slow");
+    expect(["queued", "processing"]).toContain((await read(timedOut.id)).status);
+    const failed = await waitFor(timedOut.id, "failed");
+    expect(failed.error.code).toBe("localEngine.jobTimeout");
+
+    const cancelled = await post("slow");
+    await waitFor(cancelled.id, "processing");
+    const cancelRes = await fetch(`${started.endpoint}/jobs/${cancelled.id}`, {
+      method: "DELETE",
+      headers,
+    });
+    expect(cancelRes.status).toBe(200);
+    expect((await read(cancelled.id)).status).toBe("cancelled");
+
+    const fast = await post("fast");
+    expect((await waitFor(fast.id, "completed")).status).toBe("completed");
   });
 
   it("reuses an already running daemon in Electron manager and enforces IPC authorization", async () => {
