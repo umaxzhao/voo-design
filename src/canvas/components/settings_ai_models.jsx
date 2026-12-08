@@ -142,7 +142,7 @@ export default function SettingsAiModels({ initialSection = null }) {
   return (
     <div className="flex flex-col gap-5" data-testid="settings-ai-models">
       {/* Default model routing stays at the top */}
-      <AgentModelsSettings onOpenProviders={() => selectMode(ONBOARDING_MODE.AGENT)} />
+      <AgentModelsSettings />
 
       {/* Single-select mode cards (no multi-select checkmark), matching the onboarding flow */}
       <StepModeSelect

@@ -92,7 +92,7 @@ describe("Frame selection boundaries", () => {
 
 describe("Level-by-level canvas selection", () => {
   const page = { ...frame, id: "page" };
-  const section = { ...frame, id: "section", parentId: "page" };
+  const section = { ...frame, id: "section", parentId: "page", isSection: true, containerType: "section" };
   const card = { ...frame, id: "card", parentId: "section" };
   const title = { ...first, id: "title", parentId: "card" };
   const other = { ...frame, id: "other", parentId: "page", x: 500 };
@@ -101,8 +101,15 @@ describe("Level-by-level canvas selection", () => {
   it("selects the outermost frame on the first click and siblings after that", () => {
     expect(canvasClickTarget(doc, title, {}).id).toBe("page");
     expect(canvasClickTarget(doc, title, { selectedIds: ["page"] }).id).toBe("page");
-    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("section");
     expect(canvasClickTarget(doc, other, { selectedIds: ["section"] }).id).toBe("other");
+  });
+
+  it("skips a Section and selects the Frame underneath it directly", () => {
+    // Section is organizational: clicking its contents never stops on it.
+    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("card");
+    expect(canvasClickTarget(doc, title, {}).id).toBe("page");
+    const noPage = { nodes: [section, card, title] };
+    expect(canvasClickTarget(noPage, title, {}).id).toBe("card");
   });
 
   it("moves one level closer on each double-click, then edits the leaf", () => {

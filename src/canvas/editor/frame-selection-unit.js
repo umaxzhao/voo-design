@@ -38,6 +38,16 @@ function outermostOf(doc, node, chain) {
 }
 
 /**
+ * Sections are organizational containers, not click barriers: when a Frame
+ * sits under the pointer inside a Section, a plain click targets that Frame
+ * directly instead of making the user select the Section first.
+ */
+function clickUnit(doc, node, chain, fromIndex = 0) {
+  const boundaries = chain.slice(fromIndex).filter(isFrameSelectionBoundary);
+  return boundaries.find(item => !isSectionNode(item)) ?? boundaries[0] ?? frameSelectionUnit(doc, node);
+}
+
+/**
  * Canvas clicks stay on the current level. The first click selects the
  * outermost frame; a click inside the current selection keeps it; a click in
  * a sibling branch selects that sibling. Deeper layers are a double-click.
@@ -51,7 +61,14 @@ export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId
   const selected = new Set(selectedIds);
   let deepest = -1;
   chain.forEach((item, index) => { if (selected.has(item.id)) deepest = index; });
-  if (deepest >= 0) return chain[deepest];
+  if (deepest >= 0) {
+    const selectedItem = chain[deepest];
+    if (isSectionNode(selectedItem)) {
+      const inner = clickUnit(doc, node, chain, deepest + 1);
+      if (inner && inner.id !== selectedItem.id) return inner;
+    }
+    return selectedItem;
+  }
 
   const byId = indexedNodes(doc?.nodes ?? []);
   const contextIds = selectedGroupId ? [selectedGroupId] : selectedIds;
@@ -66,7 +83,7 @@ export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId
       current = current.parentId ? byId.get(current.parentId) : null;
     }
   }
-  return outermostOf(doc, node, chain);
+  return clickUnit(doc, node, chain);
 }
 
 /** One double-click moves one step from the current selection toward `node`. */
