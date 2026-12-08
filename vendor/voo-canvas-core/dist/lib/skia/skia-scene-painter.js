@@ -2308,7 +2308,7 @@ export class SkiaScenePainter {
     drawGridDotsWithoutTile(canvas, grid) {
         const { startX, startY, worldRight, worldBottom, step, glow } = grid;
         this.fillPaint.setColor(grid.baseColor);
-        this.fillPaint.setAlphaf(0.2);
+        this.fillPaint.setAlphaf(0.42);
         const points = this.gridPointBuffer(startX, startY, worldRight, worldBottom, step, glow);
         if (points && canvas.drawPoints && this.canvasKit.PointMode) {
             this.fillPaint.setStyle(this.canvasKit.PaintStyle.Stroke);
@@ -2341,31 +2341,6 @@ export class SkiaScenePainter {
         const worldBottom = worldTop + viewport.height / viewport.zoom;
         const startX = Math.floor(worldLeft / step) * step;
         const startY = Math.floor(worldTop / step) * step;
-        // High zoom pixel grid (Figma parity): when zoomed in to 400% (4.0) or higher,
-        // draw subtle 1px pixel grid lines so individual pixel boundaries are crisp.
-        if (viewport.zoom >= 4.0) {
-            const pixelStep = 1;
-            const pStartX = Math.floor(worldLeft);
-            const pStartY = Math.floor(worldTop);
-            this.configurePaint(this.strokePaint, "#000000", Math.min(0.12, (viewport.zoom - 3.5) * 0.04), // Soft fade-in between 400% and 800%
-            true, 1 / viewport.zoom);
-            for (let x = pStartX; x <= worldRight; x += pixelStep) {
-                const path = new this.canvasKit.PathBuilder();
-                path.moveTo(x, worldTop).lineTo(x, worldBottom);
-                const built = path.detach();
-                path.delete();
-                canvas.drawPath(built, this.strokePaint);
-                built.delete();
-            }
-            for (let y = pStartY; y <= worldBottom; y += pixelStep) {
-                const path = new this.canvasKit.PathBuilder();
-                path.moveTo(worldLeft, y).lineTo(worldRight, y);
-                const built = path.detach();
-                path.delete();
-                canvas.drawPath(built, this.strokePaint);
-                built.delete();
-            }
-        }
         if (mode === "lines") {
             this.configurePaint(this.strokePaint, "#000000", 0.06, true, 1 / viewport.zoom);
             for (let x = startX; x <= worldRight; x += step) {
@@ -2386,20 +2361,22 @@ export class SkiaScenePainter {
             }
             return;
         }
-        // Hide background dots when zoomed out < 20% for performance,
-        // or when zoomed in > 150% (1.5) so dots don't distract during close-up editing.
-        if (viewport.zoom < 0.2 || viewport.zoom > 1.5) {
+        // Light-gray dots carry the grid at every zoom; only extremely low
+        // zooms drop them for performance.
+        if (viewport.zoom < 0.2) {
             return;
         }
         // Google Stitch style dot grid with interactive mouse-proximity glow.
         // When zoomed out < 50% (0.5), disable the per-dot proximity math and
         // render standard static dots for max performance and zero lag.
         const enableGlow = viewport.zoom >= 0.5 && Boolean(pointerPos);
-        const baseRadius = Math.min(3.2, 0.8 / Math.max(0.3, Math.min(2, viewport.zoom)));
+        // Keep the dot a constant 1px on screen so the grid stays a quiet
+        // reference at every zoom instead of growing into design noise.
+        const baseRadius = 0.5 / Math.max(0.2, Math.min(2, viewport.zoom));
         const glowRadiusMax = 200 / viewport.zoom; // Radius of mouse influence in world coordinates
         this.fillPaint.setAntiAlias(true);
         this.fillPaint.setStyle(this.canvasKit.PaintStyle.Fill);
-        const baseColor = this.canvasKit.parseColorString("#71717A"); // zinc-500
+        const baseColor = this.canvasKit.parseColorString("#B4B4BB"); // light gray, readable on any canvas colour
         const greenColor = this.canvasKit.parseColorString("#7FFF7F"); // Voo brand green center
         const purpleColor = this.canvasKit.parseColorString("#8B5CF6"); // Voo violet/purple outer glow
         // Only the dots under the cursor's glow disc need individual colours and
@@ -2411,7 +2388,7 @@ export class SkiaScenePainter {
         const glow = enableGlow && pointerPos
             ? { x: pointerPos.x, y: pointerPos.y, radius: glowRadiusMax }
             : null;
-        const tileShader = this.gridDotShader(step, viewport.zoom, viewport.devicePixelRatio, baseRadius, baseColor, 0.2);
+        const tileShader = this.gridDotShader(step, viewport.zoom, viewport.devicePixelRatio, baseRadius, baseColor, 0.42);
         const tiled = Boolean(tileShader);
         if (tileShader) {
             this.fillPaint.setShader(tileShader);
@@ -2473,7 +2450,7 @@ export class SkiaScenePainter {
                     // dot the tiled fill did not get to paint.
                     if (tiled) {
                         this.fillPaint.setColor(baseColor);
-                        this.fillPaint.setAlphaf(0.2);
+                        this.fillPaint.setAlphaf(0.42);
                         canvas.drawCircle(x, y, baseRadius, this.fillPaint);
                     }
                     continue;
@@ -2481,7 +2458,7 @@ export class SkiaScenePainter {
                 // Mouse proximity glow effect with green-to-purple gradient transition
                 const factor = Math.pow(1 - dist / glow.radius, 2); // Ease-out curve
                 const radius = baseRadius * (1 + factor * 1.5);
-                const alpha = 0.2 + factor * 0.75;
+                const alpha = 0.42 + factor * 0.58;
                 if (factor > 0.4) {
                     // Core mouse zone: Voo green center
                     this.fillPaint.setColor(greenColor);

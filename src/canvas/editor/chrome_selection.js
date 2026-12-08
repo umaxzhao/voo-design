@@ -19,6 +19,7 @@ import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./edi
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
 import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
+import { roundRectPath } from "./render_basic_shapes.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
   drawDistortMeshChrome,
@@ -153,7 +154,26 @@ export function drawSelection(
     );
   } else {
     const screen = docToScreenRect(rect, viewport);
-    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height);
+    const sectionRadius =
+      node && (node.isSection || node.containerType === "section")
+        ? Math.max(0, Number(node.cornerRadius) || 0) * viewport.zoom
+        : 0;
+    if (sectionRadius > 0) {
+      // Trace the Section's own rounded edge instead of adding a second,
+      // square selection box on top of it.
+      ctx.beginPath();
+      roundRectPath(
+        ctx,
+        Math.round(screen.x) + FRAME_WIDTH / 2,
+        Math.round(screen.y) + FRAME_WIDTH / 2,
+        Math.max(0, screen.width - FRAME_WIDTH),
+        Math.max(0, screen.height - FRAME_WIDTH),
+        sectionRadius,
+      );
+      ctx.stroke();
+    } else {
+      strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height);
+    }
     // Same inset the frame got, so handle and frame share a centreline.
     screenHandles = handlePoints(screen).map(frameCentre);
   }
