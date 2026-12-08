@@ -12,7 +12,11 @@ use gpui::{
 };
 use image::Frame;
 use serde_json::{Map, Value};
+use std::cell::RefCell;
+use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -59,6 +63,8 @@ pub struct EditorView {
     /// (instance id, source layer id) currently being overridden.
     override_target: Option<(String, String)>,
     recents: Recents,
+    /// Cached raster of a document that needs compositing, keyed by content.
+    raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -165,6 +171,7 @@ impl EditorView {
             name_draft: String::new(),
             override_target: None,
             recents: Recents::load(),
+            raster_cache: RefCell::new(None),
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -486,6 +493,32 @@ impl EditorView {
             Err(error) => format!("{}: {error}", path.display()),
         };
         cx.notify();
+    }
+
+    /// Composite documents that need blend modes, masks or clips into one
+    /// texture through the SVG export, so every platform shows what GPUI alone
+    /// cannot paint. The texture is cached by document content.
+    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
+        let scale = window.scale_factor().clamp(1.0, 2.0);
+        let Some(key) = document_signature(document, u64::from(scale.to_bits())) else { return false };
+        let mut cache = self.raster_cache.borrow_mut();
+        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
+            let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
+            let Ok(decoded) = image::load_from_memory(&bytes) else { return false };
+            let mut rgba = decoded.into_rgba8();
+            for pixel in rgba.pixels_mut() {
+                pixel.0.swap(0, 2);
+            }
+            *cache = Some((key, Arc::new(RenderImage::new([Frame::new(rgba)]))));
+        }
+        let Some((_, image)) = cache.clone() else { return false };
+        drop(cache);
+        let page = Bounds::new(
+            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
+            size(px(document.width * self.zoom), px(document.height * self.zoom)),
+        );
+        let _ = window.paint_image(page, Default::default(), image, 0, false);
+        true
     }
 
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
@@ -1382,6 +1415,14 @@ impl EditorView {
             }
             self.layer_canvas.detach();
         }
+        let raster = std::env::var("VOO_NATIVE_RASTER").ok();
+        let use_raster = match raster.as_deref() {
+            Some("0") | Some("off") => false,
+            Some(_) => true,
+            None => document.nodes.iter().any(|node| node.needs_compositing()),
+        };
+        let rastered = use_raster && self.raster_preview(document, bounds, window);
+        if !rastered {
         for node in &paint_document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -1430,6 +1471,7 @@ impl EditorView {
                     else { paint(window); }
                 }
             }
+        }
         }
 
         for id in &self.selected {
@@ -2445,6 +2487,21 @@ fn svg_pen_path(node: &Node) -> Option<String> {
 
 /// Serialize the document to standalone SVG. Coordinates are absolute, so the
 /// flat order maps directly to paint order; frame clipping is not emitted yet.
+fn document_signature(document: &Document, salt: u64) -> Option<u64> {
+    struct HashWriter<'a>(&'a mut DefaultHasher);
+    impl Write for HashWriter<'_> {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.write(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+    let mut hasher = DefaultHasher::new();
+    salt.hash(&mut hasher);
+    serde_json::to_writer(HashWriter(&mut hasher), document).ok()?;
+    Some(hasher.finish())
+}
+
 fn svg_node_effects(node: &Node) -> Option<String> {
     let effects = node.extra.get("effects");
     let mut primitives = String::new();
@@ -3154,6 +3211,17 @@ mod tests {
         assert!(svg.contains("filter=\"url(#fx-"));
         assert!(svg.contains("text-decoration=\"underline\""));
         assert!(svg.contains("stroke=\"#ff0000\" stroke-width=\"2\""));
+    }
+
+    #[test]
+    fn document_signatures_track_content_and_salt() {
+        let mut document = Document::new(100.0, 50.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let first = document_signature(&document, 1).unwrap();
+        assert_eq!(document_signature(&document, 1).unwrap(), first);
+        assert_ne!(document_signature(&document, 2).unwrap(), first);
+        document.set_fill(&id, "#ff0000").unwrap();
+        assert_ne!(document_signature(&document, 1).unwrap(), first);
     }
 
     #[test]
