@@ -7,7 +7,7 @@ use gpui::{
     App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
     Render, RenderImage, Rgba, ScrollWheelEvent, SharedString, TextRun, Window, canvas, div, fill,
-    font, outline, point, px, rgb, rgba, size,
+    font, linear_color_stop, linear_gradient, outline, point, px, rgb, rgba, size,
 };
 use image::Frame;
 use serde_json::{Map, Value};
@@ -2168,12 +2168,22 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     }
     let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
     let alpha = node.opacity * fill_opacity.clamp(0.0, 1.0);
+    let paints = node_paints(node);
+    let gradient = paints.iter().find_map(|paint| parse_linear_gradient(paint));
+    let solid = paints.iter().find_map(|paint| try_color(paint)).unwrap_or_else(|| color("#808080"));
     if rotation != 0.0 {
-        paint_rotated_quad(window, bounds,
-            with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha), rotation);
+        paint_rotated_quad(window, bounds, with_opacity(solid, alpha), rotation);
         return;
     }
-    let mut quad = fill(bounds, with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), alpha));
+    let background: gpui::Background = match gradient {
+        Some((angle, (from_position, from), (to_position, to))) => linear_gradient(
+            angle,
+            linear_color_stop(with_opacity(from, alpha), from_position),
+            linear_color_stop(with_opacity(to, alpha), to_position),
+        ),
+        None => with_opacity(solid, alpha).into(),
+    };
+    let mut quad = fill(bounds, background);
     quad.corner_radii = radii;
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
         let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32 * zoom;
@@ -2184,6 +2194,95 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
         }
     }
     window.paint_quad(quad);
+}
+
+/// A hex colour (#rgb, #rrggbb or #rrggbbaa), or None for anything else.
+fn try_color(value: &str) -> Option<Rgba> {
+    let hex = value.trim().trim_start_matches('#');
+    let expanded = match hex.len() {
+        3 => hex.chars().flat_map(|character| [character, character]).collect::<String>(),
+        6 | 8 => hex.to_owned(),
+        _ => return None,
+    };
+    if !expanded.chars().all(|character| character.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(color(&expanded))
+}
+
+fn hex_color(value: Rgba) -> String {
+    let packed = u32::from(value) >> 8;
+    format!("#{:06x}", packed & 0xffffff)
+}
+
+/// Split a CSS function's arguments on top-level commas.
+fn split_gradient_arguments(text: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0i32;
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth -= 1,
+            ',' if depth == 0 => {
+                parts.push(text[start..index].trim());
+                start = index + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(text[start..].trim());
+    parts
+}
+
+/// Angle and the first/last stop of a CSS linear gradient. GPUI paints two
+/// stops, so intermediate stops are dropped.
+fn parse_linear_gradient(value: &str) -> Option<(f32, (f32, Rgba), (f32, Rgba))> {
+    let value = value.trim();
+    let inner = value.strip_prefix("linear-gradient(")?.strip_suffix(')')?;
+    let parts = split_gradient_arguments(inner);
+    if parts.len() < 2 {
+        return None;
+    }
+    let mut angle = 180.0;
+    let mut stops = parts.as_slice();
+    if let Some(first) = stops.first() {
+        if let Some(degrees) = first.strip_suffix("deg").and_then(|degrees| degrees.trim().parse::<f32>().ok()) {
+            angle = degrees;
+            stops = &stops[1..];
+        }
+    }
+    if stops.len() < 2 {
+        return None;
+    }
+    let parse_stop = |part: &str, fallback: f32| -> Option<(f32, Rgba)> {
+        let mut words = part.split_whitespace();
+        let stop_color = try_color(words.next()?)?;
+        let position = words.next()
+            .and_then(|word| word.trim_end_matches('%').parse::<f32>().ok())
+            .map(|position| position / 100.0)
+            .unwrap_or(fallback);
+        Some((position.clamp(0.0, 1.0), stop_color))
+    };
+    let from = parse_stop(stops.first()?, 0.0)?;
+    let to = parse_stop(stops.last()?, 1.0)?;
+    Some((angle, from, to))
+}
+
+/// Every visible paint of a node, from the fill stack or the legacy fill.
+fn node_paints(node: &Node) -> Vec<String> {
+    let mut paints: Vec<String> = node.extra.get("fills").and_then(Value::as_array).map(|fills| {
+        fills.iter()
+            .filter(|paint| paint.get("visible").and_then(Value::as_bool) != Some(false))
+            .filter_map(|paint| paint.get("fill").and_then(Value::as_str).map(str::to_owned))
+            .collect()
+    }).unwrap_or_default();
+    if paints.is_empty() {
+        if let Some(fill) = node.fill.as_deref() {
+            paints.push(fill.to_owned());
+        }
+    }
+    paints
 }
 
 fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, degrees: f32) {
@@ -2434,6 +2533,26 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         document.width, document.height, document.width, document.height);
     out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
         document.width, document.height, svg_escape(&document.background_color)));
+    let mut gradient_defs = String::new();
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if let Some((angle, (from_position, from), (to_position, to))) =
+            node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint))
+        {
+            let radians = angle.to_radians();
+            let (dx, dy) = (radians.sin(), -radians.cos());
+            gradient_defs.push_str(&format!(
+                "    <linearGradient id=\"grad-{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n      <stop offset=\"{}\" stop-color=\"{}\"/>\n    </linearGradient>\n",
+                node.id,
+                0.5 - dx * 0.5, 0.5 - dy * 0.5, 0.5 + dx * 0.5, 0.5 + dy * 0.5,
+                from_position, hex_color(from), to_position, hex_color(to)));
+        }
+    }
+    if !gradient_defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&gradient_defs);
+        out.push_str("  </defs>\n");
+    }
     let clipping: Vec<&Node> = document.nodes.iter()
         .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
         .collect();
@@ -2481,7 +2600,13 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
             out.push_str(&format!("  <g mask=\"url(#mask-{})\">\n", node.id));
             wrappers += 1;
         }
-        let fill = node.fill.as_deref().unwrap_or("#808080");
+        let gradient = node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint));
+        let fill = match gradient {
+            Some((_, (_, from), _)) => hex_color(from),
+            None => node.fill.clone().unwrap_or_else(|| "#808080".into()),
+        };
+        let fill = if gradient.is_some() { format!("url(#grad-{})", node.id) } else { fill };
+        let fill = fill.as_str();
         let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
         let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
         let transform = if rotation != 0.0 {
@@ -2881,6 +3006,39 @@ mod tests {
         assert_eq!(offset_to_utf16(text, 3), 2);
         assert_eq!(offset_from_utf16(text, 5), 10);
         assert_eq!(offset_from_utf16(text, 999), text.len());
+    }
+
+    #[test]
+    fn linear_gradients_parse_angles_and_extreme_stops() {
+        let (angle, from, to) = parse_linear_gradient("linear-gradient(135deg, #ff0000 0%, #0000ff 100%)").unwrap();
+        assert_eq!(angle, 135.0);
+        assert_eq!(from, (0.0, rgba(0xff0000ff)));
+        assert_eq!(to, (1.0, rgba(0x0000ffff)));
+        let (angle, from, to) = parse_linear_gradient("linear-gradient(#abc, #def 40%)").unwrap();
+        assert_eq!(angle, 180.0);
+        assert_eq!(from, (0.0, rgba(0xaabbccff)));
+        assert_eq!(to, (0.4, rgba(0xddeeffff)));
+        assert!(parse_linear_gradient("radial-gradient(#fff, #000)").is_none());
+        assert!(parse_linear_gradient("linear-gradient(#fff)").is_none());
+        assert!(parse_linear_gradient("linear-gradient(90deg, not-a-color, #000)").is_none());
+        assert_eq!(split_gradient_arguments("a, rgba(1, 2, 3), b"), vec!["a", "rgba(1, 2, 3)", "b"]);
+    }
+
+    #[test]
+    fn node_paints_prefers_the_fill_stack() {
+        let node = text_node(serde_json::json!({
+            "fills": [
+                { "fill": "#111111", "visible": false },
+                { "fill": "linear-gradient(90deg, #ff0000 0%, #00ff00 100%)" }
+            ],
+            "fill": "#000000"
+        }));
+        let paints = node_paints(&node);
+        assert_eq!(paints, vec!["linear-gradient(90deg, #ff0000 0%, #00ff00 100%)"]);
+        let mut legacy = text_node(serde_json::json!({}));
+        legacy.fill = Some("#123456".into());
+        assert_eq!(node_paints(&legacy), vec!["#123456"]);
+        assert_eq!(hex_color(rgba(0x123456ff)), "#123456");
     }
 
     #[test]
