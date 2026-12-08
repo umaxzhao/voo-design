@@ -23,6 +23,7 @@ export default {
   "editor.comments.resolved": "已解决",
   "editor.comments.delete": "删除评论",
   "editor.comments.close": "关闭评论",
+  "editor.comments.backToList": "返回评论列表",
   "editor.comments.openFilter": "未解决",
   "editor.comments.allFilter": "全部",
   "editor.comments.empty": "还没有评论",
