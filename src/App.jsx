@@ -374,6 +374,7 @@ export default function App() {
                     agentGenerating={agentGenerating}
                     onOpenPanel={() => setMobileToolsOpen(false)}
                     onBotClick={() => setMobileToolsOpen(false)}
+                    commentsEnabled={isMobileViewport}
                   />
                 ) : (
                   <button

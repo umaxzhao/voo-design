@@ -119,6 +119,8 @@ export default function EditorToolbar({
   onImageTo3d = null,
   /** Shape menu: place a picture or video as its own image object. */
   onPlaceMedia = null,
+  /** False when the comments entry is hosted by the mobile tools row. */
+  commentsEnabled = true,
 }) {
   const { t } = useI18n();
   const motionVariant = variant === "motion";
@@ -266,7 +268,7 @@ export default function EditorToolbar({
         {EDITOR_BETA_ENABLED && onAddObject3d ? (
           <EditorObject3dMenu onAdd={onAddObject3d} />
         ) : null}
-        <CommentLauncherHost />
+        <CommentLauncherHost enabled={commentsEnabled} />
       </div>
     </div>
   );
@@ -291,6 +293,7 @@ EditorToolbar.propTypes = {
   removeBackgroundBusy: PropTypes.bool,
   onImageTo3d: PropTypes.func,
   onPlaceMedia: PropTypes.func,
+  commentsEnabled: PropTypes.bool,
 };
 
 export { EditorActions } from "./editor_actions.jsx";

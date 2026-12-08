@@ -438,3 +438,10 @@
     transition: none;
   }
 }
+
+/* Mobile comments host: match the round tools button it sits beside. */
+[data-mobile-comments-host="true"] [data-testid="editor-comments-toggle"] {
+  width: 2.5rem;
+  height: 2.5rem;
+  color: #f5f5f5;
+}
