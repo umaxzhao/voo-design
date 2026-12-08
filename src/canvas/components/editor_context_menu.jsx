@@ -62,12 +62,11 @@ export default function EditorContextMenu({
   const activeTargetNodeId =
     targetNodeId ?? engine?.sourceWorkflowNodeId ?? null;
 
-  // Focus the first menuitem when the menu mounts.
+  // Focus the menu itself so keyboard navigation starts at the top without
+  // painting a focus ring on the first item when the menu was opened by a
+  // right-click. Arrow keys then move into the items.
   useEffect(() => {
-    const firstItem = ref.current?.querySelector(
-      "[role='menuitem']:not([disabled])",
-    );
-    firstItem?.focus();
+    ref.current?.focus?.({ preventScroll: true });
   }, []);
 
   useEffect(() => {
@@ -198,6 +197,7 @@ export default function EditorContextMenu({
     <EditorContextMenuState.Provider value={submenuState}>
       <div
         ref={ref}
+        tabIndex={-1}
         onPointerOver={(event) => {
           const row = event.target.closest?.("[role=menuitem]");
           if (
@@ -254,7 +254,9 @@ export default function EditorContextMenu({
 
         {onImportMedia ? (
           <>
-            <div className="mx-1 my-0.5 h-px bg-white/10" />
+            {selectedCount === 0 && (onDuplicateCanvas || onDeleteCanvas) ? null : (
+              <div className="mx-1 my-0.5 h-px bg-white/10" />
+            )}
             <button
               type="button"
               role="menuitem"
