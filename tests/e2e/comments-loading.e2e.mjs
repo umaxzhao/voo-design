@@ -40,9 +40,10 @@ await withEditorBrowser(async ({ page, tool }) => {
   assert.equal([...requests].some(url => pattern.test(url)), false);
   await page.getByTestId("editor-comments-toggle").waitFor();
   const launcher = await page.getByTestId("editor-comments-toggle").boundingBox();
-  const navigation = await page.getByTestId("page-switcher").getByRole("button", { name: "Pages", exact: true }).boundingBox();
-  assert.ok(launcher.x >= navigation.x + navigation.width && Math.abs(launcher.y + launcher.height / 2 - navigation.y - navigation.height / 2) < 2,
-    "Comments must sit beside the page name on its right");
+  const actions = await page.getByTestId("editor-top-bar-actions").boundingBox();
+  assert.ok(launcher.x >= actions.x && launcher.x + launcher.width <= actions.x + actions.width &&
+    Math.abs(launcher.y + launcher.height / 2 - actions.y - actions.height / 2) < 2,
+    "Comments must sit in the top-right title actions, beside Share");
   checks.push("an empty editor exposes its comment launcher beside page navigation without downloading the comments surface");
 
   await page.evaluate(() => {

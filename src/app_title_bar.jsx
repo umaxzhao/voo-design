@@ -8,6 +8,7 @@ import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizont
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
+import { CommentLauncherHost } from "./canvas/components/comment_launcher_host.jsx";
 import SettingsDrawer from "./canvas/components/settings_drawer.jsx";
 import {
   requestWelcomeNew,
@@ -182,6 +183,7 @@ export default function AppTitleBar() {
                   aria-hidden="true"
                 />
               </div>
+              {!browserDrawerOpen ? <CommentLauncherHost /> : null}
             </>
           )}
           <button

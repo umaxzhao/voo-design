@@ -21,7 +21,6 @@ import DesignBotCanvasDrop, {
   hitTestBotDropTarget,
 } from "./design_bot_canvas_drop.jsx";
 import { useDockDesignBots } from "./use_active_design_bot.js";
-import { CommentLauncherHost } from "../comment_launcher_host.jsx";
 
 const DRAG_THRESHOLD_PX = 6;
 
@@ -478,7 +477,6 @@ export default function DesignBotDock({
           >
             <Plus size={14} strokeWidth={1.75} />
           </button>
-          <CommentLauncherHost />
         </div>
       </div>
 
