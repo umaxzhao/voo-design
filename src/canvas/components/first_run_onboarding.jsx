@@ -47,7 +47,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const contentRef = useRef(null);
   const [mode, setMode] = useState(getOnboardingMode);
   const [lightweightPlatform, setLightweightPlatform] = useState(
-    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.NONE,
+    () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
   );
   const [provider, setProvider] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
@@ -88,7 +88,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
     if (open) {
       setMode(getOnboardingMode());
       setLightweightPlatform(
-        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.NONE,
+        getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
       );
       setProvider("");
       setCustomModel("");

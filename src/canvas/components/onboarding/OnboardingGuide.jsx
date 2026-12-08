@@ -144,7 +144,7 @@ export default function OnboardingGuide({ open, onClose, steps }) {
     return (
       draft?.lightweightPlatform ||
       getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) ||
-      LIGHTWEIGHT_WEB_PLATFORM.NONE
+      LIGHTWEIGHT_WEB_PLATFORM.GEMINI
     );
   });
   const [selectedAgent, setSelectedAgent] = useState(() => {
