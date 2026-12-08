@@ -2,6 +2,7 @@ import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
 import { STRINGERS_STYLES } from "./stringers_styles_index.js";
+import { STRINGERS_BRANDS } from "./stringers_brands_index.js";
 import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
 /** Artifact design systems. These tokens style generated canvases, not VOO chrome. */
@@ -41,7 +42,12 @@ function defineSystem(
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
+    ...(Array.isArray(options.previews)
+      ? { previews: Object.freeze(options.previews.map((shot) => Object.freeze({ ...shot }))) }
+      : {}),
     cardUrl: options.cardUrl ?? null,
+    designMdUrl: options.designMdUrl ?? options.cardUrl ?? null,
+    referenceUrl: options.referenceUrl ?? null,
     sourceName: options.sourceName ?? null,
     sourceUrl: options.sourceUrl ?? null,
     // Extra art-direction lines appended to the generated brief, per locale.
@@ -112,7 +118,10 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           mode: style.mode,
           appTypes: style.appTypes,
           coverImage: style.coverImage,
+          ...(Array.isArray(style.previews) ? { previews: style.previews } : {}),
           cardUrl: style.cardUrl,
+          designMdUrl: style.designMdUrl ?? style.cardUrl ?? null,
+          referenceUrl: style.referenceUrl ?? null,
           sourceName: style.sourceName || defaultSourceName,
           sourceUrl: style.sourceUrl,
           brief: {
@@ -137,10 +146,38 @@ export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(GETDESIGN_MD_SYSTEMS, "getdesign.md"),
 );
 export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
+const BRAND_REFERENCE_SETS = Object.freeze({
+  figma: {
+    coverImage: "community/brand-references/figma-desktop.png",
+    previews: [
+      { label: "Desktop", src: "community/brand-references/figma-desktop.png" },
+      { label: "Phones", src: "community/brand-references/figma-mobile.png" },
+      { label: "Kit", src: "community/brands/figma/kit.png" },
+    ],
+  },
+  linear: {
+    coverImage: "community/brand-references/linear-desktop.png",
+    previews: [
+      { label: "Desktop", src: "community/brand-references/linear-desktop.png" },
+      { label: "Phones", src: "community/brand-references/linear-mobile.png" },
+      { label: "Kit", src: "community/brands/linear/kit.png" },
+    ],
+  },
+});
+
+function brandWithReferences(style) {
+  const extra = BRAND_REFERENCE_SETS[style.slug];
+  return extra ? { ...style, coverImage: extra.coverImage, previews: extra.previews } : style;
+}
+
+export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(STRINGERS_BRANDS.map(brandWithReferences), "Stringers"),
+);
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
+  ...STRINGERS_BRAND_DESIGN_SYSTEMS,
 });
 
 export const DESIGN_SYSTEMS = Object.freeze({

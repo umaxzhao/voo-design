@@ -1343,6 +1343,7 @@ export default {
   "editor.tool.polygon": "Polygon",
   "editor.tool.star": "Star",
   "editor.tool.arrow": "Arrow",
+  "editor.tool.placeMedia": "Image / video",
   "editor.tool.pen": "Pen",
   "editor.tool.curvaturePen": "Curvature Pen",
   "editor.tool.freePen": "Freeform Pen",

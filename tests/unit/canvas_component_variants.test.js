@@ -124,7 +124,9 @@ describe("component variant tools", () => {
     expect(result.results).toHaveLength(3);
     expect(result.results.every(entry => entry.status === "created")).toBe(true);
     expect(commits).toBe(1);
-    expect(Object.keys(doc().components)).toHaveLength(4);
+    // The source becomes State=Default (Figma component-set semantics), and
+    // Hover and Disabled are its two siblings: three variants, one commit.
+    expect(Object.keys(doc().components)).toHaveLength(3);
     editor.undo();
     expect(Object.keys(doc().components)).toEqual(["master_button"]);
   });

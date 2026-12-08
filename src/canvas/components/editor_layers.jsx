@@ -160,6 +160,7 @@ export default function EditorLayers({
   return <aside
     ref={panelRef}
     data-testid="editor-layers-panel"
+    data-rail-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     className={`editor-layers-resizable absolute ${sideClass} top-1/2 z-30 flex ${LAYERS_PANEL_MAX_HEIGHT_CLASS} max-sm:inset-x-3 max-sm:w-auto sm:w-64 -translate-y-1/2 flex-col rounded-3xl bg-black/95 p-3 shadow-panel backdrop-blur-md font-mono text-neutral-200 transition-[top,max-height,transform] duration-200 ease-out`}
     style={bottomInset > 0 ? {

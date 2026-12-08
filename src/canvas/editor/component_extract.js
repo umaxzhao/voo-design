@@ -15,6 +15,7 @@ import {
   getCanvasType,
 } from "./canvas-composition-model.js";
 import { applyInstanceOverrides } from "./instance-overrides.js";
+import { applyComponentProperties } from "./component_properties.js";
 import {
   getInstanceCamera,
   getInstanceView,
@@ -49,7 +50,10 @@ function cameraRotationDelta(base, camera) {
  * it is estimated from its font size; anything else needs a real size.
  */
 function boxOf(node) {
-  if (node.kind === "group") return null;
+  // A plain group is only the union of its children. A frame is a surface of
+  // its own, so its box counts even when the children are not selected.
+  const frame = node.kind === "group" && (node.isFrame || node.frame || node.containerType === "frame");
+  if (node.kind === "group" && !frame) return null;
   if (node.width > 0 && node.height > 0) return node;
   if (node.kind !== "text") return null;
   const lines = String(node.text ?? "").split("\n");
@@ -183,7 +187,10 @@ export function detachInstance(hostDoc, instanceId, componentDoc) {
   if (!componentDoc || !Array.isArray(componentDoc.nodes))
     throw new TypeError("The main component is not available");
   // What the instance drew, overrides included, is what stays behind.
-  const sourceDoc = applyInstanceOverrides(componentDoc, instanceNode.instance);
+  const sourceDoc = applyInstanceOverrides(
+    applyComponentProperties(componentDoc, instanceNode.componentProperties),
+    instanceNode.instance,
+  );
   const fit = instanceFit(sourceDoc, instanceNode);
   const origin = {
     x: instanceNode.x + fit.left,

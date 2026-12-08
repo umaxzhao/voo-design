@@ -8,6 +8,22 @@ import TypographyBasics from "./text-typography-basics.jsx";
 import TextAdvancedOptions from "./text-advanced-options.jsx";
 import { TextField, TextMetricField, TextSegmentedGroup, TextToggleButton } from "./text-typography-controls.jsx";
 
+function AutoWidthIcon() {
+  return (
+    <svg width="15" height="13" viewBox="0 0 15 13" fill="none" aria-hidden="true">
+      <path d="M1.8 6.5h11.4M1.8 6.5 3.8 4.6M1.8 6.5 3.8 8.4M13.2 6.5 11.2 4.6M13.2 6.5 11.2 8.4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function FixedWidthIcon() {
+  return (
+    <svg width="15" height="13" viewBox="0 0 15 13" fill="none" aria-hidden="true">
+      <path d="M3.2 2.2v8.6M11.8 2.2v8.6M3.2 6.5h8.6" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+
 export default function TextSection({ object, edit, editAndCommit, commitNow, selectedNodes = [] }) {
   const { t } = useI18n();
   const fixedWidth = object.boxWidth > 0;
@@ -23,19 +39,19 @@ export default function TextSection({ object, edit, editAndCommit, commitNow, se
           commitNow={commitNow}
           selectedNodes={selectedNodes}
         />
-        <div className={`grid gap-1.5 ${fixedWidth ? "grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)] max-sm:grid-cols-1" : "grid-cols-1"}`}>
+        <div className={`grid gap-1.5 ${fixedWidth ? "grid-cols-2" : "grid-cols-1"}`}>
           <TextField label={t("editor.props.widthMode")}>
             <TextSegmentedGroup>
               <TextToggleButton
                 active={!fixedWidth}
                 onClick={() => editAndCommit({ boxWidth: 0 })}
                 label={t("editor.props.autoWidth")}
-              >{t("editor.props.autoWidth")}</TextToggleButton>
+              ><AutoWidthIcon /></TextToggleButton>
               <TextToggleButton
                 active={fixedWidth}
                 onClick={() => editAndCommit({ boxWidth: Math.max(8, Math.round(object.boxWidth || object.width || 100)) })}
                 label={t("editor.props.fixedWidth")}
-              >{t("editor.props.fixedWidth")}</TextToggleButton>
+              ><FixedWidthIcon /></TextToggleButton>
             </TextSegmentedGroup>
           </TextField>
           {fixedWidth ? <TextMetricField

@@ -215,6 +215,7 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        data-rail-label={t("editor.properties")}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
@@ -232,6 +233,7 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        data-rail-label={t("editor.properties")}
         className={dynamicPanelClass}
         style={panelStyle}
         onMouseOver={promoteTitleOnHover}
@@ -268,6 +270,7 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        data-rail-label={t("editor.properties")}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
@@ -285,6 +288,7 @@ function EditorProperties({
     return (
       <aside
         data-testid="editor-properties-panel"
+        data-rail-label={t("editor.properties")}
         className={dynamicPanelClass}
         style={panelStyle}
         ref={panelRef}
@@ -316,6 +320,7 @@ function EditorProperties({
   return (
     <aside
       data-testid="editor-properties-panel"
+      data-rail-label={t("editor.properties")}
       className={dynamicPanelClass}
       style={panelStyle}
       ref={panelRef}

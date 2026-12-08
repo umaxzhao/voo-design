@@ -1,6 +1,6 @@
 import PropTypes from "prop-types";
 import { TOOL } from "../editor/editor_constants.js";
-import { marqueeItemForMode, TOOL_FAMILIES } from "../editor/tool_families.js";
+import { marqueeItemForMode, SELECTION_MENU_IDS, TOOL_FAMILIES } from "../editor/tool_families.js";
 import { useI18n } from "../use_i18n.js";
 import EditorFamilyMenu, { familyMenuItems } from "./editor_family_menu.jsx";
 import { toolFamilyIcon } from "./tool_family_icons.jsx";
@@ -42,6 +42,8 @@ export default function EditorMarqueeMenu({
   const ActiveIcon = toolFamilyIcon(currentItem?.icon || "selectionRect");
 
   const handleMainClick = () => {
+    // Re-pressing the button keeps the mode already chosen from the menu.
+    if (isActive) return;
     onMarqueeMode?.("rect");
     onTool(TOOL.MARQUEE);
   };
@@ -49,10 +51,13 @@ export default function EditorMarqueeMenu({
   const label = t("editor.tool.marquee") || "选区";
 
   const context = { tool, onTool, marqueeMode, onMarqueeMode };
-  const items = [
-    ...familyMenuItems(TOOL_FAMILIES.marquee, context),
-    ...familyMenuItems(TOOL_FAMILIES.lasso, context),
-  ];
+  const byKey = new Map(
+    [
+      ...familyMenuItems(TOOL_FAMILIES.marquee, context),
+      ...familyMenuItems(TOOL_FAMILIES.lasso, context),
+    ].map((item) => [item.key, item]),
+  );
+  const items = SELECTION_MENU_IDS.map((id) => byKey.get(id)).filter(Boolean);
 
   return (
     <EditorFamilyMenu menuId="marquee" items={items}>

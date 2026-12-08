@@ -211,7 +211,9 @@ export function createDrawingShapesApi({
       };
     });
     if (Number.isFinite(x) || Number.isFinite(y)) {
-      const bounds = penAnchorsBounds(pts, 1);
+      // The curve's own extent, not the stroke-padded box. Padding here
+      // slid every anchor by the padding before the node was even created.
+      const bounds = penAnchorsBounds(pts, 0);
       const dx = Number.isFinite(x) ? x - bounds.x : 0;
       const dy = Number.isFinite(y) ? y - bounds.y : 0;
       if (dx !== 0 || dy !== 0) {
@@ -222,11 +224,17 @@ export function createDrawingShapesApi({
         }));
       }
     }
-    const width =
-      Number.isFinite(Number(strokeWidth)) && Number(strokeWidth) > 0
-        ? Number(strokeWidth)
+    const explicitWidth = Number(strokeWidth);
+    const hasExplicitWidth = Number.isFinite(explicitWidth);
+    const filled = typeof fill === "string" && fill !== "" && fill !== "none";
+    // A filled mark with no stroke asked for (the dot grid, a blob) must not
+    // inherit the pen tool's white 1px stroke. An explicit width of 0 stays 0.
+    const width = hasExplicitWidth
+      ? Math.max(0, explicitWidth)
+      : filled && stroke === undefined
+        ? 0
         : DEFAULT_PEN_STROKE_WIDTH;
-    const node = createPenNode(pts, stroke ?? "#ffffff", width);
+    const node = createPenNode(pts, stroke ?? (width > 0 ? "#ffffff" : "none"), width);
     if (typeof fill === "string" && fill) node.fill = fill;
     setDoc(ops.addNode(getDoc(), node), { commit: false });
     selectMany([node.id]);

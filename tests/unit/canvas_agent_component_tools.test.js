@@ -158,6 +158,20 @@ describe("instance override tools", () => {
     expect(commits).toContain("AI: Set instance override");
   });
 
+  it("resolves a component layer by its name when the id is unknown", async () => {
+    const label = doc.components.canvas_master_a.nodes.find((node) => node.id === "master_label");
+    label.name = "Label";
+    const result = await executeCanvasTool("set_instance_override", {
+      instanceId: "inst_1",
+      childId: "Label",
+      patch: { text: "Named" },
+    });
+    expect(result.childId).toBe("master_label");
+    expect(
+      doc.nodes.find((node) => node.id === "inst_1").instance.overrides.nodes.master_label.text,
+    ).toBe("Named");
+  });
+
   it("targets the only overridable layer when childId is omitted", async () => {
     const result = await executeCanvasTool("set_instance_override", {
       instanceId: "inst_1",

@@ -36,6 +36,7 @@ html[data-theme="light"] .app-title-bar .text-white {
 
 html[data-theme="light"] .agent-composer {
   background: #ffffff !important;
+  border-color: rgb(0 0 0 / 0.12) !important;
 }
 
 html[data-theme="light"] .prompt-composer {

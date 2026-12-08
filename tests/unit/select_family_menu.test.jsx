@@ -109,14 +109,14 @@ const testIdOf = (id) => (node) => node.props?.["data-testid"] === id;
  * Calls EditorSelectMenu as a function under the hook harness. Slot 0 is the
  * `open` state and slot 1 the captured dropdown position.
  */
-function renderSelectMenu({ tool = TOOL.SELECT, open = false } = {}) {
+function renderSelectMenu({ tool = TOOL.SELECT, open = false, imageEditing = false } = {}) {
   const onTool = vi.fn();
   hooks.active = true;
   hooks.cursor = 0;
   hooks.slots = [open, { top: 60, left: 120 }];
   hooks.effects = [];
   try {
-    const tree = EditorSelectMenu({ tool, onTool });
+    const tree = EditorSelectMenu({ tool, onTool, imageEditing });
     return { tree, onTool };
   } finally {
     hooks.active = false;
@@ -152,6 +152,18 @@ describe("top toolbar Select menu", () => {
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-expanded="false"');
     expect(html).not.toContain('role="menu"');
+  });
+
+  it("lists Crop only while an image is selected", () => {
+    const { tree } = renderSelectMenu({ open: true, imageEditing: true });
+    const items = findAll(tree, (node) => node.props?.role === "menuitem");
+    expect(items.map((item) => item.props["data-testid"])).toEqual([
+      "editor-select-menu-select",
+      "editor-select-menu-crop",
+      "editor-select-menu-distort",
+      "editor-select-menu-perspective",
+      "editor-select-menu-puppet",
+    ]);
   });
 
   it("lists Select, Distort, Perspective and Puppet, in that order", () => {

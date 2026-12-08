@@ -1,3 +1,5 @@
+import { VOO_DESIGN_SKILL_CONTENT } from "./voo_design_skill.js";
+
 export const AGENT_SKILLS_KEY = "agent.skills";
 
 export const DESIGN_SKILL_PRESETS = Object.freeze([
@@ -534,9 +536,23 @@ export const DESIGN_SKILL_PRESETS = Object.freeze([
       "- Double-check every nested frame for clean clipping, zero overlapping text, and balanced padding.",
     ].join("\n"),
   }),
+  Object.freeze({
+    id: "preset-voo-design",
+    icon: "taste",
+    accent: "emerald",
+    name: "VOO Design",
+    author: "VOO",
+    descriptionKey: "agent.skills.preset.vooDesign",
+    description: "VOO Design v4.6: one art direction, layered collage, frame-safe auto layout, and a final self-audit.",
+    alwaysOn: true,
+    content: VOO_DESIGN_SKILL_CONTENT,
+  }),
 ]);
 
+export const UNIVERSAL_SKILL_IDS = Object.freeze(["preset-voo-design"]);
+
 export const DEFAULT_INSTALLED_SKILL_IDS = Object.freeze([
+  "preset-voo-design",
   "preset-frontend-design",
   "preset-impeccable",
   "preset-taste-skill",
@@ -561,12 +577,35 @@ export function getDefaultInstalledAgentSkills() {
     }));
 }
 
+function presetAsInstalledSkill(id) {
+  const preset = DESIGN_SKILL_PRESETS.find((item) => item.id === id);
+  if (!preset) return null;
+  return {
+    id: preset.id,
+    name: preset.name,
+    description: preset.description,
+    content: preset.content,
+    enabled: true,
+  };
+}
+
+/** House aesthetic stays installed. An explicit disable is kept. */
+export function ensureUniversalSkills(skills) {
+  const list = Array.isArray(skills) ? [...skills] : [];
+  for (const id of UNIVERSAL_SKILL_IDS) {
+    if (list.some((skill) => skill?.id === id)) continue;
+    const installed = presetAsInstalledSkill(id);
+    if (installed) list.unshift(installed);
+  }
+  return list;
+}
+
 export function resolveAgentSkills(stored) {
   if (stored === undefined || stored === null) {
     return getDefaultInstalledAgentSkills();
   }
   try {
-    return Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills();
+    return ensureUniversalSkills(Array.isArray(stored) ? validateAgentSkills(stored) : getDefaultInstalledAgentSkills());
   } catch {
     return getDefaultInstalledAgentSkills();
   }
@@ -679,8 +718,9 @@ export function selectRelevantSkills(
   skills = [],
   { userText = "", archetype = null, maxSkills = 3 } = {},
 ) {
+  const universal = new Set(UNIVERSAL_SKILL_IDS);
   const active = (Array.isArray(skills) ? skills : []).filter(
-    (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
+    (skill) => skill && !universal.has(skill.id) && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
   );
   if (!active.length) return [];
   const text = String(userText ?? "").trim();
@@ -719,17 +759,31 @@ export function selectRelevantSkills(
 }
 
 /** Builds a concise system-prompt block for enabled custom skills. */
+function universalSkillsForPrompt(skills) {
+  const list = Array.isArray(skills) ? skills : [];
+  return UNIVERSAL_SKILL_IDS.map((id) => {
+    const stored = list.find((skill) => skill?.id === id);
+    if (stored?.enabled === false) return null;
+    if (stored && typeof stored.content === "string" && stored.content.trim()) return stored;
+    return presetAsInstalledSkill(id);
+  }).filter(Boolean);
+}
+
 export function formatEnabledSkillsPrompt(
   skills = [],
   { userText = "", archetype = null, maxSkills = 3 } = {},
 ) {
+  const list = Array.isArray(skills) ? skills : [];
+  const universalIds = new Set(UNIVERSAL_SKILL_IDS);
+  const rest = list.filter((skill) => !universalIds.has(skill?.id));
   const chosen = userText
-    ? selectRelevantSkills(skills, { userText, archetype, maxSkills })
-    : (Array.isArray(skills) ? skills : []).filter(
+    ? selectRelevantSkills(rest, { userText, archetype, maxSkills })
+    : rest.filter(
         (skill) => skill && skill.enabled !== false && typeof skill.content === "string" && skill.content.trim(),
       );
-  if (!chosen.length) return "";
-  const lines = chosen.map(
+  const merged = [...universalSkillsForPrompt(list), ...chosen];
+  if (!merged.length) return "";
+  const lines = merged.map(
     (skill) =>
       `### Skill: ${skill.name}${skill.description ? ` — ${skill.description}` : ""}\n${skill.content.trim()}`,
   );

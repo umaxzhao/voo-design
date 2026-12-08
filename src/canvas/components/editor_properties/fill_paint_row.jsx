@@ -25,7 +25,7 @@ export default function FillPaintRow({
   const swatchTriggerRef = useRef(null);
   const preview = useFillPreview(object, getBitmap);
   const nativeImage = object.kind === NODE_KIND.IMAGE && (!object.fill || object.fill === "transparent");
-  const type = nativeImage ? "image" : fillTypeOf(object.fill);
+  const type = nativeImage || object.imageId || object.src ? "image" : fillTypeOf(object.fill);
   const fillOpacity = Math.round((object.fillOpacity ?? 1) * 100);
   const mixed = selectedPaints.length > 1 && selectedPaints.some(paint => (paint?.opacity ?? 1) !== (selectedPaints[0]?.opacity ?? 1));
   const imagePaint = object.kind === NODE_KIND.IMAGE && (object.imageId || object.src) ? {

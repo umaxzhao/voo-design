@@ -188,6 +188,7 @@ export default function AgentSkillsSettings() {
   const customSkills = skills.filter((item) => !presetIds.has(item.id));
 
   const togglePreset = (preset) => {
+    if (preset.alwaysOn) return;
     const existing = skills.find((item) => item.id === preset.id);
     if (existing) {
       save(skills.filter((item) => item.id !== preset.id));
@@ -261,8 +262,9 @@ export default function AgentSkillsSettings() {
                 type="button"
                 data-testid={`agent-skill-preset-toggle-${preset.id}`}
                 aria-pressed={active}
+                disabled={preset.alwaysOn === true}
                 onClick={() => togglePreset(preset)}
-                className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/30 ${
+                className={`mt-0.5 inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium outline-none transition-colors focus-visible:ring-1 focus-visible:ring-white/30 disabled:cursor-default ${
                   active
                     ? "bg-neutral-800 text-white hover:bg-neutral-700"
                     : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white"

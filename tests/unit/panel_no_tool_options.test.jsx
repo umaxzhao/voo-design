@@ -165,7 +165,7 @@ describe("top toolbar menus list every family mode", () => {
   });
 
   it("brush lists Normal, Smudge, Blur, Sharpen, Dodge, Burn and Sponge", () => {
-    const element = EditorBrushMenu({ tool: TOOL.BRUSH, onTool: noop });
+    const element = EditorBrushMenu({ tool: TOOL.BRUSH, onTool: noop, imageEditing: true });
     expect(openMenuItems(element)).toEqual(
       ["normal", "smudge", "blur", "sharpen", "dodge", "burn", "sponge"].map(
         (mode) => [`editor-brush-menu-${mode}`, `editor.brushMode.${mode}`],
@@ -176,7 +176,7 @@ describe("top toolbar menus list every family mode", () => {
   it("brush modes go through onBrushMode and switch to the brush tool", () => {
     const onTool = vi.fn();
     const onBrushMode = vi.fn();
-    const element = EditorBrushMenu({ tool: TOOL.ERASER, onTool, onBrushMode });
+    const element = EditorBrushMenu({ tool: TOOL.ERASER, onTool, onBrushMode, imageEditing: true });
     element.props.items.find((item) => item.key === "blur").onChoose();
     expect(onBrushMode).toHaveBeenCalledWith("blur");
     expect(onTool).toHaveBeenCalledWith(TOOL.BRUSH);
@@ -185,13 +185,13 @@ describe("top toolbar menus list every family mode", () => {
   it("marquee lists the marquee shapes and the lasso family", () => {
     const element = EditorMarqueeMenu({ tool: TOOL.MARQUEE, onTool: noop });
     expect(openMenuItems(element).map(([id]) => id)).toEqual([
-      "editor-marquee-menu-region",
       "editor-marquee-menu-rect",
       "editor-marquee-menu-ellipse",
-      "editor-marquee-menu-wand",
       "editor-marquee-menu-lasso",
       "editor-marquee-menu-poly",
       "editor-marquee-menu-magnetic",
+      "editor-marquee-menu-wand",
+      "editor-marquee-menu-region",
     ]);
   });
 
@@ -233,7 +233,7 @@ describe("top toolbar menus list every family mode", () => {
     ]);
   });
 
-  it("shapes lists all six shape tools", () => {
+  it("shapes lists the shape tools and image or video", () => {
     const element = ShapeToolsMenu({ tool: TOOL.RECT, onTool: noop });
     expect(openMenuItems(element).map(([, label]) => label)).toEqual([
       "editor.tool.rect",
@@ -242,12 +242,16 @@ describe("top toolbar menus list every family mode", () => {
       "editor.tool.polygon",
       "editor.tool.star",
       "editor.tool.arrow",
+      "editor.tool.placeMedia",
     ]);
     const onTool = vi.fn();
-    ShapeToolsMenu({ tool: TOOL.RECT, onTool })
-      .props.items.find((item) => item.key === TOOL.STAR)
-      .onChoose();
+    const onPlaceMedia = vi.fn();
+    const menu = ShapeToolsMenu({ tool: TOOL.RECT, onTool, onPlaceMedia });
+    menu.props.items.find((item) => item.key === TOOL.STAR).onChoose();
+    menu.props.items.find((item) => item.key === "place-media").onChoose();
     expect(onTool).toHaveBeenCalledWith(TOOL.STAR);
+    expect(onPlaceMedia).toHaveBeenCalledOnce();
+    expect(onTool).not.toHaveBeenCalledWith("place-media");
   });
 
   it("fill lists fill and gradient", () => {
@@ -258,7 +262,7 @@ describe("top toolbar menus list every family mode", () => {
     ]);
   });
 
-  it("the toolbar mounts a closed menu trigger for every family", () => {
+  it("the toolbar mounts a closed menu trigger for every visible family", () => {
     const html = renderToStaticMarkup(
       <EditorToolbar
         tool={TOOL.BRUSH}
@@ -268,9 +272,26 @@ describe("top toolbar menus list every family mode", () => {
         healingMode="aiRepair"
       />,
     );
-    for (const id of ["select", "marquee", "brush", "pen", "shapes", "fill", "healing"]) {
+    for (const id of ["select", "pen", "shapes", "fill"]) {
       expect(html).toContain(`data-testid="editor-${id}-menu-trigger"`);
     }
+    expect(html).not.toContain('data-testid="editor-marquee-menu-trigger"');
+    expect(html).not.toContain('data-testid="editor-brush-menu-trigger"');
+    expect(html).not.toContain('data-testid="editor-healing-menu-trigger"');
     expect(html).not.toContain('role="menu"');
+
+    const withImage = renderToStaticMarkup(
+      <EditorToolbar
+        tool={TOOL.BRUSH}
+        onTool={noop}
+        marqueeMode="rect"
+        brushMode="normal"
+        healingMode="aiRepair"
+        selectedNode={{ kind: "image" }}
+      />,
+    );
+    for (const id of ["select", "marquee", "brush", "pen", "shapes", "fill", "healing"]) {
+      expect(withImage).toContain(`data-testid="editor-${id}-menu-trigger"`);
+    }
   });
 });

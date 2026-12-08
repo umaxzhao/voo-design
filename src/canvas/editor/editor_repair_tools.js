@@ -40,7 +40,7 @@ export function createRepairTools({
   ) {
     const doc = getDoc();
     const node = findNode(doc, nodeId);
-    if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+    if (!node || node.locked || node.lockImagePixels) return false;
     const bitmap = cache.get(node);
     if (!bitmap) return false;
 

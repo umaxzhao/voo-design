@@ -272,3 +272,140 @@
 .editor-narrow [data-testid="editor-properties-panel"] {
   container: mobile-inspector / inline-size;
 }
+
+/* --------------------------------------------------------------------------
+ * 641-1023px: both side panels rest as a small grabber pill near the bottom
+ * of their edge, like the handle under an iPhone floating window. Hovering
+ * the pill (or the panel it opens) expands the panel in place; leaving
+ * collapses it back to the pill. The phone layout below 640px is unchanged.
+ * -------------------------------------------------------------------------- */
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"],
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"],
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"] {
+  position: absolute;
+  top: auto;
+  bottom: 5rem;
+  height: 0.75rem;
+  max-height: none;
+  width: 2.5rem;
+  min-width: 0;
+  padding: 0;
+  overflow: visible;
+  z-index: 30;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  transform: none;
+  transition: width 160ms ease;
+}
+
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"] {
+  left: 0.75rem;
+  right: auto;
+}
+
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"],
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"] {
+  right: 0.75rem;
+  left: auto;
+}
+
+/* The visible grabber: a short rounded bar, no text. */
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]::after,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]::after,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 2rem;
+  height: 0.25rem;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.85);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+
+/* A 4px bar is hard to hit: the invisible pad makes the hover target usable. */
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]::before,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]::before,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]::before {
+  content: "";
+  position: absolute;
+  inset: -0.75rem -0.5rem;
+}
+
+/* Expanded: the panel takes its usual column while hovered. */
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]:hover,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]:hover,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]:hover {
+  top: 4.5rem;
+  bottom: 5rem;
+  height: auto;
+  width: 16rem;
+  padding: 0.75rem;
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background: rgba(0, 0, 0, 0.95);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(12px);
+  z-index: 45;
+}
+
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]:hover::after,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]:hover::after,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]:hover::after,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]:hover::before,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]:hover::before,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]:hover::before {
+  display: none;
+}
+
+/* Resting: the panel keeps its layout but stays invisible behind the pill. */
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"] > *,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"] > *,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"] > * {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-layers-panel"]:hover > *,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-properties-panel"]:hover > *,
+[data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+  [data-testid="editor-history-panel"]:hover > * {
+  visibility: visible;
+  pointer-events: auto;
+}
+
+[data-testid="design-editor"].editor-compact-rail
+  [data-testid="editor-layers-resize"],
+[data-testid="design-editor"].editor-compact-rail .editor-panel-side-swap {
+  display: none;
+}
