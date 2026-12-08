@@ -305,6 +305,17 @@ impl CanvasLayers {
                     if let Some(image) = self.asset_image(id, state.assets) {
                         set_contents(layer, &image);
                         set_contents_gravity(layer, "resize");
+                        if let Some((x, y, width, height)) = node.image_crop() {
+                            let (natural_width, natural_height) = (
+                                image.width() as f32, image.height() as f32);
+                            if natural_width > 0.0 && natural_height > 0.0 {
+                                set_contents_rect(layer, rect(
+                                    f64::from(x / natural_width),
+                                    f64::from(y / natural_height),
+                                    f64::from((width / natural_width).clamp(0.0, 1.0)),
+                                    f64::from((height / natural_height).clamp(0.0, 1.0))));
+                            }
+                        }
                     }
                 }
                 apply_effect_stroke(layer, node, state.zoom);
@@ -838,6 +849,10 @@ fn set_masks_to_bounds(layer: Id, value: bool) {
 
 fn set_corner_radius(layer: Id, radius: f64) {
     unsafe { let _: () = msg_send![layer, setCornerRadius: radius]; }
+}
+
+fn set_contents_rect(layer: Id, rect: CGRect) {
+    unsafe { let _: () = msg_send![layer, setContentsRect: rect]; }
 }
 
 fn set_contents(layer: Id, image: &CGImage) {

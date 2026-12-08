@@ -68,6 +68,7 @@ pub struct EditorView {
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    crop_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -180,6 +181,7 @@ impl EditorView {
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
+            crop_cache: RefCell::new(HashMap::new()),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -583,6 +585,35 @@ impl EditorView {
             self.playback_task = None;
         }
         cx.notify();
+    }
+
+    /// Sub-image of an asset for an image crop. Keyed by asset and crop so a
+    /// paint does not re-copy pixels every frame.
+    fn cropped_image(&self, asset_id: &str, image: &Arc<RenderImage>, crop: (f32, f32, f32, f32)) -> Option<Arc<RenderImage>> {
+        let key = format!("{asset_id}:{:.1},{:.1},{:.1},{:.1}", crop.0, crop.1, crop.2, crop.3);
+        if let Some(cached) = self.crop_cache.borrow().get(&key) {
+            return Some(cached.clone());
+        }
+        let size = image.size(0);
+        let (width, height) = (size.width.0, size.height.0);
+        if width <= 0 || height <= 0 {
+            return None;
+        }
+        let left = (crop.0.round() as i32).clamp(0, width - 1);
+        let top = (crop.1.round() as i32).clamp(0, height - 1);
+        let crop_width = (crop.2.round() as i32).clamp(1, width - left);
+        let crop_height = (crop.3.round() as i32).clamp(1, height - top);
+        let source = image.as_bytes(0)?;
+        let mut pixels = Vec::with_capacity((crop_width * crop_height * 4) as usize);
+        for row in 0..crop_height {
+            let start = (((top + row) * width + left) * 4) as usize;
+            let end = start + (crop_width * 4) as usize;
+            pixels.extend_from_slice(source.get(start..end)?);
+        }
+        let buffer = image::RgbaImage::from_raw(crop_width as u32, crop_height as u32, pixels)?;
+        let cropped = Arc::new(RenderImage::new([Frame::new(buffer)]));
+        self.crop_cache.borrow_mut().insert(key, cropped.clone());
+        Some(cropped)
     }
 
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
@@ -1620,6 +1651,10 @@ impl EditorView {
                 "image" => {
                     let asset_id = node.extra.get("imageId").and_then(|value| value.as_str());
                     let Some(image) = asset_id.and_then(|id| self.images.get(id)).cloned() else { continue };
+                    let image = match (asset_id, node.image_crop()) {
+                        (Some(id), Some(crop)) => self.cropped_image(id, &image, crop).unwrap_or(image),
+                        _ => image,
+                    };
                     let paint = |window: &mut Window| {
                         let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
                         paint_effect_stroke(window, node, node_bounds, self.zoom);
@@ -2717,6 +2752,14 @@ fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Nod
     clips
 }
 
+/// Pixel size of an encoded image, reading only its header.
+fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
+    let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
+        .with_guessed_format().ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    (width > 0 && height > 0).then_some((width as f32, height as f32))
+}
+
 fn svg_escape(value: &str) -> String {
     value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
@@ -2981,6 +3024,19 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         out.push_str(&gradient_defs);
         out.push_str("  </defs>\n");
     }
+    let mut crop_defs = String::new();
+    for node in &document.nodes {
+        if node.kind == "image" && node.image_crop().is_some() {
+            crop_defs.push_str(&format!(
+                "    <clipPath id=\"crop-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
+                node.id, node.x, node.y, node.width, node.height));
+        }
+    }
+    if !crop_defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&crop_defs);
+        out.push_str("  </defs>\n");
+    }
     let mut effect_defs = String::new();
     for node in &document.nodes {
         if !node.visible || node.opacity <= 0.0 { continue; }
@@ -3105,9 +3161,22 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     .and_then(|id| assets.iter().find(|asset| asset.id == id));
                 match asset {
                     Some(asset) => {
-                        out.push_str(&format!(
-                            "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}{effect}/>\n",
-                            node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes)));
+                        let href = format!("data:{};base64,{}", asset.mime, STANDARD.encode(&asset.bytes));
+                        match node.image_crop().and_then(|crop| image_dimensions(&asset.bytes).map(|size| (crop, size))) {
+                            Some(((crop_x, crop_y, crop_width, crop_height), (natural_width, natural_height))) => {
+                                // Draw the whole bitmap scaled for the crop and clip
+                                // it to the layer box.
+                                let scale = node.width / crop_width.max(1.0);
+                                let draw_x = node.x - crop_x * scale;
+                                let draw_y = node.y - crop_y * scale;
+                                out.push_str(&format!(
+                                    "  <g clip-path=\"url(#crop-{})\"{opacity}{transform}{effect}>\n    <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"/>\n  </g>\n",
+                                    node.id, draw_x, draw_y, natural_width * scale, natural_height * scale, href));
+                            }
+                            None => out.push_str(&format!(
+                                "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"{}\"{opacity}{transform}{effect}/>\n",
+                                node.x, node.y, node.width, node.height, href)),
+                        }
                         if let Some((_, width, position)) = &stroke_info {
                             // Inset/expand so a centered SVG stroke lands inside
                             // or outside the node box like the PSD original.
@@ -3719,6 +3788,33 @@ mod tests {
         let svg = document_to_svg(&document, &[]);
         assert_eq!(svg.matches("stroke-width").count(), 1);
         assert!(svg.contains("stroke=\"#ff0000\" stroke-width=\"2\""));
+    }
+
+    #[test]
+    fn svg_export_crops_images_to_the_source_viewport() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut image = Node::rect(20.0, 10.0, 100.0, 60.0);
+        image.kind = "image".into();
+        image.fill = None;
+        image.extra.insert("imageId".into(), Value::String("asset-1".into()));
+        image.extra.insert("crop".into(), serde_json::json!({ "x": 4.0, "y": 2.0, "width": 8.0, "height": 6.0 }));
+        document.add(image);
+        // A 16x12 PNG ensures the drawn bitmap is twice the crop box.
+        let png = {
+            let buffer = image::RgbaImage::from_pixel(16, 12, image::Rgba([200, 80, 40, 255]));
+            let mut cursor = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(buffer)
+                .write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+            cursor.into_inner()
+        };
+        let asset = Asset { id: "asset-1".into(), mime: "image/png".into(), bytes: png };
+        let svg = document_to_svg(&document, &[asset]);
+        assert!(svg.contains("clipPath id=\"crop-"));
+        assert!(svg.contains("clip-path=\"url(#crop-"));
+        // scale = 100 / 8 = 12.5; draw x = 20 - 4 * 12.5 = -30.
+        assert!(svg.contains("x=\"-30\""), "{svg}");
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 
     #[test]

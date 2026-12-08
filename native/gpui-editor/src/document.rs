@@ -155,6 +155,17 @@ impl Node {
         self.has_blend_mode() || self.mask_id().is_some() || self.clip_to().is_some()
     }
 
+    /// Source-pixel crop of an image layer: `crop: {x, y, width, height}`.
+    pub fn image_crop(&self) -> Option<(f32, f32, f32, f32)> {
+        let crop = self.extra.get("crop")?.as_object()?;
+        let value = |key: &str| crop.get(key).and_then(Value::as_f64).map(|value| value as f32);
+        let (x, y, width, height) = (value("x")?, value("y")?, value("width")?, value("height")?);
+        if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 {
+            return None;
+        }
+        Some((x, y, width, height))
+    }
+
     /// Asset or URL backing a video layer.
     #[allow(dead_code)] // read by tests and by future playback
     pub fn video_asset(&self) -> Option<&str> {
@@ -2763,6 +2774,19 @@ mod tests {
         node.extra.remove("model");
         assert_eq!(node.model3d_format(), "glb");
         assert_eq!(node.model3d_stats(), (None, None));
+    }
+
+    #[test]
+    fn image_captures_read_valid_crops_only() {
+        let mut node = Node::rect(0.0, 0.0, 100.0, 80.0);
+        node.kind = "image".into();
+        assert_eq!(node.image_crop(), None);
+        node.extra.insert("crop".into(), serde_json::json!({ "x": 10, "y": 5, "width": 40, "height": 30 }));
+        assert_eq!(node.image_crop(), Some((10.0, 5.0, 40.0, 30.0)));
+        node.extra.insert("crop".into(), serde_json::json!({ "x": -1, "y": 0, "width": 40, "height": 30 }));
+        assert_eq!(node.image_crop(), None);
+        node.extra.insert("crop".into(), serde_json::json!({ "x": 0, "y": 0, "width": 0, "height": 30 }));
+        assert_eq!(node.image_crop(), None);
     }
 
     #[test]
