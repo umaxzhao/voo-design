@@ -51,6 +51,10 @@ export async function startEditorBrowserServer() {
       cacheDir,
       configFile: fileURLToPath(new URL("../../vite.config.js", import.meta.url)),
       logLevel: "error",
+      // The fixture only serves the editor app. Without an explicit entry, the
+      // dep scanner also walks website/ and extension/ HTML, whose generated
+      // assets are absent in a clean checkout and abort startup.
+      optimizeDeps: { entries: ["index.html"] },
       define: { "import.meta.env.VITE_CLI_BRIDGE_URL": JSON.stringify(`ws://127.0.0.1:${bridge.port}`) },
       server: { middlewareMode: true, hmr: { server }, watch: { ignored: ["**/dist/**"] } },
     });
