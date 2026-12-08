@@ -30,38 +30,50 @@ import {
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
 const HANDLE_RING_WIDTH = 1;
-/** Inset half a pixel so a one-pixel stroke lands on device pixel edges. */
-function strokeCrispRect(ctx, x, y, width, height) {
+/** The 1px selection stroke, centred on half pixels so every side is crisp. */
+function strokeBox(x, y, width, height) {
   const left = Math.round(x) + FRAME_WIDTH / 2;
   const top = Math.round(y) + FRAME_WIDTH / 2;
-  const right = Math.round(x + width);
-  const bottom = Math.round(y + height);
-  ctx.strokeRect(
+  const right = Math.round(x + width) - FRAME_WIDTH / 2;
+  const bottom = Math.round(y + height) - FRAME_WIDTH / 2;
+  return {
     left,
     top,
-    right - left - FRAME_WIDTH,
-    bottom - top - FRAME_WIDTH,
-  );
+    right,
+    bottom,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  };
 }
 
-/** Align handle centres with the inset outline. */
-function frameCentre(point) {
+function strokeCrispRect(ctx, x, y, width, height) {
+  const box = strokeBox(x, y, width, height);
+  ctx.strokeRect(box.left, box.top, box.width, box.height);
+}
+
+/** Put a handle on the same centreline as the stroked selection frame. */
+function frameCentre(point, screen) {
+  const box = strokeBox(screen.x, screen.y, screen.width, screen.height);
+  const onLeft = point.x <= screen.x + 0.01;
+  const onRight = point.x >= screen.x + screen.width - 0.01;
+  const onTop = point.y <= screen.y + 0.01;
+  const onBottom = point.y >= screen.y + screen.height - 0.01;
   return {
-    x: Math.round(point.x) + FRAME_WIDTH / 2,
-    y: Math.round(point.y) + FRAME_WIDTH / 2,
+    x: onLeft ? box.left : onRight ? box.right : (box.left + box.right) / 2,
+    y: onTop ? box.top : onBottom ? box.bottom : (box.top + box.bottom) / 2,
   };
 }
 
 /** One resize handle: a white square inside a selection-coloured ring. */
 function paintHandle(ctx, point, color, size = HANDLE_SIZE) {
   const half = size / 2;
-  const px = Math.round(point.x);
-  const py = Math.round(point.y);
+  const x = point.x - half;
+  const y = point.y - half;
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(px - half + 0.5, py - half + 0.5, size, size);
+  ctx.fillRect(x, y, size, size);
   ctx.strokeStyle = color;
   ctx.lineWidth = HANDLE_RING_WIDTH;
-  ctx.strokeRect(px - half + 0.5, py - half + 0.5, size, size);
+  ctx.strokeRect(x, y, size, size);
 }
 
 /**
@@ -161,28 +173,30 @@ export function drawSelection(
     if (sectionRadius > 0) {
       // Trace the Section's own rounded edge instead of adding a second,
       // square selection box on top of it.
+      const box = strokeBox(screen.x, screen.y, screen.width, screen.height);
       ctx.beginPath();
-      roundRectPath(
-        ctx,
-        Math.round(screen.x) + FRAME_WIDTH / 2,
-        Math.round(screen.y) + FRAME_WIDTH / 2,
-        Math.max(0, screen.width - FRAME_WIDTH),
-        Math.max(0, screen.height - FRAME_WIDTH),
-        sectionRadius,
-      );
+      roundRectPath(ctx, box.left, box.top, box.width, box.height, sectionRadius);
       ctx.stroke();
     } else {
       strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height);
     }
-    // Same inset the frame got, so handle and frame share a centreline.
-    screenHandles = handlePoints(screen).map(frameCentre);
+    // Same centreline the frame was stroked on, including the far edges.
+    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen));
   }
 
   if (withHandles) {
     screenHandles.forEach((point) => paintHandle(ctx, point, strokeColor));
 
     // Render rotation handle stem and grip knob matching rotationHandleGeometry (never on a Frame)
-    if (node && !node.isFrame && !node.frame && node.kind !== "frame") {
+    if (
+      node &&
+      !node.isFrame &&
+      !node.frame &&
+      node.kind !== "frame" &&
+      !node.isSection &&
+      node.containerType !== "section" &&
+      node.kind !== "section"
+    ) {
       const geom = rotationHandleGeometry(node, viewport.zoom);
       if (geom?.base && geom?.grip) {
         const baseScreen = docToScreenPoint(geom.base, viewport);
@@ -363,7 +377,7 @@ export function drawSelectionSet(ctx, nodes, viewport) {
     // and on the frame's centreline, same as the axis-aligned case.
     ctx.setLineDash([]);
     handlePoints(box).forEach((point) =>
-      paintHandle(ctx, frameCentre(point), SELECTION_COLOR),
+      paintHandle(ctx, frameCentre(point, box), SELECTION_COLOR),
     );
   }
 
