@@ -2502,6 +2502,35 @@ fn document_signature(document: &Document, salt: u64) -> Option<u64> {
     Some(hasher.finish())
 }
 
+/// Color-matrix filter for an adjustment layer's enabled scalar adjustments.
+fn adjustment_filter(node: &Node) -> Option<String> {
+    let adjustments = node.extra.get("adjustments")?.as_object()?;
+    let enabled = |key: &str| adjustments.get(key)
+        .and_then(|value| value.get("enabled")).and_then(Value::as_bool).unwrap_or(false);
+    let amount = |key: &str| adjustments.get(key)
+        .and_then(|value| value.get("value")).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    let mut primitives = String::new();
+    if enabled("hue") {
+        primitives.push_str(&format!(
+            "      <feColorMatrix type=\"hueRotate\" values=\"{}\"/>\n", amount("hue")));
+    }
+    if enabled("saturation") {
+        primitives.push_str(&format!(
+            "      <feColorMatrix type=\"saturate\" values=\"{}\"/>\n",
+            (1.0 + amount("saturation") / 100.0).max(0.0)));
+    }
+    if enabled("brightness") || enabled("contrast") {
+        let brightness = if enabled("brightness") { amount("brightness") / 100.0 } else { 0.0 };
+        let contrast = if enabled("contrast") { 1.0 + amount("contrast") / 100.0 } else { 1.0 };
+        let offset = 0.5 * (1.0 - contrast) + brightness;
+        primitives.push_str(&format!(
+            "      <feColorMatrix type=\"matrix\" values=\"{c} 0 0 0 {o}  0 {c} 0 0 {o}  0 0 {c} 0 {o}  0 0 0 1 0\"/>\n",
+            c = contrast, o = offset));
+    }
+    if primitives.is_empty() { return None; }
+    Some(format!("    <filter id=\"adjust-{}\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"120%\">\n{primitives}    </filter>\n", node.id))
+}
+
 fn svg_node_effects(node: &Node) -> Option<String> {
     let effects = node.extra.get("effects");
     let mut primitives = String::new();
@@ -2685,6 +2714,15 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         out.push_str(&effect_defs);
         out.push_str("  </defs>\n");
     }
+    let mut adjustment_defs = String::new();
+    for node in &document.nodes {
+        if let Some(filter) = adjustment_filter(node) { adjustment_defs.push_str(&filter); }
+    }
+    if !adjustment_defs.is_empty() {
+        out.push_str("  <defs>\n");
+        out.push_str(&adjustment_defs);
+        out.push_str("  </defs>\n");
+    }
     let clipping: Vec<&Node> = document.nodes.iter()
         .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
         .collect();
@@ -2706,8 +2744,18 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
         out.push_str(&defs);
         out.push_str("  </defs>\n");
     }
+    let mut group_start = out.len();
     for node in &document.nodes {
         if !node.visible || node.opacity <= 0.0 { continue; }
+        if node.kind == "adjustment" {
+            // An adjustment filters the backdrop painted so far.
+            if adjustment_filter(node).is_some() {
+                let inner = out.split_off(group_start);
+                out.push_str(&format!("  <g filter=\"url(#adjust-{})\">\n{inner}  </g>\n", node.id));
+                group_start = out.len();
+            }
+            continue;
+        }
         if node.kind == "group" && !node.is_frame { continue; }
         let clips = clipping_ancestors(node, document);
         for frame in &clips {
@@ -3222,6 +3270,33 @@ mod tests {
         assert_ne!(document_signature(&document, 2).unwrap(), first);
         document.set_fill(&id, "#ff0000").unwrap();
         assert_ne!(document_signature(&document, 1).unwrap(), first);
+    }
+
+    #[test]
+    fn adjustment_layers_wrap_the_backdrop_and_darken_raster_export() {
+        let mut document = Document::new(40.0, 20.0);
+        let mut rect = Node::rect(0.0, 0.0, 40.0, 20.0);
+        rect.fill = Some("#ffffff".into());
+        document.add(rect);
+        let average = |png: &[u8]| -> f64 {
+            let decoded = image::load_from_memory(png).unwrap().to_rgba8();
+            decoded.pixels()
+                .map(|pixel| pixel[0] as f64 + pixel[1] as f64 + pixel[2] as f64)
+                .sum::<f64>() / (decoded.pixels().len() as f64 * 3.0)
+        };
+        let plain = average(&document_to_png(&document, &[], 1.0).unwrap());
+
+        let mut adjustment = Node::rect(0.0, 0.0, 40.0, 20.0);
+        adjustment.kind = "adjustment".into();
+        adjustment.extra.insert("adjustments".into(), serde_json::json!({
+            "brightness": { "enabled": true, "value": -50 }
+        }));
+        document.add(adjustment);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<feColorMatrix type=\"matrix\""));
+        assert!(svg.contains("filter=\"url(#adjust-"));
+        let adjusted = average(&document_to_png(&document, &[], 1.0).unwrap());
+        assert!(adjusted < plain - 5.0, "adjusted {adjusted} vs plain {plain}");
     }
 
     #[test]
