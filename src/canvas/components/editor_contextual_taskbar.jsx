@@ -103,6 +103,7 @@ function MoreMenuItem({
   id,
   icon,
   shortcut,
+  hint = null,
   disabled = false,
   onClick,
 }) {
@@ -110,21 +111,69 @@ function MoreMenuItem({
     <button
       type="button"
       role="menuitem"
+      id={id}
       data-testid={`editor-taskbar-${id}`}
       disabled={disabled}
       onClick={onClick}
-      className="flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+      className="flex w-full items-start gap-2 rounded-lg px-2.5 py-1.5 text-left text-[11px] text-neutral-200 transition-colors hover:bg-white/[0.08] hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
     >
-      <span className="flex h-3.5 w-3.5 shrink-0 items-center justify-center text-neutral-400">
+      <span className="mt-px flex h-3.5 w-3.5 shrink-0 items-center justify-center text-neutral-400">
         {icon}
       </span>
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{label}</span>
+        {hint ? (
+          <span className="mt-0.5 block truncate text-[10px] leading-snug text-neutral-500">{hint}</span>
+        ) : null}
+      </span>
       {shortcut ? (
         <span className="shrink-0 font-mono text-[10px] text-neutral-400">
           {shortcut}
         </span>
       ) : null}
     </button>
+  );
+}
+
+/** One entry that opens the prompt-led menu of a type's AI tools. */
+function AiToolsMenu({
+  open,
+  onToggle,
+  title,
+  hint,
+  items,
+}) {
+  return (
+    <div className="relative">
+      <Action
+        id="ai-tools"
+        label={title}
+        icon={<IconSparkles size={14} strokeWidth={1.5} />}
+        ai
+        active={open}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={onToggle}
+      />
+      {open ? (
+        <div
+          role="menu"
+          data-testid="editor-taskbar-ai-tools-menu"
+          className="absolute bottom-full left-0 z-50 mb-2 w-60 rounded-xl bg-neutral-900 p-1.5 shadow-pop"
+        >
+          <div className="px-2.5 pb-1.5 pt-1" data-testid="editor-taskbar-ai-tools-guide">
+            <p className="text-[11px] font-medium text-neutral-100">{title}</p>
+            <p className="mt-0.5 text-[10px] leading-snug text-neutral-500">{hint}</p>
+          </div>
+          <div className="mx-1.5 mb-1 h-px bg-white/10" />
+          <div className="flex flex-col gap-0.5">
+            {items.map((item) => (
+              <MoreMenuItem key={item.id} {...item} />
+            ))}
+          </div>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
@@ -195,6 +244,7 @@ function EditorContextualTaskBar({
   const [aiInputMode, setAiInputMode] = useState("agent");
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [aiToolsOpen, setAiToolsOpen] = useState(true);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -388,6 +438,13 @@ function EditorContextualTaskBar({
     setAiInputOpen(false);
     setAiInputMode("agent");
   };
+  const toggleAiTools = () => {
+    setAiToolsOpen((open) => !open);
+    setMoreOpen(false);
+    setAdjustOpen(false);
+    setImageTo3dOpen(false);
+    closeAiInput();
+  };
   const openAiPromptMode = (mode) => {
     if (hoverCloseTimerRef.current) {
       clearTimeout(hoverCloseTimerRef.current);
@@ -398,6 +455,7 @@ function EditorContextualTaskBar({
       return;
     }
     setMoreOpen(false);
+    setAiToolsOpen(false);
     setAdjustOpen(false);
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
@@ -586,6 +644,7 @@ function EditorContextualTaskBar({
       <Divider />
       {action("more", <IconMore size={14} strokeWidth={1.5} />, () => {
         setMoreOpen(!moreOpen);
+        setAiToolsOpen(false);
         setAdjustOpen(false);
         setImageTo3dOpen(false);
         closeAiInput();
@@ -597,94 +656,133 @@ function EditorContextualTaskBar({
       })}
     </>
   );
-  const ai = <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">{!hasSelection && type === "image" ? <>{action("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
-      openAiPromptMode("image-redesign");
-    }, {
-      label: t("editor.taskbar.imageRedesign"),
-      ai: true,
-      active: aiInputOpen && effectiveAiMode === "image-redesign",
-    })}{action("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, () => {
-      void removeBackground?.();
-    }, {
-      label: label("matting"),
-      ai: true,
-      disabled: maskBusy || !removeBackground
-    })}{onRepaint ? action("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, () => {
-      if (aiInputOpen && isRepaintInput) {
-        closeAiInput();
-        return;
-      }
-      setAiInputMode("repaint");
-      setAiInputOpen(true);
-      setMoreOpen(false);
-      setAdjustOpen(false);
-      setImageTo3dOpen(false);
-    }, {
-      label: label("repaint"),
-      ai: true,
-      disabled: repaintBusy,
-      active: aiInputOpen && isRepaintInput,
-    }) : null}{onOutpaint ? action("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, () => {
-      void onOutpaint();
-    }, {
-      label: label("outpaint"),
-      ai: true,
-      disabled: repaintBusy,
-    }) : null}{onUpscale ? action("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, () => {
-      void onUpscale(2);
-    }, {
-      label: t("editor.upscale.2x"),
-      ai: true,
-      disabled: upscaleBusy,
-    }) : null}{onAutoEnhance ? action("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, () => {
-      void onAutoEnhance();
-    }, {
-      label: label("autoEnhance"),
-      ai: true,
-    }) : null}{onVectorize ? action("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, () => {
-      setMoreOpen(false);
-      setAdjustOpen(false);
-      setImageTo3dOpen(false);
-      closeAiInput();
-      void runUnlimitedSvg();
-    }, {
-      label: unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"),
-      ai: true,
-      active: unlimitedSvgBusy,
-    }) : null}<Divider />{onImageTo3d ? action("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, () => {
-      setImageTo3dOpen((open) => !open);
-      setMoreOpen(false);
-      setAdjustOpen(false);
-      closeAiInput();
-    }, {
-      label: t("hy3d.action"),
-      ai: true,
-      active: imageTo3dOpen,
-      "aria-haspopup": "dialog",
-      "aria-expanded": imageTo3dOpen,
-      disabled: imageTo3dBusy,
-    }) : null}{action("image-to-video", <Film size={14} strokeWidth={1.5} />, () => {
-      dispatchToAgent({
-        prompt: t("editor.taskbar.imageToVideoPrompt"),
-        intent: "image-to-video",
-        context: extractNodeContext(node),
-        autoSend: true,
-        headless: true,
-      });
-    }, {
-      label: t("editor.taskbar.imageToVideo"),
-      ai: true,
-    })}</> : null}{hasSelection && typeof onRepaint === "function" ? action("ai-sparkle", <QuickbarAiIcon />, () => {
-      setAiInputMode("repaint");
-      setAiInputOpen(open => !open);
-      setMoreOpen(false);
-      setAdjustOpen(false);
-    }, {
-      label: label("repaint"),
-      ai: true,
-      active: aiInputOpen && isRepaintInput,
-      "aria-expanded": aiInputOpen
-    }) : null}{!hasSelection && type === "image" ? moreButton : null}</div>;
+  const toolItem = (id, icon, labelText, hint, onClick, extra = {}) => ({
+    id,
+    icon,
+    label: labelText,
+    hint,
+    onClick: () => {
+      setAiToolsOpen(false);
+      onClick();
+    },
+    ...extra,
+  });
+  const aiToolItems = () => {
+    if (hasSelection && typeof onRepaint === "function") {
+      return [
+        toolItem("ai-sparkle", <QuickbarAiIcon />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+          setAiInputMode("repaint");
+          setAiInputOpen(true);
+          setMoreOpen(false);
+          setAdjustOpen(false);
+        }),
+      ];
+    }
+    if (type === "image") {
+      return [
+        toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign")),
+        toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
+        ...(onRepaint ? [toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+          if (aiInputOpen && isRepaintInput) {
+            closeAiInput();
+            return;
+          }
+          setAiInputMode("repaint");
+          setAiInputOpen(true);
+          setMoreOpen(false);
+          setAdjustOpen(false);
+          setImageTo3dOpen(false);
+        }, { disabled: repaintBusy })] : []),
+        ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
+        ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
+        ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
+        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
+          setMoreOpen(false);
+          setAdjustOpen(false);
+          setImageTo3dOpen(false);
+          closeAiInput();
+          void runUnlimitedSvg();
+        })] : []),
+        ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
+          setImageTo3dOpen(true);
+          setMoreOpen(false);
+          setAdjustOpen(false);
+          closeAiInput();
+        }, { disabled: imageTo3dBusy })] : []),
+        toolItem("image-to-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.imageToVideo"), t("editor.taskbar.aiToolHints.imageToVideo"), () => {
+          dispatchToAgent({
+            prompt: t("editor.taskbar.imageToVideoPrompt"),
+            intent: "image-to-video",
+            context: extractNodeContext(node),
+            autoSend: true,
+            headless: true,
+          });
+        }),
+      ];
+    }
+    if (type === "text") {
+      return [
+        toolItem("ai-rewrite", <PenLine size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRewrite"), t("editor.taskbar.aiToolHints.rewrite"), () => openAiPromptMode("text-rewrite")),
+        toolItem("ai-polish", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiPolish"), t("editor.taskbar.aiToolHints.polish"), () => {
+          dispatch(t("editor.taskbar.aiPolishPrompt"), extractNodeContext(node), "text-polish");
+        }),
+        toolItem("ai-translate", <Languages size={14} strokeWidth={1.5} />, t("editor.taskbar.aiTranslate"), t("editor.taskbar.aiToolHints.translate"), () => openAiPromptMode("text-translate")),
+      ];
+    }
+    if (type === "frame") {
+      return [
+        toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("frame-redesign")),
+        toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
+          dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
+        }),
+        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("frame-restyle")),
+      ];
+    }
+    if (type === "shape") {
+      return [
+        toolItem("ai-edit-shape", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEditShape"), t("editor.taskbar.aiToolHints.editShape"), () => openAiPromptMode("shape-edit")),
+        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("shape-restyle")),
+        toolItem("ai-render-shape", <IconWand size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRenderShape"), t("editor.taskbar.aiToolHints.renderShape"), () => openAiPromptMode("shape-render")),
+      ];
+    }
+    if (type === "section" || type === "group" || type === "multi") {
+      return [
+        toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("group-redesign")),
+        toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
+          dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractSelectionBundleContext(), "group-layout");
+        }),
+        toolItem("ai-restyle", <Palette size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRestyle"), t("editor.taskbar.aiToolHints.restyle"), () => openAiPromptMode("group-restyle")),
+        toolItem("ai-gen-image", <IconImage size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenImage"), t("editor.taskbar.aiToolHints.genImage"), () => openAiPromptMode("selection-to-image")),
+        toolItem("ai-gen-video", <Film size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenVideo"), t("editor.taskbar.aiToolHints.genVideo"), () => openAiPromptMode("selection-to-video")),
+        toolItem("ai-gen-html", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGenHtml"), t("editor.taskbar.aiToolHints.genHtml"), () => openAiPromptMode("selection-to-html")),
+        toolItem("ai-gen-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("editor.taskbar.aiGen3d"), t("editor.taskbar.aiToolHints.gen3d"), () => openAiPromptMode("selection-to-3d")),
+      ];
+    }
+    if (type === "video") {
+      return [
+        toolItem("video-to-video", <Sparkle size={14} strokeWidth={1.5} />, t("editor.taskbar.videoToVideo"), t("editor.taskbar.aiToolHints.videoEdit"), () => openAiPromptMode("video-edit")),
+      ];
+    }
+    if (type === "model3d") {
+      return [
+        toolItem("ai-edit-3d", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiEdit3d"), t("editor.taskbar.aiToolHints.edit3d"), () => openAiPromptMode("model3d-edit")),
+      ];
+    }
+    return [];
+  };
+  const aiTools = aiToolItems();
+  const ai = aiTools.length ? (
+    <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">
+      <AiToolsMenu
+        open={aiToolsOpen}
+        onToggle={toggleAiTools}
+        title={t("editor.taskbar.aiTools")}
+        hint={t("editor.taskbar.aiToolsHint")}
+        items={aiTools}
+      />
+      {!hasSelection && type === "image" ? moreButton : null}
+    </div>
+  ) : null;
   const islandDoc = timelineExpanded && type === "frame" ? engine?.getDocument?.() : null;
   const showEmbeddedTimeline = Boolean(timelineExpanded && type === "frame" && engine && islandDoc);
   const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
@@ -859,49 +957,9 @@ function EditorContextualTaskBar({
             }} />
         {ai}
       </> : <>
-      {type === "text" && <>
-        {action("ai-rewrite", <PenLine size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("text-rewrite");
-            }, {
-              label: t("editor.taskbar.aiRewrite"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "text-rewrite",
-            })}
-        {action("ai-polish", <IconWand size={14} strokeWidth={1.5} />, () => {
-              dispatch(t("editor.taskbar.aiPolishPrompt"), extractNodeContext(node), "text-polish");
-            }, {
-              label: t("editor.taskbar.aiPolish"),
-              ai: true,
-            })}
-        {action("ai-translate", <Languages size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("text-translate");
-            }, {
-              label: t("editor.taskbar.aiTranslate"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "text-translate",
-            })}
-      </>}
+      {type === "text" && ai}
       {type === "frame" && <>
-        {action("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("frame-redesign");
-            }, {
-              label: t("editor.taskbar.aiRedesign"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "frame-redesign",
-            })}
-        {action("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
-              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
-            }, {
-              label: t("editor.taskbar.aiSmartLayout"),
-              ai: true,
-            })}
-        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("frame-restyle");
-            }, {
-              label: t("editor.taskbar.aiRestyle"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "frame-restyle",
-            })}
+        {ai}
         <Divider />
         {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
               setMoreOpen(false);
@@ -924,88 +982,10 @@ function EditorContextualTaskBar({
               label: t("toolbar.preview"),
             })}
       </>}
-      {type === "shape" && <>
-        {action("ai-edit-shape", <IconSparkles size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("shape-edit");
-            }, {
-              label: t("editor.taskbar.aiEditShape"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "shape-edit",
-            })}
-        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("shape-restyle");
-            }, {
-              label: t("editor.taskbar.aiRestyle"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "shape-restyle",
-            })}
-        {action("ai-render-shape", <IconWand size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("shape-render");
-            }, {
-              label: t("editor.taskbar.aiRenderShape"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "shape-render",
-            })}
-      </>}
-      {(type === "section" || type === "group" || type === "multi") && <>
-        {action("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("group-redesign");
-            }, {
-              label: t("editor.taskbar.aiRedesign"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "group-redesign",
-            })}
-        {action("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, () => {
-              dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractSelectionBundleContext(), "group-layout");
-            }, {
-              label: t("editor.taskbar.aiSmartLayout"),
-              ai: true,
-            })}
-        {action("ai-restyle", <Palette size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("group-restyle");
-            }, {
-              label: t("editor.taskbar.aiRestyle"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "group-restyle",
-            })}
-        <Divider />
-        {action("ai-gen-image", <IconImage size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("selection-to-image");
-            }, {
-              label: t("editor.taskbar.aiGenImage"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "selection-to-image",
-            })}
-        {action("ai-gen-video", <Film size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("selection-to-video");
-            }, {
-              label: t("editor.taskbar.aiGenVideo"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "selection-to-video",
-            })}
-        {action("ai-gen-html", <Code2 size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("selection-to-html");
-            }, {
-              label: t("editor.taskbar.aiGenHtml"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "selection-to-html",
-            })}
-        {action("ai-gen-3d", <IconBox3 size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("selection-to-3d");
-            }, {
-              label: t("editor.taskbar.aiGen3d"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "selection-to-3d",
-            })}
-      </>}
+      {type === "shape" && ai}
+      {(type === "section" || type === "group" || type === "multi") && ai}
       {type === "video" && <>
-        {action("video-to-video", <Sparkle size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("video-edit");
-            }, {
-              label: t("editor.taskbar.videoToVideo"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "video-edit",
-            })}
+        {ai}
         <Divider />
         {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
               edit({
@@ -1020,13 +1000,7 @@ function EditorContextualTaskBar({
             })}
       </>}
       {type === "model3d" && <>
-        {action("ai-edit-3d", <IconSparkles size={14} strokeWidth={1.5} />, () => {
-              openAiPromptMode("model3d-edit");
-            }, {
-              label: t("editor.taskbar.aiEdit3d"),
-              ai: true,
-              active: aiInputOpen && effectiveAiMode === "model3d-edit",
-            })}
+        {ai}
         <Divider />
         {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {

@@ -53,6 +53,18 @@ describe("Figma-style Section container & multi-Frame AI taskbar", () => {
     expect(adopted.nodes.find((n) => n.id === "f-1")?.parentId).toBe("sec-1");
     expect(adopted.nodes.find((n) => n.id === "f-2")?.parentId).toBe("sec-1");
 
+    const clipped = {
+      isCanvasRoot: true,
+      nodes: [
+        { id: "edge", kind: "image", x: 560, y: 40, width: 200, height: 120 },
+        { id: "clear", kind: "image", x: 900, y: 40, width: 80, height: 80 },
+        { id: "sec-2", kind: "group", isSection: true, containerType: "section", x: 0, y: 0, width: 600, height: 400 },
+      ],
+    };
+    const clippedAdopted = adoptEnclosedSiblingsIntoFrame(clipped, "sec-2");
+    expect(clippedAdopted.nodes.find((n) => n.id === "edge")?.parentId).toBe("sec-2");
+    expect(clippedAdopted.nodes.find((n) => n.id === "clear")?.parentId).toBeUndefined();
+
     const dragDoc = {
       isCanvasRoot: true,
       nodes: [

@@ -61,7 +61,7 @@ export { Info as IconInfo } from "lucide-react";
 export { TriangleAlert as IconAlertTriangle } from "lucide-react";
 export { ExternalLink as IconExternalLink } from "lucide-react";
 export { Frame as IconFrame } from "lucide-react";
-export { SquareDashed as IconSection } from "lucide-react";
+export { LayoutFreeform as IconSection } from "lucide-react";
 export { Component as IconComponent } from "lucide-react";
 export { Square as IconStop } from "lucide-react";
 export { RotateCcw as IconRestart } from "lucide-react";

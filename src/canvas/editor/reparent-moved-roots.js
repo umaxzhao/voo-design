@@ -2,7 +2,7 @@ import { visibleFrameAtPoint, containsFramePoint } from "./frame-target.js";
 import { isFrameSelectionBoundary, isSectionNode } from "./frame-selection-unit.js";
 import { moveIntoGroup, moveNodeToRoot } from "./doc_ops_groups.js";
 import { isRegionNode } from "./scene_model.js";
-import { toNodeLocal } from "./scene_geometry.js";
+import { nodeAABB, rectsIntersect, toNodeLocal } from "./scene_geometry.js";
 
 export const REPARENT_HYSTERESIS = 12;
 
@@ -93,11 +93,25 @@ export function reparentMovedRoots(doc, origins, options = {}) {
 }
 
 /**
- * Figma-style Frame draw adoption: when a user draws a new Frame over existing
- * sibling layers (images, shapes, text, groups), any unlocked visible sibling
- * whose center falls inside the new Frame (and is not larger than the Frame)
- * is reparented into the Frame in its original paint order.
+ * Frame draw adoption keeps the Figma center-inside rule. Section draw adopts
+ * every unlocked visible sibling the marquee actually crosses, including a
+ * partial edge, so anything struck while drawing lands in the section.
  */
+function siblingStruckByDrawnContainer(frame, candidate, { anyOverlap }) {
+  if (anyOverlap) {
+    const box = nodeAABB(candidate);
+    return box.width > 0 && box.height > 0 && rectsIntersect(frame, box);
+  }
+  const cw = Math.max(0, Number(candidate.width) || 0);
+  const ch = Math.max(0, Number(candidate.height) || 0);
+  const frameArea = Math.max(0, Number(frame.width) || 0) * Math.max(0, Number(frame.height) || 0);
+  if (cw * ch > frameArea) return false;
+  return containsFramePoint(frame, {
+    x: (Number(candidate.x) || 0) + cw / 2,
+    y: (Number(candidate.y) || 0) + ch / 2,
+  });
+}
+
 export function adoptEnclosedSiblingsIntoFrame(doc, frameId) {
   if (!doc?.nodes?.length || !frameId) return doc;
   const frame = doc.nodes.find((node) => node.id === frameId);
@@ -105,7 +119,7 @@ export function adoptEnclosedSiblingsIntoFrame(doc, frameId) {
   const frameW = Math.max(0, Number(frame.width) || 0);
   const frameH = Math.max(0, Number(frame.height) || 0);
   if (frameW < 4 || frameH < 4) return doc;
-  const frameArea = frameW * frameH;
+  const anyOverlap = isSectionNode(frame);
   const targetParentId = frame.parentId ?? null;
 
   const enclosedIds = [];
@@ -113,14 +127,7 @@ export function adoptEnclosedSiblingsIntoFrame(doc, frameId) {
     if (candidate.id === frame.id) continue;
     if ((candidate.parentId ?? null) !== targetParentId) continue;
     if (candidate.visible === false || candidate.locked || isRegionNode(candidate)) continue;
-    const cw = Math.max(0, Number(candidate.width) || 0);
-    const ch = Math.max(0, Number(candidate.height) || 0);
-    if (cw * ch > frameArea) continue;
-    const center = {
-      x: (Number(candidate.x) || 0) + cw / 2,
-      y: (Number(candidate.y) || 0) + ch / 2,
-    };
-    if (!containsFramePoint(frame, center)) continue;
+    if (!siblingStruckByDrawnContainer(frame, candidate, { anyOverlap })) continue;
     enclosedIds.push(candidate.id);
   }
   if (enclosedIds.length === 0) return doc;
