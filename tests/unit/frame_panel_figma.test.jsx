@@ -44,6 +44,10 @@ describe("Figma-style frame panel", () => {
     expect(html).toContain('width="16" height="16"');
     expect(html).toContain('viewBox="0 0 24 24"');
     expect(html).toContain('stroke-width="1.5"');
+    // Horizontal and vertical keep just the two boxes; no connector arrow.
+    if (mode === "vertical" || mode === "horizontal") {
+      expect(html.match(/M/g)).toHaveLength(2);
+    }
   });
 
   it("shows one editable W/H pair with Transform before Layout", () => {
