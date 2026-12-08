@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Diamond, Pause, Play, SkipBack, X } from "lucide-react";
+import { Diamond, Pause, Play, Repeat, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES } from "../editor/scene-motion.js";
+import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
 
 const HEIGHT_STORAGE_KEY = "voo.motionTimelineHeight";
@@ -192,6 +192,19 @@ export default function EditorMotionTimeline({
     editFrameFor(selectedNode, property, nextValue);
   }
 
+  function setCurrentEasing(easing) {
+    if (!canEdit || !currentFrame) return;
+    const live = engine.getDocument();
+    const next = setMotionKeyframeEasing(
+      { ...live, timeline: getMotionTimeline(live) },
+      selectedNode.id,
+      property,
+      currentFrame.time,
+      easing,
+    );
+    engine.setDoc(next, { name: t("editor.motion.easing") });
+  }
+
   function toggleRowKeyframe(entry) {
     const liveNode = engine.getDocument().nodes.find((node) => node.id === entry.node.id) ?? entry.node;
     if (!liveNode || liveNode.kind === "region") return;
@@ -291,6 +304,21 @@ export default function EditorMotionTimeline({
             {formatTimecode(time)}
             <span className="text-neutral-500"> / {formatTimecode(duration)}</span>
           </span>
+          <button
+            type="button"
+            data-testid="motion-loop"
+            aria-pressed={loop}
+            aria-label={t("editor.motion.loop")}
+            title={t("editor.motion.loop")}
+            onClick={() => {
+              const live = engine.getDocument();
+              const timeline = { ...getMotionTimeline(live), loop: !loop };
+              engine.setDoc({ ...live, timeline }, { name: t("editor.motion.loop") });
+            }}
+            className={`${ICON_BTN} ${loop ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : ""}`}
+          >
+            <Repeat size={13} />
+          </button>
         </div>
 
         <MotionValueField
@@ -341,6 +369,22 @@ export default function EditorMotionTimeline({
             >
               <Diamond size={12} fill={currentFrame ? "currentColor" : "none"} />
             </button>
+            {currentFrame ? (
+              <select
+                data-testid="motion-easing"
+                aria-label={t("editor.motion.easing")}
+                title={t("editor.motion.easing")}
+                value={currentFrame.easing ?? "linear"}
+                onChange={(event) => setCurrentEasing(event.currentTarget.value)}
+                className={`${FIELD} h-6 w-[78px] bg-neutral-900/80 px-1 text-[10px]`}
+              >
+                {["linear", "ease-in", "ease-out", "ease-in-out", "hold"].map((easing) => (
+                  <option key={easing} value={easing}>
+                    {t(`editor.motion.easing.${easing}`)}
+                  </option>
+                ))}
+              </select>
+            ) : null}
           </div>
         ) : null}
 

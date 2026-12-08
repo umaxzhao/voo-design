@@ -104,6 +104,34 @@ export function changeMotionKeyframe(doc, nodeId, property, time, value) {
   }) };
 }
 
+/** Change the interpolation leaving one existing keyframe. */
+export function setMotionKeyframeEasing(doc, nodeId, property, time, easing) {
+  if (!MOTION_PROPERTIES.includes(property) || !Number.isFinite(time)) return doc;
+  if (!EASINGS.has(easing) && !parseBezier(easing)) return doc;
+  let changed = false;
+  const nodes = doc.nodes.map((node) => {
+    if (node.id !== nodeId) return node;
+    const tracks = normalizeMotionTracks(node.animations);
+    const track = tracks.find((entry) => entry.property === property);
+    if (!track?.keyframes.some((frame) => frame.time === time)) return node;
+    changed = true;
+    return {
+      ...node,
+      animations: tracks.map((entry) =>
+        entry.property !== property
+          ? entry
+          : {
+              ...entry,
+              keyframes: entry.keyframes.map((frame) =>
+                frame.time === time ? { ...frame, easing } : frame,
+              ),
+            },
+      ),
+    };
+  });
+  return changed ? { ...doc, nodes } : doc;
+}
+
 export function evaluateMotionDocument(doc, time) {
   doc = getCanonicalSource(doc) ?? doc;
   if (!Number.isFinite(time) || !doc.nodes.some((node) => node.animations?.length)) return doc;
