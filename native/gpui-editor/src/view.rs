@@ -615,6 +615,10 @@ impl EditorView {
         } else if additive || self.selected.is_empty() {
             None
         } else {
+            // Option-drag leaves the original in place and moves a copy.
+            if event.modifiers.alt {
+                self.duplicate_selected(cx);
+            }
             Some(Drag {
                 mode: DragMode::Move,
                 start: event.position,

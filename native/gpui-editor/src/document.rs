@@ -91,8 +91,22 @@ impl Node {
     }
 
     fn contains(&self, x: f32, y: f32) -> bool {
-        self.visible && self.opacity > 0.0 && x >= self.x && y >= self.y &&
-            x <= self.x + self.width && y <= self.y + self.height
+        if !self.visible || self.opacity <= 0.0 {
+            return false;
+        }
+        // Rotation happens about the node center, so test the point in the
+        // node's unrotated space.
+        let rotation = self.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let (mut px, mut py) = (x, y);
+        if rotation != 0.0 {
+            let center_x = self.x + self.width / 2.0;
+            let center_y = self.y + self.height / 2.0;
+            let (sin, cos) = (-rotation).to_radians().sin_cos();
+            let (dx, dy) = (x - center_x, y - center_y);
+            px = center_x + dx * cos - dy * sin;
+            py = center_y + dx * sin + dy * cos;
+        }
+        px >= self.x && py >= self.y && px <= self.x + self.width && py <= self.y + self.height
     }
 }
 
@@ -893,6 +907,17 @@ mod tests {
         assert_eq!(node.extra["rotation"], 270.0);
         assert!(document.set_fill(&id, "  ").is_err());
         assert!(document.set_opacity(&id, f32::NAN).is_err());
+    }
+
+    #[test]
+    fn hit_testing_respects_node_rotation() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 100.0, 20.0));
+        document.set_rotation(&id, 90.0).unwrap();
+        // Rotated 90 degrees about (50, 10) the box now spans x 40..60, y -40..60.
+        assert!(document.hit_test(50.0, -30.0).is_some());
+        // Inside the unrotated box but outside the rotated one.
+        assert!(document.hit_test(10.0, 10.0).is_none());
     }
 
     #[test]
