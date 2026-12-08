@@ -22,11 +22,11 @@ describe("video export audio", () => {
     expect(sceneVideoBitrate(320, 200, 30)).toBe(4_000_000);
   });
 
-  it("reserves the deterministic MP4 path for silent documents", () => {
+  it("offers the deterministic MP4 path for any document and leaves audio to the mux step", () => {
     const silent = { nodes: [{ id: "rect", kind: "rect" }] };
     const audible = { nodes: [{ id: "clip", kind: "video", src: "clip.mp4", media: {} }] };
     expect(deterministicExportEligible(silent, "mp4")).toBe(true);
-    expect(deterministicExportEligible(audible, "mp4")).toBe(false);
+    expect(deterministicExportEligible(audible, "mp4")).toBe(true);
     expect(deterministicExportEligible(silent, "webm")).toBe(false);
   });
 });

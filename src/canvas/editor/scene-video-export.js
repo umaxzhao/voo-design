@@ -126,12 +126,99 @@ export function sceneVideoBitrate(width, height, fps) {
   return Math.round(Math.min(40_000_000, Math.max(4_000_000, pixels * rate * 0.12)));
 }
 
-/** WebCodecs gives frame-exact MP4 output, but cannot mux the Web Audio mix yet. */
+/** WebCodecs gives frame-exact MP4 output; audio is muxed when it can be decoded offline. */
 export function deterministicExportEligible(doc, format) {
-  return format === "mp4" && collectAudibleLayers(doc).length === 0;
+  return format === "mp4" && Array.isArray(doc?.nodes);
 }
 
 const AVC_CODECS = Object.freeze(["avc1.42001f", "avc1.4d4028", "avc1.640033"]);
+
+/** Decode the document's audible layers into one offline mix. */
+async function renderExportAudio(doc, duration, signal) {
+  const layers = collectAudibleLayers(doc);
+  if (!layers.length) return null;
+  const OfflineContext =
+    globalThis.OfflineAudioContext ?? globalThis.webkitOfflineAudioContext;
+  if (!OfflineContext) return null;
+  const sampleRate = 48000;
+  const context = new OfflineContext(2, Math.max(1, Math.ceil(duration * sampleRate)), sampleRate);
+  let scheduled = 0;
+  for (const layer of layers) {
+    signal?.throwIfAborted();
+    try {
+      const response = await fetch(layer.src);
+      if (!response.ok) continue;
+      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      const start = Math.max(0, layer.timing?.start ?? 0);
+      if (start >= duration) continue;
+      const speed = Math.max(0.01, layer.media?.speed ?? 1);
+      const inPoint = Math.max(0, layer.media?.inPoint ?? 0);
+      const length = Math.min(
+        (buffer.duration - inPoint) / speed,
+        duration - start,
+        (layer.timing?.end ?? duration) - start,
+      );
+      if (!(length > 0)) continue;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = speed;
+      const gain = context.createGain();
+      gain.gain.value = layer.media?.volume ?? 1;
+      source.connect(gain);
+      gain.connect(context.destination);
+      source.start(start, inPoint, length * speed);
+      scheduled += 1;
+    } catch {
+      // One unreadable layer must not discard the rest of the mix.
+    }
+  }
+  if (!scheduled) return null;
+  return context.startRendering();
+}
+
+/** Encode an offline mix with WebCodecs AAC into the MP4 muxer. */
+async function encodeExportAudio(buffer, muxer) {
+  const sampleRate = buffer.sampleRate;
+  const channels = Math.min(2, buffer.numberOfChannels);
+  const config = {
+    codec: "mp4a.40.2",
+    sampleRate,
+    numberOfChannels: channels,
+    bitrate: 192_000,
+  };
+  const support = await globalThis.AudioEncoder?.isConfigSupported?.(config).catch(() => null);
+  if (!support?.supported) return false;
+  let error = null;
+  const encoder = new AudioEncoder({
+    output: (chunk, meta) => muxer.addAudioChunk(chunk, meta),
+    error: (next) => { error = next; },
+  });
+  encoder.configure(config);
+  const frames = buffer.length;
+  const block = 1024;
+  const channelData = Array.from({ length: channels }, (_, index) => buffer.getChannelData(index));
+  for (let offset = 0; offset < frames; offset += block) {
+    const count = Math.min(block, frames - offset);
+    const planar = new Float32Array(count * channels);
+    for (let channel = 0; channel < channels; channel += 1) {
+      planar.set(channelData[channel].subarray(offset, offset + count), channel * count);
+    }
+    const data = new AudioData({
+      format: "f32-planar",
+      sampleRate,
+      numberOfFrames: count,
+      numberOfChannels: channels,
+      timestamp: Math.round((offset / sampleRate) * 1e6),
+      data: planar,
+    });
+    encoder.encode(data);
+    data.close();
+  }
+  await encoder.flush();
+  encoder.close();
+  if (error) throw error;
+  return true;
+}
 
 async function pickAvcCodec(config) {
   for (const codec of AVC_CODECS) {
@@ -163,11 +250,22 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
   const bitrate = sceneVideoBitrate(width, height, frameRate);
   const codec = await pickAvcCodec({ width, height, bitrate, framerate: frameRate });
   if (!codec) return null;
+  const audible = collectAudibleLayers(doc);
+  const audioBuffer = audible.length
+    ? await renderExportAudio(doc, duration, signal).catch(() => null)
+    : null;
+  // Losing the document's sound to gain deterministic frames is not a win:
+  // keep the recorder path when the mix cannot be decoded or encoded.
+  if (audible.length && !audioBuffer) return null;
+  if (audioBuffer && typeof globalThis.AudioEncoder !== "function") return null;
   const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
     video: { codec: "avc", width, height },
+    ...(audioBuffer
+      ? { audio: { codec: "aac", sampleRate: audioBuffer.sampleRate, numberOfChannels: Math.min(2, audioBuffer.numberOfChannels) } }
+      : {}),
     fastStart: "in-memory",
   });
   let encoderError = null;
@@ -208,6 +306,10 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
     }
     await encoder.flush();
     if (encoderError) throw encoderError;
+    if (audioBuffer) {
+      const encoded = await encodeExportAudio(audioBuffer, muxer);
+      if (!encoded) return null;
+    }
     muxer.finalize();
     onProgress?.(1);
     return new Blob([target.buffer], { type: "video/mp4" });
