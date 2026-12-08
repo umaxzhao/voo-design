@@ -32,6 +32,7 @@ export default function EditorLayersTree({
   } = model;
   return <div
     ref={listRef}
+    id="editor-layers-list"
     data-layers-list
     tabIndex={0}
     role="listbox"

@@ -14,12 +14,13 @@ import CrashRecoveryPrompt from "./canvas/components/crash_recovery_prompt.jsx";
 import LoadingModal from "./canvas/components/loading_modal.jsx";
 const CanvasAgentPanel = lazy(() => import("./canvas/components/canvas_agent_panel.jsx"));
 const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/browser_drawer.jsx"));
-import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
-import {
+// First-run and guided onboarding are overlays shown once; their code loads
+// when they open instead of with the editor's first screen.
+const OnboardingGuide = lazy(() => import("./canvas/components/onboarding/OnboardingGuide.jsx"));import {
   markOnboardingSeen,
   shouldShowOnboarding,
 } from "./canvas/components/onboarding/onboarding_state.js";
-import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
+const FirstRunOnboarding = lazy(() => import("./canvas/components/first_run_onboarding.jsx"));
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
 import {
   isEmbedPage,
@@ -478,23 +479,27 @@ export default function App() {
           <LoadingModal label={documentLoading} showLabel={false} />
         </div>
       ) : null}
-      <FirstRunOnboarding
-        open={firstRunOpen}
-        reopened={firstRunReopened}
-        onClose={() => setFirstRunOpen(false)}
-        onStart={(template) => {
-          const store = useDesignStore.getState();
-          if (!template) store.newVooProject();
-          else store.loadVooProject({
-            vooData: { format: VOO_FILE_FORMAT, version: VOO_FILE_VERSION, kind: "design", document: template.createDoc(), assets: {} },
-            fileName: `${template.title}.voo`,
-          });
-        }}
-      />
-      <OnboardingGuide
-        open={onboardingOpen}
-        onClose={() => setOnboardingOpen(false)}
-      />
+      <Suspense fallback={null}>
+        <FirstRunOnboarding
+          open={firstRunOpen}
+          reopened={firstRunReopened}
+          onClose={() => setFirstRunOpen(false)}
+          onStart={(template) => {
+            const store = useDesignStore.getState();
+            if (!template) store.newVooProject();
+            else store.loadVooProject({
+              vooData: { format: VOO_FILE_FORMAT, version: VOO_FILE_VERSION, kind: "design", document: template.createDoc(), assets: {} },
+              fileName: `${template.title}.voo`,
+            });
+          }}
+        />
+      </Suspense>
+      <Suspense fallback={null}>
+        <OnboardingGuide
+          open={onboardingOpen}
+          onClose={() => setOnboardingOpen(false)}
+        />
+      </Suspense>
     </main>
   );
 }
