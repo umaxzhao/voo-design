@@ -2767,23 +2767,43 @@ fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
         path = path.with_style(gpui::PathStyle::Fill(
             gpui::FillOptions::default().with_fill_rule(gpui::FillRule::EvenOdd)));
     }
+    let stroke = path_stroke(node, zoom);
+    let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
     for segment in segments {
         let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
         let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
         match command {
-            "M" => path.move_to(to_screen(value(1), value(2))),
-            "L" => path.line_to(to_screen(value(1), value(2))),
-            "C" => path.cubic_bezier_to(
-                to_screen(value(5), value(6)),
-                to_screen(value(1), value(2)),
-                to_screen(value(3), value(4)),
-            ),
-            "Z" => path.close(),
+            "M" => {
+                let point = to_screen(value(1), value(2));
+                path.move_to(point);
+                if let Some(builder) = stroke_path.as_mut() { builder.move_to(point); }
+            }
+            "L" => {
+                let point = to_screen(value(1), value(2));
+                path.line_to(point);
+                if let Some(builder) = stroke_path.as_mut() { builder.line_to(point); }
+            }
+            "C" => {
+                let target = to_screen(value(5), value(6));
+                let first = to_screen(value(1), value(2));
+                let second = to_screen(value(3), value(4));
+                path.cubic_bezier_to(target, first, second);
+                if let Some(builder) = stroke_path.as_mut() { builder.cubic_bezier_to(target, first, second); }
+            }
+            "Z" => {
+                path.close();
+                if let Some(builder) = stroke_path.as_mut() { builder.close(); }
+            }
             _ => {}
         }
     }
     if let Ok(path) = path.build() {
         window.paint_path(path, with_opacity(color(node.fill.as_deref().unwrap_or("#000000")), node.opacity));
+    }
+    if let (Some(builder), Some((stroke_color, _))) = (stroke_path, stroke) {
+        if let Ok(path) = builder.build() {
+            window.paint_path(path, with_opacity(stroke_color, node.opacity));
+        }
     }
 }
 
@@ -2800,8 +2820,11 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
     let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
     let scale_x = zoom * if base_width > 0.0 { node.width / base_width } else { 1.0 };
     let mut path = PathBuilder::fill();
+    let stroke = path_stroke(node, zoom);
+    let mut stroke_path = stroke.map(|(_, width)| PathBuilder::stroke(px(width)));
     let mut previous_out: Option<(f32, f32)> = None;
     let mut started = false;
+    let mut last_closed = false;
     for anchor in points {
         let Some(x) = anchor.get("x").and_then(Value::as_f64) else { continue };
         let Some(y) = anchor.get("y").and_then(Value::as_f64) else { continue };
@@ -2818,28 +2841,40 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
         ));
         if !started {
             path.move_to(target);
+            if let Some(builder) = stroke_path.as_mut() { builder.move_to(target); }
             started = true;
         } else {
             let outgoing = previous_out.unwrap_or((x, y));
             let incoming = control("in", (x, y));
-            path.cubic_bezier_to(
-                target,
-                rotate(point(bounds.origin.x + px(outgoing.0 * scale_x),
-                    bounds.origin.y + px(outgoing.1 * zoom))),
-                rotate(point(bounds.origin.x + px(incoming.0 * scale_x),
-                    bounds.origin.y + px(incoming.1 * zoom))),
-            );
+            let first = rotate(point(bounds.origin.x + px(outgoing.0 * scale_x),
+                bounds.origin.y + px(outgoing.1 * zoom)));
+            let second = rotate(point(bounds.origin.x + px(incoming.0 * scale_x),
+                bounds.origin.y + px(incoming.1 * zoom)));
+            path.cubic_bezier_to(target, first, second);
+            if let Some(builder) = stroke_path.as_mut() { builder.cubic_bezier_to(target, first, second); }
         }
         if anchor.get("close").and_then(Value::as_bool) == Some(true) {
             path.close();
+            if let Some(builder) = stroke_path.as_mut() { builder.close(); }
             started = false;
+            last_closed = true;
             previous_out = None;
             continue;
         }
+        last_closed = false;
         previous_out = Some(control("out", (x, y)));
     }
-    if started { path.close(); }
+    if started {
+        path.close();
+        // A stroke keeps an open path open unless it was explicitly closed.
+        if last_closed {
+            if let Some(builder) = stroke_path.as_mut() { builder.close(); }
+        }
+    }
     if let Ok(path) = path.build() { window.paint_path(path, with_opacity(color(fill), opacity)); }
+    if let (Some(builder), Some((stroke_color, _))) = (stroke_path, stroke) {
+        if let Ok(path) = builder.build() { window.paint_path(path, with_opacity(stroke_color, opacity)); }
+    }
 }
 
 fn node_corner_radii(node: &Node, zoom: f32) -> gpui::Corners<Pixels> {
@@ -3143,6 +3178,24 @@ fn fallback_text_width(line: &str, font_size: f32) -> f32 {
 
 /// Drop shadow of a text node: (dx, dy, colour, opacity). Blur is not
 /// expressible with GPUI glyph painting and is left to the layer canvas.
+/// Stroke paint of a shape: the node's own stroke wins over the PSD effect.
+fn path_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
+    if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
+        let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
+        return (width > 0.0).then(|| (
+            try_color(stroke).unwrap_or_else(|| color("#000000")), width * zoom));
+    }
+    let effect = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))?;
+    let width = effect.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+    if width <= 0.0 { return None; }
+    Some((
+        try_color(effect.get("color").and_then(Value::as_str).unwrap_or("#000000"))
+            .unwrap_or_else(|| color("#000000")),
+        width * zoom,
+    ))
+}
+
 fn text_shadow(node: &Node, zoom: f32) -> Option<(f32, f32, Rgba, f32)> {
     let shadow = node.extra.get("effects").and_then(|effects| effects.get("shadow"))
         .or_else(|| node.extra.get("shadow"))?;
@@ -4581,6 +4634,24 @@ mod tests {
         let mut node = Node::text(0.0, 0.0, "x");
         node.extra.insert("fontWeight".into(), serde_json::json!("bold"));
         assert_eq!(font_weight(&node), 700.0);
+    }
+
+    #[test]
+    fn path_stroke_prefers_the_node_stroke() {
+        let mut node = Node::rect(0.0, 0.0, 10.0, 10.0);
+        node.kind = "path".into();
+        assert_eq!(path_stroke(&node, 1.0), None);
+        node.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#0000ff", "width": 2 }
+        }));
+        let (color_value, width) = path_stroke(&node, 2.0).unwrap();
+        assert_eq!(width, 4.0);
+        assert_eq!(u32::from(color_value) >> 8, 0x0000ff);
+        node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
+        node.extra.insert("strokeWidth".into(), Value::from(1.0));
+        let (color_value, width) = path_stroke(&node, 2.0).unwrap();
+        assert_eq!(width, 2.0);
+        assert_eq!(u32::from(color_value) >> 8, 0xff0000);
     }
 
     #[test]
