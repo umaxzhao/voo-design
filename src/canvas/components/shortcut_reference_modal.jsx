@@ -74,9 +74,9 @@ function ShortcutReferenceModal({
           </button>
         </div>
 
-        <div className="mt-5 columns-1 md:columns-2 gap-x-6">
-          {groups.map((group) => (
-            <div key={group.id} className="mb-6 flex break-inside-avoid flex-col gap-2">
+        <div className="mt-5 grid grid-cols-1 items-start gap-x-6 md:grid-cols-2">
+          {groups.map((group, index) => (
+            <div key={group.id} className={`mb-6 flex flex-col gap-2 ${index % 2 === 0 ? "md:col-start-1" : "md:col-start-2"}`}>
               <div className="text-[11px] font-semibold tracking-wider text-neutral-400 uppercase">
                 {t(group.titleKey)}
               </div>
