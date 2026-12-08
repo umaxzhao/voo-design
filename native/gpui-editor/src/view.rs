@@ -1650,26 +1650,52 @@ fn node_corner_radii(node: &Node, zoom: f32) -> gpui::Corners<Pixels> {
     }
 }
 
-fn node_shadow(node: &Node, zoom: f32) -> Option<gpui::BoxShadow> {
-    let shadow = node.extra.get("shadow")?.as_object()?;
-    if shadow.get("enabled").and_then(Value::as_bool) != Some(true) { return None; }
-    let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-    Some(gpui::BoxShadow {
-        color: with_opacity(
-            color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000")),
-            node.opacity,
-        ).into(),
-        offset: point(px(value("offsetX") * zoom), px(value("offsetY") * zoom)),
-        blur_radius: px(value("blur") * zoom),
-        spread_radius: px(0.0),
-    })
+fn node_shadows(node: &Node, zoom: f32) -> Vec<gpui::BoxShadow> {
+    let effects = node.extra.get("effects");
+    let mut shadows = Vec::new();
+    let drop_shadow = effects.and_then(|effects| effects.get("shadow"))
+        .or_else(|| node.extra.get("shadow"));
+    if let Some(shadow) = drop_shadow.and_then(Value::as_object) {
+        if shadow.get("enabled").and_then(Value::as_bool) == Some(true) {
+            let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let opacity = shadow.get("opacity").and_then(Value::as_f64)
+                .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+            shadows.push(gpui::BoxShadow {
+                color: with_opacity(
+                    color(shadow.get("color").and_then(Value::as_str).unwrap_or("#000000")),
+                    node.opacity * opacity,
+                ).into(),
+                offset: point(px(value("offsetX") * zoom), px(value("offsetY") * zoom)),
+                blur_radius: px(value("blur") * zoom),
+                spread_radius: px(value("spread") * zoom),
+            });
+        }
+    }
+    if let Some(glow) = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object) {
+        if glow.get("enabled").and_then(Value::as_bool) == Some(true) {
+            let value = |key: &str| glow.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let opacity = glow.get("opacity").and_then(Value::as_f64)
+                .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+            shadows.push(gpui::BoxShadow {
+                color: with_opacity(
+                    color(glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166")),
+                    node.opacity * opacity,
+                ).into(),
+                offset: point(px(0.0), px(0.0)),
+                blur_radius: px(value("blur") * zoom),
+                spread_radius: px(value("spread") * zoom),
+            });
+        }
+    }
+    shadows
 }
 
 fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, rotation: f32) {
     let radii = node_corner_radii(node, zoom);
     if rotation == 0.0 {
-        if let Some(shadow) = node_shadow(node, zoom) {
-            window.paint_shadows(bounds, radii, &[shadow]);
+        let shadows = node_shadows(node, zoom);
+        if !shadows.is_empty() {
+            window.paint_shadows(bounds, radii, &shadows);
         }
     }
     let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
@@ -2137,6 +2163,29 @@ mod tests {
         assert_eq!(wrap_text("elephant", 30.0, measure), vec!["elephant"]);
         assert_eq!(wrap_text("", 30.0, measure), vec![""]);
         assert_eq!(wrap_text("a b c", 100.0, measure), vec!["a b c"]);
+    }
+
+    #[test]
+    fn shadows_read_the_effects_map() {
+        let node = text_node(serde_json::json!({
+            "effects": {
+                "shadow": { "enabled": true, "color": "#000000", "blur": 10,
+                    "offsetX": 4, "offsetY": 6, "spread": 2, "opacity": 50 },
+                "glow": { "enabled": true, "color": "#ffd166", "blur": 12,
+                    "spread": 3, "opacity": 100 }
+            }
+        }));
+        let shadows = node_shadows(&node, 2.0);
+        assert_eq!(shadows.len(), 2);
+        assert_eq!(f32::from(shadows[0].offset.x), 8.0);
+        assert_eq!(f32::from(shadows[0].offset.y), 12.0);
+        assert_eq!(f32::from(shadows[0].blur_radius), 20.0);
+        assert_eq!(f32::from(shadows[0].spread_radius), 4.0);
+        assert!((shadows[0].color.a - 0.5).abs() < 0.01);
+        assert_eq!(f32::from(shadows[1].offset.x), 0.0);
+        assert_eq!(f32::from(shadows[1].spread_radius), 6.0);
+        let plain = text_node(serde_json::json!({ "effects": { "shadow": { "enabled": false } } }));
+        assert!(node_shadows(&plain, 1.0).is_empty());
     }
 
     #[test]
