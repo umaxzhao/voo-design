@@ -202,9 +202,16 @@ export default function useLayerDrag({
         // explicitly (never a closed-over `opts.range`, which is undefined for
         // a top-level row) so a mis-wiring throws at the pure layer.
         const slot = computeDropSlot(activeRange, raw);
-        if (slot !== session.slot) {
+        if (slot !== session.slot || session.scope !== session.lastRenderedScope) {
           session.slot = slot;
-          setDrag({ id: session.id, from: session.from, slot });
+          session.lastRenderedScope = session.scope;
+          setDrag({
+            id: session.id,
+            from: session.from,
+            slot,
+            scope: session.scope,
+            parentId: session.parentId,
+          });
         }
         // A pointer over a row's middle area marks that row as a clip target.
         // The band is the row height minus generous edge margins, so a drop
@@ -256,7 +263,14 @@ export default function useLayerDrag({
           );
           if (dist < DRAG_THRESHOLD_PX) return;
           session.active = true;
-          setDrag({ id: session.id, from: session.from, slot: session.slot });
+          session.lastRenderedScope = session.scope;
+          setDrag({
+            id: session.id,
+            from: session.from,
+            slot: session.slot,
+            scope: session.scope,
+            parentId: session.parentId,
+          });
           session.frame = requestAnimationFrame(tick);
           return;
         }
@@ -287,6 +301,8 @@ export default function useLayerDrag({
   return {
     dragId: drag?.id ?? null,
     slot: drag?.slot ?? null,
+    dragScope: drag?.scope ?? "root",
+    dragParentId: drag?.parentId ?? null,
     overId,
     beginRowDrag,
   };

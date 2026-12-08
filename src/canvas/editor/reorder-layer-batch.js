@@ -97,6 +97,12 @@ export function reorderLayerBatchTo(doc, idOrIds, targetIndex, primaryId) {
   if (targetInRest < 0) return null;
 
   let insertAt = target > draggedIndex ? targetInRest + 1 : targetInRest;
+  if (target > draggedIndex) {
+    const targetBlock = new Set(moveAffectedIds({ nodes: rest }, [targetNode.id]));
+    while (insertAt < rest.length && targetBlock.has(rest[insertAt].id)) {
+      insertAt += 1;
+    }
+  }
 
   // The locked base image keeps the bottom slot: nothing can be pushed under it.
   if (insertAt === 0 && isLocked(rest[0])) {
