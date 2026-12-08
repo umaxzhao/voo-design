@@ -1,0 +1,147 @@
+import PropTypes from "prop-types";
+import { useI18n } from "../use_i18n.js";
+import { CAMERA_ANGLES, CAMERA_MOVES, SHOT_SIZES, totalDuration } from "../storyboard/storyboard_model.js";
+
+const FIELD =
+  "h-6 min-w-0 rounded-md bg-neutral-900/80 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+
+/** Review and edit the shot list before any video generation is dispatched. */
+export default function StoryboardReview({ shots, onChange, onRemove, onAdd, onApprove, onCancel }) {
+  const { t } = useI18n();
+  const seconds = totalDuration(shots);
+  return (
+    <div
+      data-testid="storyboard-review"
+      className="flex w-[min(520px,calc(100vw-32px))] flex-col gap-1.5 rounded-xl bg-neutral-900/95 p-2 text-[11px] text-neutral-200"
+    >
+      <div className="flex items-center justify-between gap-2 px-1">
+        <span className="font-medium text-neutral-100">{t("node.storyboard.title")}</span>
+        <span className="font-mono text-[10px] text-neutral-400">
+          {t("node.storyboard.summary", { count: shots.length, seconds })}
+        </span>
+      </div>
+      <div className="no-scrollbar flex max-h-[42vh] flex-col gap-1 overflow-y-auto">
+        {shots.map((shot, index) => (
+          <div key={shot.id} className="flex flex-col gap-1 rounded-lg bg-white/[0.04] p-1.5">
+            <div className="flex items-center gap-1.5">
+              <span className="shrink-0 font-mono text-[10px] text-neutral-400">
+                {t("node.storyboard.shot", { number: index + 1 })}
+              </span>
+              <label className="ml-auto flex items-center gap-1 text-[10px] text-neutral-500">
+                {t("node.storyboard.duration")}
+                <input
+                  type="number"
+                  min="1"
+                  max="60"
+                  value={shot.duration}
+                  aria-label={`${t("node.storyboard.duration")} ${index + 1}`}
+                  onChange={(event) => onChange(index, { duration: Math.max(1, Math.round(event.currentTarget.valueAsNumber || 1)) })}
+                  className={`${FIELD} w-12 text-right`}
+                />
+                {t("node.storyboard.secondsUnit")}
+              </label>
+              <button
+                type="button"
+                onClick={() => onRemove(index)}
+                disabled={shots.length <= 1}
+                aria-label={t("node.storyboard.deleteShot")}
+                title={t("node.storyboard.deleteShot")}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
+              >
+                ×
+              </button>
+            </div>
+            <textarea
+              rows={2}
+              value={shot.action}
+              aria-label={`${t("node.storyboard.action")} ${index + 1}`}
+              placeholder={t("node.storyboard.actionPlaceholder")}
+              onChange={(event) => onChange(index, { action: event.currentTarget.value })}
+              className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#b2ffd6]/60"
+            />
+            <input
+              value={shot.imagePrompt}
+              aria-label={`${t("node.storyboard.imagePrompt")} ${index + 1}`}
+              placeholder={t("node.storyboard.imagePrompt")}
+              onChange={(event) => onChange(index, { imagePrompt: event.currentTarget.value })}
+              className={`${FIELD} w-full placeholder:text-neutral-400`}
+            />
+            <input
+              value={shot.motionPrompt}
+              aria-label={`${t("node.storyboard.motionPrompt")} ${index + 1}`}
+              placeholder={t("node.storyboard.motionPrompt")}
+              onChange={(event) => onChange(index, { motionPrompt: event.currentTarget.value })}
+              className={`${FIELD} w-full placeholder:text-neutral-400`}
+            />
+            <div className="grid grid-cols-3 gap-1">
+              <select
+                value={shot.shotSize}
+                aria-label={`${t("node.storyboard.shotSize")} ${index + 1}`}
+                onChange={(event) => onChange(index, { shotSize: event.currentTarget.value })}
+                className={FIELD}
+              >
+                {Object.keys(SHOT_SIZES).map((key) => (
+                  <option key={key} value={key}>{t(`storyboard.shotSize.${key}`)}</option>
+                ))}
+              </select>
+              <select
+                value={shot.angle}
+                aria-label={`${t("node.storyboard.angle")} ${index + 1}`}
+                onChange={(event) => onChange(index, { angle: event.currentTarget.value })}
+                className={FIELD}
+              >
+                {Object.keys(CAMERA_ANGLES).map((key) => (
+                  <option key={key} value={key}>{t(`storyboard.angle.${key}`)}</option>
+                ))}
+              </select>
+              <select
+                value={shot.cameraMove}
+                aria-label={`${t("node.storyboard.cameraMove")} ${index + 1}`}
+                onChange={(event) => onChange(index, { cameraMove: event.currentTarget.value })}
+                className={FIELD}
+              >
+                {Object.keys(CAMERA_MOVES).map((key) => (
+                  <option key={key} value={key}>{t(`storyboard.move.${key}`)}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="flex items-center gap-1.5 px-1">
+        <button
+          type="button"
+          onClick={onAdd}
+          className="h-6 rounded-md bg-white/[0.06] px-2 font-mono text-[10px] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
+        >
+          + {t("node.storyboard.addShot")}
+        </button>
+        <span className="flex-1" />
+        <button
+          type="button"
+          onClick={onCancel}
+          className="h-6 rounded-md px-2 font-mono text-[10px] text-neutral-400 hover:bg-white/10 hover:text-white"
+        >
+          {t("browser.cancel")}
+        </button>
+        <button
+          type="button"
+          onClick={onApprove}
+          data-testid="storyboard-approve"
+          className="h-6 rounded-md bg-[#E5B2FF] px-2.5 font-mono text-[10px] font-medium text-black hover:bg-[#eed0ff]"
+        >
+          {t("storyboard.approve")}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+StoryboardReview.propTypes = {
+  shots: PropTypes.array.isRequired,
+  onChange: PropTypes.func.isRequired,
+  onRemove: PropTypes.func.isRequired,
+  onAdd: PropTypes.func.isRequired,
+  onApprove: PropTypes.func.isRequired,
+  onCancel: PropTypes.func.isRequired,
+};

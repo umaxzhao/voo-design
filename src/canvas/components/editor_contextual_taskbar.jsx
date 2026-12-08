@@ -11,6 +11,8 @@ import EditorTooltip from "./editor_tooltip.jsx";
 import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskbar_actions.js";
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import EditorMotionTimeline from "./editor_motion_timeline.jsx";
+import StoryboardReview from "./storyboard_review.jsx";
+import { compileShotVideoPrompt, createShot } from "../storyboard/storyboard_model.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -204,6 +206,8 @@ function EditorContextualTaskBar({
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
+  const [storyboard, setStoryboard] = useState(null);
+  const storyboardRequestRef = useRef(null);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -241,6 +245,8 @@ function EditorContextualTaskBar({
     setImageTo3dOpen(false);
     setTimelineExpanded(false);
     setTimelinePlaying(false);
+    setStoryboard(null);
+    storyboardRequestRef.current = null;
   }, [selectionKey, hasSelection]);
   const transforming = Boolean(engine?.getSelectionTransform?.());
   const pen = [TOOL.PEN, TOOL.CURVATURE_PEN, TOOL.FREE_PEN].includes(tool) || Boolean(engine?.penEdit);
@@ -391,9 +397,12 @@ function EditorContextualTaskBar({
   const isWebRedesign = effectiveAiMode === "image-redesign" && getSetting(ONBOARDING_MODE_KEY) === "lightweight" &&
     (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
   const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
+  const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
   const closeAiInput = () => {
     setAiInputOpen(false);
     setAiInputMode("agent");
+    setStoryboard(null);
+    storyboardRequestRef.current = null;
   };
   const toggleAiTools = () => {
     setAiToolsOpen(false);
@@ -782,6 +791,42 @@ function EditorContextualTaskBar({
   const islandDoc = timelineExpanded ? engine?.getDocument?.() : null;
   const showEmbeddedTimeline = Boolean(timelineExpanded && engine && islandDoc);
   const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
+  const updateStoryboardShot = (index, patch) => {
+    setStoryboard((shots) =>
+      (shots ?? []).map((shot, i) => (i === index ? { ...shot, ...patch } : shot)),
+    );
+  };
+  const removeStoryboardShot = (index) => {
+    setStoryboard((shots) =>
+      (shots ?? []).length <= 1 ? shots : (shots ?? []).filter((_, i) => i !== index),
+    );
+  };
+  const addStoryboardShot = () => {
+    setStoryboard((shots) => [
+      ...(shots ?? []),
+      createShot({ duration: 5 }),
+    ]);
+  };
+  const approveStoryboard = () => {
+    if (!storyboard?.length) return;
+    const request = storyboardRequestRef.current;
+    const compiled = storyboard
+      .map((shot, index) =>
+        [
+          compileShotVideoPrompt(shot, index, storyboard.length, {}),
+          shot.imagePrompt ? `Keyframe: ${shot.imagePrompt}` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      )
+      .join("\n\n");
+    dispatch(
+      compiled,
+      request?.context ?? extractNodeContext(node),
+      request?.intent ?? "selection-to-video",
+    );
+    closeAiInput();
+  };
   const timelineAction = node?.id && type !== "multi" ? (
     <>
       <Divider />
@@ -845,6 +890,16 @@ function EditorContextualTaskBar({
         data-testid="editor-taskbar-ai-popover"
         className="flex w-full justify-center"
       >
+        {storyboard ? (
+          <StoryboardReview
+            shots={storyboard}
+            onChange={updateStoryboardShot}
+            onRemove={removeStoryboardShot}
+            onAdd={addStoryboardShot}
+            onApprove={approveStoryboard}
+            onCancel={() => setStoryboard(null)}
+          />
+        ) : (
         <EditorContextualAiInput
           embedded
           selectedNode={node}
@@ -852,7 +907,7 @@ function EditorContextualTaskBar({
           caretLeft={aiCaretLeft}
           autoFocus={!hoverOpened}
           busy={(isRepaintInput && repaintBusy) || (isWebAiInput && webGenBusy)}
-          keepOpenOnSubmit={isWebAiInput}
+          keepOpenOnSubmit={isWebAiInput || isStoryboardMode}
           allowEmptySubmit={Boolean(AI_PROMPT_MODES[effectiveAiMode]?.allowEmpty)}
           expandable={isWebAiInput}
           status={isWebAiInput ? webGenStatus : null}
@@ -874,6 +929,25 @@ function EditorContextualTaskBar({
             closeAiInput();
           }}
           onDispatch={(prompt, context) => {
+            if (isStoryboardMode && !storyboard) {
+              const basePrompt =
+                prompt.trim() ||
+                t(AI_PROMPT_MODES[effectiveAiMode]?.defaultPromptKey ?? "editor.taskbar.aiGenVideoDefaultPrompt");
+              storyboardRequestRef.current = {
+                context,
+                intent: AI_PROMPT_MODES[effectiveAiMode]?.intent ?? "selection-to-video",
+              };
+              setStoryboard([
+                createShot({
+                  action: basePrompt,
+                  imagePrompt: basePrompt,
+                  motionPrompt: basePrompt,
+                  duration: 5,
+                }),
+              ]);
+              return;
+            }
+            if (isStoryboardMode) return;
             if (isRepaintInput) {
               if (repaintBusy) return;
               void onRepaint(prompt);
@@ -919,6 +993,7 @@ function EditorContextualTaskBar({
             dispatch(prompt, context, AI_PROMPT_MODES[effectiveAiMode]?.intent || null);
           }}
         />
+        )}
       </div>
     ) : showEmbeddedTimeline ? (
       <div

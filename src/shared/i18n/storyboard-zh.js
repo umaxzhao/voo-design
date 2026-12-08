@@ -4,6 +4,7 @@
  */
 export default {
   "toolbar.storyboard": "故事板",
+  "storyboard.approve": "确认并生成视频",
   "node.storyboard.title": "故事板",
   "port.storyboard": "Shots",
   "stage.storyboardSplitting": "正在拆分镜",

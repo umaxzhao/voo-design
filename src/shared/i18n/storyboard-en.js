@@ -4,6 +4,7 @@
  */
 export default {
   "toolbar.storyboard": "Storyboard",
+  "storyboard.approve": "Approve & generate video",
   "node.storyboard.title": "Storyboard",
   "port.storyboard": "Shots",
   "stage.storyboardSplitting": "Splitting into shots",
