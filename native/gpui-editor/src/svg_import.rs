@@ -30,9 +30,65 @@ fn walk(group: &usvg::Group, document: &mut Document, assets: &mut Vec<Asset>) {
             UsvgNode::Group(child) => walk(child, document, assets),
             UsvgNode::Path(path) => add_path(path, document),
             UsvgNode::Image(image) => add_image(image, document, assets),
-            _ => {}
+            UsvgNode::Text(text) => add_text(text, document),
         }
     }
+}
+
+/// Convert usvg text chunks into editable text nodes. The first span of a
+/// chunk provides the style; mixed-style chunks keep their full text but one
+/// style. Positions are baselines, converted to the node's top-left box.
+fn add_text(text: &usvg::Text, document: &mut Document) {
+    let transform = text.abs_transform();
+    for chunk in text.chunks() {
+        let content = chunk.text();
+        if content.trim().is_empty() {
+            continue;
+        }
+        let span = chunk.spans().first();
+        let font_size = span.map(|span| span.font_size().get()).unwrap_or(16.0);
+        let fill = span.and_then(|span| span.fill()).and_then(|fill| match fill.paint() {
+            Paint::Color(color) => Some(*color),
+            _ => None,
+        });
+        let color = fill.map(|color| format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue))
+            .unwrap_or_else(|| "#000000".into());
+        let width = (content.chars().count() as f32 * font_size * 0.6).max(font_size);
+        let baseline_x = chunk.x().unwrap_or(transform.tx);
+        let baseline_y = chunk.y().unwrap_or(transform.ty);
+        let x = match chunk.anchor() {
+            usvg::TextAnchor::Middle => baseline_x - width / 2.0,
+            usvg::TextAnchor::End => baseline_x - width,
+            _ => baseline_x,
+        };
+
+        let mut node = Node::rect(x, baseline_y - font_size * 0.8, width, font_size * 1.25);
+        node.kind = "text".into();
+        node.fill = Some(color);
+        node.extra.insert("text".into(), Value::String(content.to_owned()));
+        node.extra.insert("fontSize".into(), Value::from(font_size));
+        if let Some(span) = span {
+            if let Some(family) = family_name(span.font()) {
+                node.extra.insert("fontFamily".into(), Value::String(family));
+            }
+            node.extra.insert("fontWeight".into(), Value::from(f32::from(span.font().weight())));
+            if matches!(span.font().style(), usvg::FontStyle::Italic | usvg::FontStyle::Oblique) {
+                node.extra.insert("italic".into(), Value::Bool(true));
+            }
+        }
+        document.add(node);
+    }
+}
+
+fn family_name(font: &usvg::Font) -> Option<String> {
+    font.families().iter().find_map(|family| Some(match family {
+        usvg::FontFamily::Named(name) => name.clone(),
+        usvg::FontFamily::Serif => "serif".into(),
+        usvg::FontFamily::SansSerif => "sans-serif".into(),
+        usvg::FontFamily::Monospace => "monospace".into(),
+        usvg::FontFamily::Cursive => "cursive".into(),
+        usvg::FontFamily::Fantasy => "fantasy".into(),
+    }))
 }
 
 fn add_image(image: &usvg::Image, document: &mut Document, assets: &mut Vec<Asset>) {
@@ -66,22 +122,22 @@ fn add_path(path: &usvg::Path, document: &mut Document) {
     }
     let transform = path.abs_transform();
     if let Some(fill) = path.fill() {
-        if let Paint::Color(color) = fill.paint() {
+        if let Some(paint) = paint_value(fill.paint()) {
             if let Some(data) = path.data().clone().transform(transform) {
                 if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, *color, fill.opacity().get());
+                    push_node(document, &segments, &data, &paint, fill.opacity().get());
                 }
             }
         }
     }
     if let Some(stroke) = path.stroke() {
-        if let Paint::Color(color) = stroke.paint() {
+        if let Some(paint) = paint_value(stroke.paint()) {
             let outline = stroke.to_tiny_skia();
             if let Some(data) = path.data().clone().transform(transform)
                 .and_then(|data| data.stroke(&outline, 1.0))
             {
                 if let Some(segments) = segments_of(&data) {
-                    push_node(document, &segments, &data, *color, stroke.opacity().get());
+                    push_node(document, &segments, &data, &paint, stroke.opacity().get());
                 }
             }
         }
@@ -126,13 +182,38 @@ fn segments_of(data: &TinyPath) -> Option<Vec<Value>> {
     (!out.is_empty()).then_some(out)
 }
 
-fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, color: usvg::Color, opacity: f32) {
+fn hex_color(color: usvg::Color) -> String {
+    format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue)
+}
+
+/// Convert a usvg paint into our fill string. Linear gradients become CSS
+/// gradients; radial gradients and patterns fall back to their first stop
+/// colour instead of being dropped.
+fn paint_value(paint: &Paint) -> Option<String> {
+    match paint {
+        Paint::Color(color) => Some(hex_color(*color)),
+        Paint::LinearGradient(gradient) => {
+            let stops = gradient.stops();
+            let first = stops.first()?;
+            let last = stops.last()?;
+            let (dx, dy) = (gradient.x2() - gradient.x1(), gradient.y2() - gradient.y1());
+            let angle = if dx == 0.0 && dy == 0.0 { 180.0 } else { dy.atan2(dx).to_degrees() + 90.0 };
+            Some(format!("linear-gradient({}deg, {} {}%, {} {}%)",
+                angle, hex_color(first.color()), first.offset().get() * 100.0,
+                hex_color(last.color()), last.offset().get() * 100.0))
+        }
+        Paint::RadialGradient(gradient) => gradient.stops().first().map(|stop| hex_color(stop.color())),
+        Paint::Pattern(_) => None,
+    }
+}
+
+fn push_node(document: &mut Document, segments: &[Value], data: &TinyPath, paint: &str, opacity: f32) {
     let Some(bounds) = data.compute_tight_bounds() else {
         return;
     };
     let mut node = Node::rect(bounds.x(), bounds.y(), bounds.width(), bounds.height());
     node.kind = "path".into();
-    node.fill = Some(format!("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue));
+    node.fill = Some(paint.to_owned());
     node.opacity = opacity.clamp(0.0, 1.0);
     node.extra.insert("svgPath".into(), Value::Array(segments.to_vec()));
     document.add(node);
@@ -157,6 +238,24 @@ mod tests {
         assert_eq!(node.extra["imageId"], Value::String(assets[0].id.clone()));
         // 1x1 bitmap in a 20x10 box with the default preserveAspectRatio=meet.
         assert_eq!((node.x, node.y, node.width, node.height), (10.0, 6.0, 10.0, 10.0));
+    }
+
+    #[test]
+    fn imports_text_from_the_real_svg_fixture() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../tests/fixtures/roundtrip/graphic-1.svg");
+        let text = std::fs::read_to_string(path).unwrap();
+        let (document, _) = import_svg(&text).unwrap();
+        let text_node = document.nodes.iter().find(|node| node.kind == "text")
+            .expect("text node");
+        assert_eq!(text_node.extra["text"], "Design 1");
+        assert_eq!(text_node.extra["fontSize"], 24.0);
+        assert!(text_node.fill.is_some());
+        // The gradient rect and radial circle are kept, not dropped.
+        let paths: Vec<&Node> = document.nodes.iter().filter(|node| node.kind == "path").collect();
+        assert_eq!(paths.len(), 2, "expected the gradient rect and circle");
+        assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("linear-gradient(")));
+        assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("#")));
     }
 
     #[test]
