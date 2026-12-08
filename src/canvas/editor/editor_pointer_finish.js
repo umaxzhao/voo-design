@@ -352,7 +352,12 @@ export function createPointerFinishDispatcher({ api, setLastBrushPoint }) {
           api.select(null);
         }
       } else {
-        if (node.isFrame || node.frame) {
+        if (
+          node.isSection ||
+          node.containerType === "section" ||
+          node.isFrame ||
+          node.frame
+        ) {
           const currentDoc = api.getDocument();
           const adoptedDoc = adoptEnclosedSiblingsIntoFrame(
             currentDoc,

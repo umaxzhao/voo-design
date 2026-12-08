@@ -70,6 +70,46 @@ describe("Figma-style Frame draw adoption", () => {
     expect(next).toBe(doc);
   });
 
+  it("adopts enclosed frames into a newly drawn Section on pointerup", () => {
+    const frameA = { id: "frame-a", kind: "group", frame: true, isFrame: true, name: "Frame 1", x: 180, y: 180, width: 220, height: 320, visible: true };
+    const frameB = { id: "frame-b", kind: "group", frame: true, isFrame: true, name: "Frame 2", x: 460, y: 180, width: 220, height: 320, visible: true };
+    const drawnSection = {
+      id: "section-drawn",
+      kind: "group",
+      isSection: true,
+      frame: false,
+      containerType: "section",
+      x: 100,
+      y: 100,
+      width: 700,
+      height: 500,
+      visible: true,
+    };
+    let currentDoc = makeDoc([frameA, frameB, drawnSection]);
+    const api = {
+      getDocument: () => currentDoc,
+      setDoc: vi.fn((nextDoc) => {
+        currentDoc = nextDoc;
+      }),
+      select: vi.fn(),
+      commit: vi.fn(),
+      removeNode: vi.fn(),
+    };
+
+    const { finishGesture } = createPointerFinishDispatcher({ api, setLastBrushPoint: vi.fn() });
+    finishGesture({ type: "pointerup" }, { kind: "shape", id: drawnSection.id });
+
+    expect(api.setDoc).toHaveBeenCalledTimes(1);
+    const nextA = currentDoc.nodes.find((n) => n.id === "frame-a");
+    const nextB = currentDoc.nodes.find((n) => n.id === "frame-b");
+    expect(nextA.parentId).toBe("section-drawn");
+    expect(nextB.parentId).toBe("section-drawn");
+    // Frames stay frames when adopted, they are not flattened.
+    expect(nextA.isFrame).toBe(true);
+    expect(nextA.name).toBe("Frame 1");
+    expect(nextB.isFrame).toBe(true);
+  });
+
   it("adopts enclosed images on real pointerup via createPointerFinishDispatcher", () => {
     const imgA = { id: "img-a", kind: "image", x: 180, y: 180, width: 220, height: 320, visible: true };
     const imgB = { id: "img-b", kind: "image", x: 460, y: 180, width: 220, height: 320, visible: true };
