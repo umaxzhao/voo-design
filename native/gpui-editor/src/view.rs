@@ -29,6 +29,8 @@ pub struct EditorView {
     clipboard: Clipboard,
     editing_text: Option<String>,
     text_draft: String,
+    editing_field: Option<Field>,
+    field_draft: String,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -64,6 +66,15 @@ enum Handle {
     West,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+enum Field {
+    X,
+    Y,
+    W,
+    H,
+    Rotation,
+}
+
 impl EditorView {
     pub fn new(cx: &mut Context<Self>, path: Option<PathBuf>) -> Self {
         let (document, path, assets, status) = match path {
@@ -88,6 +99,8 @@ impl EditorView {
             clipboard: Clipboard::default(),
             editing_text: None,
             text_draft: String::new(),
+            editing_field: None,
+            field_draft: String::new(),
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -162,6 +175,32 @@ impl EditorView {
         let mut id = None;
         let _ = self.history.commit(|document| {
             id = Some(document.add(Node::frame(x, y, 360.0, 260.0)));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn add_ellipse(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let (x, y) = (160.0 + offset % 320.0, 120.0 + offset % 240.0);
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::ellipse(x, y, 160.0, 120.0)));
+            Ok(())
+        });
+        self.selected = id.into_iter().collect();
+        cx.notify();
+    }
+
+    fn add_text(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let (x, y) = (160.0 + offset % 320.0, 120.0 + offset % 240.0);
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::text(x, y, "Text")));
             Ok(())
         });
         self.selected = id.into_iter().collect();
@@ -295,6 +334,36 @@ impl EditorView {
             Err(error) => format!("{}: {error}", path.display()),
         };
         cx.notify();
+    }
+
+    fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
+        self.editing_field = Some(field);
+        self.field_draft = value;
+        cx.notify();
+    }
+
+    fn commit_field(&mut self, field: Field, cx: &mut Context<Self>) {
+        let draft = std::mem::take(&mut self.field_draft);
+        self.editing_field = None;
+        let Ok(value) = draft.trim().parse::<f32>() else { cx.notify(); return };
+        if !value.is_finite() || self.selected.len() != 1 { cx.notify(); return; }
+        let id = self.selected[0].clone();
+        let committed = self.history.commit(|document| {
+            let (x, y, width, height, rotation) = {
+                let node = document.nodes.iter().find(|node| node.id == id)
+                    .ok_or_else(|| format!("missing node {id}"))?;
+                (node.x, node.y, node.width, node.height,
+                    node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+            };
+            match field {
+                Field::X => document.move_nodes(&HashSet::from([id.clone()]), value - x, 0.0),
+                Field::Y => document.move_nodes(&HashSet::from([id.clone()]), 0.0, value - y),
+                Field::W => document.resize_subtree(&id, x, y, value.max(1.0), height),
+                Field::H => document.resize_subtree(&id, x, y, width, value.max(1.0)),
+                Field::Rotation => document.rotate_node(&id, value - rotation),
+            }
+        });
+        if committed.is_ok() { cx.notify(); }
     }
 
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
@@ -547,6 +616,20 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if let Some(field) = self.editing_field {
+            match event.keystroke.key.as_str() {
+                "escape" => self.editing_field = None,
+                "enter" | "return" => self.commit_field(field, cx),
+                "backspace" => { self.field_draft.pop(); }
+                key if key.chars().count() == 1
+                    && key.chars().all(|character| character.is_ascii_digit() || character == '.' || character == '-') => {
+                    self.field_draft.push_str(key);
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if self.editing_text.is_some() && !modifiers.control && !modifiers.platform {
             match event.keystroke.key.as_str() {
                 "escape" => { self.editing_text = None; self.text_draft.clear(); cx.notify(); }
@@ -561,6 +644,8 @@ impl EditorView {
         match event.keystroke.key.as_str() {
             "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
+            "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
+            "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
             "s" if modifiers.control || modifiers.platform => self.save(cx),
             "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
             "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
@@ -767,19 +852,24 @@ impl Render for EditorView {
             self.focus_handle.focus(window);
         }
         let selected = self.selected.clone();
-        let inspector = if selected.len() > 1 {
-            Some(vec![format!("{} layers selected", selected.len())])
+        let editing_field = self.editing_field;
+        let field_draft = self.field_draft.clone();
+        let inspector: Vec<(Option<Field>, String, String)> = if selected.len() > 1 {
+            vec![(None, String::new(), format!("{} layers selected", selected.len()))]
+        } else if let Some(node) = selected.first().and_then(|id| {
+            self.history.document().nodes.iter().find(|node| &node.id == id)
+        }) {
+            vec![
+                (Some(Field::X), "X".into(), format!("{:.0}", node.x)),
+                (Some(Field::Y), "Y".into(), format!("{:.0}", node.y)),
+                (Some(Field::W), "W".into(), format!("{:.0}", node.width)),
+                (Some(Field::H), "H".into(), format!("{:.0}", node.height)),
+                (Some(Field::Rotation), "Rotation".into(),
+                    format!("{:.1}", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0))),
+                (None, "Fill".into(), node.fill.as_deref().unwrap_or("—").to_owned()),
+            ]
         } else {
-            selected.first().and_then(|id| {
-                self.history.document().nodes.iter().find(|node| &node.id == id)
-            }).map(|node| {
-                vec![
-                    format!("X  {:.0}    Y  {:.0}", node.x, node.y),
-                    format!("W  {:.0}    H  {:.0}", node.width, node.height),
-                    format!("Fill  {}", node.fill.as_deref().unwrap_or("—")),
-                    format!("Rotation  {:.1}°", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0)),
-                ]
-            })
+            vec![(None, String::new(), "No selection".into())]
         };
         let rows = self.history.document().nodes.iter().rev().map(|node| {
             let id = node.id.clone();
@@ -835,6 +925,8 @@ impl Render for EditorView {
                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
                     .child(toolbar_button("Rectangle", cx.listener(|view, _, _, cx| view.add_rect(cx))))
                     .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
+                    .child(toolbar_button("Ellipse", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
+                    .child(toolbar_button("Text", cx.listener(|view, _, _, cx| view.add_text(cx))))
                     .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
                     .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
                     .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
@@ -884,8 +976,19 @@ impl Render for EditorView {
                                 .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
-                                .children(inspector.unwrap_or_else(|| vec!["No selection".into()])
-                                    .into_iter().map(|line| div().px(px(10.0)).py(px(2.0)).child(line)))),
+                                .children(inspector.into_iter().map(|(field, label, value)| {
+                                    let shown = match field {
+                                        Some(field) if editing_field == Some(field) => format!("{label}  {field_draft}▎"),
+                                        _ if label.is_empty() => value.clone(),
+                                        _ => format!("{label}  {value}"),
+                                    };
+                                    let row = div().px(px(10.0)).py(px(2.0)).child(shown);
+                                    match field {
+                                        Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                            cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
+                                        None => row,
+                                    }
+                                }))),
                     ),
             )
     }

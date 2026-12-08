@@ -56,6 +56,21 @@ impl Node {
         }
     }
 
+    pub fn ellipse(x: f32, y: f32, width: f32, height: f32) -> Self {
+        let mut node = Self::rect(x, y, width, height);
+        node.kind = "ellipse".into();
+        node
+    }
+
+    pub fn text(x: f32, y: f32, text: &str) -> Self {
+        let mut node = Self::rect(x, y, 240.0, 40.0);
+        node.kind = "text".into();
+        node.fill = Some("#191919".into());
+        node.extra.insert("text".into(), Value::String(text.into()));
+        node.extra.insert("fontSize".into(), Value::from(24.0));
+        node
+    }
+
     pub fn frame(x: f32, y: f32, width: f32, height: f32) -> Self {
         let mut node = Self {
             id: new_id("frame"),
@@ -805,6 +820,20 @@ mod tests {
         assert_eq!(far.dx, -100.0);
         assert!(!far.guides.iter().any(|guide| guide.vertical));
         assert!(document.nodes.iter().any(|node| node.id == fixed));
+    }
+
+    #[test]
+    fn ellipse_and_text_constructors_set_their_document_fields() {
+        let mut document = Document::new(800.0, 600.0);
+        let ellipse = document.add(Node::ellipse(10.0, 20.0, 30.0, 40.0));
+        let text = document.add(Node::text(5.0, 6.0, "Hello"));
+        let ellipse_node = document.nodes.iter().find(|node| node.id == ellipse).unwrap();
+        let text_node = document.nodes.iter().find(|node| node.id == text).unwrap();
+        assert_eq!(ellipse_node.kind, "ellipse");
+        assert_eq!((ellipse_node.width, ellipse_node.height), (30.0, 40.0));
+        assert_eq!(text_node.kind, "text");
+        assert_eq!(text_node.extra["text"], "Hello");
+        assert_eq!(text_node.extra["fontSize"], 24.0);
     }
 
     #[test]
