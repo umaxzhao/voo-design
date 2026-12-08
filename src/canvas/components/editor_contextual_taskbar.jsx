@@ -275,8 +275,6 @@ function EditorContextualTaskBar({
       setAdjustOpen(false);
       setMoreOpen(false);
       setImageTo3dOpen(false);
-      setTimelineExpanded(false);
-      setTimelinePlaying(false);
       if (event.type === "keydown") webGenRequest.current?.abort();
       if (event.type === "keydown" || !webGenBusyRef.current) {
         setAiInputOpen(false);

@@ -39,6 +39,8 @@ describe("constraint dropdown styling", () => {
     expect(html).not.toContain("border-white/20");
     expect(html).toContain('data-testid="editor-constraints-left"');
     expect(html).toContain('data-testid="editor-constraints-top"');
+    // The chevron is in normal flow; no extra right gutter is reserved.
+    expect(html).not.toContain("pr-6");
   });
 
   it("keeps the paint type icon transparent and nudges it toward the row edge", () => {
