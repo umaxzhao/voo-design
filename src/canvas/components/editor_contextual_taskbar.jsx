@@ -216,6 +216,8 @@ function EditorContextualTaskBar({
   const [renderedMovie, setRenderedMovie] = useState(null);
   const renderedMovieRef = useRef(renderedMovie);
   renderedMovieRef.current = renderedMovie;
+  const [renderProgress, setRenderProgress] = useState(null);
+  const renderAbortRef = useRef(null);
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
@@ -489,6 +491,7 @@ function EditorContextualTaskBar({
     }
   };
   const closeAiInput = () => {
+    renderAbortRef.current?.abort();
     cancelPendingShot();
     releaseStoryboardAssets();
     dropMovie();
@@ -1097,13 +1100,17 @@ function EditorContextualTaskBar({
     );
   };
   const renderStoryboardMp4 = async () => {
+    if (renderAbortRef.current) return;
     if (!storyboard?.length || !storyboardReady(storyboard)) return;
     if (storyboard.some((shot) => !shot.videoAsset?.url)) {
       setStoryboardError(t("storyboard.error.missingVideo"));
       return;
     }
+    const controller = new AbortController();
+    renderAbortRef.current = controller;
     setStoryboardBusy(true);
     setStoryboardError(null);
+    setRenderProgress({ fraction: 0, shotIndex: 1, shotCount: storyboard.length, frame: 0, totalFrames: 0, etaMs: null });
     dropMovie();
     const videos = new Map();
     try {
@@ -1137,6 +1144,11 @@ function EditorContextualTaskBar({
         height: 720,
         fps: 30,
         encodedCache: encodedShotCacheRef.current,
+        signal: controller.signal,
+        onProgress: (fraction, detail) => {
+          if (renderAbortRef.current !== controller) return;
+          setRenderProgress(detail ?? { fraction });
+        },
         drawFrame: async (ctx, shot, localFrame, _globalFrame, info) => {
           const video = videos.get(shot.id);
           if (!video) throw new Error("shot video missing");
@@ -1199,14 +1211,16 @@ function EditorContextualTaskBar({
       setRenderedMovie({ ...metadata, url, blob: result.blob });
       await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
-    } catch {
-      setStoryboardError(t("storyboard.error.render"));
+    } catch (error) {
+      if (!controller.signal.aborted) setStoryboardError(t("storyboard.error.render"));
     } finally {
       for (const video of videos.values()) {
         video.pause();
         video.removeAttribute("src");
         video.load();
       }
+      if (renderAbortRef.current === controller) renderAbortRef.current = null;
+      setRenderProgress(null);
       setStoryboardBusy(false);
     }
   };
@@ -1304,6 +1318,8 @@ function EditorContextualTaskBar({
             onAttachVideo={attachStoryboardVideo}
             onMove={moveStoryboardShot}
             movie={renderedMovie}
+            renderProgress={renderProgress}
+            onCancelRender={() => renderAbortRef.current?.abort()}
             onUndo={undoStoryboard}
             onRedo={redoStoryboard}
             canUndo={storyboardPastRef.current.length > 0}

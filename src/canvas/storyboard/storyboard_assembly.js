@@ -99,6 +99,21 @@ export async function assembleStoryboardMp4({
   let failed = null;
   let doneFrames = 0;
   let reused = 0;
+  const startedAt = Date.now();
+  const report = (item, frameInShot = 0) => {
+    const fraction = Math.min(1, (doneFrames + frameInShot) / totalFrames);
+    const elapsedMs = Date.now() - startedAt;
+    onProgress?.(fraction, {
+      fraction,
+      shotIndex: (item?.index ?? 0) + 1,
+      shotCount: plan.length,
+      shotId: item?.shot?.id ?? null,
+      frame: doneFrames + frameInShot,
+      totalFrames,
+      elapsedMs,
+      etaMs: fraction > 0 ? Math.round((elapsedMs * (1 - fraction)) / fraction) : null,
+    });
+  };
   const cacheKey = (shot) =>
     `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}`;
   for (const item of plan) {
@@ -108,7 +123,7 @@ export async function assembleStoryboardMp4({
       encodedShots.push({ ...item, chunks: cached });
       doneFrames += item.frameCount;
       reused += 1;
-      onProgress?.(doneFrames / totalFrames);
+      report(item);
       continue;
     }
     const chunks = [];
@@ -156,6 +171,9 @@ export async function assembleStoryboardMp4({
       encoder.encode(frame, { keyFrame: local === 0 });
       frame.close();
       if (encoder.encodeQueueSize > 8) await waitForQueue(encoder);
+      if (local % 2 === 0 || local === item.frameCount - 1) {
+        report(item, local + 1);
+      }
       if (encoderError) {
         ok = false;
         failed = { ...item, error: encoderError };
@@ -175,7 +193,7 @@ export async function assembleStoryboardMp4({
     encodedShots.push({ ...item, chunks });
     encodedCache?.set(cacheKey(item.shot), chunks);
     doneFrames += item.frameCount;
-    onProgress?.(doneFrames / totalFrames);
+    report(item);
   }
 
   if (!encodedShots.length) {

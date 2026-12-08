@@ -53,6 +53,8 @@ export default function StoryboardReview({
   canUndo = false,
   canRedo = false,
   movie = null,
+  renderProgress = null,
+  onCancelRender,
   busy = false,
   error = null,
 }) {
@@ -75,6 +77,38 @@ export default function StoryboardReview({
       {error ? (
         <div role="alert" className="rounded-md bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300">
           {error}
+        </div>
+      ) : null}
+      {renderProgress ? (
+        <div
+          data-testid="storyboard-render-progress"
+          role="status"
+          className="flex flex-col gap-1 rounded-md bg-white/[0.04] px-2 py-1.5 text-[9px] text-neutral-400"
+        >
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="font-mono text-[10px] text-neutral-200">
+              {Math.round((renderProgress.fraction ?? 0) * 100)}%
+            </span>
+            <span>{t("storyboard.progressShots", { current: renderProgress.shotIndex ?? 0, total: renderProgress.shotCount ?? shots.length })}</span>
+            <span>{t("storyboard.progressFrames", { frame: renderProgress.frame ?? 0, total: renderProgress.totalFrames ?? 0 })}</span>
+            {Number.isFinite(renderProgress.etaMs) ? (
+              <span>{t("storyboard.eta", { seconds: Math.max(1, Math.ceil(renderProgress.etaMs / 1000)) })}</span>
+            ) : null}
+            <button
+              type="button"
+              data-testid="storyboard-cancel-render"
+              onClick={onCancelRender}
+              className="ml-auto rounded-md bg-rose-500/15 px-1.5 py-0.5 text-rose-300 hover:bg-rose-500/25"
+            >
+              {t("storyboard.cancelRender")}
+            </button>
+          </div>
+          <div className="h-1 overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full rounded-full bg-[#b2ffd6] transition-[width] duration-150"
+              style={{ width: `${Math.max(0, Math.min(1, renderProgress.fraction ?? 0)) * 100}%` }}
+            />
+          </div>
         </div>
       ) : null}
       {movie ? (
@@ -439,6 +473,8 @@ StoryboardReview.propTypes = {
   canUndo: PropTypes.bool,
   canRedo: PropTypes.bool,
   movie: PropTypes.object,
+  renderProgress: PropTypes.object,
+  onCancelRender: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };
