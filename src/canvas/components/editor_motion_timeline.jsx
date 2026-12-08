@@ -280,14 +280,11 @@ export default function EditorMotionTimeline({
         {/* Inline Keyframe Editor */}
         {canEdit ? (
           <div className="ml-auto flex items-center gap-1.5 rounded-xl bg-white/[0.04] px-2 py-0.5">
-            <span className="max-w-24 truncate text-[10px] text-neutral-400">
-              {selectedNode.name || t("editor.motion.unnamedObject")}
-            </span>
             <select
               aria-label={t("editor.motion.property")}
               data-testid="motion-property"
               value={property}
-              className={`${FIELD} h-6 bg-neutral-900/80 px-1.5 text-[10px]`}
+              className={`${FIELD} h-6 min-w-[68px] bg-neutral-900/80 px-1.5 text-[10px]`}
               onChange={(event) => setProperty(event.currentTarget.value)}
             >
               {MOTION_PROPERTIES.map((key) => <option key={key} value={key}>{t(propertyKey(key))}</option>)}
@@ -303,6 +300,7 @@ export default function EditorMotionTimeline({
               type="button"
               data-testid="motion-keyframe"
               aria-label={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
+              title={t(currentFrame ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
               className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] ${
                 currentFrame
                   ? "bg-[#b2ffd6]/15 text-[#b2ffd6] hover:bg-[#b2ffd6]/25"

@@ -240,6 +240,22 @@ describe("Contextual Island & Agent Dispatch (Pen App Style)", () => {
       expect(html).toContain('placeholder="Ask AI to edit selection..."');
     });
 
+    it("shows the VOO bot switcher and guided prompts when provided", () => {
+      const bot = { id: "general", bot: { codename: "VOO" } };
+      const html = renderToStaticMarkup(
+        <EditorContextualAiInput
+          embedded
+          bot={bot}
+          bots={[bot, { id: "design", bot: { codename: "Design Bot" } }]}
+          onSelectBot={() => {}}
+          suggestions={[{ id: "redesign", label: "Redesign", icon: <span />, onClick: () => {} }]}
+        />
+      );
+      expect(html).toContain("VOO");
+      expect(html).toContain("Design Bot");
+      expect(html).toContain("Redesign");
+    });
+
     it("renders submit button with arrow up icon and disabled attribute when empty", () => {
       const node = { id: "1", kind: "text", name: "Hero" };
       const html = renderToStaticMarkup(

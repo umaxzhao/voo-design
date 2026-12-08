@@ -23,6 +23,7 @@ import { bitmapToPngDataUrl } from "./hy3d_preferences.js";
 import { generateImageWeb, isEditableWebDesignPrompt, resolveWebImageBridge } from "../agent/web_image_gen.js";
 import { insertWebImageBatch } from "../agent/web_image_batch.js";
 import { getSetting } from "../../shared/settings.js";
+import { useActiveDesignBot, useDesignBotRoster } from "./agent-panel/use_active_design_bot.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { LIGHTWEIGHT_WEB_PLATFORM_KEY, ONBOARDING_MODE_KEY } from "./onboarding/onboarding_state.js";
 export { extractNodeContext, dispatchToAgent };
@@ -225,6 +226,8 @@ function EditorContextualTaskBar({
   const aiPopoverRef = useRef(null);
   const fileRef = useRef(null);
   const node = selected ?? engine?.getSelected?.();
+  const [activeBot, selectBot] = useActiveDesignBot();
+  const designBots = useDesignBotRoster("menu");
   const pickIds = list => (Array.isArray(list) && list.length ? list : null);
   const engineIds = pickIds(selectedIds) ?? pickIds(engine?.getSelectedIds?.()) ?? pickIds(engine?.getSelectedNodes?.()?.map(n => n?.id).filter(Boolean));
   const ids = engineIds?.length ? engineIds : node ? [node.id] : [];
@@ -393,11 +396,19 @@ function EditorContextualTaskBar({
     setAiInputMode("agent");
   };
   const toggleAiTools = () => {
-    setAiToolsOpen((open) => !open);
+    setAiToolsOpen(false);
     setMoreOpen(false);
     setAdjustOpen(false);
     setImageTo3dOpen(false);
-    closeAiInput();
+    setTimelineExpanded(false);
+    setTimelinePlaying(false);
+    if (aiInputOpen) {
+      closeAiInput();
+      return;
+    }
+    setAiInputMode("agent");
+    setHoverOpened(false);
+    setAiInputOpen(true);
   };
   const openAiPromptMode = (mode) => {
     if (hoverCloseTimerRef.current) {
@@ -738,6 +749,11 @@ function EditorContextualTaskBar({
           aria-haspopup="menu"
           aria-expanded={aiToolsOpen}
           onClick={toggleAiTools}
+          onContextMenu={(event) => {
+            event.preventDefault();
+            closeAiInput();
+            setAiToolsOpen((open) => !open);
+          }}
           className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
         >
           <IconSparkles size={14} strokeWidth={1.5} />
@@ -849,6 +865,10 @@ function EditorContextualTaskBar({
           }
           inputTestId="editor-taskbar-ai-input"
           submitTestId="editor-taskbar-ai-submit"
+          bot={activeBot}
+          bots={designBots}
+          onSelectBot={selectBot}
+          suggestions={aiTools}
           onClose={() => {
             webGenRequest.current?.abort();
             closeAiInput();
