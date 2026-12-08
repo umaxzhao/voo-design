@@ -88,7 +88,7 @@ export function designExportDimensions({ width, height, format, scale }) {
     height <= 0
   )
     return null;
-  const factor = (["svg", "fig", "psd", "pdf", "zip"].includes(format) || isVideo(format))
+  const factor = ["svg", "fig", "psd", "pdf", "zip"].includes(format)
     ? 1
     : scale;
   if (!Number.isFinite(factor) || factor <= 0) return null;

@@ -85,4 +85,10 @@ describe("export preview bounds (UF20)", () => {
       designExportDimensions({ width: bounds.width, height: bounds.height, format: "svg", scale: 2 }),
     ).toEqual({ width: 130, height: 90 });
   });
+
+  it("scales video exports like raster output so 2x captures stay sharp", () => {
+    expect(
+      designExportDimensions({ width: 130, height: 90, format: "mp4", scale: 2 }),
+    ).toEqual({ width: 260, height: 180 });
+  });
 });

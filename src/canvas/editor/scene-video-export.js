@@ -142,14 +142,14 @@ function nextFrame(signal) {
 }
 
 /** Adapted from Voo Create's canvas/MediaRecorder exporter, using explicit frame times. */
-export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal }) {
+export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1 }) {
   const mimeType = sceneVideoMimeType(format);
   if (!mimeType) throw new Error("EXPORT_FORMAT_UNSUPPORTED");
   signal?.throwIfAborted();
   const doc = engine.getDocument();
   const { duration, fps } = getMotionTimeline(doc);
   const frameRate = Math.min(60, fps);
-  const renderFrame = (time) => engine.exportPngCanvas(1, resolveCanvas, { time, transparent: false });
+  const renderFrame = (time) => engine.exportPngCanvas(scale, resolveCanvas, { time, transparent: false });
   const initial = renderFrame(0);
   if (!initial) throw new Error("EXPORT_TOO_LARGE");
 

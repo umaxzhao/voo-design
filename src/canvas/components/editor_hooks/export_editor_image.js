@@ -136,7 +136,7 @@ export async function exportEditorImage({
     let blob;
     if (video) {
       const { exportSceneVideo } = await import("../../editor/scene-video-export.js");
-      blob = await exportSceneVideo(engine, { format, resolveCanvas, signal, onProgress });
+      blob = await exportSceneVideo(engine, { format, resolveCanvas, signal, onProgress, scale });
     } else {
       const { buildHtmlProject } = await import("../../editor/editor_html_project.js");
       blob = await buildHtmlProject(editorDocument, {
