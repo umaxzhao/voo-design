@@ -208,8 +208,6 @@ function EditorContextualTaskBar({
   const [timelinePlaying, setTimelinePlaying] = useState(false);
   const [hoverOpened, setHoverOpened] = useState(false);
   const hoverCloseTimerRef = useRef(null);
-  const timelinePlayingRef = useRef(false);
-  timelinePlayingRef.current = timelinePlaying;
   const [position, setPosition] = useState(null);
   const [imageTo3dOpen, setImageTo3dOpen] = useState(false);
   const [extensionGuide, setExtensionGuide] = useState({ open: false, platform: "chatgpt" });
@@ -767,9 +765,27 @@ function EditorContextualTaskBar({
       {!hasSelection && type === "image" ? moreButton : null}
     </div>
   ) : null;
-  const islandDoc = timelineExpanded && type === "frame" ? engine?.getDocument?.() : null;
-  const showEmbeddedTimeline = Boolean(timelineExpanded && type === "frame" && engine && islandDoc);
+  const islandDoc = timelineExpanded ? engine?.getDocument?.() : null;
+  const showEmbeddedTimeline = Boolean(timelineExpanded && engine && islandDoc);
   const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
+  const timelineAction = node?.id && type !== "multi" ? (
+    <>
+      <Divider />
+      {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
+        setMoreOpen(false);
+        setAdjustOpen(false);
+        setImageTo3dOpen(false);
+        closeAiInput();
+        setTimelineExpanded((open) => {
+          if (open) setTimelinePlaying(false);
+          return !open;
+        });
+      }, {
+        label: t("editor.motion.timeline"),
+        active: timelineExpanded,
+      })}
+    </>
+  ) : null;
   const handleIslandMouseEnter = () => {
     if (hoverCloseTimerRef.current) {
       clearTimeout(hoverCloseTimerRef.current);
@@ -777,11 +793,11 @@ function EditorContextualTaskBar({
     }
   };
   const handleIslandMouseLeave = () => {
-    if (!isIslandExpanded) return;
+    if (!aiInputOpen) return;
     if (hoverCloseTimerRef.current) clearTimeout(hoverCloseTimerRef.current);
     hoverCloseTimerRef.current = setTimeout(() => {
       hoverCloseTimerRef.current = null;
-      if (webGenBusyRef.current || repaintBusy || timelinePlayingRef.current) return;
+      if (webGenBusyRef.current || repaintBusy) return;
       const fields = barRef.current?.querySelectorAll?.("input[type='text'], textarea");
       if (fields) {
         for (const field of fields) {
@@ -790,7 +806,6 @@ function EditorContextualTaskBar({
       }
       setAiInputOpen(false);
       setAiInputMode("agent");
-      setTimelineExpanded(false);
     }, 220);
   };
   const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} onMouseEnter={handleIslandMouseEnter} onMouseLeave={handleIslandMouseLeave} style={docked ? {
@@ -940,24 +955,12 @@ function EditorContextualTaskBar({
               event.target.value = "";
             }} />
         {ai}
+        {timelineAction}
       </> : <>
-      {type === "text" && ai}
+      {ai}
+      {timelineAction}
       {type === "frame" && <>
-        {ai}
         <Divider />
-        {action("frame-timeline", <Timer size={14} strokeWidth={1.5} />, () => {
-              setMoreOpen(false);
-              setAdjustOpen(false);
-              setImageTo3dOpen(false);
-              closeAiInput();
-              setTimelineExpanded((open) => {
-                if (open) setTimelinePlaying(false);
-                return !open;
-              });
-            }, {
-              label: t("editor.motion.timeline"),
-              active: timelineExpanded,
-            })}
         {action("frame-preview", <IconPlay size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:open-frame-preview", {
                 detail: { nodeId: node?.id },
@@ -966,10 +969,7 @@ function EditorContextualTaskBar({
               label: t("toolbar.preview"),
             })}
       </>}
-      {type === "shape" && ai}
-      {(type === "section" || type === "group" || type === "multi") && ai}
       {type === "video" && <>
-        {ai}
         <Divider />
         {action("mute-video", node?.media?.muted ? <VolumeX size={14} strokeWidth={1.5} /> : <Volume2 size={14} strokeWidth={1.5} />, () => {
               edit({
@@ -984,7 +984,6 @@ function EditorContextualTaskBar({
             })}
       </>}
       {type === "model3d" && <>
-        {ai}
         <Divider />
         {action("rotate-3d", <Rotate3d size={14} strokeWidth={1.5} />, () => {
               window.dispatchEvent(new CustomEvent("voo:toggle-model3d-orbit", {

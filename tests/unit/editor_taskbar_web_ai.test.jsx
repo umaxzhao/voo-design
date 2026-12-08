@@ -93,6 +93,7 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
       />,
     );
     expect(html).toContain('data-testid="editor-taskbar-ai-rewrite"');
+    expect(html).toContain('data-testid="editor-taskbar-frame-timeline"');
     expect(html).toContain('data-testid="editor-taskbar-ai-polish"');
     expect(html).toContain('data-testid="editor-taskbar-ai-translate"');
     expect(html).toContain('data-testid="editor-taskbar-more"');

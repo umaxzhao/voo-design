@@ -346,7 +346,7 @@ export default function EditorMotionTimeline({
                 return (
                   <div
                     key={`${node.id}:${key}`}
-                    className={`mx-2 mb-1 flex h-8 items-stretch rounded-lg transition-colors ${
+                    className={`mx-2 mb-0.5 flex h-6 items-stretch rounded-lg transition-colors ${
                       isSelectedTrack ? "bg-white/[0.05]" : "hover:bg-white/[0.03]"
                     }`}
                   >
