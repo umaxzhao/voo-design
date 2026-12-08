@@ -377,6 +377,7 @@ impl Document {
         Ok(())
     }
 
+    #[allow(dead_code)] // kept as the single-root convenience API
     pub fn remove_subtree(&mut self, root: &str) -> Result<(), String> {
         if !self.nodes.iter().any(|node| node.id == root) {
             return Err(format!("missing node {root}"));
