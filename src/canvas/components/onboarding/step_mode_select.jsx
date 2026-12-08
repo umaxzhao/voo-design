@@ -15,7 +15,6 @@ function LightweightModeIcon({ size = 40, active = false }) {
       viewBox="0 0 42 42"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
-      className={active ? "voo-mode-prism-active" : undefined}
       aria-hidden="true"
     >
       <mask id="voo-mode-lightweight-stroke" fill="white">
@@ -27,12 +26,11 @@ function LightweightModeIcon({ size = 40, active = false }) {
         stroke="currentColor"
         mask="url(#voo-mode-lightweight-stroke)"
       />
-      <path
-        d="M21.5 13.5V24M21.5 24L10 32M21.5 24L33 32"
-        stroke="currentColor"
-        strokeWidth="1.2"
-        className={active ? "voo-mode-prism-rays-active" : undefined}
-      />
+      <g className={active ? "voo-mode-prism-rays-active" : undefined}>
+        <path d="M21.5 24V13.5" pathLength="1" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M21.5 24L10 32" pathLength="1" stroke="currentColor" strokeWidth="1.2" />
+        <path d="M21.5 24L33 32" pathLength="1" stroke="currentColor" strokeWidth="1.2" />
+      </g>
     </svg>
   );
 }
