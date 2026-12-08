@@ -36,16 +36,10 @@ export function useEditorPaletteActions({
           window.dispatchEvent(new CustomEvent("voo:open-agent-panel")),
         setLocale,
       }),
-      ...(selectedImageId || vectorizingLocal ? [{
-        id: "rustorizer-vectorize",
-        labelKey: vectorizingLocal ? "editor.vectorize.cancel" : "editor.vectorize.action",
-        keywords: ["Rustorizer", "SVG", "vectorize", "trace", "转矢量", "矢量化"],
-        run: vectorizeLocal,
-      }] : []),
       ...(selectedImageId || vectorizing ? [{
         id: "unlimited-svg",
         labelKey: vectorizing ? "editor.unlimitedSvg.cancel" : "editor.unlimitedSvg.action",
-        keywords: ["Unlimited-SVG", "vectorize", "矢量化"],
+        keywords: ["Unlimited-SVG", "SVG", "vectorize", "trace", "转矢量", "矢量化"],
         run: vectorize,
       }] : []),
       {

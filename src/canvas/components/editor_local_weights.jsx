@@ -11,16 +11,10 @@ import {
   currentMattingModel,
   formatModelSize,
 } from "../editor/matting_models.js";
-import {
-  RUSTORIZER_MODEL,
-  deleteRustorizerModel,
-  downloadRustorizerModel,
-} from "../editor/local_vectorize.js";
 import { modelAssetAvailability } from "../editor/model_asset_loader.js";
 import {
   AI_REPAIR_MODEL_CACHE,
   MATTING_MODEL_CACHE,
-  VECTORIZE_MODEL_CACHE,
 } from "../editor/model_cache_names.js";
 import SettingsSection from "./settings_section.jsx";
 import FlatSelect from "./flat_select.jsx";
@@ -35,14 +29,6 @@ function mattingEntry(model) {
     remove: () => deleteModel(model),
   };
 }
-
-const VECTORIZE_WEIGHT = {
-  model: RUSTORIZER_MODEL,
-  cacheName: VECTORIZE_MODEL_CACHE,
-  titleKey: RUSTORIZER_MODEL.labelKey,
-  download: (options) => downloadRustorizerModel(options),
-  remove: () => deleteRustorizerModel(),
-};
 
 const CUTOUT_WEIGHTS = [BUNDLED_MATTING_MODEL, ...MATTING_MODELS].map(mattingEntry);
 
@@ -180,7 +166,6 @@ export default function EditorLocalWeights() {
       )}
       {readFailed && <p role="status" className="text-xs text-neutral-400">{t("settings.weights.failed")}</p>}
       {CUTOUT_WEIGHTS.map(entry => <WeightRow key={entry.model.id} entry={entry} />)}
-      <WeightRow entry={VECTORIZE_WEIGHT} />
       {REPAIR_WEIGHTS.map((entry) => <WeightRow key={entry.model.id} entry={entry} />)}
       <p className="text-xs text-neutral-400">{t("settings.weights.fill")}</p>
     </SettingsSection>

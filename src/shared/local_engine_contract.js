@@ -13,7 +13,47 @@ export const VOO_LOCAL_ENGINE_VERSION = "0.1.0";
 export const VOO_LOCAL_ENGINE_DEFAULT_HOST = "127.0.0.1";
 export const VOO_LOCAL_ENGINE_DEFAULT_PORT = 1234;
 export const VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT = `http://${VOO_LOCAL_ENGINE_DEFAULT_HOST}:${VOO_LOCAL_ENGINE_DEFAULT_PORT}`;
+export const VOO_DEFAULT_DATA_DIR_DISPLAY = "~/Documents/VOO";
+export const VOO_DEFAULT_PROJECTS_DIR_DISPLAY = "~/Documents/VOO/Projects";
+export const VOO_DEFAULT_MODELS_DIR_DISPLAY = "~/Documents/VOO/Models";
+/** Legacy external developer models directory kept only for backwards-compatible auto-detection. */
 export const VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR = "/Volumes/TD/models";
+
+/**
+ * Given a VOO projects folder (`.../VOO/Projects`), returns its sibling models
+ * folder (`.../VOO/Models`). Preserves Windows `\` vs POSIX `/` separators.
+ */
+export function deriveSiblingModelsDir(projectsDir) {
+  if (typeof projectsDir !== "string" || !projectsDir.trim()) {
+    return VOO_DEFAULT_MODELS_DIR_DISPLAY;
+  }
+  const trimmed = projectsDir.trim().replace(/[\\/]+$/, "");
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const base = idx >= 0 ? trimmed.slice(idx + 1) : trimmed;
+  if (base.toLowerCase() === "projects" && idx > 0) {
+    return `${trimmed.slice(0, idx)}${sep}Models`;
+  }
+  return `${trimmed}${sep}Models`;
+}
+
+/**
+ * Given a VOO models folder (`.../VOO/Models`), returns its sibling projects
+ * folder (`.../VOO/Projects`). Preserves Windows `\` vs POSIX `/` separators.
+ */
+export function deriveSiblingProjectsDir(modelsDir) {
+  if (typeof modelsDir !== "string" || !modelsDir.trim()) {
+    return VOO_DEFAULT_PROJECTS_DIR_DISPLAY;
+  }
+  const trimmed = modelsDir.trim().replace(/[\\/]+$/, "");
+  const sep = trimmed.includes("\\") && !trimmed.includes("/") ? "\\" : "/";
+  const idx = Math.max(trimmed.lastIndexOf("/"), trimmed.lastIndexOf("\\"));
+  const base = idx >= 0 ? trimmed.slice(idx + 1) : trimmed;
+  if (base.toLowerCase() === "models" && idx > 0) {
+    return `${trimmed.slice(0, idx)}${sep}Projects`;
+  }
+  return `${trimmed}${sep}Projects`;
+}
 
 export const VOO_HF_HUB_ORIGIN = "https://huggingface.co";
 export const VOO_HF_MIRROR_ORIGIN = "https://hf-mirror.com";
@@ -762,7 +802,6 @@ const BASIC_MODEL_IDS = Object.freeze([
   "u2netp",
   "lama-512-int8",
   "realesr-general-x4v3",
-  "rustorizer",
 ]);
 
 /**

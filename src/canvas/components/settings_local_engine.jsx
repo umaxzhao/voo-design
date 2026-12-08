@@ -13,11 +13,11 @@ import {
 } from "lucide-react";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_DEFAULT_MODELS_DIR_DISPLAY,
   VOO_HF_HUB_ORIGIN,
   VOO_HF_MIRROR_ORIGIN,
   VOO_LOCAL_ENGINE_CAPABILITY_ORDER,
   VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT,
-  VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR,
   VOO_LOCAL_ENGINE_SETTING_KEY,
   detectBrowserHardwareEstimate,
   isModelRecommendedForHardware,
@@ -132,7 +132,7 @@ function defaultModelList() {
 export default function SettingsLocalEngine() {
   const { t } = useI18n();
   const [endpoint, setEndpoint] = useState(VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT);
-  const [storageDir, setStorageDir] = useState(VOO_LOCAL_ENGINE_DEFAULT_EXTERNAL_MODELS_DIR);
+  const [storageDir, setStorageDir] = useState(VOO_DEFAULT_MODELS_DIR_DISPLAY);
   const [state, setState] = useState({
     connected: false,
     source: null,
@@ -358,6 +358,7 @@ export default function SettingsLocalEngine() {
       byCap.set(cap, []);
     }
     for (const model of state.models) {
+      if (model.capability === "vectorize" && model.id !== "unlimited-svg") continue;
       const cap = known.has(model.capability) ? model.capability : "other";
       if (!byCap.has(cap)) byCap.set(cap, []);
       byCap.get(cap).push(model);
