@@ -15,6 +15,13 @@ export default function EditorCommentPins({ model, t }) {
         const summary =
           pointText(comment.messages[0]?.body, 48) ||
           label(t, "editor.comments.emptyThread", "No messages yet");
+        const author =
+          typeof comment.messages[0]?.author === "string"
+            ? comment.messages[0].author
+            : comment.messages[0]?.author?.name;
+        const pinLabel = `${label(t, "editor.comments.pin", "Comment")} ${index + 1}${
+          author ? `, ${author}` : ""
+        }: ${summary}`;
         return (
           <button
             key={comment.id}
@@ -22,12 +29,10 @@ export default function EditorCommentPins({ model, t }) {
             data-testid="editor-comment-pin"
             data-comment-id={comment.id}
             data-comment-pin="true"
-            aria-label={`${label(t, "editor.comments.pin", "Comment")} ${
-              index + 1
-            }: ${summary}`}
+            aria-label={pinLabel}
             aria-pressed={active}
             onClick={() => focusThread(comment)}
-            className={`pointer-events-auto absolute z-20 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[9px] leading-none shadow-pop outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-white/70 ${
+            className={`pointer-events-auto absolute z-20 flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full text-[9px] leading-none shadow-pop outline-none transition-opacity hover:opacity-80 focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 ${
               comment.resolved
                 ? "bg-neutral-700 text-neutral-300"
                 : "bg-[#a7ffd4] text-black"

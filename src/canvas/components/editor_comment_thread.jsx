@@ -1,12 +1,19 @@
 import PropTypes from "prop-types";
-import { Check, RotateCcw, Trash2, X } from "lucide-react";
-import { label, authorName, formatWhen, CommentAvatar, PostButton } from "./comment_view_helpers.jsx";
+import { ArrowLeft, Check, RotateCcw, Trash2, X } from "lucide-react";
+import { label, authorName, formatWhen, CommentAvatar, PostButton, focusCommentThreadRow } from "./comment_view_helpers.jsx";
 import { commentViewModelType } from "./comment_view_types.js";
 import CommentBotMentionBar from "./comment_bot_mention_bar.jsx";
 import { insertBotMention } from "./comment_bot_dispatch.js";
 
 export default function EditorCommentThread({ model, t }) {
   const { selected, draft, popoverStyle, closeThread, replyBody, setReplyBody, submitReply, handleResolve, handleDelete } = model;
+  const backToList = () => {
+    if (!selected) return;
+    const commentId = selected.id;
+    closeThread?.();
+    // The list is the thread's origin: put the keyboard back on its row.
+    focusCommentThreadRow(commentId);
+  };
   return <>
       {selected && !draft ? (
         <div
@@ -31,6 +38,15 @@ export default function EditorCommentThread({ model, t }) {
                 </div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={backToList}
+              aria-label={label(t, "editor.comments.backToList", "Back to comments list")}
+              title={label(t, "editor.comments.backToList", "Back to comments list")}
+              className="flex size-7 shrink-0 items-center justify-center rounded-lg text-neutral-400 outline-none hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <ArrowLeft size={12} />
+            </button>
             <button
               type="button"
               onClick={closeThread}

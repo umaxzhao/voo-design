@@ -87,3 +87,14 @@ export function PostButton({ disabled, label: text, onClick }) {
 
 CommentAvatar.propTypes = { author: PropTypes.object, size: PropTypes.number, t: PropTypes.func };
 PostButton.propTypes = { disabled: PropTypes.bool, label: PropTypes.string, onClick: PropTypes.func };
+
+/** Put the keyboard back on a thread's row in the comments list. */
+export function focusCommentThreadRow(commentId) {
+  if (!commentId) return;
+  const escaped = String(commentId).replace(/"/g, '\\"');
+  requestAnimationFrame(() => {
+    document
+      .querySelector(`[data-testid="editor-comments-list"] [data-comment-id="${escaped}"]`)
+      ?.focus?.();
+  });
+}

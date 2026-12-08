@@ -6,10 +6,12 @@ import EditorCommentDraft from "./editor_comment_draft.jsx";
 import EditorCommentThread from "./editor_comment_thread.jsx";
 import EditorCommentsPanel from "./editor_comments_panel.jsx";
 import EditorCommentsLauncher from "./editor_comments_launcher.jsx";
+import useIsNarrow from "../use_is_narrow.js";
 
 export default function EditorCommentsSurface(props) {
   const { open = false, addMode = false, onOpen, onClose, onToggleAddMode, t, launcherVisible = true, swapSide = false } = props;
   const model = useEditorCommentsSurface(props);
+  const isNarrow = useIsNarrow();
   const { rootRef, handleModePointerDown, handleModePointerUp, handleModePointerCancel } = model;
   // Do not isolate this root: each child owns its position relative to the
   // canvas aids, inspector and other floating editor surfaces.
@@ -46,7 +48,7 @@ export default function EditorCommentsSurface(props) {
       <EditorCommentDraft model={model} t={t} />
       <EditorCommentThread model={model} t={t} />
       <EditorCommentsLauncher visible={launcherVisible} open={open} onOpen={onOpen} unreadCount={model.unreadCount} openCount={model.openCount} t={t} />
-      <EditorCommentsPanel swapSide={swapSide} model={model} t={t} open={open} addMode={addMode} onClose={onClose} onToggleAddMode={onToggleAddMode} />
+      <EditorCommentsPanel swapSide={swapSide} model={model} t={t} open={open} addMode={addMode} onClose={onClose} onToggleAddMode={onToggleAddMode} isNarrow={isNarrow} />
     </div>
   );
 }

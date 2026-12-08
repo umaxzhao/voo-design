@@ -25,6 +25,7 @@ export default {
   "editor.comments.resolved": "Resolved",
   "editor.comments.delete": "Delete comment",
   "editor.comments.close": "Close comments",
+  "editor.comments.backToList": "Back to comments list",
   "editor.comments.openFilter": "Open",
   "editor.comments.allFilter": "All",
   "editor.comments.empty": "No comments yet",
