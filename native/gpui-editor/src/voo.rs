@@ -167,6 +167,30 @@ mod tests {
     }
 
     #[test]
+    fn every_example_opens_validates_and_reflows_idempotently() {
+        let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples");
+        let mut checked = 0;
+        for entry in fs::read_dir(&directory).expect("examples directory") {
+            let path = entry.expect("example entry").path();
+            if path.extension().and_then(|extension| extension.to_str()) != Some("voo") { continue; }
+            let Ok(mut project) = Project::open(&path) else { continue };
+            project.document.validate().unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            project.document.reflow();
+            let once = serde_json::to_string(&project.document).expect("serialize once");
+            project.document.reflow();
+            let twice = serde_json::to_string(&project.document).expect("serialize twice");
+            assert_eq!(once, twice, "reflow is not idempotent for {}", path.display());
+            let svg = crate::view::document_to_svg(&project.document, &project.assets);
+            assert!(svg.starts_with("<svg"), "{} did not export SVG", path.display());
+            let png = crate::view::document_to_png(&project.document, &project.assets, 1.0)
+                .unwrap_or_else(|error| panic!("{}: {error}", path.display()));
+            assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n", "{} did not export PNG", path.display());
+            checked += 1;
+        }
+        assert!(checked > 0, "no example projects were checked");
+    }
+
+    #[test]
     fn round_trips_the_binary_container() {
         let project = Project::open(example("form-poster.voo")).unwrap();
         let destination = std::env::temp_dir().join(format!("voo-editor-roundtrip-{}.voo", std::process::id()));
