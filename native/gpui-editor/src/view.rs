@@ -1631,14 +1631,7 @@ impl EditorView {
                     family
                 };
                 let mut segment_font = font(SharedString::from(family));
-                let weight = match style_value("fontWeight") {
-                    Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
-                    Some(Value::String(text)) => match text.as_str() {
-                        "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
-                        other => other.parse().unwrap_or(400.0),
-                    },
-                    _ => font_weight(node),
-                };
+                let weight = font_weight_value(style_value("fontWeight"), font_weight(node));
                 segment_font.weight = FontWeight(weight);
                 let italic = style_value("italic").and_then(Value::as_bool)
                     .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
@@ -2956,6 +2949,16 @@ fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Nod
 }
 
 /// Pixel size of an encoded image, reading only its header.
+/// usvg renders a whole line as .notdef boxes when the first family lacks an
+/// emoji glyph, so text containing emoji lists the emoji fonts first.
+fn emoji_fallback_family(text: &str, family: &str) -> String {
+    if text.chars().any(is_emoji) {
+        format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+    } else {
+        family.to_owned()
+    }
+}
+
 /// Characters that need an emoji-capable font: pictographs, variation
 /// selectors and zero-width joiners used by emoji sequences.
 fn is_emoji(character: char) -> bool {
@@ -3486,15 +3489,7 @@ pub(crate) fn document_to_svg_with(
                 let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
                 if content.is_empty() { continue; }
                 let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
-                let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif");
-                // usvg fails the whole line when an emoji is missing from the first
-                // family, so emoji text lists the emoji fonts first and falls back
-                // to the node family for everything else.
-                let family = if content.chars().any(is_emoji) {
-                    format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
-                } else {
-                    family.to_owned()
-                };
+                let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif").to_owned();
                 let weight = font_weight(node);
                 let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
                     " font-style=\"italic\""
@@ -3543,11 +3538,7 @@ pub(crate) fn document_to_svg_with(
                             .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
                         let glyph_family = style_value("fontFamily").and_then(Value::as_str)
                             .map(str::to_owned).unwrap_or_else(|| family.clone());
-                        let glyph_family = if is_emoji(character) {
-                            format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {glyph_family}")
-                        } else {
-                            glyph_family
-                        };
+                        let glyph_family = emoji_fallback_family(&glyph, &glyph_family);
                         let glyph_weight = style_value("fontWeight").and_then(Value::as_f64)
                             .map(|value| value as f32).unwrap_or(weight);
                         let baseline = gy + glyph_size * 0.8;
@@ -3570,7 +3561,7 @@ pub(crate) fn document_to_svg_with(
                     if runs.is_empty() {
                         out.push_str(&format!(
                             "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                            svg_escape(fill), svg_escape(&family), svg_escape(line)));
+                            svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line)));
                     } else {
                         // Inline runs become one text element each; resvg
                         // ignores style attributes on tspans. Positions are
@@ -3582,7 +3573,8 @@ pub(crate) fn document_to_svg_with(
                                 .unwrap_or_else(|| estimated_text_width(text, size))
                         };
                         let total: f32 = segments.iter()
-                            .map(|(start, end, _)| width_of(&content[*start..*end], font_size, &family, weight, false))
+                            .map(|(start, end, _)| width_of(&content[*start..*end], font_size, &family, weight,
+                                node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false)))
                             .sum();
                         let mut pen = match align {
                             "center" => node.x + (node.width - total) / 2.0,
@@ -3595,21 +3587,10 @@ pub(crate) fn document_to_svg_with(
                             let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
                             let segment_size = style_value("fontSize").and_then(Value::as_f64)
                                 .map(|value| value as f32).unwrap_or(font_size);
-                            let segment_weight = match style_value("fontWeight") {
-                                Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
-                                Some(Value::String(text)) => match text.as_str() {
-                                    "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0,
-                                    other => other.parse().unwrap_or(400.0),
-                                },
-                                _ => weight,
-                            };
+                            let segment_weight = font_weight_value(style_value("fontWeight"), weight);
                             let segment_family = style_value("fontFamily").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| family.clone());
-                            let segment_family = if segment.chars().any(is_emoji) {
-                                format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {segment_family}")
-                            } else {
-                                segment_family
-                            };
+                            let segment_family = emoji_fallback_family(segment, &segment_family);
                             let segment_fill = style_value("fill").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
                             let segment_italic = style_value("italic").and_then(Value::as_bool)
@@ -3694,18 +3675,23 @@ pub(crate) fn text_line_height(node: &Node) -> f32 {
     font_size * ratio
 }
 
-fn font_weight(node: &Node) -> f32 {
-    match node.extra.get("fontWeight") {
-        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
-        Some(Value::String(value)) => match value.as_str() {
+/// One mapping for every renderer: CSS-style keywords and numeric weights.
+pub(crate) fn font_weight_value(value: Option<&Value>, fallback: f32) -> f32 {
+    match value {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(f64::from(fallback)) as f32,
+        Some(Value::String(text)) => match text.trim() {
             "bold" => 700.0,
             "semibold" => 600.0,
             "medium" => 500.0,
             "normal" => 400.0,
-            other => other.parse().unwrap_or(400.0),
+            other => other.parse().unwrap_or(fallback),
         },
-        _ => 400.0,
+        _ => fallback,
     }
+}
+
+fn font_weight(node: &Node) -> f32 {
+    font_weight_value(node.extra.get("fontWeight"), 400.0)
 }
 
 pub(crate) fn apply_text_case(text: &str, case: Option<&str>) -> String {
@@ -4312,6 +4298,26 @@ mod tests {
         let first = svg.find('中').unwrap();
         let latin = svg.find('A').unwrap();
         assert!(first < latin);
+    }
+
+    #[test]
+    fn font_weight_mapping_is_shared_and_total() {
+        let cases = [
+            (serde_json::json!(100), 100.0),
+            (serde_json::json!("bold"), 700.0),
+            (serde_json::json!("semibold"), 600.0),
+            (serde_json::json!("medium"), 500.0),
+            (serde_json::json!("normal"), 400.0),
+            (serde_json::json!("550"), 550.0),
+            (serde_json::json!("not-a-weight"), 400.0),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(font_weight_value(Some(&value), 400.0), expected, "{value}");
+        }
+        assert_eq!(font_weight_value(None, 400.0), 400.0);
+        let mut node = Node::text(0.0, 0.0, "x");
+        node.extra.insert("fontWeight".into(), serde_json::json!("bold"));
+        assert_eq!(font_weight(&node), 700.0);
     }
 
     #[test]

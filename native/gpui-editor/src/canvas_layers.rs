@@ -1120,15 +1120,8 @@ fn glyph_style(node: &Node, runs: &[crate::document::TextRun], offset: usize, fo
     let size = value("fontSize").and_then(Value::as_f64).unwrap_or(f64::from(font_size));
     let fill = value("fill").and_then(Value::as_str)
         .or_else(|| node.fill.as_deref()).unwrap_or("#191919");
-    let bold = match value("fontWeight") {
-        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) >= 600.0,
-        Some(Value::String(text)) => matches!(text.as_str(), "bold" | "semibold"),
-        _ => node.extra.get("fontWeight").map(|weight| match weight {
-            Value::Number(number) => number.as_f64().unwrap_or(400.0) >= 600.0,
-            Value::String(text) => matches!(text.as_str(), "bold" | "semibold"),
-            _ => false,
-        }).unwrap_or(false),
-    };
+    let bold = crate::view::font_weight_value(value("fontWeight"),
+        crate::view::font_weight_value(node.extra.get("fontWeight"), 400.0)) >= 600.0;
     let italic = value("italic").and_then(Value::as_bool)
         .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
     let base = resolve_font(family, size);
