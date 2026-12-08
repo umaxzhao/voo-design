@@ -63,3 +63,19 @@ Not migrated yet:
 - Windows compositing: blend modes and masks fall back to GPUI painting there.
 - IME input, mouse text selection and mixed-style text runs.
 - Collaboration, agent/MCP workflows, recents/file associations and release signing.
+
+## FIG import path
+
+The native binary does not parse Figma's private `.fig` format. The existing
+JavaScript importer converts it instead:
+
+```
+node scripts/fig-to-voo.mjs <input.fig> <output.voo>
+```
+
+The script reuses `figBytesToVooFileStreaming` and the binary `.voo` encoder, so
+the Rust editor opens the result with its normal project reader. Verified with
+the `layout-1.fig` / `layout-3.fig` fixtures: eight layers each, rendered to
+PNG through the native exporter. Running the importer under Node has no text
+measurement, so text layers arrive with a zero box until the shell (which has a
+canvas) performs the conversion.
