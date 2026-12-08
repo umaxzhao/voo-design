@@ -10,6 +10,20 @@ use std::process::ExitCode;
 use view::EditorView;
 
 fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().collect();
+    if args.get(1).map(String::as_str) == Some("--export-svg") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --export-svg <input.voo> <output.svg>");
+            return ExitCode::FAILURE;
+        };
+        return match voo::Project::open(input).and_then(|project| {
+            std::fs::write(output, view::document_to_svg(&project.document))
+                .map_err(|error| error.to_string())
+        }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     let path = std::env::args_os().nth(1).map(PathBuf::from);
     Application::new().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);

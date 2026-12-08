@@ -287,6 +287,16 @@ impl EditorView {
         }
     }
 
+    fn export_svg(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("SVG", &["svg"]).set_file_name("design.svg").save_file() else { return };
+        self.status = match std::fs::write(&path, document_to_svg(self.history.document())) {
+            Ok(()) => format!("Exported {}", path.display()),
+            Err(error) => format!("{}: {error}", path.display()),
+        };
+        cx.notify();
+    }
+
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
         if self.selected.is_empty() { return; }
         let roots = self.history.document()
@@ -553,6 +563,7 @@ impl EditorView {
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "s" if modifiers.control || modifiers.platform => self.save(cx),
             "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
+            "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
             "z" if modifiers.control || modifiers.platform => {
                 if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
             }
@@ -826,6 +837,7 @@ impl Render for EditorView {
                     .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
                     .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
                     .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
+                    .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
                     .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
                     .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
                     .child(div().flex_1())
@@ -1047,6 +1059,120 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+fn svg_escape(value: &str) -> String {
+    value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
+fn svg_pen_path(node: &Node) -> Option<String> {
+    let points = node.extra.get("points").and_then(Value::as_array)?;
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut path = String::new();
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut started = false;
+    for anchor in points {
+        let x = anchor.get("x").and_then(Value::as_f64)? as f32;
+        let y = anchor.get("y").and_then(Value::as_f64)? as f32;
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        let (px, py) = (node.x + x * scale_x, node.y + y);
+        if !started {
+            path.push_str(&format!("M {px} {py} "));
+            started = true;
+        } else {
+            let outgoing = previous_out.unwrap_or((x, y));
+            let incoming = control("in", (x, y));
+            path.push_str(&format!("C {} {} {} {} {px} {py} ",
+                node.x + outgoing.0 * scale_x, node.y + outgoing.1,
+                node.x + incoming.0 * scale_x, node.y + incoming.1));
+        }
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            path.push_str("Z ");
+            started = false;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if started { path.push('Z'); }
+    Some(path)
+}
+
+/// Serialize the document to standalone SVG. Coordinates are absolute, so the
+/// flat order maps directly to paint order; frame clipping is not emitted yet.
+pub(crate) fn document_to_svg(document: &Document) -> String {
+    let mut out = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
+        document.width, document.height, document.width, document.height);
+    out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
+        document.width, document.height, svg_escape(&document.background_color)));
+    for node in &document.nodes {
+        if !node.visible || node.opacity <= 0.0 { continue; }
+        if node.kind == "group" && !node.is_frame { continue; }
+        let fill = node.fill.as_deref().unwrap_or("#808080");
+        let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
+        let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let transform = if rotation != 0.0 {
+            format!(" transform=\"rotate({} {} {})\"", rotation,
+                node.x + node.width / 2.0, node.y + node.height / 2.0)
+        } else { String::new() };
+        match node.kind.as_str() {
+            "image" | "video" | "model3d" | "adjustment" | "boolean" => {
+                out.push_str(&format!("  <!-- skipped {} node {} -->\n", node.kind, node.id));
+            }
+            "text" => {
+                let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
+                let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
+                if content.is_empty() { continue; }
+                let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+                let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif");
+                let weight = font_weight(node);
+                let italic = if node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false) {
+                    " font-style=\"italic\""
+                } else { "" };
+                let line_height = text_line_height(node);
+                let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left");
+                let (x, anchor) = match align {
+                    "center" => (node.x + node.width / 2.0, "middle"),
+                    "right" => (node.x + node.width, "end"),
+                    _ => (node.x, "start"),
+                };
+                out.push_str(&format!("  <g{opacity}{transform}>\n"));
+                for (index, line) in content.split('\n').enumerate() {
+                    let baseline = node.y + index as f32 * line_height + font_size * 0.8;
+                    out.push_str(&format!(
+                        "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic} text-anchor=\"{anchor}\">{}</text>\n",
+                        svg_escape(fill), svg_escape(family), svg_escape(line)));
+                }
+                out.push_str("  </g>\n");
+            }
+            "ellipse" => {
+                out.push_str(&format!(
+                    "  <ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    node.x + node.width / 2.0, node.y + node.height / 2.0,
+                    node.width / 2.0, node.height / 2.0, svg_escape(fill)));
+            }
+            "path" => {
+                if let Some(path) = svg_pen_path(node) {
+                    out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                        path.trim_end(), svg_escape(fill)));
+                }
+            }
+            _ => {
+                out.push_str(&format!(
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
+                    node.x, node.y, node.width, node.height, svg_escape(fill)));
+            }
+        }
+    }
+    out.push_str("</svg>\n");
+    out
+}
+
 fn text_line_height(node: &Node) -> f32 {
     let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32;
     let value = node.extra.get("lineHeight").and_then(|value| value.as_f64())
@@ -1146,6 +1272,28 @@ mod tests {
         assert_eq!(font_weight(&bold), 700.0);
         let numeric = text_node(serde_json::json!({ "fontWeight": 550 }));
         assert_eq!(font_weight(&numeric), 550.0);
+    }
+
+    #[test]
+    fn svg_export_serializes_shapes_text_and_escapes_markup() {
+        let mut document = Document::new(200.0, 100.0);
+        document.add(Node::rect(10.0, 20.0, 30.0, 40.0));
+        let mut ellipse = Node::rect(100.0, 10.0, 50.0, 20.0);
+        ellipse.kind = "ellipse".into();
+        document.add(ellipse);
+        let mut text = Node::rect(5.0, 60.0, 120.0, 20.0);
+        text.kind = "text".into();
+        text.fill = Some("#112233".into());
+        text.extra.insert("text".into(), Value::String("a & <b>".into()));
+        text.extra.insert("fontSize".into(), Value::from(12.0));
+        document.add(text);
+        let svg = document_to_svg(&document);
+        assert!(svg.starts_with("<svg xmlns"));
+        assert!(svg.trim_end().ends_with("</svg>"));
+        assert!(svg.contains("<rect x=\"10\" y=\"20\" width=\"30\" height=\"40\""));
+        assert!(svg.contains("<ellipse cx=\"125\" cy=\"20\" rx=\"25\" ry=\"10\""));
+        assert!(svg.contains("a &amp; &lt;b&gt;"));
+        assert!(svg.contains("font-size=\"12\""));
     }
 
     #[test]
