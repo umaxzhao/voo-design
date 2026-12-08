@@ -1848,6 +1848,14 @@ impl Render for EditorView {
             rows.push(div().h(px(24.0)).px(px(8.0)).flex().items_center()
                 .text_xs().text_color(rgb(0x989898)).child("RECENT"));
             rows.extend(recent_rows);
+        } else if self.path.is_none() {
+            // First run: nothing to reopen, so point at the core actions.
+            rows.push(div().px(px(10.0)).py(px(6.0)).text_xs().text_color(rgb(0x989898))
+                .child("Welcome"));
+            for hint in ["O  open .voo / .svg", "R  rectangle · F  frame", "E  ellipse · T  text",
+                "Drag to move · Alt+drag to copy", "Cmd+Scroll to zoom"] {
+                rows.push(div().px(px(10.0)).py(px(1.0)).text_xs().text_color(rgb(0x7a7a7a)).child(hint));
+            }
         }
 
         div()
