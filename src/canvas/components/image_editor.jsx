@@ -287,6 +287,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const [swapPanels, setSwapPanels] = useState(
     () => loadEditorPanelLayout().swapped,
   );
+  // Tab hides both side panels so the canvas can fill the stage, as in Figma.
+  const [panelsHidden, setPanelsHidden] = useState(false);
+  const togglePanels = useCallback(
+    () => setPanelsHidden((hidden) => !hidden),
+    [],
+  );
   const { editorWidth, editorRootRef } = useEditorWidth();
   // Docked assistants reduce the canvas independently of the window viewport.
   // Two layout modes only: PC/tablet (> 640px) and mobile (<= 640px).
@@ -656,8 +662,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     stageWidth: editorWidth,
     swapped: swapPanels,
   });
-  const propertiesOpen = commentsOpen || Boolean(
-    !historyOpen &&
+  const panelsVisible = !panelsHidden;
+  const historyPanelOpen = historyOpen && panelsVisible;
+  const propertiesOpen = panelsVisible && (commentsOpen || Boolean(
+    !historyPanelOpen &&
     (workbench.inspectorAlwaysOpen ||
       selected ||
       nestedNode ||
@@ -669,17 +677,18 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         tool !== TOOL.SELECT &&
         tool !== "perspective" &&
         tool !== "distort")),
-  );
+  ));
   // Use the same rendered-panel rule for Fit and for the panel render sites.
-  const { singlePanelColumn, layersPanelShown } = editorPanelVisibility({
+  const { singlePanelColumn, layersPanelShown: layersPanelVisible } = editorPanelVisibility({
     multi,
     wide: panelLayout.wide,
     wideLayersRail: workbench.wideLayersRail,
     sceneInspector: workbench.sceneInspector,
     editorWidth,
     propertiesOpen,
-    historyOpen,
+    historyOpen: historyPanelOpen,
   });
+  const layersPanelShown = layersPanelVisible && panelsVisible;
   /** What a page's fit keeps clear, read by the engine at fit time. */
   const getFitInsets = useCallback(
     (stageWidth) =>
@@ -689,7 +698,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         panelWide: panelLayout.wide,
         layersPanelShown,
         propertiesOpen,
-        historyOpen,
+        historyOpen: historyPanelOpen,
         motionOpen,
       }),
     [
@@ -697,7 +706,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       panelLayout.wide,
       layersPanelShown,
       propertiesOpen,
-      historyOpen,
+      historyPanelOpen,
       motionOpen,
     ],
   );
@@ -1216,7 +1225,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const { fitAll, zoomSharedStep, zoomSharedHundred } = useEditorSharedCamera({
     multi, visible, freeStageRef, artboardLayerRef, freeGridRef,
     freeLayouts, layoutById, nodeIds, focusedId, presentationId, swapPanels,
-    layersPanelShown, propertiesOpen, historyOpen, enginesRef, readySignature,
+    layersPanelShown, propertiesOpen, historyOpen: historyPanelOpen,
+    enginesRef, readySignature,
     editorRememberCamera, editingGroupId, getGroupCamera, saveGroupCamera,
     pendingArtboardFitId, pendingNavigationRef, setEditorCamera,
   });
@@ -1292,6 +1302,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onToggleGuides: toggleGuides,
     onClearGuides: handleClearGuides,
     onToggleSnapToGrid: toggleSnapToGrid,
+    onTogglePanels: togglePanels,
     onToggleComments: toggleCommentsPanel,
     onToggleCommentMode: toggleCommentMode,
     onToggleAgent: () => window.dispatchEvent(new CustomEvent("voo:toggle-agent-panel")),
@@ -1918,7 +1929,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <CameraPositionedOverlay
             component={EditorComments}
             layout={focusedLayout}
-            open={commentsOpen} launcherVisible={visible} swapSide={inspectorSwap}
+            open={commentsOpen && panelsVisible} launcherVisible={visible} swapSide={inspectorSwap}
             addMode={commentMode}
             comments={documentComments}
             zoom={cameraZoom}
@@ -3016,7 +3027,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           />
         ) : null}
 
-        {historyOpen && !commentsOpen ? (
+        {historyPanelOpen && !commentsOpen ? (
           <Suspense fallback={null}>
             <EditorHistoryPanel
               canUndo={engine?.canUndo() ?? false}

@@ -13,7 +13,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function mountShortcuts(onSaveAndExit) {
+function mountShortcuts(onTogglePanels) {
   const listeners = new Map();
   vi.stubGlobal("HTMLElement", class {});
   vi.stubGlobal("window", {
@@ -23,7 +23,7 @@ function mountShortcuts(onSaveAndExit) {
     removeEventListener: (type) => listeners.delete(type),
   });
   vi.stubGlobal("document", { activeElement: { tagName: "BODY" } });
-  useEditorShortcuts({ engine: {}, onSaveAndExit });
+  useEditorShortcuts({ engine: null, onTogglePanels });
   const cleanups = hooks.effects.map((effect) => effect());
   return {
     dispatch(target, shiftKey = false) {
@@ -36,6 +36,7 @@ function mountShortcuts(onSaveAndExit) {
         altKey: false,
         metaKey: false,
         isComposing: false,
+        repeat: false,
         preventDefault: vi.fn(),
         stopImmediatePropagation: vi.fn(),
       };
@@ -47,31 +48,47 @@ function mountShortcuts(onSaveAndExit) {
 }
 
 describe("editor Tab navigation", () => {
-  it.each([false, true])(
-    "lets %s+Tab on the body navigate without saving and exiting",
-    (shiftKey) => {
-      const onSaveAndExit = vi.fn();
-      const shortcuts = mountShortcuts(onSaveAndExit);
-      const target = Object.assign(new HTMLElement(), {
-        tagName: "BODY",
-        closest: () => null,
-      });
-      const event = shortcuts.dispatch(target, shiftKey);
-
-      expect(onSaveAndExit).not.toHaveBeenCalled();
-      expect(event.preventDefault).not.toHaveBeenCalled();
-      shortcuts.cleanup();
-    },
-  );
-
-  it("does not intercept Tab on a button", () => {
-    const shortcuts = mountShortcuts(vi.fn());
+  it("toggles the side panels from the canvas", () => {
+    const onTogglePanels = vi.fn();
+    const shortcuts = mountShortcuts(onTogglePanels);
     const target = Object.assign(new HTMLElement(), {
-      tagName: "BUTTON",
+      tagName: "BODY",
       closest: () => null,
     });
     const event = shortcuts.dispatch(target);
 
+    expect(onTogglePanels).toHaveBeenCalledTimes(1);
+    expect(event.preventDefault).toHaveBeenCalled();
+    shortcuts.cleanup();
+  });
+
+  it("keeps Shift+Tab as native backward focus movement", () => {
+    const onTogglePanels = vi.fn();
+    const shortcuts = mountShortcuts(onTogglePanels);
+    const target = Object.assign(new HTMLElement(), {
+      tagName: "BODY",
+      closest: () => null,
+    });
+    const event = shortcuts.dispatch(target, true);
+
+    expect(onTogglePanels).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    shortcuts.cleanup();
+  });
+
+  it("does not intercept Tab on a button", () => {
+    const onTogglePanels = vi.fn();
+    const shortcuts = mountShortcuts(onTogglePanels);
+    const target = Object.assign(new HTMLElement(), {
+      tagName: "BUTTON",
+      closest: (selector) =>
+        selector.includes("button")
+          ? { classList: { contains: () => false } }
+          : null,
+    });
+    const event = shortcuts.dispatch(target);
+
+    expect(onTogglePanels).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
     shortcuts.cleanup();
   });
