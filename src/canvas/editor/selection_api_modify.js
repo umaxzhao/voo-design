@@ -150,7 +150,8 @@ export function createSelectionApiModify(
         return next;
       }
       const node = findNode(getDoc(), base.nodeId);
-      if (!node || node.kind !== NODE_KIND.IMAGE) {
+      // A picture is just a fill: any object with a bitmap combines.
+      if (!node || node.locked || node.lockImagePixels) {
         api.setPixelSelection(next);
         return next;
       }
@@ -175,7 +176,7 @@ export function createSelectionApiModify(
       const current = getPixelSelection();
       if (!current?.nodeId) return false;
       const node = findNode(getDoc(), current.nodeId);
-      if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+      if (!node || node.locked || node.lockImagePixels) return false;
       const bitmap = cache.get(node);
       if (!bitmap) return false;
       const inverted = invertSelection(bitmap, current, node);

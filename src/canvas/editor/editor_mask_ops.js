@@ -36,7 +36,10 @@ export function createMaskOps({
 
   function startLasso(id, point) {
     const node = findNode(getDoc(), id);
-    if (node?.kind !== NODE_KIND.IMAGE) return false;
+    // Any maskable object can be lassoed: a picture is just a fill, and the
+    // matte of a vector or text layer works the same. `maskCanvasOf` decides
+    // whether this node actually has a matte to edit.
+    if (!node || node.locked || node.lockImagePixels) return false;
     lasso = { nodeId: id, points: [[point.x, point.y]], pending: false };
     select(id);
     notify();

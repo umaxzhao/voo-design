@@ -160,7 +160,7 @@ export default function EditorToolbar({
       <div className="flex items-center gap-0.5 rounded-2xl bg-black/90 px-1 pt-1 pb-1.5 shadow-pop backdrop-blur-md font-mono max-w-full overflow-x-auto no-scrollbar">
         {/* 1. 选择工具（select）：统一入口 —— 光标选择 + 透视 / 扭曲 / 操控变形（下拉菜单） */}
         <div className="relative flex items-center">
-          <EditorSelectMenu tool={tool} onTool={onTool} imageEditing={pixelPaint} />
+          <EditorSelectMenu tool={tool} onTool={onTool} imageEditing={pixelPaint} cropAvailable={imageEditing} />
         </div>
 
         {/* 2. 抓手工具（H）：拖动画布，快速平移视图 */}
@@ -204,7 +204,7 @@ export default function EditorToolbar({
             </div>
 
             {pixelPaint ? (
-              onRemoveBackground ? (
+              imageEditing && onRemoveBackground ? (
                 <div className="relative flex items-center">
                   <EditorEraserMenu
                     tool={tool}

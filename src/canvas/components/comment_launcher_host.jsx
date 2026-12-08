@@ -13,7 +13,9 @@ function setTarget(element) {
 }
 
 export function CommentLauncherHost() {
-  return <span ref={setTarget} className="flex shrink-0 items-center empty:hidden" data-testid="comment-launcher-host" />;
+  // Sticky at the row's right edge: the toolbar scrolls horizontally on narrow
+  // editors, and the comments entry should never scroll out of reach.
+  return <span ref={setTarget} className="sticky right-0 z-10 flex shrink-0 items-center bg-black/90 empty:hidden" data-testid="comment-launcher-host" />;
 }
 
 export function useCommentLauncherHost() {

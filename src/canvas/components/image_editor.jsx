@@ -1048,7 +1048,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       const shapePaint = shapePaintEditingAvailable(selected, selectedNodes);
       // Pixel tools edit the object's top picture fill. A vector gets one
       // when the stroke starts, so a selected rectangle keeps the tools.
-      if (IMAGE_EDITING_TOOLS.has(next) && !raster && !shapePaint) return;
+      // Crop is a page or picture operation: a vector has no pixels to crop.
+      if (IMAGE_EDITING_TOOLS.has(next) && !raster && !(shapePaint && next !== TOOL.CROP)) {
+        return;
+      }
       if (next === TOOL.SELECT_REGION && targetEngine.getPixelSelection?.()?.bounds) {
         if (targetEngine.beginSelectionTransform?.()) {
           return;

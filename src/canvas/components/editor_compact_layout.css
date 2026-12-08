@@ -355,7 +355,7 @@
   [data-testid="editor-properties-panel"]:hover,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
   [data-testid="editor-history-panel"]:hover {
-  top: 4.5rem;
+  top: 6.5rem;
   bottom: 5rem;
   height: auto;
   width: 16rem;
@@ -408,4 +408,52 @@
   [data-testid="editor-layers-resize"],
 [data-testid="design-editor"].editor-compact-rail .editor-panel-side-swap {
   display: none;
+}
+
+/* Touch screens have no hover: tapping the grabber focuses the panel
+   (tabindex -1) and keeps it open until the tap goes elsewhere. */
+@media (hover: none) {
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-layers-panel"]:focus-within,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-properties-panel"]:focus-within,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-history-panel"]:focus-within {
+    top: 6.5rem;
+    bottom: 5rem;
+    height: auto;
+    width: 16rem;
+    padding: 0.75rem;
+    overflow: hidden;
+    border-radius: 0.875rem;
+    background: rgba(0, 0, 0, 0.95);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+    backdrop-filter: blur(12px);
+    z-index: 45;
+  }
+
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-layers-panel"]:focus-within::after,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-properties-panel"]:focus-within::after,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-history-panel"]:focus-within::after,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-layers-panel"]:focus-within::before,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-properties-panel"]:focus-within::before,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-history-panel"]:focus-within::before {
+    display: none;
+  }
+
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-layers-panel"]:focus-within > *,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-properties-panel"]:focus-within > *,
+  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
+    [data-testid="editor-history-panel"]:focus-within > * {
+    visibility: visible;
+    pointer-events: auto;
+  }
 }

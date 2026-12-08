@@ -159,6 +159,7 @@ export default function EditorLayers({
   } = model;
   return <aside
     ref={panelRef}
+    tabIndex={-1}
     data-testid="editor-layers-panel"
     data-rail-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
