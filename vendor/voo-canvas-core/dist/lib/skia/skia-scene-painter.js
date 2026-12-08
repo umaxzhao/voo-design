@@ -2331,6 +2331,64 @@ export class SkiaScenePainter {
             }
         }
     }
+    checkerShader(zoom, devicePixelRatio) {
+        const canvasKit = this.canvasKit;
+        const repeat = canvasKit.TileMode.Repeat;
+        const filter = canvasKit.FilterMode?.Nearest ?? canvasKit.FilterMode?.Linear;
+        const mipmap = canvasKit.MipmapMode?.None;
+        if (!repeat || !filter || !mipmap)
+            return null;
+        const tilePx = Math.max(4, Math.round(16 * devicePixelRatio));
+        const key = `${tilePx}`;
+        if (this.checkerTile?.key === key)
+            return this.checkerTile.shader;
+        this.checkerTile?.shader?.delete?.();
+        this.checkerTile?.image?.delete?.();
+        this.checkerTile = null;
+        const surface = canvasKit.MakeSurface(tilePx, tilePx);
+        if (!surface)
+            return null;
+        const paint = new canvasKit.Paint();
+        try {
+            const tileCanvas = surface.getCanvas();
+            tileCanvas.clear(canvasKit.parseColorString("#2E2E2E"));
+            paint.setAntiAlias(false);
+            paint.setStyle(canvasKit.PaintStyle.Fill);
+            paint.setColor(canvasKit.parseColorString("#3A3A3A"));
+            const half = tilePx / 2;
+            tileCanvas.drawRect([0, 0, half, half], paint);
+            tileCanvas.drawRect([half, half, half, half], paint);
+            const image = surface.makeImageSnapshot();
+            // Image pixels map to world units; one CSS pixel stays one pixel at any zoom.
+            const scale = 1 / (zoom * devicePixelRatio);
+            const shader = image.makeShaderOptions?.(repeat, repeat, filter, mipmap, [scale, 0, 0, 0, scale, 0, 0, 0, 1]);
+            if (!shader) {
+                image.delete();
+                return null;
+            }
+            this.checkerTile = { key, shader, image };
+            return shader;
+        }
+        finally {
+            paint.delete();
+        }
+    }
+    /** Fills the visible workspace with a transparency checkerboard. */
+    drawTransparencyGrid(canvas, viewport) {
+        const shader = this.checkerShader(viewport.zoom, viewport.devicePixelRatio);
+        if (!shader)
+            return;
+        const worldLeft = -viewport.x / viewport.zoom;
+        const worldTop = -viewport.y / viewport.zoom;
+        const worldRight = worldLeft + viewport.width / viewport.zoom;
+        const worldBottom = worldTop + viewport.height / viewport.zoom;
+        this.fillPaint.setShader(shader);
+        this.fillPaint.setAlphaf(1);
+        this.fillPaint.setAntiAlias(false);
+        this.fillPaint.setStyle(this.canvasKit.PaintStyle.Fill);
+        canvas.drawRect([worldLeft, worldTop, worldRight, worldBottom], this.fillPaint);
+        this.fillPaint.setShader(null);
+    }
     drawCanvasBackground(canvas, viewport, mode, pointerPos) {
         if (mode === "none")
             return;

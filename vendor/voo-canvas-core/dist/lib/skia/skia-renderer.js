@@ -140,6 +140,8 @@ export class SkiaRenderer {
         const painter = this.requirePainter();
         painter.setCurrentContext?.(snapshot, viewport);
         painter.setVideoPlaybacks(options?.videoPlaybacks ?? []);
+        if (snapshot.transparencyGrid)
+            painter.drawTransparencyGrid(canvas, viewport);
         painter.drawCanvasBackground(canvas, viewport, snapshot.gridMode ?? "dots", options?.pointerPos ?? null);
         drawSceneElements(canvas, snapshot.elements, painter, canvasKit.ClipOp.Intersect);
         canvas.restore();

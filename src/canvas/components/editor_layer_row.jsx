@@ -142,8 +142,10 @@ export default function EditorLayerRow({
         >
           {collapsed ? <IconChevronRight
             size={12}
+            className="translate-x-0.5"
           /> : <IconChevronDown
             size={12}
+            className="translate-x-0.5"
           />}
         </button> : <span
           className="w-3 shrink-0"
