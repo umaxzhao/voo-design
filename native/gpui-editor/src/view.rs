@@ -1516,6 +1516,28 @@ impl EditorView {
                 search = found + wrapped.len();
             }
         }
+        if node.extra.get("direction").and_then(Value::as_str) == Some("vertical") {
+            let glyphs = vertical_glyphs(&lines, font_size,
+                f32::from(line_height),
+                node.extra.get("letterSpacing").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom,
+                f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+            for (character, _, x, y, _) in glyphs {
+                let text: String = character.to_string();
+                let run = TextRun {
+                    len: text.len(),
+                    font: selected_font.clone(),
+                    color: text_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let line = window.text_system().shape_line(
+                    SharedString::from(text), px(font_size), std::slice::from_ref(&run), None);
+                // GPUI cannot rotate glyphs: Latin stays upright here.
+                let _ = line.paint(point(px(x), px(y)), line_height, window, cx);
+            }
+            return;
+        }
         let mut top = 0.0;
         for (index, (line_text, line_start)) in lines.iter().enumerate() {
             let line_text = line_text.as_str();
@@ -2953,6 +2975,38 @@ fn estimated_text_width(text: &str, font_size: f32) -> f32 {
     }).sum::<f32>() * font_size
 }
 
+fn is_cjk(character: char) -> bool {
+    matches!(character as u32,
+        0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F | 0x3000..=0x303F | 0xFF00..=0xFFEF)
+}
+
+/// Whether a character stands upright in vertical text. CJK, emoji and
+/// whitespace do; Latin letters and digits rotate a quarter turn.
+fn vertical_upright(character: char) -> bool {
+    character.is_whitespace() || is_cjk(character) || is_emoji(character)
+}
+
+/// One placed glyph of vertical text: (character, source byte offset, x, y,
+/// rotate). Lines become columns, the first line is the rightmost, and
+/// characters advance downwards.
+fn vertical_glyphs(lines: &[(String, usize)], font_size: f32, line_height: f32, letter_spacing: f32, x: f32, y: f32) -> Vec<(char, usize, f32, f32, bool)> {
+    let advance = font_size + letter_spacing;
+    let mut glyphs = Vec::new();
+    for (index, (line, line_start)) in lines.iter().enumerate() {
+        let column_x = x + (lines.len() as f32 - 1.0 - index as f32) * line_height;
+        for (step, (byte_index, character)) in line.char_indices().enumerate() {
+            glyphs.push((
+                character,
+                line_start + byte_index,
+                column_x,
+                y + step as f32 * advance,
+                !vertical_upright(character),
+            ));
+        }
+    }
+    glyphs
+}
+
 fn image_dimensions(bytes: &[u8]) -> Option<(f32, f32)> {
     let reader = image::ImageReader::new(std::io::Cursor::new(bytes))
         .with_guessed_format().ok()?;
@@ -3465,6 +3519,50 @@ pub(crate) fn document_to_svg_with(
                 };
                 out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
                 let runs = node.text_runs();
+                if node.extra.get("direction").and_then(Value::as_str) == Some("vertical") {
+                    let source: Vec<(String, usize)> = {
+                        let mut lines = Vec::new();
+                        let mut offset = 0;
+                        for line in content.split('\n') {
+                            lines.push((line.to_owned(), offset));
+                            offset += line.len() + 1;
+                        }
+                        lines
+                    };
+                    let letter_spacing = node.extra.get("letterSpacing").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    for (character, offset, gx, gy, rotate) in vertical_glyphs(
+                        &source, font_size, line_height, letter_spacing, node.x, node.y)
+                    {
+                        let glyph = character.to_string();
+                        let style = runs.iter().find(|run| offset >= run.start && offset < run.end)
+                            .map(|run| run.style.clone());
+                        let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+                        let glyph_size = style_value("fontSize").and_then(Value::as_f64)
+                            .map(|value| value as f32).unwrap_or(font_size);
+                        let glyph_fill = style_value("fill").and_then(Value::as_str)
+                            .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
+                        let glyph_family = style_value("fontFamily").and_then(Value::as_str)
+                            .map(str::to_owned).unwrap_or_else(|| family.clone());
+                        let glyph_family = if is_emoji(character) {
+                            format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {glyph_family}")
+                        } else {
+                            glyph_family
+                        };
+                        let glyph_weight = style_value("fontWeight").and_then(Value::as_f64)
+                            .map(|value| value as f32).unwrap_or(weight);
+                        let baseline = gy + glyph_size * 0.8;
+                        let rotation = if rotate {
+                            format!(" transform=\"rotate(90 {} {})\"", gx, baseline)
+                        } else {
+                            String::new()
+                        };
+                        out.push_str(&format!(
+                            "    <text x=\"{gx}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{glyph_size}\" font-weight=\"{glyph_weight}\"{rotation}>{}</text>\n",
+                            svg_escape(&glyph_fill), svg_escape(&glyph_family), svg_escape(&glyph)));
+                    }
+                    out.push_str("  </g>\n");
+                    continue;
+                }
                 let mut line_start = 0;
                 for (index, line) in content.split('\n').enumerate() {
                     let line_end = line_start + line.len();
@@ -4183,6 +4281,37 @@ mod tests {
         // The estimate is still used without a measurer.
         let estimated = document_to_svg(&document, &[]);
         assert!(estimated.contains("<text"));
+    }
+
+    #[test]
+    fn vertical_glyphs_stack_columns_right_to_left() {
+        let lines = vec![("中文".to_string(), 0usize), ("AB".to_string(), 3usize)];
+        let glyphs = vertical_glyphs(&lines, 20.0, 30.0, 4.0, 100.0, 50.0);
+        assert_eq!(glyphs.len(), 4);
+        // First line is the rightmost column.
+        assert_eq!((glyphs[0].0, glyphs[0].2, glyphs[0].3), ('中', 130.0, 50.0));
+        assert!(!glyphs[0].4, "CJK stays upright");
+        assert_eq!((glyphs[1].0, glyphs[1].3), ('文', 74.0));
+        assert_eq!((glyphs[2].0, glyphs[2].2, glyphs[2].1), ('A', 100.0, 3));
+        assert!(glyphs[2].4, "Latin rotates");
+        assert!(is_cjk('中'));
+        assert!(!is_cjk('A'));
+    }
+
+    #[test]
+    fn vertical_text_exports_rotated_latin_and_upright_cjk() {
+        let mut document = Document::new(300.0, 300.0);
+        let mut node = Node::text(150.0, 20.0, "中文AB");
+        node.extra.insert("direction".into(), Value::String("vertical".into()));
+        node.extra.insert("fontSize".into(), Value::from(20.0));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("rotate(90"), "{svg}");
+        // Two upright CJK glyphs and two rotated Latin ones.
+        assert_eq!(svg.matches("<text").count(), 4);
+        let first = svg.find('中').unwrap();
+        let latin = svg.find('A').unwrap();
+        assert!(first < latin);
     }
 
     #[test]
