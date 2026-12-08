@@ -1,4 +1,5 @@
 mod document;
+mod svg_import;
 mod view;
 mod voo;
 
@@ -20,6 +21,22 @@ fn main() -> ExitCode {
             std::fs::write(output, view::document_to_svg(&project.document, &project.assets))
                 .map_err(|error| error.to_string())
         }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--render-svg") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --render-svg <input.svg> <output.png> [scale]");
+            return ExitCode::FAILURE;
+        };
+        let scale = args.get(4).and_then(|value| value.parse::<f32>().ok()).unwrap_or(2.0);
+        return match std::fs::read_to_string(input)
+            .map_err(|error| error.to_string())
+            .and_then(|text| svg_import::import_svg(&text))
+            .and_then(|document| view::document_to_png(&document, &[], scale))
+            .and_then(|bytes| std::fs::write(output, bytes).map_err(|error| error.to_string()))
+        {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };

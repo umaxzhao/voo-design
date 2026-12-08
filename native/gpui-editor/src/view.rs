@@ -1,4 +1,5 @@
 use crate::document::{Clipboard, Document, History, Node, SnapGuide};
+use crate::svg_import;
 use crate::voo::{Asset, Project};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use gpui::prelude::*;
@@ -148,9 +149,30 @@ impl EditorView {
     }
 
     fn open_dialog(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = rfd::FileDialog::new().add_filter("VOO Create", &["voo"]).pick_file() else {
+        let Some(path) = rfd::FileDialog::new()
+            .add_filter("VOO Create", &["voo"])
+            .add_filter("SVG", &["svg"])
+            .pick_file() else {
             return;
         };
+        if path.extension().map(|extension| extension.eq_ignore_ascii_case("svg")).unwrap_or(false) {
+            self.status = match std::fs::read_to_string(&path).map_err(|error| error.to_string())
+                .and_then(|text| svg_import::import_svg(&text))
+            {
+                Ok(document) => {
+                    self.selected.clear();
+                    self.history = History::new(document);
+                    self.path = None;
+                    self.assets.clear();
+                    self.images.clear();
+                    self.fitted = false;
+                    format!("Imported {}", path.display())
+                }
+                Err(error) => error,
+            };
+            cx.notify();
+            return;
+        }
         match Project::open(&path) {
             Ok(project) => {
                 self.selected = project.document.nodes.iter()
@@ -1108,7 +1130,13 @@ impl EditorView {
                     else { paint(window); }
                 }
                 "path" => {
-                    let paint = |window: &mut Window| paint_pen_path(window, node, node_bounds, self.zoom, node.opacity);
+                    let paint = |window: &mut Window| {
+                        if node.extra.contains_key("svgPath") {
+                            paint_svg_path(window, node, node_bounds, self.zoom);
+                        } else {
+                            paint_pen_path(window, node, node_bounds, self.zoom, node.opacity);
+                        }
+                    };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
@@ -1512,6 +1540,33 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, zoom:
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
+fn paint_svg_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+    let Some(segments) = node.extra.get("svgPath").and_then(Value::as_array) else { return };
+    let to_screen = |x: f64, y: f64| point(
+        bounds.origin.x + px((x as f32 - node.x) * zoom),
+        bounds.origin.y + px((y as f32 - node.y) * zoom),
+    );
+    let mut path = PathBuilder::fill();
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
+        match command {
+            "M" => path.move_to(to_screen(value(1), value(2))),
+            "L" => path.line_to(to_screen(value(1), value(2))),
+            "C" => path.cubic_bezier_to(
+                to_screen(value(5), value(6)),
+                to_screen(value(1), value(2)),
+                to_screen(value(3), value(4)),
+            ),
+            "Z" => path.close(),
+            _ => {}
+        }
+    }
+    if let Ok(path) = path.build() {
+        window.paint_path(path, with_opacity(color(node.fill.as_deref().unwrap_or("#000000")), node.opacity));
+    }
+}
+
 fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, opacity: f32) {
     let Some(fill) = node.fill.as_deref() else { return };
     let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
@@ -1743,6 +1798,23 @@ fn svg_pen_path(node: &Node) -> Option<String> {
 
 /// Serialize the document to standalone SVG. Coordinates are absolute, so the
 /// flat order maps directly to paint order; frame clipping is not emitted yet.
+fn svg_commands(segments: &[Value]) -> String {
+    let mut out = String::new();
+    for segment in segments {
+        let Some(command) = segment.get(0).and_then(Value::as_str) else { continue };
+        let value = |index: usize| segment.get(index).and_then(Value::as_f64).unwrap_or(0.0);
+        match command {
+            "M" => out.push_str(&format!("M {} {} ", value(1), value(2))),
+            "L" => out.push_str(&format!("L {} {} ", value(1), value(2))),
+            "C" => out.push_str(&format!("C {} {} {} {} {} {} ",
+                value(1), value(2), value(3), value(4), value(5), value(6))),
+            "Z" => out.push_str("Z "),
+            _ => {}
+        }
+    }
+    out
+}
+
 pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
@@ -1822,7 +1894,10 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     node.width / 2.0, node.height / 2.0, svg_escape(fill)));
             }
             "path" => {
-                if let Some(path) = svg_pen_path(node) {
+                let data = node.extra.get("svgPath").and_then(Value::as_array)
+                    .map(|segments| svg_commands(segments))
+                    .or_else(|| svg_pen_path(node));
+                if let Some(path) = data {
                     out.push_str(&format!("  <path d=\"{}\" fill=\"{}\"{opacity}{transform}/>\n",
                         path.trim_end(), svg_escape(fill)));
                 }
