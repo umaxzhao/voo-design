@@ -29,7 +29,7 @@ use core_text::font::CTFont;
 use core_text::line::CTLine;
 use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorAttributeName, kCTForegroundColorFromContextAttributeName};
 use foreign_types::ForeignType;
-use gpui::{Bounds, Pixels, Rgba, Window, rgba};
+use gpui::{Bounds, Pixels, Rgba, Window};
 use objc::runtime::Object;
 use objc::{class, msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};

@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -66,6 +66,7 @@ pub struct EditorView {
     pen_mode: bool,
     pen_target: Option<String>,
     selected_anchors: HashSet<usize>,
+    drop_intent: Option<(String, DropPosition)>,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -187,6 +188,7 @@ impl EditorView {
             pen_mode: false,
             pen_target: None,
             selected_anchors: HashSet::new(),
+            drop_intent: None,
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -2418,6 +2420,9 @@ impl Render for EditorView {
             let toggle_id = id.clone();
             let drop_id = id.clone();
             let drag_id = id.clone();
+            let move_id = id.clone();
+            let intent = self.drop_intent.as_ref()
+                .filter(|(target, _)| target == &id).map(|(_, position)| *position);
             let up_id = id.clone();
             let down_id = id.clone();
             let visible = node.visible;
@@ -2437,7 +2442,13 @@ impl Render for EditorView {
                 .flex()
                 .items_center()
                 .text_sm()
-                .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
+                .bg(rgb(match intent {
+                    Some(DropPosition::Into) => 0x324a3f,
+                    _ if active => SELECTED_ROW,
+                    _ => TOOLBAR,
+                }))
+                .when(matches!(intent, Some(DropPosition::Before)), |this| this.border_t_1().border_color(rgb(MINT)))
+                .when(matches!(intent, Some(DropPosition::After)), |this| this.border_b_1().border_color(rgb(MINT)))
                 .child(
                     div()
                         .flex_1()
@@ -2471,11 +2482,28 @@ impl Render for EditorView {
                         .on_drag(drag_id, |id, _, _, cx| {
                             cx.new(|_| DragLabel { label: id.clone() })
                         })
+                        .on_drag_move::<String>(cx.listener(move |view, event: &gpui::DragMoveEvent<String>, _, cx| {
+                            let relative = (f32::from(event.event.position.y - event.bounds.origin.y)
+                                / f32::from(event.bounds.size.height).max(1.0)).clamp(0.0, 1.0);
+                            let can_contain = view.history.document().nodes.iter()
+                                .find(|node| node.id == move_id)
+                                .map(|node| node.is_frame || node.kind == "group")
+                                .unwrap_or(false);
+                            let position = if relative < 0.3 { DropPosition::Before }
+                                else if relative > 0.7 || !can_contain { DropPosition::After }
+                                else { DropPosition::Into };
+                            view.drop_intent = Some((move_id.clone(), position));
+                            cx.notify();
+                        }))
                         .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
                             let source = source.clone();
                             let target = drop_id.clone();
+                            let position = view.drop_intent.take()
+                                .filter(|(id, _)| id == &target)
+                                .map(|(_, position)| position)
+                                .unwrap_or(DropPosition::Before);
                             if view.history
-                                .commit(|document| document.move_subtree_before(&source, &target).map(|_| ()))
+                                .commit(|document| document.move_subtree(&source, &target, position).map(|_| ()))
                                 .is_ok()
                             {
                                 cx.notify();
@@ -3344,7 +3372,7 @@ fn emoji_fallback_family(text: &str, family: &str) -> String {
 fn is_emoji(character: char) -> bool {
     let code = character as u32;
     matches!(code,
-        0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x200D | 0x1F1E6..=0x1F1FF)
+        0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0xFE0F | 0x200D)
 }
 
 /// Rough advance width for positioning exported inline runs. resvg measures

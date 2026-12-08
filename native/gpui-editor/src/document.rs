@@ -1108,6 +1108,38 @@ impl Document {
         }
     }
 
+    /// Move a subtree relative to a target: before it, after its subtree, or
+    /// into it as a child. Refuses moves into the node's own subtree.
+    pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
+        if root == target { return Ok(false); }
+        let block = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        if block.contains(target) {
+            return Err("cannot move a node into its own subtree".into());
+        }
+        let target_subtree = self.subtree_ids(&HashSet::from([target.to_owned()]));
+        let parent = match position {
+            DropPosition::Into => Some(target.to_owned()),
+            _ => self.nodes.iter().find(|node| node.id == target)
+                .and_then(|node| node.parent_id.clone()),
+        };
+        let mut block_nodes = Vec::new();
+        let mut rest = Vec::new();
+        for node in self.nodes.drain(..) {
+            if block.contains(&node.id) { block_nodes.push(node); } else { rest.push(node); }
+        }
+        for node in &mut block_nodes {
+            if node.id == root { node.parent_id = parent.clone(); }
+        }
+        let insert_at = match position {
+            DropPosition::Before => rest.iter().position(|node| node.id == target),
+            DropPosition::After | DropPosition::Into =>
+                rest.iter().rposition(|node| target_subtree.contains(&node.id)).map(|last| last + 1),
+        }.ok_or_else(|| format!("missing node {target}"))?;
+        rest.splice(insert_at..insert_at, block_nodes);
+        self.nodes = rest;
+        Ok(true)
+    }
+
     /// Keep only the selected ids that have no ancestor among the selected ids.
     /// Group edits then never apply twice to a nested node.
     pub fn selection_roots(&self, ids: &HashSet<String>) -> HashSet<String> {
@@ -2172,6 +2204,14 @@ pub fn text_segments(runs: &[TextRun], line_start: usize, line_end: usize) -> Ve
     }).collect()
 }
 
+/// Where a dragged layer lands relative to its drop target.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DropPosition {
+    Before,
+    After,
+    Into,
+}
+
 /// One anchor of an editable pen path, in node-local coordinates.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PenAnchor {
@@ -3032,6 +3072,35 @@ mod tests {
         assert_eq!(document.nodes.iter().find(|node| node.id == id).unwrap().pen_anchors().len(), 1);
         assert!(document.pen_remove_anchor(&id, 5).is_err());
         assert!(document.pen_add_anchor("missing", 0.0, 0.0).is_err());
+    }
+
+    #[test]
+    fn dropping_a_subtree_before_after_or_into() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let a = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let b = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let c = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+
+        // c before a: it joins the frame's parent group right before a.
+        assert!(document.move_subtree(&c, &a, DropPosition::Before).unwrap());
+        assert!(document.validate().is_ok());
+        let order = |document: &Document| document.nodes.iter().map(|node| node.id.clone()).collect::<Vec<_>>();
+        assert_eq!(order(&document).iter().position(|id| id == &c).unwrap()
+            < order(&document).iter().position(|id| id == &a).unwrap(), true);
+
+        // c after a: it sits after a's subtree.
+        assert!(document.move_subtree(&c, &a, DropPosition::After).unwrap());
+        let nodes = order(&document);
+        assert_eq!(nodes.iter().position(|id| id == &c).unwrap(),
+            nodes.iter().position(|id| id == &a).unwrap() + 1);
+
+        // c into the frame: parent becomes the frame and it lands after its subtree.
+        assert!(document.move_subtree(&c, &frame, DropPosition::Into).unwrap());
+        let node = document.nodes.iter().find(|node| node.id == c).unwrap();
+        assert_eq!(node.parent_id.as_deref(), Some(frame.as_str()));
+        assert!(document.validate().is_ok());
+        assert!(document.move_subtree(&frame, &b, DropPosition::Into).is_err());
     }
 
     #[test]
