@@ -66,6 +66,23 @@ MotionValueField.propTypes = {
 };
 
 /** A sleek, opt-in NLE-style motion timeline docked above the editor zoom bar. */
+export function buildMotionRows(doc, selectedNode, property) {
+  const rows = (doc?.nodes ?? []).flatMap((node) =>
+    (node.animations ?? [])
+      .filter((entry) => MOTION_PROPERTIES.includes(entry.property))
+      .map((entry) => ({ node, ...entry })));
+  if (!selectedNode || selectedNode.kind === "region") return rows;
+  const selectedTrack = selectedNode.animations?.find((entry) => entry.property === property);
+  const selected = {
+    node: selectedNode,
+    property,
+    keyframes: selectedTrack?.keyframes ?? [],
+  };
+  // Lead with the current object so opening the timeline always shows it,
+  // even before its first keyframe creates a real track.
+  return [selected, ...rows.filter((row) => !(row.node.id === selectedNode.id && row.property === property))];
+}
+
 export default function EditorMotionTimeline({
   engine,
   doc,
@@ -90,8 +107,7 @@ export default function EditorMotionTimeline({
   const times = track?.keyframes ?? [];
   const currentFrame = times.find((frame) => Math.abs(frame.time - time) < 0.5 / fps);
   const value = evaluateMotionTrack(track, time) ?? selectedNode?.[property] ?? (property === "opacity" ? 1 : 0);
-  const rows = doc.nodes.flatMap((node) =>
-    (node.animations ?? []).filter((entry) => MOTION_PROPERTIES.includes(entry.property)).map((entry) => ({ node, ...entry })));
+  const rows = buildMotionRows(doc, selectedNode, property);
   const canEdit = Boolean(selectedNode && !selectedNode.locked && selectedNode.kind !== "region");
   const ticks = useMemo(() => buildRulerTicks(duration), [duration]);
   const playheadPct = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0;
@@ -122,13 +138,32 @@ export default function EditorMotionTimeline({
     engine.setMotionPreviewTime(next);
   }
 
-  function editFrame(nextValue) {
-    if (!canEdit) return;
+  function editFrameFor(targetNode, targetProperty, nextValue) {
+    if (!targetNode) return;
     const live = engine.getDocument();
-    const frameTime = currentFrame?.time ?? Math.min(duration, Math.round(time * fps) / fps);
-    const next = changeMotionKeyframe({ ...live, timeline: getMotionTimeline(live) }, selectedNode.id, property, frameTime, nextValue);
+    const liveNode = live.nodes.find((node) => node.id === targetNode.id) ?? targetNode;
+    const track = liveNode.animations?.find((entry) => entry.property === targetProperty);
+    const at = track?.keyframes?.find((frame) => Math.abs(frame.time - time) < 0.5 / fps);
+    const frameTime = at?.time ?? Math.min(duration, Math.round(time * fps) / fps);
+    const next = changeMotionKeyframe({ ...live, timeline: getMotionTimeline(live) }, liveNode.id, targetProperty, frameTime, nextValue);
     engine.setDoc(next, { name: t("editor.motion.addKeyframe") });
     seek(frameTime);
+  }
+
+  function editFrame(nextValue) {
+    if (!canEdit) return;
+    editFrameFor(selectedNode, property, nextValue);
+  }
+
+  function toggleRowKeyframe(entry) {
+    const liveNode = engine.getDocument().nodes.find((node) => node.id === entry.node.id) ?? entry.node;
+    if (!liveNode || liveNode.kind === "region") return;
+    const track = liveNode.animations?.find((item) => item.property === entry.property);
+    const at = track?.keyframes?.find((frame) => Math.abs(frame.time - time) < 0.5 / fps);
+    const current = evaluateMotionTrack(track, time) ?? liveNode[entry.property] ?? (entry.property === "opacity" ? 1 : 0);
+    engine.selectExactly([liveNode.id]);
+    setProperty(entry.property);
+    editFrameFor(liveNode, entry.property, at ? null : current);
   }
 
   return (
@@ -305,6 +340,7 @@ export default function EditorMotionTimeline({
               {rows.map(({ node, property: key, keyframes }) => {
                 const isSelectedTrack = selectedNode?.id === node.id && property === key;
                 const timesList = keyframes.map((f) => f.time);
+                const hasKeyAtPlayhead = keyframes.some((frame) => Math.abs(frame.time - time) < 0.5 / fps);
                 const minPct = timesList.length > 1 ? (Math.min(...timesList) / duration) * 100 : null;
                 const maxPct = timesList.length > 1 ? (Math.max(...timesList) / duration) * 100 : null;
                 return (
@@ -314,16 +350,27 @@ export default function EditorMotionTimeline({
                       isSelectedTrack ? "bg-white/[0.05]" : "hover:bg-white/[0.03]"
                     }`}
                   >
-                    <button
-                      type="button"
-                      className="flex w-44 shrink-0 items-center justify-between gap-1.5 px-3 text-left text-neutral-300 hover:text-white"
-                      onClick={() => { engine.selectExactly([node.id]); setProperty(key); }}
-                    >
-                      <span className="truncate text-[11px]">{node.name || t("editor.motion.unnamedObject")}</span>
-                      <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-neutral-400">
-                        {t(propertyKey(key))}
-                      </span>
-                    </button>
+                    <div className="flex w-44 shrink-0 items-center gap-0.5 pl-3 pr-1">
+                      <button
+                        type="button"
+                        className="flex min-w-0 flex-1 items-center justify-between gap-1.5 text-left text-neutral-300 hover:text-white"
+                        onClick={() => { engine.selectExactly([node.id]); setProperty(key); }}
+                      >
+                        <span className="truncate text-[11px]">{node.name || t("editor.motion.unnamedObject")}</span>
+                        <span className="shrink-0 rounded-md bg-white/[0.06] px-1.5 py-0.5 text-[9px] text-neutral-400">
+                          {t(propertyKey(key))}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        data-testid={`motion-row-keyframe-${node.id}-${key}`}
+                        aria-label={t(hasKeyAtPlayhead ? "editor.motion.removeKeyframe" : "editor.motion.addKeyframe")}
+                        onClick={() => toggleRowKeyframe({ node, property: key, keyframes })}
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors ${hasKeyAtPlayhead ? "text-[#b2ffd6] hover:bg-[#b2ffd6]/15" : "text-neutral-500 hover:bg-white/10 hover:text-white"}`}
+                      >
+                        <Diamond size={9} fill={hasKeyAtPlayhead ? "currentColor" : "none"} />
+                      </button>
+                    </div>
                     <div className="relative flex-1 px-3">
                       <div className="relative h-full w-full">
                         {/* Active keyframe span bar */}
