@@ -16,6 +16,37 @@ const stats = (frames) => {
 
 await withEditorBrowser(async ({ page }) => {
   const checks = [];
+
+  // A pin click focuses its thread; the panel has to be open first.
+  await page.evaluate(() => {
+    const e = window.__vooEditor;
+    const doc = e.getDocument();
+    const now = Date.now();
+    e.setDoc({ ...doc, comments: [
+      { id: "perf-pin-1", x: 400, y: 300, createdAt: now, messages: [{ id: "m1", body: "First pin body", createdAt: now }] },
+      { id: "perf-pin-2", x: 560, y: 380, createdAt: now, messages: [{ id: "m2", body: "Second pin body", createdAt: now }] },
+    ] });
+  });
+  await page.getByTestId("editor-comments-toggle").click();
+  await page.getByTestId("editor-comments-panel").waitFor();
+  await page.getByTestId("editor-comment-pin").first().waitFor();
+  const threadActive = (id) => page.evaluate((commentId) =>
+    document.querySelector(`[data-testid="editor-comments-list"] [data-comment-id="${commentId}"]`)
+      ?.className.includes("bg-neutral-800") ?? false, id);
+  await page.locator('[data-testid="editor-comment-pin"][data-comment-id="perf-pin-1"]').click();
+  assert.equal(await threadActive("perf-pin-1"), true, "pin 1 selects its thread");
+  await page.mouse.move(640, 400);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(540, 320, { steps: 12 });
+  await page.mouse.up({ button: "middle" });
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -160);
+  await page.keyboard.up("Control");
+  assert.equal(await page.getByTestId("editor-comment-pin").count(), 2, "pins survive pan and zoom");
+  await page.locator('[data-testid="editor-comment-pin"][data-comment-id="perf-pin-2"]').click();
+  assert.equal(await threadActive("perf-pin-2"), true, "pin 2 selects its thread");
+  checks.push("comment pins select their thread, switch after pan+zoom, and survive the camera move");
+
   await page.evaluate(() => {
     const e = window.__vooEditor;
     const doc = e.getDocument();
