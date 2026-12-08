@@ -163,7 +163,7 @@ export default function EditorLayerRow({
           onClick={() => onToggle(index)}
           aria-label={t(object.visible ? "editor.hide" : "editor.show")}
           title={t(object.visible ? "editor.hide" : "editor.show")}
-          className="-mx-1 -my-1 flex h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35"
+          className={`-mx-1 -my-1 h-7 w-6 shrink-0 items-center justify-center text-neutral-400 transition-colors hover:text-neutral-100 disabled:cursor-default disabled:opacity-35 ${object.visible && !rowSelected ? "hidden group-hover/layer:flex" : "flex"}`}
         >
           {object.visible ? (
             <IconEye
