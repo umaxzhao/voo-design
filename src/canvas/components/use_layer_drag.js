@@ -222,7 +222,7 @@ export default function useLayerDrag({
           const container = containerIds.has(row.id);
           if (!container && (row.parentId !== null || insideSiblingPlane)) continue;
           const inset = container
-            ? Math.min(8, row.height * 0.25)
+            ? Math.min(4, row.height * 0.15)
             : Math.min(10, row.height * 0.25);
           if (
             session.pointerY >= row.top + inset &&

@@ -5,6 +5,7 @@ import { createImageNode, findNode, NODE_KIND } from "./scene_model.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
 import { toNodeLocal } from "./scene_geometry.js";
 import { imageCropCanvasTransform } from "./image_layer_crop.js";
+import { isImagePaint } from "./render-paint-style.js";
 
 /** The topmost paint layer, or null when the document has none yet. */
 export function findPaintLayer(doc) {
@@ -87,6 +88,135 @@ export function materialisePaintLayer({ getDoc, setDoc, select, paintCanvases },
   setDoc(ops.addNode(doc, node), { commit: false });
   select(node.id);
   return node;
+}
+
+/** A brush fill sits above the colour: a transparent picture, not a colour string. */
+export function brushFillOf(node) {
+  const paints = Array.isArray(node?.fills) ? node.fills : [];
+  for (let index = paints.length - 1; index >= 0; index -= 1) {
+    const paint = paints[index];
+    if (paint?.imageId && (!paint.fill || paint.fill === "transparent")) return paint;
+  }
+  return null;
+}
+
+/**
+ * Keeps the shape's colour fills and stacks a picture fill above them.
+ *
+ * The lead colour stays the legacy `fill`, so a gradient row remains a
+ * gradient. The new row is the paint. A picture that is already on top is
+ * reused instead of stacking another one.
+ */
+export function shapeFillPatch(imageId, paints = null, legacy = {}) {
+  const stack = Array.isArray(paints) && paints.length
+    ? paints.map((paint) => ({ ...paint }))
+    : [{
+        id: "fill-0",
+        fill: legacy.fill ?? "transparent",
+        opacity: legacy.fillOpacity ?? 1,
+        visible: legacy.fillHidden !== true,
+        blendMode: legacy.fillBlendMode ?? "source-over",
+        ...(legacy.imageId && (!legacy.fill || legacy.fill === "transparent")
+          ? { imageId: legacy.imageId, imageScaleMode: legacy.imageScaleMode ?? "fill" }
+          : {}),
+      }];
+  const top = stack[stack.length - 1];
+  const reused = Boolean(top?.imageId && (!top.fill || top.fill === "transparent"));
+  if (reused) stack[stack.length - 1] = { ...top, imageId, imageScaleMode: "fill", fill: "transparent" };
+  else {
+    stack.push({
+      id: `paint-fill-${imageId}`,
+      fill: "transparent",
+      imageId,
+      imageScaleMode: "fill",
+      opacity: 1,
+      visible: true,
+      blendMode: "source-over",
+    });
+  }
+  const lead = stack[0];
+  return {
+    fills: stack,
+    fill: lead?.fill ?? "transparent",
+    fillOpacity: lead?.opacity ?? 1,
+    fillHidden: lead?.visible === false,
+    fillBlendMode: lead?.blendMode ?? "source-over",
+    imageId,
+    imageScaleMode: "fill",
+    reused,
+  };
+}
+
+function shapeCanvas(node, imageId, bitmap) {
+  const width = Math.max(1, Math.min(4096, Math.round(node.width)));
+  const height = Math.max(1, Math.min(4096, Math.round(node.height)));
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  if (bitmap) canvas.getContext("2d").drawImage(bitmap, 0, 0, width, height);
+  return { canvas, imageId, width, height };
+}
+
+/**
+ * Adds a transparent picture fill above the shape's colour and returns the node.
+ *
+ * The colour, gradient or existing picture stays as its own fill. Brush dabs
+ * land in the new picture, which the shape clips. The write is uncommitted so
+ * the finished stroke records one history entry.
+ */
+/**
+ * The picture a pixel tool edits: the top picture fill of a vector, or the
+ * node's own bitmap when it is already a picture layer.
+ */
+export function pictureFillOf(node) {
+  const paints = Array.isArray(node?.fills) ? node.fills : [];
+  for (let index = paints.length - 1; index >= 0; index -= 1) {
+    const paint = paints[index];
+    if (paint?.visible === false) continue;
+    if (paint?.imageId || isImagePaint(paint?.fill)) return paint;
+  }
+  if (node?.kind === NODE_KIND.IMAGE && node.imageId) {
+    return { imageId: node.imageId, imageScaleMode: node.imageScaleMode };
+  }
+  return null;
+}
+
+export function materialiseShapeFill({ getDoc, setDoc, paintCanvases, cache }, node) {
+  if (!(node?.width > 0) || !(node?.height > 0)) return null;
+  const existing = brushFillOf(node);
+  const current = paintCanvases.get(node.id);
+  if (existing && current?.shapeFill && current.imageId === existing.imageId) return node;
+  if (existing) {
+    const { canvas } = shapeCanvas(node, existing.imageId, cache?.get?.({ imageId: existing.imageId }));
+    cache?.put?.({ imageId: existing.imageId }, canvas);
+    paintCanvases.set(node.id, {
+      canvas,
+      imageId: existing.imageId,
+      version: current?.version ?? 0,
+      persistedVersion: current?.persistedVersion ?? 0,
+      shapeFill: true,
+    });
+    if (node.imageId !== existing.imageId) {
+      setDoc(ops.updateNode(getDoc(), node.id, { imageId: existing.imageId, imageScaleMode: "fill" }), { commit: false });
+      return findNode(getDoc(), node.id);
+    }
+    return node;
+  }
+  const imageId = `paint-${crypto.randomUUID()}`;
+  const { canvas } = shapeCanvas(node, imageId, null);
+  cache?.put?.({ imageId }, canvas);
+  paintCanvases.set(node.id, {
+    canvas,
+    imageId,
+    version: 0,
+    persistedVersion: 0,
+    shapeFill: true,
+  });
+  setDoc(
+    ops.updateNode(getDoc(), node.id, shapeFillPatch(imageId, node.fills, node)),
+    { commit: false },
+  );
+  return findNode(getDoc(), node.id);
 }
 
 /**

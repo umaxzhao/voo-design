@@ -159,7 +159,10 @@ export function drawNode(
       targetCtx.save();
       targetCtx.globalCompositeOperation = paint.blendMode ?? "source-over";
       const painted = { ...node, fill: paint.fill, fillOpacity: paint.opacity ?? 1,
-        fillHidden: false, strokeHidden: true, imageId: paint.imageId ?? node.imageId,
+        fillHidden: false, strokeHidden: true,
+        // A colour or gradient keeps its own pixels. Only a picture fill, or a
+        // fill with no colour of its own, may use the node's image.
+        imageId: paint.imageId || (!paint.fill || paint.fill === "transparent" ? node.imageId : undefined),
         imageScaleMode: paint.imageScaleMode ?? node.imageScaleMode,
         // Each fill owns its sampling; a cover fill must not inherit another crop.
         imageTransform: paint.imageTransform,

@@ -100,6 +100,17 @@ function hasHorizontalProximity(b1, b2, maxDist = 450) {
   return horizDist <= maxDist;
 }
 
+/** Every object box sharing one snapped guide position, deduplicated. */
+function targetBoxesAt(targets, pos, fallback) {
+  const boxes = [];
+  for (const target of targets) {
+    if (!target.box || Math.abs(target.pos - pos) > 0.01) continue;
+    if (!boxes.includes(target.box)) boxes.push(target.box);
+  }
+  if (boxes.length === 0 && fallback) boxes.push(fallback);
+  return boxes;
+}
+
 /**
  * Snaps bounding box coordinates and generates guide lines.
  *
@@ -918,12 +929,24 @@ export function snapNodeBounds({
 
   if (activeGuideX !== null) {
     const guide = { type: "v", pos: activeGuideX };
-    // Object-to-object segments (Figma/Affinity); canvas/grid snaps keep full span.
-    if (activeTargetBoxX) {
-      const peer = activeTargetBoxX;
-      guide.startY = Math.min(rect.y, peer.y) - 8;
-      guide.endY =
-        Math.max(rect.y + rect.height, peer.y + peer.height) + 8;
+    // Object-to-object segments span exactly the aligned objects (Figma draws
+    // the line between them, never past them); canvas/grid snaps keep the full
+    // span because they have no object extent.
+    const boxes = targetBoxesAt(targetsX, activeGuideX, activeTargetBoxX);
+    if (boxes.length > 0) {
+      let top = rect.y;
+      let bottom = rect.y + rect.height;
+      for (const box of boxes) {
+        top = Math.min(top, box.y);
+        bottom = Math.max(bottom, box.y + box.height);
+      }
+      guide.startY = top;
+      guide.endY = bottom;
+    } else {
+      // No object to measure against (canvas edge, centre, grid or a manual
+      // guide): span the page, not the whole viewport around it.
+      guide.startY = 0;
+      guide.endY = doc.height;
     }
     guides.push(guide);
   }
@@ -948,11 +971,19 @@ export function snapNodeBounds({
 
   if (activeGuideY !== null) {
     const guide = { type: "h", pos: activeGuideY };
-    if (activeTargetBoxY) {
-      const peer = activeTargetBoxY;
-      guide.startX = Math.min(rect.x, peer.x) - 8;
-      guide.endX =
-        Math.max(rect.x + rect.width, peer.x + peer.width) + 8;
+    const boxes = targetBoxesAt(targetsY, activeGuideY, activeTargetBoxY);
+    if (boxes.length > 0) {
+      let left = rect.x;
+      let right = rect.x + rect.width;
+      for (const box of boxes) {
+        left = Math.min(left, box.x);
+        right = Math.max(right, box.x + box.width);
+      }
+      guide.startX = left;
+      guide.endX = right;
+    } else {
+      guide.startX = 0;
+      guide.endX = doc.width;
     }
     guides.push(guide);
   }

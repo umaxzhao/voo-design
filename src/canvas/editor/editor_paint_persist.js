@@ -70,12 +70,29 @@ export function createPaintPersistence({
     cache.put({ imageId }, bitmap);
     entry.persistedVersion = startVersion;
 
-    if ((findNode(getDoc(), nodeId)?.imageId ?? null) === baseImageId) {
+    const current = findNode(getDoc(), nodeId);
+    if ((current?.imageId ?? null) === baseImageId) {
       entry.imageId = imageId;
+      const patch = { imageId };
+      if (entry.shapeFill) {
+        const paints = Array.isArray(current.fills) ? current.fills.map((paint) => ({ ...paint })) : [];
+        let at = -1;
+        for (let index = paints.length - 1; index >= 0; index -= 1) {
+          if (paints[index].imageId === baseImageId) {
+            at = index;
+            break;
+          }
+        }
+        if (at >= 0) {
+          paints[at] = { ...paints[at], imageId, fill: "transparent", imageScaleMode: "fill" };
+        }
+        patch.fills = paints;
+        patch.imageScaleMode = "fill";
+      }
       commitEditorDocument(
         "editor.paint.change",
         setDoc,
-        ops.updateNode(getDoc(), nodeId, { imageId }),
+        ops.updateNode(getDoc(), nodeId, patch),
       );
     }
 

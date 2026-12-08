@@ -4,6 +4,7 @@ import { useI18n } from "../use_i18n.js";
 import { COMMUNITY_STYLE_PRESETS } from "../editor/design_system_presets.js";
 import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
+import { STRINGERS_BRAND_TYPES } from "../stringers_brands_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
 
 const PAGE_SIZE = 24;
@@ -17,16 +18,38 @@ function displayName(style, locale) {
 }
 
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
-function PhoneStage({ style, tall = false }) {
+function ReferenceSet({ style, all = false }) {
+  const shots = all ? style.previews : style.previews.slice(0, 1);
+  return (
+    <div data-testid="community-style-stage" className="flex flex-col gap-2">
+      {shots.map((shot) => (
+        <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
+          <img
+            src={shot.src}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="aspect-video w-full object-cover"
+          />
+          {all && (
+            <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shot.label}</figcaption>
+          )}
+        </figure>
+      ))}
+    </div>
+  );
+}
+
+function PhoneStage({ style, tall = false, shots = false }) {
   const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [style.id, style.coverImage]);
+  if (style.previews?.length) return <ReferenceSet style={style} all={shots} />;
   const colors = style.designTokens?.colors ?? {};
   const canvasColor = colors.canvas || "#171717";
   const surfaceColor = colors.surface || "#262626";
   const actionColor = colors.action || "#ffffff";
   const textColor = colors.text || "#f5f5f5";
   const mutedColor = colors.textMuted || "#a3a3a3";
-
-  useEffect(() => setFailed(false), [style.id, style.coverImage]);
 
   return (
     <div
@@ -134,7 +157,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   return (
     <dialog
       ref={dialogRef}
-      onClose={onClose}
+      onCancel={(event) => { event.preventDefault(); onClose(); }}
       aria-labelledby="style-dialog-title"
       data-testid="community-style-dialog"
       onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
@@ -159,7 +182,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
       </div>
       <div className="grid grid-cols-1 gap-5 px-5 pb-5 md:grid-cols-[260px_minmax(0,1fr)]">
         <div className="flex flex-col gap-3">
-          <PhoneStage style={style} tall />
+          <PhoneStage style={style} tall shots />
           <div className="flex flex-wrap items-center gap-1.5">
             {colors.map((hex, i) => (
               <span
@@ -172,6 +195,16 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           </div>
           {subtitle && <p className="text-xs leading-relaxed text-neutral-200">{subtitle}</p>}
           {style.fits && <p className="text-[11px] leading-relaxed text-neutral-400">{style.fits}</p>}
+          {(style.designMdUrl || style.cardUrl) && (
+            <a
+              href={style.designMdUrl || style.cardUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="w-fit rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white"
+            >
+              {t("welcome.community.designSpec")}
+            </a>
+          )}
         </div>
         <div className="flex min-w-0 flex-col justify-between gap-4">
           <div className="flex min-h-0 flex-1 flex-col rounded-xl bg-neutral-950 p-4">
@@ -263,6 +296,18 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
             {t("welcome.community.all")}
           </button>
           {STRINGERS_APP_TYPES.map((item) => (
+            <button
+              key={item.slug}
+              type="button"
+              aria-pressed={category === item.slug}
+              data-testid={`community-style-cat-${item.slug}`}
+              onClick={() => setCategory(item.slug)}
+              className={category === item.slug ? CHIP_ACTIVE : CHIP_IDLE}
+            >
+              {locale === "zh" ? item.zh : item.en}
+            </button>
+          ))}
+          {STRINGERS_BRAND_TYPES.map((item) => (
             <button
               key={item.slug}
               type="button"

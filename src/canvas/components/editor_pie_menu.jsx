@@ -24,6 +24,7 @@ export default function EditorPieMenu({
   onMarqueeMode,
   onBrushMode,
   onHealingMode,
+  onPlaceMedia = null,
   onClose,
 }) {
   const { t } = useI18n();
@@ -116,6 +117,7 @@ export default function EditorPieMenu({
           onMarqueeMode,
           onBrushMode,
           onHealingMode,
+          onPlaceMedia,
         });
       }
       onClose();
@@ -128,6 +130,7 @@ export default function EditorPieMenu({
       onMarqueeMode,
       onBrushMode,
       onHealingMode,
+      onPlaceMedia,
       onClose,
     ],
   );
@@ -323,5 +326,6 @@ EditorPieMenu.propTypes = {
   onMarqueeMode: PropTypes.func,
   onBrushMode: PropTypes.func,
   onHealingMode: PropTypes.func,
+  onPlaceMedia: PropTypes.func,
   onClose: PropTypes.func.isRequired,
 };

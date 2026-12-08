@@ -44,6 +44,7 @@ export default {
   "agent.skills.preset.choreograph": "多元素动效编排：精准控制入场顺序、交错节奏与空间连续性",
   "agent.skills.preset.charts": "定制高可读 SVG 数据图表：克制网格、清晰刻度与全宽度响应式排版",
   "agent.skills.preset.buildDesign": "高保真还原参考图与设计稿：对齐比例、结构化容器与语义 Token 映射",
+  "agent.skills.preset.vooDesign": "VOO Design v4.6：一种美术方向、分层拼贴、画框内自动布局",
   "agent.skills.add": "新建 Skill",
   "agent.skills.importMd": "导入 .md",
   "agent.skills.name": "技能名称",

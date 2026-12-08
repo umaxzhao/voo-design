@@ -1,6 +1,7 @@
 import PropTypes from "prop-types";
 import { documentToSvg } from "../editor/editor_svg.js";
 import { applyInstanceOverrides } from "../editor/instance-overrides.js";
+import { applyComponentProperties } from "../editor/component_properties.js";
 import {
   withInstanceCamera,
   withInstanceView,
@@ -75,6 +76,7 @@ function SceneLayers({
             <CanvasInstanceContent
               sourceDoc={nested}
               instance={node.instance}
+              componentProperties={node.componentProperties}
               width={box.width}
               height={box.height}
               resolveCanvas={resolveCanvas}
@@ -175,6 +177,7 @@ SceneLayers.propTypes = {
 export default function CanvasInstanceContent({
   sourceDoc: componentDoc,
   instance,
+  componentProperties = null,
   width,
   height,
   resolveCanvas,
@@ -183,8 +186,11 @@ export default function CanvasInstanceContent({
   selectedNodeId = null,
   selectedNodeIds = null,
 }) {
-  // Per-instance overrides of the component's text, colours and visibility.
-  const sourceDoc = applyInstanceOverrides(componentDoc, instance);
+  // Property values first, then per-layer overrides, so an override still wins.
+  const sourceDoc = applyInstanceOverrides(
+    applyComponentProperties(componentDoc, componentProperties),
+    instance,
+  );
   const evaluated = sourceDoc;
   const selectedNode = evaluated.nodes.find(
     (node) => node.id === selectedNodeId,

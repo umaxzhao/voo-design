@@ -466,6 +466,10 @@
   background: #171717;
 }
 
+.prompt-composer.agent-composer {
+  border: 1px solid rgb(255 255 255 / 0.14);
+}
+
 .welcome-prompt-root .prompt-composer {
   border: 1px solid transparent;
   background: linear-gradient(rgb(23 23 23), rgb(23 23 23)) padding-box;

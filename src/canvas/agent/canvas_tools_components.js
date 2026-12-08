@@ -1,11 +1,29 @@
 /** Public compatibility entry point for component tools. */
 import { VARIABLE_TYPES } from "../editor/scene_variables.js";
-import { setInstanceOverride, resetInstanceOverrides, swapInstance } from "./canvas_tools_component_instances.js";
-import { createComponentVariant, createComponentVariantsBatch, listComponentVariants, createComponentVariantMatrix, listInstanceVariantProperties, setInstanceVariant } from "./canvas_tools_component_variants.js";
+import { setInstanceOverride, resetInstanceOverrides, swapInstance, setInstanceProperty } from "./canvas_tools_component_instances.js";
+import { createComponentVariant, createComponentVariantsBatch, listComponentVariants, createComponentVariantMatrix, listInstanceVariantProperties, setInstanceVariant, updateComponentLayers } from "./canvas_tools_component_variants.js";
 import { createVariableCollection, addVariableMode, createVariable, setVariableValueTool, setActiveMode } from "./canvas_tools_component_variables.js";
 export { duplicateComponentMaster } from "../editor/component_variants.js";
 
 export const COMPONENT_TOOL_SCHEMAS = Object.freeze([
+  {
+    type: "function",
+    function: {
+      name: "set_instance_property",
+      description:
+        "Set one typed component property on an instance. Text properties update the bound " +
+        "text layer, boolean properties show or hide the bound layer, and the layout reflows.",
+      parameters: {
+        type: "object",
+        properties: {
+          instanceId: { type: "string" },
+          name: { type: "string", description: "Property name, for example Label." },
+          value: { description: "String, boolean, or instance id, matching the property type." },
+        },
+        required: ["instanceId", "name", "value"],
+      },
+    },
+  },
   {
     type: "function",
     function: {
@@ -107,6 +125,46 @@ export const COMPONENT_TOOL_SCHEMAS = Object.freeze([
           },
         },
         required: ["sourceComponentId", "variants"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "update_component_layers",
+      description:
+        "Patch layers inside a main component, including a variant that is not on the page. " +
+        "Each patch merges onto the matching layer. Use this to give Hover, Pressed or Disabled " +
+        "variants their own fills, strokes and copy after the variants are created.",
+      parameters: {
+        type: "object",
+        properties: {
+          componentId: { type: "string", description: "Main component that owns the layers." },
+          patches: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                layerId: { type: "string" },
+                patch: { type: "object", additionalProperties: true },
+              },
+              required: ["layerId", "patch"],
+            },
+          },
+          componentPropertyDefinitions: {
+            type: "object",
+            description: "Text, boolean and instance-swap properties for this component. Layers point at them with propertyRefs.",
+            additionalProperties: {
+              type: "object",
+              properties: {
+                type: { type: "string", enum: ["text", "boolean", "instanceSwap", "variant"] },
+                defaultValue: {},
+              },
+              required: ["type"],
+            },
+          },
+        },
+        required: ["componentId"],
       },
     },
   },
@@ -391,11 +449,13 @@ export function setCodeConnectTool(args = {}, context = {}) {
 }
 
 export const COMPONENT_TOOL_EXECUTORS = Object.freeze({
+  set_instance_property: setInstanceProperty,
   set_instance_override: setInstanceOverride,
   reset_instance_overrides: resetInstanceOverrides,
   swap_instance: swapInstance,
   create_component_variant: createComponentVariant,
   create_component_variants_batch: createComponentVariantsBatch,
+  update_component_layers: updateComponentLayers,
   list_component_variants: listComponentVariants,
   create_component_variant_matrix: createComponentVariantMatrix,
   list_instance_variant_properties: listInstanceVariantProperties,

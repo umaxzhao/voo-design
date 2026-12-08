@@ -1322,6 +1322,7 @@ export default {
   "editor.tool.polygon": "多边形",
   "editor.tool.star": "星形",
   "editor.tool.arrow": "箭头",
+  "editor.tool.placeMedia": "图片 / 视频",
   "editor.tool.pen": "钢笔",
   "editor.tool.curvaturePen": "曲率钢笔",
   "editor.tool.freePen": "自由钢笔",

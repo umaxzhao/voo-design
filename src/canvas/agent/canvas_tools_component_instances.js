@@ -1,6 +1,7 @@
 /** Instance override, reset, and swap tools. */
 import { switchVariantDocument } from "../editor/component_variants.js";
 import { OVERRIDE_FIELDS, clearAllOverrides, overridableNodes, setNodeOverride } from "../editor/instance-overrides.js";
+import { setInstanceComponentProperty } from "../editor/component_properties.js";
 import { wouldCreateCanvasCycle } from "../editor/canvas-instance-graph.js";
 import { INSTANCE_LAYOUT_MODES, INSTANCE_PLAYBACK_MODES } from "../editor/canvas-composition-nodes.js";
 import { invalidArgs, nodeNotFound, apiMissing, mapEngineError, requireEditor, requireId, requireNode, getDocument, commitDocument, resolveComponentDocument, INSTANCE_NODE_KIND, INSTANCE_RECORD_FIELDS } from "./canvas_tools_component_shared.js";
@@ -30,6 +31,19 @@ export function normalizeInstanceResult(result, instanceId) {
   }
   const id = result.instanceId ?? result.id ?? instanceId;
   return { ok: true, instanceId: id, layerId: id };
+}
+
+/** Sets one typed component property on an instance, such as its Label text. */
+export function setInstanceProperty(args = {}) {
+  const editor = requireEditor();
+  const instanceId = requireId(args.instanceId, "instanceId");
+  const name = requireId(args.name, "name");
+  if (args.value === undefined) invalidArgs('Invalid argument "value": required');
+  const instance = requireInstance(editor, instanceId);
+  const doc = getDocument(editor);
+  const nextNode = setInstanceComponentProperty(instance, name, args.value);
+  commitDocument(editor, replaceInstanceNode(doc, instanceId, nextNode), "AI: Set component property");
+  return { ok: true, instanceId, name, value: args.value };
 }
 
 export function setInstanceOverride(args = {}) {
@@ -74,9 +88,12 @@ export function setInstanceOverride(args = {}) {
       targetChildId = target[0].node.id;
     } else {
       const master = resolveComponentDocument(editor, instance.sourceCanvasId);
-      if (master && !master.nodes.some((node) => node.id === childId)) {
-        nodeNotFound(childId);
-      }
+      // The agent may name the layer ("Label") instead of knowing its id.
+      const named = master?.nodes.find(
+        (node) => node.id === childId || node.name === childId,
+      );
+      if (master && !named) nodeNotFound(childId);
+      if (named) targetChildId = named.id;
     }
     let overrides;
     try {

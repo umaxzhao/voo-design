@@ -169,6 +169,17 @@ describe("container command boundaries", () => {
     expect(get(doc, "g-empty")).toBeUndefined();
     expect(controller.getSelectedGroup()).toBeNull();
   });
+  it("keeps a frame's own box when the frame itself becomes a component", () => {
+    const hostDoc = document([
+      group("frame-1", null, { isFrame: true, x: 40, y: 50, width: 120, height: 36 }),
+      { id: "label", kind: "text", parentId: "frame-1", x: 48, y: 58, width: 40, height: 16, text: "Share" },
+    ]);
+    const { master, instance } = extractComponent(hostDoc, ["frame-1"], { name: "Button" });
+    expect(master.width).toBe(120);
+    expect(master.height).toBe(36);
+    expect(instance).toMatchObject({ x: 40, y: 50, width: 120, height: 36 });
+  });
+
   it("preserves Frame parentId, strips external refs, and scales path geometry across extractComponent and detachInstance", () => {
     const hostDoc = document([
       group("frame-1", null, { isFrame: true, x: 0, y: 0, width: 400, height: 300 }),

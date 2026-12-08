@@ -208,7 +208,10 @@ export function createImageLayerCrop({
 
   function selectedImage() {
     const id = selection?.getId?.();
-    return getDoc()?.nodes?.find((node) => node.id === id && node.kind === "image") ?? null;
+    const node = getDoc()?.nodes?.find((entry) => entry.id === id) ?? null;
+    if (!node || node.locked || node.lockImagePixels) return null;
+    if (node.kind === "image") return node;
+    return node.imageId ? node : null;
   }
 
   function geometryOf(node) {

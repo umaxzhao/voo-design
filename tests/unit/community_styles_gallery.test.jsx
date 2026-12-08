@@ -13,11 +13,11 @@ import {
 } from "../../src/canvas/components/welcome_dashboard/generation_intent.js";
 
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
-  it("renders the 6-category vertical phone-stage gallery with mode filter and 329 styles count", () => {
+  it("renders the category gallery with mode filter and the full styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');
-    expect(html).toContain("329 / 329");
+    expect(html).toContain("629 / 629");
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');

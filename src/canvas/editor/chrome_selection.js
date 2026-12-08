@@ -19,7 +19,6 @@ import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./edi
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
 import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
-import { roundRectPath } from "./render_basic_shapes.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
   drawDistortMeshChrome,
@@ -30,12 +29,28 @@ import {
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
 const HANDLE_RING_WIDTH = 1;
-/** The 1px selection stroke, centred on half pixels so every side is crisp. */
-function strokeBox(x, y, width, height) {
-  const left = Math.round(x) + FRAME_WIDTH / 2;
-  const top = Math.round(y) + FRAME_WIDTH / 2;
-  const right = Math.round(x + width) - FRAME_WIDTH / 2;
-  const bottom = Math.round(y + height) - FRAME_WIDTH / 2;
+/**
+ * The 1px selection stroke. Centre it on the visible stroke, not the node's
+ * geometric edge: a centred stroke hangs half its width outside the box, an
+ * inside stroke hangs inward, and an outside stroke hangs outward. Corner
+ * squares then sit on that same line.
+ */
+function strokeBox(x, y, width, height, align = "center", strokeWidth = 0) {
+  const half = align === "center" ? 0 : Math.max(0, Number(strokeWidth) || 0) / 2;
+  const outward = align === "outside" ? half : align === "inside" ? -half : 0;
+  // A 1px stroke is crisp only when its centre sits on a half pixel, and the
+  // selection frame hugs the node from the inside: the stroke's outer edge
+  // lands on the integer boundary. Snap a centreline that landed on an
+  // integer inward from that side; leave one that is already centred.
+  const crisp = (centre, side) => {
+    const rounded = Math.round(centre);
+    if (Math.abs(centre - rounded) >= 1e-6) return centre;
+    return side === "max" ? rounded - FRAME_WIDTH / 2 : rounded + FRAME_WIDTH / 2;
+  };
+  const left = crisp(x - outward, "min");
+  const top = crisp(y - outward, "min");
+  const right = crisp(x + width + outward, "max");
+  const bottom = crisp(y + height + outward, "max");
   return {
     left,
     top,
@@ -46,14 +61,24 @@ function strokeBox(x, y, width, height) {
   };
 }
 
-function strokeCrispRect(ctx, x, y, width, height) {
-  const box = strokeBox(x, y, width, height);
+/** How far the painted stroke sits from the node's geometric edge. */
+function selectionStroke(node) {
+  const width = Math.max(0, Number(node?.strokeWidth) || 0);
+  if (!width || node?.stroke === "none" || node?.strokeHidden) return { align: "center", width: 0 };
+  const align = node?.strokeAlign === "inside" || node?.strokeAlign === "outside"
+    ? node.strokeAlign
+    : "center";
+  return { align, width };
+}
+
+function strokeCrispRect(ctx, x, y, width, height, stroke) {
+  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width);
   ctx.strokeRect(box.left, box.top, box.width, box.height);
 }
 
 /** Put a handle on the same centreline as the stroked selection frame. */
-function frameCentre(point, screen) {
-  const box = strokeBox(screen.x, screen.y, screen.width, screen.height);
+function frameCentre(point, screen, stroke) {
+  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width);
   const onLeft = point.x <= screen.x + 0.01;
   const onRight = point.x >= screen.x + screen.width - 0.01;
   const onTop = point.y <= screen.y + 0.01;
@@ -166,37 +191,17 @@ export function drawSelection(
     );
   } else {
     const screen = docToScreenRect(rect, viewport);
-    const sectionRadius =
-      node && (node.isSection || node.containerType === "section")
-        ? Math.max(0, Number(node.cornerRadius) || 0) * viewport.zoom
-        : 0;
-    if (sectionRadius > 0) {
-      // Trace the Section's own rounded edge instead of adding a second,
-      // square selection box on top of it.
-      const box = strokeBox(screen.x, screen.y, screen.width, screen.height);
-      ctx.beginPath();
-      roundRectPath(ctx, box.left, box.top, box.width, box.height, sectionRadius);
-      ctx.stroke();
-    } else {
-      strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height);
-    }
+    const stroke = selectionStroke(node);
+    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke);
     // Same centreline the frame was stroked on, including the far edges.
-    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen));
+    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke));
   }
 
   if (withHandles) {
     screenHandles.forEach((point) => paintHandle(ctx, point, strokeColor));
 
     // Render rotation handle stem and grip knob matching rotationHandleGeometry (never on a Frame)
-    if (
-      node &&
-      !node.isFrame &&
-      !node.frame &&
-      node.kind !== "frame" &&
-      !node.isSection &&
-      node.containerType !== "section" &&
-      node.kind !== "section"
-    ) {
+    if (node && !node.isFrame && !node.frame && node.kind !== "frame") {
       const geom = rotationHandleGeometry(node, viewport.zoom);
       if (geom?.base && geom?.grip) {
         const baseScreen = docToScreenPoint(geom.base, viewport);

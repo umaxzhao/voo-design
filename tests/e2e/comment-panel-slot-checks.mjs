@@ -13,9 +13,10 @@ export async function checkCommentPanelSlot(page) {
     const launcher = page.getByTestId("editor-comments-toggle");
     assert.equal(await launcher.count(), 1);
     const button = await launcher.boundingBox();
-    const title = await page.locator('[data-page-switcher-trigger]').boundingBox();
-    assert.ok(button.x >= title.x + title.width && button.x + button.width <= width);
-    assert.ok(Math.abs(button.y + button.height / 2 - title.y - title.height / 2) < 2);
+    const bar = await page.getByTestId("editor-toolbar").boundingBox();
+    assert.ok(button.x >= bar.x && button.x + button.width <= bar.x + bar.width + 1);
+    assert.ok(Math.abs(button.y + button.height / 2 - (bar.y + bar.height / 2)) < 8,
+      "Comments sit in the top toolbar");
     if (width === 1600) {
       await page.locator('[data-page-switcher-trigger]').click();
       await page.getByTestId("page-switcher").locator("section").waitFor();

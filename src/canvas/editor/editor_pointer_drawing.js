@@ -7,6 +7,7 @@
 import { contourBounds } from "./mask_contour.js";
 import { NODE_KIND } from "./scene_model.js";
 import { TOOL } from "./editor_constants.js";
+import { isPixelPaintTarget } from "./editor_paint_target.js";
 import { createShapesPointerGestures } from "./editor_pointer_shapes.js";
 
 /**
@@ -125,12 +126,9 @@ export function createDrawingPointerGestures(ctx) {
   function startRetouch(event, requestedMode = null) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    const target =
-      selected?.kind === NODE_KIND.IMAGE &&
-      !selected.locked &&
-      !selected.lockImagePixels
-        ? selected
-        : imageAt(api.getDocument(), point);
+    const target = isPixelPaintTarget(selected)
+      ? selected
+      : imageAt(api.getDocument(), point);
     if (!target) return;
     const mode = requestedMode || api.getTool();
     api.beginPaintStroke(target.id, strokeOptions(mode, event));
@@ -141,17 +139,9 @@ export function createDrawingPointerGestures(ctx) {
   function startEraser(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    let target = null;
-    if (
-      selected &&
-      selected.kind === NODE_KIND.IMAGE &&
-      !selected.locked &&
-      !selected.lockImagePixels
-    ) {
-      target = selected;
-    } else {
-      target = imageAt(api.getDocument(), point);
-    }
+    const target = isPixelPaintTarget(selected)
+      ? selected
+      : imageAt(api.getDocument(), point);
     if (!target) return;
     if (!api.beginPaintStroke(target.id, strokeOptions("erase", event))) return;
     api.paintStrokeTo(point, pressureOf(event));
@@ -161,16 +151,11 @@ export function createDrawingPointerGestures(ctx) {
   function startHealing(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    let target = null;
-    if (
-      selected &&
-      selected.kind === NODE_KIND.IMAGE &&
-      !selected.locked &&
-      !selected.lockImagePixels
-    ) {
-      target = selected;
-    } else {
-      target = imageAt(api.getDocument(), point);
+    let target = isPixelPaintTarget(selected)
+      ? selected
+      : imageAt(api.getDocument(), point);
+    if (target && target.kind !== NODE_KIND.IMAGE) {
+      target = api.ensurePictureFill?.(target.id) ?? null;
     }
     if (!target) {
       api.setRegionHint?.("editor.healing.needImage", "error");

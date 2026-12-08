@@ -6,6 +6,7 @@
  *   - "instanceSwap": swaps a nested instance's source component
  *   - "variant": discrete variant property axis
  */
+import { reflowAutoLayout } from "./auto-layout-reflow.js";
 
 export const COMPONENT_PROP_TYPES = Object.freeze({
   BOOLEAN: "boolean",
@@ -119,4 +120,47 @@ export function setInstanceComponentProperty(instanceNode, key, value) {
       [key]: value,
     },
   };
+}
+
+function propertyValue(defs, values, key) {
+  const def = defs[key];
+  // Only an instance override replaces the variant's own layer. Falling back
+  // to the definition default paints every variant with the master's text.
+  if (!def || values[key] === undefined) return undefined;
+  return values[key];
+}
+
+/**
+ * Writes component property values onto the layers that reference them.
+ * A text layer points at a property with `propertyRefs: { text: "Label" }`.
+ * Layer overrides are applied by the caller after this, so they still win.
+ */
+export function applyComponentProperties(sourceDoc, componentProperties) {
+  const defs = normalizeComponentPropertyDefinitions(sourceDoc?.componentPropertyDefinitions);
+  if (!sourceDoc || Object.keys(defs).length === 0) return sourceDoc;
+  const values = componentProperties ?? {};
+  let changed = false;
+  const nodes = sourceDoc.nodes.map((node) => {
+    const refs = node.propertyRefs;
+    if (!refs || typeof refs !== "object") return node;
+    const patch = {};
+    if (refs.text && defs[refs.text]?.type === COMPONENT_PROP_TYPES.TEXT && node.kind === "text") {
+      const value = propertyValue(defs, values, refs.text);
+      if (typeof value === "string" && value !== node.text) patch.text = value;
+    }
+    if (refs.visible && defs[refs.visible]?.type === COMPONENT_PROP_TYPES.BOOLEAN) {
+      const value = propertyValue(defs, values, refs.visible);
+      const visible = value !== false && value !== "false";
+      if (visible !== (node.visible !== false)) patch.visible = visible;
+    }
+    if (refs.instance && defs[refs.instance]?.type === COMPONENT_PROP_TYPES.INSTANCE_SWAP && node.kind === "canvasInstance") {
+      const value = propertyValue(defs, values, refs.instance);
+      if (typeof value === "string" && value && value !== node.sourceCanvasId) patch.sourceCanvasId = value;
+    }
+    if (Object.keys(patch).length === 0) return node;
+    changed = true;
+    return { ...node, ...patch };
+  });
+  if (!changed) return sourceDoc;
+  return reflowAutoLayout({ ...sourceDoc, nodes });
 }
