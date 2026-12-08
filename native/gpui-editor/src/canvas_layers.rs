@@ -500,6 +500,8 @@ impl CanvasLayers {
                 {
                     let (glyph_font, glyph_color) = glyph_style(node, &runs, offset, font_size);
                     let ct = ct_line(&character.to_string(), &glyph_font);
+                    ctx.set_rgb_fill_color(f64::from(glyph_color.r), f64::from(glyph_color.g),
+                        f64::from(glyph_color.b), f64::from(glyph_color.a));
                     ctx.save();
                     ctx.translate(f64::from(x), f64::from(y + font_size * 0.8));
                     if rotate {
@@ -1236,8 +1238,8 @@ mod tests {
         ]));
         let runs = node.text_runs();
         let font = resolve_font("Helvetica", 20.0);
-        let small = ct_line_styled(&node, "ab", 0, &[], &font, 20.0, rgba(0x000000ff));
-        let large = ct_line_styled(&node, "ab", 0, &runs, &font, 20.0, rgba(0x000000ff));
+        let small = ct_line_styled(&node, "ab", 0, &[], &font, 20.0, gpui::rgba(0x000000ff));
+        let large = ct_line_styled(&node, "ab", 0, &runs, &font, 20.0, gpui::rgba(0x000000ff));
         let small_width = small.get_typographic_bounds().width;
         let large_width = large.get_typographic_bounds().width;
         assert!(small_width > 0.0);

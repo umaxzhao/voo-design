@@ -353,6 +353,7 @@ impl Document {
 
     /// Move a subtree so it sits immediately before `target`, adopting the
     /// target's parent. Refuses to move a node into its own subtree.
+    #[allow(dead_code)] // kept for callers that only need "before"
     pub fn move_subtree_before(&mut self, root: &str, target: &str) -> Result<bool, String> {
         if root == target { return Ok(false); }
         let block_ids = self.subtree_ids(&HashSet::from([root.to_owned()]));

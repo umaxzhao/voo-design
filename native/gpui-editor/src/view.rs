@@ -3388,7 +3388,7 @@ fn estimated_text_width(text: &str, font_size: f32) -> f32 {
 
 fn is_cjk(character: char) -> bool {
     matches!(character as u32,
-        0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F | 0x3000..=0x303F | 0xFF00..=0xFFEF)
+        0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F | 0xFF00..=0xFFEF)
 }
 
 /// Whether a character stands upright in vertical text. CJK, emoji and
@@ -3870,7 +3870,7 @@ pub(crate) fn document_to_svg_with(
                     Some(asset) => {
                         let href = format!("data:{};base64,{}", asset.mime, STANDARD.encode(&asset.bytes));
                         match node.image_crop().and_then(|crop| image_dimensions(&asset.bytes).map(|size| (crop, size))) {
-                            Some(((crop_x, crop_y, crop_width, crop_height), (natural_width, natural_height))) => {
+                            Some(((crop_x, crop_y, crop_width, _crop_height), (natural_width, natural_height))) => {
                                 // Draw the whole bitmap scaled for the crop and clip
                                 // it to the layer box.
                                 let scale = node.width / crop_width.max(1.0);
