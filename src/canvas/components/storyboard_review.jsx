@@ -40,6 +40,7 @@ export default function StoryboardReview({
   onGenerate,
   onApproveShot,
   onUseSelection,
+  onRenderMp4,
   busy = false,
   error = null,
 }) {
@@ -231,9 +232,19 @@ export default function StoryboardReview({
           disabled={!ready || busy}
           data-testid="storyboard-approve"
           title={ready ? undefined : t("storyboard.approveHint")}
+          className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
+        >
+          {t("storyboard.approve")}
+        </button>
+        <button
+          type="button"
+          onClick={onRenderMp4}
+          disabled={!ready || busy}
+          data-testid="storyboard-render"
+          title={ready ? undefined : t("storyboard.approveHint")}
           className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
         >
-          {busy ? t("storyboard.working") : t("storyboard.approve")}
+          {busy ? t("storyboard.working") : t("storyboard.renderMp4")}
         </button>
       </div>
     </div>
@@ -252,6 +263,7 @@ StoryboardReview.propTypes = {
   onGenerate: PropTypes.func,
   onApproveShot: PropTypes.func,
   onUseSelection: PropTypes.func,
+  onRenderMp4: PropTypes.func,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };

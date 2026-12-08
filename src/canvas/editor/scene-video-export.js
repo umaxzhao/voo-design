@@ -216,7 +216,7 @@ async function renderExportAudio(doc, duration, signal) {
 }
 
 /** Encode an offline mix with WebCodecs AAC into the MP4 muxer. */
-async function encodeExportAudio(buffer, muxer) {
+export async function encodeExportAudio(buffer, muxer) {
   const sampleRate = buffer.sampleRate;
   const channels = Math.min(2, buffer.numberOfChannels);
   const config = {
@@ -259,7 +259,7 @@ async function encodeExportAudio(buffer, muxer) {
   return true;
 }
 
-async function pickAvcCodec(config) {
+export async function pickAvcCodec(config) {
   for (const codec of AVC_CODECS) {
     try {
       const support = await globalThis.VideoEncoder.isConfigSupported({ ...config, codec });

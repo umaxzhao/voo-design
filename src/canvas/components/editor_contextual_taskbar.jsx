@@ -14,6 +14,7 @@ import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import StoryboardReview from "./storyboard_review.jsx";
 import { compileStoryboardPrompt, createShot, replaceShot, setShotState, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
+import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -885,6 +886,64 @@ function EditorContextualTaskBar({
     );
     closeAiInput();
   };
+  const renderStoryboardMp4 = async () => {
+    if (!storyboard?.length || !storyboardReady(storyboard)) return;
+    setStoryboardBusy(true);
+    setStoryboardError(null);
+    try {
+      const images = new Map();
+      await Promise.all(
+        storyboard.map(async (shot) => {
+          if (!shot.thumbnail) return;
+          const image = new Image();
+          image.src = shot.thumbnail;
+          try {
+            await image.decode();
+            images.set(shot.id, image);
+          } catch {
+            // A broken thumbnail falls back to the shot caption.
+          }
+        }),
+      );
+      const result = await assembleStoryboardMp4({
+        shots: storyboard,
+        width: 1280,
+        height: 720,
+        fps: 30,
+        drawFrame: (ctx, shot, localFrame, _globalFrame, info) => {
+          ctx.fillStyle = "#0a0a0a";
+          ctx.fillRect(0, 0, info.width, info.height);
+          const image = images.get(shot.id);
+          if (image) {
+            const cover = Math.max(info.width / image.width, info.height / image.height);
+            const progress = localFrame / Math.max(1, Math.round(shot.duration * info.fps) - 1);
+            const zoomDelta = shot.cameraMove === "pushIn" ? 0.06 : shot.cameraMove === "pullOut" ? -0.06 : 0;
+            const scale = cover * (1 + progress * zoomDelta);
+            const width = image.width * scale;
+            const height = image.height * scale;
+            ctx.drawImage(image, (info.width - width) / 2, (info.height - height) / 2, width, height);
+          } else {
+            ctx.fillStyle = "#d4d4d4";
+            ctx.font = "500 24px system-ui, sans-serif";
+            ctx.fillText(String(shot.action || "").slice(0, 64), 40, 60);
+          }
+        },
+      });
+      const url = URL.createObjectURL(result.blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "storyboard.mp4";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
+    } catch {
+      setStoryboardError(t("storyboard.error.render"));
+    } finally {
+      setStoryboardBusy(false);
+    }
+  };
   const timelineAction = node?.id && type !== "multi" ? (
     <>
       <Divider />
@@ -969,6 +1028,7 @@ function EditorContextualTaskBar({
             onGenerate={generateStoryboardShot}
             onApproveShot={approveStoryboardShot}
             onUseSelection={useSelectionKeyframe}
+            onRenderMp4={renderStoryboardMp4}
             busy={storyboardBusy}
             error={storyboardError}
           />

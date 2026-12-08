@@ -5,6 +5,8 @@
 export default {
   "toolbar.storyboard": "Storyboard",
   "storyboard.approve": "Approve & generate video",
+  "storyboard.renderMp4": "Render MP4",
+  "storyboard.error.render": "The MP4 assembly failed. Completed shots are kept; retry the failed shot.",
   "storyboard.approveHint": "Generate and approve every shot first",
   "storyboard.working": "Working...",
   "storyboard.splitAi": "AI split shots",

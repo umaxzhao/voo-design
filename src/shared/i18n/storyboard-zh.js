@@ -5,6 +5,8 @@
 export default {
   "toolbar.storyboard": "故事板",
   "storyboard.approve": "确认并生成视频",
+  "storyboard.renderMp4": "渲染 MP4",
+  "storyboard.error.render": "MP4 拼接失败。已完成的镜头会保留，可重试失败镜头。",
   "storyboard.approveHint": "请先逐个生成并审核所有镜头",
   "storyboard.working": "处理中...",
   "storyboard.splitAi": "AI 拆分镜",
