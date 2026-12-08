@@ -221,6 +221,7 @@ pub fn point_in_polygons(point: Point, polygons: &[Polygon]) -> bool {
     inside
 }
 
+#[cfg(test)]
 pub fn area(polygon: &Polygon) -> f32 {
     let mut sum = 0.0;
     for index in 0..polygon.len() {

@@ -155,6 +155,23 @@ impl Node {
         self.has_blend_mode() || self.mask_id().is_some() || self.clip_to().is_some()
     }
 
+    /// Asset or URL backing a video layer.
+    #[allow(dead_code)] // read by tests and by future playback
+    pub fn video_asset(&self) -> Option<&str> {
+        self.extra.get("assetId").and_then(Value::as_str)
+            .or_else(|| self.extra.get("src").and_then(Value::as_str))
+    }
+
+    /// Clip length in seconds: the media out point minus its in point.
+    pub fn video_duration(&self) -> f32 {
+        let media = self.extra.get("media");
+        let in_point = media.and_then(|media| media.get("inPoint"))
+            .and_then(Value::as_f64).unwrap_or(0.0);
+        media.and_then(|media| media.get("outPoint")).and_then(Value::as_f64)
+            .map(|out| (out - in_point).max(0.0) as f32)
+            .unwrap_or(0.0)
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
@@ -2675,6 +2692,21 @@ mod tests {
         assert!(node.extra["svgPath"].as_array().unwrap().len() > 4);
         assert!(document.boolean_selection(&HashSet::from([result.clone()]), "union").unwrap().is_none());
         assert!(document.boolean_selection(&HashSet::from([result]), "glitter").is_err());
+    }
+
+    #[test]
+    fn video_nodes_expose_their_asset_and_duration() {
+        let mut node = Node::rect(0.0, 0.0, 320.0, 180.0);
+        node.kind = "video".into();
+        node.extra.insert("assetId".into(), Value::String("clip-1".into()));
+        node.extra.insert("media".into(), serde_json::json!({ "inPoint": 2.0, "outPoint": 14.5 }));
+        assert_eq!(node.video_asset(), Some("clip-1"));
+        assert_eq!(node.video_duration(), 12.5);
+        node.extra.remove("media");
+        assert_eq!(node.video_duration(), 0.0);
+        node.extra.remove("assetId");
+        node.extra.insert("src".into(), Value::String("https://example.com/clip.mp4".into()));
+        assert_eq!(node.video_asset(), Some("https://example.com/clip.mp4"));
     }
 
     #[test]

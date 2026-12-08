@@ -65,6 +65,10 @@ pub struct EditorView {
     recents: Recents,
     /// Cached raster of a document that needs compositing, keyed by content.
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    playing: bool,
+    playhead: f32,
+    last_tick: std::time::Instant,
+    playback_task: Option<gpui::Task<()>>,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -172,6 +176,10 @@ impl EditorView {
             override_target: None,
             recents: Recents::load(),
             raster_cache: RefCell::new(None),
+            playing: false,
+            playhead: 0.0,
+            last_tick: std::time::Instant::now(),
+            playback_task: None,
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -519,6 +527,46 @@ impl EditorView {
         );
         let _ = window.paint_image(page, Default::default(), image, 0, false);
         true
+    }
+
+    fn video_duration(&self) -> f32 {
+        self.history.document().nodes.iter()
+            .filter(|node| node.kind == "video")
+            .map(|node| node.video_duration())
+            .fold(0.0, f32::max)
+    }
+
+    fn advance_playback(&mut self) {
+        if !self.playing { return; }
+        let elapsed = self.last_tick.elapsed().as_secs_f32();
+        self.last_tick = std::time::Instant::now();
+        self.playhead += elapsed;
+        let duration = self.video_duration();
+        if duration > 0.0 && self.playhead > duration {
+            self.playhead %= duration;
+        }
+    }
+
+    fn toggle_playback(&mut self, cx: &mut Context<Self>) {
+        if !self.history.document().nodes.iter().any(|node| node.kind == "video") { return; }
+        self.playing = !self.playing;
+        self.last_tick = std::time::Instant::now();
+        if self.playing {
+            self.playback_task = Some(cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor().timer(std::time::Duration::from_millis(33)).await;
+                    let keep_going = this.update(cx, |view, cx| {
+                        view.advance_playback();
+                        cx.notify();
+                        view.playing
+                    }).unwrap_or(false);
+                    if !keep_going { break; }
+                }
+            }));
+        } else {
+            self.playback_task = None;
+        }
+        cx.notify();
     }
 
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
@@ -1174,6 +1222,7 @@ impl EditorView {
             return;
         }
         match event.keystroke.key.as_str() {
+            "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
             "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
@@ -1237,6 +1286,30 @@ impl EditorView {
             }
             _ => {}
         }
+    }
+
+    /// GPUI cannot decode video, so the layer shows its box, playback state
+    /// and clock instead of a frame.
+    fn paint_video(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        window.paint_quad(fill(bounds, rgba(0x1a1a1aee)));
+        window.paint_quad(outline(bounds, rgb(0x666666), BorderStyle::Solid));
+        let label = format!("{} {} / {}", if self.playing { "\u{25b6}" } else { "\u{258c}\u{258c}" },
+            format_time(self.playhead), format_time(node.video_duration()));
+        let font_size = (f32::from(bounds.size.height) * 0.08).clamp(11.0, 16.0);
+        let mut selected_font = font(SharedString::from(".SystemUIFont"));
+        selected_font.weight = FontWeight(500.0);
+        let run = TextRun {
+            len: label.len(),
+            font: selected_font,
+            color: rgb(0xdddddd).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window.text_system().shape_line(
+            SharedString::from(label), px(font_size), std::slice::from_ref(&run), None);
+        let _ = line.paint(point(bounds.origin.x + px(8.0), bounds.origin.y + px(8.0)),
+            px(font_size * 1.25), window, cx);
     }
 
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
@@ -1478,7 +1551,12 @@ impl EditorView {
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
-                "video" | "model3d" | "adjustment" | "boolean" => {}
+                "video" => {
+                    let paint = |window: &mut Window, cx: &mut App| self.paint_video(node, node_bounds, window, cx);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), |window| paint(window, cx)); }
+                    else { paint(window, cx); }
+                }
+                "model3d" | "adjustment" | "boolean" => {}
                 _ => {
                     let paint = |window: &mut Window| {
                         paint_node_quad(window, node, node_bounds, self.zoom, rotation);
@@ -1683,6 +1761,10 @@ impl Render for EditorView {
                     (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
                     (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
                 ];
+                if node.kind == "video" {
+                    rows.push((None, "Time".into(),
+                        format!("{} / {}", format_time(self.playhead), format_time(node.video_duration()))));
+                }
                 if node.kind == "canvasInstance" {
                     let source = node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("");
                     let variant = self.history.document().variant_name(source)
@@ -2429,6 +2511,13 @@ pub(crate) fn wrap_text(text: &str, max_width: f32, measure: impl Fn(&str) -> f3
     lines
 }
 
+fn format_time(seconds: f32) -> String {
+    let seconds = seconds.max(0.0);
+    let minutes = (seconds / 60.0).floor() as u32;
+    let remainder = (seconds % 60.0).floor() as u32;
+    format!("{minutes}:{remainder:02}")
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -2827,7 +2916,17 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
                 }
             }
-            "video" | "model3d" | "adjustment" | "boolean" => {
+            "video" => {
+                out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
+                out.push_str(&format!(
+                    "    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#1a1a1a\" stroke=\"#666666\"/>\n",
+                    node.x, node.y, node.width, node.height));
+                out.push_str(&format!(
+                    "    <text x=\"{}\" y=\"{}\" fill=\"#dddddd\" font-family=\"sans-serif\" font-size=\"14\">VIDEO (not exported)</text>\n",
+                    node.x + 8.0, node.y + 20.0));
+                out.push_str("  </g>\n");
+            }
+            "model3d" | "adjustment" | "boolean" => {
                 out.push_str(&format!("  <!-- skipped {} node {} -->\n", node.kind, node.id));
             }
             "text" => {
@@ -3334,6 +3433,25 @@ mod tests {
         // The hole is transparent over the page background, the ring is filled.
         assert_ne!(pixel(10, 10), pixel(2, 2));
         assert_eq!(pixel(2, 2)[3], 255);
+    }
+
+    #[test]
+    fn video_placeholders_export_visibly_and_times_format() {
+        assert_eq!(format_time(0.0), "0:00");
+        assert_eq!(format_time(65.9), "1:05");
+        assert_eq!(format_time(-2.0), "0:00");
+        let mut document = Document::new(320.0, 180.0);
+        let mut video = Node::rect(10.0, 10.0, 200.0, 100.0);
+        video.kind = "video".into();
+        video.extra.insert("media".into(), serde_json::json!({ "outPoint": 8.0 }));
+        document.add(video);
+        let svg = document_to_svg(&document, &[]);
+        // Not silently dropped: a visible box with an explicit notice.
+        assert!(svg.contains("VIDEO (not exported)"));
+        assert!(svg.contains("fill=\"#1a1a1a\""));
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_ne!(decoded.get_pixel(100, 60).0, decoded.get_pixel(315, 5).0);
     }
 
     #[test]

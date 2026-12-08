@@ -314,7 +314,12 @@ impl CanvasLayers {
                     set_contents_gravity(layer, "resize");
                 }
             }
-            "video" | "model3d" | "adjustment" | "boolean" => {}
+            "video" => {
+                // No frame decoding here: show the box so the layer is not lost.
+                set_background_color(layer, css_color("#1a1a1a", 1.0));
+                set_border(layer, 1.0, css_color("#666666", 1.0));
+            }
+            "model3d" | "adjustment" | "boolean" => {}
             _ => {
                 if let Some(fill) = node.fill.as_deref() {
                     let fill_opacity = node.extra.get("fillOpacity")
