@@ -2047,8 +2047,9 @@ impl EditorView {
                         (Some(id), Some(crop)) => self.cropped_image(id, &image, crop).unwrap_or(image),
                         _ => image,
                     };
+                    let radius = f32::from(node_corner_radii(node, self.zoom).top_left);
                     let paint = |window: &mut Window| {
-                        let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
+                        paint_rounded_image(window, node_bounds, &image, radius);
                         paint_shape_stroke(window, node, node_bounds, self.zoom);
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
@@ -3252,6 +3253,50 @@ fn previous_boundary(text: &str, index: usize) -> usize {
 fn next_boundary(text: &str, index: usize) -> usize {
     text[index.min(text.len())..].char_indices().nth(1)
         .map(|(offset, _)| index + offset).unwrap_or(text.len())
+}
+
+/// Horizontal inset of a rounded corner at `dy` pixels from its edge.
+fn corner_inset(radius: f32, dy: f32) -> f32 {
+    let radius = radius.max(0.0);
+    let dy = dy.clamp(0.0, radius);
+    radius - (radius * radius - (radius - dy).powi(2)).max(0.0).sqrt()
+}
+
+/// Paint an image clipped to a rounded rect. GPUI masks are rectangular, so
+/// the corner zones are painted in horizontal bands inset by the corner
+/// profile; the middle is a single masked paint.
+fn paint_rounded_image(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<RenderImage>, radius: f32) {
+    let radius = radius
+        .min(f32::from(bounds.size.width) / 2.0)
+        .min(f32::from(bounds.size.height) / 2.0)
+        .max(0.0);
+    let paint_band = |window: &mut Window, band: Bounds<Pixels>| {
+        window.with_content_mask(Some(ContentMask { bounds: band }), |window| {
+            let _ = window.paint_image(bounds, Default::default(), image.clone(), 0, false);
+        });
+    };
+    if radius <= 0.5 {
+        let _ = window.paint_image(bounds, Default::default(), image.clone(), 0, false);
+        return;
+    }
+    paint_band(window, Bounds::new(
+        point(bounds.origin.x, bounds.origin.y + px(radius)),
+        size(bounds.size.width, bounds.size.height - px(radius * 2.0)),
+    ));
+    let step = 2.0f32;
+    let mut dy = 0.0;
+    while dy < radius {
+        let height = step.min(radius - dy);
+        let inset = corner_inset(radius, dy + height / 2.0);
+        let width = bounds.size.width - px(inset * 2.0);
+        paint_band(window, Bounds::new(
+            point(bounds.origin.x + px(inset), bounds.origin.y + px(dy)),
+            size(width, px(height))));
+        paint_band(window, Bounds::new(
+            point(bounds.origin.x + px(inset), bounds.origin.y + bounds.size.height - px(dy + height)),
+            size(width, px(height))));
+        dy += height;
+    }
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -4735,6 +4780,16 @@ mod tests {
         assert!(clamped.starts_with("M 25 0"));
         let square = rounded_rect_path(0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0);
         assert!(square.contains("A 0,0"));
+    }
+
+    #[test]
+    fn corner_insets_follow_a_circle() {
+        assert_eq!(corner_inset(10.0, 0.0), 10.0);
+        assert!((corner_inset(10.0, 10.0) - 0.0).abs() < 0.001);
+        assert!((corner_inset(10.0, 5.0) - (10.0 - 75.0f32.sqrt())).abs() < 0.001);
+        assert_eq!(corner_inset(0.0, 5.0), 0.0);
+        // Beyond the radius the inset stays zero.
+        assert_eq!(corner_inset(10.0, 20.0), 0.0);
     }
 
     #[test]
