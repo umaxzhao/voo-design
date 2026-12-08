@@ -1203,13 +1203,17 @@ impl EditorView {
             }
             self.layer_canvas.detach();
         }
-        for node in &document.nodes {
+        // Instances are painted as their resolved component layers; the real
+        // document keeps the instance node so it stays one selectable unit.
+        let expanded = document.has_instances().then(|| document.expanded());
+        let paint_document = expanded.as_ref().unwrap_or(document);
+        for node in &paint_document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
-            let clip = clip_bounds(node, document, bounds, self);
+            let clip = clip_bounds(node, paint_document, bounds, self);
             match node.kind.as_str() {
                 "text" => {
                     let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
@@ -2108,6 +2112,8 @@ fn svg_mask_shape(node: &Node, assets: &[Asset]) -> Option<String> {
 }
 
 pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
+    let expanded = document.has_instances().then(|| document.expanded());
+    let document = expanded.as_ref().unwrap_or(document);
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
         document.width, document.height, document.width, document.height);
@@ -2530,6 +2536,24 @@ mod tests {
         assert_eq!(f32::from(shadows[1].spread_radius), 6.0);
         let plain = text_node(serde_json::json!({ "effects": { "shadow": { "enabled": false } } }));
         assert!(node_shadows(&plain, 1.0).is_empty());
+    }
+
+    #[test]
+    fn svg_export_paints_instance_layers() {
+        let mut document = Document::new(200.0, 200.0);
+        let component = serde_json::json!({
+            "canvasId": "component-1", "width": 100.0, "height": 100.0,
+            "nodes": [{ "id": "c-rect", "kind": "rect", "x": 0, "y": 0,
+                "width": 50, "height": 50, "fill": "#123456" }]
+        });
+        document.extra.insert("components".into(), serde_json::json!({ "component-1": component }));
+        let mut instance = Node::rect(10.0, 10.0, 100.0, 100.0);
+        instance.kind = "canvasInstance".into();
+        instance.extra.insert("sourceCanvasId".into(), Value::String("component-1".into()));
+        document.add(instance);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("fill=\"#123456\""));
+        assert!(!svg.contains("canvasInstance"));
     }
 
     #[test]

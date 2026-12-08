@@ -277,6 +277,93 @@ impl Document {
         Ok(true)
     }
 
+    /// Whether any instance node needs resolving before painting or export.
+    pub fn has_instances(&self) -> bool {
+        self.nodes.iter().any(|node| node.kind == "canvasInstance")
+    }
+
+    /// A copy of the document with every `canvasInstance` replaced by the
+    /// nodes of its source component (overrides applied, fitted to the
+    /// instance box). Unresolvable or cyclic instances stay as they are.
+    pub fn expanded(&self) -> Document {
+        let mut document = self.clone();
+        document.nodes = self.expand_nodes(&self.nodes, &mut Vec::new());
+        document
+    }
+
+    fn expand_nodes(&self, nodes: &[Node], path: &mut Vec<String>) -> Vec<Node> {
+        let mut out = Vec::with_capacity(nodes.len());
+        for node in nodes {
+            if node.kind != "canvasInstance" || !node.visible {
+                out.push(node.clone());
+                continue;
+            }
+            let Some(source_id) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else {
+                out.push(node.clone());
+                continue;
+            };
+            if path.iter().any(|seen| seen == source_id) {
+                out.push(node.clone());
+                continue;
+            }
+            let Some((source_width, source_height, source_nodes)) = self.component(source_id) else {
+                out.push(node.clone());
+                continue;
+            };
+            let overrides = node.extra.get("instance")
+                .and_then(|instance| instance.get("overrides"))
+                .and_then(|overrides| overrides.get("nodes"))
+                .and_then(Value::as_object);
+            let overridden: Vec<Node> = source_nodes.iter()
+                .map(|source| apply_instance_override(source, overrides.and_then(|map| map.get(&source.id))))
+                .collect();
+            path.push(source_id.to_owned());
+            let resolved = self.expand_nodes(&overridden, path);
+            path.pop();
+
+            let (scale_x, scale_y, left, top) = instance_fit(node, source_width, source_height);
+            let (origin_x, origin_y) = (node.x + left, node.y + top);
+            let id_map: HashMap<String, String> = resolved.iter()
+                .map(|source| (source.id.clone(), new_id(&source.kind)))
+                .collect();
+            for source in resolved {
+                let mut copy = source.clone();
+                copy.id = id_map[&source.id].clone();
+                copy.x = origin_x + source.x * scale_x;
+                copy.y = origin_y + source.y * scale_y;
+                copy.width *= scale_x;
+                copy.height *= scale_y;
+                copy.parent_id = match source.parent_id.as_ref().and_then(|parent| id_map.get(parent)) {
+                    Some(mapped) => Some(mapped.clone()),
+                    None => node.parent_id.clone(),
+                };
+                for key in ["maskId", "clipTo"] {
+                    let remapped = copy.extra.get(key).and_then(Value::as_str)
+                        .and_then(|target| id_map.get(target)).cloned();
+                    if let Some(target) = remapped {
+                        copy.extra.insert(key.into(), Value::String(target));
+                    }
+                }
+                out.push(copy);
+            }
+        }
+        out
+    }
+
+    /// Width, height and nodes of a component document stored under
+    /// `components[canvasId]`, accepting either a flat scene or a `sceneDoc`.
+    fn component(&self, id: &str) -> Option<(f32, f32, Vec<Node>)> {
+        let component = self.extra.get("components")?.get(id)?;
+        let scene = component.get("sceneDoc").unwrap_or(component);
+        let nodes: Vec<Node> = serde_json::from_value(scene.get("nodes")?.clone()).ok()?;
+        let bounds = |axis: fn(&Node) -> f32| nodes.iter().map(axis).fold(0.0f32, f32::max);
+        let width = scene.get("width").and_then(Value::as_f64).map(|value| value as f32)
+            .unwrap_or_else(|| bounds(|node| node.x + node.width));
+        let height = scene.get("height").and_then(Value::as_f64).map(|value| value as f32)
+            .unwrap_or_else(|| bounds(|node| node.y + node.height));
+        Some((width, height, nodes))
+    }
+
     /// Reflow every frame that opts into Auto Layout, mirroring the canvas
     /// renderer: a bottom-up measuring pass resolves hug sizes, then a top-down
     /// arrange pass assigns fill/stretch sizes and places children.
@@ -1409,6 +1496,38 @@ fn line_crosses(children: &[LayoutChild], lines: &[Vec<usize>], horizontal: bool
         .map(|&index| children[index].cross_extent(horizontal)).fold(0.0, f32::max)).collect()
 }
 
+/// Merge an instance override object into a source layer, keeping every
+/// field the override does not mention.
+fn apply_instance_override(node: &Node, override_value: Option<&Value>) -> Node {
+    let Some(Value::Object(map)) = override_value else { return node.clone() };
+    let Ok(mut value) = serde_json::to_value(node) else { return node.clone() };
+    let Some(target) = value.as_object_mut() else { return node.clone() };
+    for (key, entry) in map {
+        target.insert(key.clone(), entry.clone());
+    }
+    serde_json::from_value(value).unwrap_or_else(|_| node.clone())
+}
+
+/// Scale and centering that maps a component page into an instance box.
+fn instance_fit(instance: &Node, source_width: f32, source_height: f32) -> (f32, f32, f32, f32) {
+    let source_width = source_width.max(1.0);
+    let source_height = source_height.max(1.0);
+    let scale_x = instance.width / source_width;
+    let scale_y = instance.height / source_height;
+    let fill = instance.extra.get("instance")
+        .and_then(|instance| instance.get("layoutMode")).and_then(Value::as_str) == Some("fill");
+    if fill {
+        return (scale_x, scale_y, 0.0, 0.0);
+    }
+    let scale = scale_x.min(scale_y);
+    (
+        scale,
+        scale,
+        (instance.width - source_width * scale) / 2.0,
+        (instance.height - source_height * scale) / 2.0,
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1936,6 +2055,55 @@ mod tests {
         assert_eq!(x(&c), 200.0);
         // Fewer than three roots is a no-op.
         document.distribute_nodes(&HashSet::from([a, b]), true).unwrap();
+    }
+
+    #[test]
+    fn instances_expand_to_component_nodes_with_overrides() {
+        let mut document = Document::new(800.0, 600.0);
+        let component = serde_json::json!({
+            "canvasId": "component-1",
+            "width": 100.0, "height": 100.0,
+            "nodes": [
+                { "id": "c-rect", "kind": "rect", "x": 10, "y": 10, "width": 20, "height": 20, "fill": "#ff0000" },
+                { "id": "c-text", "kind": "text", "x": 10, "y": 40, "width": 60, "height": 20,
+                    "text": "Label", "fontSize": 12 }
+            ]
+        });
+        document.extra.insert("components".into(), serde_json::json!({ "component-1": component }));
+        let mut instance = Node::rect(200.0, 100.0, 200.0, 200.0);
+        instance.kind = "canvasInstance".into();
+        instance.extra.insert("sourceCanvasId".into(), Value::String("component-1".into()));
+        instance.extra.insert("instance".into(), serde_json::json!({
+            "overrides": { "nodes": { "c-text": { "text": "Overridden" } } }
+        }));
+        document.add(instance);
+        assert!(document.has_instances());
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes.len(), 2);
+        assert!(expanded.nodes.iter().all(|node| node.kind != "canvasInstance"));
+        let rect = expanded.nodes.iter().find(|node| node.kind == "rect").unwrap();
+        assert_eq!((rect.x, rect.y, rect.width, rect.height), (220.0, 120.0, 40.0, 40.0));
+        let text = expanded.nodes.iter().find(|node| node.kind == "text").unwrap();
+        assert_eq!(text.extra["text"], "Overridden");
+        assert!(expanded.validate().is_ok());
+    }
+
+    #[test]
+    fn cyclic_instances_stay_unresolved() {
+        let mut document = Document::new(800.0, 600.0);
+        let component = serde_json::json!({
+            "canvasId": "component-1", "width": 100.0, "height": 100.0,
+            "nodes": [{ "id": "inner", "kind": "canvasInstance", "x": 0, "y": 0,
+                "width": 50, "height": 50, "sourceCanvasId": "component-1" }]
+        });
+        document.extra.insert("components".into(), serde_json::json!({ "component-1": component }));
+        let mut instance = Node::rect(0.0, 0.0, 100.0, 100.0);
+        instance.kind = "canvasInstance".into();
+        instance.extra.insert("sourceCanvasId".into(), Value::String("component-1".into()));
+        document.add(instance);
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes.len(), 1);
+        assert_eq!(expanded.nodes[0].kind, "canvasInstance");
     }
 
     #[test]
