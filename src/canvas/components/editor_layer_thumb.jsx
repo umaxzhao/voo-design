@@ -372,7 +372,7 @@ export default function EditorLayerThumb({ object, getBitmap = null }) {
       // the colour is the identity, so let it fill the whole swatch.
       return (
         <div
-          className={tile}
+          className={`${tile} bg-neutral-800 ring-1 ring-inset ring-white/10`}
           style={{ background: color ?? "#262626", opacity: object.opacity ?? 1 }}
         />
       );

@@ -9,7 +9,7 @@ vi.mock("react", async (original) => {
     ...actual,
     useState: (initial) => {
       const index = cursor++;
-      if (!(index in states)) states[index] = initial;
+      if (!(index in states)) states[index] = typeof initial === "function" ? initial() : initial;
       return [
         states[index],
         (next) => {
