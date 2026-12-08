@@ -347,6 +347,13 @@ impl EditorView {
         cx.notify();
     }
 
+    fn distribute_selected(&mut self, horizontal: bool, cx: &mut Context<Self>) {
+        let ids = self.selected.iter().cloned().collect();
+        if self.history.commit(|document| document.distribute_nodes(&ids, horizontal)).is_ok() {
+            cx.notify();
+        }
+    }
+
     fn align_selected(&mut self, key: &str, cx: &mut Context<Self>) {
         let edge = match key { "l" => "left", "r" => "right", "t" => "top", "b" => "bottom", "c" => "center", "m" => "middle", _ => return };
         let ids = self.selected.iter().cloned().collect();
@@ -989,6 +996,8 @@ impl EditorView {
             "enter" | "return" if self.editing_text.is_some() => self.commit_text_edit(cx),
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
             "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
+            "h" if modifiers.alt => self.distribute_selected(true, cx),
+            "v" if modifiers.alt => self.distribute_selected(false, cx),
             "," if modifiers.alt => self.rotate_selected(-15.0, cx),
             "." if modifiers.alt => self.rotate_selected(15.0, cx),
             "a" if modifiers.control || modifiers.platform => {

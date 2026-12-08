@@ -1065,6 +1065,29 @@ impl Document {
         }
     }
 
+    /// Equalize the gaps between selected roots along one axis. The first and
+    /// last keep their positions, middle nodes are redistributed.
+    pub fn distribute_nodes(&mut self, ids: &HashSet<String>, horizontal: bool) -> Result<(), String> {
+        let roots = self.selection_roots(ids);
+        let mut bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .collect();
+        if bounds.len() < 3 { return Ok(()); }
+        bounds.sort_by(|a, b| if horizontal { a.1.total_cmp(&b.1) } else { a.2.total_cmp(&b.2) });
+        let (first, last) = (bounds.first().unwrap(), bounds.last().unwrap());
+        let span = if horizontal { (last.1 + last.3) - first.1 } else { (last.2 + last.4) - first.2 };
+        let total: f32 = bounds.iter().map(|node| if horizontal { node.3 } else { node.4 }).sum();
+        let gap = (span - total) / (bounds.len() as f32 - 1.0);
+        let mut cursor = if horizontal { first.1 } else { first.2 };
+        for (id, x, y, width, height) in bounds {
+            let (dx, dy) = if horizontal { (cursor - x, 0.0) } else { (0.0, cursor - y) };
+            let _ = self.move_nodes(&HashSet::from([id]), dx, dy);
+            cursor += (if horizontal { width } else { height }) + gap;
+        }
+        Ok(())
+    }
+
     /// Wrap several selected roots in a plain group. Returns the group id.
     /// The group is inserted before its children so the flat list stays
     /// parent-first, and it never clips: children keep painting normally.
@@ -1898,6 +1921,21 @@ mod tests {
         document.set_name(&id, "Hero card").unwrap();
         assert_eq!(document.nodes[0].extra["name"], "Hero card");
         assert!(document.set_name("missing", "x").is_err());
+    }
+
+    #[test]
+    fn distributing_nodes_equalizes_the_gaps() {
+        let mut document = Document::new(1000.0, 600.0);
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(50.0, 0.0, 10.0, 10.0));
+        let c = document.add(Node::rect(200.0, 0.0, 10.0, 10.0));
+        document.distribute_nodes(&HashSet::from([a.clone(), b.clone(), c.clone()]), true).unwrap();
+        let x = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().x;
+        assert_eq!(x(&a), 0.0);
+        assert_eq!(x(&b), 100.0);
+        assert_eq!(x(&c), 200.0);
+        // Fewer than three roots is a no-op.
+        document.distribute_nodes(&HashSet::from([a, b]), true).unwrap();
     }
 
     #[test]
