@@ -135,6 +135,7 @@ export default function EditorMotionTimeline({
   selectedKeysRef.current = selectedKeys;
   const clipboardRef = useRef([]);
   const [marquee, setMarquee] = useState(null);
+  const marqueeRef = useRef(null);
   const tracksRef = useRef(null);
   const keyDragRef = useRef(null);
   const heightDragRef = useRef(null);
@@ -489,6 +490,7 @@ export default function EditorMotionTimeline({
           <div className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] px-1">
             <button
               type="button"
+              data-testid="motion-zoom-out"
               className={ICON_BTN}
               aria-label={t("editor.motion.zoomOut")}
               onClick={() => setZoomClamped(zoom / 1.5)}
@@ -500,6 +502,7 @@ export default function EditorMotionTimeline({
             </span>
             <button
               type="button"
+              data-testid="motion-zoom-in"
               className={ICON_BTN}
               aria-label={t("editor.motion.zoomIn")}
               onClick={() => setZoomClamped(zoom * 1.5)}
@@ -641,25 +644,33 @@ export default function EditorMotionTimeline({
             if (event.button !== 0) return;
             if (event.target.closest?.("button, input, select, textarea, [data-motion-key]")) return;
             event.currentTarget.setPointerCapture?.(event.pointerId);
-            setMarquee({
+            const box = {
               x1: event.clientX,
               y1: event.clientY,
               x2: event.clientX,
               y2: event.clientY,
-            });
+            };
+            marqueeRef.current = box;
+            setMarquee(box);
           }}
           onPointerMove={(event) => {
-            setMarquee((box) =>
-              box ? { ...box, x2: event.clientX, y2: event.clientY } : box,
-            );
+            if (!marqueeRef.current) return;
+            const box = {
+              ...marqueeRef.current,
+              x2: event.clientX,
+              y2: event.clientY,
+            };
+            marqueeRef.current = box;
+            setMarquee(box);
           }}
           onPointerUp={(event) => {
-            if (!marquee) return;
+            const current = marqueeRef.current;
+            if (!current) return;
             const box = {
-              left: Math.min(marquee.x1, marquee.x2),
-              right: Math.max(marquee.x1, marquee.x2),
-              top: Math.min(marquee.y1, marquee.y2),
-              bottom: Math.max(marquee.y1, marquee.y2),
+              left: Math.min(current.x1, current.x2),
+              right: Math.max(current.x1, current.x2),
+              top: Math.min(current.y1, current.y2),
+              bottom: Math.max(current.y1, current.y2),
             };
             const hits = new Map();
             for (const element of tracksRef.current?.querySelectorAll?.("[data-motion-key]") ?? []) {
@@ -683,9 +694,13 @@ export default function EditorMotionTimeline({
               );
             }
             setMarquee(null);
+            marqueeRef.current = null;
             event.currentTarget.releasePointerCapture?.(event.pointerId);
           }}
-          onPointerCancel={() => setMarquee(null)}
+          onPointerCancel={() => {
+            marqueeRef.current = null;
+            setMarquee(null);
+          }}
           onWheel={(event) => {
             if (event.ctrlKey || event.metaKey) {
               event.preventDefault();
