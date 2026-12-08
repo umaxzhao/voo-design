@@ -34,6 +34,7 @@ function NumberInput({
   isInteger = false,
   step = 1,
   onChange,
+  onPreview,
   ariaLabel,
   testId,
 }) {
@@ -99,7 +100,22 @@ function NumberInput({
           setDraft(e.target.value);
         }}
         onBlur={() => commit(draft)}
-        onScrubCommit={next => commit(isInteger ? Math.round(next) : next)}
+        onScrub={onPreview ? next => {
+          const num = isInteger ? Math.round(next) : next;
+          setDraft(String(num));
+          onPreview(num);
+        } : undefined}
+        onScrubCommit={next => {
+          const num = isInteger ? Math.round(next) : next;
+          setHasError(false);
+          setDraft(String(num));
+          onChange(num);
+        }}
+        onScrubCancel={onPreview ? base => {
+          const num = isInteger ? Math.round(base) : base;
+          setDraft(String(num));
+          onPreview(num);
+        } : undefined}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Enter") {
@@ -120,6 +136,7 @@ NumberInput.propTypes = {
   isInteger: PropTypes.bool,
   step: PropTypes.number,
   onChange: PropTypes.func.isRequired,
+  onPreview: PropTypes.func,
   ariaLabel: PropTypes.string,
   testId: PropTypes.string,
 };
@@ -169,7 +186,7 @@ export default function LinearArraySection({
   }, [targetId, is3d, engine, currentDoc]);
 
   const handleUpdate = useCallback(
-    (patch) => {
+    (patch, options) => {
       const docNow = engine?.getDocument?.() ?? currentDoc;
       const modNow =
         docNow?.modifiers?.find(
@@ -178,9 +195,9 @@ export default function LinearArraySection({
         ) ?? activeModifier;
       if (!modNow) return;
       if (engine && typeof engine.updateLinearArrayModifier === "function") {
-        engine.updateLinearArrayModifier(modNow.id, patch);
+        engine.updateLinearArrayModifier(modNow.id, patch, options);
       } else if (docNow && engine) {
-        updateLinearArrayModifier(engine, modNow.id, patch);
+        updateLinearArrayModifier(engine, modNow.id, patch, options);
       }
     },
     [targetId, activeModifier, engine, currentDoc],
@@ -225,6 +242,7 @@ export default function LinearArraySection({
         testId="editor-linear-array-count"
         ariaLabel={t("editor.linearArray.count")}
         onChange={(count) => handleUpdate({ count })}
+        onPreview={(count) => handleUpdate({ count }, { commit: false })}
       />
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
@@ -234,7 +252,8 @@ export default function LinearArraySection({
             step={1}
             testId="editor-linear-array-step-x"
             ariaLabel={t("editor.linearArray.stepX")}
-            onChange={(x) => handleUpdate({ step: { ...activeModifier.step, x: x } })}
+            onChange={(x) => handleUpdate({ step: { ...activeModifier.step, x } })}
+            onPreview={(x) => handleUpdate({ step: { ...activeModifier.step, x } }, { commit: false })}
           />
         </div>
       </div>
@@ -246,7 +265,8 @@ export default function LinearArraySection({
             step={1}
             testId="editor-linear-array-step-y"
             ariaLabel={t("editor.linearArray.stepY")}
-            onChange={(y) => handleUpdate({ step: { ...activeModifier.step, y: y } })}
+            onChange={(y) => handleUpdate({ step: { ...activeModifier.step, y } })}
+            onPreview={(y) => handleUpdate({ step: { ...activeModifier.step, y } }, { commit: false })}
           />
         </div>
       </div>
@@ -259,7 +279,8 @@ export default function LinearArraySection({
               step={1}
               testId="editor-linear-array-step-z"
               ariaLabel={t("editor.linearArray.stepZ")}
-              onChange={(z) => handleUpdate({ step: { ...activeModifier.step, z: z } })}
+              onChange={(z) => handleUpdate({ step: { ...activeModifier.step, z } })}
+              onPreview={(z) => handleUpdate({ step: { ...activeModifier.step, z } }, { commit: false })}
             />
           </div>
         </div>

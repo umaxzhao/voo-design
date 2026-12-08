@@ -26,7 +26,7 @@ import { IconTrash } from "../../icons.jsx";
 const DEFAULT_RADIUS = 100;
 const DEFAULT_ARC_SPAN = 360;
 
-function NumberInput({ label, value, min, max, step = 1, onChange, testId }) {
+function NumberInput({ label, value, min, max, step = 1, onChange, onPreview, testId }) {
   return (
     <label className="flex items-center justify-between gap-2 py-1">
       <span className="text-[11px] text-neutral-400">{label}</span>
@@ -34,7 +34,9 @@ function NumberInput({ label, value, min, max, step = 1, onChange, testId }) {
         data-testid={testId}
         className="w-20 rounded-lg bg-neutral-800 px-2 py-1 text-right text-[12px] text-neutral-100 tabular-nums"
         value={Number.isFinite(value) ? value : 0}
+        onScrub={onPreview}
         onScrubCommit={onChange}
+        onScrubCancel={onPreview}
         min={min}
         max={max}
         step={step}
@@ -55,6 +57,7 @@ NumberInput.propTypes = {
   max: PropTypes.number,
   step: PropTypes.number,
   onChange: PropTypes.func.isRequired,
+  onPreview: PropTypes.func,
 };
 
 export default function CircularArraySection({
@@ -110,15 +113,15 @@ export default function CircularArraySection({
   }, [targetId, engine, currentDoc]);
 
   const handleUpdate = useCallback(
-    (patch) => {
+    (patch, options) => {
       const modNow = readModifier();
       if (!modNow) return;
       if (engine && typeof engine.updateCircularArrayModifier === "function") {
-        engine.updateCircularArrayModifier(modNow.id, patch);
+        engine.updateCircularArrayModifier(modNow.id, patch, options);
       } else {
         const docNow = engine?.getDocument?.() ?? currentDoc;
         if (docNow && engine)
-          updateCircularArrayModifier(engine, modNow.id, patch);
+          updateCircularArrayModifier(engine, modNow.id, patch, options);
       }
     },
     [readModifier, engine, currentDoc],
@@ -163,6 +166,7 @@ export default function CircularArraySection({
             min={1}
             step={1}
             onChange={(count) => handleUpdate({ count: Math.round(count) })}
+            onPreview={(count) => handleUpdate({ count: Math.round(count) }, { commit: false })}
           />
           <div className="flex items-center gap-2">
             <div className="min-w-0 flex-1">
@@ -172,9 +176,8 @@ export default function CircularArraySection({
                 value={activeModifier.radius}
                 min={0}
                 step={1}
-                onChange={(radius) =>
-                  handleUpdate({ radius })
-                }
+                onChange={(radius) => handleUpdate({ radius })}
+                onPreview={(radius) => handleUpdate({ radius }, { commit: false })}
               />
             </div>
           </div>
@@ -185,9 +188,8 @@ export default function CircularArraySection({
                 label={t("editor.circularArray.startAngle")}
                 value={activeModifier.startAngle}
                 step={1}
-                onChange={(startAngle) =>
-                  handleUpdate({ startAngle })
-                }
+                onChange={(startAngle) => handleUpdate({ startAngle })}
+                onPreview={(startAngle) => handleUpdate({ startAngle }, { commit: false })}
               />
             </div>
           </div>
@@ -199,6 +201,7 @@ export default function CircularArraySection({
             max={360}
             step={1}
             onChange={(arcSpan) => handleUpdate({ arcSpan })}
+            onPreview={(arcSpan) => handleUpdate({ arcSpan }, { commit: false })}
           />
           {!embedded ? <button
             type="button"

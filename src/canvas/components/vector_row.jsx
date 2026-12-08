@@ -85,10 +85,18 @@ function VectorField({
         className={INPUT_CLASS}
         value={draft}
         snapStepOnShift={snapStepOnShift}
+        onScrub={next => {
+          setDraft(display(next));
+          field.onChange(next);
+        }}
         onScrubCommit={next => {
           setDraft(display(next));
           field.onChange(next);
           field.onCommit?.();
+        }}
+        onScrubCancel={base => {
+          setDraft(display(base));
+          field.onChange(base);
         }}
         placeholder={mixed ? "—" : undefined}
         min={min}

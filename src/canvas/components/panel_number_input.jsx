@@ -3,10 +3,11 @@ import PropTypes from "prop-types";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { snapToStep } from "../editor/scrub_math.js";
 
-/** Native numeric editors keep their typing handlers. Drag previews the number
- * in place and applies the field's existing command once on release. */
+/** Native numeric editors keep their typing handlers. Dragging calls `onScrub`
+ * on each tick so the canvas can follow the gesture, then `onScrubCommit` once
+ * on release for the history snapshot. */
 const PanelNumberInput = forwardRef(function PanelNumberInput({
-  onScrubCommit, min, max, step, snapStepOnShift, readOnly, disabled, className = "", ...props
+  onScrub, onScrubCommit, onScrubCancel, min, max, step, snapStepOnShift, readOnly, disabled, className = "", ...props
 }, forwardedRef) {
   const input = useRef(null);
   const start = useRef("");
@@ -28,7 +29,8 @@ const PanelNumberInput = forwardRef(function PanelNumberInput({
       const snapped = step === "any" ? next : snapToStep(next, increment);
       const value = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, snapped));
       last.current = value;
-      input.current.value = String(value);
+      if (input.current) input.current.value = String(value);
+      onScrub?.(value);
     },
     onScrubEnd() {
       if (last.current !== null && last.current !== Number(start.current)) {
@@ -37,8 +39,9 @@ const PanelNumberInput = forwardRef(function PanelNumberInput({
         input.current.value = start.current;
       }
     },
-    onScrubCancel() {
+    onScrubCancel(base) {
       if (input.current) input.current.value = start.current;
+      onScrubCancel?.(base);
     },
   });
   return <input {...props} type="number" ref={input}
@@ -50,7 +53,9 @@ const PanelNumberInput = forwardRef(function PanelNumberInput({
 
 const numberProp = PropTypes.oneOfType([PropTypes.string, PropTypes.number]);
 PanelNumberInput.propTypes = {
+  onScrub: PropTypes.func,
   onScrubCommit: PropTypes.func,
+  onScrubCancel: PropTypes.func,
   min: numberProp,
   max: numberProp,
   step: numberProp,

@@ -25,14 +25,24 @@ const FIELD_CLASS =
 export function AutoLayoutFields({
   object,
   editAndCommit,
+  edit = null,
+  commitNow = null,
   hideDirection = false,
   hideSizing = false,
 }) {
   const { t } = useI18n();
   const layout = normalizeAutoLayout(object.autoLayout);
-  const change = (patch) =>
-    editAndCommit({ autoLayout: { ...layout, ...patch } });
-  const numericField = (key, label, value, onChange) => (
+  const patchLayout = (patch) => ({ autoLayout: { ...layout, ...patch } });
+  const change = (patch) => editAndCommit(patchLayout(patch));
+  const liveScrub = Boolean(edit && commitNow);
+  const scrubHandlers = (toPatch) => liveScrub ? {
+    onScrub: (value) => edit(patchLayout(toPatch(value))),
+    onScrubCommit: () => commitNow(),
+    onScrubCancel: (value) => edit(patchLayout(toPatch(value))),
+  } : {
+    onScrubCommit: (value) => change(toPatch(value)),
+  };
+  const numericField = (key, label, value, toPatch) => (
     <label
       key={key}
       className="flex min-w-0 flex-col gap-1 text-[10px] text-neutral-400"
@@ -43,25 +53,30 @@ export function AutoLayoutFields({
         step="1"
         className={FIELD_CLASS}
         aria-label={label}
-        onScrubCommit={onChange}
+        {...scrubHandlers(toPatch)}
         value={value}
         onChange={(event) => {
           const next = Number(event.target.value);
-          if (Number.isFinite(next)) onChange(Math.max(0, next));
+          if (Number.isFinite(next)) change(toPatch(Math.max(0, next)));
         }}
       />
     </label>
   );
   // Min/max are optional: clearing the field removes the constraint instead of
   // snapping it to 0, which is what a plain numeric input would do.
-  const optionalField = (key, label, value, onChange) => (
+  const optionalField = (key, label, value) => (
     <label
       key={key}
       className="flex min-w-0 flex-col gap-1 text-[10px] text-neutral-400"
     >
       <span>{label}</span>
       <LayoutNumberInput optional className={FIELD_CLASS} aria-label={label}
-        value={value} onChange={onChange} />
+        value={value}
+        onChange={(next) => change({ [key]: next })}
+        onScrub={liveScrub ? (next) => edit(patchLayout({ [key]: next })) : undefined}
+        onScrubEnd={liveScrub ? () => commitNow() : undefined}
+        onScrubCancel={liveScrub ? (next) => edit(patchLayout({ [key]: next })) : undefined}
+      />
     </label>
   );
   const selectRow = (key, label, value, options, onChange) => (
@@ -115,7 +130,7 @@ export function AutoLayoutFields({
         min="0"
         step="1"
         aria-label={t(`editor.autoLayout.padding${axis}`)}
-        onScrubCommit={value => setPair(first, second, value)}
+        {...scrubHandlers((value) => ({ padding: { ...layout.padding, [first]: value, [second]: value } }))}
         placeholder={t("editor.autoLayout.mixed")}
         className="w-full min-w-0 bg-transparent text-[11px] text-neutral-100 outline-none"
         value={
@@ -217,7 +232,7 @@ export function AutoLayoutFields({
               step="1"
               aria-label={t("editor.autoLayout.gap")}
               value={layout.gap}
-              onScrubCommit={gap => change({ gap })}
+              {...scrubHandlers((gap) => ({ gap }))}
               className="w-full min-w-0 bg-transparent text-[11px] text-neutral-100 outline-none"
               onChange={(event) => {
                 if (event.target.value === "") return;
@@ -259,7 +274,7 @@ export function AutoLayoutFields({
                       "crossGap",
                       t("editor.autoLayout.crossGap"),
                       layout.crossGap,
-                      (crossGap) => change({ crossGap }),
+                      (crossGap) => ({ crossGap }),
                     )}
                     {selectRow(
                       "alignContent",
@@ -278,10 +293,9 @@ export function AutoLayoutFields({
                         `editor.autoLayout.padding${side[0].toUpperCase()}${side.slice(1)}`,
                       ),
                       layout.padding[side],
-                      (value) =>
-                        change({
-                          padding: { ...layout.padding, [side]: value },
-                        }),
+                      (value) => ({
+                        padding: { ...layout.padding, [side]: value },
+                      }),
                     ),
                   )}
                 </div>
@@ -295,7 +309,7 @@ export function AutoLayoutFields({
                         key,
                         t(`editor.autoLayout.${key}`),
                         layout[key],
-                        (value) => change({ [key]: value }),
+
                       ),
                   )}
                 </div>

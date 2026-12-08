@@ -27,12 +27,16 @@ export default function TypeSpecificSections({ object, sections, showDimensions 
   const { t } = useI18n();
   const has = section => sections.includes(section);
   const number = (label, key, fallback, min, max, step = 1) => {
-    const apply = next => editAndCommit({ [key]: Math.max(min, Math.min(max, next)) });
+    const patch = next => ({ [key]: Math.max(min, Math.min(max, next)) });
+    const apply = next => editAndCommit(patch(next));
+    const live = Boolean(edit && commitNow);
     return <label className="block text-[11px]" key={key}>
       {label}
       <PanelNumberInput className={fieldClass} aria-label={label}
         value={object[key] ?? fallback} min={min} max={max} step={step}
-        onScrubCommit={apply}
+        onScrub={live ? next => edit(patch(next)) : undefined}
+        onScrubCommit={live ? () => commitNow() : apply}
+        onScrubCancel={live ? next => edit(patch(next)) : undefined}
         onChange={event => {
           const next = event.target.valueAsNumber;
           if (Number.isFinite(next)) apply(next);
@@ -110,7 +114,7 @@ export default function TypeSpecificSections({ object, sections, showDimensions 
           </div>}
 
           {layoutMode === 'vertical' || layoutMode === 'horizontal' ? (
-            <AutoLayoutFields object={object} editAndCommit={editAndCommit} hideDirection hideSizing />
+            <AutoLayoutFields object={object} edit={edit} editAndCommit={editAndCommit} commitNow={commitNow} hideDirection hideSizing />
           ) : null}
 
           {has('clip') ? (
@@ -127,7 +131,7 @@ export default function TypeSpecificSections({ object, sections, showDimensions 
           ) : null}
 
           {layoutMode === 'grid' ? (() => {
-            const patch = (changes) => editAndCommit({ layoutGrid: normalizeLayoutGrid({ ...grid, ...changes }) });
+            const patch = (changes) => (edit ?? editAndCommit)({ layoutGrid: normalizeLayoutGrid({ ...grid, ...changes }) });
             const field = (label, key, min, max) => (
               <label className="flex min-w-0 items-center gap-1 rounded-xl bg-neutral-800 px-2" key={key}>
                 <span className="shrink-0 text-[9px] font-mono uppercase tracking-tight text-neutral-400">{label}</span>
@@ -138,6 +142,7 @@ export default function TypeSpecificSections({ object, sections, showDimensions 
                   value={grid[key]}
                   format={(value) => String(value)}
                   onChange={(value) => patch({ [key]: value })}
+                  onCommit={edit && commitNow ? commitNow : undefined}
                   ariaLabel={label}
                   scrubHint={t('editor.props.dragToAdjust')}
                   className="!w-full !border-0 !bg-transparent !px-0 text-right text-[11px]"

@@ -81,10 +81,18 @@ function NumberField({
         max={max}
         step={step}
         value={draft}
+        onScrub={next => {
+          setDraft(String(next));
+          onChange(next);
+        }}
         onScrubCommit={next => {
           setDraft(String(next));
           onChange(next);
           onCommit?.();
+        }}
+        onScrubCancel={base => {
+          setDraft(String(base));
+          onChange(base);
         }}
         placeholder={nullable ? t("editor.media.auto") : undefined}
         onChange={(event) => {

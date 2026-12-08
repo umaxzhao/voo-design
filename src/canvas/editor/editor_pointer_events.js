@@ -5,7 +5,7 @@
 import { NODE_KIND, canConvertToPath, isHiddenByGroup, isLockedByGroup } from "./scene_model.js";
 import { TOOL, toolUsesColor } from "./editor_constants.js";
 import { marqueeItemForMode } from "./tool_families.js";
-import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
+import { canvasDrillTarget, isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import {
   handleFromPoints,
   nodesBounds,
@@ -21,6 +21,20 @@ function getFrameHandleUnder(frame, point, api) {
   const targetNode = api.getEffectiveNode?.(frame) ?? frame;
   const points = selectionHandlePoints(targetNode);
   return handleFromPoints(points, point, tolerance);
+}
+
+/** Double-click selects the next ancestor only; editing waits until that layer is current. */
+function drillOneLevel(api, hit) {
+  const doc = api.getDocument?.();
+  if (!doc?.nodes?.length || typeof api.select !== "function") return false;
+  const selectedNodes = api.getSelectedNodes?.() ?? [];
+  const selectedIds = api.getSelectedIds?.() ?? selectedNodes.map(node => node?.id).filter(Boolean);
+  const selectedGroupId = api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null;
+  const decision = canvasDrillTarget(doc, hit, { selectedIds, selectedGroupId });
+  if (!decision || decision.action !== "select") return false;
+  api.setIsolationGroupId?.(decision.node.parentId ?? null);
+  api.select(decision.node.id);
+  return true;
 }
 
 function findHitHandle(frame, point, event, api, nodeHandleUnder) {
@@ -200,6 +214,7 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   }
   const point = api.toDocPoint(event.clientX, event.clientY);
   const hit = api.nodeAtPoint(point);
+  if (hit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   if (hit) {
     if (hit.kind === NODE_KIND.TEXT) {
       api.endMaskEdit?.();

@@ -16,10 +16,18 @@ export function PickerOpacityField({ value, onChange, onCommit = undefined }) {
         aria-label={t("editor.colorPicker.opacity")}
         data-testid="picker-opacity-input"
         value={draft ?? Math.round(value)}
+        onScrub={next => {
+          setDraft(null);
+          onChange(next);
+        }}
         onScrubCommit={next => {
           setDraft(null);
           onChange(next);
           onCommit?.();
+        }}
+        onScrubCancel={base => {
+          setDraft(null);
+          onChange(base);
         }}
         onChange={(event) => {
           setDraft(event.target.value);

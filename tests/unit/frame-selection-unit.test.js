@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEngineNodesController } from "../../src/canvas/editor/editor_engine_nodes.js";
 import { createSelection } from "../../src/canvas/editor/editor_selection.js";
 import { nodeAtPoint } from "../../src/canvas/editor/doc_ops_nodes.js";
-import { frameSelectionUnit } from "../../src/canvas/editor/frame-selection-unit.js";
+import { canvasClickTarget, canvasDrillTarget, frameSelectionUnit } from "../../src/canvas/editor/frame-selection-unit.js";
 import { topLevelGroupOf } from "../../src/canvas/editor/scene_model_groups.js";
 
 const box = { x: 0, y: 0, width: 400, height: 300, visible: true };
@@ -87,6 +87,30 @@ describe("Frame selection boundaries", () => {
     const cyclic = { ...group, parentId: first.id };
     const node = { ...first, parentId: group.id };
     expect(frameSelectionUnit({ nodes: [node, cyclic] }, node)).toBe(node);
+  });
+});
+
+describe("Level-by-level canvas selection", () => {
+  const page = { ...frame, id: "page" };
+  const section = { ...frame, id: "section", parentId: "page" };
+  const card = { ...frame, id: "card", parentId: "section" };
+  const title = { ...first, id: "title", parentId: "card" };
+  const other = { ...frame, id: "other", parentId: "page", x: 500 };
+  const doc = { nodes: [page, section, card, title, other] };
+
+  it("selects the outermost frame on the first click and siblings after that", () => {
+    expect(canvasClickTarget(doc, title, {}).id).toBe("page");
+    expect(canvasClickTarget(doc, title, { selectedIds: ["page"] }).id).toBe("page");
+    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("section");
+    expect(canvasClickTarget(doc, other, { selectedIds: ["section"] }).id).toBe("other");
+  });
+
+  it("moves one level closer on each double-click, then edits the leaf", () => {
+    expect(canvasDrillTarget(doc, title, {}).node.id).toBe("page");
+    expect(canvasDrillTarget(doc, title, { selectedIds: ["page"] })).toEqual({ action: "select", node: section });
+    expect(canvasDrillTarget(doc, title, { selectedIds: ["section"] })).toEqual({ action: "select", node: card });
+    expect(canvasDrillTarget(doc, title, { selectedIds: ["card"] })).toEqual({ action: "select", node: title });
+    expect(canvasDrillTarget(doc, title, { selectedIds: ["title"] })).toEqual({ action: "edit", node: title });
   });
 });
 

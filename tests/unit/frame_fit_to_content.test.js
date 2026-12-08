@@ -543,7 +543,8 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     handleEditorDoubleClick({ clientX: 0, clientY: 0 }, { api });
 
-    expect(api.beginTextEdit).toHaveBeenCalledWith("t1");
+    expect(api.select).toHaveBeenCalledWith("t1");
+    expect(api.beginTextEdit).not.toHaveBeenCalled();
     expect(updateNode).not.toHaveBeenCalled();
   });
 
@@ -577,7 +578,8 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     handleEditorDoubleClick({ clientX: 0, clientY: 0 }, { api });
 
-    expect(api.beginEdit).toHaveBeenCalledWith("p1");
+    expect(api.select).toHaveBeenCalledWith("p1");
+    expect(api.beginEdit).not.toHaveBeenCalled();
     expect(updateNode).not.toHaveBeenCalled();
   });
 
@@ -610,8 +612,9 @@ describe("Frame fit-to-content on handle double-click", () => {
 
     handleEditorDoubleClick({ clientX: 0, clientY: 0 }, { api });
 
-    expect(api.convertSelectedToPath).toHaveBeenCalledWith("r1");
-    expect(api.beginEdit).toHaveBeenCalledWith("r1");
+    expect(api.select).toHaveBeenCalledWith("r1");
+    expect(api.convertSelectedToPath).not.toHaveBeenCalled();
+    expect(api.beginEdit).not.toHaveBeenCalled();
     expect(updateNode).not.toHaveBeenCalled();
   });
 

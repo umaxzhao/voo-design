@@ -1,6 +1,8 @@
 import { isGroupNode, isBooleanNode, describeNode } from "../editor/scene_model.js";
 import { OperationIcon } from "./editor_properties/combine_section.jsx";
 import { IconFrame, IconFolder, IconLayoutGrid } from "../icons.jsx";
+import AutoLayoutModeIcon from "./editor_properties/auto_layout_mode_icon.jsx";
+import { normalizeAutoLayout } from "../editor/scene_auto_layout.js";
 import EditorLayerThumb, { MaskThumb } from "./editor_layer_thumb.jsx";
 import LayerAssetReload from "./editor_layer_asset_reload.jsx";
 import { layerPanelModelType } from "./editor_layers_contract.js";
@@ -26,6 +28,7 @@ export default function EditorLayerThumbnail({
   } = row;
   const grouped = isGroupNode(object) || isBooleanNode(object);
   const isBoolean = isBooleanNode(object);
+  const autoLayout = normalizeAutoLayout(object.autoLayout);
   return <div
     className="flex items-center gap-1 shrink-0"
     data-no-drag
@@ -49,6 +52,9 @@ export default function EditorLayerThumbnail({
       >
         {isBoolean ? <OperationIcon
           operation={object.operation ?? "union"}
+        /> : autoLayout ? <AutoLayoutModeIcon
+          mode={autoLayout.direction}
+          size={13}
         /> : object.isSection || object.section || object.containerType === "section" ? <IconLayoutGrid
           size={13}
         /> : object.frame || object.isFrame || object.containerType === "frame" ? <IconFrame

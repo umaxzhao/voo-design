@@ -20,6 +20,70 @@ function indexedNodes(nodes) {
   return byId;
 }
 
+function ancestorChain(doc, node) {
+  const byId = indexedNodes(doc?.nodes ?? []);
+  const leafToRoot = [];
+  const seen = new Set();
+  let current = node;
+  while (current && !seen.has(current.id)) {
+    seen.add(current.id);
+    leafToRoot.push(current);
+    current = current.parentId ? byId.get(current.parentId) : null;
+  }
+  return leafToRoot.reverse();
+}
+
+function outermostOf(doc, node, chain) {
+  return chain.find(isFrameSelectionBoundary) ?? frameSelectionUnit(doc, node);
+}
+
+/**
+ * Canvas clicks stay on the current level. The first click selects the
+ * outermost frame; a click inside the current selection keeps it; a click in
+ * a sibling branch selects that sibling. Deeper layers are a double-click.
+ */
+export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
+  if (!node) return null;
+  const chain = ancestorChain(doc, node);
+  if (selectedGroupId && chain.some(item => item.id === selectedGroupId)) {
+    return chain.find(item => item.id === selectedGroupId);
+  }
+  const selected = new Set(selectedIds);
+  let deepest = -1;
+  chain.forEach((item, index) => { if (selected.has(item.id)) deepest = index; });
+  if (deepest >= 0) return chain[deepest];
+
+  const byId = indexedNodes(doc?.nodes ?? []);
+  const contextIds = selectedGroupId ? [selectedGroupId] : selectedIds;
+  for (const id of contextIds) {
+    let current = byId.get(id);
+    const seen = new Set();
+    while (current && !seen.has(current.id)) {
+      seen.add(current.id);
+      const parentId = current.parentId ?? null;
+      const peer = chain.find(item => (item.parentId ?? null) === parentId);
+      if (peer && peer.id !== current.id) return peer;
+      current = current.parentId ? byId.get(current.parentId) : null;
+    }
+  }
+  return outermostOf(doc, node, chain);
+}
+
+/** One double-click moves one step from the current selection toward `node`. */
+export function canvasDrillTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
+  if (!node) return null;
+  const chain = ancestorChain(doc, node);
+  const selected = new Set(selectedIds);
+  let deepest = selectedGroupId ? chain.findIndex(item => item.id === selectedGroupId) : -1;
+  if (deepest < 0) chain.forEach((item, index) => { if (selected.has(item.id)) deepest = index; });
+  if (deepest < 0) {
+    const outer = outermostOf(doc, node, chain);
+    return outer.id === node.id ? { action: "edit", node } : { action: "select", node: outer };
+  }
+  if (deepest >= chain.length - 1) return { action: "edit", node: chain[deepest] };
+  return { action: "select", node: chain[deepest + 1] };
+}
+
 /** Promote ordinary groups/booleans, stopping before the nearest Frame. */
 export function frameSelectionUnit(doc, node) {
   if (!node) return null;

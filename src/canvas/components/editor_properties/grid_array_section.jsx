@@ -35,6 +35,7 @@ function NumberInput({
   isInteger = false,
   step = 1,
   onChange,
+  onPreview,
   ariaLabel,
   testId,
 }) {
@@ -97,7 +98,22 @@ function NumberInput({
           setDraft(e.target.value);
         }}
         onBlur={() => commit(draft)}
-        onScrubCommit={next => commit(isInteger ? Math.round(next) : next)}
+        onScrub={onPreview ? next => {
+          const num = isInteger ? Math.round(next) : next;
+          setDraft(String(num));
+          onPreview(num);
+        } : undefined}
+        onScrubCommit={next => {
+          const num = isInteger ? Math.round(next) : next;
+          setHasError(false);
+          setDraft(String(num));
+          onChange(num);
+        }}
+        onScrubCancel={onPreview ? base => {
+          const num = isInteger ? Math.round(base) : base;
+          setDraft(String(num));
+          onPreview(num);
+        } : undefined}
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === "Enter") {
@@ -117,6 +133,7 @@ NumberInput.propTypes = {
   isInteger: PropTypes.bool,
   step: PropTypes.number,
   onChange: PropTypes.func.isRequired,
+  onPreview: PropTypes.func,
   ariaLabel: PropTypes.string,
   testId: PropTypes.string,
 };
@@ -164,7 +181,7 @@ export default function GridArraySection({
   }, [targetId, is3d, engine, currentDoc]);
 
   const handleUpdate = useCallback(
-    (patch) => {
+    (patch, options) => {
       const docNow = engine?.getDocument?.() ?? currentDoc;
       const modNow =
         docNow?.modifiers?.find(
@@ -172,9 +189,9 @@ export default function GridArraySection({
         ) ?? activeModifier;
       if (!modNow) return;
       if (engine && typeof engine.updateGridArrayModifier === "function") {
-        engine.updateGridArrayModifier(modNow.id, patch);
+        engine.updateGridArrayModifier(modNow.id, patch, options);
       } else if (docNow && engine) {
-        updateGridArrayModifier(engine, modNow.id, patch);
+        updateGridArrayModifier(engine, modNow.id, patch, options);
       }
     },
     [targetId, activeModifier, engine, currentDoc],
@@ -219,6 +236,7 @@ export default function GridArraySection({
         testId="editor-grid-array-rows"
         ariaLabel={t("editor.gridArray.rows")}
         onChange={(rows) => handleUpdate({ rows })}
+        onPreview={(rows) => handleUpdate({ rows }, { commit: false })}
       />
       <NumberInput
         label={t("editor.gridArray.cols")}
@@ -229,6 +247,7 @@ export default function GridArraySection({
         testId="editor-grid-array-cols"
         ariaLabel={t("editor.gridArray.cols")}
         onChange={(cols) => handleUpdate({ cols })}
+        onPreview={(cols) => handleUpdate({ cols }, { commit: false })}
       />
       <div className="flex items-center gap-1">
         <div className="min-w-0 flex-1">
@@ -238,7 +257,8 @@ export default function GridArraySection({
             step={1}
             testId="editor-grid-array-step-x"
             ariaLabel={t("editor.gridArray.stepX")}
-            onChange={(x) => handleUpdate({ step: { ...activeModifier.step, x: x } })}
+            onChange={(x) => handleUpdate({ step: { ...activeModifier.step, x } })}
+            onPreview={(x) => handleUpdate({ step: { ...activeModifier.step, x } }, { commit: false })}
           />
         </div>
       </div>
@@ -250,7 +270,8 @@ export default function GridArraySection({
             step={1}
             testId="editor-grid-array-step-y"
             ariaLabel={t("editor.gridArray.stepY")}
-            onChange={(y) => handleUpdate({ step: { ...activeModifier.step, y: y } })}
+            onChange={(y) => handleUpdate({ step: { ...activeModifier.step, y } })}
+            onPreview={(y) => handleUpdate({ step: { ...activeModifier.step, y } }, { commit: false })}
           />
         </div>
       </div>
@@ -265,6 +286,7 @@ export default function GridArraySection({
             testId="editor-grid-array-layers"
             ariaLabel={t("editor.gridArray.layers")}
             onChange={(layers) => handleUpdate({ layers })}
+            onPreview={(layers) => handleUpdate({ layers }, { commit: false })}
           />
           <div className="flex items-center gap-1">
             <div className="min-w-0 flex-1">
@@ -276,7 +298,8 @@ export default function GridArraySection({
                 step={1}
                 testId="editor-grid-array-step-z"
                 ariaLabel={t("editor.gridArray.stepZ")}
-                onChange={(z) => handleUpdate({ step: { ...activeModifier.step, z: z } })}
+                onChange={(z) => handleUpdate({ step: { ...activeModifier.step, z } })}
+                onPreview={(z) => handleUpdate({ step: { ...activeModifier.step, z } }, { commit: false })}
               />
             </div>
           </div>

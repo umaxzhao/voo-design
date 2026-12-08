@@ -1,7 +1,7 @@
 import * as ops from "./doc_ops.js";
 import { toNodeLocal } from "./scene_geometry.js";
 import { isHiddenByGroup, isLockedByGroup } from "./scene_model.js";
-import { isFrameSelectionBoundary } from "./frame-selection-unit.js";
+import { canvasClickTarget, isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { captureMoveGestureFrame, moveGestureIds } from "./move_gesture.js";
 import { beginAltDuplicate } from "./move-gesture-transaction.js";
 
@@ -45,25 +45,17 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
 
   if (!actualHit) return Boolean(forcedId);
   const doc = api.getDocument();
+  if (!forcedId && !deepSelect && !event.shiftKey) {
+    const target = canvasClickTarget(doc, actualHit, {
+      selectedIds: api.getSelectedIds?.() ?? [],
+      selectedGroupId: api.getSelectedGroup?.()?.id ?? api.getSelectedGroupId?.() ?? null,
+    });
+    if (target) actualHit = target;
+  }
   if (forcedId && (!isFrameSelectionBoundary(actualHit) || actualHit.visible === false ||
       actualHit.locked || actualHit.lockPosition || isLockedByGroup(doc, actualHit))) return true;
   if (forcedId && !api.isSelected(actualHit.id)) api.selectExactly([actualHit.id]);
-  let hit = actualHit;
-  // A drag carries the explicit selection even when its primary is another Frame.
-  // Plain release still enters the original child; deep selection bypasses promotion.
-  if (!forcedId && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
-    const selectedIds = new Set(api.getSelectedIds?.() ?? []);
-    const byId = new Map(doc.nodes.map(node => [node.id, node]));
-    const seen = new Set();
-    for (let node = actualHit; node && !seen.has(node.id); node = byId.get(node.parentId)) {
-      if (selectedIds.has(node.id) && isFrameSelectionBoundary(node) &&
-          !node.locked && !node.lockPosition && !isLockedByGroup(doc, node)) {
-        hit = node;
-        break;
-      }
-      seen.add(node.id);
-    }
-  }
+  const hit = actualHit;
   const altTargetLocked =
     event.altKey &&
     api.getDocument().nodes.find((node) => node.id === hit.id)
@@ -113,7 +105,7 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
   if (frame.origins.length > 0) {
     setGesture({
       kind: "move",
-      clickTargetId: !forcedId && !event.altKey && hit.id !== actualHit.id ? actualHit.id : null,
+      clickTargetId: null,
       id: target.id,
       origins: frame.origins,
       start: point,
