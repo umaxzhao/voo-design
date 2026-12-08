@@ -390,6 +390,7 @@ export default {
   "editor.motion.start": "开始",
   "editor.motion.end": "结束",
   "editor.motion.addKeyframe": "添加关键帧",
+  "editor.motion.moveKeyframe": "移动关键帧",
   "editor.motion.removeKeyframe": "删除关键帧",
   "editor.motion.currentValue": "当前值",
   "editor.motion.keyframeHere": "此处有关键帧",

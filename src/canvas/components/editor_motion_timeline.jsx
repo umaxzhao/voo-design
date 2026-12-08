@@ -102,6 +102,8 @@ export default function EditorMotionTimeline({
   const { t } = useI18n();
   const [time, setTime] = useState(0);
   const [panelHeight, setPanelHeight] = useState(readStoredHeight);
+  const [dragFrame, setDragFrame] = useState(null);
+  const keyDragRef = useRef(null);
   const heightDragRef = useRef(null);
   const resizeTimeline = (pointerY) => {
     const drag = heightDragRef.current;
@@ -149,6 +151,22 @@ export default function EditorMotionTimeline({
     return () => cancelAnimationFrame(frame);
   }, [engine, playing, duration, loop]);
 
+  useEffect(() => {
+    const onKeyDown = (event) => {
+      if (event.key !== " " || event.repeat) return;
+      if (event.target?.closest?.("input, textarea, select, button, [contenteditable='true']")) return;
+      event.preventDefault();
+      if (playing) {
+        setPlaying(false);
+      } else {
+        if (time >= duration) seek(0);
+        setPlaying(true);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [playing, time, duration]);
+
   function seek(nextValue) {
     const next = Math.min(duration, Math.max(0, Number(nextValue) || 0));
     setPlaying(false);
@@ -183,6 +201,19 @@ export default function EditorMotionTimeline({
     engine.selectExactly([liveNode.id]);
     setProperty(entry.property);
     editFrameFor(liveNode, entry.property, at ? null : current);
+  }
+
+  /** Move one keyframe in time as a single undoable edit. */
+  function retimeFrame(drag) {
+    const live = engine.getDocument();
+    const node = live.nodes.find((item) => item.id === drag.nodeId);
+    const track = node?.animations?.find((item) => item.property === drag.property);
+    const source = track?.keyframes?.find((frame) => frame.time === drag.fromTime);
+    if (!source || drag.time === drag.fromTime) return;
+    let next = changeMotionKeyframe({ ...live, timeline: getMotionTimeline(live) }, drag.nodeId, drag.property, drag.fromTime, null);
+    next = changeMotionKeyframe(next, drag.nodeId, drag.property, drag.time, source.value);
+    engine.setDoc(next, { name: t("editor.motion.moveKeyframe") });
+    seek(drag.time);
   }
 
   return (
@@ -427,17 +458,61 @@ export default function EditorMotionTimeline({
                         />
                         {/* Keyframe diamonds */}
                         {keyframes.map((frame) => {
-                          const activeKf = Math.abs(frame.time - time) < 0.5 / fps;
+                          const dragging =
+                            dragFrame?.nodeId === node.id &&
+                            dragFrame?.property === key &&
+                            dragFrame?.fromTime === frame.time;
+                          const shownTime = dragging ? dragFrame.time : frame.time;
+                          const activeKf = Math.abs(shownTime - time) < 0.5 / fps;
                           return (
                             <button
                               key={frame.time}
                               type="button"
-                              aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: frame.time })}
-                              style={{ left: `${(frame.time / duration) * 100}%` }}
-                              className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 rounded-md p-0.5 transition-transform hover:scale-125 ${
+                              aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: shownTime })}
+                              title={formatTimecode(shownTime)}
+                              style={{ left: `${(shownTime / duration) * 100}%` }}
+                              className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
                                 activeKf ? "text-white" : "text-[#b2ffd6]"
                               }`}
-                              onClick={() => { engine.selectExactly([node.id]); setProperty(key); seek(frame.time); }}
+                              onPointerDown={(event) => {
+                                if (event.button !== 0) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                const lane = event.currentTarget.parentElement?.getBoundingClientRect();
+                                keyDragRef.current = {
+                                  nodeId: node.id,
+                                  property: key,
+                                  fromTime: frame.time,
+                                  time: frame.time,
+                                  startX: event.clientX,
+                                  laneWidth: Math.max(1, lane?.width ?? 1),
+                                };
+                                event.currentTarget.setPointerCapture?.(event.pointerId);
+                                engine.selectExactly([node.id]);
+                                setProperty(key);
+                              }}
+                              onPointerMove={(event) => {
+                                const drag = keyDragRef.current;
+                                if (!drag) return;
+                                const delta = ((event.clientX - drag.startX) / drag.laneWidth) * duration;
+                                const next = Math.min(duration, Math.max(0, Math.round((drag.fromTime + delta) * fps) / fps));
+                                if (next === drag.time) return;
+                                drag.time = next;
+                                setDragFrame({ ...drag });
+                              }}
+                              onPointerUp={(event) => {
+                                const drag = keyDragRef.current;
+                                keyDragRef.current = null;
+                                setDragFrame(null);
+                                event.currentTarget.releasePointerCapture?.(event.pointerId);
+                                if (!drag) return;
+                                if (drag.time === drag.fromTime) seek(frame.time);
+                                else retimeFrame(drag);
+                              }}
+                              onPointerCancel={() => {
+                                keyDragRef.current = null;
+                                setDragFrame(null);
+                              }}
                             >
                               <Diamond size={10} fill="currentColor" />
                             </button>
