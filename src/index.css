@@ -1599,9 +1599,18 @@ select {
 }
 
 .voo-generating-border {
+  position: relative;
+  isolation: isolate;
   border-radius: inherit;
-  padding: var(--voo-generating-border-width, 2px);
-  box-sizing: border-box;
+  --voo-generating-border-width: 1px;
+}
+
+.voo-generating-border::before,
+.voo-generating-border::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  border-radius: inherit;
   background: conic-gradient(
     from var(--voo-generating-border-angle),
     #a7ffd4 0deg,
@@ -1611,6 +1620,31 @@ select {
     rgba(167, 255, 212, 0.24) 292deg,
     #a7ffd4 360deg
   );
+}
+
+/* Soft outer glow behind the ring. */
+.voo-generating-border::before {
+  inset: -8px;
+  padding: 8px;
+  box-sizing: border-box;
+  z-index: -1;
+  filter: blur(6px);
+  opacity: 0.55;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+}
+
+/* 1px gradient ring. */
+.voo-generating-border::after {
+  inset: 0;
+  padding: var(--voo-generating-border-width, 1px);
+  box-sizing: border-box;
   -webkit-mask:
     linear-gradient(#fff 0 0) content-box,
     linear-gradient(#fff 0 0);
@@ -1622,11 +1656,12 @@ select {
 }
 
 .voo-generating-border-thin {
-  --voo-generating-border-width: 1.5px;
+  --voo-generating-border-width: 1px;
 }
 
 @supports (background: conic-gradient(from 0deg in oklab, white, black)) {
-  .voo-generating-border,
+  .voo-generating-border::before,
+  .voo-generating-border::after,
   .node-card.is-running::after {
     background: conic-gradient(
       from var(--voo-generating-border-angle) in oklab,
@@ -1641,7 +1676,8 @@ select {
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .voo-generating-border,
+  .voo-generating-border::before,
+  .voo-generating-border::after,
   .node-card.is-running::after {
     animation: voo-generating-border-spin 3.2s linear infinite;
   }
