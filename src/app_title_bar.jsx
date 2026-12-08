@@ -1,6 +1,6 @@
 import VooBrandLogo from "./canvas/components/voo_brand_logo.jsx";
 import { PopoverScopeContext, isOwnedPopoverTarget } from "./canvas/components/popover_scope.js";
-import React, { useEffect, useId, useRef, useState } from "react";
+import React, { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import "./canvas/components/editor_mobile_layout.css";
 import "./welcome_settings.css";
 import CanvasTabBar from "./canvas/components/canvas_tab_bar.jsx";
@@ -8,7 +8,8 @@ import { Bolt, Bot, Download, FolderOpen, Globe, MoreHorizontal, SlidersHorizont
 import { useDesignStore } from "./store/design_store.js";
 import { useI18n } from "./canvas/use_i18n.js";
 import CollabAvatars from "./canvas/components/collab_avatars.jsx";
-import SettingsDrawer from "./canvas/components/settings_drawer.jsx";
+// The settings drawer (and every tab in it) loads the first time it opens.
+const SettingsDrawer = lazy(() => import("./canvas/components/settings_drawer.jsx"));
 import {
   requestWelcomeNew,
   WELCOME_MENU_ACTION_EVENT,
@@ -326,11 +327,13 @@ export default function AppTitleBar() {
       )}
 
       {/* Settings Modal Drawer */}
-      <SettingsDrawer
-        open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
-        initialTab={settingsTab}
-      />
+      <Suspense fallback={null}>
+        <SettingsDrawer
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          initialTab={settingsTab}
+        />
+      </Suspense>
     </>
   );
 }
