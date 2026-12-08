@@ -1,14 +1,51 @@
 import PropTypes from "prop-types";
+import {
+  Check,
+  ImagePlus,
+  Play,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+} from "lucide-react";
 import { useI18n } from "../use_i18n.js";
-import { CAMERA_ANGLES, CAMERA_MOVES, SHOT_SIZES, totalDuration } from "../storyboard/storyboard_model.js";
+import {
+  CAMERA_ANGLES,
+  CAMERA_MOVES,
+  SHOT_SIZES,
+  storyboardReady,
+  totalDuration,
+} from "../storyboard/storyboard_model.js";
 
 const FIELD =
   "h-6 min-w-0 rounded-md bg-neutral-900/80 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+const MINI =
+  "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
+const STATE_TONE = {
+  draft: "bg-white/[0.06] text-neutral-400",
+  generated: "bg-[#E5B2FF]/15 text-[#E5B2FF]",
+  approved: "bg-[#b2ffd6]/15 text-[#b2ffd6]",
+};
 
 /** Review and edit the shot list before any video generation is dispatched. */
-export default function StoryboardReview({ shots, onChange, onRemove, onAdd, onApprove, onCancel }) {
+export default function StoryboardReview({
+  shots,
+  onChange,
+  onRemove,
+  onAdd,
+  onApprove,
+  onCancel,
+  onSplit,
+  onRegenerate,
+  onGenerate,
+  onApproveShot,
+  onUseSelection,
+  busy = false,
+  error = null,
+}) {
   const { t } = useI18n();
   const seconds = totalDuration(shots);
+  const ready = storyboardReady(shots);
   return (
     <div
       data-testid="storyboard-review"
@@ -20,12 +57,31 @@ export default function StoryboardReview({ shots, onChange, onRemove, onAdd, onA
           {t("node.storyboard.summary", { count: shots.length, seconds })}
         </span>
       </div>
+      {error ? (
+        <div role="alert" className="rounded-md bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300">
+          {error}
+        </div>
+      ) : null}
       <div className="no-scrollbar flex max-h-[42vh] flex-col gap-1 overflow-y-auto">
         {shots.map((shot, index) => (
-          <div key={shot.id} className="flex flex-col gap-1 rounded-lg bg-white/[0.04] p-1.5">
+          <div
+            key={shot.id}
+            data-testid={`storyboard-shot-${index}`}
+            className="flex flex-col gap-1 rounded-lg bg-white/[0.04] p-1.5"
+          >
             <div className="flex items-center gap-1.5">
+              <div className="flex h-7 w-10 shrink-0 items-center justify-center overflow-hidden rounded-md bg-neutral-800 text-[10px] font-mono text-neutral-400">
+                {shot.thumbnail ? (
+                  <img src={shot.thumbnail} alt="" className="h-full w-full object-cover" />
+                ) : (
+                  index + 1
+                )}
+              </div>
               <span className="shrink-0 font-mono text-[10px] text-neutral-400">
                 {t("node.storyboard.shot", { number: index + 1 })}
+              </span>
+              <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] ${STATE_TONE[shot.state] ?? STATE_TONE.draft}`}>
+                {t(`storyboard.state.${shot.state ?? "draft"}`)}
               </span>
               <label className="ml-auto flex items-center gap-1 text-[10px] text-neutral-500">
                 {t("node.storyboard.duration")}
@@ -48,7 +104,7 @@ export default function StoryboardReview({ shots, onChange, onRemove, onAdd, onA
                 title={t("node.storyboard.deleteShot")}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
               >
-                ×
+                <Trash2 size={11} />
               </button>
             </div>
             <textarea
@@ -105,32 +161,79 @@ export default function StoryboardReview({ shots, onChange, onRemove, onAdd, onA
                 ))}
               </select>
             </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onGenerate(index)}
+                className={`${MINI} bg-[#E5B2FF]/15 text-[#E5B2FF] hover:bg-[#E5B2FF]/25`}
+              >
+                <Play size={10} /> {t("storyboard.generateShot")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onApproveShot(index)}
+                className={`${MINI} ${shot.state === "approved" ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12]"}`}
+              >
+                <Check size={10} /> {t(shot.state === "approved" ? "storyboard.unapproveShot" : "storyboard.approveShot")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onRegenerate(index)}
+                className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+              >
+                <RefreshCw size={10} /> {t("storyboard.regenerateShot")}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onUseSelection(index)}
+                title={t("storyboard.useSelection")}
+                aria-label={t("storyboard.useSelection")}
+                className={`${MINI} ml-auto text-neutral-400 hover:bg-white/10 hover:text-white`}
+              >
+                <ImagePlus size={10} />
+              </button>
+            </div>
           </div>
         ))}
       </div>
       <div className="flex items-center gap-1.5 px-1">
         <button
           type="button"
-          onClick={onAdd}
-          className="h-6 rounded-md bg-white/[0.06] px-2 font-mono text-[10px] text-neutral-300 hover:bg-white/[0.12] hover:text-white"
+          disabled={busy}
+          onClick={onSplit}
+          className={`${MINI} bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12] hover:text-white`}
         >
-          + {t("node.storyboard.addShot")}
+          <Sparkles size={10} /> {t("storyboard.splitAi")}
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={onAdd}
+          className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+        >
+          <Plus size={10} /> {t("node.storyboard.addShot")}
         </button>
         <span className="flex-1" />
         <button
           type="button"
           onClick={onCancel}
-          className="h-6 rounded-md px-2 font-mono text-[10px] text-neutral-400 hover:bg-white/10 hover:text-white"
+          className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
         >
           {t("browser.cancel")}
         </button>
         <button
           type="button"
           onClick={onApprove}
+          disabled={!ready || busy}
           data-testid="storyboard-approve"
-          className="h-6 rounded-md bg-[#E5B2FF] px-2.5 font-mono text-[10px] font-medium text-black hover:bg-[#eed0ff]"
+          title={ready ? undefined : t("storyboard.approveHint")}
+          className={`${MINI} bg-[#E5B2FF] px-2.5 font-medium text-black hover:bg-[#eed0ff]`}
         >
-          {t("storyboard.approve")}
+          {busy ? t("storyboard.working") : t("storyboard.approve")}
         </button>
       </div>
     </div>
@@ -144,4 +247,11 @@ StoryboardReview.propTypes = {
   onAdd: PropTypes.func.isRequired,
   onApprove: PropTypes.func.isRequired,
   onCancel: PropTypes.func.isRequired,
+  onSplit: PropTypes.func,
+  onRegenerate: PropTypes.func,
+  onGenerate: PropTypes.func,
+  onApproveShot: PropTypes.func,
+  onUseSelection: PropTypes.func,
+  busy: PropTypes.bool,
+  error: PropTypes.string,
 };

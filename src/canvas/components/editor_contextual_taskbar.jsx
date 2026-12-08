@@ -12,7 +12,8 @@ import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskba
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import StoryboardReview from "./storyboard_review.jsx";
-import { compileShotVideoPrompt, createShot } from "../storyboard/storyboard_model.js";
+import { compileStoryboardPrompt, createShot, replaceShot, setShotState, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
+import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -207,6 +208,8 @@ function EditorContextualTaskBar({
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [storyboard, setStoryboard] = useState(null);
+  const [storyboardBusy, setStoryboardBusy] = useState(false);
+  const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
@@ -402,6 +405,7 @@ function EditorContextualTaskBar({
     setAiInputOpen(false);
     setAiInputMode("agent");
     setStoryboard(null);
+    setStoryboardError(null);
     storyboardRequestRef.current = null;
   };
   const toggleAiTools = () => {
@@ -807,21 +811,75 @@ function EditorContextualTaskBar({
       createShot({ duration: 5 }),
     ]);
   };
-  const approveStoryboard = () => {
-    if (!storyboard?.length) return;
-    const request = storyboardRequestRef.current;
-    const compiled = storyboard
-      .map((shot, index) =>
-        [
-          compileShotVideoPrompt(shot, index, storyboard.length, {}),
-          shot.imagePrompt ? `Keyframe: ${shot.imagePrompt}` : "",
-        ]
-          .filter(Boolean)
-          .join("\n"),
-      )
-      .join("\n\n");
+  const completeStoryboardText = async (prompt) => {
+    const { streamLayoutText } = await import("../store/layout_action_helpers.js");
+    return streamLayoutText({ prompt });
+  };
+  const runStoryboardSplit = async (story, { shotCount, totalSeconds } = {}) => {
+    if (!story?.trim()) return;
+    setStoryboardBusy(true);
+    setStoryboardError(null);
+    try {
+      const shots = await splitStoryboard({
+        story,
+        shotCount: shotCount ?? Math.max(2, Math.min(6, storyboard?.length || 4)),
+        totalSeconds: totalSeconds ?? Math.max(5, Math.round(totalDuration(storyboard ?? []) || 20)),
+        complete: completeStoryboardText,
+      });
+      if (shots.length) setStoryboard(shots);
+    } catch {
+      setStoryboardError(t("storyboard.error.split"));
+    } finally {
+      setStoryboardBusy(false);
+    }
+  };
+  const regenerateShot = async (index) => {
+    const shot = storyboard?.[index];
+    if (!shot) return;
+    setStoryboardBusy(true);
+    setStoryboardError(null);
+    try {
+      const next = await regenerateStoryboardShot({ shot, complete: completeStoryboardText });
+      if (next) setStoryboard((shots) => replaceShot(shots, shot.id, next));
+    } catch {
+      setStoryboardError(t("storyboard.error.split"));
+    } finally {
+      setStoryboardBusy(false);
+    }
+  };
+  const generateStoryboardShot = (index) => {
+    const shot = storyboard?.[index];
+    if (!shot) return;
     dispatch(
-      compiled,
+      compileStoryboardPrompt([shot]),
+      storyboardRequestRef.current?.context ?? extractNodeContext(node),
+      storyboardRequestRef.current?.intent ?? "selection-to-video",
+    );
+    setStoryboard((shots) => setShotState(shots, shot.id, "generated"));
+  };
+  const approveStoryboardShot = (index) => {
+    const shot = storyboard?.[index];
+    if (!shot) return;
+    setStoryboard((shots) =>
+      setShotState(shots, shot.id, shot.state === "approved" ? "generated" : "approved"),
+    );
+  };
+  const useSelectionKeyframe = (index) => {
+    if (!node?.id) return;
+    const exported = engine?.exportSelectionPng?.([node.id]);
+    const thumbnail = typeof exported === "string" ? exported : exported?.dataUrl;
+    if (!thumbnail) return;
+    setStoryboard((shots) =>
+      (shots ?? []).map((shot, i) =>
+        i === index ? { ...shot, keyframeId: node.id, thumbnail } : shot,
+      ),
+    );
+  };
+  const approveStoryboard = () => {
+    if (!storyboard?.length || !storyboardReady(storyboard)) return;
+    const request = storyboardRequestRef.current;
+    dispatch(
+      compileStoryboardPrompt(storyboard),
       request?.context ?? extractNodeContext(node),
       request?.intent ?? "selection-to-video",
     );
@@ -897,7 +955,22 @@ function EditorContextualTaskBar({
             onRemove={removeStoryboardShot}
             onAdd={addStoryboardShot}
             onApprove={approveStoryboard}
-            onCancel={() => setStoryboard(null)}
+            onCancel={() => {
+              setStoryboard(null);
+              setStoryboardError(null);
+            }}
+            onSplit={() =>
+              runStoryboardSplit(
+                storyboardRequestRef.current?.story ??
+                  (storyboard ?? []).map((shot) => shot.action).join("\n"),
+              )
+            }
+            onRegenerate={regenerateShot}
+            onGenerate={generateStoryboardShot}
+            onApproveShot={approveStoryboardShot}
+            onUseSelection={useSelectionKeyframe}
+            busy={storyboardBusy}
+            error={storyboardError}
           />
         ) : (
         <EditorContextualAiInput
@@ -936,6 +1009,7 @@ function EditorContextualTaskBar({
               storyboardRequestRef.current = {
                 context,
                 intent: AI_PROMPT_MODES[effectiveAiMode]?.intent ?? "selection-to-video",
+                story: basePrompt,
               };
               setStoryboard([
                 createShot({
@@ -945,6 +1019,14 @@ function EditorContextualTaskBar({
                   duration: 5,
                 }),
               ]);
+              const totalSeconds = Math.max(
+                5,
+                Math.round(engine?.getDocument?.()?.timeline?.duration ?? 20),
+              );
+              void runStoryboardSplit(basePrompt, {
+                shotCount: Math.max(2, Math.min(6, Math.round(totalSeconds / 4) || 4)),
+                totalSeconds,
+              });
               return;
             }
             if (isStoryboardMode) return;

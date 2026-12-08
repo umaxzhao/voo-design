@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   buildSplitPrompt,
   compileShotVideoPrompt,
+  compileStoryboardPrompt,
   createShot,
   distributeDurations,
   parseSplitReply,
+  replaceShot,
+  setShotState,
+  storyboardReady,
   totalDuration,
 } from "../../src/canvas/storyboard/storyboard_model.js";
 
@@ -51,5 +55,22 @@ describe("storyboard shot model", () => {
     expect(prompt).toContain("close-up, low angle, tracking shot following the subject");
     expect(prompt).toContain("Feet kick up water.");
     expect(prompt).toContain("Style: neon noir.");
+  });
+
+  it("tracks review state and only assembles a fully approved board", () => {
+    let shots = [createShot({ action: "one" }), createShot({ action: "two" })];
+    expect(storyboardReady(shots)).toBe(false);
+    shots = setShotState(shots, shots[0].id, "approved");
+    expect(storyboardReady(shots)).toBe(false);
+    shots = setShotState(shots, shots[1].id, "approved");
+    expect(storyboardReady(shots)).toBe(true);
+    expect(compileStoryboardPrompt(shots)).toContain("[Shot 2/2");
+  });
+
+  it("replaces one shot without changing its row identity", () => {
+    const shots = [createShot({ action: "old" })];
+    const next = replaceShot(shots, shots[0].id, { ...shots[0], action: "new" });
+    expect(next[0].id).toBe(shots[0].id);
+    expect(next[0].action).toBe("new");
   });
 });

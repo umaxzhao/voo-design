@@ -75,6 +75,8 @@ const SHOT_DEFAULTS = Object.freeze({
   motionPrompt: "",
   dialogue: "",
   keyframeId: null,
+  state: "draft",
+  thumbnail: null,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -123,6 +125,13 @@ export function normalizeShot(raw = {}) {
     keyframeSignature:
       typeof source.keyframeSignature === "string"
         ? source.keyframeSignature
+        : null,
+    state: ["draft", "generated", "approved"].includes(source.state)
+      ? source.state
+      : "draft",
+    thumbnail:
+      typeof source.thumbnail === "string" && source.thumbnail
+        ? source.thumbnail
         : null,
   };
   for (const field of TEXT_FIELDS) {
@@ -296,4 +305,38 @@ export function shotsMissingKeyframes(shots = []) {
 /** A shot is worth rendering when it says something. */
 export function isRenderableShot(shot) {
   return Boolean(shot?.action || shot?.imagePrompt || shot?.motionPrompt);
+}
+
+/** Replace one shot while keeping its stable id. */
+export function replaceShot(shots, id, next) {
+  return (shots ?? []).map((shot) =>
+    shot.id === id ? normalizeShot({ ...next, id: shot.id }) : shot,
+  );
+}
+
+/** Move one shot through draft → generated → approved. */
+export function setShotState(shots, id, state) {
+  if (!["draft", "generated", "approved"].includes(state)) return shots;
+  return (shots ?? []).map((shot) =>
+    shot.id === id ? { ...shot, state } : shot,
+  );
+}
+
+/** Every shot must be reviewed and approved before the final assembly. */
+export function storyboardReady(shots) {
+  return Boolean(shots?.length) && shots.every((shot) => shot.state === "approved");
+}
+
+/** The single video prompt sent after the whole board is approved. */
+export function compileStoryboardPrompt(shots, board = {}) {
+  return (shots ?? [])
+    .map((shot, index) =>
+      [
+        compileShotVideoPrompt(shot, index, shots.length, board),
+        shot.imagePrompt ? `Keyframe: ${shot.imagePrompt}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    )
+    .join("\n\n");
 }
