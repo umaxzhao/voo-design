@@ -25,7 +25,9 @@ const MINI =
   "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
 const STATE_TONE = {
   draft: "bg-white/[0.06] text-neutral-400",
+  generating: "bg-amber-500/15 text-amber-300 animate-pulse",
   generated: "bg-[#E5B2FF]/15 text-[#E5B2FF]",
+  failed: "bg-rose-500/15 text-rose-300",
   approved: "bg-[#b2ffd6]/15 text-[#b2ffd6]",
 };
 
@@ -198,11 +200,11 @@ export default function StoryboardReview({
             <div className="flex items-center gap-1">
               <button
                 type="button"
-                disabled={busy}
+                disabled={busy || shot.state === "generating"}
                 onClick={() => onGenerate(index)}
                 className={`${MINI} bg-[#E5B2FF]/15 text-[#E5B2FF] hover:bg-[#E5B2FF]/25`}
               >
-                <Play size={10} /> {t("storyboard.generateShot")}
+                <Play size={10} /> {t(shot.state === "generating" ? "storyboard.generatingShot" : "storyboard.generateShot")}
               </button>
               <button
                 type="button"

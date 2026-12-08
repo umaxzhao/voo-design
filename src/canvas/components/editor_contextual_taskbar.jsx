@@ -15,6 +15,7 @@ import StoryboardReview from "./storyboard_review.jsx";
 import { compileStoryboardPrompt, createShot, replaceShot, setShotState, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
+import { videoAssetFromNode, videoNodeIds, watchForShotVideo } from "../storyboard/storyboard_video_adapter.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -214,6 +215,7 @@ function EditorContextualTaskBar({
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
+  const pendingShotRef = useRef(null);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
   const [timelineExpanded, setTimelineExpanded] = useState(false);
   const [timelinePlaying, setTimelinePlaying] = useState(false);
@@ -252,6 +254,7 @@ function EditorContextualTaskBar({
     setTimelineExpanded(false);
     setTimelinePlaying(false);
     releaseStoryboardAssets();
+    cancelPendingShot();
     setStoryboard(null);
     storyboardRequestRef.current = null;
   }, [selectionKey, hasSelection]);
@@ -405,6 +408,10 @@ function EditorContextualTaskBar({
     (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
   const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
   const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
+  const cancelPendingShot = () => {
+    pendingShotRef.current?.cancel?.();
+    pendingShotRef.current = null;
+  };
   const releaseStoryboardAssets = (shots = storyboardRef.current) => {
     for (const shot of shots ?? []) {
       if (shot.videoAsset?.url?.startsWith("blob:")) {
@@ -413,6 +420,7 @@ function EditorContextualTaskBar({
     }
   };
   const closeAiInput = () => {
+    cancelPendingShot();
     releaseStoryboardAssets();
     setAiInputOpen(false);
     setAiInputMode("agent");
@@ -815,6 +823,9 @@ function EditorContextualTaskBar({
   const removeStoryboardShot = (index) => {
     if ((storyboardRef.current?.length ?? 0) <= 1) return;
     const removed = storyboardRef.current?.[index];
+    if (removed?.id && pendingShotRef.current?.shotId === removed.id) {
+      cancelPendingShot();
+    }
     if (removed?.videoAsset?.url?.startsWith("blob:")) {
       URL.revokeObjectURL(removed.videoAsset.url);
     }
@@ -864,13 +875,57 @@ function EditorContextualTaskBar({
   };
   const generateStoryboardShot = (index) => {
     const shot = storyboard?.[index];
-    if (!shot) return;
+    if (!shot || pendingShotRef.current || shot.state === "generating") return;
+    const knownIds = videoNodeIds(engine?.getDocument?.());
+    setStoryboard((shots) => setShotState(shots, shot.id, "generating"));
+    const cancel = watchForShotVideo({
+      getDocument: () => engine?.getDocument?.(),
+      knownIds,
+      resolveAsset: (videoNode) =>
+        videoAssetFromNode(videoNode, {
+          loadBlob: async (assetId) =>
+            (await import("../store/db.js")).getImageBlob(assetId),
+          loadMetadata: (url) =>
+            new Promise((resolve) => {
+              const video = document.createElement("video");
+              video.preload = "metadata";
+              video.src = url;
+              video.onloadedmetadata = () => {
+                resolve({
+                  duration: video.duration,
+                  width: video.videoWidth,
+                  height: video.videoHeight,
+                });
+                video.removeAttribute("src");
+                video.load();
+              };
+              video.onerror = () => resolve(null);
+            }),
+        }),
+      onReady: (asset) => {
+        pendingShotRef.current = null;
+        setStoryboard((shots) =>
+          (shots ?? []).map((item) =>
+            item.id === shot.id
+              ? { ...item, videoAsset: asset, state: "generated" }
+              : item,
+          ),
+        );
+      },
+      onFailed: () => {
+        pendingShotRef.current = null;
+        setStoryboard((shots) => setShotState(shots, shot.id, "failed"));
+        setStoryboardError(t("storyboard.error.generate"));
+      },
+      timeoutMs: 120_000,
+      pollMs: 500,
+    });
+    pendingShotRef.current = { shotId: shot.id, cancel };
     dispatch(
       compileStoryboardPrompt([shot]),
       storyboardRequestRef.current?.context ?? extractNodeContext(node),
       storyboardRequestRef.current?.intent ?? "selection-to-video",
     );
-    setStoryboard((shots) => setShotState(shots, shot.id, "generated"));
   };
   const approveStoryboardShot = (index) => {
     const shot = storyboard?.[index];
@@ -901,6 +956,10 @@ function EditorContextualTaskBar({
     closeAiInput();
   };
   const attachStoryboardVideo = (index, asset) => {
+    const target = storyboardRef.current?.[index];
+    if (target?.id && pendingShotRef.current?.shotId === target.id) {
+      cancelPendingShot();
+    }
     setStoryboard((shots) =>
       (shots ?? []).map((shot, i) => {
         if (i !== index) return shot;

@@ -127,7 +127,7 @@ export function normalizeShot(raw = {}) {
       typeof source.keyframeSignature === "string"
         ? source.keyframeSignature
         : null,
-    state: ["draft", "generated", "approved"].includes(source.state)
+    state: ["draft", "generating", "generated", "failed", "approved"].includes(source.state)
       ? source.state
       : "draft",
     thumbnail:
@@ -321,7 +321,7 @@ export function replaceShot(shots, id, next) {
 
 /** Move one shot through draft → generated → approved. */
 export function setShotState(shots, id, state) {
-  if (!["draft", "generated", "approved"].includes(state)) return shots;
+  if (!["draft", "generating", "generated", "failed", "approved"].includes(state)) return shots;
   return (shots ?? []).map((shot) =>
     shot.id === id ? { ...shot, state } : shot,
   );
