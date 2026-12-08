@@ -10,8 +10,8 @@ import SettingsShortcuts from "./settings_shortcuts.jsx";
 // The design-systems tab carries the whole style catalog (hundreds of KB), so
 // it loads when the tab is opened instead of with the first screen.
 const SettingsDesignSystems = lazy(() => import("./settings_design_systems.jsx"));
-import SettingsMcpSkills from "./settings_mcp_skills.jsx";
-import SettingsRemoteServer from "./settings_remote_server.jsx";
+const SettingsMcpSkills = lazy(() => import("./settings_mcp_skills.jsx"));
+const SettingsRemoteServer = lazy(() => import("./settings_remote_server.jsx"));
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
 import { useLocalService } from "./agent-panel/use_local_service.js";
 import { useModalFocus } from "./use_modal_focus.js";
@@ -156,7 +156,11 @@ export default function SettingsDrawer({
               {activeTab === "providers" && (
                 <SettingsAiModels initialSection={aiModelsSection} />
               )}
-              {activeTab === "remote-server" && <SettingsRemoteServer />}
+              {activeTab === "remote-server" && (
+                <Suspense fallback={null}>
+                  <SettingsRemoteServer />
+                </Suspense>
+              )}
               {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
               {activeTab === "design-systems" && (
@@ -165,7 +169,9 @@ export default function SettingsDrawer({
                 </Suspense>
               )}
               {activeTab === "mcp-skills" && (
-                <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
+                <Suspense fallback={null}>
+                  <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
+                </Suspense>
               )}
               {activeTab === "shortcuts" && <SettingsShortcuts asSection={false} />}
             </div>
