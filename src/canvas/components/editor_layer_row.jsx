@@ -32,7 +32,9 @@ export default function EditorLayerRow({
     toggleGroupCollapse,
     activeCanvasId,
     t,
-    onToggle
+    onToggle,
+    pickRow,
+    onSelect
   } = model;
   const {
     node: object,
@@ -77,6 +79,9 @@ export default function EditorLayerRow({
       onContextMenu={event => {
         event.preventDefault();
         event.stopPropagation();
+        // Figma selects the row you right-click when it is not already part
+        // of the selection; a multi-selection keeps its members.
+        if (!rowSelected) onSelect?.(index);
         setContextMenu({
           x: Math.min(event.clientX, window.innerWidth - 176),
           y: Math.min(event.clientY, window.innerHeight - 132),
@@ -116,6 +121,12 @@ export default function EditorLayerRow({
             max: dragUnits.length
           } : undefined
         }) : undefined}
+        onClick={(event) => {
+          // The row body is a selection target too, not just its name and
+          // thumbnail. Buttons (eye, lock, rename) own their own clicks.
+          if (event.target.closest?.("button, input, textarea, select, [data-no-drag]")) return;
+          pickRow?.(object, index, event);
+        }}
         className={`group/layer relative flex min-h-7 select-none items-center gap-1.5 rounded-lg py-0 transition-colors ${dragId === object.id ? "opacity-40 " : ""}${
         overId === object.id ? "bg-[#a7ffd4]/15 text-neutral-100" : rowSelected ? "bg-neutral-800 text-neutral-100" : "bg-transparent text-neutral-300 hover:bg-white/[0.06]"} ${draggable ? (dragId ? "touch-none " : "touch-pan-y ") + "cursor-default" : ""}`}
         style={{

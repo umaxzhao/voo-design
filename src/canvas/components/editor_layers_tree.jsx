@@ -27,6 +27,7 @@ export default function EditorLayersTree({
     showBackgroundRow,
     isBackgroundSelected,
     onSelectBackground,
+    onSelectExactly,
     backgroundTransparent,
     displayBg
   } = model;
@@ -55,6 +56,9 @@ export default function EditorLayersTree({
         return;
       }
       listRef.current?.focus?.();
+      // Clicking the empty area below the rows clears the selection, as in
+      // Figma. Clicks on a row or the background row keep their own handler.
+      if (event.target === event.currentTarget) onSelectExactly?.([]);
     }}
     className="ui-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 outline-none"
   >
