@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import PropTypes from "prop-types";
-import { Diamond, Pause, Play, Repeat, SkipBack, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Diamond, Pause, Play, Repeat, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
@@ -20,6 +20,14 @@ function formatTimecode(seconds) {
   const mins = Math.floor(safe / 60);
   const secs = safe % 60;
   return `${String(mins).padStart(2, "0")}:${secs.toFixed(2).padStart(5, "0")}`;
+}
+
+/** Map a pointer inside a track lane to timeline seconds. */
+export function timeAtLaneX(rect, clientX, duration) {
+  const width = Number(rect?.width) || 0;
+  if (!(width > 0) || !(duration > 0)) return 0;
+  const raw = ((Number(clientX) - rect.left) / width) * duration;
+  return Math.min(duration, Math.max(0, raw));
 }
 
 function buildRulerTicks(duration) {
@@ -175,13 +183,13 @@ export default function EditorMotionTimeline({
     engine.setMotionPreviewTime(next);
   }
 
-  function editFrameFor(targetNode, targetProperty, nextValue) {
+  function editFrameFor(targetNode, targetProperty, nextValue, atTime = time) {
     if (!targetNode) return;
     const live = engine.getDocument();
     const liveNode = live.nodes.find((node) => node.id === targetNode.id) ?? targetNode;
     const track = liveNode.animations?.find((entry) => entry.property === targetProperty);
-    const at = track?.keyframes?.find((frame) => Math.abs(frame.time - time) < 0.5 / fps);
-    const frameTime = at?.time ?? Math.min(duration, Math.round(time * fps) / fps);
+    const at = track?.keyframes?.find((frame) => Math.abs(frame.time - atTime) < 0.5 / fps);
+    const frameTime = at?.time ?? Math.min(duration, Math.round(atTime * fps) / fps);
     const next = changeMotionKeyframe({ ...live, timeline: getMotionTimeline(live) }, liveNode.id, targetProperty, frameTime, nextValue);
     engine.setDoc(next, { name: t("editor.motion.addKeyframe") });
     seek(frameTime);
@@ -282,6 +290,24 @@ export default function EditorMotionTimeline({
             onClick={() => seek(0)}
           >
             <SkipBack size={13} />
+          </button>
+          <button
+            type="button"
+            className={ICON_BTN}
+            aria-label={t("editor.motion.previousFrame")}
+            title={t("editor.motion.previousFrame")}
+            onClick={() => seek(Math.max(0, (Math.round(time * fps) - 1) / fps))}
+          >
+            <ChevronLeft size={13} />
+          </button>
+          <button
+            type="button"
+            className={ICON_BTN}
+            aria-label={t("editor.motion.nextFrame")}
+            title={t("editor.motion.nextFrame")}
+            onClick={() => seek(Math.min(duration, (Math.round(time * fps) + 1) / fps))}
+          >
+            <ChevronRight size={13} />
           </button>
           <button
             type="button"
@@ -487,7 +513,22 @@ export default function EditorMotionTimeline({
                       </button>
                     </div>
                     <div className="relative flex-1 px-3">
-                      <div className="relative h-full w-full">
+                      <div
+                        className="relative h-full w-full"
+                        onClick={(event) =>
+                          seek(timeAtLaneX(event.currentTarget.getBoundingClientRect(), event.clientX, duration))
+                        }
+                        onDoubleClick={(event) => {
+                          const rect = event.currentTarget.getBoundingClientRect();
+                          const at = Math.round(timeAtLaneX(rect, event.clientX, duration) * fps) / fps;
+                          const track = { property: key, keyframes };
+                          const next =
+                            evaluateMotionTrack(track, at) ??
+                            node[key] ??
+                            (key === "opacity" ? 1 : 0);
+                          editFrameFor(node, key, next, at);
+                        }}
+                      >
                         {/* Active keyframe span bar */}
                         {minPct !== null && maxPct !== null ? (
                           <div
@@ -518,6 +559,8 @@ export default function EditorMotionTimeline({
                               className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
                                 activeKf ? "text-white" : "text-[#b2ffd6]"
                               }`}
+                              onClick={(event) => event.stopPropagation()}
+                              onDoubleClick={(event) => event.stopPropagation()}
                               onPointerDown={(event) => {
                                 if (event.button !== 0) return;
                                 event.preventDefault();

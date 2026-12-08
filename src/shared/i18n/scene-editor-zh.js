@@ -321,6 +321,8 @@ export default {
   "editor.motion.zoom": "时间轴缩放",
   "editor.motion.noTracks": "暂无动画属性",
   "editor.motion.frameLabel": "{property}，{time}秒",
+  "editor.motion.previousFrame": "上一帧",
+  "editor.motion.nextFrame": "下一帧",
   "editor.motion.keyframeTime": "关键帧",
   "editor.media.loadFailed": "媒体加载失败",
   "editor.media.video": "视频",

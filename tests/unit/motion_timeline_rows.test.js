@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildMotionRows } from "../../src/canvas/components/editor_motion_timeline.jsx";
+import { buildMotionRows, timeAtLaneX } from "../../src/canvas/components/editor_motion_timeline.jsx";
 
 const animated = {
   id: "animated",
@@ -13,6 +13,14 @@ describe("motion timeline rows", () => {
     expect(rows[0]).toMatchObject({ node: quiet, property: "x", keyframes: [] });
     expect(rows.filter((row) => row.node.id === "quiet" && row.property === "x")).toHaveLength(1);
     expect(rows.some((row) => row.node.id === "animated")).toBe(true);
+  });
+
+  it("maps a lane pointer to timeline seconds and clamps at the edges", () => {
+    const rect = { left: 100, width: 200 };
+    expect(timeAtLaneX(rect, 150, 10)).toBe(2.5);
+    expect(timeAtLaneX(rect, 0, 10)).toBe(0);
+    expect(timeAtLaneX(rect, 400, 10)).toBe(10);
+    expect(timeAtLaneX({ left: 0, width: 0 }, 50, 10)).toBe(0);
   });
 
   it("does not duplicate an existing selected track", () => {

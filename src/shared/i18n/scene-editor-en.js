@@ -325,6 +325,8 @@ export default {
   "editor.motion.zoom": "Timeline zoom",
   "editor.motion.noTracks": "No animated properties",
   "editor.motion.frameLabel": "{property} at {time}s",
+  "editor.motion.previousFrame": "Previous frame",
+  "editor.motion.nextFrame": "Next frame",
   "editor.motion.keyframeTime": "Keyframe",
   "editor.media.loadFailed": "Media could not be loaded",
   "editor.media.video": "Video",
