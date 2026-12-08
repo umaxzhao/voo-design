@@ -2989,7 +2989,7 @@ fn vertical_upright(character: char) -> bool {
 /// One placed glyph of vertical text: (character, source byte offset, x, y,
 /// rotate). Lines become columns, the first line is the rightmost, and
 /// characters advance downwards.
-fn vertical_glyphs(lines: &[(String, usize)], font_size: f32, line_height: f32, letter_spacing: f32, x: f32, y: f32) -> Vec<(char, usize, f32, f32, bool)> {
+pub(crate) fn vertical_glyphs(lines: &[(String, usize)], font_size: f32, line_height: f32, letter_spacing: f32, x: f32, y: f32) -> Vec<(char, usize, f32, f32, bool)> {
     let advance = font_size + letter_spacing;
     let mut glyphs = Vec::new();
     for (index, (line, line_start)) in lines.iter().enumerate() {

@@ -13,7 +13,7 @@
 #![allow(unexpected_cfgs)]
 
 use crate::document::{Document, Node};
-use crate::view::{apply_text_case, color, text_line_height, text_stroke, with_opacity, wrap_text};
+use crate::view::{apply_text_case, color, text_line_height, text_stroke, vertical_glyphs, with_opacity, wrap_text};
 use crate::voo::Asset;
 use core_foundation::attributed_string::CFMutableAttributedString;
 use core_foundation::base::{CFRange, TCFType};
@@ -27,9 +27,9 @@ use core_graphics::geometry::{CGAffineTransform, CGPoint, CGRect, CGSize};
 use core_graphics::image::CGImage;
 use core_text::font::CTFont;
 use core_text::line::CTLine;
-use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorFromContextAttributeName};
+use core_text::string_attributes::{kCTFontAttributeName, kCTForegroundColorAttributeName, kCTForegroundColorFromContextAttributeName};
 use foreign_types::ForeignType;
-use gpui::{Bounds, Pixels, Window};
+use gpui::{Bounds, Pixels, Rgba, Window};
 use objc::runtime::Object;
 use objc::{class, msg_send, sel, sel_impl};
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -441,7 +441,13 @@ impl CanvasLayers {
 
     fn text_bitmap(&mut self, node: &Node, scale: f32) -> Option<CGImage> {
         let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
-        let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
+        let runs = node.text_runs();
+        // Inline runs use raw offsets, so a case transform would break them.
+        let content = if runs.is_empty() {
+            apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str))
+        } else {
+            raw.to_owned()
+        };
         if content.is_empty() { return None; }
         let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
         if font_size <= 0.0 { return None; }
@@ -450,17 +456,26 @@ impl CanvasLayers {
         let line_height = text_line_height(node);
         let box_width = node.extra.get("boxWidth").and_then(Value::as_f64).unwrap_or(0.0) as f32;
         let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left").to_owned();
-        let mut lines: Vec<String> = Vec::new();
+        let mut lines: Vec<(String, usize)> = Vec::new();
+        let mut source = 0;
         for paragraph in content.split('\n') {
+            let paragraph_start = source;
+            source += paragraph.len() + 1;
             if box_width <= 0.0 {
-                lines.push(paragraph.to_owned());
+                lines.push((paragraph.to_owned(), paragraph_start));
             } else {
-                lines.extend(wrap_text(paragraph, box_width, |candidate| measure_line(candidate, &font)));
+                let mut search = 0;
+                for wrapped in wrap_text(paragraph, box_width, |candidate| measure_line(candidate, &font)) {
+                    let found = paragraph[search..].find(&wrapped)
+                        .map(|index| search + index).unwrap_or(search);
+                    lines.push((wrapped.clone(), paragraph_start + found));
+                    search = found + wrapped.len();
+                }
             }
         }
+        let vertical = node.extra.get("direction").and_then(Value::as_str) == Some("vertical");
         let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
-        let color = color(node.fill.as_deref().unwrap_or("#191919"));
-        let rgba = with_opacity(color, fill_opacity.clamp(0.0, 1.0));
+        let rgba = with_opacity(color(node.fill.as_deref().unwrap_or("#191919")), fill_opacity.clamp(0.0, 1.0));
         let key = bitmap_key(node);
         self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
             ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
@@ -471,8 +486,34 @@ impl CanvasLayers {
                 ctx.set_line_width(f64::from(width));
                 ctx.set_line_join(CGLineJoin::CGLineJoinRound);
             }
-            for (index, line) in lines.iter().enumerate() {
-                let ct_line = ct_line(line, &font);
+
+            if vertical {
+                // Same column layout as GPUI and the export; Latin glyphs rotate.
+                let letter_spacing = node.extra.get("letterSpacing")
+                    .and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                for (character, offset, x, y, rotate) in vertical_glyphs(
+                    &lines, font_size, line_height, letter_spacing, 0.0, 0.0)
+                {
+                    let (glyph_font, glyph_color) = glyph_style(node, &runs, offset, font_size);
+                    let ct = ct_line(&character.to_string(), &glyph_font);
+                    ctx.save();
+                    ctx.translate(f64::from(x), f64::from(y + font_size * 0.8));
+                    if rotate {
+                        // Latin reads top-to-bottom: a quarter turn clockwise.
+                        // The rotation direction is best-effort and needs a
+                        // desktop check.
+                        ctx.rotate(std::f64::consts::FRAC_PI_2);
+                    }
+                    ctx.scale(1.0, -1.0);
+                    ctx.set_text_position(0.0, 0.0);
+                    ct.draw(ctx);
+                    ctx.restore();
+                }
+                return;
+            }
+
+            for (index, (line, line_start)) in lines.iter().enumerate() {
+                let ct_line = ct_line_styled(node, line, *line_start, &runs, &font, rgba);
                 let line_width = ct_line.get_typographic_bounds().width;
                 let x = match align.as_str() {
                     "center" => (f64::from(box_width) - line_width) / 2.0,
@@ -1061,6 +1102,59 @@ fn ct_line(text: &str, font: &CTFont) -> CTLine {
     CTLine::new_with_attributed_string(attributed.as_concrete_TypeRef())
 }
 
+fn utf16_offset(text: &str, byte: usize) -> usize {
+    let mut byte = byte.min(text.len());
+    while byte > 0 && !text.is_char_boundary(byte) {
+        byte -= 1;
+    }
+    text[..byte].encode_utf16().count()
+}
+
+/// Font and colour of the inline run covering a byte offset.
+fn glyph_style(node: &Node, runs: &[crate::document::TextRun], offset: usize, font_size: f32) -> (CTFont, Rgba) {
+    let style = runs.iter().find(|run| offset >= run.start && offset < run.end).map(|run| &run.style);
+    let value = |key: &str| style.and_then(|style| style.get(key));
+    let family = value("fontFamily").and_then(Value::as_str)
+        .or_else(|| node.extra.get("fontFamily").and_then(Value::as_str))
+        .unwrap_or(".SystemUIFont");
+    let size = value("fontSize").and_then(Value::as_f64).unwrap_or(f64::from(font_size));
+    let fill = value("fill").and_then(Value::as_str)
+        .or_else(|| node.fill.as_deref()).unwrap_or("#191919");
+    (resolve_font(family, size), color(fill))
+}
+
+/// One CoreText line with per-run fonts and colours.
+fn ct_line_styled(node: &Node, text: &str, line_start: usize, runs: &[crate::document::TextRun], font: &CTFont, base: Rgba) -> CTLine {
+    let mut attributed = CFMutableAttributedString::new();
+    let string = CFString::new(text);
+    attributed.replace_str(&string, CFRange::init(0, 0));
+    let whole = CFRange::init(0, string.char_len());
+    attributed.set_attribute(whole, unsafe { kCTFontAttributeName }, font);
+    attributed.set_attribute(whole, unsafe { kCTForegroundColorAttributeName },
+        &CGColor::rgb(f64::from(base.r), f64::from(base.g), f64::from(base.b), f64::from(base.a)));
+    if !runs.is_empty() {
+        let mut offset = 0;
+        while offset < text.len() {
+            let (glyph_font, glyph_color) = glyph_style(node, runs, line_start + offset, f32::from(font.ascent().abs() as f32).max(1.0));
+            let next = runs.iter()
+                .flat_map(|run| [run.start, run.end])
+                .filter(|edge| *edge > line_start + offset && *edge < line_start + text.len())
+                .min().map(|edge| edge - line_start).unwrap_or(text.len());
+            let start = utf16_offset(text, offset);
+            let length = utf16_offset(text, next) - start;
+            if length > 0 {
+                let range = CFRange::init(start as isize, length as isize);
+                attributed.set_attribute(range, unsafe { kCTFontAttributeName }, &glyph_font);
+                attributed.set_attribute(range, unsafe { kCTForegroundColorAttributeName },
+                    &CGColor::rgb(f64::from(glyph_color.r), f64::from(glyph_color.g),
+                        f64::from(glyph_color.b), f64::from(glyph_color.a)));
+            }
+            offset = next;
+        }
+    }
+    CTLine::new_with_attributed_string(attributed.as_concrete_TypeRef())
+}
+
 fn measure_line(text: &str, font: &CTFont) -> f32 {
     ct_line(text, font).get_typographic_bounds().width as f32
 }
@@ -1083,6 +1177,20 @@ mod tests {
         let top_right = (position.0 + 210.0, position.1 + 30.0);
         assert_eq!(top_right, (10.0 + 200.0, 400.0 - 20.0));
         assert_eq!(page_affine(1.0, (5.0, 5.0), 1.0, (5.0, 5.0), 50.0), Affine::IDENTITY);
+    }
+
+    #[test]
+    fn styled_and_vertical_text_rasterizes() {
+        let mut layers = CanvasLayers::new();
+        let mut node = Node::text(0.0, 0.0, "中文AB");
+        node.width = 200.0;
+        node.height = 200.0;
+        node.extra.insert("direction".into(), Value::String("vertical".into()));
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 3, "fill": "#ff0000", "fontSize": 24 }
+        ]));
+        let image = layers.text_bitmap(&node, 1.0).expect("vertical text rasterizes");
+        assert!(opaque_pixels(&image) > 5, "glyphs leave ink");
     }
 
     #[test]
