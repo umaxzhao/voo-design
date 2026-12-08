@@ -274,6 +274,61 @@ impl Document {
     /// bottom-first, so `forward` paints the node above its next sibling.
     /// The whole subtree moves with it and stays after its parent.
     /// Returns whether the order changed.
+    pub fn rotate_node(&mut self, root: &str, degrees: f32) -> Result<(), String> {
+        if !degrees.is_finite() { return Err("rotation must be finite".into()); }
+        let node = self.nodes.iter_mut().find(|node| node.id == root)
+            .ok_or_else(|| format!("missing node {root}"))?;
+        let current = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0);
+        node.extra.insert("rotation".into(), Value::from((current + f64::from(degrees) + 360.0) % 360.0));
+        Ok(())
+    }
+
+    pub fn align_nodes(&mut self, ids: &HashSet<String>, edge: &str) -> Result<(), String> {
+        let roots = self.selection_roots(ids);
+        let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .collect();
+        if bounds.len() < 2 { return Ok(()); }
+        let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.2).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.1 + node.3).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.2 + node.4).fold(f32::NEG_INFINITY, f32::max);
+        let shifts: HashMap<String, (f32, f32)> = bounds.into_iter().map(|(id, x, y, width, height)| {
+            let shift = match edge {
+                "left" => (left - x, 0.0),
+                "right" => (right - (x + width), 0.0),
+                "top" => (0.0, top - y),
+                "bottom" => (0.0, bottom - (y + height)),
+                "center" => ((left + right) / 2.0 - (x + width / 2.0), 0.0),
+                "middle" => (0.0, (top + bottom) / 2.0 - (y + height / 2.0)),
+                _ => (f32::NAN, f32::NAN),
+            };
+            (id, shift)
+        }).collect();
+        if shifts.values().any(|shift| !shift.0.is_finite() || !shift.1.is_finite()) {
+            return Err(format!("unknown alignment {edge}"));
+        }
+        let parents: HashMap<String, Option<String>> = self.nodes.iter()
+            .map(|node| (node.id.clone(), node.parent_id.clone()))
+            .collect();
+        for node in &mut self.nodes {
+            let mut current = Some(node.id.clone());
+            let mut visited = HashSet::new();
+            let mut shift = None;
+            while let Some(id) = current {
+                if let Some(found) = shifts.get(&id) { shift = Some(*found); break; }
+                if !visited.insert(id.clone()) { break; }
+                current = parents.get(&id).and_then(|parent| parent.clone());
+            }
+            if let Some((dx, dy)) = shift {
+                node.x += dx;
+                node.y += dy;
+            }
+        }
+        Ok(())
+    }
+
     pub fn reorder(&mut self, root: &str, forward: bool) -> Result<bool, String> {
         let index = self.nodes.iter().position(|node| node.id == root)
             .ok_or_else(|| format!("missing node {root}"))?;
@@ -521,6 +576,20 @@ mod tests {
         let found = document.nodes_in_rect(0.0, 0.0, 100.0, 100.0);
         assert_eq!(found, vec![inside]);
         assert!(!found.contains(&outside));
+    }
+
+    #[test]
+    fn rotation_and_alignment_update_selected_roots() {
+        let mut document = Document::new(800.0, 600.0);
+        let left = document.add(Node::rect(10.0, 40.0, 20.0, 20.0));
+        let right = document.add(Node::rect(100.0, 10.0, 30.0, 10.0));
+        document.rotate_node(&left, 450.0).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == left).unwrap().extra["rotation"], 90.0);
+        document.align_nodes(&HashSet::from([left.clone(), right.clone()]), "top").unwrap();
+        let left_node = document.nodes.iter().find(|node| node.id == left).unwrap();
+        let right_node = document.nodes.iter().find(|node| node.id == right).unwrap();
+        assert_eq!(left_node.y, 10.0);
+        assert_eq!(right_node.y, 10.0);
     }
 
     #[test]

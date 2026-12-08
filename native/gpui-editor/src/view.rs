@@ -26,6 +26,8 @@ pub struct EditorView {
     images: HashMap<String, Arc<RenderImage>>,
     status: String,
     selected: Vec<String>,
+    editing_text: Option<String>,
+    text_draft: String,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -81,6 +83,8 @@ impl EditorView {
             images,
             status,
             selected,
+            editing_text: None,
+            text_draft: String::new(),
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -194,6 +198,40 @@ impl EditorView {
             }
             cx.notify();
         }
+    }
+
+    fn begin_text_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id && node.kind == "text") else { return };
+        self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
+        self.editing_text = Some(id);
+        cx.notify();
+    }
+
+    fn commit_text_edit(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.editing_text.clone() else { return };
+        let draft = self.text_draft.clone();
+        let _ = self.history.commit(move |document| {
+            let node = document.nodes.iter_mut().find(|node| node.id == id)
+                .ok_or_else(|| format!("missing text node {id}"))?;
+            node.extra.insert("text".into(), Value::String(draft));
+            Ok(())
+        });
+        self.editing_text = None;
+        self.text_draft.clear();
+        cx.notify();
+    }
+
+    fn align_selected(&mut self, key: &str, cx: &mut Context<Self>) {
+        let edge = match key { "l" => "left", "r" => "right", "t" => "top", "b" => "bottom", "c" => "center", "m" => "middle", _ => return };
+        let ids = self.selected.iter().cloned().collect();
+        if self.history.commit(|document| document.align_nodes(&ids, edge)).is_ok() { cx.notify(); }
+    }
+
+    fn rotate_selected(&mut self, degrees: f32, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
     }
 
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
@@ -440,6 +478,17 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if self.editing_text.is_some() && !modifiers.control && !modifiers.platform {
+            match event.keystroke.key.as_str() {
+                "escape" => { self.editing_text = None; self.text_draft.clear(); cx.notify(); }
+                "enter" | "return" => self.text_draft.push('\n'),
+                "backspace" => { self.text_draft.pop(); }
+                key if key.chars().count() == 1 && !modifiers.alt => self.text_draft.push_str(key),
+                _ => return,
+            }
+            if self.editing_text.is_some() { cx.notify(); }
+            return;
+        }
         match event.keystroke.key.as_str() {
             "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
@@ -453,7 +502,16 @@ impl EditorView {
             "right" => self.nudge(if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
-            "escape" => { self.selected.clear(); cx.notify(); }
+            "escape" => {
+                if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
+                else { self.selected.clear(); }
+                cx.notify();
+            }
+            "enter" | "return" if modifiers.shift && self.editing_text.is_some() => self.commit_text_edit(cx),
+            "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
+            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
+            "," if modifiers.alt => self.rotate_selected(-15.0, cx),
+            "." if modifiers.alt => self.rotate_selected(15.0, cx),
             "a" if modifiers.control || modifiers.platform => {
                 self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
                 cx.notify();
@@ -476,7 +534,13 @@ impl EditorView {
     }
 
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let Some(raw) = node.extra.get("text").and_then(|value| value.as_str()) else { return };
+        let raw_owned = if self.editing_text.as_deref() == Some(node.id.as_str()) {
+            self.text_draft.clone()
+        } else {
+            node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned()
+        };
+        let raw = raw_owned.as_str();
+        if raw.is_empty() && self.editing_text.as_deref() != Some(node.id.as_str()) { return; }
         let content = apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()));
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
@@ -488,7 +552,7 @@ impl EditorView {
         if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
             selected_font.style = gpui::FontStyle::Italic;
         }
-        let text_color: Hsla = color(node.fill.as_deref().unwrap_or("#191919")).into();
+        let text_color: Hsla = with_opacity(color(node.fill.as_deref().unwrap_or("#191919")), node.opacity).into();
         let underline = node.extra.get("underline").and_then(|value| value.as_bool()).unwrap_or(false);
         let strikethrough = node.extra.get("strikethrough").and_then(|value| value.as_bool()).unwrap_or(false);
         // The canvas renderer resolves ratio and pixel line heights the same way;
@@ -543,6 +607,9 @@ impl EditorView {
 
         for node in &document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
+            let opacity = node.opacity.clamp(0.0, 1.0);
+            let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let _ = (opacity, rotation);
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
@@ -564,19 +631,19 @@ impl EditorView {
                 }
                 "ellipse" => {
                     let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
-                        color(node.fill.as_deref().unwrap_or("#808080")), self.zoom);
+                        with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), self.zoom);
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
                 "path" => {
-                    let paint = |window: &mut Window| paint_pen_path(window, node, node_bounds, self.zoom);
+                    let paint = |window: &mut Window| paint_pen_path(window, node, node_bounds, self.zoom, node.opacity);
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
                 "video" | "model3d" | "adjustment" | "boolean" => {}
                 _ => {
                     let paint = |window: &mut Window| {
-                        window.paint_quad(fill(node_bounds, color(node.fill.as_deref().unwrap_or("#808080"))));
+                        window.paint_quad(fill(node_bounds, with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity)));
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
@@ -825,7 +892,7 @@ fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, zoom:
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
-fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32, opacity: f32) {
     let Some(fill) = node.fill.as_deref() else { return };
     let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
     let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
@@ -870,7 +937,7 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
         previous_out = Some(control("out", (x, y)));
     }
     if started { path.close(); }
-    if let Ok(path) = path.build() { window.paint_path(path, color(fill)); }
+    if let Ok(path) = path.build() { window.paint_path(path, with_opacity(color(fill), opacity)); }
 }
 
 fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
@@ -932,6 +999,12 @@ fn push_title_word(out: &mut String, word: &str) {
         out.extend(first.to_uppercase());
         out.extend(characters.flat_map(char::to_lowercase));
     }
+}
+
+fn with_opacity(color: Rgba, opacity: f32) -> Rgba {
+    let value = u32::from(color);
+    let alpha = ((value & 0xff) as f32 * opacity.clamp(0.0, 1.0)).round() as u32;
+    rgba((value & 0xffffff00) | alpha)
 }
 
 fn color(value: &str) -> Rgba {
