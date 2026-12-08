@@ -118,3 +118,50 @@ it('repaints small preview damage directly instead of allocating full-stage laye
     expect(createElement).not.toHaveBeenCalled();
   } finally { vi.unstubAllGlobals(); }
 });
+
+it('reuses unchanged root runs and repaints only the moving subtree', () => {
+  const contexts = [];
+  const contextFor = canvas => ({ canvas, save() {}, restore() {}, setTransform() {}, clearRect() {}, drawImage() {} });
+  const makeCanvas = () => {
+    const canvas = { width: 800, height: 600, getContext: () => canvas.context };
+    canvas.context = contextFor(canvas);
+    contexts.push(canvas);
+    return canvas;
+  };
+  const main = makeCanvas();
+  const ctx = main.getContext('2d');
+  const createElement = vi.fn(() => makeCanvas());
+  vi.stubGlobal('document', { createElement });
+  try {
+    const nodes = [
+      { id: 'a', kind: 'group', isFrame: true, opacity: 1 },
+      { id: 'a-1', kind: 'rect', parentId: 'a', opacity: 1 },
+      { id: 'b', kind: 'group', isFrame: true, opacity: 1 },
+      { id: 'b-1', kind: 'rect', parentId: 'b', opacity: 1 },
+      { id: 'c', kind: 'rect', opacity: 1 },
+    ];
+    const options = { doc: { isCanvasRoot: true, backgroundColor: 'transparent', nodes },
+      viewport: { zoom: 1, panX: 0, panY: 0 }, dpr: 1, stageWidth: 800, stageHeight: 600,
+      cullOffscreen: true, artworkOnly: true, pageBackground: false, docVersion: '1:1' };
+    const paint = vi.fn();
+    drawCachedStage(ctx, options, paint);
+    expect(paint).toHaveBeenCalledWith(ctx, options);
+    expect(createElement).toHaveBeenCalledTimes(0);
+
+    const moved = nodes.map(node => ['b', 'b-1'].includes(node.id) ? { ...node, x: 20 } : node);
+    paint.mockClear();
+    drawCachedStage(ctx, { ...options, doc: { ...options.doc, nodes: moved },
+      viewport: { ...options.viewport }, docVersion: '2:1' }, paint);
+    expect(paint.mock.calls.map(call => call[1].doc.nodes.map(node => node.id))).toEqual([
+      ['a', 'a-1'], ['c'], ['b', 'b-1'],
+    ]);
+    expect(createElement).toHaveBeenCalledTimes(3);
+
+    const movedAgain = moved.map(node => node.id === 'b-1' ? { ...node, x: 40 } : node);
+    paint.mockClear();
+    drawCachedStage(ctx, { ...options, doc: { ...options.doc, nodes: movedAgain },
+      viewport: { ...options.viewport }, docVersion: '3:1' }, paint);
+    expect(paint.mock.calls.map(call => call[1].doc.nodes.map(node => node.id))).toEqual([['b', 'b-1']]);
+    expect(createElement).toHaveBeenCalledTimes(4);
+  } finally { vi.unstubAllGlobals(); }
+});

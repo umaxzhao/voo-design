@@ -6,16 +6,18 @@
   "build": {
     "devUrl": "http://localhost:5173",
     "frontendDist": "../dist",
-    "beforeBuildCommand": "npm run build && node scripts/build-tauri-cli-bridge.mjs"
+    "beforeBuildCommand": "node scripts/build-native-editor.mjs && npm run build && node scripts/build-tauri-cli-bridge.mjs"
   },
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "VOO Create",
         "width": 1440,
         "height": 900,
         "minWidth": 960,
         "minHeight": 640,
+        "visible": false,
         "backgroundColor": "#000000",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true
@@ -26,7 +28,10 @@
     }
   },
   "bundle": {
-    "resources": { "resources/mcp/": "mcp/" },
+    "resources": {
+      "resources/mcp/": "mcp/",
+      "resources/native-editor/": "native-editor/"
+    },
     "active": true,
     "targets": "all",
     "icon": [

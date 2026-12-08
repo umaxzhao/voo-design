@@ -93,6 +93,7 @@ export function createArtworkPicture(canvas, engine) {
     if (disposed) return;
     const stamp = stampOf();
     const dpr = window.devicePixelRatio || 1;
+    const continuousExact = Boolean(timer || refinementFrame) && currentStamp !== stamp && sameSurface(current, surface);
     if (!forceExact && stamp && stamp === currentStamp && sameSurface(current, surface) &&
         canvas.width === Math.round(surface.stageWidth * dpr) && canvas.height === Math.round(surface.stageHeight * dpr)) return;
     current = surface; currentStamp = stamp;
@@ -108,7 +109,10 @@ export function createArtworkPicture(canvas, engine) {
       canvas.width === Math.round(surface.stageWidth * dpr) && canvas.height === Math.round(surface.stageHeight * dpr) &&
       canvas.width * canvas.height * 4 <= MAX_BYTES;
     if (eligible) {
-      copy(0, surface, stamp);
+      // During a content drag the zero-margin copy is invalidated by the next
+      // input frame. Keep the first copy for isolated edits, but let the quiet
+      // overscan warm establish the next reusable picture during continuous input.
+      if (!continuousExact) copy(0, surface, stamp);
       schedule(() => warm(surface, stamp));
     }
   };

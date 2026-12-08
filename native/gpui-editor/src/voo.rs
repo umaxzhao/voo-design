@@ -1,0 +1,181 @@
+use crate::document::Document;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+const MAGIC: &[u8; 8] = b"VOOBIN01";
+const PREFIX: usize = 12;
+
+#[derive(Clone)]
+pub struct Asset {
+    pub id: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+pub struct Project {
+    pub path: PathBuf,
+    pub document: Document,
+    pub assets: Vec<Asset>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct IndexEntry {
+    offset: u64,
+    length: u64,
+    mime: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Header {
+    format: String,
+    version: u32,
+    document: Value,
+    #[serde(default)]
+    asset_index: HashMap<String, IndexEntry>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct IndexEntryRef<'a> {
+    offset: u64,
+    length: usize,
+    mime: &'a str,
+}
+
+impl Project {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
+        let path = path.as_ref().to_path_buf();
+        let bytes = fs::read(&path).map_err(|error| format!("{}: {error}", path.display()))?;
+        if bytes.len() < PREFIX || &bytes[..8] != MAGIC {
+            return Err("only the binary VOOBIN01 container is supported".into());
+        }
+        let header_length = u32::from_le_bytes(bytes[8..12].try_into().expect("four bytes")) as usize;
+        let payload_start = PREFIX.checked_add(header_length)
+            .filter(|end| *end <= bytes.len())
+            .ok_or_else(|| "voo header exceeds file length".to_string())?;
+        let mut header: Header = serde_json::from_slice(&bytes[PREFIX..payload_start])
+            .map_err(|error| format!("invalid voo header: {error}"))?;
+        if header.format != "voo-editor" && header.format != "voo" {
+            return Err("invalid voo file format".into());
+        }
+        if header.version != 1 && header.version != 2 {
+            return Err(format!("unsupported voo version {}", header.version));
+        }
+        activate_primary_page(&mut header.document);
+        let document: Document = serde_json::from_value(header.document)
+            .map_err(|error| format!("invalid voo document: {error}"))?;
+        document.validate()?;
+        let mut assets = Vec::with_capacity(header.asset_index.len());
+        for (id, entry) in header.asset_index {
+            let start = payload_start.checked_add(entry.offset as usize)
+                .ok_or_else(|| format!("asset offset overflow: {id}"))?;
+            let end = start.checked_add(entry.length as usize)
+                .filter(|end| *end <= bytes.len())
+                .ok_or_else(|| format!("voo asset out of range: {id}"))?;
+            assets.push(Asset { id, mime: entry.mime, bytes: bytes[start..end].to_vec() });
+        }
+        Ok(Self { path, document, assets })
+    }
+
+    pub fn save(&self) -> Result<(), String> {
+        let mut document = serde_json::to_value(&self.document)
+            .map_err(|error| error.to_string())?;
+        synchronize_primary_page(&mut document);
+        let mut index = serde_json::Map::new();
+        let mut payload = Vec::new();
+        for asset in &self.assets {
+            index.insert(asset.id.clone(), serde_json::to_value(IndexEntryRef {
+                offset: payload.len() as u64,
+                length: asset.bytes.len(),
+                mime: &asset.mime,
+            }).map_err(|error| error.to_string())?);
+            payload.extend_from_slice(&asset.bytes);
+        }
+        let header = serde_json::json!({
+            "format": "voo-editor",
+            "version": 2,
+            "kind": "design",
+            "document": document,
+            "assetIndex": index,
+        });
+        let header = serde_json::to_vec(&header).map_err(|error| error.to_string())?;
+        let header_length = u32::try_from(header.len()).map_err(|_| "voo header too large")?;
+        let mut bytes = Vec::with_capacity(PREFIX + header.len() + payload.len());
+        bytes.extend_from_slice(MAGIC);
+        bytes.extend_from_slice(&header_length.to_le_bytes());
+        bytes.extend_from_slice(&header);
+        bytes.extend_from_slice(&payload);
+        let temporary = self.path.with_extension("voo.tmp");
+        fs::write(&temporary, &bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
+        fs::rename(&temporary, &self.path).map_err(|error| format!("{}: {error}", self.path.display()))
+    }
+}
+
+/// A v2 project carries both top-level scene fields and the page list. The page
+/// named by `editingNodeId` is authoritative when both exist.
+fn activate_primary_page(document: &mut Value) {
+    let editing = document.get("editingNodeId").and_then(Value::as_str).map(str::to_owned);
+    let scene = {
+        let Some(pages) = document.get("pages").and_then(Value::as_array) else { return };
+        let page = editing.as_ref().and_then(|id| pages.iter().find(|page| page.get("id").and_then(Value::as_str) == Some(id)))
+            .or_else(|| pages.first());
+        page.and_then(|page| page.get("sceneDoc")).cloned()
+    };
+    let Some(scene) = scene.as_ref().and_then(Value::as_object) else { return };
+    let Some(target) = document.as_object_mut() else { return };
+    for key in ["width", "height", "backgroundColor", "isCanvasRoot", "nodes"] {
+        if let Some(value) = scene.get(key) {
+            target.insert(key.into(), value.clone());
+        }
+    }
+}
+
+fn synchronize_primary_page(document: &mut Value) {
+    let Some(current) = document.as_object().cloned() else { return };
+    let editing = current.get("editingNodeId").and_then(Value::as_str).map(str::to_owned);
+    let Some(pages) = document.get_mut("pages").and_then(Value::as_array_mut) else { return };
+    let index = editing.as_ref().and_then(|id| pages.iter().position(|page| page.get("id").and_then(Value::as_str) == Some(id)))
+        .unwrap_or(0);
+    let Some(scene) = pages.get_mut(index).and_then(|page| page.get_mut("sceneDoc")).and_then(Value::as_object_mut) else { return };
+    for key in ["width", "height", "backgroundColor", "isCanvasRoot", "nodes"] {
+        if let Some(value) = current.get(key) {
+            scene.insert(key.into(), value.clone());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn example(name: &str) -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples").join(name)
+    }
+
+    #[test]
+    fn opens_the_v2_project_and_preserves_its_page_nodes() {
+        let project = Project::open(example("pulse-dashboard.voo")).unwrap();
+        assert_eq!(project.document.width, 1200.0);
+        assert_eq!(project.document.height, 900.0);
+        assert_eq!(project.document.nodes.len(), 75);
+        assert_eq!(project.assets.len(), 1);
+    }
+
+    #[test]
+    fn round_trips_the_binary_container() {
+        let project = Project::open(example("form-poster.voo")).unwrap();
+        let destination = std::env::temp_dir().join(format!("voo-editor-roundtrip-{}.voo", std::process::id()));
+        let _ = fs::remove_file(&destination);
+        let source = Project { path: destination.clone(), document: project.document, assets: project.assets };
+        source.save().unwrap();
+        let reopened = Project::open(&destination).unwrap();
+        assert_eq!(reopened.document.nodes.len(), 14);
+        assert_eq!(reopened.assets.len(), 1);
+        fs::remove_file(destination).unwrap();
+    }
+}

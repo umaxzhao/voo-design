@@ -272,8 +272,10 @@ export function renderEngineLayerPass({
   stageHeight = null,
   sourceBitmaps = null,
   detailSampling = false,
+  rootRunPreview = true,
   doc,
   nodeIds,
+  spatialIndex = null,
   videoFrameOf,
   model3dFrameOf = null,
   viewport,
@@ -296,6 +298,7 @@ export function renderEngineLayerPass({
     doc: pass.doc,
     artworkOnly: true,
     cullOffscreen: true,
+    spatialIndex,
     viewport,
     dpr,
     pageBackground: false,
@@ -305,6 +308,7 @@ export function renderEngineLayerPass({
     paintNodeIds,
     bypassAdjustments,
     detailSampling: detailSampling === true,
+    rootRunPreview,
     bitmapOf: node => sourceBitmaps?.get(node.imageId ?? node.src) ?? paintTools.bitmapSourceOf(node),
     maskOf: sourceBitmaps
       ? node => sourceBitmaps.get(node.maskId) ?? maskTools.maskSourceOf(node)

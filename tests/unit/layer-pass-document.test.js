@@ -8,6 +8,7 @@ describe("layer pass cache boundaries", () => {
     expect(layerPassDocument(doc, ["a", "b"])).toBe(first);
     expect(first.doc.nodes).toBe(doc.nodes);
     expect(first.doc.backgroundColor).toBe("transparent");
+    expect(first.paintNodeIds).toBeNull();
     expect(doc.backgroundColor).toBe("#ffffff");
     expect(layerPassDocument({ ...doc }, ["a", "b"])).not.toBe(first);
   });
@@ -18,6 +19,7 @@ describe("layer pass cache boundaries", () => {
     const first = layerPassDocument(doc, ["a"]);
     expect(first.doc.nodes.map(n => n.id)).toEqual(["g", "boolean", "a"]);
     expect(first.doc.nodes[1].visible).toBe(false);
+    expect(first.paintNodeIds).toEqual(new Set(["a"]));
     expect(doc.nodes[1].visible).toBe(true);
     expect(layerPassDocument(doc, ["a"])).toBe(first);
     expect(layerPassDocument(doc, ["b"])).not.toBe(first);

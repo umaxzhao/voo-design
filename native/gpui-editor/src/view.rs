@@ -1,0 +1,735 @@
+use crate::document::{Document, History, Node};
+use crate::voo::{Asset, Project};
+use gpui::prelude::*;
+use gpui::{
+    App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
+    KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
+    Render, RenderImage, Rgba, ScrollWheelEvent, SharedString, TextRun, Window, canvas, div, fill,
+    font, outline, point, px, rgb, rgba, size,
+};
+use image::Frame;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+const MINT: u32 = 0xa7ffd4;
+const STAGE: u32 = 0x0c0c0c;
+const TOOLBAR: u32 = 0x17191b;
+const SELECTED_ROW: u32 = 0x26362f;
+
+pub struct EditorView {
+    history: History,
+    focus_handle: FocusHandle,
+    path: Option<PathBuf>,
+    assets: Vec<Asset>,
+    images: HashMap<String, Arc<RenderImage>>,
+    status: String,
+    selected: Option<String>,
+    zoom: f32,
+    pan: Point<Pixels>,
+    stage_origin: Option<Bounds<Pixels>>,
+    fitted: bool,
+    drag: Option<Drag>,
+}
+
+struct Drag {
+    mode: DragMode,
+    last: Point<Pixels>,
+    snapshot: Document,
+    moved: bool,
+}
+
+#[derive(Clone, Copy)]
+enum DragMode {
+    Move,
+    Resize(Handle),
+}
+
+#[derive(Clone, Copy)]
+enum Handle {
+    NorthWest,
+    North,
+    NorthEast,
+    East,
+    SouthEast,
+    South,
+    SouthWest,
+    West,
+}
+
+impl EditorView {
+    pub fn new(cx: &mut Context<Self>, path: Option<PathBuf>) -> Self {
+        let (document, path, assets, status) = match path {
+            Some(path) => match Project::open(&path) {
+                Ok(project) => (project.document, Some(project.path), project.assets,
+                    format!("Opened {}", path.display())),
+                Err(error) => (starter_document(), None, Vec::new(), error),
+            },
+            None => (starter_document(), None, Vec::new(), "New document".into()),
+        };
+        let images = decode_images(&assets);
+        let selected = document.nodes.iter().find(|node| node.is_frame).map(|node| node.id.clone());
+        Self {
+            history: History::new(document),
+            focus_handle: cx.focus_handle(),
+            path,
+            assets,
+            images,
+            status,
+            selected,
+            zoom: 1.0,
+            pan: point(px(0.0), px(0.0)),
+            stage_origin: None,
+            fitted: false,
+            drag: None,
+        }
+    }
+
+    pub fn focus_handle(&self) -> FocusHandle {
+        self.focus_handle.clone()
+    }
+
+    fn open_dialog(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = rfd::FileDialog::new().add_filter("VOO Create", &["voo"]).pick_file() else {
+            return;
+        };
+        match Project::open(&path) {
+            Ok(project) => {
+                self.selected = project.document.nodes.iter()
+                    .find(|node| node.is_frame).map(|node| node.id.clone());
+                self.history = History::new(project.document);
+                self.path = Some(project.path);
+                self.images = decode_images(&project.assets);
+                self.assets = project.assets;
+                self.drag = None;
+                self.fitted = false;
+                self.status = format!("Opened {}", path.display());
+            }
+            Err(error) => self.status = error,
+        }
+        cx.notify();
+    }
+
+    fn save(&mut self, cx: &mut Context<Self>) {
+        let path = self.path.clone().or_else(|| rfd::FileDialog::new()
+            .add_filter("VOO Create", &["voo"]).set_file_name("Untitled.voo").save_file());
+        let Some(path) = path else { return };
+        let project = Project {
+            path: path.clone(),
+            document: self.history.document().clone(),
+            assets: self.assets.clone(),
+        };
+        match project.save() {
+            Ok(()) => {
+                self.path = Some(path.clone());
+                self.status = format!("Saved {}", path.display());
+            }
+            Err(error) => self.status = error,
+        }
+        cx.notify();
+    }
+
+    fn add_rect(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let x = 160.0 + offset % 320.0;
+        let y = 120.0 + offset % 240.0;
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::rect(x, y, 180.0, 120.0)));
+            Ok(())
+        });
+        self.selected = id;
+        cx.notify();
+    }
+
+    fn add_frame(&mut self, cx: &mut Context<Self>) {
+        let document = self.history.document();
+        let offset = document.nodes.len() as f32 * 18.0;
+        let x = 120.0 + offset % 320.0;
+        let y = 100.0 + offset % 240.0;
+        let mut id = None;
+        let _ = self.history.commit(|document| {
+            id = Some(document.add(Node::frame(x, y, 360.0, 260.0)));
+            Ok(())
+        });
+        self.selected = id;
+        cx.notify();
+    }
+
+    fn delete_selected(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.clone() else { return };
+        let _ = self.history.commit(|document| document.remove_subtree(&id));
+        self.selected = None;
+        cx.notify();
+    }
+
+    fn nudge(&mut self, dx: f32, dy: f32, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.clone() else { return };
+        if self.history.commit(|document| document.move_nodes(&HashSet::from([id]), dx, dy)).is_ok() {
+            cx.notify();
+        }
+    }
+
+    fn undo(&mut self, cx: &mut Context<Self>) {
+        if self.history.undo() { self.selected = None; cx.notify(); }
+    }
+
+    fn redo(&mut self, cx: &mut Context<Self>) {
+        if self.history.redo() { self.selected = None; cx.notify(); }
+    }
+
+    fn fit(&mut self, width: f32, height: f32) {
+        let document = self.history.document();
+        if document.width <= 0.0 || document.height <= 0.0 || width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        self.zoom = (width / document.width).min(height / document.height).min(1.0) * 0.86;
+        self.pan = point(
+            px((width - document.width * self.zoom) / 2.0),
+            px((height - document.height * self.zoom) / 2.0),
+        );
+        self.fitted = true;
+    }
+
+    fn screen_to_document(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> (f32, f32) {
+        (
+            (f32::from(position.x - origin.origin.x) - f32::from(self.pan.x)) / self.zoom,
+            (f32::from(position.y - origin.origin.y) - f32::from(self.pan.y)) / self.zoom,
+        )
+    }
+
+    fn document_to_screen(&self, x: f32, y: f32, origin: Bounds<Pixels>) -> Bounds<Pixels> {
+        Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(1.0), px(1.0)),
+        )
+    }
+
+    fn node_bounds(&self, node: &Node, origin: Bounds<Pixels>) -> Bounds<Pixels> {
+        let top_left = self.document_to_screen(node.x, node.y, origin);
+        Bounds::new(top_left.origin, size(px(node.width * self.zoom), px(node.height * self.zoom)))
+    }
+
+    fn zoom_at(&mut self, position: Point<Pixels>, factor: f32) {
+        let Some(origin) = self.stage_origin else { return };
+        let (before_x, before_y) = self.screen_to_document(position, origin);
+        self.zoom = (self.zoom * factor).clamp(0.05, 16.0);
+        self.pan = point(
+            position.x - origin.origin.x - px(before_x * self.zoom),
+            position.y - origin.origin.y - px(before_y * self.zoom),
+        );
+    }
+
+    fn handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<Handle> {
+        let selected = self.selected.as_ref()?;
+        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
+        let bounds = self.node_bounds(node, origin);
+        let x = position.x - bounds.origin.x;
+        let y = position.y - bounds.origin.y;
+        let width = bounds.size.width;
+        let height = bounds.size.height;
+        let x = f32::from(x);
+        let y = f32::from(y);
+        let width = f32::from(width);
+        let height = f32::from(height);
+        if !(0.0..=width).contains(&x) || !(0.0..=height).contains(&y) { return None; }
+        let (left, right, top, bottom) = (x < 8.0, x > width - 8.0, y < 8.0, y > height - 8.0);
+        let (mid_x, mid_y) = ((x - width / 2.0).abs() < 8.0, (y - height / 2.0).abs() < 8.0);
+        if left && top { Some(Handle::NorthWest) }
+        else if right && top { Some(Handle::NorthEast) }
+        else if left && bottom { Some(Handle::SouthWest) }
+        else if right && bottom { Some(Handle::SouthEast) }
+        else if top && mid_x { Some(Handle::North) }
+        else if bottom && mid_x { Some(Handle::South) }
+        else if left && mid_y { Some(Handle::West) }
+        else if right && mid_y { Some(Handle::East) }
+        else { None }
+    }
+
+    fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        self.focus_handle.focus(window);
+        let Some(origin) = self.stage_origin else { return };
+        if let Some(handle) = self.handle_at(event.position, origin) {
+            self.drag = Some(Drag {
+                mode: DragMode::Resize(handle),
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                moved: false,
+            });
+            cx.notify();
+            return;
+        }
+        let (x, y) = self.screen_to_document(event.position, origin);
+        let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
+        self.selected = hit;
+        self.drag = self.selected.as_ref().map(|_| Drag {
+            mode: DragMode::Move,
+            last: event.position,
+            snapshot: self.history.document().clone(),
+            moved: false,
+        });
+        cx.notify();
+    }
+
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if !event.dragging() { return; }
+        let Some(selected) = self.selected.clone() else { return };
+        let Some(drag) = self.drag.as_mut() else { return };
+        let delta = event.position - drag.last;
+        if delta.x == px(0.0) && delta.y == px(0.0) { return; }
+        drag.last = event.position;
+        let dx = f32::from(delta.x) / self.zoom;
+        let dy = f32::from(delta.y) / self.zoom;
+        let changed = match drag.mode {
+            DragMode::Move => self.history.document_mut().move_nodes(&HashSet::from([selected]), dx, dy).is_ok(),
+            DragMode::Resize(handle) => {
+                let Some(node) = self.history.document().nodes.iter().find(|node| node.id == selected) else { return };
+                let (mut x, mut y, mut width, mut height) = (node.x, node.y, node.width, node.height);
+                if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
+                    x += dx; width -= dx;
+                }
+                if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
+                    width += dx;
+                }
+                if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
+                    y += dy; height -= dy;
+                }
+                if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
+                    height += dy;
+                }
+                if width < 1.0 { width = 1.0; }
+                if height < 1.0 { height = 1.0; }
+                self.history.document_mut().resize_subtree(&selected, x, y, width, height).is_ok()
+            }
+        };
+        if changed {
+            drag.moved = true;
+            cx.notify();
+        }
+    }
+
+    fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(drag) = self.drag.take() {
+            if drag.moved {
+                self.history.commit_snapshot(drag.snapshot);
+                cx.notify();
+            }
+        }
+    }
+
+    fn on_scroll_wheel(&mut self, event: &ScrollWheelEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let delta = event.delta.pixel_delta(px(32.0));
+        if event.modifiers.control || event.modifiers.platform {
+            self.zoom_at(event.position, (f32::from(delta.y) / 100.0).exp());
+        } else {
+            self.pan = point(self.pan.x + delta.x, self.pan.y + delta.y);
+        }
+        cx.notify();
+    }
+
+    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        let modifiers = event.keystroke.modifiers;
+        match event.keystroke.key.as_str() {
+            "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
+            "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
+            "s" if modifiers.control || modifiers.platform => self.save(cx),
+            "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
+            "z" if modifiers.control || modifiers.platform => {
+                if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
+            }
+            "delete" | "backspace" => self.delete_selected(cx),
+            "left" => self.nudge(-if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
+            "right" => self.nudge(if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
+            "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
+            "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
+            "escape" => { self.selected = None; cx.notify(); }
+            "0" if !modifiers.control && !modifiers.platform => {
+                if let Some(origin) = self.stage_origin {
+                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+                    cx.notify();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        let Some(content) = node.extra.get("text").and_then(|value| value.as_str()).map(str::to_owned) else { return };
+        if content.is_empty() { return; }
+        let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
+        if font_size <= 0.0 { return; }
+        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let weight = match node.extra.get("fontWeight") {
+            Some(value) => value.as_f64().map(|weight| weight as f32)
+                .or_else(|| value.as_str().map(|weight| match weight {
+                    "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0, _ => 400.0,
+                })).unwrap_or(400.0),
+            None => 400.0,
+        };
+        let mut selected_font = font(SharedString::from(family));
+        selected_font.weight = FontWeight(weight);
+        let text_color: Hsla = color(node.fill.as_deref().unwrap_or("#191919")).into();
+        let run = TextRun {
+            len: content.len(),
+            font: selected_font,
+            color: text_color,
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        // GPUI shapes one line at a time; preserve visible line breaks by painting
+        // each line at the document's natural line height.
+        let line_height = px(font_size * 1.25);
+        for (index, line_text) in content.split('\n').enumerate() {
+            let line = window.text_system().shape_line(
+                SharedString::from(line_text.to_owned()), px(font_size), std::slice::from_ref(&run), None);
+            let box_width = px(node.width * self.zoom);
+            let x = match node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left") {
+                "center" => px((f32::from(box_width) - f32::from(line.width)) / 2.0),
+                "right" => box_width - line.width,
+                _ => px(0.0),
+            };
+            let origin = point(
+                bounds.origin.x + x,
+                bounds.origin.y + px(f32::from(line_height) * index as f32),
+            );
+            let _ = line.paint(origin, line_height, window, cx);
+        }
+    }
+
+    fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        self.stage_origin = Some(bounds);
+        if !self.fitted {
+            self.fit(f32::from(bounds.size.width), f32::from(bounds.size.height));
+        }
+        window.paint_quad(fill(bounds, rgb(STAGE)));
+        let document = self.history.document();
+        let page = Bounds::new(
+            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
+            size(px(document.width * self.zoom), px(document.height * self.zoom)),
+        );
+        window.paint_quad(fill(page, color(&document.background_color)));
+
+        for node in &document.nodes {
+            if !node.visible || node.opacity <= 0.0 { continue; }
+            if node.kind == "group" && !node.is_frame { continue; }
+            let node_bounds = self.node_bounds(node, bounds);
+            if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
+            let clip = clip_bounds(node, document, bounds, self);
+            match node.kind.as_str() {
+                "text" => {
+                    let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), |window| paint(window, cx)); }
+                    else { paint(window, cx); }
+                }
+                "image" => {
+                    let asset_id = node.extra.get("imageId").and_then(|value| value.as_str());
+                    let Some(image) = asset_id.and_then(|id| self.images.get(id)).cloned() else { continue };
+                    let paint = |window: &mut Window| {
+                        let _ = window.paint_image(node_bounds, Default::default(), image.clone(), 0, false);
+                    };
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "ellipse" => {
+                    let paint = |window: &mut Window| paint_ellipse(window, node_bounds,
+                        color(node.fill.as_deref().unwrap_or("#808080")), self.zoom);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "path" => {
+                    let paint = |window: &mut Window| paint_pen_path(window, node, node_bounds, self.zoom);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+                "video" | "model3d" | "adjustment" | "boolean" => {}
+                _ => {
+                    let paint = |window: &mut Window| {
+                        window.paint_quad(fill(node_bounds, color(node.fill.as_deref().unwrap_or("#808080"))));
+                    };
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
+                    else { paint(window); }
+                }
+            }
+        }
+
+        if let Some(selected) = self.selected.as_ref().and_then(|id| document.nodes.iter().find(|node| &node.id == id)) {
+            let selection = self.node_bounds(selected, bounds);
+            window.paint_quad(outline(selection, rgb(MINT), BorderStyle::Solid));
+            for (x, y) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
+                (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
+                let handle = Bounds::new(
+                    point(selection.origin.x + px(f32::from(selection.size.width) * x) - px(3.0),
+                        selection.origin.y + px(f32::from(selection.size.height) * y) - px(3.0)),
+                    size(px(6.0), px(6.0)),
+                );
+                window.paint_quad(fill(handle, rgb(MINT)));
+            }
+        }
+    }
+}
+
+impl Render for EditorView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.focus_handle.is_focused(window) {
+            self.focus_handle.focus(window);
+        }
+        let selected = self.selected.clone();
+        let inspector = selected.as_ref().and_then(|id| {
+            self.history.document().nodes.iter().find(|node| &node.id == id)
+        }).map(|node| {
+            vec![
+                format!("X  {:.0}    Y  {:.0}", node.x, node.y),
+                format!("W  {:.0}    H  {:.0}", node.width, node.height),
+                format!("Fill  {}", node.fill.as_deref().unwrap_or("—")),
+                format!("Rotation  {:.1}°", node.extra.get("rotation").and_then(|value| value.as_f64()).unwrap_or(0.0)),
+            ]
+        });
+        let rows = self.history.document().nodes.iter().rev().map(|node| {
+            let id = node.id.clone();
+            let select_id = id.clone();
+            let active = selected.as_deref() == Some(id.as_str());
+            let label = node.extra.get("name").and_then(|name| name.as_str())
+                .map(str::to_owned).unwrap_or_else(|| {
+                    if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
+                    else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
+                });
+            div()
+                .h(px(30.0))
+                .px(px(8.0))
+                .flex()
+                .items_center()
+                .text_sm()
+                .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
+                .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
+                .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                    view.selected = Some(select_id.clone());
+                    cx.notify();
+                }))
+                .child(label)
+        }).collect::<Vec<_>>();
+
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(rgb(STAGE))
+            .track_focus(&self.focus_handle)
+            .key_context("NativeEditor")
+            .on_key_down(cx.listener(Self::on_key_down))
+            .child(
+                div()
+                    .h(px(42.0))
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.0))
+                    .px(px(12.0))
+                    .bg(rgb(TOOLBAR))
+                    .text_sm()
+                    .text_color(rgb(0xdddddd))
+                    .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
+                    .child(toolbar_button("Rectangle", cx.listener(|view, _, _, cx| view.add_rect(cx))))
+                    .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
+                    .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
+                    .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
+                    .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
+                    .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
+                    .child(div().flex_1())
+                    .child(div().text_xs().text_color(rgb(0x989898)).max_w(px(360.0))
+                        .overflow_hidden().child(self.status.clone()))
+                    .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_h(px(0.0))
+                    .flex()
+                    .child(
+                        div()
+                            .relative()
+                            .flex_1()
+                            .min_w(px(0.0))
+                            .overflow_hidden()
+                            .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_move(cx.listener(Self::on_mouse_move))
+                            .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                            .child(canvas(
+                                |_, _, _| {},
+                                { let view = cx.weak_entity(); move |bounds, _, window, cx| {
+                                    let _ = view.update(cx, |view, cx| view.paint(bounds, window, cx));
+                                }}
+                            ).size_full()),
+                    )
+                    .child(
+                        div()
+                            .w(px(220.0))
+                            .h_full()
+                            .flex()
+                            .flex_col()
+                            .bg(rgb(TOOLBAR))
+                            .border_l_1()
+                            .border_color(rgb(0x303030))
+                            .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
+                                .text_xs().text_color(rgb(0x989898)).child("LAYERS"))
+                            .child(div().flex_1().overflow_hidden().flex().flex_col().children(rows))
+                            .child(div()
+                                .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
+                                .text_xs().text_color(rgb(0xb8b8b8))
+                                .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
+                                .children(inspector.unwrap_or_else(|| vec!["No selection".into()])
+                                    .into_iter().map(|line| div().px(px(10.0)).py(px(2.0)).child(line)))),
+                    ),
+            )
+    }
+}
+
+fn starter_document() -> Document {
+    let mut document = Document::new(1200.0, 800.0);
+    let frame = document.add(Node::frame(180.0, 130.0, 620.0, 400.0));
+    let mut header = Node::rect(220.0, 175.0, 260.0, 54.0);
+    header.fill = Some("#3366ff".into());
+    let _ = document.add_to(header, &frame);
+    let mut body = Node::rect(220.0, 260.0, 500.0, 210.0);
+    body.fill = Some("#b2ffd6".into());
+    let _ = document.add_to(body, &frame);
+    let _ = document.validate();
+    document
+}
+
+fn toolbar_button(
+    label: &'static str,
+    listener: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static,
+) -> impl IntoElement {
+    div()
+        .px(px(9.0))
+        .py(px(4.0))
+        .bg(rgb(0x25272a))
+        .text_color(rgb(0xd8d8d8))
+        .cursor_pointer()
+        .on_mouse_down(MouseButton::Left, listener)
+        .child(label)
+}
+
+fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    let mut clip: Option<Bounds<Pixels>> = None;
+    let mut parent = node.parent_id.as_deref();
+    let mut visited = HashSet::new();
+    while let Some(id) = parent {
+        if !visited.insert(id) { break; }
+        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+        if frame.is_frame && frame.extra.get("clipContent").and_then(|value| value.as_bool()) != Some(false) {
+            let bounds = view.node_bounds(frame, origin);
+            clip = Some(match clip {
+                None => bounds,
+                Some(current) => {
+                    let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
+                    let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
+                    let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
+                        current.origin.x + current.size.width
+                    } else { bounds.origin.x + bounds.size.width };
+                    let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
+                        current.origin.y + current.size.height
+                    } else { bounds.origin.y + bounds.size.height };
+                    Bounds::new(point(left, top), size(px(f32::from(right - left).max(0.0)),
+                        px(f32::from(bottom - top).max(0.0))))
+                }
+            });
+        }
+        parent = frame.parent_id.as_deref();
+    }
+    clip
+}
+
+fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
+    assets.iter().filter_map(|asset| {
+        let mut pixels = image::load_from_memory(&asset.bytes).ok()?.into_rgba8();
+        // GPUI's atlas consumes BGRA bytes.
+        for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
+        Some((asset.id.clone(), Arc::new(RenderImage::new([Frame::new(pixels)]))))
+    }).collect()
+}
+
+fn paint_ellipse(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, zoom: f32) {
+    let (x, y) = (f32::from(bounds.origin.x), f32::from(bounds.origin.y));
+    let (width, height) = (f32::from(bounds.size.width), f32::from(bounds.size.height));
+    let (rx, ry) = (width / 2.0, height / 2.0);
+    let (cx, cy) = (x + rx, y + ry);
+    let k = 0.552_284_8;
+    let mut path = PathBuilder::fill();
+    path.move_to(point(px(cx), px(cy - ry)));
+    path.cubic_bezier_to(point(px(cx + rx), px(cy)),
+        point(px(cx + rx * k), px(cy - ry)), point(px(cx + rx), px(cy - ry * k)));
+    path.cubic_bezier_to(point(px(cx), px(cy + ry)),
+        point(px(cx + rx), px(cy + ry * k)), point(px(cx + rx * k), px(cy + ry)));
+    path.cubic_bezier_to(point(px(cx - rx), px(cy)),
+        point(px(cx - rx * k), px(cy + ry)), point(px(cx - rx), px(cy + ry * k)));
+    path.cubic_bezier_to(point(px(cx), px(cy - ry)),
+        point(px(cx - rx), px(cy - ry * k)), point(px(cx - rx * k), px(cy - ry)));
+    path.close();
+    let _ = zoom;
+    if let Ok(path) = path.build() { window.paint_path(path, color); }
+}
+
+fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom: f32) {
+    let Some(fill) = node.fill.as_deref() else { return };
+    let Some(points) = node.extra.get("points").and_then(Value::as_array) else { return };
+    let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+    let scale_x = zoom * if base_width > 0.0 { node.width / base_width } else { 1.0 };
+    let mut path = PathBuilder::fill();
+    let mut previous_out: Option<(f32, f32)> = None;
+    let mut started = false;
+    for anchor in points {
+        let Some(x) = anchor.get("x").and_then(Value::as_f64) else { continue };
+        let Some(y) = anchor.get("y").and_then(Value::as_f64) else { continue };
+        let (x, y) = (x as f32, y as f32);
+        let control = |name: &str, fallback: (f32, f32)| {
+            anchor.get(name).and_then(Value::as_array).and_then(|offset| {
+                Some((fallback.0 + offset.first()?.as_f64()? as f32,
+                    fallback.1 + offset.get(1)?.as_f64()? as f32))
+            }).unwrap_or(fallback)
+        };
+        let target = point(
+            bounds.origin.x + px(x * scale_x),
+            bounds.origin.y + px(y * zoom),
+        );
+        if !started {
+            path.move_to(target);
+            started = true;
+        } else {
+            let outgoing = previous_out.unwrap_or((x, y));
+            let incoming = control("in", (x, y));
+            path.cubic_bezier_to(
+                target,
+                point(bounds.origin.x + px(outgoing.0 * scale_x),
+                    bounds.origin.y + px(outgoing.1 * zoom)),
+                point(bounds.origin.x + px(incoming.0 * scale_x),
+                    bounds.origin.y + px(incoming.1 * zoom)),
+            );
+        }
+        if anchor.get("close").and_then(Value::as_bool) == Some(true) {
+            path.close();
+            started = false;
+            previous_out = None;
+            continue;
+        }
+        previous_out = Some(control("out", (x, y)));
+    }
+    if started { path.close(); }
+    if let Ok(path) = path.build() { window.paint_path(path, color(fill)); }
+}
+
+fn color(value: &str) -> Rgba {
+    let hex = value.trim().trim_start_matches('#');
+    let value = u32::from_str_radix(hex.get(..6).unwrap_or("808080"), 16).unwrap_or(0x808080);
+    let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
+    rgba((value << 8) | u32::from(alpha))
+}

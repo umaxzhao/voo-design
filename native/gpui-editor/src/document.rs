@@ -1,0 +1,344 @@
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{HashMap, HashSet};
+
+const DEFAULT_BACKGROUND: &str = "#525252";
+const DEFAULT_FILL: &str = "#3366ff";
+
+fn default_background() -> String { DEFAULT_BACKGROUND.into() }
+fn default_opacity() -> f32 { 1.0 }
+fn default_visible() -> bool { true }
+
+/// The JavaScript editor's flat, bottom-first node representation. Unknown
+/// fields stay attached so a native round trip does not discard newer data.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Node {
+    pub id: String,
+    pub kind: String,
+    #[serde(default)]
+    pub x: f32,
+    #[serde(default)]
+    pub y: f32,
+    #[serde(default)]
+    pub width: f32,
+    #[serde(default)]
+    pub height: f32,
+    #[serde(default)]
+    pub fill: Option<String>,
+    #[serde(default)]
+    pub parent_id: Option<String>,
+    #[serde(default)]
+    pub is_frame: bool,
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    #[serde(default = "default_visible")]
+    pub visible: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Node {
+    pub fn rect(x: f32, y: f32, width: f32, height: f32) -> Self {
+        Self {
+            id: new_id("rect"),
+            kind: "rect".into(),
+            x,
+            y,
+            width,
+            height,
+            fill: Some(DEFAULT_FILL.into()),
+            parent_id: None,
+            is_frame: false,
+            opacity: 1.0,
+            visible: true,
+            extra: Map::new(),
+        }
+    }
+
+    pub fn frame(x: f32, y: f32, width: f32, height: f32) -> Self {
+        let mut node = Self {
+            id: new_id("frame"),
+            kind: "group".into(),
+            x,
+            y,
+            width,
+            height,
+            fill: Some("#ffffff".into()),
+            parent_id: None,
+            is_frame: true,
+            opacity: 1.0,
+            visible: true,
+            extra: Map::new(),
+        };
+        node.extra.insert("clipContent".into(), Value::Bool(true));
+        node
+    }
+
+    fn contains(&self, x: f32, y: f32) -> bool {
+        self.visible && self.opacity > 0.0 && x >= self.x && y >= self.y &&
+            x <= self.x + self.width && y <= self.y + self.height
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Document {
+    #[serde(default)]
+    pub width: f32,
+    #[serde(default)]
+    pub height: f32,
+    #[serde(default)]
+    pub nodes: Vec<Node>,
+    #[serde(default = "default_background")]
+    pub background_color: String,
+    #[serde(default)]
+    pub is_canvas_root: bool,
+    #[serde(flatten)]
+    pub extra: Map<String, Value>,
+}
+
+impl Document {
+    pub fn new(width: f32, height: f32) -> Self {
+        Self {
+            width,
+            height,
+            nodes: Vec::new(),
+            background_color: DEFAULT_BACKGROUND.into(),
+            is_canvas_root: true,
+            extra: Map::new(),
+        }
+    }
+
+    pub fn add(&mut self, node: Node) -> String {
+        let id = node.id.clone();
+        self.nodes.push(node);
+        id
+    }
+
+    pub fn add_to(&mut self, mut node: Node, parent_id: &str) -> Result<String, String> {
+        if !self.nodes.iter().any(|node| node.id == parent_id) {
+            return Err(format!("missing parent {parent_id}"));
+        }
+        node.parent_id = Some(parent_id.into());
+        Ok(self.add(node))
+    }
+
+    pub fn validate(&self) -> Result<(), String> {
+        let mut ids = HashSet::new();
+        for (index, node) in self.nodes.iter().enumerate() {
+            if node.id.is_empty() || !ids.insert(&node.id) {
+                return Err(format!("empty or duplicate node id at {index}"));
+            }
+            if let Some(parent) = &node.parent_id {
+                let parent_index = self.nodes.iter().position(|candidate| candidate.id == *parent)
+                    .ok_or_else(|| format!("missing parent {parent}"))?;
+                if parent_index >= index {
+                    return Err(format!("parent {parent} does not precede {}", node.id));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn subtree_ids(&self, roots: &HashSet<String>) -> HashSet<String> {
+        let parents: HashMap<_, _> = self.nodes.iter()
+            .map(|node| (node.id.as_str(), node.parent_id.as_deref()))
+            .collect();
+        self.nodes.iter().filter_map(|node| {
+            let mut current = Some(node.id.as_str());
+            let mut visited = HashSet::new();
+            while let Some(id) = current {
+                if roots.contains(id) { return Some(node.id.clone()); }
+                if !visited.insert(id) { return None; }
+                current = parents.get(id).copied().flatten();
+            }
+            None
+        }).collect()
+    }
+
+    pub fn move_nodes(&mut self, roots: &HashSet<String>, dx: f32, dy: f32) -> Result<(), String> {
+        if !dx.is_finite() || !dy.is_finite() {
+            return Err("movement must be finite".into());
+        }
+        if roots.iter().any(|id| !self.nodes.iter().any(|node| &node.id == id)) {
+            return Err("cannot move a missing node".into());
+        }
+        let ids = self.subtree_ids(roots);
+        if roots.iter().any(|id| !ids.contains(id)) {
+            return Err("cannot move a cyclic node".into());
+        }
+        for node in &mut self.nodes {
+            if ids.contains(&node.id) {
+                node.x += dx;
+                node.y += dy;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn resize_subtree(&mut self, root: &str, x: f32, y: f32, width: f32, height: f32) -> Result<(), String> {
+        if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
+            return Err("resize requires finite bounds of at least one pixel".into());
+        }
+        let target = self.nodes.iter().find(|node| node.id == root)
+            .ok_or_else(|| format!("missing node {root}"))?;
+        let (old_x, old_y, old_width, old_height) = (target.x, target.y, target.width, target.height);
+        if old_width <= 0.0 || old_height <= 0.0 {
+            return Err("cannot resize a zero-sized node".into());
+        }
+        let scale_x = width / old_width;
+        let scale_y = height / old_height;
+        let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        for node in &mut self.nodes {
+            if !ids.contains(&node.id) { continue; }
+            node.x = x + (node.x - old_x) * scale_x;
+            node.y = y + (node.y - old_y) * scale_y;
+            node.width *= scale_x;
+            node.height *= scale_y;
+            if let Some(font_size) = node.extra.get_mut("fontSize") {
+                if let Some(value) = font_size.as_f64() {
+                    *font_size = Value::from(value * f64::from(scale_y));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub fn remove_subtree(&mut self, root: &str) -> Result<(), String> {
+        if !self.nodes.iter().any(|node| node.id == root) {
+            return Err(format!("missing node {root}"));
+        }
+        let ids = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        self.nodes.retain(|node| !ids.contains(&node.id));
+        Ok(())
+    }
+
+    pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
+        self.nodes.iter().rev().find(|node| {
+            node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
+        }).or_else(|| self.nodes.iter().rev().find(|node| {
+            node.is_frame && node.contains(x, y) && self.visible_at(node, x, y)
+        }))
+    }
+
+    fn visible_at(&self, node: &Node, x: f32, y: f32) -> bool {
+        let mut parent_id = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent_id {
+            if !visited.insert(id) { return false; }
+            let Some(parent) = self.nodes.iter().find(|candidate| candidate.id == id) else {
+                return false;
+            };
+            if !parent.visible || parent.opacity <= 0.0 { return false; }
+            if parent.is_frame && !parent.contains(x, y) { return false; }
+            parent_id = parent.parent_id.as_deref();
+        }
+        true
+    }
+}
+
+pub struct History {
+    document: Document,
+    undo: Vec<Document>,
+    redo: Vec<Document>,
+}
+
+impl History {
+    pub fn new(document: Document) -> Self {
+        Self { document, undo: Vec::new(), redo: Vec::new() }
+    }
+
+    pub fn document(&self) -> &Document { &self.document }
+    pub fn document_mut(&mut self) -> &mut Document { &mut self.document }
+
+    pub fn commit(&mut self, edit: impl FnOnce(&mut Document) -> Result<(), String>) -> Result<(), String> {
+        let previous = self.document.clone();
+        edit(&mut self.document)?;
+        self.undo.push(previous);
+        self.redo.clear();
+        Ok(())
+    }
+
+    /// Commit a document snapshot captured before a live pointer gesture.
+    pub fn commit_snapshot(&mut self, previous: Document) {
+        self.undo.push(previous);
+        self.redo.clear();
+    }
+
+    pub fn undo(&mut self) -> bool {
+        if let Some(previous) = self.undo.pop() {
+            self.redo.push(std::mem::replace(&mut self.document, previous));
+            true
+        } else { false }
+    }
+
+    pub fn redo(&mut self) -> bool {
+        if let Some(next) = self.redo.pop() {
+            self.undo.push(std::mem::replace(&mut self.document, next));
+            true
+        } else { false }
+    }
+}
+
+fn new_id(prefix: &str) -> String {
+    format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn moving_a_frame_moves_its_descendants_and_undo_restores_them() {
+        let mut history = History::new(Document::new(800.0, 600.0));
+        let frame = history.document_mut().add(Node::frame(20.0, 30.0, 200.0, 150.0));
+        let child = history.document_mut().add_to(Node::rect(40.0, 50.0, 60.0, 40.0), &frame).unwrap();
+        history.commit(|doc| doc.move_nodes(&HashSet::from([frame.clone()]), 15.0, -5.0)).unwrap();
+        let positions = |document: &Document| document.nodes.iter()
+            .map(|node| (node.id.clone(), node.x, node.y)).collect::<Vec<_>>();
+        assert_eq!(positions(history.document())[0].1, 35.0);
+        assert_eq!(positions(history.document())[1].1, 55.0);
+        assert_eq!(positions(history.document())[1].2, 45.0);
+        assert!(history.undo());
+        assert_eq!(positions(history.document())[0].1, 20.0);
+        assert_eq!(positions(history.document())[1].1, 40.0);
+        assert!(history.redo());
+        assert_eq!(positions(history.document())[1].1, 55.0);
+        assert!(history.document.validate().is_ok());
+        assert!(history.document.hit_test(56.0, 46.0).is_some());
+        assert!(history.document.nodes.iter().any(|node| node.id == child));
+    }
+
+    #[test]
+    fn resizing_a_frame_scales_its_children_and_text_size() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(100.0, 100.0, 200.0, 100.0));
+        let mut text = Node::rect(150.0, 125.0, 50.0, 25.0);
+        text.kind = "text".into();
+        text.extra.insert("fontSize".into(), Value::from(20.0));
+        let text = document.add_to(text, &frame).unwrap();
+        document.resize_subtree(&frame, 50.0, 80.0, 400.0, 200.0).unwrap();
+        let frame_node = document.nodes.iter().find(|node| node.id == frame).unwrap();
+        assert_eq!((frame_node.x, frame_node.y, frame_node.width, frame_node.height), (50.0, 80.0, 400.0, 200.0));
+        let text_node = document.nodes.iter().find(|node| node.id == text).unwrap();
+        assert_eq!((text_node.x, text_node.y, text_node.width, text_node.height), (150.0, 130.0, 100.0, 50.0));
+        assert_eq!(text_node.extra["fontSize"], 40.0);
+    }
+
+    #[test]
+    fn serde_preserves_unknown_document_and_node_fields() {
+        let input = serde_json::json!({
+            "width": 800, "height": 600, "backgroundColor": "#525252", "isCanvasRoot": true,
+            "futureDocumentValue": {"keep": true},
+            "nodes": [{"id": "r", "kind": "rect", "x": 1, "y": 2, "width": 30, "height": 40,
+                "fill": "#123456", "futureNodeValue": [1, 2, 3]}]
+        });
+        let document: Document = serde_json::from_value(input.clone()).unwrap();
+        let output = serde_json::to_value(document).unwrap();
+        assert_eq!(output["futureDocumentValue"], input["futureDocumentValue"]);
+        assert_eq!(output["nodes"][0]["futureNodeValue"], input["nodes"][0]["futureNodeValue"]);
+        assert_eq!(output["nodes"][0]["opacity"], 1.0);
+        assert_eq!(output["nodes"][0]["visible"], true);
+    }
+}

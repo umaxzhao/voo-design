@@ -5183,6 +5183,7 @@ dependencies = [
  "async-channel 2.5.0",
  "base64",
  "block2",
+ "embed-resource",
  "gpui",
  "image",
  "objc2",

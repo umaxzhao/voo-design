@@ -30,6 +30,7 @@ pub(super) struct CanvasView {
 }
 
 impl CanvasView {
+    #[cfg_attr(not(target_os = "macos"), allow(unused_variables))]
     pub(super) fn new(
         scene: Scene,
         replay: Option<Replay>,
