@@ -187,12 +187,12 @@ impl EditorView {
             self.status = match std::fs::read_to_string(&path).map_err(|error| error.to_string())
                 .and_then(|text| svg_import::import_svg(&text))
             {
-                Ok(document) => {
+                Ok((document, assets)) => {
                     self.selected.clear();
                     self.history = History::new(document);
                     self.path = None;
-                    self.assets.clear();
-                    self.images.clear();
+                    self.images = decode_images(&assets);
+                    self.assets = assets;
                     self.fitted = false;
                     format!("Imported {}", path.display())
                 }

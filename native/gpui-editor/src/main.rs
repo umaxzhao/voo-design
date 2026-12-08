@@ -36,7 +36,7 @@ fn main() -> ExitCode {
         return match std::fs::read_to_string(input)
             .map_err(|error| error.to_string())
             .and_then(|text| svg_import::import_svg(&text))
-            .and_then(|document| view::document_to_png(&document, &[], scale))
+            .and_then(|(document, assets)| view::document_to_png(&document, &assets, scale))
             .and_then(|bytes| std::fs::write(output, bytes).map_err(|error| error.to_string()))
         {
             Ok(()) => ExitCode::SUCCESS,
