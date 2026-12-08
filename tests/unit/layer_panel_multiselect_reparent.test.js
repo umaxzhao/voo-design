@@ -212,9 +212,10 @@ describe("Linux QA: Multi-selection layer drag reparent into Frame", () => {
     expect(onMove).toBeDefined();
     expect(onUp).toBeDefined();
 
-    // Fast gesture: pointermove activates drag, then drop near edge of container row
-    onMove({ clientX: 20, clientY: 104 });
-    onUp({ clientY: 104 });
+    // Fast gesture: pointermove activates drag, then drop on the container
+    // row's body (the edge inset deliberately keeps gaps as reorder targets).
+    onMove({ clientX: 20, clientY: 114 });
+    onUp({ clientY: 114 });
 
     expect(onDrop).toHaveBeenCalledTimes(1);
     expect(onDrop).toHaveBeenCalledWith("rect-1", null, "target-root", expect.any(String), ["rect-1", "rect-2"]);

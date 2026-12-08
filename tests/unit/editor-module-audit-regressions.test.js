@@ -307,8 +307,14 @@ describe("keyboard arrow nudging for groups and pen anchors", () => {
     // Cut at middle anchor (local (50, 0) -> doc (100, 100)) splits into 2 rebased paths before top-rect
     expect(penTools.api.cutAt({ x: 100, y: 100 })).toBe(true);
     expect(doc.nodes.map((n) => n.id)).toEqual(["rot-path", expect.any(String), "top-rect"]);
-    expect(doc.nodes[0]).toMatchObject({ x: 74.5, y: 74.5, width: 50 });
-    expect(doc.nodes[1]).toMatchObject({ x: 74.5, y: 124.5, width: 50 });
+    // Rebased halves keep the segment centres at (100, 75) and (100, 125);
+    // trigonometry leaves ~5e-7 doc px of drift, so compare with tolerance.
+    expect(doc.nodes[0].x).toBeCloseTo(75, 4);
+    expect(doc.nodes[0].y).toBeCloseTo(75, 4);
+    expect(doc.nodes[0].width).toBe(50);
+    expect(doc.nodes[1].x).toBeCloseTo(75, 4);
+    expect(doc.nodes[1].y).toBeCloseTo(125, 4);
+    expect(doc.nodes[1].width).toBe(50);
     expect(doc.nodes[1].points[0]).toMatchObject({ x: 0, y: 0 });
   });
 });

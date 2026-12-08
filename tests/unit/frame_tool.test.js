@@ -30,9 +30,11 @@ describe("Frame tool", () => {
     );
     const selectIndex = markup.indexOf('aria-label="editor.tool.select"');
     const frameIndex = markup.indexOf('aria-label="editor.tool.frame"');
-    const cropIndex = markup.indexOf('aria-label="editor.tool.crop"');
+    // Crop lives in the Select family menu, not as a separate toolbar button.
+    // The Frame button must stay before that menu's trigger in the toolbar.
+    const selectMenuIndex = markup.indexOf('aria-haspopup="menu"');
     expect(selectIndex).toBeLessThan(frameIndex);
-    expect(frameIndex).toBeLessThan(cropIndex);
+    expect(selectMenuIndex).toBeLessThan(frameIndex);
   });
 
   it("passes TOOL.FRAME to onTool when clicked and exposes Section in its dropdown", () => {
