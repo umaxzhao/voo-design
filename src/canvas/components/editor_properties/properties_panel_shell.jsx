@@ -39,7 +39,7 @@ export default function PropertiesPanelShell({
   return (
     <aside
       data-testid={testId}
-      tabIndex={-1}
+      tabIndex={0}
       data-rail-label={ariaLabel ?? t("editor.properties")}
       aria-label={ariaLabel ?? t("editor.properties")}
       className={panelClass}

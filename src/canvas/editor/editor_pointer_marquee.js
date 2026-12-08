@@ -81,7 +81,9 @@ export function createMarqueePointerGestures({
       return;
     }
     const selected = api.getSelected?.();
-    let host =
+    // A plain shape is a valid host: the marquee is geometric, so drawing it
+    // must not mutate the shape by adding an empty picture fill.
+    const host =
       (isPixelPaintTarget(selected) ? selected : null) ??
       imageAt(api.getDocument(), rawPoint) ??
       api
@@ -95,9 +97,6 @@ export function createMarqueePointerGestures({
             !node.locked &&
             !node.lockImagePixels,
         );
-    if (host && host.kind !== NODE_KIND.IMAGE) {
-      host = api.ensurePictureFill?.(host.id) ?? null;
-    }
     if (!host) {
       if (selectionModeOf(event) === "replace") api.clearPixelSelection();
       return;
