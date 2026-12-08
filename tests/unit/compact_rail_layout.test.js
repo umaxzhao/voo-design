@@ -59,9 +59,10 @@ describe("compact rail layout (641-1023px)", () => {
     expect(css).toContain("border-radius: 999px");
     expect(css).not.toContain("writing-mode");
     expect(css).not.toContain("content: attr(data-rail-label)");
-    // Hovering either pill opens its panel.
-    expect(css).toContain('[data-testid="editor-layers-panel"]:hover');
-    expect(css).toContain('[data-testid="editor-properties-panel"]:hover');
+    // Hovering or focusing either pill opens its panel (focus covers touch and
+    // the keyboard).
+    expect(css).toContain('[data-testid="editor-layers-panel"]:is(:hover, :focus-within)');
+    expect(css).toContain('[data-testid="editor-properties-panel"]:is(:hover, :focus-within)');
     expect(css).toContain("width: 16rem");
     expect(css).toContain("border-radius: 0.875rem");
   });

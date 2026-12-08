@@ -127,10 +127,19 @@ export function createDrawingPointerGestures(ctx) {
   function startRetouch(event, requestedMode = null) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    const target = isPixelPaintTarget(selected)
+    let target = isPixelPaintTarget(selected)
       ? selected
       : imageAt(api.getDocument(), point);
     if (!target) return;
+    if (target.kind !== NODE_KIND.IMAGE) {
+      // Retouch reads picture pixels; a colour-only shape has none.
+      if (!pictureFillOf(target)) {
+        api.setRegionHint?.("editor.pixel.needPicture", "error");
+        return;
+      }
+      target = api.ensurePictureFill?.(target.id) ?? null;
+      if (!target) return;
+    }
     const mode = requestedMode || api.getTool();
     api.beginPaintStroke(target.id, strokeOptions(mode, event));
     api.paintStrokeTo(point, pressureOf(event));
@@ -140,10 +149,18 @@ export function createDrawingPointerGestures(ctx) {
   function startEraser(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    const target = isPixelPaintTarget(selected)
+    let target = isPixelPaintTarget(selected)
       ? selected
       : imageAt(api.getDocument(), point);
     if (!target) return;
+    if (target.kind !== NODE_KIND.IMAGE) {
+      if (!pictureFillOf(target)) {
+        api.setRegionHint?.("editor.pixel.needPicture", "error");
+        return;
+      }
+      target = api.ensurePictureFill?.(target.id) ?? null;
+      if (!target) return;
+    }
     if (!api.beginPaintStroke(target.id, strokeOptions("erase", event))) return;
     api.paintStrokeTo(point, pressureOf(event));
     setGesture({ kind: "paint", tool: TOOL.ERASER, lastPoint: point });

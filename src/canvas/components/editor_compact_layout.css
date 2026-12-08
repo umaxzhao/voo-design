@@ -350,11 +350,11 @@
 
 /* Expanded: the panel takes its usual column while hovered. */
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:hover,
+  [data-testid="editor-layers-panel"]:is(:hover, :focus-within),
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:hover,
+  [data-testid="editor-properties-panel"]:is(:hover, :focus-within),
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:hover {
+  [data-testid="editor-history-panel"]:is(:hover, :focus-within) {
   top: 6.5rem;
   bottom: 5rem;
   height: auto;
@@ -369,17 +369,17 @@
 }
 
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:hover::after,
+  [data-testid="editor-layers-panel"]:is(:hover, :focus-within)::after,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:hover::after,
+  [data-testid="editor-properties-panel"]:is(:hover, :focus-within)::after,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:hover::after,
+  [data-testid="editor-history-panel"]:is(:hover, :focus-within)::after,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:hover::before,
+  [data-testid="editor-layers-panel"]:is(:hover, :focus-within)::before,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:hover::before,
+  [data-testid="editor-properties-panel"]:is(:hover, :focus-within)::before,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:hover::before {
+  [data-testid="editor-history-panel"]:is(:hover, :focus-within)::before {
   display: none;
 }
 
@@ -395,11 +395,11 @@
 }
 
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-layers-panel"]:hover > *,
+  [data-testid="editor-layers-panel"]:is(:hover, :focus-within) > *,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-properties-panel"]:hover > *,
+  [data-testid="editor-properties-panel"]:is(:hover, :focus-within) > *,
 [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-  [data-testid="editor-history-panel"]:hover > * {
+  [data-testid="editor-history-panel"]:is(:hover, :focus-within) > * {
   visibility: visible;
   pointer-events: auto;
 }
@@ -410,50 +410,31 @@
   display: none;
 }
 
-/* Touch screens have no hover: tapping the grabber focuses the panel
-   (tabindex -1) and keeps it open until the tap goes elsewhere. */
-@media (hover: none) {
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-layers-panel"]:focus-within,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-properties-panel"]:focus-within,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-history-panel"]:focus-within {
-    top: 6.5rem;
-    bottom: 5rem;
-    height: auto;
-    width: 16rem;
-    padding: 0.75rem;
-    overflow: hidden;
-    border-radius: 0.875rem;
-    background: rgba(0, 0, 0, 0.95);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
-    backdrop-filter: blur(12px);
-    z-index: 45;
-  }
+/* The toolbar scrolls horizontally in the rail band too; let touch pan it
+   instead of being claimed by the canvas gestures underneath. */
+[data-testid="design-editor"].editor-compact-rail [data-testid="editor-toolbar"] > div {
+  touch-action: pan-x;
+}
 
+/* Touch needs a real 44px target, not the 4px visual grabber. */
+@media (pointer: coarse) {
   [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-layers-panel"]:focus-within::after,
+    [data-testid="editor-layers-panel"]::before,
   [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-properties-panel"]:focus-within::after,
+    [data-testid="editor-properties-panel"]::before,
   [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-history-panel"]:focus-within::after,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-layers-panel"]:focus-within::before,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-properties-panel"]:focus-within::before,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-history-panel"]:focus-within::before {
-    display: none;
+    [data-testid="editor-history-panel"]::before {
+    inset: -1rem -0.75rem;
   }
+}
 
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-layers-panel"]:focus-within > *,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-properties-panel"]:focus-within > *,
-  [data-testid="design-editor"].editor-compact-rail:not([data-comments-open="true"])
-    [data-testid="editor-history-panel"]:focus-within > * {
-    visibility: visible;
-    pointer-events: auto;
+@media (prefers-reduced-motion: reduce) {
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-layers-panel"],
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-properties-panel"],
+  [data-testid="design-editor"].editor-compact-rail
+    [data-testid="editor-history-panel"] {
+    transition: none;
   }
 }
