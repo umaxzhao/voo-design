@@ -277,125 +277,288 @@ impl Document {
         Ok(true)
     }
 
-    /// Reflow every frame that opts into Auto Layout, deepest frames first so a
-    /// nested frame is already sized when its parent places it.
-    ///
-    /// Supports direction, gap, padding, `justifyContent`, `alignItems`
-    /// (including stretch) and main-axis hug sizing. Wrapping and per-child
-    /// `layoutWidth`/`layoutHeight` fill are not resolved yet; absolute
-    /// children keep their own positions.
+    /// Reflow every frame that opts into Auto Layout, mirroring the canvas
+    /// renderer: a bottom-up measuring pass resolves hug sizes, then a top-down
+    /// arrange pass assigns fill/stretch sizes and places children.
     pub fn reflow(&mut self) {
-        for index in (0..self.nodes.len()).rev() {
-            if !self.nodes[index].is_frame { continue; }
-            let Some(layout) = self.nodes[index].extra.get("autoLayout").and_then(Value::as_object).cloned() else { continue };
-            let horizontal = layout.get("direction").and_then(Value::as_str) != Some("vertical");
-            let number = |value: Option<&Value>| value.and_then(Value::as_f64).unwrap_or(0.0) as f32;
-            let gap = number(layout.get("gap")).max(0.0);
-            let padding = layout.get("padding");
-            let pad = |key: &str| padding.and_then(|value| value.get(key)).and_then(Value::as_f64).unwrap_or(0.0) as f32;
-            let (pad_top, pad_right, pad_bottom, pad_left) = (pad("top"), pad("right"), pad("bottom"), pad("left"));
-            let justify = layout.get("justifyContent").and_then(Value::as_str).unwrap_or("start");
-            let align = layout.get("alignItems").and_then(Value::as_str).unwrap_or("start");
-            let main_hug = if horizontal {
-                layout.get("widthMode").and_then(Value::as_str) == Some("hug")
-            } else {
-                layout.get("heightMode").and_then(Value::as_str) == Some("hug")
-            };
-            let clamp_axis = |value: f32, min: Option<&Value>, max: Option<&Value>| {
-                let mut size = value.max(0.0);
-                if let Some(max) = max.and_then(Value::as_f64) { size = size.min(max as f32); }
-                if let Some(min) = min.and_then(Value::as_f64) { size = size.max(min as f32); }
-                size
-            };
-
-            let frame = &self.nodes[index];
-            let frame_id = frame.id.clone();
-            let (frame_x, frame_y) = (frame.x, frame.y);
-            let (mut frame_width, mut frame_height) = (frame.width, frame.height);
-
-            let children: Vec<(String, f32, f32)> = self.nodes.iter()
-                .filter(|node| {
-                    node.parent_id.as_deref() == Some(frame_id.as_str()) && node.visible &&
-                        node.extra.get("layoutPosition").and_then(Value::as_str) != Some("absolute")
-                })
-                .map(|node| (node.id.clone(), node.width, node.height))
-                .collect();
-            if children.is_empty() { continue; }
-
-            let count = children.len();
-            let main_sizes: Vec<f32> = children.iter()
-                .map(|(_, width, height)| if horizontal { *width } else { *height })
-                .collect();
-            let total_main: f32 = main_sizes.iter().sum::<f32>() + gap * (count as f32 - 1.0);
-
-            if main_hug {
-                let clamped = clamp_axis(
-                    total_main + if horizontal { pad_left + pad_right } else { pad_top + pad_bottom },
-                    layout.get(if horizontal { "minWidth" } else { "minHeight" }),
-                    layout.get(if horizontal { "maxWidth" } else { "maxHeight" }),
-                );
-                if horizontal { frame_width = clamped; } else { frame_height = clamped; }
-                if let Some(node) = self.nodes.get_mut(index) {
-                    node.width = frame_width.max(1.0);
-                    node.height = frame_height.max(1.0);
-                }
-                frame_width = frame_width.max(1.0);
-                frame_height = frame_height.max(1.0);
+        let frames: Vec<String> = self.nodes.iter()
+            .filter(|node| node.is_frame && node.extra.contains_key("autoLayout"))
+            .map(|node| node.id.clone())
+            .collect();
+        let mut measured = HashSet::new();
+        for id in &frames {
+            self.measure_auto_layout(id, &mut measured);
+        }
+        let mut arranged = HashSet::new();
+        for id in &frames {
+            if !self.has_auto_layout_ancestor(id) {
+                self.arrange_auto_layout(id, false, false, &mut arranged);
             }
+        }
+    }
 
-            let inner_main = if horizontal {
-                frame_width - pad_left - pad_right
-            } else {
-                frame_height - pad_top - pad_bottom
-            };
-            let inner_cross = if horizontal {
-                frame_height - pad_top - pad_bottom
-            } else {
-                frame_width - pad_left - pad_right
-            };
-            let free = inner_main - total_main;
-            let count_f = count as f32;
-            let free = free.max(0.0);
-            let (leading, extra) = match justify {
-                "center" => (free / 2.0, 0.0),
-                "end" => (free, 0.0),
-                "space-between" if count > 1 => (0.0, free / (count_f - 1.0)),
-                "space-around" => (free / (2.0 * count_f), free / count_f),
-                "space-evenly" => (free / (count_f + 1.0), free / (count_f + 1.0)),
-                _ => (0.0, 0.0),
-            };
+    fn has_auto_layout_ancestor(&self, id: &str) -> bool {
+        let mut parent = self.nodes.iter().find(|node| node.id == id).and_then(|node| node.parent_id.clone());
+        let mut visited = HashSet::new();
+        while let Some(current) = parent {
+            if !visited.insert(current.clone()) { break; }
+            let Some(node) = self.nodes.iter().find(|node| node.id == current) else { break };
+            if node.is_frame && node.extra.contains_key("autoLayout") { return true; }
+            parent = node.parent_id.clone();
+        }
+        false
+    }
 
-            let cross_start = if horizontal { frame_y + pad_top } else { frame_x + pad_left };
-            let mut cursor = if horizontal { frame_x + pad_left } else { frame_y + pad_top } + leading;
-            let mut placements = Vec::with_capacity(count);
-            for ((id, width, height), main) in children.iter().zip(main_sizes.iter()) {
-                let cross_size = if horizontal { *height } else { *width };
-                let (cross, stretch) = match align {
-                    "center" => (cross_start + (inner_cross - cross_size) / 2.0, None),
-                    "end" => (cross_start + inner_cross - cross_size, None),
-                    "stretch" => (cross_start, Some(inner_cross.max(1.0))),
-                    _ => (cross_start, None),
-                };
-                let (x, y, target_width, target_height) = if horizontal {
-                    (cursor, cross, *width, stretch.unwrap_or(*height))
+    fn auto_layout(&self, id: &str) -> Option<Map<String, Value>> {
+        self.nodes.iter().find(|node| node.id == id)?
+            .extra.get("autoLayout").and_then(Value::as_object).cloned()
+    }
+
+    fn auto_layout_children(&self, id: &str) -> Vec<LayoutChild> {
+        self.nodes.iter()
+            .filter(|node| {
+                node.parent_id.as_deref() == Some(id) && node.visible &&
+                    node.extra.get("layoutPosition").and_then(Value::as_str) != Some("absolute")
+            })
+            .map(|node| LayoutChild {
+                id: node.id.clone(),
+                width: node.width.max(0.0),
+                height: node.height.max(0.0),
+                original_width: node.width,
+                original_height: node.height,
+                layout_width: node.extra.get("layoutWidth").and_then(Value::as_str).map(str::to_owned),
+                layout_height: node.extra.get("layoutHeight").and_then(Value::as_str).map(str::to_owned),
+                auto_layout: node.is_frame && node.extra.contains_key("autoLayout"),
+                pinned_main: false,
+                pinned_cross: false,
+                target_x: node.x,
+                target_y: node.y,
+            })
+            .collect()
+    }
+
+    /// Bottom-up: resolve hug sizes so a parent measures its children last.
+    fn measure_auto_layout(&mut self, id: &str, measured: &mut HashSet<String>) {
+        if measured.contains(id) { return; }
+        let nested: Vec<String> = self.nodes.iter()
+            .filter(|node| node.parent_id.as_deref() == Some(id) && node.is_frame
+                && node.extra.contains_key("autoLayout"))
+            .map(|node| node.id.clone())
+            .collect();
+        for child in nested {
+            self.measure_auto_layout(&child, measured);
+        }
+        let Some(layout) = self.auto_layout(id) else { measured.insert(id.to_owned()); return };
+        let horizontal = layout.direction(&layout) != "vertical";
+        let gap = layout.number("gap").max(0.0);
+        let (top, right, bottom, left) = layout.padding();
+        let (main_leading, main_trailing, cross_leading, cross_trailing) = if horizontal {
+            (left, right, top, bottom)
+        } else {
+            (top, bottom, left, right)
+        };
+        let wrap = layout.get("wrap").and_then(Value::as_bool).unwrap_or(false);
+        let cross_gap = layout.get("crossGap").and_then(Value::as_f64).map(|value| value as f32).unwrap_or(gap);
+        let main_hug = if horizontal { layout.mode("widthMode") == "hug" } else { layout.mode("heightMode") == "hug" };
+        let cross_hug = if horizontal { layout.mode("heightMode") == "hug" } else { layout.mode("widthMode") == "hug" };
+        let children = self.auto_layout_children(id);
+        let (mut width, mut height) = self.nodes.iter().find(|node| node.id == id)
+            .map(|node| (node.width, node.height)).unwrap_or((0.0, 0.0));
+
+        let extent: f32 = children.iter().map(|child| child.extent(horizontal)).sum::<f32>()
+            + gap * children.len().saturating_sub(1) as f32;
+        let mut main_size = if main_hug { extent + main_leading + main_trailing }
+            else if horizontal { width } else { height };
+        main_size = clamp_axis(main_size,
+            layout.get(if horizontal { "minWidth" } else { "minHeight" }),
+            layout.get(if horizontal { "maxWidth" } else { "maxHeight" }));
+        if horizontal { width = main_size } else { height = main_size };
+
+        let inner_main = (main_size - main_leading - main_trailing).max(0.0);
+        let lines = layout_lines(&children, horizontal, inner_main, gap, wrap);
+        let line_crosses = line_crosses(&children, &lines, horizontal);
+        let cross_content = line_crosses.iter().sum::<f32>()
+            + if wrap { cross_gap * lines.len().saturating_sub(1) as f32 } else { 0.0 };
+        let mut cross_size = if cross_hug { cross_content + cross_leading + cross_trailing }
+            else if horizontal { height } else { width };
+        cross_size = clamp_axis(cross_size,
+            layout.get(if horizontal { "minHeight" } else { "minWidth" }),
+            layout.get(if horizontal { "maxHeight" } else { "maxWidth" }));
+        if horizontal { height = cross_size } else { width = cross_size };
+
+        if let Some(node) = self.nodes.iter_mut().find(|node| node.id == id) {
+            node.width = width.max(0.0);
+            node.height = height.max(0.0);
+        }
+        measured.insert(id.to_owned());
+    }
+
+    /// Top-down: share fill space, place lines and children, then recurse.
+    fn arrange_auto_layout(&mut self, id: &str, pinned_main: bool, pinned_cross: bool, arranged: &mut HashSet<String>) {
+        if arranged.contains(id) { return; }
+        arranged.insert(id.to_owned());
+        let Some(layout) = self.auto_layout(id) else { return };
+        let horizontal = layout.direction(&layout) != "vertical";
+        let gap = layout.number("gap").max(0.0);
+        let (top, right, bottom, left) = layout.padding();
+        let (main_leading, main_trailing, cross_leading, cross_trailing) = if horizontal {
+            (left, right, top, bottom)
+        } else {
+            (top, bottom, left, right)
+        };
+        let wrap = layout.get("wrap").and_then(Value::as_bool).unwrap_or(false);
+        let cross_gap = layout.get("crossGap").and_then(Value::as_f64).map(|value| value as f32).unwrap_or(gap);
+        let justify = layout.mode_or("justifyContent", "start");
+        let align = layout.mode_or("alignItems", "start");
+        let align_content = layout.mode_or("alignContent", "start");
+        let main_hug = (if horizontal { layout.mode("widthMode") == "hug" } else { layout.mode("heightMode") == "hug" })
+            && !pinned_main;
+        let cross_hug = (if horizontal { layout.mode("heightMode") == "hug" } else { layout.mode("widthMode") == "hug" })
+            && !pinned_cross;
+
+        let mut children = self.auto_layout_children(id);
+        if children.is_empty() { return; }
+        let (frame_x, frame_y) = self.nodes.iter().find(|node| node.id == id)
+            .map(|node| (node.x, node.y)).unwrap_or((0.0, 0.0));
+        let (mut width, mut height) = self.nodes.iter().find(|node| node.id == id)
+            .map(|node| (node.width, node.height)).unwrap_or((0.0, 0.0));
+        width = clamp_axis(width, layout.get("minWidth"), layout.get("maxWidth"));
+        height = clamp_axis(height, layout.get("minHeight"), layout.get("maxHeight"));
+
+        let inner_main = (if horizontal { width } else { height } - main_leading - main_trailing).max(0.0);
+        let lines = layout_lines(&children, horizontal, inner_main, gap, wrap);
+        let line_crosses = line_crosses(&children, &lines, horizontal);
+        let cross_content = line_crosses.iter().sum::<f32>()
+            + if wrap { cross_gap * lines.len().saturating_sub(1) as f32 } else { 0.0 };
+
+        // A wrapped hug frame re-derives its cross size from the final lines.
+        if cross_hug {
+            let cross_size = clamp_axis(cross_content + cross_leading + cross_trailing,
+                layout.get(if horizontal { "minHeight" } else { "minWidth" }),
+                layout.get(if horizontal { "maxHeight" } else { "maxWidth" }));
+            if horizontal { height = cross_size } else { width = cross_size };
+        }
+        let inner_cross = (if horizontal { height } else { width } - cross_leading - cross_trailing).max(0.0);
+
+        // Main-axis fill: only a bounded, non-wrapped axis shares free space.
+        if !main_hug && !wrap {
+            let fills: Vec<usize> = children.iter().enumerate()
+                .filter(|(_, child)| child.main_mode(horizontal) == Some("fill"))
+                .map(|(index, _)| index).collect();
+            if !fills.is_empty() {
+                let fixed: f32 = children.iter().enumerate()
+                    .filter(|(index, _)| !fills.contains(index))
+                    .map(|(_, child)| child.extent(horizontal)).sum();
+                let remaining = (inner_main - fixed - gap * children.len().saturating_sub(1) as f32).max(0.0);
+                let share = remaining / fills.len() as f32;
+                for index in fills {
+                    let (min, max) = self.child_limits(&children[index], horizontal);
+                    let value = clamp_limits(share, min, max);
+                    children[index].set_main(horizontal, value);
+                    children[index].pinned_main = true;
+                }
+            }
+        }
+
+        // Stretch and cross-axis fill.
+        if !cross_hug {
+            if align == "stretch" {
+                if wrap {
+                    for (line_index, line) in lines.iter().enumerate() {
+                        for &index in line {
+                            children[index].set_cross(horizontal, line_crosses[line_index]);
+                            children[index].pinned_cross = true;
+                        }
+                    }
                 } else {
-                    (cross, cursor, stretch.unwrap_or(*width), *height)
-                };
-                placements.push((id.clone(), x, y, target_width, target_height));
-                cursor += main + gap + extra;
-            }
-
-            for (id, x, y, target_width, target_height) in placements {
-                let Some(node) = self.nodes.iter().find(|node| node.id == id) else { continue };
-                if (node.width - target_width).abs() > 0.01 || (node.height - target_height).abs() > 0.01 {
-                    let (current_x, current_y) = (node.x, node.y);
-                    let _ = self.resize_subtree(&id, current_x, current_y,
-                        target_width.max(1.0), target_height.max(1.0));
+                    for child in &mut children {
+                        child.set_cross(horizontal, inner_cross);
+                        child.pinned_cross = true;
+                    }
                 }
-                let Some(node) = self.nodes.iter().find(|node| node.id == id) else { continue };
-                let (dx, dy) = (x - node.x, y - node.y);
-                let _ = self.move_nodes(&HashSet::from([id.clone()]), dx, dy);
             }
+            if wrap {
+                for (line_index, line) in lines.iter().enumerate() {
+                    for &index in line {
+                        if children[index].cross_mode(horizontal) == Some("fill") {
+                            children[index].set_cross(horizontal, line_crosses[line_index]);
+                            children[index].pinned_cross = true;
+                        }
+                    }
+                }
+            } else {
+                for child in &mut children {
+                    if child.cross_mode(horizontal) == Some("fill") {
+                        child.set_cross(horizontal, inner_cross);
+                        child.pinned_cross = true;
+                    }
+                }
+            }
+        }
+
+        let cross_free = if wrap { (inner_cross - cross_content).max(0.0) } else { 0.0 };
+        let (cross_offset, cross_extra) = distribution(align_content, cross_free, lines.len());
+        let mut line_cursor = cross_leading + cross_offset;
+        for (line_index, line) in lines.iter().enumerate() {
+            let line_main: f32 = line.iter().map(|&index| children[index].extent(horizontal)).sum::<f32>()
+                + gap * line.len().saturating_sub(1) as f32;
+            let main_free = (inner_main - line_main).max(0.0);
+            let (main_offset, main_extra) = distribution(justify, main_free, line.len());
+            let mut cursor = main_leading + main_offset;
+            for &index in line {
+                let child_cross = children[index].cross_extent(horizontal);
+                let child_main = children[index].extent(horizontal);
+                let cross = if wrap {
+                    let free = (line_crosses[line_index] - child_cross).max(0.0);
+                    line_cursor + match align { "center" => free / 2.0, "end" => free, _ => 0.0 }
+                } else {
+                    let free = (inner_cross - child_cross).max(0.0);
+                    cross_leading + match align { "center" => free / 2.0, "end" => free, _ => 0.0 }
+                };
+                let x = frame_x + if horizontal { cursor } else { cross };
+                let y = frame_y + if horizontal { cross } else { cursor };
+                children[index].target_x = x;
+                children[index].target_y = y;
+                cursor += child_main + gap + main_extra;
+            }
+            line_cursor += line_crosses[line_index] + cross_gap + cross_extra;
+        }
+
+        for child in &children {
+            if (child.width - child.original_width).abs() > 0.001
+                || (child.height - child.original_height).abs() > 0.001
+            {
+                if let Some(node) = self.nodes.iter_mut().find(|node| node.id == child.id) {
+                    let resized_width = (child.width - child.original_width).abs() > 0.001;
+                    node.width = child.width.max(0.0);
+                    node.height = child.height.max(0.0);
+                    if resized_width && node.kind == "text" {
+                        node.extra.insert("boxWidth".into(), Value::from(child.width));
+                    }
+                }
+            }
+            let Some(node) = self.nodes.iter().find(|node| node.id == child.id) else { continue };
+            let (dx, dy) = (child.target_x - node.x, child.target_y - node.y);
+            let _ = self.move_nodes(&HashSet::from([child.id.clone()]), dx, dy);
+        }
+
+        for child in &children {
+            if child.auto_layout {
+                self.arrange_auto_layout(&child.id, child.pinned_main, child.pinned_cross, arranged);
+            }
+        }
+    }
+
+    /// The child's own Auto Layout min/max, used when a parent assigns a size.
+    fn child_limits(&self, child: &LayoutChild, horizontal: bool) -> (Option<f32>, Option<f32>) {
+        if !child.auto_layout { return (None, None); }
+        let Some(layout) = self.auto_layout(&child.id) else { return (None, None) };
+        if horizontal {
+            (layout.get("minWidth").and_then(Value::as_f64).map(|value| value as f32),
+                layout.get("maxWidth").and_then(Value::as_f64).map(|value| value as f32))
+        } else {
+            (layout.get("minHeight").and_then(Value::as_f64).map(|value| value as f32),
+                layout.get("maxHeight").and_then(Value::as_f64).map(|value| value as f32))
         }
     }
 
@@ -1088,6 +1251,134 @@ fn new_id(prefix: &str) -> String {
     format!("{prefix}-{}", uuid::Uuid::new_v4().simple())
 }
 
+/// One flow child while a frame is being laid out.
+struct LayoutChild {
+    id: String,
+    width: f32,
+    height: f32,
+    original_width: f32,
+    original_height: f32,
+    layout_width: Option<String>,
+    layout_height: Option<String>,
+    auto_layout: bool,
+    pinned_main: bool,
+    pinned_cross: bool,
+    target_x: f32,
+    target_y: f32,
+}
+
+impl LayoutChild {
+    fn extent(&self, horizontal: bool) -> f32 {
+        if horizontal { self.width.max(0.0) } else { self.height.max(0.0) }
+    }
+
+    fn cross_extent(&self, horizontal: bool) -> f32 {
+        if horizontal { self.height.max(0.0) } else { self.width.max(0.0) }
+    }
+
+    fn main_mode(&self, horizontal: bool) -> Option<&str> {
+        if horizontal { self.layout_width.as_deref() } else { self.layout_height.as_deref() }
+    }
+
+    fn cross_mode(&self, horizontal: bool) -> Option<&str> {
+        if horizontal { self.layout_height.as_deref() } else { self.layout_width.as_deref() }
+    }
+
+    fn set_main(&mut self, horizontal: bool, value: f32) {
+        if horizontal { self.width = value } else { self.height = value }
+    }
+
+    fn set_cross(&mut self, horizontal: bool, value: f32) {
+        if horizontal { self.height = value } else { self.width = value }
+    }
+}
+
+trait LayoutMap {
+    fn number(&self, key: &str) -> f32;
+    fn mode(&self, key: &str) -> &str;
+    fn mode_or<'a>(&'a self, key: &str, fallback: &'a str) -> &'a str;
+    fn direction<'a>(&'a self, _layout: &'a Map<String, Value>) -> &'a str;
+    fn padding(&self) -> (f32, f32, f32, f32);
+}
+
+impl LayoutMap for Map<String, Value> {
+    fn number(&self, key: &str) -> f32 {
+        self.get(key).and_then(Value::as_f64).unwrap_or(0.0) as f32
+    }
+
+    fn mode(&self, key: &str) -> &str {
+        self.get(key).and_then(Value::as_str).unwrap_or("fixed")
+    }
+
+    fn mode_or<'a>(&'a self, key: &str, fallback: &'a str) -> &'a str {
+        self.get(key).and_then(Value::as_str).unwrap_or(fallback)
+    }
+
+    fn direction<'a>(&'a self, layout: &'a Map<String, Value>) -> &'a str {
+        layout.get("direction").and_then(Value::as_str).unwrap_or("horizontal")
+    }
+
+    fn padding(&self) -> (f32, f32, f32, f32) {
+        let pad = |key: &str| self.get("padding").and_then(|value| value.get(key))
+            .and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        (pad("top"), pad("right"), pad("bottom"), pad("left"))
+    }
+}
+
+fn clamp_axis(value: f32, min: Option<&Value>, max: Option<&Value>) -> f32 {
+    let mut size = value.max(0.0);
+    if let Some(max) = max.and_then(Value::as_f64) { size = size.min(max as f32); }
+    if let Some(min) = min.and_then(Value::as_f64) { size = size.max(min as f32); }
+    size
+}
+
+fn clamp_limits(value: f32, min: Option<f32>, max: Option<f32>) -> f32 {
+    let mut size = value.max(0.0);
+    if let Some(max) = max { size = size.min(max); }
+    if let Some(min) = min { size = size.max(min); }
+    size
+}
+
+fn distribution(mode: &str, free: f32, count: usize) -> (f32, f32) {
+    let free = free.max(0.0);
+    let count = count as f32;
+    match mode {
+        "center" => (free / 2.0, 0.0),
+        "end" => (free, 0.0),
+        "space-between" if count > 1.0 => (0.0, free / (count - 1.0)),
+        "space-around" if count > 0.0 => (free / (2.0 * count), free / count),
+        "space-evenly" if count > 0.0 => (free / (count + 1.0), free / (count + 1.0)),
+        _ => (0.0, 0.0),
+    }
+}
+
+fn layout_lines(children: &[LayoutChild], horizontal: bool, inner_main: f32, gap: f32, wrap: bool) -> Vec<Vec<usize>> {
+    if children.is_empty() { return Vec::new(); }
+    if !wrap { return vec![(0..children.len()).collect()]; }
+    let mut lines = Vec::new();
+    let mut line: Vec<usize> = Vec::new();
+    let mut used = 0.0;
+    for (index, child) in children.iter().enumerate() {
+        let size = child.extent(horizontal);
+        let addition = if line.is_empty() { size } else { gap + size };
+        if !line.is_empty() && used + addition > inner_main + 1e-6 {
+            lines.push(std::mem::take(&mut line));
+            line.push(index);
+            used = size;
+        } else {
+            line.push(index);
+            used += addition;
+        }
+    }
+    if !line.is_empty() { lines.push(line); }
+    lines
+}
+
+fn line_crosses(children: &[LayoutChild], lines: &[Vec<usize>], horizontal: bool) -> Vec<f32> {
+    lines.iter().map(|line| line.iter()
+        .map(|&index| children[index].cross_extent(horizontal)).fold(0.0, f32::max)).collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1506,6 +1797,74 @@ mod tests {
         assert_eq!(node.height, 100.0);
         assert_eq!(node.x, 90.0);
         assert_eq!(node.y, 0.0);
+    }
+
+    #[test]
+    fn reflow_wraps_lines_and_spaces_them_across_the_cross_axis() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 100.0, 200.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "wrap": true, "gap": 5, "crossGap": 7,
+            "alignItems": "start", "alignContent": "start"
+        }));
+        let frame_id = document.add(frame);
+        let first = document.add_to(Node::rect(0.0, 0.0, 40.0, 10.0), &frame_id).unwrap();
+        let second = document.add_to(Node::rect(0.0, 0.0, 40.0, 10.0), &frame_id).unwrap();
+        let third = document.add_to(Node::rect(0.0, 0.0, 40.0, 10.0), &frame_id).unwrap();
+        document.reflow();
+        let position = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.x, node.y)
+        };
+        assert_eq!(position(&document, &first), (0.0, 0.0));
+        assert_eq!(position(&document, &second), (45.0, 0.0));
+        // Third child does not fit (85 + 5 + 40 > 100) so it starts a line.
+        assert_eq!(position(&document, &third), (0.0, 17.0));
+    }
+
+    #[test]
+    fn reflow_shares_main_axis_space_between_fill_children() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 200.0, 100.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 10, "alignItems": "start"
+        }));
+        let frame_id = document.add(frame);
+        let fixed = document.add_to(Node::rect(0.0, 0.0, 30.0, 20.0), &frame_id).unwrap();
+        let mut fill_a = Node::rect(0.0, 0.0, 10.0, 20.0);
+        fill_a.extra.insert("layoutWidth".into(), Value::String("fill".into()));
+        let fill_a = document.add_to(fill_a, &frame_id).unwrap();
+        let mut fill_b = Node::rect(0.0, 0.0, 10.0, 20.0);
+        fill_b.extra.insert("layoutWidth".into(), Value::String("fill".into()));
+        let fill_b = document.add_to(fill_b, &frame_id).unwrap();
+        document.reflow();
+        let width = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().width;
+        let x = |id: &str| document.nodes.iter().find(|node| node.id == id).unwrap().x;
+        assert_eq!(width(&fixed), 30.0);
+        // Inner 200 - fixed 30 - gaps 20 = 150 shared by two.
+        assert_eq!(width(&fill_a), 75.0);
+        assert_eq!(width(&fill_b), 75.0);
+        assert_eq!(x(&fixed), 0.0);
+        assert_eq!(x(&fill_a), 40.0);
+        assert_eq!(x(&fill_b), 125.0);
+    }
+
+    #[test]
+    fn reflow_hugs_content_on_both_axes() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(10.0, 10.0, 500.0, 500.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 4,
+            "padding": { "top": 2, "right": 3, "bottom": 5, "left": 7 },
+            "widthMode": "hug", "heightMode": "hug"
+        }));
+        let frame_id = document.add(frame);
+        document.add_to(Node::rect(0.0, 0.0, 40.0, 10.0), &frame_id).unwrap();
+        document.add_to(Node::rect(0.0, 0.0, 30.0, 25.0), &frame_id).unwrap();
+        document.reflow();
+        let node = document.nodes.iter().find(|node| node.id == frame_id).unwrap();
+        assert_eq!(node.width, 40.0 + 4.0 + 30.0 + 7.0 + 3.0);
+        assert_eq!(node.height, 25.0 + 2.0 + 5.0);
     }
 
     #[test]

@@ -731,6 +731,7 @@ struct Affine {
     ty: f64,
 }
 
+#[cfg(test)]
 impl Affine {
     const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
 
