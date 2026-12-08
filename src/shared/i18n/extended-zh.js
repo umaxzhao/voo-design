@@ -64,6 +64,10 @@ export default {
   "editor.inspect.copyCss": "复制 CSS",
   "editor.inspect.copyTailwind": "复制 Tailwind",
   "editor.inspect.copied": "已复制",
+  "editor.inspect.mcp": "MCP",
+  "editor.inspect.mcpHint":
+    "让其他应用读取当前画布：把 VOO 添加为 MCP 服务器，然后读取画布资源。",
+  "editor.inspect.copyMcp": "复制 MCP 配置",
   "editor.props.prototype": "原型",
   "editor.prototype.startFrame": "起始画框",
   "editor.prototype.run": "运行原型",

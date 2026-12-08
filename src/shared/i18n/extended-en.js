@@ -64,6 +64,10 @@ export default {
   "editor.inspect.copyCss": "Copy CSS",
   "editor.inspect.copyTailwind": "Copy Tailwind",
   "editor.inspect.copied": "Copied",
+  "editor.inspect.mcp": "MCP",
+  "editor.inspect.mcpHint":
+    "Let another app read this canvas: add VOO as an MCP server, then read the canvas resources.",
+  "editor.inspect.copyMcp": "Copy MCP config",
   "editor.props.prototype": "Prototype",
   "editor.prototype.startFrame": "Start frame",
   "editor.prototype.run": "Run prototype",
