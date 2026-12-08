@@ -1,5 +1,5 @@
 import PropTypes from "prop-types";
-import { useEffect, useId, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -7,7 +7,9 @@ import SettingsAiModels from "./settings_ai_models.jsx";
 import AgentSettings from "./agent_settings.jsx";
 import SettingsGeneral from "./settings_general.jsx";
 import SettingsShortcuts from "./settings_shortcuts.jsx";
-import SettingsDesignSystems from "./settings_design_systems.jsx";
+// The design-systems tab carries the whole style catalog (hundreds of KB), so
+// it loads when the tab is opened instead of with the first screen.
+const SettingsDesignSystems = lazy(() => import("./settings_design_systems.jsx"));
 import SettingsMcpSkills from "./settings_mcp_skills.jsx";
 import SettingsRemoteServer from "./settings_remote_server.jsx";
 import { SETTINGS_TABS as TABS } from "./settings_tabs.js";
@@ -157,7 +159,11 @@ export default function SettingsDrawer({
               {activeTab === "remote-server" && <SettingsRemoteServer />}
               {activeTab === "assistant" && <AgentSettings />}
               {activeTab === "general" && <SettingsGeneral />}
-              {activeTab === "design-systems" && <SettingsDesignSystems />}
+              {activeTab === "design-systems" && (
+                <Suspense fallback={null}>
+                  <SettingsDesignSystems />
+                </Suspense>
+              )}
               {activeTab === "mcp-skills" && (
                 <SettingsMcpSkills initialSection={initialTab === "skills" ? "skills" : "mcp"} />
               )}
