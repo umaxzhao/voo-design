@@ -29,6 +29,7 @@ pub struct EditorView {
     clipboard: Clipboard,
     editing_text: Option<String>,
     text_draft: String,
+    text_caret: usize,
     editing_field: Option<Field>,
     field_draft: String,
     zoom: f32,
@@ -111,6 +112,7 @@ impl EditorView {
             clipboard: Clipboard::default(),
             editing_text: None,
             text_draft: String::new(),
+            text_caret: 0,
             editing_field: None,
             field_draft: String::new(),
             zoom: 1.0,
@@ -258,6 +260,7 @@ impl EditorView {
         let Some(id) = self.selected.first().cloned() else { return };
         let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id && node.kind == "text") else { return };
         self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
+        self.text_caret = self.text_draft.len();
         self.editing_text = Some(id);
         cx.notify();
     }
@@ -273,6 +276,7 @@ impl EditorView {
         });
         self.editing_text = None;
         self.text_draft.clear();
+        self.text_caret = 0;
         cx.notify();
     }
 
@@ -747,10 +751,37 @@ impl EditorView {
         }
         if self.editing_text.is_some() && !modifiers.control && !modifiers.platform {
             match event.keystroke.key.as_str() {
-                "escape" => { self.editing_text = None; self.text_draft.clear(); cx.notify(); }
-                "enter" | "return" => self.text_draft.push('\n'),
-                "backspace" => { self.text_draft.pop(); }
-                key if key.chars().count() == 1 && !modifiers.alt => self.text_draft.push_str(key),
+                "escape" => {
+                    self.editing_text = None;
+                    self.text_draft.clear();
+                    self.text_caret = 0;
+                    cx.notify();
+                }
+                "enter" | "return" => {
+                    self.text_draft.insert(self.text_caret, '\n');
+                    self.text_caret += 1;
+                }
+                "left" => self.text_caret = previous_boundary(&self.text_draft, self.text_caret),
+                "right" => self.text_caret = next_boundary(&self.text_draft, self.text_caret),
+                "home" => self.text_caret = 0,
+                "end" => self.text_caret = self.text_draft.len(),
+                "backspace" => {
+                    if self.text_caret > 0 {
+                        let previous = previous_boundary(&self.text_draft, self.text_caret);
+                        self.text_draft.replace_range(previous..self.text_caret, "");
+                        self.text_caret = previous;
+                    }
+                }
+                "delete" => {
+                    if self.text_caret < self.text_draft.len() {
+                        let next = next_boundary(&self.text_draft, self.text_caret);
+                        self.text_draft.replace_range(self.text_caret..next, "");
+                    }
+                }
+                key if key.chars().count() == 1 && !modifiers.alt => {
+                    self.text_draft.insert_str(self.text_caret, key);
+                    self.text_caret += key.len();
+                }
                 _ => return,
             }
             if self.editing_text.is_some() { cx.notify(); }
@@ -778,7 +809,7 @@ impl EditorView {
                 else { self.selected.clear(); }
                 cx.notify();
             }
-            "enter" | "return" if modifiers.shift && self.editing_text.is_some() => self.commit_text_edit(cx),
+            "enter" | "return" if self.editing_text.is_some() => self.commit_text_edit(cx),
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
             "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
             "," if modifiers.alt => self.rotate_selected(-15.0, cx),
@@ -1332,6 +1363,15 @@ fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, 
     if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
+fn previous_boundary(text: &str, index: usize) -> usize {
+    text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
+}
+
+fn next_boundary(text: &str, index: usize) -> usize {
+    text[index.min(text.len())..].char_indices().nth(1)
+        .map(|(offset, _)| index + offset).unwrap_or(text.len())
+}
+
 fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     let x = f32::from(start.x).min(f32::from(end.x));
     let y = f32::from(start.y).min(f32::from(end.y));
@@ -1602,6 +1642,18 @@ mod tests {
         let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
         let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
         assert_eq!((width, height), (200, 100));
+    }
+
+    #[test]
+    fn text_boundaries_walk_utf8_characters() {
+        let text = "aé中";
+        assert_eq!(previous_boundary(text, 3), 1);
+        assert_eq!(previous_boundary(text, 1), 0);
+        assert_eq!(previous_boundary(text, 0), 0);
+        assert_eq!(next_boundary(text, 0), 1);
+        assert_eq!(next_boundary(text, 1), 3);
+        assert_eq!(next_boundary(text, 3), 6);
+        assert_eq!(next_boundary(text, 6), 6);
     }
 
     #[test]
