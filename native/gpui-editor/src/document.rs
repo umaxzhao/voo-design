@@ -270,6 +270,64 @@ impl Document {
         Ok(duplicated_roots)
     }
 
+    /// Move a node one step within its sibling stack. Flat lists are
+    /// bottom-first, so `forward` paints the node above its next sibling.
+    /// The whole subtree moves with it and stays after its parent.
+    /// Returns whether the order changed.
+    pub fn reorder(&mut self, root: &str, forward: bool) -> Result<bool, String> {
+        let index = self.nodes.iter().position(|node| node.id == root)
+            .ok_or_else(|| format!("missing node {root}"))?;
+        let parent = self.nodes[index].parent_id.clone();
+        let siblings: Vec<String> = self.nodes.iter()
+            .filter(|node| node.parent_id == parent)
+            .map(|node| node.id.clone())
+            .collect();
+        let position = siblings.iter().position(|id| id == root).expect("root is its own sibling");
+        let target = if forward { position + 1 } else { position.wrapping_sub(1) };
+        if target >= siblings.len() { return Ok(false); }
+        let other = siblings[target].clone();
+        let first = self.subtree_ids(&HashSet::from([root.to_owned()]));
+        let second = self.subtree_ids(&HashSet::from([other]));
+        let mut first_block = Vec::new();
+        let mut second_block = Vec::new();
+        let mut rest = Vec::with_capacity(self.nodes.len());
+        let mut insert_at = None;
+        for node in self.nodes.drain(..) {
+            if first.contains(&node.id) {
+                insert_at.get_or_insert(rest.len());
+                first_block.push(node);
+            } else if second.contains(&node.id) {
+                insert_at.get_or_insert(rest.len());
+                second_block.push(node);
+            } else {
+                rest.push(node);
+            }
+        }
+        let insert_at = insert_at.unwrap_or(rest.len());
+        let (before, after) = rest.split_at(insert_at);
+        let mut nodes = Vec::with_capacity(before.len() + first_block.len() + second_block.len() + after.len());
+        nodes.extend_from_slice(before);
+        if forward {
+            nodes.extend(second_block);
+            nodes.extend(first_block);
+        } else {
+            nodes.extend(first_block);
+            nodes.extend(second_block);
+        }
+        nodes.extend_from_slice(after);
+        self.nodes = nodes;
+        Ok(true)
+    }
+
+    /// Ids of visible nodes whose axis-aligned box intersects the given rect.
+    pub fn nodes_in_rect(&self, x0: f32, y0: f32, x1: f32, y1: f32) -> Vec<String> {
+        self.nodes.iter().filter(|node| {
+            node.visible && node.opacity > 0.0 &&
+                node.x <= x1 && node.x + node.width >= x0 &&
+                node.y <= y1 && node.y + node.height >= y0
+        }).map(|node| node.id.clone()).collect()
+    }
+
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
         self.nodes.iter().rev().find(|node| {
             node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
@@ -435,6 +493,34 @@ mod tests {
         document.move_nodes(&HashSet::from([copy.clone()]), 5.0, 5.0).unwrap();
         let original = document.nodes.iter().find(|node| node.id == child).unwrap();
         assert_eq!((original.x, original.y), (10.0, 10.0));
+    }
+
+    #[test]
+    fn reordering_moves_the_subtree_past_its_sibling() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let a_child = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &a).unwrap();
+        let b = document.add(Node::rect(200.0, 0.0, 50.0, 50.0));
+        assert!(document.reorder(&a, true).unwrap());
+        let order: Vec<&str> = document.nodes.iter().map(|node| node.id.as_str()).collect();
+        assert_eq!(order, vec![b.as_str(), a.as_str(), a_child.as_str()]);
+        assert!(document.validate().is_ok());
+        assert!(!document.reorder(&a, true).unwrap());
+        assert!(document.reorder(&a, false).unwrap());
+        assert_eq!(document.nodes.first().unwrap().id, a);
+    }
+
+    #[test]
+    fn nodes_in_rect_only_returns_intersecting_visible_nodes() {
+        let mut document = Document::new(800.0, 600.0);
+        let inside = document.add(Node::rect(20.0, 20.0, 40.0, 40.0));
+        let outside = document.add(Node::rect(300.0, 300.0, 10.0, 10.0));
+        let mut hidden = Node::rect(30.0, 30.0, 10.0, 10.0);
+        hidden.visible = false;
+        document.add(hidden);
+        let found = document.nodes_in_rect(0.0, 0.0, 100.0, 100.0);
+        assert_eq!(found, vec![inside]);
+        assert!(!found.contains(&outside));
     }
 
     #[test]

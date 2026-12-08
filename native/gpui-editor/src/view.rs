@@ -35,6 +35,7 @@ pub struct EditorView {
 
 struct Drag {
     mode: DragMode,
+    start: Point<Pixels>,
     last: Point<Pixels>,
     snapshot: Document,
     moved: bool,
@@ -44,6 +45,7 @@ struct Drag {
 enum DragMode {
     Move,
     Resize(Handle),
+    Marquee,
 }
 
 #[derive(Clone, Copy)]
@@ -194,6 +196,31 @@ impl EditorView {
         }
     }
 
+    fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let roots = self.history.document()
+            .selection_roots(&self.selected.iter().cloned().collect());
+        let mut ordered: Vec<(usize, String)> = roots.into_iter().filter_map(|id| {
+            let index = self.history.document().nodes.iter().position(|node| node.id == id)?;
+            Some((index, id))
+        }).collect();
+        ordered.sort_by_key(|(index, _)| *index);
+        // Forward moves the topmost first so siblings do not leapfrog each other.
+        if forward { ordered.reverse(); }
+        let mut changed = false;
+        let committed = self.history.commit(|document| {
+            for (_, id) in &ordered {
+                if all {
+                    while document.reorder(id, forward)? { changed = true; }
+                } else if document.reorder(id, forward)? {
+                    changed = true;
+                }
+            }
+            Ok(())
+        });
+        if committed.is_ok() && changed { cx.notify(); }
+    }
+
     fn undo(&mut self, cx: &mut Context<Self>) {
         if self.history.undo() { self.selected.clear(); cx.notify(); }
     }
@@ -279,6 +306,7 @@ impl EditorView {
         if let Some(handle) = self.handle_at(event.position, origin) {
             self.drag = Some(Drag {
                 mode: DragMode::Resize(handle),
+                start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
                 moved: false,
@@ -302,9 +330,21 @@ impl EditorView {
             None if !additive => self.selected.clear(),
             None => {}
         }
-        self.drag = if additive || self.selected.is_empty() { None } else {
+        self.drag = if additive {
+            None
+        } else if self.selected.is_empty() {
+            // An empty-space press starts a marquee instead of a move.
+            Some(Drag {
+                mode: DragMode::Marquee,
+                start: event.position,
+                last: event.position,
+                snapshot: self.history.document().clone(),
+                moved: false,
+            })
+        } else {
             Some(Drag {
                 mode: DragMode::Move,
+                start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
                 moved: false,
@@ -315,20 +355,27 @@ impl EditorView {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if !event.dragging() { return; }
-        if self.selected.is_empty() { return; }
         let Some(drag) = self.drag.as_mut() else { return };
         let delta = event.position - drag.last;
         if delta.x == px(0.0) && delta.y == px(0.0) { return; }
         drag.last = event.position;
         let dx = f32::from(delta.x) / self.zoom;
         let dy = f32::from(delta.y) / self.zoom;
-        let changed = match drag.mode {
+        match drag.mode {
+            DragMode::Marquee => {
+                drag.moved = true;
+                cx.notify();
+            }
             DragMode::Move => {
+                if self.selected.is_empty() { return; }
                 let roots = {
                     let ids = self.selected.iter().cloned().collect();
                     self.history.document().selection_roots(&ids)
                 };
-                self.history.document_mut().move_nodes(&roots, dx, dy).is_ok()
+                if self.history.document_mut().move_nodes(&roots, dx, dy).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
             }
             DragMode::Resize(handle) => {
                 let Some(selected) = self.selected.first().cloned() else { return };
@@ -348,20 +395,35 @@ impl EditorView {
                 }
                 if width < 1.0 { width = 1.0; }
                 if height < 1.0 { height = 1.0; }
-                self.history.document_mut().resize_subtree(&selected, x, y, width, height).is_ok()
+                if self.history.document_mut().resize_subtree(&selected, x, y, width, height).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
             }
-        };
-        if changed {
-            drag.moved = true;
-            cx.notify();
         }
     }
 
     fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(drag) = self.drag.take() {
-            if drag.moved {
-                self.history.commit_snapshot(drag.snapshot);
+        let Some(drag) = self.drag.take() else { return };
+        match drag.mode {
+            DragMode::Marquee => {
+                if drag.moved {
+                    if let Some(origin) = self.stage_origin {
+                        let (x0, y0) = self.screen_to_document(drag.start, origin);
+                        let (x1, y1) = self.screen_to_document(drag.last, origin);
+                        let ids: HashSet<String> = self.history.document()
+                            .nodes_in_rect(x0.min(x1), y0.min(y1), x0.max(x1), y0.max(y1))
+                            .into_iter().collect();
+                        self.selected = self.history.document().selection_roots(&ids).into_iter().collect();
+                    }
+                }
                 cx.notify();
+            }
+            _ => {
+                if drag.moved {
+                    self.history.commit_snapshot(drag.snapshot);
+                    cx.notify();
+                }
             }
         }
     }
@@ -397,6 +459,12 @@ impl EditorView {
                 cx.notify();
             }
             "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
+            "]" | "}" if modifiers.control || modifiers.platform => {
+                self.reorder_selected(true, modifiers.shift, cx)
+            }
+            "[" | "{" if modifiers.control || modifiers.platform => {
+                self.reorder_selected(false, modifiers.shift, cx)
+            }
             "0" if !modifiers.control && !modifiers.platform => {
                 if let Some(origin) = self.stage_origin {
                     self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
@@ -408,47 +476,55 @@ impl EditorView {
     }
 
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let Some(content) = node.extra.get("text").and_then(|value| value.as_str()).map(str::to_owned) else { return };
+        let Some(raw) = node.extra.get("text").and_then(|value| value.as_str()) else { return };
+        let content = apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()));
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
         if font_size <= 0.0 { return; }
         let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
             .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
-        let weight = match node.extra.get("fontWeight") {
-            Some(value) => value.as_f64().map(|weight| weight as f32)
-                .or_else(|| value.as_str().map(|weight| match weight {
-                    "bold" => 700.0, "semibold" => 600.0, "medium" => 500.0, _ => 400.0,
-                })).unwrap_or(400.0),
-            None => 400.0,
-        };
         let mut selected_font = font(SharedString::from(family));
-        selected_font.weight = FontWeight(weight);
+        selected_font.weight = FontWeight(font_weight(node));
+        if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
+            selected_font.style = gpui::FontStyle::Italic;
+        }
         let text_color: Hsla = color(node.fill.as_deref().unwrap_or("#191919")).into();
-        let run = TextRun {
-            len: content.len(),
-            font: selected_font,
-            color: text_color,
-            background_color: None,
-            underline: None,
-            strikethrough: None,
-        };
-        // GPUI shapes one line at a time; preserve visible line breaks by painting
-        // each line at the document's natural line height.
-        let line_height = px(font_size * 1.25);
+        let underline = node.extra.get("underline").and_then(|value| value.as_bool()).unwrap_or(false);
+        let strikethrough = node.extra.get("strikethrough").and_then(|value| value.as_bool()).unwrap_or(false);
+        // The canvas renderer resolves ratio and pixel line heights the same way;
+        // GPUI centers the glyphs inside the line box with identical half-leading.
+        let line_height = px(text_line_height(node) * self.zoom);
+        let paragraph_spacing = node.extra.get("paragraphSpacing").and_then(|value| value.as_f64())
+            .unwrap_or(0.0).max(0.0) as f32 * self.zoom;
+        let box_width = node.width * self.zoom;
+        let align = node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left");
+        let decoration_thickness = px((font_size * 0.07).max(1.0));
+        let mut top = 0.0;
         for (index, line_text) in content.split('\n').enumerate() {
+            if index > 0 { top += paragraph_spacing; }
+            let run = TextRun {
+                // The run length is per shaped line, in UTF-8 bytes.
+                len: line_text.len(),
+                font: selected_font.clone(),
+                color: text_color,
+                background_color: None,
+                underline: underline.then(|| gpui::UnderlineStyle {
+                    thickness: decoration_thickness, color: Some(text_color), wavy: false,
+                }),
+                strikethrough: strikethrough.then(|| gpui::StrikethroughStyle {
+                    thickness: decoration_thickness, color: Some(text_color),
+                }),
+            };
             let line = window.text_system().shape_line(
                 SharedString::from(line_text.to_owned()), px(font_size), std::slice::from_ref(&run), None);
-            let box_width = px(node.width * self.zoom);
-            let x = match node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left") {
-                "center" => px((f32::from(box_width) - f32::from(line.width)) / 2.0),
-                "right" => box_width - line.width,
+            let x = match align {
+                "center" => px((box_width - f32::from(line.width)) / 2.0),
+                "right" => px(box_width - f32::from(line.width)),
                 _ => px(0.0),
             };
-            let origin = point(
-                bounds.origin.x + x,
-                bounds.origin.y + px(f32::from(line_height) * index as f32),
-            );
+            let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
             let _ = line.paint(origin, line_height, window, cx);
+            top += f32::from(line_height);
         }
     }
 
@@ -521,6 +597,13 @@ impl EditorView {
                     size(px(6.0), px(6.0)),
                 );
                 window.paint_quad(fill(handle, rgb(MINT)));
+            }
+        }
+        if let Some(drag) = self.drag.as_ref() {
+            if matches!(drag.mode, DragMode::Marquee) {
+                let marquee = marquee_bounds(drag.start, drag.last);
+                window.paint_quad(fill(marquee, rgba((MINT << 8) | 0x24)));
+                window.paint_quad(outline(marquee, rgb(MINT), BorderStyle::Solid));
             }
         }
     }
@@ -790,9 +873,115 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
     if let Ok(path) = path.build() { window.paint_path(path, color(fill)); }
 }
 
+fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
+    let x = f32::from(start.x).min(f32::from(end.x));
+    let y = f32::from(start.y).min(f32::from(end.y));
+    let width = (f32::from(start.x) - f32::from(end.x)).abs();
+    let height = (f32::from(start.y) - f32::from(end.y)).abs();
+    Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
+}
+
+fn text_line_height(node: &Node) -> f32 {
+    let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32;
+    let value = node.extra.get("lineHeight").and_then(|value| value.as_f64())
+        .map(|value| value as f32).unwrap_or(1.25);
+    let ratio = if value > 3.0 && font_size > 0.0 { value / font_size } else { value };
+    font_size * ratio
+}
+
+fn font_weight(node: &Node) -> f32 {
+    match node.extra.get("fontWeight") {
+        Some(Value::Number(number)) => number.as_f64().unwrap_or(400.0) as f32,
+        Some(Value::String(value)) => match value.as_str() {
+            "bold" => 700.0,
+            "semibold" => 600.0,
+            "medium" => 500.0,
+            "normal" => 400.0,
+            other => other.parse().unwrap_or(400.0),
+        },
+        _ => 400.0,
+    }
+}
+
+fn apply_text_case(text: &str, case: Option<&str>) -> String {
+    match case {
+        Some("upper") => text.to_uppercase(),
+        Some("lower") => text.to_lowercase(),
+        Some("title") => {
+            let mut out = String::with_capacity(text.len());
+            let mut word = String::new();
+            for character in text.chars() {
+                if character.is_whitespace() {
+                    push_title_word(&mut out, &word);
+                    word.clear();
+                    out.push(character);
+                } else {
+                    word.push(character);
+                }
+            }
+            push_title_word(&mut out, &word);
+            out
+        }
+        _ => text.to_owned(),
+    }
+}
+
+fn push_title_word(out: &mut String, word: &str) {
+    let mut characters = word.chars();
+    if let Some(first) = characters.next() {
+        out.extend(first.to_uppercase());
+        out.extend(characters.flat_map(char::to_lowercase));
+    }
+}
+
 fn color(value: &str) -> Rgba {
     let hex = value.trim().trim_start_matches('#');
     let value = u32::from_str_radix(hex.get(..6).unwrap_or("808080"), 16).unwrap_or(0x808080);
     let alpha = hex.get(6..8).and_then(|alpha| u8::from_str_radix(alpha, 16).ok()).unwrap_or(255);
     rgba((value << 8) | u32::from(alpha))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn text_node(extra: Value) -> Node {
+        let mut node = Node::rect(0.0, 0.0, 10.0, 10.0);
+        node.kind = "text".into();
+        if let Value::Object(map) = extra {
+            node.extra = map;
+        }
+        node
+    }
+
+    #[test]
+    fn line_height_accepts_ratio_and_pixel_values() {
+        let ratio = text_node(serde_json::json!({ "fontSize": 20 }));
+        assert_eq!(text_line_height(&ratio), 25.0);
+        let pixel = text_node(serde_json::json!({ "fontSize": 20, "lineHeight": 30 }));
+        assert_eq!(text_line_height(&pixel), 30.0);
+        let multiplier = text_node(serde_json::json!({ "fontSize": 20, "lineHeight": 2 }));
+        assert_eq!(text_line_height(&multiplier), 40.0);
+    }
+
+    #[test]
+    fn text_case_and_weight_match_the_canvas_renderer() {
+        assert_eq!(apply_text_case("hello world", Some("upper")), "HELLO WORLD");
+        assert_eq!(apply_text_case("Hello World", Some("lower")), "hello world");
+        assert_eq!(apply_text_case("hello wORLD", Some("title")), "Hello World");
+        assert_eq!(apply_text_case("Keep as is", None), "Keep as is");
+        let bold = text_node(serde_json::json!({ "fontWeight": "bold" }));
+        assert_eq!(font_weight(&bold), 700.0);
+        let numeric = text_node(serde_json::json!({ "fontWeight": 550 }));
+        assert_eq!(font_weight(&numeric), 550.0);
+    }
+
+    #[test]
+    fn marquee_bounds_normalizes_corner_order() {
+        let bounds = marquee_bounds(point(px(90.0), px(70.0)), point(px(10.0), px(20.0)));
+        assert_eq!(f32::from(bounds.origin.x), 10.0);
+        assert_eq!(f32::from(bounds.origin.y), 20.0);
+        assert_eq!(f32::from(bounds.size.width), 80.0);
+        assert_eq!(f32::from(bounds.size.height), 50.0);
+    }
 }
