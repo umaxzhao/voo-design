@@ -171,7 +171,7 @@ export async function createSkiaHost(canvas) {
         revision,
         // Fill opaque GPU surfaces with the editor's themed workspace ground.
         backgroundColor: backgroundColor ?? WORKSPACE_BACKGROUND,
-        gridMode: "none",
+        gridMode: "dots",
         elements: documentsToScene(docs, {
           axis,
           resolveImageUrl,

@@ -4,8 +4,8 @@ import { Diamond, Pause, Play, SkipBack, X } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES } from "../editor/scene-motion.js";
 
-const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#b2ffd6] disabled:opacity-35";
-const FIELD = "h-7 rounded-lg border border-white/[0.08] bg-white/[0.05] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:border-white/15 focus:border-[#b2ffd6]/60";
+const ICON_BTN = "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-neutral-300 transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6] disabled:opacity-35";
+const FIELD = "h-7 rounded-lg bg-white/[0.06] px-2 text-[11px] text-neutral-100 tabular-nums outline-none transition-colors hover:bg-white/[0.1] focus:bg-white/[0.12] focus:ring-1 focus:ring-[#b2ffd6]/60";
 const propertyKey = (property) => `editor.motion.property${property[0].toUpperCase()}${property.slice(1)}`;
 
 function formatTimecode(seconds) {
@@ -138,11 +138,11 @@ export default function EditorMotionTimeline({
       className={
         embedded
           ? "flex max-h-[min(220px,38vh)] w-[min(740px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl text-[11px] text-neutral-100 select-none"
-          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
+          : "pointer-events-auto absolute inset-x-0 bottom-12 z-30 mx-auto flex max-h-[min(236px,44vh)] w-[min(780px,calc(100%_-_24px))] flex-col overflow-hidden rounded-2xl bg-neutral-900/95 text-[11px] text-neutral-100 shadow-pop backdrop-blur-xl select-none"
       }
     >
       {/* Top Transport & Keyframe Bar */}
-      <header className="flex min-h-10 flex-wrap items-center gap-2 border-b border-white/[0.07] px-3 py-1.5">
+      <header className="flex min-h-10 flex-wrap items-center gap-2 px-3 py-1.5">
         <div className="flex items-center gap-1.5">
           <h2 className="text-[11px] font-medium tracking-wide text-neutral-200">{t("editor.motion.timeline")}</h2>
           <span className="rounded-md bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] text-neutral-400">
@@ -150,7 +150,7 @@ export default function EditorMotionTimeline({
           </span>
         </div>
 
-        <div className="mx-0.5 h-3.5 w-px bg-white/10" aria-hidden="true" />
+        <div className="mx-0.5 h-1 w-1 rounded-full bg-white/20" aria-hidden="true" />
 
         {/* Transport Controls */}
         <div className="flex items-center gap-1">
@@ -252,8 +252,8 @@ export default function EditorMotionTimeline({
       {/* Ruler & Tracks Area (2-column NLE alignment) */}
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Time Ruler Row */}
-        <div className="flex h-7 shrink-0 items-stretch border-b border-white/[0.06] bg-white/[0.02]">
-          <div className="flex w-44 shrink-0 items-center border-r border-white/[0.06] px-3 text-[10px] font-medium text-neutral-500">
+        <div className="mx-2 mt-2 flex h-7 shrink-0 items-stretch rounded-lg bg-white/[0.04]">
+          <div className="flex w-44 shrink-0 items-center px-3 text-[10px] font-medium text-neutral-500">
             {t("editor.motion.tracksCount", { count: rows.length })}
           </div>
           <div className="relative flex-1 px-3">
@@ -267,7 +267,7 @@ export default function EditorMotionTimeline({
                   <span className="-translate-x-1/2 font-mono text-[9px] tabular-nums text-neutral-500">
                     {tick.time}s
                   </span>
-                  <span className="h-1.5 w-px bg-white/15" />
+                  <span className="h-1 w-1 rounded-full bg-white/20" />
                 </div>
               ))}
               {/* Playhead Cap on Ruler */}
@@ -275,8 +275,8 @@ export default function EditorMotionTimeline({
                 style={{ left: `${playheadPct}%` }}
                 className="pointer-events-none absolute inset-y-0 z-10 -translate-x-1/2"
               >
-                <div className="mx-auto mt-0.5 h-2 w-2.5 rounded-md bg-[#b2ffd6]" />
-                <div className="mx-auto h-full w-px bg-[#b2ffd6]" />
+                <div className="mx-auto mt-0.5 h-2 w-2.5 rounded-full bg-[#b2ffd6]" />
+                <div className="mx-auto h-full w-0.5 rounded-full bg-[#b2ffd6]" />
               </div>
               {/* Accessible Scrubber Overlay */}
               <input
@@ -310,13 +310,13 @@ export default function EditorMotionTimeline({
                 return (
                   <div
                     key={`${node.id}:${key}`}
-                    className={`flex h-8 items-stretch border-b border-white/[0.04] transition-colors ${
-                      isSelectedTrack ? "bg-white/[0.03]" : "hover:bg-white/[0.02]"
+                    className={`mx-2 mb-1 flex h-8 items-stretch rounded-lg transition-colors ${
+                      isSelectedTrack ? "bg-white/[0.05]" : "hover:bg-white/[0.03]"
                     }`}
                   >
                     <button
                       type="button"
-                      className="flex w-44 shrink-0 items-center justify-between gap-1.5 border-r border-white/[0.06] px-3 text-left text-neutral-300 hover:text-white"
+                      className="flex w-44 shrink-0 items-center justify-between gap-1.5 px-3 text-left text-neutral-300 hover:text-white"
                       onClick={() => { engine.selectExactly([node.id]); setProperty(key); }}
                     >
                       <span className="truncate text-[11px]">{node.name || t("editor.motion.unnamedObject")}</span>
@@ -326,25 +326,17 @@ export default function EditorMotionTimeline({
                     </button>
                     <div className="relative flex-1 px-3">
                       <div className="relative h-full w-full">
-                        {/* Subtle vertical gridlines */}
-                        {ticks.map((tick) => (
-                          <span
-                            key={tick.time}
-                            style={{ left: `${tick.pct}%` }}
-                            className="pointer-events-none absolute inset-y-0 w-px bg-white/[0.04]"
-                          />
-                        ))}
                         {/* Active keyframe span bar */}
                         {minPct !== null && maxPct !== null ? (
                           <div
                             style={{ left: `${minPct}%`, width: `${Math.max(0.5, maxPct - minPct)}%` }}
-                            className="pointer-events-none absolute top-1/2 h-3 -translate-y-1/2 rounded-full border border-[#b2ffd6]/25 bg-[#b2ffd6]/12"
+                            className="pointer-events-none absolute top-1/2 h-3 -translate-y-1/2 rounded-full bg-[#b2ffd6]/20"
                           />
                         ) : null}
                         {/* Continuous playhead line */}
                         <div
                           style={{ left: `${playheadPct}%` }}
-                          className="pointer-events-none absolute inset-y-0 z-10 w-px -translate-x-1/2 bg-[#b2ffd6]/70"
+                          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-[#b2ffd6]/70"
                         />
                         {/* Keyframe diamonds */}
                         {keyframes.map((frame) => {
