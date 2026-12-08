@@ -204,8 +204,8 @@ export function AutoLayoutFields({
                       <path
                         d={
                           horizontal
-                            ? "M3 3v10M8 3v6M13 3v8"
-                            : "M3 3h10M3 8h6M3 13h8"
+                            ? "M3 3v10M8 5v6M13 4v8"
+                            : "M3 3h10M5 8h6M4 13h8"
                         }
                       />
                     </svg>
