@@ -1,5 +1,6 @@
 use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name};
 use crate::recents::Recents;
+use crate::psd;
 use crate::svg_import;
 use crate::voo::{Asset, Project};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -198,6 +199,7 @@ impl EditorView {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("VOO Create", &["voo"])
             .add_filter("SVG", &["svg"])
+            .add_filter("Photoshop", &["psd"])
             .pick_file() else {
             return;
         };
@@ -205,9 +207,16 @@ impl EditorView {
     }
 
     fn open_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
-        if path.extension().map(|extension| extension.eq_ignore_ascii_case("svg")).unwrap_or(false) {
-            self.status = match std::fs::read_to_string(&path).map_err(|error| error.to_string())
-                .and_then(|text| svg_import::import_svg(&text))
+        let extension = path.extension().map(|extension| extension.to_string_lossy().to_ascii_lowercase());
+        let imported = match extension.as_deref() {
+            Some("svg") => std::fs::read_to_string(&path).map_err(|error| error.to_string())
+                .and_then(|text| svg_import::import_svg(&text)),
+            Some("psd") => std::fs::read(&path).map_err(|error| error.to_string())
+                .and_then(|bytes| psd::import_psd(&bytes)),
+            _ => return self.open_project(path, cx),
+        };
+        {
+            self.status = match imported
             {
                 Ok((document, assets)) => {
                     self.selected.clear();
@@ -221,8 +230,10 @@ impl EditorView {
                 Err(error) => error,
             };
             cx.notify();
-            return;
         }
+    }
+
+    fn open_project(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         match Project::open(&path) {
             Ok(project) => {
                 self.selected = project.document.nodes.iter()

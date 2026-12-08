@@ -1,5 +1,6 @@
 mod boolean;
 mod document;
+mod psd;
 mod recents;
 mod svg_import;
 mod view;
@@ -25,6 +26,21 @@ fn main() -> ExitCode {
             std::fs::write(output, view::document_to_svg(&project.document, &project.assets))
                 .map_err(|error| error.to_string())
         }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--render-psd") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --render-psd <input.psd> <output.png> [scale]");
+            return ExitCode::FAILURE;
+        };
+        let scale = args.get(4).and_then(|value| value.parse::<f32>().ok()).unwrap_or(1.0);
+        return match std::fs::read(input).map_err(|error| error.to_string())
+            .and_then(|bytes| psd::import_psd(&bytes))
+            .and_then(|(document, assets)| view::document_to_png(&document, &assets, scale))
+            .and_then(|bytes| std::fs::write(output, bytes).map_err(|error| error.to_string()))
+        {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };

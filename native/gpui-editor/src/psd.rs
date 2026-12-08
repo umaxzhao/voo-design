@@ -1,0 +1,491 @@
+//! PSD import: every visible layer becomes an image node with its name,
+//! opacity, blend mode and (when present) a luminance mask. Layers are kept
+//! flat at their absolute document position; text and effects inside the PSD
+//! arrive as the pixels Photoshop rendered for that layer.
+
+use crate::document::{Document, Node};
+use crate::voo::Asset;
+use serde_json::{Value, json};
+
+struct Header {
+    channels: u16,
+    width: u32,
+    height: u32,
+    color_mode: u16,
+}
+
+struct Reader<'a> {
+    data: &'a [u8],
+    offset: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn new(data: &'a [u8]) -> Self {
+        Self { data, offset: 0 }
+    }
+
+    fn take(&mut self, count: usize) -> Result<&'a [u8], String> {
+        let end = self.offset.checked_add(count).filter(|end| *end <= self.data.len())
+            .ok_or_else(|| "truncated PSD".to_string())?;
+        let slice = &self.data[self.offset..end];
+        self.offset = end;
+        Ok(slice)
+    }
+
+    fn skip(&mut self, count: usize) -> Result<(), String> {
+        self.take(count).map(|_| ())
+    }
+
+    fn u8(&mut self) -> Result<u8, String> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u16(&mut self) -> Result<u16, String> {
+        let bytes = self.take(2)?;
+        Ok(u16::from_be_bytes([bytes[0], bytes[1]]))
+    }
+
+    fn i16(&mut self) -> Result<i16, String> {
+        Ok(self.u16()? as i16)
+    }
+
+    fn u32(&mut self) -> Result<u32, String> {
+        let bytes = self.take(4)?;
+        Ok(u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]))
+    }
+
+    fn i32(&mut self) -> Result<i32, String> {
+        Ok(self.u32()? as i32)
+    }
+}
+
+struct Channel {
+    id: i16,
+    length: u32,
+    data: Vec<u8>,
+}
+
+struct LayerRecord {
+    top: i32,
+    left: i32,
+    bottom: i32,
+    right: i32,
+    channels: Vec<Channel>,
+    blend: String,
+    opacity: u8,
+    hidden: bool,
+    name: String,
+    mask: Option<(i32, i32, i32, i32)>,
+}
+
+pub fn import_psd(bytes: &[u8]) -> Result<(Document, Vec<Asset>), String> {
+    let header = parse_header(bytes)?;
+    let mut assets = Vec::new();
+    let layers = read_layers(bytes, &mut assets)?;
+
+    let mut document = Document::new(header.width as f32, header.height as f32);
+    document.background_color = "#00000000".into();
+    let mut imported = 0;
+    for (mut node, mask) in layers {
+        if let Some((mask_id, box_x, box_y, box_width, box_height)) = mask {
+            node.extra.insert("maskId".into(), Value::String(mask_id));
+            node.extra.insert("maskType".into(), Value::String("luminance".into()));
+            node.extra.insert("maskBox".into(), json!({
+                "dx": box_x as f32 - node.x,
+                "dy": box_y as f32 - node.y,
+                "width": box_width,
+                "height": box_height,
+            }));
+        }
+        document.add(node);
+        imported += 1;
+    }
+
+    // PSDs without usable layers still have the merged composite.
+    if imported == 0 {
+        import_composite(bytes, &header, &mut document, &mut assets)?;
+    }
+    document.validate()?;
+    Ok((document, assets))
+}
+
+fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<Vec<(Node, Option<(String, i32, i32, i32, i32)>)>, String> {
+    let mut reader = Reader::new(bytes);
+    reader.skip(26)?;
+    for _ in 0..2 {
+        let length = reader.u32()? as usize;
+        reader.skip(length)?;
+    }
+    let section_length = reader.u32()? as usize;
+    if section_length == 0 {
+        return Ok(Vec::new());
+    }
+    let layer_info_length = reader.u32()? as usize;
+    let layer_info_end = reader.offset + layer_info_length;
+    let layer_count = reader.i16()?.unsigned_abs() as usize;
+
+    let mut records = Vec::with_capacity(layer_count);
+    for _ in 0..layer_count {
+        records.push(read_layer_record(&mut reader)?);
+    }
+    // Channel image data follows the records, in record order.
+    for record in &mut records {
+        let width = (record.right - record.left).max(0) as usize;
+        let height = (record.bottom - record.top).max(0) as usize;
+        for channel in &mut record.channels {
+            let compression = reader.u16()?;
+            let data = reader.take(channel.length.saturating_sub(2) as usize)?;
+            channel.data = decode_channel(data, compression, width, height).unwrap_or_default();
+        }
+    }
+    let _ = layer_info_end;
+
+    let mut layers = Vec::new();
+    for record in records {
+        if record.hidden {
+            continue;
+        }
+        let width = (record.right - record.left).max(0) as usize;
+        let height = (record.bottom - record.top).max(0) as usize;
+        if width == 0 || height == 0 {
+            continue;
+        }
+        if record.name.starts_with("</Layer") {
+            continue;
+        }
+        let mut rgba = vec![0u8; width * height * 4];
+        let mut has_alpha = false;
+        for channel in &record.channels {
+            match channel.id {
+                0 | 1 | 2 => {
+                    let target = channel.id as usize;
+                    for (index, value) in channel.data.iter().take(width * height).enumerate() {
+                        rgba[index * 4 + target] = *value;
+                    }
+                }
+                -1 => {
+                    has_alpha = true;
+                    for (index, value) in channel.data.iter().take(width * height).enumerate() {
+                        rgba[index * 4 + 3] = *value;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !has_alpha {
+            for pixel in rgba.chunks_mut(4) {
+                pixel[3] = 255;
+            }
+        }
+        if rgba.chunks(4).all(|pixel| pixel[3] == 0) {
+            continue;
+        }
+        let png = encode_png(width as u32, height as u32, rgba)?;
+        let asset_id = format!("psd-layer-{}", assets.len());
+        assets.push(Asset { id: asset_id.clone(), mime: "image/png".into(), bytes: png });
+
+        let mut node = Node::rect(record.left as f32, record.top as f32, width as f32, height as f32);
+        node.kind = "image".into();
+        node.fill = None;
+        node.opacity = record.opacity as f32 / 255.0;
+        node.extra.insert("imageId".into(), Value::String(asset_id));
+        if !record.name.is_empty() {
+            node.extra.insert("name".into(), Value::String(record.name));
+        }
+        let blend = blend_name(&record.blend);
+        if blend != "normal" {
+            node.extra.insert("blendMode".into(), Value::String(blend.to_owned()));
+        }
+
+        let mask = record.mask.and_then(|(left, top, mask_width, mask_height)| {
+            let mask_channel = record.channels.iter().find(|channel| channel.id == -2)?;
+            if mask_width <= 0 || mask_height <= 0 {
+                return None;
+            }
+            let mask_png = encode_png(mask_width as u32, mask_height as u32,
+                mask_luminance(&mask_channel.data, mask_width as usize, mask_height as usize)).ok()?;
+            let mask_id = format!("psd-mask-{}", assets.len());
+            assets.push(Asset { id: mask_id.clone(), mime: "image/png".into(), bytes: mask_png });
+            Some((mask_id, left, top, mask_width, mask_height))
+        });
+        layers.push((node, mask));
+    }
+    Ok(layers)
+}
+
+fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
+    let top = reader.i32()?;
+    let left = reader.i32()?;
+    let bottom = reader.i32()?;
+    let right = reader.i32()?;
+    let channel_count = reader.u16()? as usize;
+    let mut channels = Vec::with_capacity(channel_count);
+    for _ in 0..channel_count {
+        let id = reader.i16()?;
+        let length = reader.u32()?;
+        channels.push(Channel { id, length, data: Vec::new() });
+    }
+    if reader.take(4)? != b"8BIM" {
+        return Err("invalid PSD layer blend signature".into());
+    }
+    let blend = String::from_utf8_lossy(reader.take(4)?).to_string();
+    let opacity = reader.u8()?;
+    let _clipping = reader.u8()?;
+    let flags = reader.u8()?;
+    let _filler = reader.u8()?;
+    let extra_length = reader.u32()? as usize;
+    let extra_end = reader.offset + extra_length;
+
+    let mask_length = reader.u32()? as usize;
+    let mut mask = None;
+    if mask_length >= 18 {
+        let top = reader.i32()?;
+        let left = reader.i32()?;
+        let bottom = reader.i32()?;
+        let right = reader.i32()?;
+        let _default = reader.u8()?;
+        let _flags = reader.u8()?;
+        if right > left && bottom > top {
+            mask = Some((left, top, right - left, bottom - top));
+        }
+        reader.skip(mask_length - 18)?;
+    } else {
+        reader.skip(mask_length)?;
+    }
+    let ranges = reader.u32()? as usize;
+    reader.skip(ranges)?;
+    let name_length = reader.u8()? as usize;
+    let name = String::from_utf8_lossy(reader.take(name_length)?).to_string();
+    let consumed = 1 + name_length;
+    reader.skip((4 - consumed % 4) % 4)?;
+    if reader.offset < extra_end {
+        reader.offset = extra_end;
+    }
+    Ok(LayerRecord {
+        top, left, bottom, right,
+        channels,
+        blend,
+        opacity,
+        hidden: flags & 0x02 != 0,
+        name,
+        mask,
+    })
+}
+
+fn decode_channel(data: &[u8], compression: u16, width: usize, height: usize) -> Result<Vec<u8>, String> {
+    match compression {
+        0 => Ok(data.iter().take(width * height).copied().collect()),
+        1 => {
+            let mut reader = Reader::new(data);
+            let mut counts = Vec::with_capacity(height);
+            for _ in 0..height {
+                counts.push(reader.u16()? as usize);
+            }
+            let mut out = Vec::with_capacity(width * height);
+            for count in counts {
+                unpack_bits(reader.take(count)?, width, &mut out)?;
+            }
+            Ok(out)
+        }
+        other => Err(format!("unsupported channel compression {other}")),
+    }
+}
+
+fn mask_luminance(data: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let mut rgba = vec![255u8; width * height * 4];
+    for index in 0..width * height {
+        let value = data.get(index).copied().unwrap_or(255);
+        rgba[index * 4] = 255;
+        rgba[index * 4 + 1] = 255;
+        rgba[index * 4 + 2] = 255;
+        rgba[index * 4 + 3] = value;
+    }
+    rgba
+}
+
+fn blend_name(key: &str) -> &'static str {
+    match key.trim() {
+        "mul" => "multiply",
+        "scrn" => "screen",
+        "over" => "overlay",
+        "dark" => "darken",
+        "lite" => "lighten",
+        "diff" => "difference",
+        "smud" => "exclusion",
+        "hue" => "hue",
+        "sat" => "saturation",
+        "colr" => "color",
+        "lum" => "luminosity",
+        _ => "normal",
+    }
+}
+
+fn encode_png(width: u32, height: u32, rgba: Vec<u8>) -> Result<Vec<u8>, String> {
+    let image = image::RgbaImage::from_raw(width, height, rgba)
+        .ok_or_else(|| "invalid layer bitmap".to_string())?;
+    let mut cursor = std::io::Cursor::new(Vec::new());
+    image::DynamicImage::ImageRgba8(image)
+        .write_to(&mut cursor, image::ImageFormat::Png)
+        .map_err(|error| error.to_string())?;
+    Ok(cursor.into_inner())
+}
+
+fn import_composite(bytes: &[u8], header: &Header, document: &mut Document, assets: &mut Vec<Asset>) -> Result<(), String> {
+    let mut reader = Reader::new(bytes);
+    reader.skip(26)?;
+    for _ in 0..3 {
+        let length = reader.u32()? as usize;
+        reader.skip(length)?;
+    }
+    let compression = reader.u16()?;
+    let width = header.width as usize;
+    let height = header.height as usize;
+    let channels = header.channels as usize;
+    let pixels = width * height;
+    let mut planes = Vec::with_capacity(channels);
+    match compression {
+        0 => {
+            for _ in 0..channels {
+                planes.push(reader.take(pixels)?.to_vec());
+            }
+        }
+        1 => {
+            let mut counts = Vec::with_capacity(channels * height);
+            for _ in 0..channels * height {
+                counts.push(reader.u16()? as usize);
+            }
+            for channel in 0..channels {
+                let mut plane = Vec::with_capacity(pixels);
+                for row in 0..height {
+                    unpack_bits(reader.take(counts[channel * height + row])?, width, &mut plane)?;
+                }
+                planes.push(plane);
+            }
+        }
+        other => return Err(format!("unsupported PSD compression {other}")),
+    }
+    let mut rgba = vec![0u8; pixels * 4];
+    for index in 0..pixels {
+        let (red, green, blue, alpha) = match header.color_mode {
+            1 => {
+                let gray = planes[0][index];
+                (gray, gray, gray, if channels >= 2 { planes[1][index] } else { 255 })
+            }
+            _ => (
+                planes[0][index],
+                planes.get(1).map(|plane| plane[index]).unwrap_or(0),
+                planes.get(2).map(|plane| plane[index]).unwrap_or(0),
+                if channels >= 4 { planes[3][index] } else { 255 },
+            ),
+        };
+        rgba[index * 4] = red;
+        rgba[index * 4 + 1] = green;
+        rgba[index * 4 + 2] = blue;
+        rgba[index * 4 + 3] = alpha;
+    }
+    let png = encode_png(header.width, header.height, rgba)?;
+    let asset_id = "psd-composite".to_string();
+    let mut node = Node::rect(0.0, 0.0, header.width as f32, header.height as f32);
+    node.kind = "image".into();
+    node.fill = None;
+    node.extra.insert("imageId".into(), Value::String(asset_id.clone()));
+    document.add(node);
+    assets.push(Asset { id: asset_id, mime: "image/png".into(), bytes: png });
+    Ok(())
+}
+
+fn parse_header(bytes: &[u8]) -> Result<Header, String> {
+    if bytes.len() < 26 || &bytes[..4] != b"8BPS" {
+        return Err("not a PSD file".into());
+    }
+    let version = u16::from_be_bytes([bytes[4], bytes[5]]);
+    if version != 1 {
+        return Err(format!("unsupported PSD version {version}"));
+    }
+    let channels = u16::from_be_bytes([bytes[12], bytes[13]]);
+    let height = u32::from_be_bytes([bytes[14], bytes[15], bytes[16], bytes[17]]);
+    let width = u32::from_be_bytes([bytes[18], bytes[19], bytes[20], bytes[21]]);
+    let depth = u16::from_be_bytes([bytes[22], bytes[23]]);
+    let color_mode = u16::from_be_bytes([bytes[24], bytes[25]]);
+    if depth != 8 {
+        return Err(format!("unsupported PSD depth {depth} (only 8-bit)"));
+    }
+    if !matches!(color_mode, 1 | 3) {
+        return Err(format!("unsupported PSD color mode {color_mode}"));
+    }
+    if width == 0 || height == 0 || channels == 0 {
+        return Err("invalid PSD dimensions".into());
+    }
+    Ok(Header { channels, width, height, color_mode })
+}
+
+/// PackBits: `n` in 0..=127 copies n+1 literal bytes, -127..=-1 repeats the
+/// next byte 1-n times, -128 is a no-op.
+fn unpack_bits(input: &[u8], expected: usize, out: &mut Vec<u8>) -> Result<(), String> {
+    let start = out.len();
+    let mut index = 0;
+    while index < input.len() && out.len() - start < expected {
+        let header = input[index] as i8;
+        index += 1;
+        if header >= 0 {
+            let count = header as usize + 1;
+            let end = index + count;
+            if end > input.len() { return Err("truncated PSD RLE row".into()); }
+            out.extend_from_slice(&input[index..end]);
+            index = end;
+        } else if header != -128 {
+            let count = 1 - header as isize;
+            let value = *input.get(index).ok_or("truncated PSD RLE row")?;
+            index += 1;
+            out.extend(std::iter::repeat(value).take(count as usize));
+        }
+    }
+    out.resize(start + expected, 0);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    fn fixture(name: &str) -> Vec<u8> {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/roundtrip").join(name);
+        std::fs::read(path).unwrap()
+    }
+
+    #[test]
+    fn imports_the_real_psd_fixture_layers() {
+        let bytes = fixture("poster-1.psd");
+        let (document, assets) = import_psd(&bytes).unwrap();
+        assert_eq!((document.width, document.height), (160.0, 100.0));
+        let names: Vec<String> = document.nodes.iter()
+            .map(|node| node.extra.get("name").and_then(Value::as_str).unwrap_or("").to_owned())
+            .collect();
+        assert!(names.contains(&"Accent".to_string()), "{names:?}");
+        assert!(names.contains(&"Caption".to_string()), "{names:?}");
+        assert!(names.contains(&"Masked".to_string()), "{names:?}");
+        assert!(document.nodes.iter().all(|node| node.kind == "image"));
+        let masked = document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Masked")).unwrap();
+        assert!(masked.mask_id().is_some());
+        assert_eq!(masked.mask_type(), "luminance");
+        assert!(assets.iter().all(|asset| asset.mime == "image/png"));
+        assert!(assets.len() >= document.nodes.len() + 1);
+        assert!(assets.iter().all(|asset| asset.bytes.starts_with(b"\x89PNG")));
+    }
+
+    #[test]
+    fn rejects_non_psd_input() {
+        assert!(import_psd(b"not a psd").is_err());
+    }
+
+    #[test]
+    fn unpack_bits_handles_literals_and_runs() {
+        // 2 literal bytes then a run of 3.
+        let data = [0x01, 0xaa, 0xbb, 0xfe, 0xcc];
+        let mut out = Vec::new();
+        unpack_bits(&data, 5, &mut out).unwrap();
+        assert_eq!(out, vec![0xaa, 0xbb, 0xcc, 0xcc, 0xcc]);
+    }
+}
