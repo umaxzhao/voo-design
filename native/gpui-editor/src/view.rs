@@ -1312,6 +1312,32 @@ impl EditorView {
             px(font_size * 1.25), window, cx);
     }
 
+    /// GPUI cannot render 3D models; the layer shows its box, format and mesh
+    /// size so the data is never silently invisible.
+    fn paint_model3d(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        window.paint_quad(fill(bounds, rgba(0x141c22ee)));
+        window.paint_quad(outline(bounds, rgb(0x4f6b7a), BorderStyle::Solid));
+        let (vertices, faces) = node.model3d_stats();
+        let mut label = format!("\u{25c6} 3D · {}", node.model3d_format());
+        if let Some(vertices) = vertices { label.push_str(&format!(" · {vertices} verts")); }
+        if let Some(faces) = faces { label.push_str(&format!(" · {faces} faces")); }
+        let font_size = (f32::from(bounds.size.height) * 0.08).clamp(11.0, 16.0);
+        let mut selected_font = font(SharedString::from(".SystemUIFont"));
+        selected_font.weight = FontWeight(500.0);
+        let run = TextRun {
+            len: label.len(),
+            font: selected_font,
+            color: rgb(0xcfe4ef).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window.text_system().shape_line(
+            SharedString::from(label), px(font_size), std::slice::from_ref(&run), None);
+        let _ = line.paint(point(bounds.origin.x + px(8.0), bounds.origin.y + px(8.0)),
+            px(font_size * 1.25), window, cx);
+    }
+
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         let editing = self.editing_text.as_deref() == Some(node.id.as_str());
         let raw_owned = if editing {
@@ -1556,7 +1582,12 @@ impl EditorView {
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), |window| paint(window, cx)); }
                     else { paint(window, cx); }
                 }
-                "model3d" | "adjustment" | "boolean" => {}
+                "model3d" => {
+                    let paint = |window: &mut Window, cx: &mut App| self.paint_model3d(node, node_bounds, window, cx);
+                    if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), |window| paint(window, cx)); }
+                    else { paint(window, cx); }
+                }
+                "adjustment" | "boolean" => {}
                 _ => {
                     let paint = |window: &mut Window| {
                         paint_node_quad(window, node, node_bounds, self.zoom, rotation);
@@ -1761,6 +1792,12 @@ impl Render for EditorView {
                     (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
                     (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
                 ];
+                if node.kind == "model3d" {
+                    let (vertices, faces) = node.model3d_stats();
+                    rows.push((None, "Format".into(), node.model3d_format().to_owned()));
+                    if let Some(vertices) = vertices { rows.push((None, "Vertices".into(), vertices.to_string())); }
+                    if let Some(faces) = faces { rows.push((None, "Faces".into(), faces.to_string())); }
+                }
                 if node.kind == "video" {
                     rows.push((None, "Time".into(),
                         format!("{} / {}", format_time(self.playhead), format_time(node.video_duration()))));
@@ -2926,7 +2963,17 @@ pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
                     node.x + 8.0, node.y + 20.0));
                 out.push_str("  </g>\n");
             }
-            "model3d" | "adjustment" | "boolean" => {
+            "model3d" => {
+                out.push_str(&format!("  <g{opacity}{transform}{effect}>\n"));
+                out.push_str(&format!(
+                    "    <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"#141c22\" stroke=\"#4f6b7a\"/>\n",
+                    node.x, node.y, node.width, node.height));
+                out.push_str(&format!(
+                    "    <text x=\"{}\" y=\"{}\" fill=\"#cfe4ef\" font-family=\"sans-serif\" font-size=\"14\">3D (not exported)</text>\n",
+                    node.x + 8.0, node.y + 20.0));
+                out.push_str("  </g>\n");
+            }
+            "adjustment" | "boolean" => {
                 out.push_str(&format!("  <!-- skipped {} node {} -->\n", node.kind, node.id));
             }
             "text" => {
@@ -3452,6 +3499,21 @@ mod tests {
         let png = document_to_png(&document, &[], 1.0).unwrap();
         let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
         assert_ne!(decoded.get_pixel(100, 60).0, decoded.get_pixel(315, 5).0);
+    }
+
+    #[test]
+    fn model3d_placeholders_export_visibly() {
+        let mut document = Document::new(300.0, 200.0);
+        let mut model = Node::rect(20.0, 20.0, 200.0, 150.0);
+        model.kind = "model3d".into();
+        model.extra.insert("model".into(), serde_json::json!({ "format": "glb", "vertices": 42 }));
+        document.add(model);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("3D (not exported)"));
+        assert!(svg.contains("fill=\"#141c22\""));
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        assert_ne!(decoded.get_pixel(100, 80).0, decoded.get_pixel(295, 5).0);
     }
 
     #[test]

@@ -319,7 +319,12 @@ impl CanvasLayers {
                 set_background_color(layer, css_color("#1a1a1a", 1.0));
                 set_border(layer, 1.0, css_color("#666666", 1.0));
             }
-            "model3d" | "adjustment" | "boolean" => {}
+            "model3d" => {
+                // The model cannot be rendered here; keep a visible placeholder.
+                set_background_color(layer, css_color("#141c22", 1.0));
+                set_border(layer, 1.0, css_color("#4f6b7a", 1.0));
+            }
+            "adjustment" | "boolean" => {}
             _ => {
                 if let Some(fill) = node.fill.as_deref() {
                     let fill_opacity = node.extra.get("fillOpacity")

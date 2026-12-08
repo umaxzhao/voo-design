@@ -172,6 +172,25 @@ impl Node {
             .unwrap_or(0.0)
     }
 
+    /// Asset or URL backing a 3D layer.
+    #[allow(dead_code)] // read by tests and by future playback
+    pub fn model3d_asset(&self) -> Option<&str> {
+        self.extra.get("assetId").and_then(Value::as_str)
+            .or_else(|| self.extra.get("src").and_then(Value::as_str))
+    }
+
+    pub fn model3d_format(&self) -> &str {
+        self.extra.get("model").and_then(|model| model.get("format"))
+            .and_then(Value::as_str).unwrap_or("glb")
+    }
+
+    /// Vertex and face counts when the importer recorded them.
+    pub fn model3d_stats(&self) -> (Option<u64>, Option<u64>) {
+        let model = self.extra.get("model");
+        let read = |key: &str| model.and_then(|model| model.get(key)).and_then(Value::as_u64);
+        (read("vertices"), read("faces"))
+    }
+
     fn contains(&self, x: f32, y: f32) -> bool {
         if !self.visible || self.opacity <= 0.0 {
             return false;
@@ -2707,6 +2726,22 @@ mod tests {
         node.extra.remove("assetId");
         node.extra.insert("src".into(), Value::String("https://example.com/clip.mp4".into()));
         assert_eq!(node.video_asset(), Some("https://example.com/clip.mp4"));
+    }
+
+    #[test]
+    fn model3d_nodes_expose_format_and_stats() {
+        let mut node = Node::rect(0.0, 0.0, 200.0, 200.0);
+        node.kind = "model3d".into();
+        node.extra.insert("src".into(), Value::String("scene.glb".into()));
+        node.extra.insert("model".into(), serde_json::json!({
+            "format": "obj", "vertices": 1234, "faces": 200
+        }));
+        assert_eq!(node.model3d_asset(), Some("scene.glb"));
+        assert_eq!(node.model3d_format(), "obj");
+        assert_eq!(node.model3d_stats(), (Some(1234), Some(200)));
+        node.extra.remove("model");
+        assert_eq!(node.model3d_format(), "glb");
+        assert_eq!(node.model3d_stats(), (None, None));
     }
 
     #[test]
