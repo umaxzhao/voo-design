@@ -1,15 +1,17 @@
 import PropTypes from "prop-types";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Check,
   GripVertical,
   ImagePlus,
+  Pause,
   Play,
   Plus,
   RefreshCw,
   Sparkles,
   Trash2,
   Video,
+  Volume2,
 } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import {
@@ -22,7 +24,161 @@ import {
 
 const FIELD =
   "h-6 min-w-0 rounded-md bg-neutral-900/80 px-1.5 text-[10px] text-neutral-100 outline-none focus:ring-1 focus:ring-[#b2ffd6]/60";
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const MINI =
+  "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
+
+/** Compact in-card player for the real generated clip. */
+function ShotVideoPreview({ shot, index, t }) {
+  const videoRef = useRef(null);
+  const [playing, setPlaying] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const start = Math.max(0, Number(shot.inPoint) || 0);
+  const end = Math.max(
+    start,
+    shot.outPoint != null ? Number(shot.outPoint) : Number(shot.videoAsset?.duration) || start,
+  );
+  const [current, setCurrent] = useState(start);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return undefined;
+    video.currentTime = start;
+    setCurrent(start);
+    return () => {
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+    };
+    // The parent keys this component by asset URL and row index, so a change
+    // here always means a genuinely different preview.
+  }, [shot.videoAsset?.url, start, end]);
+
+  useEffect(() => {
+    if (videoRef.current) videoRef.current.volume = volume;
+  }, [volume]);
+
+  const seek = (time) => {
+    const video = videoRef.current;
+    if (!video) return;
+    const next = clamp(time, start, end);
+    video.currentTime = next;
+    setCurrent(next);
+  };
+  const toggle = () => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) {
+      if (video.currentTime >= end - 0.01) video.currentTime = start;
+      void video.play().catch(() => {});
+    } else {
+      video.pause();
+    }
+  };
+  const onKeyDown = (event) => {
+    if (event.target?.tagName === "INPUT") return;
+    if (event.key === " " || event.key === "Enter") {
+      event.preventDefault();
+      toggle();
+    } else if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      seek((videoRef.current?.currentTime ?? current) - 0.1);
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      seek((videoRef.current?.currentTime ?? current) + 0.1);
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      setVolume((value) => clamp(Math.round((value + 0.1) * 100) / 100, 0, 1));
+    } else if (event.key === "ArrowDown") {
+      event.preventDefault();
+      setVolume((value) => clamp(Math.round((value - 0.1) * 100) / 100, 0, 1));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      seek(start);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      seek(end);
+    }
+  };
+
+  return (
+    <div
+      tabIndex={0}
+      role="group"
+      aria-label={`${t("storyboard.clipPreview")} ${index + 1}`}
+      data-testid={`shot-preview-${index}`}
+      onKeyDown={onKeyDown}
+      className="flex flex-col gap-1 rounded-md bg-neutral-950/70 p-1 outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6]/60"
+    >
+      <video
+        ref={videoRef}
+        src={shot.videoAsset?.url}
+        preload="metadata"
+        playsInline
+        className="h-24 w-full rounded-md bg-black object-contain"
+        onLoadedMetadata={(event) => {
+          event.currentTarget.currentTime = start;
+          setCurrent(start);
+        }}
+        onTimeUpdate={(event) => {
+          const video = event.currentTarget;
+          if (video.currentTime >= end) {
+            video.pause();
+            video.currentTime = start;
+          }
+          setCurrent(video.currentTime);
+        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
+      />
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          data-testid={`shot-preview-play-${index}`}
+          aria-label={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+          title={t(playing ? "storyboard.pauseClip" : "storyboard.playClip")}
+          onClick={toggle}
+          className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md bg-white/[0.08] text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+        >
+          {playing ? <Pause size={9} /> : <Play size={9} />}
+        </button>
+        <span className="shrink-0 font-mono text-[9px] tabular-nums text-neutral-400">
+          {current.toFixed(2)} / {end.toFixed(2)}s
+        </span>
+        <input
+          type="range"
+          min={start}
+          max={end}
+          step="0.01"
+          value={clamp(current, start, end)}
+          aria-label={t("storyboard.seekClip")}
+          data-testid={`shot-preview-seek-${index}`}
+          onChange={(event) => seek(event.currentTarget.valueAsNumber)}
+          className="flat-range min-w-0 flex-1"
+        />
+        <Volume2 size={9} className="shrink-0 text-neutral-500" />
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.05"
+          value={volume}
+          aria-label={t("storyboard.clipVolume")}
+          data-testid={`shot-preview-volume-${index}`}
+          onChange={(event) => setVolume(event.currentTarget.valueAsNumber)}
+          className="flat-range w-10 shrink-0"
+        />
+      </div>
+    </div>
+  );
+}
+
+ShotVideoPreview.propTypes = {
+  shot: PropTypes.object.isRequired,
+  index: PropTypes.number.isRequired,
+  t: PropTypes.func.isRequired,
+};
+
   "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
 const STATE_TONE = {
   draft: "bg-white/[0.06] text-neutral-400",
@@ -333,6 +489,14 @@ export default function StoryboardReview({
               {shot.retryCount ? <span>retry {shot.retryCount}</span> : null}
               {shot.assetHash ? <span title={shot.assetHash}>{shot.assetHash.slice(0, 8)}</span> : null}
             </div>
+            {shot.videoAsset?.url && shot.state !== "generating" ? (
+              <ShotVideoPreview
+                key={`${shot.id}:${shot.videoAsset.url}:${index}`}
+                shot={shot}
+                index={index}
+                t={t}
+              />
+            ) : null}
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -346,6 +510,7 @@ export default function StoryboardReview({
                 type="button"
                 disabled={busy}
                 onClick={() => onApproveShot(index)}
+                data-testid={`storyboard-approve-shot-${index}`}
                 className={`${MINI} ${shot.state === "approved" ? "bg-[#b2ffd6]/15 text-[#b2ffd6]" : "bg-white/[0.06] text-neutral-300 hover:bg-white/[0.12]"}`}
               >
                 <Check size={10} /> {t(shot.state === "approved" ? "storyboard.unapproveShot" : "storyboard.approveShot")}

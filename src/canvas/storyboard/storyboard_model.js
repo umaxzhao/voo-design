@@ -373,7 +373,10 @@ export function setShotState(shots, id, state) {
 
 /** Every shot must be reviewed and approved before the final assembly. */
 export function storyboardReady(shots) {
-  return Boolean(shots?.length) && shots.every((shot) => shot.state === "approved");
+  return (
+    Boolean(shots?.length) &&
+    shots.every((shot) => shot.state === "approved" && Boolean(shot.videoAsset?.url))
+  );
 }
 
 /** The single video prompt sent after the whole board is approved. */

@@ -59,7 +59,7 @@ describe("storyboard shot model", () => {
   });
 
   it("tracks review state and only assembles a fully approved board", () => {
-    let shots = [createShot({ action: "one" }), createShot({ action: "two" })];
+    let shots = [createShot({ action: "one", videoAsset: { url: "blob:a", duration: 2 } }), createShot({ action: "two", videoAsset: { url: "blob:b", duration: 2 } })];
     expect(storyboardReady(shots)).toBe(false);
     shots = setShotState(shots, shots[0].id, "approved");
     expect(storyboardReady(shots)).toBe(false);

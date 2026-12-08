@@ -970,6 +970,8 @@ function EditorContextualTaskBar({
               state: "generating",
               retryCount: (item.retryCount ?? 0) + 1,
               promptSummary: shotPromptSummary(item),
+              videoAsset: null,
+              assetHash: null,
             }
           : item,
       ),
