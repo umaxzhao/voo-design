@@ -279,6 +279,39 @@ impl Document {
     }
 
     #[allow(dead_code)] // kept as the single-root convenience API
+    /// Scale every selected root so the selection's bounding box becomes the
+    /// given rect. Each subtree keeps its internal proportions.
+    pub fn resize_selection(&mut self, ids: &HashSet<String>, x: f32, y: f32, width: f32, height: f32) -> Result<(), String> {
+        if !x.is_finite() || !y.is_finite() || !width.is_finite() || !height.is_finite() || width < 1.0 || height < 1.0 {
+            return Err("resize requires finite bounds of at least one pixel".into());
+        }
+        let roots = self.selection_roots(ids);
+        if roots.is_empty() { return Err("nothing selected".into()); }
+        let bounds: Vec<(String, f32, f32, f32, f32)> = self.nodes.iter()
+            .filter(|node| roots.contains(&node.id))
+            .map(|node| (node.id.clone(), node.x, node.y, node.width, node.height))
+            .collect();
+        let left = bounds.iter().map(|node| node.1).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.2).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.1 + node.3).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.2 + node.4).fold(f32::NEG_INFINITY, f32::max);
+        let old_width = right - left;
+        let old_height = bottom - top;
+        if old_width <= 0.0 || old_height <= 0.0 {
+            return Err("cannot resize a zero-sized selection".into());
+        }
+        let scale_x = width / old_width;
+        let scale_y = height / old_height;
+        for (id, node_x, node_y, node_width, node_height) in bounds {
+            self.resize_subtree(&id,
+                x + (node_x - left) * scale_x,
+                y + (node_y - top) * scale_y,
+                (node_width * scale_x).max(1.0),
+                (node_height * scale_y).max(1.0))?;
+        }
+        Ok(())
+    }
+
     pub fn remove_subtree(&mut self, root: &str) -> Result<(), String> {
         if !self.nodes.iter().any(|node| node.id == root) {
             return Err(format!("missing node {root}"));
@@ -1044,6 +1077,19 @@ mod tests {
         let b_index = document.nodes.iter().position(|node| node.id == b).unwrap();
         assert!(a_index < b_index);
         assert!(document.move_subtree_before(&frame, &b).is_err());
+    }
+
+    #[test]
+    fn resizing_a_selection_scales_every_root_proportionally() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(0.0, 0.0, 50.0, 50.0));
+        let b = document.add(Node::rect(100.0, 0.0, 50.0, 100.0));
+        document.resize_selection(&HashSet::from([a.clone(), b.clone()]), 0.0, 0.0, 300.0, 200.0).unwrap();
+        let a_node = document.nodes.iter().find(|node| node.id == a).unwrap();
+        let b_node = document.nodes.iter().find(|node| node.id == b).unwrap();
+        assert_eq!((a_node.x, a_node.y, a_node.width, a_node.height), (0.0, 0.0, 100.0, 100.0));
+        assert_eq!((b_node.x, b_node.y, b_node.width, b_node.height), (200.0, 0.0, 100.0, 200.0));
+        assert!(document.resize_selection(&HashSet::new(), 0.0, 0.0, 10.0, 10.0).is_err());
     }
 
     #[test]

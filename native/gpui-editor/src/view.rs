@@ -588,9 +588,14 @@ impl EditorView {
     }
 
     fn handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<Handle> {
-        let [selected] = self.selected.as_slice() else { return None };
-        let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
-        let bounds = self.node_bounds(node, origin);
+        let (x, y, width, height) = self.selection_bounds()?;
+        let bounds = Bounds::new(
+            point(
+                origin.origin.x + self.pan.x + px(x * self.zoom),
+                origin.origin.y + self.pan.y + px(y * self.zoom),
+            ),
+            size(px(width * self.zoom), px(height * self.zoom)),
+        );
         let x = position.x - bounds.origin.x;
         let y = position.y - bounds.origin.y;
         let width = bounds.size.width;
@@ -731,6 +736,7 @@ impl EditorView {
 
     fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
         if !event.dragging() { return; }
+        let selection = self.selection_bounds();
         let Some(drag) = self.drag.as_mut() else { return };
         let delta = event.position - drag.last;
         if delta.x == px(0.0) && delta.y == px(0.0) { return; }
@@ -762,24 +768,24 @@ impl EditorView {
                 }
             }
             DragMode::Resize(handle) => {
-                let Some(selected) = self.selected.first().cloned() else { return };
-                let Some(node) = self.history.document().nodes.iter().find(|node| node.id == selected) else { return };
-                let (mut x, mut y, mut width, mut height) = (node.x, node.y, node.width, node.height);
+                let Some((left, top, width, height)) = selection else { return };
+                let (mut x, mut y, mut w, mut h) = (left, top, width, height);
                 if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
-                    x += dx; width -= dx;
+                    x += dx; w -= dx;
                 }
                 if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
-                    width += dx;
+                    w += dx;
                 }
                 if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
-                    y += dy; height -= dy;
+                    y += dy; h -= dy;
                 }
                 if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
-                    height += dy;
+                    h += dy;
                 }
-                if width < 1.0 { width = 1.0; }
-                if height < 1.0 { height = 1.0; }
-                if self.history.document_mut().resize_subtree(&selected, x, y, width, height).is_ok() {
+                if w < 1.0 { w = 1.0; }
+                if h < 1.0 { h = 1.0; }
+                let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
                     drag.moved = true;
                     cx.notify();
                 }
@@ -1152,31 +1158,41 @@ impl EditorView {
         }
 
         for id in &self.selected {
-            let Some(selected) = document.nodes.iter().find(|node| &node.id == id) else { continue };
-            let selection = self.node_bounds(selected, bounds);
-            window.paint_quad(outline(selection, rgb(MINT), BorderStyle::Solid));
-            if self.selected.len() != 1 { continue; }
-            for (x, y) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
+            if let Some(selected) = document.nodes.iter().find(|node| &node.id == id) {
+                window.paint_quad(outline(self.node_bounds(selected, bounds), rgb(MINT), BorderStyle::Solid));
+            }
+        }
+        if let Some((x, y, width, height)) = self.selection_bounds() {
+            let selection = Bounds::new(
+                point(
+                    bounds.origin.x + self.pan.x + px(x * self.zoom),
+                    bounds.origin.y + self.pan.y + px(y * self.zoom),
+                ),
+                size(px(width * self.zoom), px(height * self.zoom)),
+            );
+            for (fx, fy) in [(0.0, 0.0), (0.5, 0.0), (1.0, 0.0), (0.0, 0.5),
                 (1.0, 0.5), (0.0, 1.0), (0.5, 1.0), (1.0, 1.0)] {
                 let handle = Bounds::new(
-                    point(selection.origin.x + px(f32::from(selection.size.width) * x) - px(3.0),
-                        selection.origin.y + px(f32::from(selection.size.height) * y) - px(3.0)),
+                    point(selection.origin.x + px(f32::from(selection.size.width) * fx) - px(3.0),
+                        selection.origin.y + px(f32::from(selection.size.height) * fy) - px(3.0)),
                     size(px(6.0), px(6.0)),
                 );
                 window.paint_quad(fill(handle, rgb(MINT)));
             }
-            let top_center = point(
-                selection.origin.x + selection.size.width / 2.0,
-                selection.origin.y,
-            );
-            window.paint_quad(fill(
-                Bounds::new(point(top_center.x, top_center.y - px(20.0)), size(px(1.0), px(20.0))),
-                rgb(MINT),
-            ));
-            window.paint_quad(fill(
-                Bounds::new(point(top_center.x - px(4.0), top_center.y - px(24.0)), size(px(8.0), px(8.0))),
-                rgb(MINT),
-            ));
+            if self.selected.len() == 1 {
+                let top_center = point(
+                    selection.origin.x + selection.size.width / 2.0,
+                    selection.origin.y,
+                );
+                window.paint_quad(fill(
+                    Bounds::new(point(top_center.x, top_center.y - px(20.0)), size(px(1.0), px(20.0))),
+                    rgb(MINT),
+                ));
+                window.paint_quad(fill(
+                    Bounds::new(point(top_center.x - px(4.0), top_center.y - px(24.0)), size(px(8.0), px(8.0))),
+                    rgb(MINT),
+                ));
+            }
         }
         if let Some(drag) = self.drag.as_ref() {
             if matches!(drag.mode, DragMode::Marquee) {
