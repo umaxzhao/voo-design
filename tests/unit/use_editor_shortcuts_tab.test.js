@@ -76,7 +76,7 @@ describe("editor Tab navigation", () => {
     shortcuts.cleanup();
   });
 
-  it("does not intercept Tab on a button", () => {
+  it("takes Tab away from controls so it cannot select objects", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
     const target = Object.assign(new HTMLElement(), {
@@ -85,6 +85,21 @@ describe("editor Tab navigation", () => {
         selector.includes("button")
           ? { classList: { contains: () => false } }
           : null,
+    });
+    const event = shortcuts.dispatch(target);
+
+    expect(onTogglePanels).toHaveBeenCalledTimes(1);
+    expect(event.preventDefault).toHaveBeenCalled();
+    shortcuts.cleanup();
+  });
+
+  it("keeps Tab inside text entry", () => {
+    const onTogglePanels = vi.fn();
+    const shortcuts = mountShortcuts(onTogglePanels);
+    const target = Object.assign(new HTMLElement(), {
+      tagName: "INPUT",
+      type: "text",
+      closest: () => null,
     });
     const event = shortcuts.dispatch(target);
 

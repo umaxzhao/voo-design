@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { isNativeTabTarget, isNonTextControlTarget, isTextEditingTarget } from "../shared/dom_targets.js";
+import { isNonTextControlTarget, isTextEditingTarget } from "../shared/dom_targets.js";
 import { handleExportShortcut } from "./editor/export_shortcut.js";
 import { MAGNETIC_LASSO_SHORTCUT_ACTION, magneticLassoShortcutAction } from "../shared/editor-shortcut-pipeline.js";
 import { handleOverlayShortcut, shortcutTargetContext } from "./editor-shortcut-target.js";
@@ -73,8 +73,9 @@ export function useEditorShortcuts(options) {
       if (!surface.hasAttribute("tabindex")) surface.tabIndex = -1;
       surface.focus({ preventScroll: true });
     };
-    // Tab toggles the side panels on the canvas, as in Figma. Controls,
-    // panels, dialogs and the timeline keep native Tab traversal.
+    // Tab is reserved for showing/hiding the side panels on the editor page;
+    // it must not walk focus into layers or other canvas objects. Text entry,
+    // non-text controls, dialogs and menus keep their native keys.
     const onTabKey = (event) => {
       if (!onTogglePanels || modalOpen) return;
       if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
@@ -87,9 +88,7 @@ export function useEditorShortcuts(options) {
         return;
       if (
         isTextEditingTarget(event.target) ||
-        isNonTextControlTarget(event.target) ||
-        isNativeTabTarget(event.target) ||
-        isNativeTabTarget(document.activeElement)
+        isNonTextControlTarget(event.target)
       )
         return;
       event.preventDefault();
