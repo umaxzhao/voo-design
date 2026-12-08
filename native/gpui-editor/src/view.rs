@@ -63,6 +63,9 @@ pub struct EditorView {
     name_draft: String,
     /// (instance id, source layer id) currently being overridden.
     override_target: Option<(String, String)>,
+    pen_mode: bool,
+    pen_target: Option<String>,
+    selected_anchors: HashSet<usize>,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -102,6 +105,9 @@ enum DragMode {
     Marquee,
     Pan,
     TextSelect,
+    Anchor(usize),
+    AnchorHandle(usize, bool),
+    AnchorMarquee,
 }
 
 #[derive(Clone, Copy)]
@@ -178,6 +184,9 @@ impl EditorView {
             editing_name: None,
             name_draft: String::new(),
             override_target: None,
+            pen_mode: false,
+            pen_target: None,
+            selected_anchors: HashSet::new(),
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -414,6 +423,107 @@ impl EditorView {
         let index_in_line = shaped.index_for_x(px(local_x)).unwrap_or(line_text.len()).min(line_text.len());
         let line_start: usize = lines[..line_index].iter().map(|line| line.len() + 1).sum();
         Some(line_start + index_in_line)
+    }
+
+    fn path_target(&self) -> Option<String> {
+        self.pen_target.clone().or_else(|| (self.selected.len() == 1).then(|| self.selected[0].clone()))
+            .filter(|id| self.history.document().nodes.iter()
+                .any(|node| &node.id == id && node.kind == "path"))
+    }
+
+    fn pen_scale(node: &Node) -> (f32, f32) {
+        let base_width = node.extra.get("baseWidth").and_then(Value::as_f64).unwrap_or(node.width as f64) as f32;
+        (if base_width > 0.0 { node.width / base_width } else { 1.0 }, 1.0)
+    }
+
+    fn anchor_screen(node: &Node, x: f32, y: f32, bounds: Bounds<Pixels>, zoom: f32) -> Point<Pixels> {
+        let (scale_x, scale_y) = Self::pen_scale(node);
+        point(
+            bounds.origin.x + px(x * scale_x * zoom),
+            bounds.origin.y + px(y * scale_y * zoom),
+        )
+    }
+
+    fn screen_to_anchor(node: &Node, position: Point<Pixels>, bounds: Bounds<Pixels>, zoom: f32) -> (f32, f32) {
+        let (scale_x, scale_y) = Self::pen_scale(node);
+        (
+            (f32::from(position.x - bounds.origin.x)) / (scale_x * zoom).max(0.001),
+            (f32::from(position.y - bounds.origin.y)) / (scale_y * zoom).max(0.001),
+        )
+    }
+
+    /// The path being drawn or edited, with its screen bounds.
+    fn pen_path(&self, origin: Bounds<Pixels>) -> Option<(String, Bounds<Pixels>)> {
+        let id = self.pen_target.clone()
+            .or_else(|| (self.selected.len() == 1).then(|| self.selected[0].clone()))?;
+        let node = self.history.document().nodes.iter().find(|node| node.id == id)?;
+        if node.kind != "path" { return None; }
+        Some((id, self.node_bounds(node, origin)))
+    }
+
+    fn start_pen_click(&mut self, position: Point<Pixels>, origin: Bounds<Pixels>, cx: &mut Context<Self>) {
+        let (x, y) = self.screen_to_document(position, origin);
+        if let Some(target) = self.pen_target.clone() {
+            let Some((node_x, node_y, anchors, bounds)) = self.history.document().nodes.iter()
+                .find(|node| node.id == target)
+                .map(|node| (node.x, node.y, node.pen_anchors(), self.node_bounds(node, origin))) else {
+                return;
+            };
+            if let Some(first) = anchors.first() {
+                let first_screen = Self::anchor_screen(
+                    self.history.document().nodes.iter().find(|node| node.id == target).unwrap(),
+                    first.x, first.y, bounds, self.zoom);
+                let (dx, dy) = (f32::from(position.x - first_screen.x), f32::from(position.y - first_screen.y));
+                if (dx * dx + dy * dy).sqrt() < 8.0 {
+                    let _ = self.history.commit(|document| document.pen_set_closed(&target, true));
+                    self.pen_target = None;
+                    self.selected_anchors.clear();
+                    cx.notify();
+                    return;
+                }
+            }
+            let mut index = None;
+            let _ = self.history.commit(|document| {
+                index = Some(document.pen_add_anchor(&target, x - node_x, y - node_y)?);
+                Ok(())
+            });
+            if let Some(index) = index {
+                self.selected_anchors = HashSet::from([index]);
+                self.drag = Some(Drag {
+                    mode: DragMode::AnchorHandle(index, true),
+                    start: position,
+                    last: position,
+                    snapshot: self.history.document().clone(),
+                    guides: Vec::new(),
+                    additive: false,
+                    moved: false,
+                });
+            }
+            cx.notify();
+            return;
+        }
+        // First click starts a new open path at the click point.
+        let mut node = Node::rect(x, y, 1.0, 1.0);
+        node.kind = "path".into();
+        node.fill = Some("#3366ff".into());
+        node.extra.insert("baseWidth".into(), Value::from(1.0));
+        node.extra.insert("baseHeight".into(), Value::from(1.0));
+        let id = node.id.clone();
+        let _ = self.history.commit(|document| { document.add(node); Ok(()) });
+        let _ = self.history.commit(|document| document.pen_add_anchor(&id, 0.0, 0.0).map(|_| ()));
+        self.pen_target = Some(id.clone());
+        self.selected = vec![id];
+        self.selected_anchors = HashSet::from([0]);
+        self.drag = Some(Drag {
+            mode: DragMode::AnchorHandle(0, true),
+            start: position,
+            last: position,
+            snapshot: self.history.document().clone(),
+            guides: Vec::new(),
+            additive: false,
+            moved: false,
+        });
+        cx.notify();
     }
 
     fn begin_text_edit(&mut self, cx: &mut Context<Self>) {
@@ -937,6 +1047,44 @@ impl EditorView {
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
         let Some(origin) = self.stage_origin else { return };
+        if self.pen_mode {
+            self.start_pen_click(event.position, origin, cx);
+            return;
+        }
+        // Anchor and handle grabbing while a path is selected.
+        if let Some((target, bounds)) = self.pen_path(origin) {
+            let node = self.history.document().nodes.iter().find(|node| node.id == target).cloned();
+            if let Some(node) = node {
+                let anchors = node.pen_anchors();
+                for (index, anchor) in anchors.iter().enumerate() {
+                    for (outgoing, handle) in [(false, anchor.in_handle), (true, anchor.out_handle)] {
+                        if handle == (0.0, 0.0) { continue; }
+                        let position = Self::anchor_screen(&node,
+                            anchor.x + handle.0, anchor.y + handle.1, bounds, self.zoom);
+                        if near(position, event.position) {
+                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: false, moved: false });
+                            cx.notify();
+                            return;
+                        }
+                    }
+                    let position = Self::anchor_screen(&node, anchor.x, anchor.y, bounds, self.zoom);
+                    if near(position, event.position) {
+                        if event.modifiers.shift {
+                            if !self.selected_anchors.insert(index) { self.selected_anchors.remove(&index); }
+                        } else if !self.selected_anchors.contains(&index) {
+                            self.selected_anchors = HashSet::from([index]);
+                        }
+                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: false, moved: false });
+                        cx.notify();
+                        return;
+                    }
+                }
+                // Empty press inside the focused path starts an anchor marquee.
+                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: event.modifiers.shift, moved: false });
+                cx.notify();
+                return;
+            }
+        }
         if let Some(rotate) = self.rotation_handle_at(event.position, origin) {
             self.drag = Some(Drag {
                 mode: DragMode::Rotate(rotate),
@@ -1119,6 +1267,38 @@ impl EditorView {
                     cx.notify();
                 }
             }
+            DragMode::Anchor(index) => {
+                let Some(target) = self.pen_target.clone().or_else(|| self.selected.first().cloned()) else { return };
+                let dx = f32::from(delta.x) / self.zoom;
+                let dy = f32::from(delta.y) / self.zoom;
+                if self.history.document_mut().pen_move_anchor(&target, index, dx, dy).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
+            DragMode::AnchorHandle(index, outgoing) => {
+                let Some(target) = self.pen_target.clone().or_else(|| self.selected.first().cloned()) else { return };
+                let Some(origin) = self.stage_origin else { return };
+                let Some(node) = self.history.document().nodes.iter().find(|node| node.id == target).cloned() else { return };
+                let Some(anchor) = node.pen_anchors().get(index).cloned() else { return };
+                let bounds = Bounds::new(
+                    point(
+                        origin.origin.x + self.pan.x + px(node.x * self.zoom),
+                        origin.origin.y + self.pan.y + px(node.y * self.zoom),
+                    ),
+                    size(px(node.width * self.zoom), px(node.height * self.zoom)),
+                );
+                let (x, y) = Self::screen_to_anchor(&node, event.position, bounds, self.zoom);
+                let mirror = !event.modifiers.alt;
+                if self.history.document_mut().pen_set_handle(&target, index, outgoing, x - anchor.x, y - anchor.y, mirror).is_ok() {
+                    drag.moved = true;
+                    cx.notify();
+                }
+            }
+            DragMode::AnchorMarquee => {
+                drag.moved = true;
+                cx.notify();
+            }
             DragMode::Rotate(state) => {
                 let Some(selected) = self.selected.first().cloned() else { return };
                 let angle = (f32::from(event.position.y) - state.center_y)
@@ -1156,7 +1336,34 @@ impl EditorView {
                 }
                 cx.notify();
             }
-            DragMode::Pan | DragMode::TextSelect => cx.notify(),
+            DragMode::Pan | DragMode::TextSelect | DragMode::Anchor(_) | DragMode::AnchorHandle(_, _) => {
+                // Live edits already mutated the document; record one undo step.
+                if drag.moved {
+                    self.history.commit_snapshot(drag.snapshot);
+                }
+                cx.notify();
+            }
+            DragMode::AnchorMarquee => {
+                if drag.moved {
+                    if let Some(origin) = self.stage_origin {
+                        if let Some((target, bounds)) = self.pen_path(origin) {
+                            let node = self.history.document().nodes.iter().find(|node| node.id == target).cloned();
+                            if let Some(node) = node {
+                                let marquee = marquee_bounds(drag.start, drag.last);
+                                if !drag.additive { self.selected_anchors.clear(); }
+                                for (index, anchor) in node.pen_anchors().iter().enumerate() {
+                                    let position = Self::anchor_screen(&node, anchor.x, anchor.y, bounds, self.zoom);
+                                    if position.x >= marquee.origin.x && position.x <= marquee.origin.x + marquee.size.width
+                                        && position.y >= marquee.origin.y && position.y <= marquee.origin.y + marquee.size.height {
+                                        self.selected_anchors.insert(index);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                cx.notify();
+            }
             _ => {
                 if drag.moved {
                     self.history.commit_snapshot(drag.snapshot);
@@ -1272,6 +1479,12 @@ impl EditorView {
         }
         match event.keystroke.key.as_str() {
             "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
+            "p" if !modifiers.control && !modifiers.platform => {
+                self.pen_mode = !self.pen_mode;
+                self.pen_target = None;
+                self.selected_anchors.clear();
+                cx.notify();
+            }
             "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
@@ -1283,13 +1496,28 @@ impl EditorView {
             "z" if modifiers.control || modifiers.platform => {
                 if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
             }
+            "delete" | "backspace" if !self.selected_anchors.is_empty() && self.path_target().is_some() => {
+                let target = self.path_target().unwrap();
+                let mut indices: Vec<usize> = self.selected_anchors.iter().copied().collect();
+                indices.sort_unstable_by(|left, right| right.cmp(left));
+                if self.history.commit(|document| {
+                    for index in indices {
+                        document.pen_remove_anchor(&target, index)?;
+                    }
+                    Ok(())
+                }).is_ok() {
+                    self.selected_anchors.clear();
+                    cx.notify();
+                }
+            }
             "delete" | "backspace" => self.delete_selected(cx),
             "left" => self.nudge(-if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
             "right" => self.nudge(if modifiers.shift { 10.0 } else { 1.0 }, 0.0, cx),
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
-                if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
+                if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
+                else if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
                 else if self.override_target.is_some() { self.override_target = None; }
                 else { self.selected.clear(); }
                 cx.notify();
@@ -1900,6 +2128,36 @@ impl EditorView {
                     Bounds::new(point(top_center.x - px(4.0), top_center.y - px(24.0)), size(px(8.0), px(8.0))),
                     rgb(MINT),
                 ));
+            }
+        }
+        if let Some((target, path_bounds)) = self.pen_path(bounds) {
+            if let Some(node) = document.nodes.iter().find(|node| node.id == target) {
+                for (index, anchor) in node.pen_anchors().iter().enumerate() {
+                    let position = Self::anchor_screen(node, anchor.x, anchor.y, path_bounds, self.zoom);
+                    for handle in [anchor.in_handle, anchor.out_handle] {
+                        if handle == (0.0, 0.0) { continue; }
+                        let end = Self::anchor_screen(node, anchor.x + handle.0, anchor.y + handle.1, path_bounds, self.zoom);
+                        window.paint_quad(fill(
+                            Bounds::new(point(position.x.min(end.x), position.y.min(end.y)),
+                                size(px((f32::from(position.x - end.x)).abs().max(1.0)),
+                                    px((f32::from(position.y - end.y)).abs().max(1.0)))),
+                            rgb(0x66ccff)));
+                        window.paint_quad(fill(
+                            Bounds::new(point(end.x - px(3.0), end.y - px(3.0)), size(px(6.0), px(6.0))),
+                            rgb(0x66ccff)));
+                    }
+                    let active = self.selected_anchors.contains(&index);
+                    window.paint_quad(fill(
+                        Bounds::new(point(position.x - px(4.0), position.y - px(4.0)), size(px(8.0), px(8.0))),
+                        rgb(if active { MINT } else { 0xffffff })));
+                }
+            }
+        }
+        if let Some(drag) = self.drag.as_ref() {
+            if matches!(drag.mode, DragMode::AnchorMarquee) {
+                let marquee = marquee_bounds(drag.start, drag.last);
+                window.paint_quad(fill(marquee, rgba((MINT << 8) | 0x24)));
+                window.paint_quad(outline(marquee, rgb(MINT), BorderStyle::Solid));
             }
         }
         if let Some(drag) = self.drag.as_ref() {
@@ -2922,6 +3180,11 @@ fn previous_boundary(text: &str, index: usize) -> usize {
 fn next_boundary(text: &str, index: usize) -> usize {
     text[index.min(text.len())..].char_indices().nth(1)
         .map(|(offset, _)| index + offset).unwrap_or(text.len())
+}
+
+fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
+    let (dx, dy) = (f32::from(a.x - b.x), f32::from(a.y - b.y));
+    dx * dx + dy * dy <= 100.0
 }
 
 fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {

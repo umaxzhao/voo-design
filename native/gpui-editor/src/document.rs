@@ -183,6 +183,26 @@ impl Node {
         parsed
     }
 
+    /// Pen anchors of a path node: position plus in/out tangent offsets.
+    pub fn pen_anchors(&self) -> Vec<PenAnchor> {
+        let Some(points) = self.extra.get("points").and_then(Value::as_array) else {
+            return Vec::new();
+        };
+        let offset = |anchor: &Value, key: &str| -> (f32, f32) {
+            anchor.get(key).and_then(Value::as_array).map(|offset| (
+                offset.first().and_then(Value::as_f64).unwrap_or(0.0) as f32,
+                offset.get(1).and_then(Value::as_f64).unwrap_or(0.0) as f32,
+            )).unwrap_or((0.0, 0.0))
+        };
+        points.iter().filter_map(|anchor| Some(PenAnchor {
+            x: anchor.get("x").and_then(Value::as_f64)? as f32,
+            y: anchor.get("y").and_then(Value::as_f64)? as f32,
+            in_handle: offset(anchor, "in"),
+            out_handle: offset(anchor, "out"),
+            close: anchor.get("close").and_then(Value::as_bool).unwrap_or(false),
+        })).collect()
+    }
+
     /// Source-pixel crop of an image layer: `crop: {x, y, width, height}`.
     pub fn image_crop(&self) -> Option<(f32, f32, f32, f32)> {
         let crop = self.extra.get("crop")?.as_object()?;
@@ -729,6 +749,78 @@ impl Document {
         if insert_at >= self.nodes.len() { kept.push(result_node); }
         self.nodes = kept;
         Ok(Some(id))
+    }
+
+    /// Append a corner anchor to a path node and grow its box.
+    pub fn pen_add_anchor(&mut self, id: &str, x: f32, y: f32) -> Result<usize, String> {
+        if !x.is_finite() || !y.is_finite() {
+            return Err("anchor must be finite".into());
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        if node.kind != "path" {
+            return Err(format!("{id} is not a path"));
+        }
+        let mut anchors = node.pen_anchors();
+        anchors.push(PenAnchor { x, y, in_handle: (0.0, 0.0), out_handle: (0.0, 0.0), close: false });
+        write_anchors(node, &anchors);
+        Ok(anchors.len() - 1)
+    }
+
+    pub fn pen_move_anchor(&mut self, id: &str, index: usize, dx: f32, dy: f32) -> Result<(), String> {
+        if !dx.is_finite() || !dy.is_finite() {
+            return Err("movement must be finite".into());
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut anchors = node.pen_anchors();
+        let anchor = anchors.get_mut(index).ok_or_else(|| format!("missing anchor {index}"))?;
+        anchor.x += dx;
+        anchor.y += dy;
+        write_anchors(node, &anchors);
+        Ok(())
+    }
+
+    /// Move one tangent handle. `mirror` keeps the opposite handle opposite.
+    pub fn pen_set_handle(&mut self, id: &str, index: usize, outgoing: bool, dx: f32, dy: f32, mirror: bool) -> Result<(), String> {
+        if !dx.is_finite() || !dy.is_finite() {
+            return Err("handle must be finite".into());
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut anchors = node.pen_anchors();
+        let anchor = anchors.get_mut(index).ok_or_else(|| format!("missing anchor {index}"))?;
+        if outgoing {
+            anchor.out_handle = (dx, dy);
+            if mirror { anchor.in_handle = (-dx, -dy); }
+        } else {
+            anchor.in_handle = (dx, dy);
+            if mirror { anchor.out_handle = (-dx, -dy); }
+        }
+        write_anchors(node, &anchors);
+        Ok(())
+    }
+
+    pub fn pen_remove_anchor(&mut self, id: &str, index: usize) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut anchors = node.pen_anchors();
+        if index >= anchors.len() {
+            return Err(format!("missing anchor {index}"));
+        }
+        anchors.remove(index);
+        write_anchors(node, &anchors);
+        Ok(())
+    }
+
+    pub fn pen_set_closed(&mut self, id: &str, closed: bool) -> Result<(), String> {
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut anchors = node.pen_anchors();
+        let Some(last) = anchors.last_mut() else { return Err("path has no anchors".into()) };
+        last.close = closed;
+        write_anchors(node, &anchors);
+        Ok(())
     }
 
     /// Reflow every frame that opts into Auto Layout, mirroring the canvas
@@ -2080,6 +2172,44 @@ pub fn text_segments(runs: &[TextRun], line_start: usize, line_end: usize) -> Ve
     }).collect()
 }
 
+/// One anchor of an editable pen path, in node-local coordinates.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PenAnchor {
+    pub x: f32,
+    pub y: f32,
+    pub in_handle: (f32, f32),
+    pub out_handle: (f32, f32),
+    pub close: bool,
+}
+
+/// Store anchors back on the node and resize its box to contain them.
+fn write_anchors(node: &mut Node, anchors: &[PenAnchor]) {
+    let points: Vec<Value> = anchors.iter().map(|anchor| {
+        let mut value = serde_json::Map::new();
+        value.insert("x".into(), Value::from(anchor.x));
+        value.insert("y".into(), Value::from(anchor.y));
+        if anchor.in_handle != (0.0, 0.0) {
+            value.insert("in".into(), serde_json::json!([anchor.in_handle.0, anchor.in_handle.1]));
+        }
+        if anchor.out_handle != (0.0, 0.0) {
+            value.insert("out".into(), serde_json::json!([anchor.out_handle.0, anchor.out_handle.1]));
+        }
+        if anchor.close {
+            value.insert("close".into(), Value::Bool(true));
+        }
+        Value::Object(value)
+    }).collect();
+    node.extra.insert("points".into(), Value::Array(points));
+    let right = anchors.iter().map(|anchor| anchor.x + anchor.in_handle.0.abs().max(anchor.out_handle.0.abs()))
+        .fold(0.0f32, f32::max);
+    let bottom = anchors.iter().map(|anchor| anchor.y + anchor.in_handle.1.abs().max(anchor.out_handle.1.abs()))
+        .fold(0.0f32, f32::max);
+    node.width = right.max(1.0);
+    node.height = bottom.max(1.0);
+    node.extra.insert("baseWidth".into(), Value::from(node.width));
+    node.extra.insert("baseHeight".into(), Value::from(node.height));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2876,6 +3006,32 @@ mod tests {
         let tail = text_segments(&runs, 5, 8);
         assert_eq!(tail.len(), 2);
         assert_eq!(tail[1].1, 8);
+    }
+
+    #[test]
+    fn pen_anchors_add_move_handle_and_remove() {
+        let mut document = Document::new(400.0, 400.0);
+        let mut node = Node::rect(0.0, 0.0, 1.0, 1.0);
+        node.kind = "path".into();
+        let id = document.add(node);
+        assert_eq!(document.pen_add_anchor(&id, 10.0, 20.0).unwrap(), 0);
+        assert_eq!(document.pen_add_anchor(&id, 60.0, 40.0).unwrap(), 1);
+        document.pen_move_anchor(&id, 0, 5.0, -5.0).unwrap();
+        document.pen_set_handle(&id, 1, true, 10.0, 0.0, true).unwrap();
+        document.pen_set_closed(&id, true).unwrap();
+        let anchors = document.nodes.iter().find(|node| node.id == id).unwrap().pen_anchors();
+        assert_eq!(anchors.len(), 2);
+        assert_eq!((anchors[0].x, anchors[0].y), (15.0, 15.0));
+        assert_eq!(anchors[1].out_handle, (10.0, 0.0));
+        assert_eq!(anchors[1].in_handle, (-10.0, 0.0));
+        assert!(anchors[1].close);
+        let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+        assert!(node.width >= 60.0);
+        assert!(node.height >= 40.0);
+        document.pen_remove_anchor(&id, 0).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == id).unwrap().pen_anchors().len(), 1);
+        assert!(document.pen_remove_anchor(&id, 5).is_err());
+        assert!(document.pen_add_anchor("missing", 0.0, 0.0).is_err());
     }
 
     #[test]
