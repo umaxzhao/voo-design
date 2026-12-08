@@ -17,6 +17,13 @@ await withEditorBrowser(async ({ page }) => {
   const checks = [];
 
   // Wide layout: the comments entry lives in the top toolbar.
+  await page.evaluate(() => {
+    const e = window.__vooEditor;
+    const doc = e.getDocument();
+    const now = Date.now();
+    e.setDoc({ ...doc, comments: [{ id: "a11y-comment", x: 300, y: 220, createdAt: now,
+      messages: [{ id: "a11y-message", body: "Keyboard thread", createdAt: now }] }] });
+  });
   const commentsToggle = page.getByTestId("editor-comments-toggle");
   await commentsToggle.focus();
   await page.keyboard.press("Enter");
@@ -28,6 +35,14 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(await focusInside(page, "editor-comments-panel"), true, "Tab stays in the comments panel");
   for (let step = 0; step < 6; step += 1) await page.keyboard.press("Shift+Tab");
   assert.equal(await focusInside(page, "editor-comments-panel"), true, "Shift+Tab stays in the comments panel");
+  // Thread detail -> back to the list keeps the keyboard on the thread row.
+  await page.getByTestId("editor-comment-pin").first().waitFor();
+  await page.locator('[data-testid="editor-comment-pin"][data-comment-id="a11y-comment"]').click();
+  await page.getByTestId("editor-comment-thread").waitFor();
+  await page.getByRole("button", { name: "Back to comments list", exact: true }).click();
+  await page.getByTestId("editor-comment-thread").waitFor({ state: "hidden" });
+  await page.waitForFunction(() =>
+    document.activeElement?.getAttribute("data-comment-id") === "a11y-comment");
   await page.keyboard.press("Escape");
   await commentsPanel.waitFor({ state: "hidden" });
   await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve())));
