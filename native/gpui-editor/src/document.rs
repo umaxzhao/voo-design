@@ -277,6 +277,83 @@ impl Document {
         Ok(true)
     }
 
+    pub fn has_component(&self, id: &str) -> bool {
+        self.extra.get("components").and_then(|components| components.get(id)).is_some()
+    }
+
+    fn instance_node(&self, id: &str) -> Result<&Node, String> {
+        let node = self.nodes.iter().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        if node.kind != "canvasInstance" {
+            return Err(format!("{id} is not an instance"));
+        }
+        Ok(node)
+    }
+
+    /// Per-layer overrides stored on an instance.
+    pub fn instance_overrides(&self, id: &str) -> Map<String, Value> {
+        self.instance_node(id).ok()
+            .and_then(|node| node.extra.get("instance"))
+            .and_then(|instance| instance.get("overrides"))
+            .and_then(|overrides| overrides.get("nodes"))
+            .and_then(Value::as_object).cloned()
+            .unwrap_or_default()
+    }
+
+    pub fn instance_override_count(&self, id: &str) -> usize {
+        self.instance_overrides(id).len()
+    }
+
+    /// Merge a patch into one layer's override object. The layer must exist in
+    /// the instance's source component.
+    pub fn set_instance_override(&mut self, id: &str, layer: &str, patch: Map<String, Value>) -> Result<(), String> {
+        let source_id = self.instance_node(id)?
+            .extra.get("sourceCanvasId").and_then(Value::as_str).map(str::to_owned)
+            .ok_or_else(|| "instance has no source".to_string())?;
+        let (_, _, source_nodes) = self.component(&source_id)
+            .ok_or_else(|| format!("missing component {source_id}"))?;
+        if !source_nodes.iter().any(|node| node.id == layer) {
+            return Err(format!("component has no layer {layer}"));
+        }
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let instance = node.extra.entry("instance").or_insert_with(|| Value::Object(Map::new()));
+        let Some(instance) = instance.as_object_mut() else { return Err("invalid instance data".into()) };
+        let overrides = instance.entry("overrides").or_insert_with(|| Value::Object(Map::new()));
+        let Some(overrides) = overrides.as_object_mut() else { return Err("invalid overrides".into()) };
+        let nodes = overrides.entry("nodes").or_insert_with(|| Value::Object(Map::new()));
+        let Some(nodes) = nodes.as_object_mut() else { return Err("invalid override nodes".into()) };
+        let entry = nodes.entry(layer.to_owned()).or_insert_with(|| Value::Object(Map::new()));
+        let Some(entry) = entry.as_object_mut() else { return Err("invalid override entry".into()) };
+        for (key, value) in patch { entry.insert(key, value); }
+        Ok(())
+    }
+
+    pub fn clear_instance_overrides(&mut self, id: &str) -> Result<(), String> {
+        self.instance_node(id)?;
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        if let Some(instance) = node.extra.get_mut("instance").and_then(Value::as_object_mut) {
+            instance.insert("overrides".into(), Value::Object(Map::new()));
+        }
+        Ok(())
+    }
+
+    /// Point an instance at another component and drop its old overrides.
+    pub fn swap_instance_source(&mut self, id: &str, source: &str) -> Result<(), String> {
+        if !self.has_component(source) {
+            return Err(format!("unknown component {source}"));
+        }
+        self.instance_node(id)?;
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        node.extra.insert("sourceCanvasId".into(), Value::String(source.to_owned()));
+        if let Some(instance) = node.extra.get_mut("instance").and_then(Value::as_object_mut) {
+            instance.insert("overrides".into(), Value::Object(Map::new()));
+        }
+        Ok(())
+    }
+
     /// Turn the selected roots into a component and replace them with one
     /// instance. Returns the instance id, or None for an empty selection.
     pub fn create_component(&mut self, ids: &HashSet<String>) -> Result<Option<String>, String> {
@@ -2220,6 +2297,46 @@ mod tests {
         let node = document.nodes.iter().find(|node| node.id == detached[0]).unwrap();
         assert_eq!((node.x, node.y, node.width, node.height), (10.0, 10.0, 20.0, 20.0));
         assert!(document.detach_instance(&detached[0]).is_err());
+    }
+
+    #[test]
+    fn instance_overrides_are_set_cleared_and_swapped_with_the_source() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone()])).unwrap().unwrap();
+        let mut patch = serde_json::Map::new();
+        patch.insert("fill".into(), Value::String("#00ff00".into()));
+        document.set_instance_override(&instance, &a, patch).unwrap();
+        assert_eq!(document.instance_override_count(&instance), 1);
+        assert!(document.set_instance_override(&instance, "missing-layer", serde_json::Map::new()).is_err());
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes[0].fill.as_deref(), Some("#00ff00"));
+        document.clear_instance_overrides(&instance).unwrap();
+        assert_eq!(document.instance_override_count(&instance), 0);
+
+        let b = document.add(Node::rect(50.0, 50.0, 20.0, 20.0));
+        let other = document.create_component(&HashSet::from([b])).unwrap().unwrap();
+        let other_source = document.nodes.iter().find(|node| node.id == other).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        document.swap_instance_source(&instance, &other_source).unwrap();
+        assert_eq!(document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"], Value::String(other_source));
+        assert!(document.swap_instance_source(&instance, "missing").is_err());
+        assert!(document.set_instance_override(&a, &a, serde_json::Map::new()).is_err());
+    }
+
+    #[test]
+    fn editing_the_master_component_propagates_to_its_instances() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone()])).unwrap().unwrap();
+        let source = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        let master = document.extra.get_mut("components").and_then(|components| components.get_mut(&source))
+            .and_then(|component| component.get_mut("nodes")).and_then(Value::as_array_mut).unwrap();
+        master[0]["fill"] = Value::String("#abcdef".into());
+        let expanded = document.expanded();
+        assert_eq!(expanded.nodes[0].fill.as_deref(), Some("#abcdef"));
     }
 
     #[test]

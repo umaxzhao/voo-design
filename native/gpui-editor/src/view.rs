@@ -113,6 +113,7 @@ enum Field {
     Opacity,
     Fill,
     Blend,
+    Source,
     FontSize,
     FontWeight,
     Align,
@@ -440,6 +441,7 @@ impl EditorView {
         let committed = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
+            Field::Source => document.swap_instance_source(&id, draft.trim()),
             Field::FontSize => {
                 let size: f32 = draft.trim().parse().map_err(|_| "font size must be a number".to_string())?;
                 document.set_font_size(&id, size)
@@ -1370,6 +1372,15 @@ impl Render for EditorView {
                     (None, "Mask".into(), node.mask_id().unwrap_or("\u{2014}").to_owned()),
                     (None, "Clip".into(), node.clip_to().unwrap_or("\u{2014}").to_owned()),
                 ];
+                if node.kind == "canvasInstance" {
+                    let count = node.extra.get("instance")
+                        .and_then(|instance| instance.get("overrides"))
+                        .and_then(|overrides| overrides.get("nodes"))
+                        .and_then(Value::as_object).map(|map| map.len()).unwrap_or(0);
+                    rows.push((Some(Field::Source), "Source".into(),
+                        node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("").to_owned()));
+                    rows.push((None, "Overrides".into(), count.to_string()));
+                }
                 if node.kind == "text" {
                     rows.push((Some(Field::FontSize), "Font".into(),
                         format!("{:.0}", node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0))));
