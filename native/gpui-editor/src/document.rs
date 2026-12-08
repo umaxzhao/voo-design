@@ -322,6 +322,29 @@ impl Document {
         self.swap_instance_source(instance, &target)
     }
 
+    /// Layers of an instance's source component as (id, label, overridden).
+    pub fn component_layers(&self, instance: &str) -> Vec<(String, String, bool)> {
+        let Some(node) = self.nodes.iter().find(|node| node.id == instance) else { return Vec::new() };
+        let Some(source) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else { return Vec::new() };
+        let Some((_, _, nodes)) = self.component(source) else { return Vec::new() };
+        let overrides = self.instance_overrides(instance);
+        nodes.iter().map(|node| {
+            let label = node.extra.get("name").and_then(Value::as_str).map(str::to_owned)
+                .unwrap_or_else(|| format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]));
+            (node.id.clone(), label, overrides.contains_key(&node.id))
+        }).collect()
+    }
+
+    /// One source layer with the instance overrides applied, for the inspector.
+    pub fn instance_layer(&self, instance: &str, layer: &str) -> Option<Node> {
+        let node = self.nodes.iter().find(|node| node.id == instance)?;
+        let source = node.extra.get("sourceCanvasId").and_then(Value::as_str)?;
+        let (_, _, nodes) = self.component(source)?;
+        let layer_node = nodes.into_iter().find(|node| node.id == layer)?;
+        let override_value = self.instance_overrides(instance).get(layer).cloned();
+        Some(apply_instance_override(&layer_node, override_value.as_ref()))
+    }
+
     pub fn has_component(&self, id: &str) -> bool {
         self.extra.get("components").and_then(|components| components.get(id)).is_some()
     }
@@ -2438,6 +2461,26 @@ mod tests {
 
         properties.insert("State".into(), Value::String("Pressed".into()));
         assert!(document.set_instance_variant(&instance, &properties).is_err());
+    }
+
+    #[test]
+    fn instance_layers_expose_override_state() {
+        let mut document = Document::new(800.0, 600.0);
+        let rect = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let text = document.add(Node::text(0.0, 30.0, "Label"));
+        let instance = document.create_component(&HashSet::from([rect.clone(), text.clone()]))
+            .unwrap().unwrap();
+        let layers = document.component_layers(&instance);
+        assert_eq!(layers.len(), 2);
+        assert!(layers.iter().all(|(_, _, overridden)| !overridden));
+        let mut patch = serde_json::Map::new();
+        patch.insert("text".into(), Value::String("Changed".into()));
+        document.set_instance_override(&instance, &text, patch).unwrap();
+        let layers = document.component_layers(&instance);
+        assert!(layers.iter().any(|(id, _, overridden)| id == &text && *overridden));
+        let layer = document.instance_layer(&instance, &text).unwrap();
+        assert_eq!(layer.extra["text"], "Changed");
+        assert!(document.instance_layer(&instance, "missing").is_none());
     }
 
     #[test]

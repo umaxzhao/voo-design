@@ -10,7 +10,7 @@ use gpui::{
     font, outline, point, px, rgb, rgba, size,
 };
 use image::Frame;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -53,6 +53,8 @@ pub struct EditorView {
     field_draft: String,
     editing_name: Option<String>,
     name_draft: String,
+    /// (instance id, source layer id) currently being overridden.
+    override_target: Option<(String, String)>,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -115,6 +117,9 @@ enum Field {
     Blend,
     Source,
     Variant,
+    OverrideText,
+    OverrideFill,
+    OverrideVisible,
     FontSize,
     FontWeight,
     Align,
@@ -151,6 +156,7 @@ impl EditorView {
             field_draft: String::new(),
             editing_name: None,
             name_draft: String::new(),
+            override_target: None,
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -443,6 +449,17 @@ impl EditorView {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
             Field::Source => document.swap_instance_source(&id, draft.trim()),
+            Field::OverrideText | Field::OverrideFill | Field::OverrideVisible => {
+                let (instance, layer) = self.override_target.clone()
+                    .ok_or_else(|| "no instance layer selected".to_string())?;
+                let mut patch = Map::new();
+                match field {
+                    Field::OverrideText => { patch.insert("text".into(), Value::String(draft.clone())); }
+                    Field::OverrideFill => { patch.insert("fill".into(), Value::String(draft.clone())); }
+                    _ => { patch.insert("visible".into(), Value::Bool(!matches!(draft.trim(), "0" | "false" | ""))); }
+                }
+                document.set_instance_override(&instance, &layer, patch)
+            }
             Field::Variant => {
                 let properties = parse_variant_name(&draft)
                     .ok_or_else(|| "variant must be Key=Value, ...".to_string())?
@@ -490,6 +507,14 @@ impl EditorView {
             Err(error) => error,
         };
         cx.notify();
+    }
+
+    fn reset_overrides(&mut self, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        if self.history.commit(|document| document.clear_instance_overrides(&id)).is_ok() {
+            cx.notify();
+        }
     }
 
     fn create_component(&mut self, cx: &mut Context<Self>) {
@@ -755,6 +780,7 @@ impl EditorView {
                 }
             }
         }
+        self.override_target = None;
         match hit {
             Some(id) if additive => {
                 if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
@@ -1025,11 +1051,13 @@ impl EditorView {
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
                 if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
+                else if self.override_target.is_some() { self.override_target = None; }
                 else { self.selected.clear(); }
                 cx.notify();
             }
             "enter" | "return" if self.editing_text.is_some() => self.commit_text_edit(cx),
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
+            "r" if (modifiers.control || modifiers.platform) && modifiers.alt => self.reset_overrides(cx),
             "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
             "h" if modifiers.alt => self.distribute_selected(true, cx),
             "v" if modifiers.alt => self.distribute_selected(false, cx),
@@ -1360,7 +1388,20 @@ impl Render for EditorView {
         let selected = self.selected.clone();
         let editing_field = self.editing_field;
         let field_draft = self.field_draft.clone();
-        let inspector: Vec<(Option<Field>, String, String)> = if selected.len() > 1 {
+        let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
+            let node = self.history.document().instance_layer(instance, layer)?;
+            Some(vec![
+                (None, "Layer".into(), layer.clone()),
+                (Some(Field::OverrideText), "Text".into(),
+                    node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned()),
+                (Some(Field::OverrideFill), "Fill".into(), node.fill.clone().unwrap_or_default()),
+                (Some(Field::OverrideVisible), "Visible".into(),
+                    if node.visible { "1" } else { "0" }.to_owned()),
+            ])
+        });
+        let inspector: Vec<(Option<Field>, String, String)> = if let Some(rows) = override_inspector {
+            rows
+        } else if selected.len() > 1 {
             vec![(None, String::new(), format!("{} layers selected", selected.len()))]
         } else if let Some(node) = selected.first().and_then(|id| {
             self.history.document().nodes.iter().find(|node| &node.id == id)
@@ -1383,10 +1424,7 @@ impl Render for EditorView {
                     let source = node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("");
                     let variant = self.history.document().variant_name(source)
                         .unwrap_or("default").to_owned();
-                    let count = node.extra.get("instance")
-                        .and_then(|instance| instance.get("overrides"))
-                        .and_then(|overrides| overrides.get("nodes"))
-                        .and_then(Value::as_object).map(|map| map.len()).unwrap_or(0);
+                    let count = self.history.document().instance_override_count(&node.id);
                     rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
                     rows.push((Some(Field::Variant), "Variant".into(), variant));
                     rows.push((None, "Overrides".into(), count.to_string()));
@@ -1449,7 +1487,9 @@ impl Render for EditorView {
         });
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
-        let rows = self.history.document().nodes.iter().rev().map(|node| {
+        let mut rows = Vec::new();
+        for node in self.history.document().nodes.iter().rev() {
+
             let id = node.id.clone();
             let select_id = id.clone();
             let toggle_id = id.clone();
@@ -1468,6 +1508,7 @@ impl Render for EditorView {
                         else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
                     })
             };
+            rows.push(
             div()
                 .h(px(30.0))
                 .flex()
@@ -1500,6 +1541,7 @@ impl Render for EditorView {
                             } else {
                                 view.selected = vec![select_id.clone()];
                             }
+                            view.override_target = None;
                             cx.notify();
                         }))
                         .id(SharedString::from(format!("layer-{id}")))
@@ -1553,7 +1595,34 @@ impl Render for EditorView {
                         }))
                         .child(if visible { "●" } else { "○" }),
                 )
-        }).collect::<Vec<_>>();
+            );
+
+            if selected.len() == 1 && selected[0] == node.id {
+                for (layer_id, layer_label, overridden) in self.history.document().component_layers(&node.id) {
+                    let instance_id = node.id.clone();
+                    let active = self.override_target.as_ref()
+                        .map(|(instance, layer)| instance == &instance_id && layer == &layer_id)
+                        .unwrap_or(false);
+                    rows.push(
+                        div()
+                            .h(px(26.0))
+                            .pl(px(24.0))
+                            .pr(px(8.0))
+                            .flex()
+                            .items_center()
+                            .text_xs()
+                            .text_color(rgb(if active { MINT } else { 0x9a9a9a }))
+                            .bg(rgb(if active { SELECTED_ROW } else { TOOLBAR }))
+                            .cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                view.override_target = Some((instance_id.clone(), layer_id.clone()));
+                                cx.notify();
+                            }))
+                            .child(if overridden { format!("• {layer_label}") } else { layer_label }),
+                    );
+                }
+            }
+        }
 
         div()
             .size_full()
