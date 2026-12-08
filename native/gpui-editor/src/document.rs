@@ -383,6 +383,68 @@ impl Document {
         }).map(|node| node.id.clone()).collect()
     }
 
+    /// Wrap several selected roots in a plain group. Returns the group id.
+    /// The group is inserted before its children so the flat list stays
+    /// parent-first, and it never clips: children keep painting normally.
+    pub fn group(&mut self, ids: &HashSet<String>) -> Result<Option<String>, String> {
+        let roots = self.selection_roots(ids);
+        if roots.len() < 2 { return Ok(None); }
+        let mut first_index = usize::MAX;
+        let mut left = f32::INFINITY;
+        let mut top = f32::INFINITY;
+        let mut right = f32::NEG_INFINITY;
+        let mut bottom = f32::NEG_INFINITY;
+        let mut common_parent: Option<Option<String>> = None;
+        for (index, node) in self.nodes.iter().enumerate() {
+            if !roots.contains(&node.id) { continue; }
+            first_index = first_index.min(index);
+            left = left.min(node.x);
+            top = top.min(node.y);
+            right = right.max(node.x + node.width);
+            bottom = bottom.max(node.y + node.height);
+            let parent = node.parent_id.clone();
+            common_parent = match common_parent {
+                None => Some(parent),
+                Some(current) if current == parent => Some(current),
+                _ => Some(None),
+            };
+        }
+        let mut group = Node::frame(left, top, right - left, bottom - top);
+        group.kind = "group".into();
+        group.is_frame = false;
+        group.fill = None;
+        group.parent_id = common_parent.flatten();
+        group.extra.remove("clipContent");
+        let id = group.id.clone();
+        self.nodes.insert(first_index, group);
+        for node in &mut self.nodes {
+            if roots.contains(&node.id) { node.parent_id = Some(id.clone()); }
+        }
+        Ok(Some(id))
+    }
+
+    /// Dissolve a plain group, returning its former children to its parent.
+    pub fn ungroup(&mut self, root: &str) -> Result<Vec<String>, String> {
+        let index = self.nodes.iter().position(|node| node.id == root)
+            .ok_or_else(|| format!("missing node {root}"))?;
+        let (kind, is_frame, parent) = {
+            let node = &self.nodes[index];
+            (node.kind.clone(), node.is_frame, node.parent_id.clone())
+        };
+        if kind != "group" || is_frame {
+            return Err("only plain groups can be ungrouped".into());
+        }
+        let mut children = Vec::new();
+        for node in &mut self.nodes {
+            if node.parent_id.as_deref() == Some(root) {
+                node.parent_id = parent.clone();
+                children.push(node.id.clone());
+            }
+        }
+        self.nodes.remove(index);
+        Ok(children)
+    }
+
     pub fn hit_test(&self, x: f32, y: f32) -> Option<&Node> {
         self.nodes.iter().rev().find(|node| {
             node.kind != "group" && node.contains(x, y) && self.visible_at(node, x, y)
@@ -404,6 +466,50 @@ impl Document {
             parent_id = parent.parent_id.as_deref();
         }
         true
+    }
+}
+
+/// An in-memory clipboard of copied nodes, keeping the flat order intact.
+#[derive(Clone, Debug, Default)]
+pub struct Clipboard {
+    nodes: Vec<Node>,
+    roots: Vec<String>,
+}
+
+impl Clipboard {
+    pub fn copy_from(&mut self, document: &Document, ids: &HashSet<String>) {
+        let roots = document.selection_roots(ids);
+        let subtree = document.subtree_ids(&roots);
+        self.nodes = document.nodes.iter().filter(|node| subtree.contains(&node.id)).cloned().collect();
+        self.roots = document.nodes.iter().filter(|node| roots.contains(&node.id)).map(|node| node.id.clone()).collect();
+    }
+
+    pub fn is_empty(&self) -> bool { self.nodes.is_empty() }
+
+    /// Insert the copied nodes with fresh ids and return the new root ids.
+    pub fn paste_into(&self, document: &mut Document, dx: f32, dy: f32) -> HashSet<String> {
+        if self.nodes.is_empty() { return HashSet::new(); }
+        let existing: HashSet<&str> = document.nodes.iter().map(|node| node.id.as_str()).collect();
+        let mut mapping: HashMap<String, String> = HashMap::new();
+        let mut pasted = Vec::with_capacity(self.nodes.len());
+        for node in &self.nodes {
+            let mut clone = node.clone();
+            clone.id = new_id(&node.kind);
+            mapping.insert(node.id.clone(), clone.id.clone());
+            pasted.push(clone);
+        }
+        for node in &mut pasted {
+            node.parent_id = node.parent_id.clone().and_then(|parent| {
+                if let Some(mapped) = mapping.get(&parent) { Some(mapped.clone()) }
+                else if existing.contains(parent.as_str()) { Some(parent) }
+                else { None }
+            });
+            node.x += dx;
+            node.y += dy;
+        }
+        let roots = self.roots.iter().filter_map(|id| mapping.get(id).cloned()).collect();
+        document.nodes.extend(pasted);
+        roots
     }
 }
 
@@ -590,6 +696,39 @@ mod tests {
         let right_node = document.nodes.iter().find(|node| node.id == right).unwrap();
         assert_eq!(left_node.y, 10.0);
         assert_eq!(right_node.y, 10.0);
+    }
+
+    #[test]
+    fn grouping_inserts_a_parent_before_children_and_ungroup_restores_them() {
+        let mut document = Document::new(800.0, 600.0);
+        let a = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let b = document.add(Node::rect(60.0, 40.0, 30.0, 10.0));
+        let group = document.group(&HashSet::from([a.clone(), b.clone()])).unwrap().unwrap();
+        assert!(document.validate().is_ok());
+        let group_node = document.nodes.iter().find(|node| node.id == group).unwrap();
+        assert_eq!((group_node.x, group_node.y, group_node.width, group_node.height), (10.0, 10.0, 80.0, 40.0));
+        assert!(document.nodes.iter().filter(|node| node.parent_id.as_deref() == Some(group.as_str())).count() == 2);
+        let children = document.ungroup(&group).unwrap();
+        assert_eq!(children.len(), 2);
+        assert!(document.nodes.iter().all(|node| node.parent_id.is_none()));
+        assert!(!document.nodes.iter().any(|node| node.id == group));
+    }
+
+    #[test]
+    fn clipboard_paste_offsets_and_remaps_ids_but_keeps_shared_parents() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let child = document.add_to(Node::rect(10.0, 10.0, 20.0, 20.0), &frame).unwrap();
+        let mut clipboard = Clipboard::default();
+        clipboard.copy_from(&document, &HashSet::from([child.clone()]));
+        let pasted = clipboard.paste_into(&mut document, 5.0, 7.0);
+        assert_eq!(pasted.len(), 1);
+        let copy_id = pasted.iter().next().unwrap();
+        let copy = document.nodes.iter().find(|node| &node.id == copy_id).unwrap();
+        assert_ne!(copy.id, child);
+        assert_eq!((copy.x, copy.y), (15.0, 17.0));
+        assert_eq!(copy.parent_id.as_deref(), Some(frame.as_str()));
+        assert_eq!(document.nodes.len(), 3);
     }
 
     #[test]

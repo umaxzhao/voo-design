@@ -1,4 +1,4 @@
-use crate::document::{Document, History, Node};
+use crate::document::{Clipboard, Document, History, Node};
 use crate::voo::{Asset, Project};
 use gpui::prelude::*;
 use gpui::{
@@ -26,6 +26,7 @@ pub struct EditorView {
     images: HashMap<String, Arc<RenderImage>>,
     status: String,
     selected: Vec<String>,
+    clipboard: Clipboard,
     editing_text: Option<String>,
     text_draft: String,
     zoom: f32,
@@ -83,6 +84,7 @@ impl EditorView {
             images,
             status,
             selected,
+            clipboard: Clipboard::default(),
             editing_text: None,
             text_draft: String::new(),
             zoom: 1.0,
@@ -232,6 +234,56 @@ impl EditorView {
         if self.selected.len() != 1 { return; }
         let id = self.selected[0].clone();
         if self.history.commit(move |document| document.rotate_node(&id, degrees)).is_ok() { cx.notify(); }
+    }
+
+    fn copy_selected(&mut self, cut: bool, cx: &mut Context<Self>) {
+        if self.selected.is_empty() { return; }
+        let ids = self.selected.iter().cloned().collect();
+        self.clipboard.copy_from(self.history.document(), &ids);
+        if cut {
+            let roots = self.history.document().selection_roots(&ids);
+            let _ = self.history.commit(|document| document.remove_subtrees(&roots));
+            self.selected.clear();
+        }
+        cx.notify();
+    }
+
+    fn paste(&mut self, cx: &mut Context<Self>) {
+        if self.clipboard.is_empty() { return; }
+        let clipboard = self.clipboard.clone();
+        let mut roots = HashSet::new();
+        if self.history.commit(|document| {
+            roots = clipboard.paste_into(document, 16.0, 16.0);
+            Ok(())
+        }).is_ok() {
+            self.selected = roots.into_iter().collect();
+            cx.notify();
+        }
+    }
+
+    fn group_selected(&mut self, cx: &mut Context<Self>) {
+        let ids = self.selected.iter().cloned().collect();
+        let mut grouped = None;
+        if self.history.commit(|document| {
+            grouped = document.group(&ids)?;
+            Ok(())
+        }).is_ok() {
+            if let Some(id) = grouped { self.selected = vec![id]; }
+            cx.notify();
+        }
+    }
+
+    fn ungroup_selected(&mut self, cx: &mut Context<Self>) {
+        if self.selected.len() != 1 { return; }
+        let id = self.selected[0].clone();
+        let mut children = Vec::new();
+        if self.history.commit(|document| {
+            children = document.ungroup(&id)?;
+            Ok(())
+        }).is_ok() {
+            self.selected = children;
+            cx.notify();
+        }
     }
 
     fn reorder_selected(&mut self, forward: bool, all: bool, cx: &mut Context<Self>) {
@@ -517,6 +569,12 @@ impl EditorView {
                 cx.notify();
             }
             "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
+            "c" if modifiers.control || modifiers.platform => self.copy_selected(false, cx),
+            "x" if modifiers.control || modifiers.platform => self.copy_selected(true, cx),
+            "v" if modifiers.control || modifiers.platform => self.paste(cx),
+            "g" | "G" if modifiers.control || modifiers.platform => {
+                if modifiers.shift { self.ungroup_selected(cx) } else { self.group_selected(cx) }
+            }
             "]" | "}" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(true, modifiers.shift, cx)
             }
@@ -607,9 +665,7 @@ impl EditorView {
 
         for node in &document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
-            let opacity = node.opacity.clamp(0.0, 1.0);
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
-            let _ = (opacity, rotation);
             if node.kind == "group" && !node.is_frame { continue; }
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
@@ -643,7 +699,8 @@ impl EditorView {
                 "video" | "model3d" | "adjustment" | "boolean" => {}
                 _ => {
                     let paint = |window: &mut Window| {
-                        window.paint_quad(fill(node_bounds, with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity)));
+                        paint_rotated_quad(window, node_bounds,
+                            with_opacity(color(node.fill.as_deref().unwrap_or("#808080")), node.opacity), rotation);
                     };
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
@@ -938,6 +995,31 @@ fn paint_pen_path(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoom
     }
     if started { path.close(); }
     if let Ok(path) = path.build() { window.paint_path(path, with_opacity(color(fill), opacity)); }
+}
+
+fn paint_rotated_quad(window: &mut Window, bounds: Bounds<Pixels>, color: Rgba, degrees: f32) {
+    if degrees == 0.0 {
+        window.paint_quad(fill(bounds, color));
+        return;
+    }
+    let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
+    let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let corners = [
+        (f32::from(bounds.origin.x), f32::from(bounds.origin.y)),
+        (f32::from(bounds.origin.x) + f32::from(bounds.size.width), f32::from(bounds.origin.y)),
+        (f32::from(bounds.origin.x) + f32::from(bounds.size.width), f32::from(bounds.origin.y) + f32::from(bounds.size.height)),
+        (f32::from(bounds.origin.x), f32::from(bounds.origin.y) + f32::from(bounds.size.height)),
+    ];
+    let mut path = PathBuilder::fill();
+    for (index, (x, y)) in corners.into_iter().enumerate() {
+        let dx = x - center_x;
+        let dy = y - center_y;
+        let rotated = point(px(center_x + dx * cos - dy * sin), px(center_y + dx * sin + dy * cos));
+        if index == 0 { path.move_to(rotated); } else { path.line_to(rotated); }
+    }
+    path.close();
+    if let Ok(path) = path.build() { window.paint_path(path, color); }
 }
 
 fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
