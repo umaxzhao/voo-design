@@ -115,6 +115,12 @@ export function sceneVideoMimeType(format) {
   return MIME_TYPES[format]?.find((type) => globalThis.MediaRecorder?.isTypeSupported?.(type)) ?? null;
 }
 
+/** The export button may start when either the recorder or WebCodecs can encode. */
+export function sceneVideoFormatSupported(format) {
+  if (sceneVideoMimeType(format)) return true;
+  return format === "mp4" && typeof globalThis.VideoEncoder === "function";
+}
+
 /**
  * MediaRecorder defaults to a low bitrate, which visibly mushes gradients and
  * type at export size. Scale with pixels per second, bounded so 4K stays sane

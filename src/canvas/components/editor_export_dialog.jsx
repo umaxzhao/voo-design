@@ -1,6 +1,6 @@
 import { hasBlendModes } from "../editor/scene_model_core.js";
 import { needsSvgRaster } from "../editor/svg-raster-support.js";
-import { sceneVideoMimeType } from "../editor/scene-video-export.js";
+import { sceneVideoFormatSupported } from "../editor/scene-video-export.js";
 import { exportFilename } from "../editor/export_filename.js";
 import PropTypes from "prop-types";
 import { useRef, useState } from "react";
@@ -162,7 +162,7 @@ export default function EditorExportDialog({
   const video = isVideo(format);
   const htmlProject = format === "zip";
   const range = video || (htmlProject && exportRange === "slices") ? "frame" : exportRange;
-  const availableVideo = VIDEO_FORMATS.filter(([id]) => sceneVideoMimeType(id));
+  const availableVideo = VIDEO_FORMATS.filter(([id]) => sceneVideoFormatSupported(id));
   const formatGroups = [
     ["editor.exportGroup.artwork", FORMATS],
     ["editor.exportGroup.video", availableVideo],
@@ -343,7 +343,7 @@ export default function EditorExportDialog({
           </button>
           <button
             type="button"
-            disabled={busy || (video && !sceneVideoMimeType(format)) || (!dimensions && range !== "slices")}
+            disabled={busy || (video && !sceneVideoFormatSupported(format)) || (!dimensions && range !== "slices")}
             onClick={() => onExport({ transparent: format !== "jpeg" && transparent })}
             className="min-h-8 [@media(pointer:coarse)]:min-h-[44px] flex-1 rounded-lg bg-white px-3 text-[11px] font-semibold text-black hover:bg-neutral-200 transition-colors disabled:opacity-40 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >

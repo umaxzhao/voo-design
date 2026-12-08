@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { collectAudibleLayers, deterministicExportEligible, sceneVideoBitrate } from "../../src/canvas/editor/scene-video-export.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { collectAudibleLayers, deterministicExportEligible, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("video export audio", () => {
   it("collects only audible, visible video/audio layers", () => {
@@ -28,5 +30,11 @@ describe("video export audio", () => {
     expect(deterministicExportEligible(silent, "mp4")).toBe(true);
     expect(deterministicExportEligible(audible, "mp4")).toBe(true);
     expect(deterministicExportEligible(silent, "webm")).toBe(false);
+  });
+
+  it("lets the export button start when WebCodecs can encode MP4", () => {
+    vi.stubGlobal("VideoEncoder", function VideoEncoder() {});
+    expect(sceneVideoFormatSupported("mp4")).toBe(true);
+    expect(sceneVideoFormatSupported("webm")).toBe(false);
   });
 });
