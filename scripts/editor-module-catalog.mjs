@@ -421,7 +421,7 @@ export const EDITOR_MODULES = [
       "tests/unit/third_party_notices.test.js", "tests/unit/package_contents.test.js", "src/canvas/agent/*", "src/canvas/mcp/*",
       "scripts/build-tauri-cli-bridge.mjs", "src-tauri/resources/mcp/*", "tests/unit/html_pipeline/incremental.test.js",
       "src/canvas/collab/*", "src/canvas/comments/*", "src/canvas/components/agent-panel/*", "src/canvas/components/onboarding/*", "electron/*",
-      "src/canvas/components/first_run*", "tests/unit/first_run_onboarding.test.jsx",
+      "src/canvas/components/first_run*", "tests/unit/first_run_onboarding.test.jsx", "tests/unit/onboarding_lazy_page.test.jsx",
       "tests/unit/onboarding_guide_agent_flow.test.jsx", "tests/unit/onboarding_guide_i18n.test.jsx",
       "tests/e2e/onboarding-once.e2e.mjs", "tests/unit/onboarding_workspace_guide.test.js",
       "tests/unit/adversarial_onboarding_guide_challenge.test.js",
@@ -472,7 +472,7 @@ export const EDITOR_MODULES = [
       "workspace", "documents", "inspector", "images", "text",
     ],
     features: [
-      "platform.error-recovery", "platform.onboarding-default-mode", "platform.onboarding-once",
+      "platform.error-recovery", "platform.onboarding-default-mode", "platform.onboarding-once", "platform.onboarding-lazy-recovery",
       "platform.desktop-window-chrome",
       "platform.agent-contracts", "platform.tauri-mcp-bridge", "platform.cancel-generated-preview", "platform.async-lifecycle", "platform.loading", "platform.native-collaboration", "platform.collab-asset-scope", "platform.collab-local-undo", "platform.browser-drawer",
       "platform.side-panel-exclusivity", "platform.local-service-discovery", "platform.live-preview", "platform.streaming-authoring",

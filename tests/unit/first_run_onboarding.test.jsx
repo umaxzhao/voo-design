@@ -75,7 +75,7 @@ describe("commercial first run", () => {
     expect(app).toContain('case "help:onboarding":');
     expect(app).toContain('setFirstRunReopened(true); setFirstRunOpen(true)');
     expect(app).toContain('if (firstRunOpen) return;');
-    expect(app).toContain('reopened={firstRunReopened}');
+    expect(app).toContain('reopened: firstRunReopened,');
   });
   it("bypasses browser automation", () => {
     vi.stubGlobal("navigator", { webdriver: true });

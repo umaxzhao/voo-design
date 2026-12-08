@@ -14,12 +14,11 @@ import CrashRecoveryPrompt from "./canvas/components/crash_recovery_prompt.jsx";
 import LoadingModal from "./canvas/components/loading_modal.jsx";
 const CanvasAgentPanel = lazy(() => import("./canvas/components/canvas_agent_panel.jsx"));
 const BrowserDrawer = lazy(() => import("./canvas/components/browser_drawer/browser_drawer.jsx"));
-import OnboardingGuide from "./canvas/components/onboarding/OnboardingGuide.jsx";
+import OnboardingLazyPage from "./canvas/components/onboarding/onboarding_lazy_page.jsx";
 import {
   markOnboardingSeen,
   shouldShowOnboarding,
 } from "./canvas/components/onboarding/onboarding_state.js";
-import FirstRunOnboarding from "./canvas/components/first_run_onboarding.jsx";
 import { shouldShowFirstRun } from "./canvas/components/first_run_state.js";
 import {
   isEmbedPage,
@@ -474,22 +473,30 @@ export default function App() {
           <LoadingModal label={documentLoading} showLabel={false} />
         </div>
       ) : null}
-      <FirstRunOnboarding
+      <OnboardingLazyPage
         open={firstRunOpen}
-        reopened={firstRunReopened}
-        onClose={() => setFirstRunOpen(false)}
-        onStart={(template) => {
-          const store = useDesignStore.getState();
-          if (!template) store.newVooProject();
-          else store.loadVooProject({
-            vooData: { format: VOO_FILE_FORMAT, version: VOO_FILE_VERSION, kind: "design", document: template.createDoc(), assets: {} },
-            fileName: `${template.title}.voo`,
-          });
+        pageId="first-run"
+        componentProps={{
+          open: firstRunOpen,
+          reopened: firstRunReopened,
+          onClose: () => setFirstRunOpen(false),
+          onStart: (template) => {
+            const store = useDesignStore.getState();
+            if (!template) store.newVooProject();
+            else store.loadVooProject({
+              vooData: { format: VOO_FILE_FORMAT, version: VOO_FILE_VERSION, kind: "design", document: template.createDoc(), assets: {} },
+              fileName: `${template.title}.voo`,
+            });
+          },
         }}
       />
-      <OnboardingGuide
+      <OnboardingLazyPage
         open={onboardingOpen}
-        onClose={() => setOnboardingOpen(false)}
+        pageId="guide"
+        componentProps={{
+          open: onboardingOpen,
+          onClose: () => setOnboardingOpen(false),
+        }}
       />
     </main>
   );
