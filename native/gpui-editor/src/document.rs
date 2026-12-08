@@ -383,6 +383,49 @@ impl Document {
         }).map(|node| node.id.clone()).collect()
     }
 
+    /// Snap a pending move to nearby node edges and centers. Returns the
+    /// adjusted delta plus the guide lines that produced it.
+    pub fn snap_move(&self, moving: &HashSet<String>, dx: f32, dy: f32, threshold: f32) -> Snap {
+        let roots = self.selection_roots(moving);
+        if roots.is_empty() { return Snap::default(); }
+        let subtree = self.subtree_ids(&roots);
+        let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+        let left = bounds.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
+        let top = bounds.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
+        let right = bounds.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+        let mut targets_x = vec![0.0, self.width / 2.0, self.width];
+        let mut targets_y = vec![0.0, self.height / 2.0, self.height];
+        for node in &self.nodes {
+            if !node.visible || node.opacity <= 0.0 || subtree.contains(&node.id) { continue; }
+            targets_x.extend([node.x, node.x + node.width / 2.0, node.x + node.width]);
+            targets_y.extend([node.y, node.y + node.height / 2.0, node.y + node.height]);
+        }
+        // (distance, adjustment, snapped target line)
+        let best = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
+            let mut best: Option<(f32, f32, f32)> = None;
+            for edge in edges {
+                for target in targets {
+                    let diff = target - edge;
+                    if diff.abs() <= threshold && best.is_none_or(|(distance, _, _)| diff.abs() < distance) {
+                        best = Some((diff.abs(), diff, *target));
+                    }
+                }
+            }
+            best
+        };
+        let snap_x = best([left + dx, (left + right) / 2.0 + dx, right + dx], &targets_x);
+        let snap_y = best([top + dy, (top + bottom) / 2.0 + dy, bottom + dy], &targets_y);
+        let mut guides = Vec::new();
+        if let Some((_, _, target)) = snap_x { guides.push(SnapGuide { vertical: true, position: target }); }
+        if let Some((_, _, target)) = snap_y { guides.push(SnapGuide { vertical: false, position: target }); }
+        Snap {
+            dx: dx + snap_x.map_or(0.0, |(_, adjust, _)| adjust),
+            dy: dy + snap_y.map_or(0.0, |(_, adjust, _)| adjust),
+            guides,
+        }
+    }
+
     /// Wrap several selected roots in a plain group. Returns the group id.
     /// The group is inserted before its children so the flat list stays
     /// parent-first, and it never clips: children keep painting normally.
@@ -467,6 +510,20 @@ impl Document {
         }
         true
     }
+}
+
+/// One alignment guide produced by a snap, in document coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SnapGuide {
+    pub vertical: bool,
+    pub position: f32,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Snap {
+    pub dx: f32,
+    pub dy: f32,
+    pub guides: Vec<SnapGuide>,
 }
 
 /// An in-memory clipboard of copied nodes, keeping the flat order intact.
@@ -729,6 +786,25 @@ mod tests {
         assert_eq!((copy.x, copy.y), (15.0, 17.0));
         assert_eq!(copy.parent_id.as_deref(), Some(frame.as_str()));
         assert_eq!(document.nodes.len(), 3);
+    }
+
+    #[test]
+    fn snapping_aligns_a_moving_node_to_a_sibling_edge_and_reports_a_guide() {
+        let mut document = Document::new(800.0, 600.0);
+        let fixed = document.add(Node::rect(100.0, 100.0, 50.0, 50.0));
+        let moving = document.add(Node::rect(300.0, 300.0, 20.0, 20.0));
+        let snap = document.snap_move(&HashSet::from([moving.clone()]), -197.0, 0.0, 6.0);
+        assert!((snap.dx - (-197.0)).abs() <= 6.0);
+        let edges = [300.0 + snap.dx, 310.0 + snap.dx, 320.0 + snap.dx];
+        let targets = [100.0, 125.0, 150.0, 0.0, 400.0, 800.0];
+        assert!(edges.iter().any(|edge| targets.iter().any(|target| (edge - target).abs() < 0.001)));
+        let desired = [100.0, 125.0, 150.0, 0.0, 400.0, 800.0];
+        assert!(snap.guides.iter().any(|guide| guide.vertical && desired.iter().any(|target| (guide.position - target).abs() < 0.001)));
+        assert_eq!(snap.dy, 0.0);
+        let far = document.snap_move(&HashSet::from([moving]), -100.0, 0.0, 6.0);
+        assert_eq!(far.dx, -100.0);
+        assert!(!far.guides.iter().any(|guide| guide.vertical));
+        assert!(document.nodes.iter().any(|node| node.id == fixed));
     }
 
     #[test]

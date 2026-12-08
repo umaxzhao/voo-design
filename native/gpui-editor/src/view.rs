@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, History, Node};
+use crate::document::{Clipboard, Document, History, Node, SnapGuide};
 use crate::voo::{Asset, Project};
 use gpui::prelude::*;
 use gpui::{
@@ -41,6 +41,7 @@ struct Drag {
     start: Point<Pixels>,
     last: Point<Pixels>,
     snapshot: Document,
+    guides: Vec<SnapGuide>,
     moved: bool,
 }
 
@@ -399,6 +400,7 @@ impl EditorView {
                 start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
+                guides: Vec::new(),
                 moved: false,
             });
             cx.notify();
@@ -429,6 +431,7 @@ impl EditorView {
                 start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
+                guides: Vec::new(),
                 moved: false,
             })
         } else {
@@ -437,6 +440,7 @@ impl EditorView {
                 start: event.position,
                 last: event.position,
                 snapshot: self.history.document().clone(),
+                guides: Vec::new(),
                 moved: false,
             })
         };
@@ -458,11 +462,14 @@ impl EditorView {
             }
             DragMode::Move => {
                 if self.selected.is_empty() { return; }
-                let roots = {
-                    let ids = self.selected.iter().cloned().collect();
-                    self.history.document().selection_roots(&ids)
+                let ids: HashSet<String> = self.selected.iter().cloned().collect();
+                let (snap, roots) = {
+                    let document = self.history.document();
+                    let roots = document.selection_roots(&ids);
+                    (document.snap_move(&ids, dx, dy, 6.0 / self.zoom), roots)
                 };
-                if self.history.document_mut().move_nodes(&roots, dx, dy).is_ok() {
+                if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
+                    drag.guides = snap.guides;
                     drag.moved = true;
                     cx.notify();
                 }
@@ -728,6 +735,16 @@ impl EditorView {
                 let marquee = marquee_bounds(drag.start, drag.last);
                 window.paint_quad(fill(marquee, rgba((MINT << 8) | 0x24)));
                 window.paint_quad(outline(marquee, rgb(MINT), BorderStyle::Solid));
+            }
+            for guide in &drag.guides {
+                let bounds = if guide.vertical {
+                    let x = bounds.origin.x + self.pan.x + px(guide.position * self.zoom);
+                    Bounds::new(point(x, bounds.origin.y), size(px(1.0), bounds.size.height))
+                } else {
+                    let y = bounds.origin.y + self.pan.y + px(guide.position * self.zoom);
+                    Bounds::new(point(bounds.origin.x, y), size(bounds.size.width, px(1.0)))
+                };
+                window.paint_quad(fill(bounds, rgb(0xff5c8a)));
             }
         }
     }
