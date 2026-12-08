@@ -78,6 +78,11 @@ const SHOT_DEFAULTS = Object.freeze({
   state: "draft",
   thumbnail: null,
   videoAsset: null,
+  model: null,
+  promptSummary: "",
+  assetHash: null,
+  generatedAt: null,
+  retryCount: 0,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -138,6 +143,12 @@ export function normalizeShot(raw = {}) {
       source.videoAsset && typeof source.videoAsset === "object"
         ? source.videoAsset
         : null,
+    model: typeof source.model === "string" ? source.model : null,
+    promptSummary:
+      typeof source.promptSummary === "string" ? source.promptSummary : "",
+    assetHash: typeof source.assetHash === "string" ? source.assetHash : null,
+    generatedAt: Number.isFinite(source.generatedAt) ? source.generatedAt : null,
+    retryCount: Number.isFinite(source.retryCount) ? source.retryCount : 0,
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";
@@ -310,6 +321,14 @@ export function shotsMissingKeyframes(shots = []) {
 /** A shot is worth rendering when it says something. */
 export function isRenderableShot(shot) {
   return Boolean(shot?.action || shot?.imagePrompt || shot?.motionPrompt);
+}
+
+/** One-line record of what a shot asked for, kept with its generated asset. */
+export function shotPromptSummary(shot, max = 140) {
+  return [shot?.action, shot?.motionPrompt]
+    .filter(Boolean)
+    .join(" · ")
+    .slice(0, max);
 }
 
 /** Replace one shot while keeping its stable id. */

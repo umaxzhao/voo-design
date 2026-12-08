@@ -21,6 +21,15 @@ export function findNewVideoNode(doc, knownIds = new Set()) {
   return nodes.at(-1) ?? null;
 }
 
+/** Hex SHA-256 for deduplicating and recording generated media. */
+export async function sha256Hex(blob) {
+  if (!blob || typeof globalThis.crypto?.subtle?.digest !== "function") return null;
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", await blob.arrayBuffer());
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
 /** Resolve a video node into a URL plus playable metadata. */
 export async function videoAssetFromNode(
   node,
@@ -29,8 +38,9 @@ export async function videoAssetFromNode(
   if (!node) return null;
   let url = typeof node.src === "string" && node.src ? node.src : null;
   let ownedUrl = false;
+  let blob = null;
   if (!url && node.assetId && loadBlob) {
-    const blob = await loadBlob(node.assetId).catch(() => null);
+    blob = await loadBlob(node.assetId).catch(() => null);
     if (blob) {
       url = URL.createObjectURL(blob);
       ownedUrl = true;
@@ -38,12 +48,22 @@ export async function videoAssetFromNode(
   }
   if (!url) return null;
   const metadata = (await loadMetadata?.(url).catch(() => null)) ?? {};
+  let assetHash = null;
+  try {
+    blob ??= await (await fetch(url)).blob();
+    assetHash = await sha256Hex(blob);
+  } catch {
+    // Hashing is best-effort; the URL remains a valid identity.
+  }
   return {
     url,
     ownedUrl,
     name: node.name ?? "Generated clip",
     assetId: node.assetId ?? null,
     nodeId: node.id,
+    model: node.model ?? node.providerId ?? node.data?.model ?? "unknown",
+    generatedAt: Date.now(),
+    assetHash,
     ...metadata,
   };
 }

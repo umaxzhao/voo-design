@@ -49,6 +49,7 @@ export async function assembleStoryboardMp4({
   drawFrame,
   renderAudio = null,
   retries = 2,
+  encodedCache = null,
   onProgress,
   signal,
 }) {
@@ -96,8 +97,19 @@ export async function assembleStoryboardMp4({
   const encodedShots = [];
   let failed = null;
   let doneFrames = 0;
+  let reused = 0;
+  const cacheKey = (shot) =>
+    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}`;
   for (const item of plan) {
     signal?.throwIfAborted();
+    const cached = encodedCache?.get(cacheKey(item.shot));
+    if (cached) {
+      encodedShots.push({ ...item, chunks: cached });
+      doneFrames += item.frameCount;
+      reused += 1;
+      onProgress?.(doneFrames / totalFrames);
+      continue;
+    }
     const chunks = [];
     let encoderError = null;
     const encoder = new VideoEncoder({
@@ -160,6 +172,7 @@ export async function assembleStoryboardMp4({
     encoder.close();
     if (!ok) break;
     encodedShots.push({ ...item, chunks });
+    encodedCache?.set(cacheKey(item.shot), chunks);
     doneFrames += item.frameCount;
     onProgress?.(doneFrames / totalFrames);
   }
@@ -220,6 +233,7 @@ export async function assembleStoryboardMp4({
     failedIndex: failed?.index ?? null,
     failedError: failed?.error ?? null,
     audioError,
+    reusedShots: reused,
     duration: completedShots.reduce((sum, shot) => sum + (Number(shot.duration) || 0), 0),
     frames: encodedShots.reduce((sum, item) => sum + item.frameCount, 0),
     width: outWidth,

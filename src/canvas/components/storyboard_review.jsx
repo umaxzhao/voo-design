@@ -95,7 +95,7 @@ export default function StoryboardReview({
             URL.revokeObjectURL(url);
             return;
           }
-          onAttachVideo?.(index, { url, name: file.name, ...meta });
+          onAttachVideo?.(index, { url, name: file.name, blob: file, ...meta });
         }}
       />
       <div className="no-scrollbar flex max-h-[42vh] flex-col gap-1 overflow-y-auto">
@@ -103,6 +103,7 @@ export default function StoryboardReview({
           <div
             key={shot.id}
             data-testid={`storyboard-shot-${index}`}
+            title={shot.promptSummary || undefined}
             className="flex flex-col gap-1 rounded-lg bg-white/[0.04] p-1.5"
           >
             <div className="flex items-center gap-1.5">
@@ -196,6 +197,16 @@ export default function StoryboardReview({
                   <option key={key} value={key}>{t(`storyboard.move.${key}`)}</option>
                 ))}
               </select>
+            </div>
+            <div className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9px] text-neutral-500">
+              {shot.model ? <span>{shot.model}</span> : null}
+              {shot.videoAsset ? (
+                <span>
+                  {shot.videoAsset.width ?? "?"}×{shot.videoAsset.height ?? "?"} · {Number(shot.videoAsset.duration ?? 0).toFixed(2)}s
+                </span>
+              ) : null}
+              {shot.retryCount ? <span>retry {shot.retryCount}</span> : null}
+              {shot.assetHash ? <span title={shot.assetHash}>{shot.assetHash.slice(0, 8)}</span> : null}
             </div>
             <div className="flex items-center gap-1">
               <button
