@@ -31,6 +31,7 @@ pub struct EditorView {
     editing_text: Option<String>,
     text_draft: String,
     text_caret: usize,
+    text_anchor: usize,
     editing_field: Option<Field>,
     field_draft: String,
     zoom: f32,
@@ -56,6 +57,7 @@ enum DragMode {
     Resize(Handle),
     Rotate(RotateState),
     Marquee,
+    Pan,
 }
 
 #[derive(Clone, Copy)]
@@ -114,6 +116,7 @@ impl EditorView {
             editing_text: None,
             text_draft: String::new(),
             text_caret: 0,
+            text_anchor: 0,
             editing_field: None,
             field_draft: String::new(),
             zoom: 1.0,
@@ -257,11 +260,20 @@ impl EditorView {
         }
     }
 
+    fn replace_text_range(&mut self, range: (usize, usize), insert: &str) {
+        let (start, end) = range;
+        if start >= end && insert.is_empty() { return; }
+        self.text_draft.replace_range(start..end, insert);
+        self.text_caret = start + insert.len();
+        self.text_anchor = self.text_caret;
+    }
+
     fn begin_text_edit(&mut self, cx: &mut Context<Self>) {
         let Some(id) = self.selected.first().cloned() else { return };
         let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id && node.kind == "text") else { return };
         self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
         self.text_caret = self.text_draft.len();
+        self.text_anchor = self.text_caret;
         self.editing_text = Some(id);
         cx.notify();
     }
@@ -278,6 +290,7 @@ impl EditorView {
         self.editing_text = None;
         self.text_draft.clear();
         self.text_caret = 0;
+        self.text_anchor = 0;
         cx.notify();
     }
 
@@ -451,6 +464,39 @@ impl EditorView {
         cx.notify();
     }
 
+    fn selection_bounds(&self) -> Option<(f32, f32, f32, f32)> {
+        let mut left = f32::INFINITY;
+        let mut top = f32::INFINITY;
+        let mut right = f32::NEG_INFINITY;
+        let mut bottom = f32::NEG_INFINITY;
+        let mut found = false;
+        for id in &self.selected {
+            if let Some(node) = self.history.document().nodes.iter().find(|node| &node.id == id) {
+                found = true;
+                left = left.min(node.x);
+                top = top.min(node.y);
+                right = right.max(node.x + node.width);
+                bottom = bottom.max(node.y + node.height);
+            }
+        }
+        found.then(|| (left, top, right - left, bottom - top))
+    }
+
+    fn zoom_to_selection(&mut self, cx: &mut Context<Self>) {
+        let Some(origin) = self.stage_origin else { return };
+        let Some((x, y, width, height)) = self.selection_bounds() else { return };
+        if width <= 0.0 || height <= 0.0 { return; }
+        let stage_width = f32::from(origin.size.width);
+        let stage_height = f32::from(origin.size.height);
+        self.zoom = (stage_width / (width * 1.2))
+            .min(stage_height / (height * 1.2)).clamp(0.05, 16.0);
+        self.pan = point(
+            px((stage_width - width * self.zoom) / 2.0 - x * self.zoom),
+            px((stage_height - height * self.zoom) / 2.0 - y * self.zoom),
+        );
+        cx.notify();
+    }
+
     fn fit_view(&mut self, cx: &mut Context<Self>) {
         if let Some(origin) = self.stage_origin {
             self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
@@ -544,6 +590,19 @@ impl EditorView {
             start_angle: (f32::from(position.y) - center_y).atan2(f32::from(position.x) - center_x).to_degrees(),
             start_rotation: node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32,
         })
+    }
+
+    fn on_middle_down(&mut self, event: &MouseDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.drag = Some(Drag {
+            mode: DragMode::Pan,
+            start: event.position,
+            last: event.position,
+            snapshot: self.history.document().clone(),
+            guides: Vec::new(),
+            additive: false,
+            moved: false,
+        });
+        cx.notify();
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -645,6 +704,11 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
+            DragMode::Pan => {
+                self.pan = point(self.pan.x + delta.x, self.pan.y + delta.y);
+                drag.moved = true;
+                cx.notify();
+            }
             DragMode::Move => {
                 if self.selected.is_empty() { return; }
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
@@ -719,6 +783,7 @@ impl EditorView {
                 }
                 cx.notify();
             }
+            DragMode::Pan => cx.notify(),
             _ => {
                 if drag.moved {
                     self.history.commit_snapshot(drag.snapshot);
@@ -754,38 +819,62 @@ impl EditorView {
             cx.notify();
             return;
         }
+        if self.editing_text.is_some() && (modifiers.control || modifiers.platform)
+            && event.keystroke.key == "a" {
+            self.text_anchor = 0;
+            self.text_caret = self.text_draft.len();
+            cx.notify();
+            return;
+        }
         if self.editing_text.is_some() && !modifiers.control && !modifiers.platform {
+            let shift = modifiers.shift;
+            let selection = (self.text_anchor.min(self.text_caret), self.text_anchor.max(self.text_caret));
             match event.keystroke.key.as_str() {
                 "escape" => {
                     self.editing_text = None;
                     self.text_draft.clear();
                     self.text_caret = 0;
+                    self.text_anchor = 0;
                     cx.notify();
                 }
                 "enter" | "return" => {
-                    self.text_draft.insert(self.text_caret, '\n');
-                    self.text_caret += 1;
+                    self.replace_text_range(selection, "\n");
                 }
-                "left" => self.text_caret = previous_boundary(&self.text_draft, self.text_caret),
-                "right" => self.text_caret = next_boundary(&self.text_draft, self.text_caret),
-                "home" => self.text_caret = 0,
-                "end" => self.text_caret = self.text_draft.len(),
+                "left" => {
+                    self.text_caret = previous_boundary(&self.text_draft, self.text_caret);
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "right" => {
+                    self.text_caret = next_boundary(&self.text_draft, self.text_caret);
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "home" => {
+                    self.text_caret = 0;
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
+                "end" => {
+                    self.text_caret = self.text_draft.len();
+                    if !shift { self.text_anchor = self.text_caret; }
+                }
                 "backspace" => {
-                    if self.text_caret > 0 {
-                        let previous = previous_boundary(&self.text_draft, self.text_caret);
-                        self.text_draft.replace_range(previous..self.text_caret, "");
-                        self.text_caret = previous;
-                    }
+                    let range = if selection.0 != selection.1 {
+                        selection
+                    } else {
+                        (previous_boundary(&self.text_draft, self.text_caret), self.text_caret)
+                    };
+                    self.replace_text_range(range, "");
                 }
                 "delete" => {
-                    if self.text_caret < self.text_draft.len() {
-                        let next = next_boundary(&self.text_draft, self.text_caret);
-                        self.text_draft.replace_range(self.text_caret..next, "");
-                    }
+                    let range = if selection.0 != selection.1 {
+                        selection
+                    } else {
+                        (self.text_caret, next_boundary(&self.text_draft, self.text_caret))
+                    };
+                    self.replace_text_range(range, "");
                 }
                 key if key.chars().count() == 1 && !modifiers.alt => {
-                    self.text_draft.insert_str(self.text_caret, key);
-                    self.text_caret += key.len();
+                    let key = key.to_owned();
+                    self.replace_text_range(selection, &key);
                 }
                 _ => return,
             }
@@ -836,6 +925,8 @@ impl EditorView {
             "[" | "{" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(false, modifiers.shift, cx)
             }
+            "1" if !modifiers.control && !modifiers.platform => { self.zoom = 1.0; cx.notify(); }
+            "2" if !modifiers.control && !modifiers.platform => self.zoom_to_selection(cx),
             "0" if !modifiers.control && !modifiers.platform => {
                 if let Some(origin) = self.stage_origin {
                     self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
@@ -847,14 +938,21 @@ impl EditorView {
     }
 
     fn paint_text(&self, node: &Node, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
-        let raw_owned = if self.editing_text.as_deref() == Some(node.id.as_str()) {
+        let editing = self.editing_text.as_deref() == Some(node.id.as_str());
+        let raw_owned = if editing {
             self.text_draft.clone()
         } else {
             node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned()
         };
         let raw = raw_owned.as_str();
-        if raw.is_empty() && self.editing_text.as_deref() != Some(node.id.as_str()) { return; }
-        let content = apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()));
+        if raw.is_empty() && !editing { return; }
+        // While editing, show the raw draft so the caret and selection offsets
+        // line up with the stored text; the committed preview applies textCase.
+        let content = if editing {
+            raw_owned.clone()
+        } else {
+            apply_text_case(raw, node.extra.get("textCase").and_then(|value| value.as_str()))
+        };
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
         if font_size <= 0.0 { return; }
@@ -876,15 +974,25 @@ impl EditorView {
         let box_width = node.width * self.zoom;
         let align = node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left");
         let decoration_thickness = px((font_size * 0.07).max(1.0));
+        let selection = if editing {
+            (self.text_anchor.min(self.text_caret), self.text_anchor.max(self.text_caret))
+        } else {
+            (0, 0)
+        };
+        let selection_color: Hsla = rgba(0x3366ff66).into();
+        let mut line_start = 0;
         let mut top = 0.0;
         for (index, line_text) in content.split('\n').enumerate() {
             if index > 0 { top += paragraph_spacing; }
-            let run = TextRun {
+            let line_end = line_start + line_text.len();
+            let selected = (selection.0 < selection.1 && selection.0 < line_end && selection.1 > line_start)
+                .then(|| (selection.0.max(line_start) - line_start, selection.1.min(line_end) - line_start));
+            let base_run = |len: usize, background: Option<Hsla>| TextRun {
                 // The run length is per shaped line, in UTF-8 bytes.
-                len: line_text.len(),
+                len,
                 font: selected_font.clone(),
                 color: text_color,
-                background_color: None,
+                background_color: background,
                 underline: underline.then(|| gpui::UnderlineStyle {
                     thickness: decoration_thickness, color: Some(text_color), wavy: false,
                 }),
@@ -892,8 +1000,19 @@ impl EditorView {
                     thickness: decoration_thickness, color: Some(text_color),
                 }),
             };
+            let runs: Vec<TextRun> = match selected {
+                Some((start, end)) => {
+                    let mut runs = Vec::new();
+                    if start > 0 { runs.push(base_run(start, None)); }
+                    runs.push(base_run(end - start, Some(selection_color)));
+                    if end < line_text.len() { runs.push(base_run(line_text.len() - end, None)); }
+                    runs
+                }
+                None => vec![base_run(line_text.len(), None)],
+            };
+            line_start = line_end + 1;
             let line = window.text_system().shape_line(
-                SharedString::from(line_text.to_owned()), px(font_size), std::slice::from_ref(&run), None);
+                SharedString::from(line_text.to_owned()), px(font_size), &runs, None);
             let x = match align {
                 "center" => px((box_width - f32::from(line.width)) / 2.0),
                 "right" => px(box_width - f32::from(line.width)),
@@ -1201,9 +1320,11 @@ impl Render for EditorView {
                             .min_w(px(0.0))
                             .overflow_hidden()
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_down))
                             .on_mouse_move(cx.listener(Self::on_mouse_move))
                             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
+                            .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
                             .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
                             .child(canvas(
                                 |_, _, _| {},
