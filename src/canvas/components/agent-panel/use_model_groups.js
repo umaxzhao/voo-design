@@ -15,6 +15,7 @@ import {
   fetchCloudModelsCatalog,
   loadRecentCachedCloudCatalog,
 } from "../../../shared/cloud_models_catalog.js";
+import { VOO_CLOUD_DEFAULT_AGENT_MODEL } from "../onboarding/account_defaults.js";
 import { useUserStore } from "../../store/user_store.js";
 import { useProviderConfigs } from "../../use_provider_state.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
@@ -128,20 +129,28 @@ export function useModelGroups() {
       });
     }
 
-    const vooCloudGroups = [];
-    if (isVooCloudSignedIn) {
-      const textModels = (cloudItems || []).filter((item) => item?.kind === "text" && item?.id);
-      if (textModels.length > 0) {
-        vooCloudGroups.push({
-          cliId: PROVIDER_ID.CREDITS,
-          name: "VOO Cloud",
-          models: textModels.map((item) => ({
+    const trialModel = {
+      id: VOO_CLOUD_DEFAULT_AGENT_MODEL,
+      label: "Test Model",
+    };
+    const signedInTextModels = isVooCloudSignedIn
+      ? (cloudItems || []).filter(
+          (item) => item?.kind === "text" && item?.id && item.id !== "voo-trial",
+        )
+      : [];
+    const vooCloudGroups = [
+      {
+        cliId: PROVIDER_ID.CREDITS,
+        name: "VOO Cloud",
+        models: [
+          trialModel,
+          ...signedInTextModels.map((item) => ({
             id: `${PROVIDER_ID.CREDITS}::${item.id}`,
             label: item.label || item.id,
           })),
-        });
-      }
-    }
+        ],
+      },
+    ];
 
     const isLightweightVooCloud =
       isVooCloudSignedIn &&

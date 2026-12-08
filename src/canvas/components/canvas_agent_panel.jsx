@@ -128,6 +128,23 @@ export default function CanvasAgentPanel({ onClose }) {
     });
   }, []);
   useEffect(() => {
+    const origin = typeof window !== "undefined" ? window.location.origin : "";
+    const hosted =
+      origin === "https://voo.run" || origin === "https://www.voo.run";
+    const current = String(selectedModel || "");
+    const unsetOrPreviousDefault =
+      !current ||
+      current === DEFAULT_AGENT_MODEL ||
+      current === `${PROVIDER_ID.CREDITS}::deepseek-flash`;
+    if (
+      hosted &&
+      unsetOrPreviousDefault &&
+      current !== VOO_CLOUD_DEFAULT_AGENT_MODEL
+    ) {
+      setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);
+      return;
+    }
     if (!isVooCloudSignedIn) return;
     const inLightweightVooCloud =
       getSetting(ONBOARDING_MODE_KEY, null) === ONBOARDING_MODE.LIGHTWEIGHT &&
@@ -137,7 +154,7 @@ export default function CanvasAgentPanel({ onClose }) {
       modelGroups.every((group) => group.cliId === PROVIDER_ID.CREDITS);
     if (
       (inLightweightVooCloud || hasOnlyVooCloud) &&
-      !String(selectedModel || "").startsWith(`${PROVIDER_ID.CREDITS}::`)
+      !current.startsWith(`${PROVIDER_ID.CREDITS}::`)
     ) {
       setSetting(AGENT_SETTING.MODEL, VOO_CLOUD_DEFAULT_AGENT_MODEL);
       setSelectedModel(VOO_CLOUD_DEFAULT_AGENT_MODEL);

@@ -35,6 +35,7 @@ export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
   "deepseek-chat",
   "deepseek-reasoner",
   "deepseek-flash",
+  "voo-trial",
   "deepseek-v3",
   "deepseek-v3-250324",
   "deepseek-r1",
@@ -159,6 +160,15 @@ export function filterRecentCloudModels(items, now = new Date()) {
  */
 export const DEFAULT_FALLBACK_CLOUD_MODELS = Object.freeze([
   // Text / Agent
+  {
+    id: "voo-trial",
+    label: "Test Model",
+    kind: "text",
+    upstream: "opencode",
+    priceUnit: "free",
+    priceCredits: 0,
+    releaseDate: "2026-12-01",
+  },
   {
     id: "deepseek-flash",
     label: "DeepSeek V4.1 Flash",

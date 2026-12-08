@@ -247,6 +247,7 @@ export async function discoverVooLocalEngine({
       connected: false,
       source: "desktop",
       endpoint: status?.endpoint || endpoint,
+      error: status?.error || status?.code || null,
       health: null,
       capabilities: null,
       runtimes: null,

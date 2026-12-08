@@ -811,7 +811,8 @@ export function supportsVision(modelId) {
     id.includes("gemini-") ||
     // DeepSeek V4.1 Flash takes images; the V4 Flash id is now its alias.
     id === "deepseek-flash" ||
-    id === "deepseek-v4-flash"
+    id === "deepseek-v4-flash" ||
+    id === "voo-trial"
   );
 }
 

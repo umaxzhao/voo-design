@@ -30,6 +30,10 @@ import {
   getVooEngineModelProgress,
   installVooEngineModel,
 } from "../../../shared/voo_engine_client.js";
+import {
+  readHfEndpointPreference,
+  resolveHfEndpoint,
+} from "../../../shared/hf_endpoint_preference.js";
 
 const CAPABILITY_ICONS = {
   llm: MessageSquare,
@@ -41,6 +45,22 @@ const CAPABILITY_ICONS = {
   video: Film,
   "3d": Box,
 };
+
+// Models for these capabilities run in the browser through onnxruntime-web
+// (plus the Rustorizer WASM vectorizer). Everything else needs the desktop
+// app's local engine.
+const BROWSER_RUNNABLE_CAPABILITIES = new Set([
+  "matting",
+  "repair",
+  "upscale",
+  "vectorize",
+]);
+
+const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/umaxzhao/voo-design/releases";
+
+function hasDesktopEngineBridge() {
+  return typeof window !== "undefined" && Boolean(window.vooDesktop?.localEngine);
+}
 
 function formatBytes(bytes) {
   if (!Number.isFinite(bytes) || bytes <= 0) return "";
@@ -74,14 +94,19 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   const [detectingHardware, setDetectingHardware] = useState(false);
   const [engineModels, setEngineModels] = useState([]);
   const [downloading, setDownloading] = useState({});
+  const [downloadNotice, setDownloadNotice] = useState("");
+  const [hfEndpoint, setHfEndpoint] = useState(
+    () => readHfEndpointPreference() ?? "",
+  );
   const [defaultModels, setDefaultModels] = useState(() => readLocalDefaultModels());
+  const [desktopBridge] = useState(hasDesktopEngineBridge);
   const pollTimers = useRef(new Map());
 
-  const refreshEngine = useCallback(async ({ withProbe = false, manual = false } = {}) => {
+  const refreshEngine = useCallback(async ({ withProbe = false, manual = false, ensureRunning = false } = {}) => {
     const startedAt = Date.now();
     if (manual) setDetectingHardware(true);
     try {
-      const res = await discoverVooLocalEngine();
+      const res = await discoverVooLocalEngine({ ensureDesktopRunning: ensureRunning });
       setEngineConnected(Boolean(res?.connected));
       if (res?.endpoint) setEndpoint(res.endpoint);
       if (Array.isArray(res?.models)) setEngineModels(res.models);
@@ -109,13 +134,26 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   }, []);
 
   useEffect(() => {
-    void refreshEngine({ withProbe: true });
+    // Start the local engine when this step opens so downloads can run right
+    // here instead of sending the user to the full model manager.
+    void refreshEngine({ withProbe: true, ensureRunning: true });
     const timers = pollTimers.current;
     return () => {
       for (const timer of timers.values()) clearInterval(timer);
       timers.clear();
     };
   }, [refreshEngine]);
+
+  useEffect(() => {
+    if (hfEndpoint) return undefined;
+    let cancelled = false;
+    void resolveHfEndpoint().then((next) => {
+      if (!cancelled) setHfEndpoint(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const { allModels, recommendedModels } = useMemo(() => {
     const recIds = Array.isArray(hardware?.recommendedModelIds)
@@ -208,19 +246,58 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
 
   const startDownload = useCallback(
     async (modelId) => {
-      if (!engineConnected) {
-        onOpenLocalModels?.();
-        return;
+      setDownloadNotice("");
+      let targetEndpoint = endpoint;
+      let connected = engineConnected;
+      if (!connected) {
+        // On a fresh launch the engine is not running yet. Start it on demand
+        // instead of bouncing the user to the full model manager.
+        try {
+          const discovered = await discoverVooLocalEngine({
+            endpoint,
+            ensureDesktopRunning: true,
+          });
+          connected = Boolean(discovered?.connected);
+          if (connected) {
+            targetEndpoint = discovered.endpoint || endpoint;
+            setEngineConnected(true);
+            setEndpoint(targetEndpoint);
+            if (Array.isArray(discovered.models)) setEngineModels(discovered.models);
+            if (discovered.hardware) setHardware(discovered.hardware);
+          }
+        } catch {
+          connected = false;
+        }
+        if (!connected) {
+          setDownloadNotice(t("onboardingGuide.localMode.engineUnavailable"));
+          return;
+        }
       }
       setDownloading((prev) => ({ ...prev, [modelId]: 0 }));
       try {
-        await installVooEngineModel(modelId, { endpoint });
+        const res = await installVooEngineModel(modelId, {
+          endpoint: targetEndpoint,
+          ...(hfEndpoint ? { hfEndpoint } : {}),
+        });
+        if (res?.ok === false) {
+          setDownloadNotice(
+            t("onboardingGuide.localMode.downloadFailed", {
+              reason: res?.error || res?.detail || "unknown",
+            }),
+          );
+          setDownloading((prev) => {
+            const next = { ...prev };
+            delete next[modelId];
+            return next;
+          });
+          return;
+        }
         if (pollTimers.current.has(modelId)) {
           clearInterval(pollTimers.current.get(modelId));
         }
         const timer = setInterval(async () => {
           try {
-            const prog = await getVooEngineModelProgress(modelId, { endpoint });
+            const prog = await getVooEngineModelProgress(modelId, { endpoint: targetEndpoint });
             const pct = Math.min(
               100,
               Math.max(0, Math.round(Number(prog?.percent ?? prog?.progress ?? 0))),
@@ -234,7 +311,11 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                 return next;
               });
               void refreshEngine();
-            } else if (prog?.status === "error" || prog?.status === "cancelled") {
+            } else if (
+              prog?.status === "failed" ||
+              prog?.status === "error" ||
+              prog?.status === "cancelled"
+            ) {
               clearInterval(timer);
               pollTimers.current.delete(modelId);
               setDownloading((prev) => {
@@ -242,6 +323,11 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                 delete next[modelId];
                 return next;
               });
+              setDownloadNotice(
+                t("onboardingGuide.localMode.downloadFailed", {
+                  reason: prog?.error || prog?.status || "unknown",
+                }),
+              );
             } else {
               setDownloading((prev) => ({ ...prev, [modelId]: pct }));
             }
@@ -250,7 +336,12 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
           }
         }, 1200);
         pollTimers.current.set(modelId, timer);
-      } catch {
+      } catch (error) {
+        setDownloadNotice(
+          t("onboardingGuide.localMode.downloadFailed", {
+            reason: error?.code || error?.message || "unknown",
+          }),
+        );
         setDownloading((prev) => {
           const next = { ...prev };
           delete next[modelId];
@@ -258,17 +349,49 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
         });
       }
     },
-    [engineConnected, endpoint, onOpenLocalModels, refreshEngine],
+    [engineConnected, endpoint, hfEndpoint, onOpenLocalModels, refreshEngine, t],
   );
 
   const pendingModels = recommendedModels.filter(
     (model) => !model.installed && !(model.id in downloading),
   );
 
+  // In a plain browser with no local engine, only the small ONNX/WASM models
+  // can run here; the rest need the desktop app.
+  const browserLimited = !desktopBridge && !engineConnected;
+  const needsDesktopApp = (model) =>
+    browserLimited && !BROWSER_RUNNABLE_CAPABILITIES.has(model.capability);
+  const downloadableModels = pendingModels.filter((model) => !needsDesktopApp(model));
+
   const specText = hardwareSpecSummary(hardware);
 
   return (
     <div data-testid="onboarding-local-mode-config" className="flex flex-col gap-3">
+      {browserLimited ? (
+        <div
+          data-testid="onboarding-local-browser-limit"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-amber-500/10 px-3.5 py-2.5 text-[11px] text-amber-200"
+        >
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="font-medium">
+              {t("onboardingGuide.localMode.webLimitedTitle")}
+            </span>
+            <span className="text-amber-300/80">
+              {t("onboardingGuide.localMode.webLimitedDesc")}
+            </span>
+          </div>
+          <a
+            href={DESKTOP_APP_DOWNLOAD_URL}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
+          >
+            <Download size={12} strokeWidth={1.7} aria-hidden="true" />
+            <span>{t("onboardingGuide.localMode.downloadApp")}</span>
+          </a>
+        </div>
+      ) : null}
+
       {/* Hardware tier & batch action bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-black/40 px-4 py-2.5">
         <div className="flex min-w-0 flex-col gap-0.5">
@@ -308,12 +431,16 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
               )}
             </span>
           </button>
-          {engineConnected && pendingModels.length > 0 ? (
+          {downloadableModels.length > 0 ? (
             <button
               type="button"
               data-testid="onboarding-download-all-local-btn"
               onClick={() => {
-                for (const model of pendingModels) void startDownload(model.id);
+                void (async () => {
+                  for (const model of downloadableModels) {
+                    await startDownload(model.id);
+                  }
+                })();
               }}
               className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
             >
@@ -333,6 +460,16 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
           ) : null}
         </div>
       </div>
+
+      {downloadNotice ? (
+        <p
+          data-testid="onboarding-local-download-notice"
+          role="status"
+          className="rounded-xl bg-amber-500/10 px-3 py-2 text-[11px] text-amber-300"
+        >
+          {downloadNotice}
+        </p>
+      ) : null}
 
       {/* Hardware-recommended local models grouped by capability with descriptions & default selection */}
       <div
@@ -444,6 +581,17 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                           <span className="inline-flex h-7 shrink-0 items-center rounded-lg bg-white/[0.08] px-2.5 text-[11px] tabular-nums text-neutral-200">
                             {t("onboardingGuide.localMode.downloading", { pct })}
                           </span>
+                        ) : needsDesktopApp(model) ? (
+                          <a
+                            href={DESKTOP_APP_DOWNLOAD_URL}
+                            target="_blank"
+                            rel="noreferrer"
+                            data-testid={`onboarding-local-needs-app-${model.id}`}
+                            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 text-[11px] font-medium text-neutral-200 transition-colors hover:bg-white/[0.14]"
+                          >
+                            <Download size={11} strokeWidth={1.8} aria-hidden="true" />
+                            <span>{t("onboardingGuide.localMode.downloadApp")}</span>
+                          </a>
                         ) : (
                           <button
                             type="button"

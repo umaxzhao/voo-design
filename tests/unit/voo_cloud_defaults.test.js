@@ -36,11 +36,11 @@ describe("VOO Cloud login defaults", () => {
     installMemoryStorage();
   });
 
-  it("sets DeepSeek Flash (LLM), GPT Image (OpenAI), and Volcengine Seedance 2.5 (Ark) on login", async () => {
+  it("sets Test Model (LLM), GPT Image (OpenAI), and Volcengine Seedance 2.5 (Ark) on login", async () => {
     await applyAccountCloudDefaults();
 
     expect(getSetting(AGENT_SETTING.MODEL)).toBe(VOO_CLOUD_DEFAULT_AGENT_MODEL);
-    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::deepseek-flash");
+    expect(getSetting(AGENT_SETTING.MODEL)).toBe("credits::voo-trial");
     expect(getSetting(AGENT_SETTING.LLM_PROVIDER_ID)).toBe(PROVIDER_ID.CREDITS);
     expect(getSetting(AGENT_SETTING.LLM_MODEL_ID)).toBe(VOO_CLOUD_DEFAULT_LLM_MODEL_ID);
     expect(getSetting("voo.agent.llmProvider")).toBe("voo-cloud");
@@ -103,6 +103,18 @@ describe("VOO Cloud Vertex AI agent provider", () => {
     await expect(resolveAgentProvider("credits::gemini-4-neon")).rejects.toMatchObject({
       code: "notSignedIn",
     });
+  });
+
+  it("resolves the anonymous Test Model without a sign-in token", async () => {
+    const resolved = await resolveAgentProvider("credits::voo-trial");
+    expect(resolved.config).toMatchObject({
+      apiKey: "voo-trial",
+      baseUrl: "https://voo.run/v1/ai/opencode",
+      model: "voo-trial",
+    });
+    expect(isSupportedCloudModel({ id: "voo-trial", kind: "text", upstream: "opencode" })).toBe(
+      true,
+    );
   });
 
   it("resolves credits::gpt-6-luna to VOO Cloud OpenAI gateway and accepts it in cloud catalog", async () => {

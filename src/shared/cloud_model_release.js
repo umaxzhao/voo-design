@@ -32,6 +32,10 @@ export const VERIFIED_CLOUD_MODEL_RELEASES = Object.freeze({
     date: "2026-09-10",
     source: "https://www.deepseek.com/en/news/deepseek-v4-1-flash/",
   },
+  "voo-trial": {
+    date: "2026-12-01",
+    source: "https://opencode.ai/docs/go",
+  },
   "deepseek-v4-flash": {
     date: "2026-04-24",
     source:

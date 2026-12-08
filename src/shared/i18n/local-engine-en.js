@@ -36,6 +36,7 @@ export default {
   "localEngine.panel.storageSaved": "Updated model storage directory.",
   "localEngine.panel.storageFailed": "Could not update model storage directory.",
   "localEngine.panel.installFailed": "Model download failed. Check network or source URL.",
+  "localEngine.panel.installFailedReason": "Model download failed: {reason}. Check network or switch download source and retry.",
   "localEngine.panel.sourceConfigurable": "Configurable local source",
   "localEngine.panel.hy3dReady": "Hunyuan3D-Swift runtime ready",
   "localEngine.panel.hy3dMissing": "Hunyuan3D-Swift binary not detected",

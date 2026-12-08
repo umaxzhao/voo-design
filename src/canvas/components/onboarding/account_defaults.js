@@ -40,8 +40,14 @@ import { getSetting, setSetting } from "../../../shared/settings.js";
 import { AGENT_SETTING } from "../../agent/agent-settings.js";
 import { DEFAULT_AGENT_MODEL } from "../../../shared/agent-defaults.js";
 
+/**
+ * Public trial model. The gateway rewrites this id to one free upstream model
+ * and never accepts a caller-supplied key.
+ */
+export const VOO_TRIAL_MODEL_ID = "voo-trial";
+
 /** Default VOO Cloud models applied automatically after signing into VOO Cloud. */
-export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = "deepseek-flash";
+export const VOO_CLOUD_DEFAULT_LLM_MODEL_ID = VOO_TRIAL_MODEL_ID;
 export const VOO_CLOUD_DEFAULT_AGENT_MODEL = `${PROVIDER_ID.CREDITS}::${VOO_CLOUD_DEFAULT_LLM_MODEL_ID}`;
 export const VOO_CLOUD_DEFAULT_IMAGE_PROVIDER_ID = PROVIDER_ID.OPENAI;
 export const VOO_CLOUD_DEFAULT_IMAGE_MODEL_ID = "gpt-image-2.5-sunburst";
@@ -139,6 +145,7 @@ function shouldReplaceAgentModelWithCloud(currentModel) {
   if (currentModel === DEFAULT_AGENT_MODEL) return true;
   if (
     currentModel === `${PROVIDER_ID.CREDITS}::gemini-4-neon` ||
+    currentModel === `${PROVIDER_ID.CREDITS}::deepseek-flash` ||
     currentModel.startsWith(`${PROVIDER_ID.CREDITS}::claude-`)
   ) {
     return true;
@@ -174,7 +181,7 @@ function shouldReplaceMediaProviderWithCloud(currentProviderId, currentModelId =
 }
 
 /**
- * Applies VOO Cloud default LLM (DeepSeek Flash), Image (GPT Image 2.5
+ * Applies VOO Cloud default LLM (Test Model), Image (GPT Image 2.5
  * Sunburst via OpenAI), and Video (Volcengine Seedance 2.5 via Ark) settings
  * after signing in. Preserves explicit user overrides unless `force` is true.
  */

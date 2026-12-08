@@ -32,6 +32,10 @@ import {
   removeVooEngineModel,
   setVooEngineStorageDir,
 } from "../../shared/voo_engine_client.js";
+import {
+  readHfEndpointPreference,
+  resolveHfEndpoint,
+} from "../../shared/hf_endpoint_preference.js";
 import { useI18n } from "../use_i18n.js";
 import {
   IconAlertTriangle,
@@ -67,13 +71,7 @@ const CAPABILITY_ICONS = {
 };
 
 function readStoredHfEndpoint() {
-  try {
-    return normalizeHfEndpoint(
-      globalThis.localStorage?.getItem(VOO_LOCAL_ENGINE_SETTING_KEY.HF_ENDPOINT),
-    );
-  } catch {
-    return VOO_HF_HUB_ORIGIN;
-  }
+  return readHfEndpointPreference() ?? VOO_HF_HUB_ORIGIN;
 }
 
 function LocalModelIcon({ model }) {
@@ -151,8 +149,10 @@ export default function SettingsLocalEngine() {
   const [hfEndpoint, setHfEndpoint] = useState(readStoredHfEndpoint);
   const [progressByModel, setProgressByModel] = useState({});
   const pollTimerRef = useRef(null);
+  const hfTouchedRef = useRef(false);
 
   const pickHfEndpoint = (next) => {
+    hfTouchedRef.current = true;
     const normalized = normalizeHfEndpoint(next);
     setHfEndpoint(normalized);
     try {
@@ -164,6 +164,20 @@ export default function SettingsLocalEngine() {
       // ignore storage quota errors
     }
   };
+
+  // No explicit choice yet: pick Hub vs HF-Mirror from IP country, falling
+  // back to language / time zone when the lookup is unavailable.
+  useEffect(() => {
+    if (readHfEndpointPreference()) return undefined;
+    let cancelled = false;
+    void resolveHfEndpoint({ persist: false }).then((next) => {
+      if (cancelled || hfTouchedRef.current) return;
+      pickHfEndpoint(next);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const hasDesktopBridge =
     typeof window !== "undefined" && Boolean(window.vooDesktop?.localEngine);
@@ -213,7 +227,11 @@ export default function SettingsLocalEngine() {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
             if (progress.status === "failed") {
-              setNotice(t("localEngine.panel.installFailed"));
+              setNotice(
+                t("localEngine.panel.installFailedReason", {
+                  reason: progress.error || "unknown",
+                }),
+              );
             }
             void refresh({ targetEndpoint: endpoint });
           }
@@ -291,7 +309,11 @@ export default function SettingsLocalEngine() {
           ensureDesktopRunning: true,
         });
         if (!discovered.connected) {
-          setNotice(t("localEngine.panel.installFailed"));
+          setNotice(
+            t("localEngine.panel.installFailedReason", {
+              reason: discovered.error || "local_engine_unavailable",
+            }),
+          );
           return;
         }
         targetEndpoint = discovered.endpoint || endpoint;
@@ -316,10 +338,18 @@ export default function SettingsLocalEngine() {
         }));
         pollDownload(modelId);
       } else {
-        setNotice(t("localEngine.panel.installFailed"));
+        setNotice(
+          t("localEngine.panel.installFailedReason", {
+            reason: res?.error || res?.detail || "unknown",
+          }),
+        );
       }
-    } catch {
-      setNotice(t("localEngine.panel.installFailed"));
+    } catch (error) {
+      setNotice(
+        t("localEngine.panel.installFailedReason", {
+          reason: error?.code || error?.message || "unknown",
+        }),
+      );
     } finally {
       setBusy("");
     }

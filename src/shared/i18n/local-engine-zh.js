@@ -36,6 +36,7 @@ export default {
   "localEngine.panel.storageSaved": "已更新模型存储目录。",
   "localEngine.panel.storageFailed": "无法更新模型存储目录，请检查路径权限。",
   "localEngine.panel.installFailed": "模型下载失败，请检查网络或自定义模型源。",
+  "localEngine.panel.installFailedReason": "模型下载失败：{reason}。请检查网络，或切换下载源后重试。",
   "localEngine.panel.sourceConfigurable": "支持自定义源 / 本地目录",
   "localEngine.panel.hy3dReady": "Hunyuan3D-Swift 原生引擎已就绪",
   "localEngine.panel.hy3dMissing": "未检测到 Hunyuan3D-Swift 二进制",

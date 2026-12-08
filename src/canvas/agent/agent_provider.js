@@ -23,6 +23,7 @@ import {
 import { isGoogleModel } from '../../shared/providers/provider_google_adapter.js';
 import { isArkModel } from '../../shared/providers/provider_ark_adapter.js';
 import { isDashScopeModel } from '../../shared/providers/provider_dashscope_adapter.js';
+import { VOO_TRIAL_MODEL_ID } from '../components/onboarding/account_defaults.js';
 import { AGENT_SETTING } from './agent-settings.js';
 import { isCliAgentModel, streamCliStep } from './cli_agent_step.js';
 import { streamChatTurn } from './chat_stream.js';
@@ -123,6 +124,16 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
   }
   if (providerId === PROVIDER_ID.CREDITS || providerId === 'voo-cloud') {
     const token = readBrowserAuthToken();
+    if (modelId === VOO_TRIAL_MODEL_ID) {
+      return {
+        streamStep: streamChatTurn,
+        config: {
+          apiKey: token || 'voo-trial',
+          baseUrl: creditsApiBase('opencode'),
+          model: VOO_TRIAL_MODEL_ID,
+        },
+      };
+    }
     if (!token) {
       throw Object.assign(new Error('notSignedIn'), { code: 'notSignedIn' });
     }
