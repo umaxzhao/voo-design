@@ -17,7 +17,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         };
         return match voo::Project::open(input).and_then(|project| {
-            std::fs::write(output, view::document_to_svg(&project.document))
+            std::fs::write(output, view::document_to_svg(&project.document, &project.assets))
                 .map_err(|error| error.to_string())
         }) {
             Ok(()) => ExitCode::SUCCESS,
@@ -31,7 +31,7 @@ fn main() -> ExitCode {
         };
         let scale = args.get(4).and_then(|value| value.parse::<f32>().ok()).unwrap_or(2.0);
         return match voo::Project::open(input).and_then(|project| {
-            view::document_to_png(&project.document, scale)
+            view::document_to_png(&project.document, &project.assets, scale)
                 .and_then(|bytes| std::fs::write(output, bytes).map_err(|error| error.to_string()))
         }) {
             Ok(()) => ExitCode::SUCCESS,

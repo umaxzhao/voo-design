@@ -1,5 +1,6 @@
 use crate::document::{Clipboard, Document, History, Node, SnapGuide};
 use crate::voo::{Asset, Project};
+use base64::{Engine, engine::general_purpose::STANDARD};
 use gpui::prelude::*;
 use gpui::{
     App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
@@ -345,7 +346,7 @@ impl EditorView {
     fn export_svg(&mut self, cx: &mut Context<Self>) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("SVG", &["svg"]).set_file_name("design.svg").save_file() else { return };
-        self.status = match std::fs::write(&path, document_to_svg(self.history.document())) {
+        self.status = match std::fs::write(&path, document_to_svg(self.history.document(), &self.assets)) {
             Ok(()) => format!("Exported {}", path.display()),
             Err(error) => format!("{}: {error}", path.display()),
         };
@@ -392,7 +393,7 @@ impl EditorView {
     fn export_png(&mut self, cx: &mut Context<Self>) {
         let Some(path) = rfd::FileDialog::new()
             .add_filter("PNG", &["png"]).set_file_name("design.png").save_file() else { return };
-        self.status = match document_to_png(self.history.document(), 2.0)
+        self.status = match document_to_png(self.history.document(), &self.assets, 2.0)
             .and_then(|bytes| std::fs::write(&path, bytes).map_err(|error| error.to_string()))
         {
             Ok(()) => format!("Exported {}", path.display()),
@@ -1380,6 +1381,22 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Node> {
+    let mut clips = Vec::new();
+    let mut parent = node.parent_id.as_deref();
+    let mut visited = HashSet::new();
+    while let Some(id) = parent {
+        if !visited.insert(id) { break; }
+        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+        if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+            clips.push(frame);
+        }
+        parent = frame.parent_id.as_deref();
+    }
+    clips.reverse();
+    clips
+}
+
 fn svg_escape(value: &str) -> String {
     value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
 }
@@ -1425,15 +1442,31 @@ fn svg_pen_path(node: &Node) -> Option<String> {
 
 /// Serialize the document to standalone SVG. Coordinates are absolute, so the
 /// flat order maps directly to paint order; frame clipping is not emitted yet.
-pub(crate) fn document_to_svg(document: &Document) -> String {
+pub(crate) fn document_to_svg(document: &Document, assets: &[Asset]) -> String {
     let mut out = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{}\" height=\"{}\" viewBox=\"0 0 {} {}\">\n",
         document.width, document.height, document.width, document.height);
     out.push_str(&format!("  <rect width=\"{}\" height=\"{}\" fill=\"{}\"/>\n",
         document.width, document.height, svg_escape(&document.background_color)));
+    let clipping: Vec<&Node> = document.nodes.iter()
+        .filter(|node| node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false))
+        .collect();
+    if !clipping.is_empty() {
+        out.push_str("  <defs>\n");
+        for frame in &clipping {
+            out.push_str(&format!(
+                "    <clipPath id=\"clip-{}\"><rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/></clipPath>\n",
+                frame.id, frame.x, frame.y, frame.width, frame.height));
+        }
+        out.push_str("  </defs>\n");
+    }
     for node in &document.nodes {
         if !node.visible || node.opacity <= 0.0 { continue; }
         if node.kind == "group" && !node.is_frame { continue; }
+        let clips = clipping_ancestors(node, document);
+        for frame in &clips {
+            out.push_str(&format!("  <g clip-path=\"url(#clip-{})\">\n", frame.id));
+        }
         let fill = node.fill.as_deref().unwrap_or("#808080");
         let opacity = if node.opacity < 1.0 { format!(" opacity=\"{}\"", node.opacity) } else { String::new() };
         let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
@@ -1442,7 +1475,17 @@ pub(crate) fn document_to_svg(document: &Document) -> String {
                 node.x + node.width / 2.0, node.y + node.height / 2.0)
         } else { String::new() };
         match node.kind.as_str() {
-            "image" | "video" | "model3d" | "adjustment" | "boolean" => {
+            "image" => {
+                let asset = node.extra.get("imageId").and_then(Value::as_str)
+                    .and_then(|id| assets.iter().find(|asset| asset.id == id));
+                match asset {
+                    Some(asset) => out.push_str(&format!(
+                        "  <image x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" href=\"data:{};base64,{}\"{opacity}{transform}/>\n",
+                        node.x, node.y, node.width, node.height, asset.mime, STANDARD.encode(&asset.bytes))),
+                    None => out.push_str(&format!("  <!-- missing image asset for {} -->\n", node.id)),
+                }
+            }
+            "video" | "model3d" | "adjustment" | "boolean" => {
                 out.push_str(&format!("  <!-- skipped {} node {} -->\n", node.kind, node.id));
             }
             "text" => {
@@ -1489,6 +1532,9 @@ pub(crate) fn document_to_svg(document: &Document) -> String {
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
+        for _ in &clips {
+            out.push_str("  </g>\n");
+        }
     }
     out.push_str("</svg>\n");
     out
@@ -1496,9 +1542,9 @@ pub(crate) fn document_to_svg(document: &Document) -> String {
 
 /// Rasterize the SVG export with system fonts. GPUI cannot render offscreen,
 /// so the document is drawn through the same serializer the CLI uses.
-pub(crate) fn document_to_png(document: &Document, scale: f32) -> Result<Vec<u8>, String> {
+pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
     let scale = scale.clamp(0.1, 8.0);
-    let svg = document_to_svg(document);
+    let svg = document_to_svg(document, assets);
     let mut options = resvg::usvg::Options::default();
     options.fontdb_mut().load_system_fonts();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
@@ -1624,7 +1670,7 @@ mod tests {
         text.extra.insert("text".into(), Value::String("a & <b>".into()));
         text.extra.insert("fontSize".into(), Value::from(12.0));
         document.add(text);
-        let svg = document_to_svg(&document);
+        let svg = document_to_svg(&document, &[]);
         assert!(svg.starts_with("<svg xmlns"));
         assert!(svg.trim_end().ends_with("</svg>"));
         assert!(svg.contains("<rect x=\"10\" y=\"20\" width=\"30\" height=\"40\""));
@@ -1637,7 +1683,7 @@ mod tests {
     fn png_export_encodes_the_document_size_and_scale() {
         let mut document = Document::new(100.0, 50.0);
         document.add(Node::rect(10.0, 10.0, 30.0, 20.0));
-        let png = document_to_png(&document, 2.0).unwrap();
+        let png = document_to_png(&document, &[], 2.0).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
         let width = u32::from_be_bytes(png[16..20].try_into().unwrap());
         let height = u32::from_be_bytes(png[20..24].try_into().unwrap());
@@ -1654,6 +1700,24 @@ mod tests {
         assert_eq!(next_boundary(text, 1), 3);
         assert_eq!(next_boundary(text, 3), 6);
         assert_eq!(next_boundary(text, 6), 6);
+    }
+
+    #[test]
+    fn svg_export_embeds_images_and_clips_frame_children() {
+        let mut document = Document::new(200.0, 100.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let mut image = Node::rect(10.0, 10.0, 20.0, 20.0);
+        image.kind = "image".into();
+        image.extra.insert("imageId".into(), Value::String("asset-1".into()));
+        document.add_to(image, &frame).unwrap();
+        let assets = [Asset { id: "asset-1".into(), mime: "image/png".into(), bytes: vec![0x89, 0x50] }];
+        let svg = document_to_svg(&document, &assets);
+        assert!(svg.contains(&format!("<clipPath id=\"clip-{frame}\">")));
+        assert!(svg.contains(&format!("clip-path=\"url(#clip-{frame})\"")));
+        assert!(svg.contains("href=\"data:image/png;base64,iVA=\""));
+        assert!(!svg.contains("missing image asset"));
+        let missing = document_to_svg(&document, &[]);
+        assert!(missing.contains("missing image asset"));
     }
 
     #[test]
