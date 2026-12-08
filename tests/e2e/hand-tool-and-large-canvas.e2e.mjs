@@ -46,6 +46,26 @@ await withEditorBrowser(async ({ page }) => {
   await page.locator('[data-testid="editor-comment-pin"][data-comment-id="perf-pin-2"]').click();
   assert.equal(await threadActive("perf-pin-2"), true, "pin 2 selects its thread");
   checks.push("comment pins select their thread, switch after pan+zoom, and survive the camera move");
+  const pin1 = page.locator('[data-testid="editor-comment-pin"][data-comment-id="perf-pin-1"]');
+  const pin2 = page.locator('[data-testid="editor-comment-pin"][data-comment-id="perf-pin-2"]');
+  const semantics = await pin1.evaluate((el) => ({ tag: el.tagName, tabIndex: el.tabIndex, label: el.getAttribute("aria-label") }));
+  assert.equal(semantics.tag, "BUTTON", "pins are buttons");
+  assert.equal(semantics.tabIndex, 0, "pins are in the tab order");
+  assert.ok(semantics.label.includes("First pin body"), `pin label carries the summary: ${semantics.label}`);
+  await pin1.focus();
+  await page.keyboard.press("Enter");
+  assert.equal(await threadActive("perf-pin-1"), true, "Enter selects the focused pin's thread");
+  await page.mouse.move(640, 400);
+  await page.mouse.down({ button: "middle" });
+  await page.mouse.move(560, 340, { steps: 10 });
+  await page.mouse.up({ button: "middle" });
+  await pin2.focus();
+  await page.keyboard.press("Space");
+  assert.equal(await threadActive("perf-pin-2"), true, "Space selects the pin after a pan");
+  checks.push("comment pins are keyboard buttons: labelled, focusable, Enter and Space select their thread");
+  await page.getByTestId("editor-comments-toggle").click();
+  await page.getByTestId("editor-comments-panel").waitFor({ state: "hidden" });
+
 
   await page.evaluate(() => {
     const e = window.__vooEditor;
