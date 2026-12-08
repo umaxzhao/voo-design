@@ -277,6 +277,128 @@ impl Document {
         Ok(true)
     }
 
+    /// Reflow every frame that opts into Auto Layout, deepest frames first so a
+    /// nested frame is already sized when its parent places it.
+    ///
+    /// Supports direction, gap, padding, `justifyContent`, `alignItems`
+    /// (including stretch) and main-axis hug sizing. Wrapping and per-child
+    /// `layoutWidth`/`layoutHeight` fill are not resolved yet; absolute
+    /// children keep their own positions.
+    pub fn reflow(&mut self) {
+        for index in (0..self.nodes.len()).rev() {
+            if !self.nodes[index].is_frame { continue; }
+            let Some(layout) = self.nodes[index].extra.get("autoLayout").and_then(Value::as_object).cloned() else { continue };
+            let horizontal = layout.get("direction").and_then(Value::as_str) != Some("vertical");
+            let number = |value: Option<&Value>| value.and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let gap = number(layout.get("gap")).max(0.0);
+            let padding = layout.get("padding");
+            let pad = |key: &str| padding.and_then(|value| value.get(key)).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+            let (pad_top, pad_right, pad_bottom, pad_left) = (pad("top"), pad("right"), pad("bottom"), pad("left"));
+            let justify = layout.get("justifyContent").and_then(Value::as_str).unwrap_or("start");
+            let align = layout.get("alignItems").and_then(Value::as_str).unwrap_or("start");
+            let main_hug = if horizontal {
+                layout.get("widthMode").and_then(Value::as_str) == Some("hug")
+            } else {
+                layout.get("heightMode").and_then(Value::as_str) == Some("hug")
+            };
+            let clamp_axis = |value: f32, min: Option<&Value>, max: Option<&Value>| {
+                let mut size = value.max(0.0);
+                if let Some(max) = max.and_then(Value::as_f64) { size = size.min(max as f32); }
+                if let Some(min) = min.and_then(Value::as_f64) { size = size.max(min as f32); }
+                size
+            };
+
+            let frame = &self.nodes[index];
+            let frame_id = frame.id.clone();
+            let (frame_x, frame_y) = (frame.x, frame.y);
+            let (mut frame_width, mut frame_height) = (frame.width, frame.height);
+
+            let children: Vec<(String, f32, f32)> = self.nodes.iter()
+                .filter(|node| {
+                    node.parent_id.as_deref() == Some(frame_id.as_str()) && node.visible &&
+                        node.extra.get("layoutPosition").and_then(Value::as_str) != Some("absolute")
+                })
+                .map(|node| (node.id.clone(), node.width, node.height))
+                .collect();
+            if children.is_empty() { continue; }
+
+            let count = children.len();
+            let main_sizes: Vec<f32> = children.iter()
+                .map(|(_, width, height)| if horizontal { *width } else { *height })
+                .collect();
+            let total_main: f32 = main_sizes.iter().sum::<f32>() + gap * (count as f32 - 1.0);
+
+            if main_hug {
+                let clamped = clamp_axis(
+                    total_main + if horizontal { pad_left + pad_right } else { pad_top + pad_bottom },
+                    layout.get(if horizontal { "minWidth" } else { "minHeight" }),
+                    layout.get(if horizontal { "maxWidth" } else { "maxHeight" }),
+                );
+                if horizontal { frame_width = clamped; } else { frame_height = clamped; }
+                if let Some(node) = self.nodes.get_mut(index) {
+                    node.width = frame_width.max(1.0);
+                    node.height = frame_height.max(1.0);
+                }
+                frame_width = frame_width.max(1.0);
+                frame_height = frame_height.max(1.0);
+            }
+
+            let inner_main = if horizontal {
+                frame_width - pad_left - pad_right
+            } else {
+                frame_height - pad_top - pad_bottom
+            };
+            let inner_cross = if horizontal {
+                frame_height - pad_top - pad_bottom
+            } else {
+                frame_width - pad_left - pad_right
+            };
+            let free = inner_main - total_main;
+            let count_f = count as f32;
+            let free = free.max(0.0);
+            let (leading, extra) = match justify {
+                "center" => (free / 2.0, 0.0),
+                "end" => (free, 0.0),
+                "space-between" if count > 1 => (0.0, free / (count_f - 1.0)),
+                "space-around" => (free / (2.0 * count_f), free / count_f),
+                "space-evenly" => (free / (count_f + 1.0), free / (count_f + 1.0)),
+                _ => (0.0, 0.0),
+            };
+
+            let cross_start = if horizontal { frame_y + pad_top } else { frame_x + pad_left };
+            let mut cursor = if horizontal { frame_x + pad_left } else { frame_y + pad_top } + leading;
+            let mut placements = Vec::with_capacity(count);
+            for ((id, width, height), main) in children.iter().zip(main_sizes.iter()) {
+                let cross_size = if horizontal { *height } else { *width };
+                let (cross, stretch) = match align {
+                    "center" => (cross_start + (inner_cross - cross_size) / 2.0, None),
+                    "end" => (cross_start + inner_cross - cross_size, None),
+                    "stretch" => (cross_start, Some(inner_cross.max(1.0))),
+                    _ => (cross_start, None),
+                };
+                let (x, y, target_width, target_height) = if horizontal {
+                    (cursor, cross, *width, stretch.unwrap_or(*height))
+                } else {
+                    (cross, cursor, stretch.unwrap_or(*width), *height)
+                };
+                placements.push((id.clone(), x, y, target_width, target_height));
+                cursor += main + gap + extra;
+            }
+
+            for (id, x, y, target_width, target_height) in placements {
+                let Some(node) = self.nodes.iter().find(|node| node.id == id) else { continue };
+                if (node.width - target_width).abs() > 0.01 || (node.height - target_height).abs() > 0.01 {
+                    let (current_x, current_y) = (node.x, node.y);
+                    let _ = self.resize_subtree(&id, current_x, current_y,
+                        target_width.max(1.0), target_height.max(1.0));
+                }
+                let Some(node) = self.nodes.iter().find(|node| node.id == id) else { continue };
+                let (dx, dy) = (x - node.x, y - node.y);
+                let _ = self.move_nodes(&HashSet::from([id.clone()]), dx, dy);
+            }
+        }
+    }
+
     /// Keep only the selected ids that have no ancestor among the selected ids.
     /// Group edits then never apply twice to a nested node.
     pub fn selection_roots(&self, ids: &HashSet<String>) -> HashSet<String> {
@@ -934,6 +1056,7 @@ impl History {
     pub fn commit(&mut self, edit: impl FnOnce(&mut Document) -> Result<(), String>) -> Result<(), String> {
         let previous = self.document.clone();
         edit(&mut self.document)?;
+        self.document.reflow();
         self.undo.push(previous);
         self.redo.clear();
         Ok(())
@@ -941,6 +1064,7 @@ impl History {
 
     /// Commit a document snapshot captured before a live pointer gesture.
     pub fn commit_snapshot(&mut self, previous: Document) {
+        self.document.reflow();
         self.undo.push(previous);
         self.redo.clear();
     }
@@ -1342,6 +1466,63 @@ mod tests {
         assert!(document.set_font_weight(&id, "glitter").is_err());
         assert!(document.set_text_align(&id, "justify").is_err());
         assert!(document.set_italic("missing", true).is_err());
+    }
+
+    #[test]
+    fn reflow_stacks_flow_children_with_gap_and_padding() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(100.0, 100.0, 200.0, 200.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "vertical",
+            "gap": 10,
+            "padding": { "top": 5, "right": 8, "bottom": 5, "left": 8 },
+            "justifyContent": "start",
+            "alignItems": "start"
+        }));
+        let frame_id = document.add(frame);
+        let first = document.add_to(Node::rect(0.0, 0.0, 50.0, 20.0), &frame_id).unwrap();
+        let second = document.add_to(Node::rect(0.0, 0.0, 60.0, 30.0), &frame_id).unwrap();
+        document.reflow();
+        let position = |document: &Document, id: &str| {
+            let node = document.nodes.iter().find(|node| node.id == id).unwrap();
+            (node.x, node.y)
+        };
+        assert_eq!(position(&document, &first), (108.0, 105.0));
+        assert_eq!(position(&document, &second), (108.0, 135.0));
+    }
+
+    #[test]
+    fn reflow_centers_and_stretches_across_the_cross_axis() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 200.0, 100.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 0,
+            "alignItems": "stretch", "justifyContent": "center"
+        }));
+        let frame_id = document.add(frame);
+        let child = document.add_to(Node::rect(0.0, 0.0, 20.0, 10.0), &frame_id).unwrap();
+        document.reflow();
+        let node = document.nodes.iter().find(|node| node.id == child).unwrap();
+        assert_eq!(node.height, 100.0);
+        assert_eq!(node.x, 90.0);
+        assert_eq!(node.y, 0.0);
+    }
+
+    #[test]
+    fn committing_an_edit_reflows_auto_layout() {
+        let mut document = Document::new(500.0, 400.0);
+        let mut frame = Node::frame(0.0, 0.0, 200.0, 200.0);
+        frame.extra.insert("autoLayout".into(), serde_json::json!({
+            "direction": "horizontal", "gap": 8, "padding": 0
+        }));
+        let frame_id = document.add(frame);
+        let child = document.add_to(Node::rect(0.0, 0.0, 40.0, 40.0), &frame_id).unwrap();
+        let mut history = History::new(document);
+        history.commit(|document| document.move_nodes(&HashSet::from([frame_id.clone()]), 10.0, 0.0)).unwrap();
+        let node = history.document().nodes.iter().find(|node| node.id == child).unwrap();
+        assert_eq!(node.x, 10.0);
+        assert!(history.undo());
+        assert_eq!(history.document().nodes.iter().find(|node| node.id == child).unwrap().x, 0.0);
     }
 
     #[test]
