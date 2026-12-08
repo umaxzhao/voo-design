@@ -112,6 +112,8 @@ function EditorProperties({
   const { edit, editAndCommit, commitNow } = usePropertyCommit({
     onMutate,
     onCommit,
+    motionTarget:
+      engine && object?.id ? { engine, nodeId: object.id } : null,
   });
 
   const [feather, setFeather] = useState(8);

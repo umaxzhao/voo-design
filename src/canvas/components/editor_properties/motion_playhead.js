@@ -23,6 +23,10 @@ export function setMotionPlayhead(seconds) {
   for (const listener of listeners) listener();
 }
 
+export function getMotionPlayhead() {
+  return current;
+}
+
 export function useMotionPlayhead() {
   return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, Diamond, Pause, Play, Repeat, SkipBack, X } 
 import { useI18n } from "../use_i18n.js";
 import { changeMotionKeyframe, evaluateMotionTrack, getMotionTimeline, MOTION_PROPERTIES, setMotionKeyframeEasing } from "../editor/scene-motion.js";
 import { setMotionPlayhead } from "./editor_properties/motion_playhead.js";
+import { setAutoKeyEnabled, useAutoKeyEnabled } from "./editor_properties/motion_auto_key.js";
 
 const HEIGHT_STORAGE_KEY = "voo.motionTimelineHeight";
 const readStoredHeight = () => {
@@ -123,9 +124,18 @@ export default function EditorMotionTimeline({
   embedded = false,
 }) {
   const { t } = useI18n();
+  const autoKey = useAutoKeyEnabled();
   const [time, setTime] = useState(0);
   const [panelHeight, setPanelHeight] = useState(readStoredHeight);
+  const [zoom, setZoom] = useState(1);
+  const [scroll, setScroll] = useState(0);
   const [dragFrame, setDragFrame] = useState(null);
+  const [selectedKeys, setSelectedKeys] = useState(() => new Map());
+  const selectedKeysRef = useRef(selectedKeys);
+  selectedKeysRef.current = selectedKeys;
+  const clipboardRef = useRef([]);
+  const [marquee, setMarquee] = useState(null);
+  const tracksRef = useRef(null);
   const keyDragRef = useRef(null);
   const heightDragRef = useRef(null);
   const resizeTimeline = (pointerY) => {
@@ -149,11 +159,20 @@ export default function EditorMotionTimeline({
   const currentFrame = times.find((frame) => Math.abs(frame.time - time) < 0.5 / fps);
   const value = evaluateMotionTrack(track, time) ?? selectedNode?.[property] ?? (property === "opacity" ? 1 : 0);
   const rows = buildMotionRows(doc, selectedNode, property);
+  const keyId = (nodeId, propertyName, frameTime) => `${nodeId}:${propertyName}:${frameTime}`;
   const canEdit = Boolean(selectedNode && !selectedNode.locked && selectedNode.kind !== "region");
   const ticks = useMemo(() => buildRulerTicks(duration), [duration]);
   const playheadPct = duration > 0 ? Math.min(100, Math.max(0, (time / duration) * 100)) : 0;
+  const contentStyle = {
+    width: `${zoom * 100}%`,
+    transform: `translateX(-${scroll * ((zoom - 1) / zoom) * 100}%)`,
+  };
+  const setZoomClamped = (next) => setZoom(Math.min(8, Math.max(1, next)));
 
   useEffect(() => () => engine.setMotionPreviewTime(null), [engine]);
+  useEffect(() => {
+    if (zoom === 1) setScroll(0);
+  }, [zoom]);
   useEffect(() => () => setMotionPlayhead(0), []);
   useEffect(() => {
     if (!playing) return;
@@ -176,8 +195,25 @@ export default function EditorMotionTimeline({
 
   useEffect(() => {
     const onKeyDown = (event) => {
+      if (event.target?.closest?.("input, textarea, select, [contenteditable='true']")) return;
+      const modifier = event.metaKey || event.ctrlKey;
+      if (modifier && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        copySelectedKeyframes();
+        return;
+      }
+      if (modifier && event.key.toLowerCase() === "v") {
+        event.preventDefault();
+        pasteKeyframes();
+        return;
+      }
+      if (event.key === "Delete" || event.key === "Backspace") {
+        event.preventDefault();
+        deleteSelectedKeyframes();
+        return;
+      }
       if (event.key !== " " || event.repeat) return;
-      if (event.target?.closest?.("input, textarea, select, button, [contenteditable='true']")) return;
+      if (event.target?.closest?.("button")) return;
       event.preventDefault();
       if (playing) {
         setPlaying(false);
@@ -253,6 +289,77 @@ export default function EditorMotionTimeline({
     next = changeMotionKeyframe(next, drag.nodeId, drag.property, drag.time, source.value);
     engine.setDoc(next, { name: t(drag.copy ? "editor.motion.duplicateKeyframe" : "editor.motion.moveKeyframe") });
     seek(drag.time);
+  }
+
+  function selectKeyframe(entry, mode = "replace") {
+    setSelectedKeys((previous) => {
+      const next = mode === "replace" ? new Map() : new Map(previous);
+      const id = keyId(entry.nodeId, entry.property, entry.time);
+      if (mode !== "replace" && next.has(id)) next.delete(id);
+      else next.set(id, entry);
+      return next;
+    });
+  }
+
+  function deleteSelectedKeyframes() {
+    const entries = [...selectedKeysRef.current.values()];
+    if (!entries.length) return;
+    let next = engine.getDocument();
+    for (const entry of entries) {
+      next = changeMotionKeyframe(
+        { ...next, timeline: getMotionTimeline(next) },
+        entry.nodeId,
+        entry.property,
+        entry.time,
+        null,
+      );
+    }
+    engine.setDoc(next, { name: t("editor.motion.removeKeyframe") });
+    setSelectedKeys(new Map());
+  }
+
+  function copySelectedKeyframes() {
+    const entries = [...selectedKeysRef.current.values()];
+    if (!entries.length) return;
+    const frames = entries
+      .map((entry) => {
+        const node = engine.getDocument().nodes.find((item) => item.id === entry.nodeId);
+        const frame = node?.animations
+          ?.find((track) => track.property === entry.property)
+          ?.keyframes?.find((item) => item.time === entry.time);
+        return frame ? { ...entry, value: frame.value, easing: frame.easing } : null;
+      })
+      .filter(Boolean);
+    const start = Math.min(...frames.map((frame) => frame.time));
+    clipboardRef.current = frames.map((frame) => ({ ...frame, offset: frame.time - start }));
+  }
+
+  function pasteKeyframes() {
+    const clipboard = clipboardRef.current;
+    if (!clipboard.length) return;
+    let next = engine.getDocument();
+    const pasted = new Map();
+    for (const entry of clipboard) {
+      const target = Math.min(
+        duration,
+        Math.max(0, Math.round((time + entry.offset) * fps) / fps),
+      );
+      next = changeMotionKeyframe(
+        { ...next, timeline: getMotionTimeline(next) },
+        entry.nodeId,
+        entry.property,
+        target,
+        entry.value,
+      );
+      next = setMotionKeyframeEasing(next, entry.nodeId, entry.property, target, entry.easing);
+      pasted.set(keyId(entry.nodeId, entry.property, target), {
+        nodeId: entry.nodeId,
+        property: entry.property,
+        time: target,
+      });
+    }
+    engine.setDoc(next, { name: t("editor.motion.addKeyframe") });
+    setSelectedKeys(pasted);
   }
 
   return (
@@ -363,6 +470,43 @@ export default function EditorMotionTimeline({
           >
             <Repeat size={13} />
           </button>
+          <button
+            type="button"
+            data-testid="motion-auto-key"
+            aria-pressed={autoKey}
+            aria-label={t("editor.motion.autoKey")}
+            title={t("editor.motion.autoKey")}
+            onClick={() => setAutoKeyEnabled(!autoKey)}
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded-lg px-1.5 text-[9px] font-mono transition-colors ${
+              autoKey
+                ? "bg-[#b2ffd6]/15 text-[#b2ffd6]"
+                : "text-neutral-400 hover:bg-white/10 hover:text-white"
+            }`}
+          >
+            <Diamond size={9} fill={autoKey ? "currentColor" : "none"} />
+            K
+          </button>
+          <div className="flex items-center gap-0.5 rounded-lg bg-white/[0.04] px-1">
+            <button
+              type="button"
+              className={ICON_BTN}
+              aria-label={t("editor.motion.zoomOut")}
+              onClick={() => setZoomClamped(zoom / 1.5)}
+            >
+              −
+            </button>
+            <span className="min-w-7 text-center font-mono text-[9px] tabular-nums text-neutral-400">
+              {Math.round(zoom * 100)}%
+            </span>
+            <button
+              type="button"
+              className={ICON_BTN}
+              aria-label={t("editor.motion.zoomIn")}
+              onClick={() => setZoomClamped(zoom * 1.5)}
+            >
+              +
+            </button>
+          </div>
         </div>
 
         <MotionValueField
@@ -451,7 +595,7 @@ export default function EditorMotionTimeline({
             {t("editor.motion.tracksCount", { count: rows.length })}
           </div>
           <div className="relative flex-1 px-3">
-            <div className="relative h-full w-full">
+            <div className="relative h-full" style={contentStyle}>
               {ticks.map((tick) => (
                 <div
                   key={tick.time}
@@ -489,7 +633,90 @@ export default function EditorMotionTimeline({
         </div>
 
         {/* Track Lanes */}
-        <div className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto" data-testid="motion-tracks">
+        <div
+          ref={tracksRef}
+          className="no-scrollbar relative min-h-0 flex-1 overflow-y-auto"
+          data-testid="motion-tracks"
+          onPointerDown={(event) => {
+            if (event.button !== 0) return;
+            if (event.target.closest?.("button, input, select, textarea, [data-motion-key]")) return;
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            setMarquee({
+              x1: event.clientX,
+              y1: event.clientY,
+              x2: event.clientX,
+              y2: event.clientY,
+            });
+          }}
+          onPointerMove={(event) => {
+            setMarquee((box) =>
+              box ? { ...box, x2: event.clientX, y2: event.clientY } : box,
+            );
+          }}
+          onPointerUp={(event) => {
+            if (!marquee) return;
+            const box = {
+              left: Math.min(marquee.x1, marquee.x2),
+              right: Math.max(marquee.x1, marquee.x2),
+              top: Math.min(marquee.y1, marquee.y2),
+              bottom: Math.max(marquee.y1, marquee.y2),
+            };
+            const hits = new Map();
+            for (const element of tracksRef.current?.querySelectorAll?.("[data-motion-key]") ?? []) {
+              const rect = element.getBoundingClientRect();
+              if (
+                rect.right >= box.left &&
+                rect.left <= box.right &&
+                rect.bottom >= box.top &&
+                rect.top <= box.bottom
+              ) {
+                hits.set(element.dataset.motionKey, {
+                  nodeId: element.dataset.motionNode,
+                  property: element.dataset.motionProperty,
+                  time: Number(element.dataset.motionTime),
+                });
+              }
+            }
+            if (hits.size) {
+              setSelectedKeys((previous) =>
+                event.shiftKey ? new Map([...previous, ...hits]) : hits,
+              );
+            }
+            setMarquee(null);
+            event.currentTarget.releasePointerCapture?.(event.pointerId);
+          }}
+          onPointerCancel={() => setMarquee(null)}
+          onWheel={(event) => {
+            if (event.ctrlKey || event.metaKey) {
+              event.preventDefault();
+              setZoomClamped(zoom * (event.deltaY < 0 ? 1.15 : 1 / 1.15));
+              return;
+            }
+            const delta =
+              Math.abs(event.deltaX) > Math.abs(event.deltaY)
+                ? event.deltaX
+                : event.shiftKey
+                  ? event.deltaY
+                  : 0;
+            if (!delta) return;
+            event.preventDefault();
+            setScroll((value) => Math.min(1, Math.max(0, value + delta / 500)));
+          }}
+        >
+          {marquee && tracksRef.current ? (() => {
+            const rect = tracksRef.current.getBoundingClientRect();
+            return (
+              <div
+                className="pointer-events-none absolute z-30 rounded-md border border-[#b2ffd6] bg-[#b2ffd6]/10"
+                style={{
+                  left: Math.min(marquee.x1, marquee.x2) - rect.left,
+                  top: Math.min(marquee.y1, marquee.y2) - rect.top,
+                  width: Math.abs(marquee.x2 - marquee.x1),
+                  height: Math.abs(marquee.y2 - marquee.y1),
+                }}
+              />
+            );
+          })() : null}
           {rows.length === 0 ? (
             <div className="flex h-16 items-center justify-center px-4 text-[11px] text-neutral-500">
               {t(canEdit ? "editor.motion.noTracks" : "editor.motion.selectObject")}
@@ -532,7 +759,8 @@ export default function EditorMotionTimeline({
                     </div>
                     <div className="relative flex-1 px-3">
                       <div
-                        className="relative h-full w-full"
+                        className="relative h-full"
+                        style={contentStyle}
                         onClick={(event) =>
                           seek(timeAtLaneX(event.currentTarget.getBoundingClientRect(), event.clientX, duration))
                         }
@@ -561,6 +789,8 @@ export default function EditorMotionTimeline({
                         />
                         {/* Keyframe diamonds */}
                         {keyframes.map((frame) => {
+                          const frameKey = keyId(node.id, key, frame.time);
+                          const frameSelected = selectedKeys.has(frameKey);
                           const dragging =
                             dragFrame?.nodeId === node.id &&
                             dragFrame?.property === key &&
@@ -571,18 +801,31 @@ export default function EditorMotionTimeline({
                             <button
                               key={frame.time}
                               type="button"
+                              data-motion-key={frameKey}
+                              data-motion-node={node.id}
+                              data-motion-property={key}
+                              data-motion-time={frame.time}
                               aria-label={t("editor.motion.frameLabel", { property: t(propertyKey(key)), time: shownTime })}
+                              aria-pressed={frameSelected}
                               title={formatTimecode(shownTime)}
                               style={{ left: `${(shownTime / duration) * 100}%` }}
                               className={`absolute top-1/2 z-20 -translate-x-1/2 -translate-y-1/2 cursor-ew-resize touch-none rounded-md p-0.5 transition-transform hover:scale-125 ${
                                 activeKf ? "text-white" : "text-[#b2ffd6]"
-                              }`}
+                              } ${frameSelected ? "ring-1 ring-[#b2ffd6]" : ""}`}
                               onClick={(event) => event.stopPropagation()}
                               onDoubleClick={(event) => event.stopPropagation()}
                               onPointerDown={(event) => {
                                 if (event.button !== 0) return;
                                 event.preventDefault();
                                 event.stopPropagation();
+                                if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                                  selectKeyframe(
+                                    { nodeId: node.id, property: key, time: frame.time },
+                                    event.metaKey || event.ctrlKey ? "toggle" : "add",
+                                  );
+                                  return;
+                                }
+                                selectKeyframe({ nodeId: node.id, property: key, time: frame.time });
                                 const lane = event.currentTarget.parentElement?.getBoundingClientRect();
                                 keyDragRef.current = {
                                   nodeId: node.id,
