@@ -8,7 +8,7 @@ import {
   pickAvcCodec,
   sceneVideoBitrate,
 } from "../editor/scene-video-export.js";
-import { shotPlayableDuration } from "./storyboard_model.js";
+import { shotCaptionSignature, shotPlayableDuration } from "./storyboard_model.js";
 
 export const STORYBOARD_ASSEMBLY_FAILED = "STORYBOARD_ASSEMBLY_FAILED";
 
@@ -196,7 +196,7 @@ export async function assembleStoryboardMp4({
     });
   };
   const shotKey = (shot) =>
-    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}:${shot.fit ?? "cover"}`;
+    `${shot.id}:${shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? shot.duration}:${shot.inPoint ?? 0}:${shot.outPoint ?? "end"}:${shot.fit ?? "cover"}:${shotCaptionSignature(shot)}`;
   const cacheKey = (item) => {
     const preset = `${outWidth}x${outHeight}@${rate}`;
     if (item.kind === "dissolve") {

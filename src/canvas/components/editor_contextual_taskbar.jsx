@@ -18,6 +18,7 @@ import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
 import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
+import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -1175,6 +1176,7 @@ function EditorContextualTaskBar({
             shot.fit ?? "cover",
           );
           ctx.drawImage(video, fit.x, fit.y, fit.width, fit.height);
+          drawCaption(ctx, shot, info.width, info.height);
         },
         renderAudio: async (timelineEntries) => {
           if (!timelineEntries?.length) return null;
@@ -1235,6 +1237,7 @@ function EditorContextualTaskBar({
         createdAt: Date.now(),
         shotsSignature: storyboardSignature(storyboard, outputPreset),
         completed: result.completedShots.length,
+        captions: storyboard.filter((shot) => shot.captionText?.trim()).length,
       };
       dropMovie();
       const url = URL.createObjectURL(result.blob);

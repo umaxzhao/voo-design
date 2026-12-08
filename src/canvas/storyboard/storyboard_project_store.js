@@ -4,6 +4,7 @@
  * on restore because they do not survive a reload.
  */
 import { deleteImage, getImageBlob, putImage } from "../store/db.js";
+import { shotCaptionSignature } from "./storyboard_model.js";
 
 const KEY_PREFIX = "voo.storyboard.project.v1.";
 const MOVIE_PREFIX = "voo.storyboard.movie.v1.";
@@ -24,6 +25,7 @@ export function storyboardSignature(shots, output = null) {
       shot.fit ?? "cover",
       shot.transitionIn ?? "none",
       shot.transitionDuration ?? 0,
+      shotCaptionSignature(shot),
     ]),
   });
 }

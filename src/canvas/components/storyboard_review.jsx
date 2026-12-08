@@ -21,6 +21,7 @@ import {
   VIDEO_QUALITIES,
   videoOutputDimensions,
 } from "../storyboard/video_output_presets.js";
+import { drawCaption } from "../storyboard/storyboard_caption.js";
 import {
   CAMERA_ANGLES,
   CAMERA_MOVES,
@@ -39,6 +40,8 @@ const MINI =
 /** Compact in-card player for the real generated clip. */
 function ShotVideoPreview({ shot, index, t }) {
   const videoRef = useRef(null);
+  const boxRef = useRef(null);
+  const captionRef = useRef(null);
   const [playing, setPlaying] = useState(false);
   const [volume, setVolume] = useState(1);
   const start = Math.max(0, Number(shot.inPoint) || 0);
@@ -65,6 +68,30 @@ function ShotVideoPreview({ shot, index, t }) {
   useEffect(() => {
     if (videoRef.current) videoRef.current.volume = volume;
   }, [volume]);
+
+  useEffect(() => {
+    const box = boxRef.current;
+    const canvas = captionRef.current;
+    if (!box || !canvas) return undefined;
+    const paint = () => {
+      const rect = box.getBoundingClientRect();
+      const dpr = globalThis.devicePixelRatio || 1;
+      canvas.width = Math.max(1, Math.round(rect.width * dpr));
+      canvas.height = Math.max(1, Math.round(rect.height * dpr));
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      drawCaption(ctx, shot, rect.width, rect.height);
+    };
+    paint();
+    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(paint) : null;
+    observer?.observe(box);
+    globalThis.addEventListener?.("resize", paint);
+    return () => {
+      observer?.disconnect();
+      globalThis.removeEventListener?.("resize", paint);
+    };
+  }, [shot]);
 
   const seek = (time) => {
     const video = videoRef.current;
@@ -118,27 +145,35 @@ function ShotVideoPreview({ shot, index, t }) {
       onKeyDown={onKeyDown}
       className="flex flex-col gap-1 rounded-md bg-neutral-950/70 p-1 outline-none focus-visible:ring-1 focus-visible:ring-[#b2ffd6]/60"
     >
-      <video
-        ref={videoRef}
-        src={shot.videoAsset?.url}
-        preload="metadata"
-        playsInline
-        className="h-24 w-full rounded-md bg-black object-contain"
-        onLoadedMetadata={(event) => {
-          event.currentTarget.currentTime = start;
-          setCurrent(start);
-        }}
-        onTimeUpdate={(event) => {
-          const video = event.currentTarget;
-          if (video.currentTime >= end) {
-            video.pause();
-            video.currentTime = start;
-          }
-          setCurrent(video.currentTime);
-        }}
-        onPlay={() => setPlaying(true)}
-        onPause={() => setPlaying(false)}
-      />
+      <div ref={boxRef} className="relative">
+        <video
+          ref={videoRef}
+          src={shot.videoAsset?.url}
+          preload="metadata"
+          playsInline
+          className="h-24 w-full rounded-md bg-black object-contain"
+          onLoadedMetadata={(event) => {
+            event.currentTarget.currentTime = start;
+            setCurrent(start);
+          }}
+          onTimeUpdate={(event) => {
+            const video = event.currentTarget;
+            if (video.currentTime >= end) {
+              video.pause();
+              video.currentTime = start;
+            }
+            setCurrent(video.currentTime);
+          }}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+        />
+        <canvas
+          ref={captionRef}
+          aria-hidden="true"
+          data-testid={`shot-preview-caption-${index}`}
+          className="pointer-events-none absolute inset-0 h-full w-full"
+        />
+      </div>
       <div className="flex items-center gap-1">
         <button
           type="button"
@@ -600,6 +635,62 @@ export default function StoryboardReview({
                 </div>
               );
             })() : null}
+            <div className="flex flex-col gap-1 rounded-md bg-neutral-900/60 p-1">
+              <textarea
+                rows={2}
+                value={shot.captionText ?? ""}
+                aria-label={`Caption ${index + 1}`}
+                placeholder={t("storyboard.caption")}
+                onChange={(event) => onChange(index, { captionText: event.currentTarget.value })}
+                className="w-full resize-none rounded-md bg-neutral-900/80 px-1.5 py-1 text-[10px] leading-4 text-neutral-100 outline-none placeholder:text-neutral-400 focus:ring-1 focus:ring-[#b2ffd6]/60"
+              />
+              {shot.captionText?.trim() ? (
+                <div className="flex flex-wrap items-center gap-1 text-[9px] text-neutral-500">
+                  <input
+                    value={shot.captionFont ?? ""}
+                    aria-label={`Caption font ${index + 1}`}
+                    placeholder={t("storyboard.captionFont")}
+                    onChange={(event) => onChange(index, { captionFont: event.currentTarget.value })}
+                    className={`${FIELD} w-24`}
+                  />
+                  <input
+                    type="number"
+                    min="8"
+                    max="120"
+                    value={shot.captionSize ?? 36}
+                    aria-label={`Caption size ${index + 1}`}
+                    onChange={(event) => onChange(index, { captionSize: Math.min(120, Math.max(8, event.currentTarget.valueAsNumber || 36)) })}
+                    className={`${FIELD} w-12 text-right`}
+                  />
+                  <input
+                    type="color"
+                    value={shot.captionColor ?? "#ffffff"}
+                    aria-label={`Caption colour ${index + 1}`}
+                    onChange={(event) => onChange(index, { captionColor: event.currentTarget.value })}
+                    className="h-6 w-8 shrink-0 rounded-md bg-neutral-900 p-0.5"
+                  />
+                  <select
+                    value={shot.captionPosition ?? "bottom"}
+                    aria-label={`Caption position ${index + 1}`}
+                    onChange={(event) => onChange(index, { captionPosition: event.currentTarget.value })}
+                    className={`${FIELD} w-16`}
+                  >
+                    <option value="top">{t("storyboard.captionPosition.top")}</option>
+                    <option value="center">{t("storyboard.captionPosition.center")}</option>
+                    <option value="bottom">{t("storyboard.captionPosition.bottom")}</option>
+                  </select>
+                  <label className="flex items-center gap-1">
+                    <input
+                      type="checkbox"
+                      checked={shot.captionBackground !== false}
+                      onChange={(event) => onChange(index, { captionBackground: event.currentTarget.checked })}
+                      className="flat-check"
+                    />
+                    {t("storyboard.captionBg")}
+                  </label>
+                </div>
+              ) : null}
+            </div>
             <div className="flex flex-wrap gap-x-2 gap-y-0.5 font-mono text-[9px] text-neutral-500">
               {shot.model ? <span>{shot.model}</span> : null}
               {shot.videoAsset ? (

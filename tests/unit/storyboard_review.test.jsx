@@ -12,7 +12,7 @@ describe("storyboard review", () => {
   it("shows editable shots and an explicit approval before video generation", () => {
     const html = renderToStaticMarkup(
       <StoryboardReview
-        shots={[createShot({ action: "Open on the skyline", duration: 4, videoAsset: { url: "blob:clip", duration: 8, width: 320, height: 180 }, inPoint: 1, outPoint: 4 })]}
+        shots={[createShot({ action: "Open on the skyline", duration: 4, captionText: "第一行\n第二行", videoAsset: { url: "blob:clip", duration: 8, width: 320, height: 180 }, inPoint: 1, outPoint: 4 })]}
         onChange={() => {}}
         onRemove={() => {}}
         onAdd={() => {}}
@@ -44,6 +44,8 @@ describe("storyboard review", () => {
     expect(html).toContain("shot-preview-seek-0");
     expect(html).toContain("shot-preview-volume-0");
     expect(html).toContain("blob:clip");
+    expect(html).toContain("shot-preview-caption-0");
+    expect(html).toContain("storyboard.caption");
     expect(html).toContain('data-testid="storyboard-movie-preview"');
     expect(html).toContain('data-testid="storyboard-movie-download"');
     expect(html).toContain("storyboard-abc-20261208-1200.mp4");

@@ -86,6 +86,14 @@ const SHOT_DEFAULTS = Object.freeze({
   inPoint: 0,
   outPoint: null,
   fit: "cover",
+  captionText: "",
+  captionFont: "",
+  captionSize: 36,
+  captionColor: "#ffffff",
+  captionPosition: "bottom",
+  captionBackground: true,
+  transitionIn: "none",
+  transitionDuration: 0,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -155,6 +163,14 @@ export function normalizeShot(raw = {}) {
     inPoint: Number.isFinite(source.inPoint) ? Math.max(0, source.inPoint) : 0,
     outPoint: Number.isFinite(source.outPoint) ? Math.max(0, source.outPoint) : null,
     fit: source.fit === "contain" ? "contain" : "cover",
+    captionText: typeof source.captionText === "string" ? source.captionText : "",
+    captionFont: typeof source.captionFont === "string" ? source.captionFont : "",
+    captionSize: Number.isFinite(source.captionSize) ? source.captionSize : 36,
+    captionColor: typeof source.captionColor === "string" ? source.captionColor : "#ffffff",
+    captionPosition: ["top", "center", "bottom"].includes(source.captionPosition) ? source.captionPosition : "bottom",
+    captionBackground: source.captionBackground !== false,
+    transitionIn: source.transitionIn === "dissolve" ? "dissolve" : "none",
+    transitionDuration: Number.isFinite(source.transitionDuration) ? Math.max(0, source.transitionDuration) : 0,
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";
@@ -327,6 +343,18 @@ export function shotsMissingKeyframes(shots = []) {
 /** A shot is worth rendering when it says something. */
 export function isRenderableShot(shot) {
   return Boolean(shot?.action || shot?.imagePrompt || shot?.motionPrompt);
+}
+
+/** Caption fields that change the rendered pixels and therefore the cache. */
+export function shotCaptionSignature(shot) {
+  return JSON.stringify([
+    shot?.captionText ?? "",
+    shot?.captionFont ?? "",
+    shot?.captionSize ?? 36,
+    shot?.captionColor ?? "#ffffff",
+    shot?.captionPosition ?? "bottom",
+    shot?.captionBackground !== false,
+  ]);
 }
 
 /** One-line record of what a shot asked for, kept with its generated asset. */
