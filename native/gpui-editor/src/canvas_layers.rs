@@ -23,7 +23,7 @@ use core_graphics::color::CGColor;
 use core_graphics::color_space::CGColorSpace;
 use core_graphics::context::CGContext;
 use core_graphics::data_provider::CGDataProvider;
-use core_graphics::geometry::{CGPoint, CGRect, CGSize};
+use core_graphics::geometry::{CGAffineTransform, CGPoint, CGRect, CGSize};
 use core_graphics::image::CGImage;
 use core_text::font::CTFont;
 use core_text::line::CTLine;
@@ -67,7 +67,15 @@ pub struct CanvasState<'a> {
 pub struct CanvasLayers {
     root: Id,
     view: Id,
+    /// Page subtree, built once per document change.
+    page: Id,
+    /// Screen-space selection chrome, rebuilt far more often.
+    chrome: Id,
     signature: Option<u64>,
+    chrome_signature: Option<u64>,
+    /// Zoom/pan the page subtree was built at; later changes become a transform.
+    base_zoom: f32,
+    base_pan: (f32, f32),
     /// Node id -> (fingerprint, rasterized contents).
     bitmaps: HashMap<String, (u64, CGImage)>,
     /// Asset id -> decoded image (None caches decode failures).
@@ -79,7 +87,12 @@ impl CanvasLayers {
         Self {
             root: std::ptr::null_mut(),
             view: std::ptr::null_mut(),
+            page: std::ptr::null_mut(),
+            chrome: std::ptr::null_mut(),
             signature: None,
+            chrome_signature: None,
+            base_zoom: 1.0,
+            base_pan: (0.0, 0.0),
             bitmaps: HashMap::new(),
             assets: HashMap::new(),
         }
@@ -110,7 +123,10 @@ impl CanvasLayers {
         if view != self.view {
             self.view = view;
             self.root = std::ptr::null_mut();
+            self.page = std::ptr::null_mut();
+            self.chrome = std::ptr::null_mut();
             self.signature = None;
+            self.chrome_signature = None;
         }
         if self.root.is_null() {
             let root: Id = unsafe { msg_send![class!(CALayer), layer] };
@@ -135,40 +151,68 @@ impl CanvasLayers {
         set_frame(self.root, frame);
         set_masks_to_bounds(self.root, true);
 
-        let signature = signature(bounds, state);
-        if self.signature == Some(signature) { return true; }
-        self.signature = Some(signature);
-
-        unsafe {
-            let _: () = msg_send![class!(CATransaction), begin];
-            let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+        let signature = content_signature(bounds, state);
+        if self.signature != Some(signature) || self.page.is_null() {
+            unsafe {
+                let _: () = msg_send![class!(CATransaction), begin];
+                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+            }
+            let live: HashSet<&str> = state.document.nodes.iter().map(|node| node.id.as_str()).collect();
+            self.bitmaps.retain(|key, _| {
+                let id = key.strip_prefix("mask-").or_else(|| key.strip_prefix("clip-")).unwrap_or(key);
+                live.contains(id)
+            });
+            self.assets.retain(|id, _| state.assets.iter().any(|asset| &asset.id == id));
+            let page = new_layer();
+            self.build_page(page, bounds, state);
+            let chrome = new_layer();
+            self.add_chrome(chrome, width, height, state);
+            set_sublayers(self.root, &[page, chrome]);
+            self.page = page;
+            self.chrome = chrome;
+            self.base_zoom = state.zoom;
+            self.base_pan = state.pan;
+            self.signature = Some(signature);
+            self.chrome_signature = Some(chrome_signature(state));
+            unsafe { let _: () = msg_send![class!(CATransaction), commit]; };
+            return true;
         }
-        let empty: Id = unsafe { msg_send![class!(NSArray), array] };
-        unsafe { let _: () = msg_send![self.root, setSublayers: empty]; };
-        let live: HashSet<&str> = state.document.nodes.iter().map(|node| node.id.as_str()).collect();
-        self.bitmaps.retain(|key, _| {
-            let id = key.strip_prefix("mask-").or_else(|| key.strip_prefix("clip-")).unwrap_or(key);
-            live.contains(id)
-        });
-        self.assets.retain(|id, _| state.assets.iter().any(|asset| &asset.id == id));
-        self.build(bounds, state);
-        unsafe { let _: () = msg_send![class!(CATransaction), commit]; };
+
+        // Zoom and pan only transform the already-built page subtree; the
+        // layer tree itself is not rebuilt, so nothing can flash mid-gesture.
+        set_affine(self.page, page_affine(
+            self.base_zoom, self.base_pan, state.zoom, state.pan, state.document.height));
+        let chrome_signature = chrome_signature(state);
+        if self.chrome_signature != Some(chrome_signature) {
+            unsafe {
+                let _: () = msg_send![class!(CATransaction), begin];
+                let _: () = msg_send![class!(CATransaction), setDisableActions: true];
+            }
+            set_sublayers(self.chrome, &[]);
+            self.add_chrome(self.chrome, width, height, state);
+            self.chrome_signature = Some(chrome_signature);
+            unsafe { let _: () = msg_send![class!(CATransaction), commit]; };
+        }
         true
     }
 
-    fn build(&mut self, bounds: Bounds<Pixels>, state: &CanvasState) {
-        let width = f32::from(bounds.size.width);
+    fn build_page(&mut self, page: Id, bounds: Bounds<Pixels>, state: &CanvasState) {
         let height = f32::from(bounds.size.height);
         let zoom = state.zoom;
         let document = state.document;
+        let page_width = (document.width * zoom).max(0.0);
+        let page_height = (document.height * zoom).max(0.0);
 
         // Page surface: the backdrop every top-level node composites against.
-        let page = new_layer();
-        set_frame(page, rect(f64::from(state.pan.0),
-            f64::from(height) - f64::from(state.pan.1) - f64::from(document.height * zoom),
-            f64::from(document.width * zoom), f64::from(document.height * zoom)));
+        // The anchor sits at the bottom-left so a later zoom transform scales
+        // about the page origin.
+        set_anchor(page, CGPoint::new(0.0, 0.0));
+        set_bounds(page, rect(0.0, 0.0, f64::from(page_width), f64::from(page_height)));
+        set_position(page, CGPoint::new(
+            f64::from(state.pan.0),
+            f64::from(height) - f64::from(state.pan.1) - f64::from(page_height),
+        ));
         set_background_color(page, css_color(&document.background_color, 1.0));
-        add_sublayer(self.root, page);
 
         let mut children: HashMap<Option<&str>, Vec<&Node>> = HashMap::new();
         for node in &document.nodes {
@@ -179,8 +223,6 @@ impl CanvasLayers {
                 self.add_node(page, node, (0.0, 0.0), document.height * zoom, &children, state);
             }
         }
-
-        self.add_chrome(self.root, width, height, state);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -534,23 +576,12 @@ impl CanvasLayers {
     }
 }
 
-fn signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
+fn content_signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
     let mut hasher = DefaultHasher::new();
     f32::from(bounds.size.width).to_bits().hash(&mut hasher);
     f32::from(bounds.size.height).to_bits().hash(&mut hasher);
-    state.zoom.to_bits().hash(&mut hasher);
-    state.pan.0.to_bits().hash(&mut hasher);
-    state.pan.1.to_bits().hash(&mut hasher);
     state.scale_factor.to_bits().hash(&mut hasher);
-    for id in state.selection { id.hash(&mut hasher); }
     state.editing_text.hash(&mut hasher);
-    if let Some((x, y, width, height)) = state.marquee {
-        for value in [x, y, width, height] { value.to_bits().hash(&mut hasher); }
-    }
-    for &(vertical, position) in state.guides {
-        vertical.hash(&mut hasher);
-        position.to_bits().hash(&mut hasher);
-    }
     for asset in state.assets {
         asset.id.hash(&mut hasher);
         asset.bytes.len().hash(&mut hasher);
@@ -566,6 +597,23 @@ fn signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
     }
     if serde_json::to_writer(HashWriter(&mut hasher), state.document).is_err() {
         return 0;
+    }
+    hasher.finish()
+}
+
+/// Everything the screen-space chrome depends on.
+fn chrome_signature(state: &CanvasState) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    state.zoom.to_bits().hash(&mut hasher);
+    state.pan.0.to_bits().hash(&mut hasher);
+    state.pan.1.to_bits().hash(&mut hasher);
+    for id in state.selection { id.hash(&mut hasher); }
+    if let Some((x, y, width, height)) = state.marquee {
+        for value in [x, y, width, height] { value.to_bits().hash(&mut hasher); }
+    }
+    for &(vertical, position) in state.guides {
+        vertical.hash(&mut hasher);
+        position.to_bits().hash(&mut hasher);
     }
     hasher.finish()
 }
@@ -652,6 +700,70 @@ fn new_layer() -> Id {
 
 fn add_sublayer(parent: Id, child: Id) {
     unsafe { let _: () = msg_send![parent, addSublayer: child]; }
+}
+
+fn set_sublayers(layer: Id, children: &[Id]) {
+    unsafe {
+        let array: Id = msg_send![class!(NSMutableArray), array];
+        for child in children {
+            let _: () = msg_send![array, addObject: *child];
+        }
+        let _: () = msg_send![layer, setSublayers: array];
+    }
+}
+
+fn set_bounds(layer: Id, bounds: CGRect) {
+    unsafe { let _: () = msg_send![layer, setBounds: bounds]; }
+}
+
+fn set_position(layer: Id, position: CGPoint) {
+    unsafe { let _: () = msg_send![layer, setPosition: position]; }
+}
+
+/// Affine in Core Animation's layer space (y-up, applied about the anchor).
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Affine {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    tx: f64,
+    ty: f64,
+}
+
+impl Affine {
+    const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
+
+    fn apply(self, x: f64, y: f64) -> (f64, f64) {
+        (self.a * x + self.c * y + self.tx, self.b * x + self.d * y + self.ty)
+    }
+}
+
+/// Transform from the page built at `base` to the current zoom/pan. The page
+/// anchor is its bottom-left, so scaling keeps that corner and the translation
+/// moves it to the new bottom-left.
+fn page_affine(base_zoom: f32, base_pan: (f32, f32), zoom: f32, pan: (f32, f32), document_height: f32) -> Affine {
+    let scale = f64::from(zoom / base_zoom.max(f32::EPSILON));
+    Affine {
+        a: scale,
+        b: 0.0,
+        c: 0.0,
+        d: scale,
+        tx: f64::from(pan.0 - base_pan.0),
+        ty: f64::from(base_pan.1 - pan.1) - f64::from(document_height) * (f64::from(zoom) - f64::from(base_zoom)),
+    }
+}
+
+fn set_affine(layer: Id, transform: Affine) {
+    let affine = CGAffineTransform {
+        a: transform.a,
+        b: transform.b,
+        c: transform.c,
+        d: transform.d,
+        tx: transform.tx,
+        ty: transform.ty,
+    };
+    unsafe { let _: () = msg_send![layer, setAffineTransform: affine]; }
 }
 
 fn set_frame(layer: Id, frame: CGRect) {
@@ -896,6 +1008,22 @@ fn measure_line(text: &str, font: &CTFont) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_affine_maps_the_page_corners_to_their_new_screen_rect() {
+        // Page 100x50 at zoom 1, pan 0, parent canvas 400 high. Zoom to 2, pan (10, 20).
+        let transform = page_affine(1.0, (0.0, 0.0), 2.0, (10.0, 20.0), 50.0);
+        // Offsets applied to the built layer position (its bottom-left).
+        assert_eq!(transform.apply(0.0, 0.0), (10.0, -70.0));
+        assert_eq!(transform.apply(100.0, 50.0), (210.0, 30.0));
+        // Absolute corners: new bottom-left (10, 400-120) and top-right (210, 400-20).
+        let position = (0.0, 400.0 - 50.0);
+        let bottom_left = (position.0 + 10.0, position.1 - 70.0);
+        assert_eq!(bottom_left, (10.0, 400.0 - 20.0 - 100.0));
+        let top_right = (position.0 + 210.0, position.1 + 30.0);
+        assert_eq!(top_right, (10.0 + 200.0, 400.0 - 20.0));
+        assert_eq!(page_affine(1.0, (5.0, 5.0), 1.0, (5.0, 5.0), 50.0), Affine::IDENTITY);
+    }
 
     #[test]
     fn blend_modes_map_to_core_animation_filters() {
