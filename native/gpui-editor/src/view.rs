@@ -1120,6 +1120,14 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
+        // Paint the page under the compositing overlay too: the Core Animation
+        // tree commits on its own schedule, so a GPUI frame that arrives first
+        // should show the page colour instead of a dark flash while zooming.
+        let page = Bounds::new(
+            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
+            size(px(document.width * self.zoom), px(document.height * self.zoom)),
+        );
+        window.paint_quad(fill(page, color(&document.background_color)));
         // Documents with blend modes or masks need a compositing layer GPUI
         // does not expose. The layer tree paints the page, content and chrome;
         // GPUI keeps input handling and still paints text while it is edited.
@@ -1166,12 +1174,6 @@ impl EditorView {
             }
             self.layer_canvas.detach();
         }
-        let page = Bounds::new(
-            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
-            size(px(document.width * self.zoom), px(document.height * self.zoom)),
-        );
-        window.paint_quad(fill(page, color(&document.background_color)));
-
         for node in &document.nodes {
             if !node.visible || node.opacity <= 0.0 { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
