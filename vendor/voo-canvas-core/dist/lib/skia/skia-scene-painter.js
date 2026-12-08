@@ -2392,7 +2392,11 @@ export class SkiaScenePainter {
     drawCanvasBackground(canvas, viewport, mode, pointerPos) {
         if (mode === "none")
             return;
-        const step = 24; // Grid spacing in world units
+        let step = 24; // Grid spacing in world units, widened at low zoom
+        // Keep dots readable at any zoom instead of hiding them: below ~10px
+        // on screen the lattice doubles until it is sparse again.
+        while (step * viewport.zoom < 10)
+            step *= 2;
         const worldLeft = -viewport.x / viewport.zoom;
         const worldTop = -viewport.y / viewport.zoom;
         const worldRight = worldLeft + viewport.width / viewport.zoom;
@@ -2419,18 +2423,13 @@ export class SkiaScenePainter {
             }
             return;
         }
-        // Light-gray dots carry the grid at every zoom; only extremely low
-        // zooms drop them for performance.
-        if (viewport.zoom < 0.2) {
-            return;
-        }
         // Google Stitch style dot grid with interactive mouse-proximity glow.
         // When zoomed out < 50% (0.5), disable the per-dot proximity math and
         // render standard static dots for max performance and zero lag.
         const enableGlow = viewport.zoom >= 0.5 && Boolean(pointerPos);
-        // Keep the dot a constant 1px on screen so the grid stays a quiet
-        // reference at every zoom instead of growing into design noise.
-        const baseRadius = 0.5 / Math.max(0.2, Math.min(2, viewport.zoom));
+        // Keep the dot a constant 1px on screen at every zoom so the grid
+        // stays a quiet reference instead of growing into design noise.
+        const baseRadius = 0.5 / Math.max(0.2, viewport.zoom);
         const glowRadiusMax = 200 / viewport.zoom; // Radius of mouse influence in world coordinates
         this.fillPaint.setAntiAlias(true);
         this.fillPaint.setStyle(this.canvasKit.PaintStyle.Fill);
