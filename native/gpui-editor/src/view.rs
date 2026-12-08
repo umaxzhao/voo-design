@@ -1,4 +1,5 @@
 use crate::document::{Clipboard, Document, History, Node, SnapGuide, parse_variant_name};
+use crate::recents::Recents;
 use crate::svg_import;
 use crate::voo::{Asset, Project};
 use base64::{Engine, engine::general_purpose::STANDARD};
@@ -57,6 +58,7 @@ pub struct EditorView {
     name_draft: String,
     /// (instance id, source layer id) currently being overridden.
     override_target: Option<(String, String)>,
+    recents: Recents,
     zoom: f32,
     pan: Point<Pixels>,
     stage_origin: Option<Bounds<Pixels>>,
@@ -162,6 +164,7 @@ impl EditorView {
             editing_name: None,
             name_draft: String::new(),
             override_target: None,
+            recents: Recents::load(),
             zoom: 1.0,
             pan: point(px(0.0), px(0.0)),
             stage_origin: None,
@@ -183,6 +186,10 @@ impl EditorView {
             .pick_file() else {
             return;
         };
+        self.open_path(path, cx);
+    }
+
+    fn open_path(&mut self, path: PathBuf, cx: &mut Context<Self>) {
         if path.extension().map(|extension| extension.eq_ignore_ascii_case("svg")).unwrap_or(false) {
             self.status = match std::fs::read_to_string(&path).map_err(|error| error.to_string())
                 .and_then(|text| svg_import::import_svg(&text))
@@ -206,12 +213,13 @@ impl EditorView {
                 self.selected = project.document.nodes.iter()
                     .find(|node| node.is_frame).map(|node| node.id.clone()).into_iter().collect();
                 self.history = History::new(project.document);
-                self.path = Some(project.path);
+                self.path = Some(project.path.clone());
                 self.images = decode_images(&project.assets);
                 self.assets = project.assets;
                 self.drag = None;
                 self.fitted = false;
                 self.status = format!("Opened {}", path.display());
+                self.recents.record(&path);
             }
             Err(error) => self.status = error,
         }
@@ -231,6 +239,7 @@ impl EditorView {
             Ok(()) => {
                 self.path = Some(path.clone());
                 self.status = format!("Saved {}", path.display());
+                self.recents.record(&path);
             }
             Err(error) => self.status = error,
         }
@@ -1681,6 +1690,21 @@ impl Render for EditorView {
                         .child(name)
                 }))
         });
+        let recent_rows: Vec<_> = self.recents.paths().iter().map(|path| {
+            let target = path.clone();
+            let label = path.file_name().map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| path.display().to_string());
+            div()
+                .px(px(10.0))
+                .py(px(2.0))
+                .cursor_pointer()
+                .overflow_hidden()
+                .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                    view.open_path(target.clone(), cx);
+                }))
+                .child(label)
+        }).collect::<Vec<_>>();
+
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let mut rows = Vec::new();
@@ -1818,6 +1842,12 @@ impl Render for EditorView {
                     );
                 }
             }
+        }
+
+        if !recent_rows.is_empty() {
+            rows.push(div().h(px(24.0)).px(px(8.0)).flex().items_center()
+                .text_xs().text_color(rgb(0x989898)).child("RECENT"));
+            rows.extend(recent_rows);
         }
 
         div()
