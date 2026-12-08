@@ -20,7 +20,7 @@ export default function EditorLayerLocks({
   const grouped = isGroupNode(object) || isBooleanNode(object);
   const locked = Boolean(object.locked || object.lockTransparency || object.lockImagePixels || object.lockPosition);
   return <div
-    className={`group/locks relative items-center shrink-0 -my-1 py-1 px-0.5 rounded-lg transition-colors hover:bg-neutral-800/80 ${locked || rowSelected ? "flex" : "hidden group-hover/layer:flex"}`}
+    className={`group/locks relative items-center shrink-0 px-0.5 rounded-lg transition-colors hover:bg-neutral-800/80 ${locked || rowSelected ? "flex" : "hidden group-hover/layer:flex"}`}
     data-no-drag
     onPointerDown={e => e.stopPropagation()}
   >
@@ -48,7 +48,7 @@ export default function EditorLayerLocks({
       onClick={() => onToggleLock?.(index)}
       aria-label={t(object.locked ? "editor.unlock" : "editor.lock")}
       title={t(object.locked ? "editor.unlock" : "editor.lock")}
-      className="-mx-1.5 -my-1 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 hover:text-neutral-100"
+      className="-mx-1.5 flex h-7 w-7 shrink-0 items-center justify-center text-neutral-400 hover:text-neutral-100"
     >
       {locked ? <IconLock
         size={12}

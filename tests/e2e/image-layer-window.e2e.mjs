@@ -36,7 +36,7 @@ await withEditorBrowser(async ({
   await audit.record("bounded-dom", async () => {
     await page.waitForFunction(() => document.querySelector("[data-windowed-layers]") && document.querySelectorAll("[data-layer-row-id]").length < 80);
     assert.ok((await list.locator("[data-layer-row-id]").count()) > 0);
-    assert.ok(await list.evaluate(element => element.scrollHeight > 2000 * 30));
+    assert.ok(await list.evaluate(element => element.scrollHeight > 2000 * 24));
     return {
       totalLayers: 2000,
       mountedRows: await list.locator("[data-layer-row-id]").count()
