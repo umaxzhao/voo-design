@@ -183,7 +183,12 @@ export function createMarqueePointerGestures({
 
   function startWandSelect(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
-    const host = imageAt(api.getDocument(), point);
+    // A vector is a fill stack too: sample it like a picture. When it has no
+    // bitmap of its own, fall back to the rendered page composite below.
+    const host =
+      imageAt(api.getDocument(), point) ??
+      api.nodeAtPoint?.(point) ??
+      null;
     if (!host) {
       api.clearPixelSelection();
       return;
@@ -191,7 +196,7 @@ export function createMarqueePointerGestures({
     let bitmap = api.getNodeBitmap?.(host);
     let local = toNodeLocal(host, point);
     let sampleNode = host;
-    const composite = api.getWandComposite?.();
+    const composite = api.getWandComposite?.(!bitmap);
     if (composite) {
       bitmap = composite.bitmap;
       sampleNode = composite.node;
@@ -329,15 +334,13 @@ export function createMarqueePointerGestures({
   function startLassoDrag(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
+    // The freehand mask lasso edits an object's matte, so it takes any layer
+    // with a matte, not only pictures, and needs no picture fill to exist.
     let hit = isPixelPaintTarget(selected)
       ? selected
       : imageAt(api.getDocument(), point);
     if (!hit) {
-      const anyNode = api.nodeAtPoint(point);
-      if (anyNode?.kind === NODE_KIND.IMAGE) hit = anyNode;
-    }
-    if (hit && hit.kind !== NODE_KIND.IMAGE) {
-      hit = api.ensurePictureFill?.(hit.id) ?? null;
+      hit = api.nodeAtPoint?.(point) ?? null;
     }
     if (!hit) return;
     api.startLasso(hit.id, point);

@@ -1160,6 +1160,8 @@ export default {
   "editor.magneticLasso.frequency": "Frequency",
   "editor.magneticLasso.needImage":
     "Choose an image before using Magnetic Lasso.",
+  "editor.healing.needImage":
+    "Healing needs picture pixels. Select an image layer, or paint a picture fill on the shape first.",
   "editor.magneticLasso.nonlinear":
     "Bake perspective or warp changes before using Magnetic Lasso.",
   "editor.magneticLasso.readFailed":

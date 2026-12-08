@@ -1144,6 +1144,7 @@ export default {
   "editor.magneticLasso.contrast": "对比度",
   "editor.magneticLasso.frequency": "频率",
   "editor.magneticLasso.needImage": "请先选择图片图层，再使用磁吸套索。",
+  "editor.healing.needImage": "修复工具需要图片像素。请选择图片图层，或先在形状上绘制图片填充。",
   "editor.magneticLasso.nonlinear":
     "当前图层有未应用的变形，请先应用后再使用磁吸套索。",
   "editor.magneticLasso.readFailed": "磁吸套索无法读取当前图片。",

@@ -66,7 +66,7 @@ export const SELECT_MENU_ITEMS = Object.freeze([
  * Select tool) and shows the icon of the active select-family mode. A small
  * chevron opens a dropdown that lists the four modes.
  */
-export default function EditorSelectMenu({ tool, onTool, imageEditing = false }) {
+export default function EditorSelectMenu({ tool, onTool, imageEditing = false, cropAvailable = imageEditing }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
   // Fixed-position coordinates of the dropdown, captured when it opens. The
@@ -279,7 +279,7 @@ export default function EditorSelectMenu({ tool, onTool, imageEditing = false })
               className="fixed z-[9999] flex min-w-[142px] -translate-x-1/2 flex-col gap-0.5 rounded-xl bg-black/90 p-1 font-mono shadow-panel backdrop-blur-md"
               style={{ top: `${menuPos.top}px`, left: `${menuPos.left}px` }}
             >
-              {SELECT_MENU_ITEMS.filter((item) => imageEditing || item.tool !== TOOL.CROP).map((item) => {
+              {SELECT_MENU_ITEMS.filter((item) => cropAvailable || item.tool !== TOOL.CROP).map((item) => {
                 const { Icon } = item;
                 return (
                   <button
@@ -310,4 +310,5 @@ EditorSelectMenu.propTypes = {
   tool: PropTypes.string.isRequired,
   onTool: PropTypes.func.isRequired,
   imageEditing: PropTypes.bool,
+  cropAvailable: PropTypes.bool,
 };

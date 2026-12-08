@@ -8,6 +8,7 @@ import { contourBounds } from "./mask_contour.js";
 import { NODE_KIND } from "./scene_model.js";
 import { TOOL } from "./editor_constants.js";
 import { isPixelPaintTarget } from "./editor_paint_target.js";
+import { pictureFillOf } from "./editor_paint_layer.js";
 import { createShapesPointerGestures } from "./editor_pointer_shapes.js";
 
 /**
@@ -155,6 +156,13 @@ export function createDrawingPointerGestures(ctx) {
       ? selected
       : imageAt(api.getDocument(), point);
     if (target && target.kind !== NODE_KIND.IMAGE) {
+      // Healing removes blemishes from picture pixels. A vector with only a
+      // colour has none: say so instead of creating an empty picture fill
+      // that every repair would silently no-op on.
+      if (!pictureFillOf(target)) {
+        api.setRegionHint?.("editor.healing.needImage", "error");
+        return;
+      }
       target = api.ensurePictureFill?.(target.id) ?? null;
     }
     if (!target) {
