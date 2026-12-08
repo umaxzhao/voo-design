@@ -49,6 +49,8 @@ pub struct EditorView {
     text_draft: String,
     text_caret: usize,
     text_anchor: usize,
+    marked_range: Option<std::ops::Range<usize>>,
+    entity: gpui::WeakEntity<EditorView>,
     editing_field: Option<Field>,
     field_draft: String,
     editing_name: Option<String>,
@@ -83,6 +85,7 @@ enum DragMode {
     Rotate(RotateState),
     Marquee,
     Pan,
+    TextSelect,
 }
 
 #[derive(Clone, Copy)]
@@ -152,6 +155,8 @@ impl EditorView {
             text_draft: String::new(),
             text_caret: 0,
             text_anchor: 0,
+            marked_range: None,
+            entity: cx.weak_entity(),
             editing_field: None,
             field_draft: String::new(),
             editing_name: None,
@@ -327,6 +332,46 @@ impl EditorView {
         self.text_draft.replace_range(start..end, insert);
         self.text_caret = start + insert.len();
         self.text_anchor = self.text_caret;
+    }
+
+    /// Byte offset in the draft under a screen point, using the same shaped
+    /// line the painter uses (wrapping is off while editing).
+    fn text_index_at(&self, position: Point<Pixels>, bounds: Bounds<Pixels>, node: &Node, window: &mut Window) -> Option<usize> {
+        let lines: Vec<&str> = self.text_draft.split('\n').collect();
+        if lines.is_empty() { return None; }
+        let line_height = (text_line_height(node) * self.zoom).max(1.0);
+        let local_y = f32::from(position.y) - f32::from(bounds.origin.y);
+        let line_index = ((local_y / line_height).floor().max(0.0) as usize).min(lines.len() - 1);
+        let line_text = lines[line_index];
+        let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
+        if font_size <= 0.0 { return None; }
+        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let mut selected_font = font(SharedString::from(family));
+        selected_font.weight = FontWeight(font_weight(node));
+        if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
+            selected_font.style = gpui::FontStyle::Italic;
+        }
+        let run = TextRun {
+            len: line_text.len(),
+            font: selected_font,
+            color: color(node.fill.as_deref().unwrap_or("#191919")).into(),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let shaped = window.text_system().shape_line(
+            SharedString::from(line_text.to_owned()), px(font_size), std::slice::from_ref(&run), None);
+        let box_width = node.width * self.zoom;
+        let align_offset = match node.extra.get("align").and_then(|value| value.as_str()).unwrap_or("left") {
+            "center" => (box_width - f32::from(shaped.width)) / 2.0,
+            "right" => box_width - f32::from(shaped.width),
+            _ => 0.0,
+        };
+        let local_x = f32::from(position.x) - f32::from(bounds.origin.x) - align_offset;
+        let index_in_line = shaped.index_for_x(px(local_x)).unwrap_or(line_text.len()).min(line_text.len());
+        let line_start: usize = lines[..line_index].iter().map(|line| line.len() + 1).sum();
+        Some(line_start + index_in_line)
     }
 
     fn begin_text_edit(&mut self, cx: &mut Context<Self>) {
@@ -767,6 +812,32 @@ impl EditorView {
             cx.notify();
             return;
         }
+        if let Some(id) = self.editing_text.clone() {
+            if let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id) {
+                let node_bounds = self.node_bounds(node, origin);
+                let inside = event.position.x >= node_bounds.origin.x
+                    && event.position.y >= node_bounds.origin.y
+                    && event.position.x <= node_bounds.origin.x + node_bounds.size.width
+                    && event.position.y <= node_bounds.origin.y + node_bounds.size.height;
+                if inside {
+                    if let Some(index) = self.text_index_at(event.position, node_bounds, node, window) {
+                        self.text_caret = index;
+                        if !event.modifiers.shift { self.text_anchor = index; }
+                        self.drag = Some(Drag {
+                            mode: DragMode::TextSelect,
+                            start: event.position,
+                            last: event.position,
+                            snapshot: self.history.document().clone(),
+                            guides: Vec::new(),
+                            additive: false,
+                            moved: false,
+                        });
+                    }
+                    cx.notify();
+                    return;
+                }
+            }
+        }
         let (x, y) = self.screen_to_document(event.position, origin);
         let hit = self.history.document().hit_test(x, y).map(|node| node.id.clone());
         let additive = event.modifiers.shift;
@@ -825,8 +896,23 @@ impl EditorView {
         cx.notify();
     }
 
-    fn on_mouse_move(&mut self, event: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_mouse_move(&mut self, event: &MouseMoveEvent, window: &mut Window, cx: &mut Context<Self>) {
         if !event.dragging() { return; }
+        if matches!(self.drag.as_ref().map(|drag| drag.mode), Some(DragMode::TextSelect)) {
+            let Some(origin) = self.stage_origin else { return };
+            let Some(id) = self.editing_text.clone() else { return };
+            let Some(node) = self.history.document().nodes.iter().find(|node| node.id == id) else { return };
+            let node_bounds = self.node_bounds(node, origin);
+            if let Some(index) = self.text_index_at(event.position, node_bounds, node, window) {
+                self.text_caret = index;
+                if let Some(drag) = self.drag.as_mut() {
+                    drag.last = event.position;
+                    drag.moved = true;
+                }
+                cx.notify();
+            }
+            return;
+        }
         let selection = self.selection_bounds();
         let Some(drag) = self.drag.as_mut() else { return };
         let delta = event.position - drag.last;
@@ -844,6 +930,7 @@ impl EditorView {
                 drag.moved = true;
                 cx.notify();
             }
+            DragMode::TextSelect => {}
             DragMode::Move => {
                 if self.selected.is_empty() { return; }
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
@@ -918,7 +1005,7 @@ impl EditorView {
                 }
                 cx.notify();
             }
-            DragMode::Pan => cx.notify(),
+            DragMode::Pan | DragMode::TextSelect => cx.notify(),
             _ => {
                 if drag.moved {
                     self.history.commit_snapshot(drag.snapshot);
@@ -1214,6 +1301,19 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
+        // Route IME and composition events into the text draft while editing.
+        if let Some(id) = self.editing_text.clone() {
+            if let Some(node) = document.nodes.iter().find(|node| node.id == id) {
+                if let Some(entity) = self.entity.upgrade() {
+                    let node_bounds = self.node_bounds(node, bounds);
+                    window.handle_input(
+                        &self.focus_handle,
+                        gpui::ElementInputHandler::new(node_bounds, entity),
+                        cx,
+                    );
+                }
+            }
+        }
         // Instances are painted as their resolved component layers; the real
         // document keeps the instance node so it stays one selectable unit.
         let expanded = document.has_instances().then(|| document.expanded());
@@ -1377,6 +1477,102 @@ impl EditorView {
                 window.paint_quad(fill(bounds, rgb(0xff5c8a)));
             }
         }
+    }
+}
+
+fn offset_from_utf16(text: &str, offset_utf16: usize) -> usize {
+    let mut utf16 = 0;
+    let mut utf8 = 0;
+    for character in text.chars() {
+        if utf16 >= offset_utf16 { break; }
+        utf16 += character.len_utf16();
+        utf8 += character.len_utf8();
+    }
+    utf8
+}
+
+fn offset_to_utf16(text: &str, offset: usize) -> usize {
+    let mut utf16 = 0;
+    let mut utf8 = 0;
+    for character in text.chars() {
+        if utf8 >= offset { break; }
+        utf8 += character.len_utf8();
+        utf16 += character.len_utf16();
+    }
+    utf16
+}
+
+impl gpui::EntityInputHandler for EditorView {
+    fn text_for_range(&mut self, range_utf16: std::ops::Range<usize>, actual_range: &mut Option<std::ops::Range<usize>>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<String> {
+        let start = offset_from_utf16(&self.text_draft, range_utf16.start);
+        let end = offset_from_utf16(&self.text_draft, range_utf16.end);
+        actual_range.replace(
+            offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end));
+        self.text_draft.get(start..end).map(str::to_owned)
+    }
+
+    fn selected_text_range(&mut self, _ignore_disabled_input: bool, _window: &mut Window, _cx: &mut Context<Self>) -> Option<gpui::UTF16Selection> {
+        let start = self.text_anchor.min(self.text_caret);
+        let end = self.text_anchor.max(self.text_caret);
+        Some(gpui::UTF16Selection {
+            range: offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end),
+            reversed: self.text_caret < self.text_anchor,
+        })
+    }
+
+    fn marked_text_range(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
+        self.marked_range.as_ref().map(|range| {
+            offset_to_utf16(&self.text_draft, range.start)..offset_to_utf16(&self.text_draft, range.end)
+        })
+    }
+
+    fn unmark_text(&mut self, _window: &mut Window, _cx: &mut Context<Self>) {
+        self.marked_range = None;
+    }
+
+    fn replace_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, _window: &mut Window, cx: &mut Context<Self>) {
+        let range = range_utf16.map(|range| {
+            offset_from_utf16(&self.text_draft, range.start)..offset_from_utf16(&self.text_draft, range.end)
+        }).or_else(|| self.marked_range.clone())
+            .unwrap_or_else(|| self.text_anchor.min(self.text_caret)..self.text_anchor.max(self.text_caret));
+        let end = range.end.min(self.text_draft.len());
+        let start = range.start.min(end);
+        self.text_draft.replace_range(start..end, new_text);
+        self.text_caret = start + new_text.len();
+        self.text_anchor = self.text_caret;
+        self.marked_range = None;
+        cx.notify();
+    }
+
+    fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, new_selected_range_utf16: Option<std::ops::Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
+        let start_of_composition = range_utf16.clone().map(|range| offset_from_utf16(&self.text_draft, range.start))
+            .or_else(|| self.marked_range.as_ref().map(|range| range.start))
+            .unwrap_or_else(|| self.text_anchor.min(self.text_caret));
+        self.replace_text_in_range(range_utf16, new_text, window, cx);
+        if !new_text.is_empty() {
+            self.marked_range = Some(start_of_composition..start_of_composition + new_text.len());
+        }
+        if let Some(selected) = new_selected_range_utf16 {
+            let start = offset_from_utf16(&self.text_draft, selected.start);
+            let end = offset_from_utf16(&self.text_draft, selected.end);
+            let base = self.marked_range.as_ref().map(|range| range.start).unwrap_or(0);
+            self.text_anchor = base + start;
+            self.text_caret = base + end;
+        }
+        cx.notify();
+    }
+
+    fn bounds_for_range(&mut self, _range_utf16: std::ops::Range<usize>, _element_bounds: Bounds<Pixels>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<Bounds<Pixels>> {
+        None
+    }
+
+    fn character_index_for_point(&mut self, position: Point<Pixels>, window: &mut Window, _cx: &mut Context<Self>) -> Option<usize> {
+        let origin = self.stage_origin?;
+        let id = self.editing_text.clone()?;
+        let node = self.history.document().nodes.iter().find(|node| node.id == id)?;
+        let bounds = self.node_bounds(node, origin);
+        let index = self.text_index_at(position, bounds, node, window)?;
+        Some(offset_to_utf16(&self.text_draft, index))
     }
 }
 
@@ -2673,6 +2869,18 @@ mod tests {
         let svg = document_to_svg(&document, &[]);
         assert!(svg.contains("fill=\"#123456\""));
         assert!(!svg.contains("canvasInstance"));
+    }
+
+    #[test]
+    fn utf16_offsets_round_trip_across_multibyte_text() {
+        let text = "aé中😀b";
+        for boundary in [0, 1, 3, 6, 10, 11] {
+            let utf16 = offset_to_utf16(text, boundary);
+            assert_eq!(offset_from_utf16(text, utf16), boundary, "boundary {boundary}");
+        }
+        assert_eq!(offset_to_utf16(text, 3), 2);
+        assert_eq!(offset_from_utf16(text, 5), 10);
+        assert_eq!(offset_from_utf16(text, 999), text.len());
     }
 
     #[test]
