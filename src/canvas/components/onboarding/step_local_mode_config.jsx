@@ -56,7 +56,24 @@ const BROWSER_RUNNABLE_CAPABILITIES = new Set([
   "vectorize",
 ]);
 
-const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/umaxzhao/voo-design/releases";
+const DESKTOP_APP_DOWNLOAD_URL = "https://github.com/umaxzhao/voo-design/releases/latest";
+
+function detectDesktopPlatform() {
+  if (typeof navigator === "undefined") return "unknown";
+  const ua = navigator.userAgent || "";
+  const platform = navigator.userAgentData?.platform || navigator.platform || "";
+  if (/mac/i.test(platform) || /Mac OS X|Macintosh/i.test(ua)) return "mac";
+  if (/win/i.test(platform) || /Windows/i.test(ua)) return "windows";
+  if (/linux/i.test(platform) || /Linux/i.test(ua)) return "linux";
+  return "unknown";
+}
+
+const DESKTOP_APP_LABEL_KEYS = {
+  mac: "onboardingGuide.localMode.downloadAppMac",
+  windows: "onboardingGuide.localMode.downloadAppWindows",
+  linux: "onboardingGuide.localMode.downloadAppLinux",
+  unknown: "onboardingGuide.localMode.downloadApp",
+};
 
 function hasDesktopEngineBridge() {
   return typeof window !== "undefined" && Boolean(window.vooDesktop?.localEngine);
@@ -100,6 +117,8 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
   );
   const [defaultModels, setDefaultModels] = useState(() => readLocalDefaultModels());
   const [desktopBridge] = useState(hasDesktopEngineBridge);
+  const [desktopPlatform] = useState(detectDesktopPlatform);
+  const downloadAppLabel = t(DESKTOP_APP_LABEL_KEYS[desktopPlatform]);
   const pollTimers = useRef(new Map());
 
   const refreshEngine = useCallback(async ({ withProbe = false, manual = false, ensureRunning = false } = {}) => {
@@ -387,7 +406,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
             className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-white px-3 text-[11px] font-medium text-black transition-colors hover:bg-neutral-200"
           >
             <Download size={12} strokeWidth={1.7} aria-hidden="true" />
-            <span>{t("onboardingGuide.localMode.downloadApp")}</span>
+            <span>{downloadAppLabel}</span>
           </a>
         </div>
       ) : null}
@@ -590,7 +609,7 @@ export default function StepLocalModeConfig({ onOpenLocalModels }) {
                             className="inline-flex h-7 shrink-0 items-center gap-1 rounded-lg bg-white/[0.08] px-2.5 text-[11px] font-medium text-neutral-200 transition-colors hover:bg-white/[0.14]"
                           >
                             <Download size={11} strokeWidth={1.8} aria-hidden="true" />
-                            <span>{t("onboardingGuide.localMode.downloadApp")}</span>
+                            <span>{downloadAppLabel}</span>
                           </a>
                         ) : (
                           <button
