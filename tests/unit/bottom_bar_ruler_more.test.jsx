@@ -25,7 +25,6 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import { EditorZoom } from "../../src/canvas/components/editor_zoom.jsx";
-import { EditorCanvasAids } from "../../src/canvas/components/editor_rulers.jsx";
 import { useEditorPaletteActions } from "../../src/canvas/components/editor_hooks/use_editor_palette_actions.js";
 
 const noop = () => {};
@@ -58,13 +57,10 @@ const baseProps = {
   onToggleSnapToGrid: noop,
 };
 
-// The bar as image_editor.jsx mounts it: rulers in the More menu, guides eye
-// as the only child.
+// The bar as image_editor.jsx mounts it: rulers and guides live in the More menu.
 const renderBar = (extra = {}) =>
   renderToStaticMarkup(
-    <EditorZoom {...baseProps} rulersAvailable {...extra}>
-      <EditorCanvasAids onToggleGuides={noop} t={(k) => k} />
-    </EditorZoom>,
+    <EditorZoom {...baseProps} rulersAvailable {...extra} />,
   );
 
 const flatten = (node) => !node || typeof node !== "object" ? [] :
@@ -88,8 +84,8 @@ describe("bottom bar: clear-guides lives in the More menu", () => {
     const html = renderBar();
     expect(html).not.toContain(`data-testid="${CLEAR_TESTID}"`);
     expect(html).not.toMatch(TRASH_CLASS);
-    // The guides eye stays in the bar.
-    expect(html).toContain('data-testid="editor-toggle-guides"');
+    // The guides eye is no longer a separate bar button.
+    expect(html).not.toContain('data-testid="editor-toggle-guides"');
   });
 
   it("is a menu item directly after the ruler item, not a top-level bar child", () => {
@@ -99,9 +95,11 @@ describe("bottom bar: clear-guides lives in the More menu", () => {
     const menu = flatten(root).find((node) => node.props?.["data-testid"] === "editor-more-menu");
     const items = flatten(menu).filter((node) => /^menuitem/.test(node.props?.role ?? ""));
     const rulerIndex = items.findIndex((node) => node.props["data-testid"] === RULER_TESTID);
+    const guideIndex = items.findIndex((node) => node.props["data-testid"] === "editor-toggle-guides-menu");
     const clearIndex = items.findIndex((node) => node.props["data-testid"] === CLEAR_TESTID);
     expect(rulerIndex).toBeGreaterThanOrEqual(0);
-    expect(clearIndex).toBe(rulerIndex + 1);
+    expect(guideIndex).toBe(rulerIndex + 1);
+    expect(clearIndex).toBe(guideIndex + 1);
     expect(items[clearIndex].props.role).toBe("menuitem");
     expect(items[clearIndex].props["aria-label"]).toBe("editor.guides.clearAll");
     expect(items[clearIndex].props.disabled).toBe(false);
@@ -212,9 +210,6 @@ describe("bottom bar: selecting the ruler item toggles rulers", () => {
     expect(bar).toContain("rulersAvailable={rulersVisible}");
     expect(bar).toContain("onClearGuides={handleClearGuides}");
     expect(bar).toContain("canClearGuides={documentGuides.length > 0}");
-    expect(bar).toContain("<EditorCanvasAids");
-    const aids = bar.slice(bar.indexOf("<EditorCanvasAids"));
-    expect(aids).not.toContain("onClearGuides");
-    expect(aids).not.toContain("canClearGuides");
+    expect(bar).not.toContain("<EditorCanvasAids");
   });
 });

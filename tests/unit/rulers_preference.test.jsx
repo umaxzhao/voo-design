@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 import { CanvasSettingsSection } from "../../src/canvas/components/settings_general.jsx";
-import EditorRulers, { EditorCanvasAids } from "../../src/canvas/components/editor_rulers.jsx";
+import EditorRulers from "../../src/canvas/components/editor_rulers.jsx";
 
 vi.mock("../../src/canvas/use_i18n.js", () => ({
   useI18n: () => ({ t: (key) => key, locale: "en" }),
@@ -20,11 +20,7 @@ describe("rulers product defaults", () => {
     expect(getSetting("voo.editor.showRulers")).toBe(value ?? null);
   });
 
-  it("canvas aids hold only the guide toggle and ruler strips are absent without props", () => {
-    const html = renderToStaticMarkup(<EditorCanvasAids t={(key) => key} />);
-    expect(html).toContain('data-testid="editor-toggle-guides"');
-    expect(html).not.toContain('data-testid="editor-toggle-rulers"');
-    expect(html).not.toContain('data-testid="editor-clear-guides"');
+  it("ruler strips are absent without props", () => {
     const rulers = renderToStaticMarkup(<EditorRulers t={(key) => key} />);
     expect(rulers).not.toContain('data-testid="editor-ruler-top"');
     expect(rulers).not.toContain('data-testid="editor-ruler-left"');

@@ -51,7 +51,7 @@ import PresentationSlide from "./presentation/presentation_slide.jsx";
 import { buildProjectVooFile } from "../store/project_io.js";
 import { encodeVooBinary } from "../store/voo_binary.js";
 import EditorToolbar, { EditorZoom } from "./editor_toolbar.jsx";
-import EditorRulers, { EditorCanvasAids } from "./editor_rulers.jsx";
+import EditorRulers from "./editor_rulers.jsx";
 import EditorComments from "./editor_comments.jsx";
 import { readDocumentGuides } from "../editor/rulers_geometry.js";
 import { normalizeComments } from "../comments/comment_model.js";
@@ -3262,18 +3262,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               canClearGuides={documentGuides.length > 0}
               onClearGuides={handleClearGuides}
               onImportMedia={openMediaPicker}
-              motionOpen={motionOpen}
-              onToggleMotion={engine ? () => setMotionOpen((current) => !current) : null}
               onToggleSnapping={toggleSnapping}
-            >
-              {rulersVisible ? (
-                <EditorCanvasAids
-                  showGuides={showGuides}
-                  onToggleGuides={toggleGuides}
-                  t={t}
-                />
-              ) : null}
-            </EditorZoom>
+            />
           </div>
         </div>
 
