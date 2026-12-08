@@ -23,6 +23,7 @@ describe("storyboard review", () => {
         onRedo={() => {}}
         canUndo
         canRedo
+        movie={{ url: "blob:final", filename: "storyboard-abc-20261208-1200.mp4", width: 320, height: 180, duration: 1 }}
       />,
     );
     expect(html).toContain('data-testid="storyboard-review"');
@@ -34,5 +35,8 @@ describe("storyboard review", () => {
     expect(html).toContain("In point 1");
     expect(html).toContain("Out point 1");
     expect(html).toContain("storyboard.reorderShot");
+    expect(html).toContain('data-testid="storyboard-movie-preview"');
+    expect(html).toContain('data-testid="storyboard-movie-download"');
+    expect(html).toContain("storyboard-abc-20261208-1200.mp4");
   });
 });

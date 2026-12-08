@@ -6,9 +6,22 @@
 import { deleteImage, getImageBlob, putImage } from "../store/db.js";
 
 const KEY_PREFIX = "voo.storyboard.project.v1.";
+const MOVIE_PREFIX = "voo.storyboard.movie.v1.";
 
 export function storyboardStorageKey(projectId) {
   return `${KEY_PREFIX}${projectId || "default"}`;
+}
+
+/** Identity of everything that changes the assembled picture. */
+export function storyboardSignature(shots) {
+  return JSON.stringify(
+    (shots ?? []).map((shot) => [
+      shot.id,
+      shot.assetHash ?? shot.videoAsset?.assetHash ?? shot.videoAsset?.url ?? null,
+      shot.inPoint ?? 0,
+      shot.outPoint ?? null,
+    ]),
+  );
 }
 
 function serialisableShots(shots) {
@@ -94,4 +107,60 @@ export async function clearStoryboardProject(
       .filter(Boolean)
       .map((assetId) => remove(assetId).catch(() => {})),
   );
+}
+
+function movieStorageKey(projectId) {
+  return `${MOVIE_PREFIX}${projectId || "default"}`;
+}
+
+export function readStoryboardMovie(projectId) {
+  try {
+    const raw = globalThis.localStorage?.getItem(movieStorageKey(projectId));
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The saved render only describes the current shot order and trims. */
+export function shouldRestoreMovie(meta, shots) {
+  return Boolean(meta?.assetId) && meta.shotsSignature === storyboardSignature(shots);
+}
+
+export async function persistStoryboardMovie(
+  projectId,
+  blob,
+  metadata = {},
+  { put = putImage } = {},
+) {
+  if (!(blob instanceof Blob)) return null;
+  const assetId = `storyboard-movie:${projectId || "default"}`;
+  await put(assetId, blob);
+  const record = { ...metadata, assetId, savedAt: Date.now() };
+  try {
+    globalThis.localStorage?.setItem(movieStorageKey(projectId), JSON.stringify(record));
+  } catch {
+    return null;
+  }
+  return record;
+}
+
+export async function restoreStoryboardMovie(
+  projectId,
+  { getBlob = getImageBlob } = {},
+) {
+  const meta = readStoryboardMovie(projectId);
+  if (!meta?.assetId) return null;
+  const blob = await getBlob(meta.assetId).catch(() => null);
+  if (!blob) return null;
+  return { ...meta, blob, url: URL.createObjectURL(blob) };
+}
+
+export async function clearStoryboardMovie(
+  projectId,
+  { remove = deleteImage } = {},
+) {
+  const meta = readStoryboardMovie(projectId);
+  globalThis.localStorage?.removeItem(movieStorageKey(projectId));
+  if (meta?.assetId) await remove(meta.assetId).catch(() => {});
 }

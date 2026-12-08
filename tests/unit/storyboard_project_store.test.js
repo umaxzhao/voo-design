@@ -1,10 +1,15 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  clearStoryboardMovie,
   clearStoryboardProject,
+  persistStoryboardMovie,
   persistStoryboardVideo,
   readStoryboardProject,
+  restoreStoryboardMovie,
   restoreStoryboardProject,
   saveStoryboardProject,
+  shouldRestoreMovie,
+  storyboardSignature,
   storyboardStorageKey,
 } from "../../src/canvas/storyboard/storyboard_project_store.js";
 
@@ -60,5 +65,32 @@ describe("storyboard project store", () => {
     await clearStoryboardProject("canvas-1", [{ videoAsset: { assetId: "asset-1" } }], { remove });
     expect(storage.has(storyboardStorageKey("canvas-1"))).toBe(false);
     expect(remove).toHaveBeenCalledWith("asset-1");
+  });
+
+  it("only restores a movie that matches the current shot order and trims", () => {
+    const shots = [{ id: "a", assetHash: "h1", inPoint: 0, outPoint: 2 }];
+    const meta = { assetId: "movie-1", shotsSignature: storyboardSignature(shots) };
+    expect(shouldRestoreMovie(meta, shots)).toBe(true);
+    expect(shouldRestoreMovie(meta, [{ ...shots[0], outPoint: 1 }])).toBe(false);
+    expect(shouldRestoreMovie(meta, [shots[0], { id: "b" }])).toBe(false);
+  });
+
+  it("persists, restores and clears the final movie", async () => {
+    const put = vi.fn(async () => true);
+    const saved = await persistStoryboardMovie(
+      "canvas-1",
+      new Blob(["movie"]),
+      { filename: "storyboard.mp4", duration: 1 },
+      { put },
+    );
+    expect(saved.filename).toBe("storyboard.mp4");
+    const restored = await restoreStoryboardMovie("canvas-1", {
+      getBlob: async () => new Blob(["movie"]),
+    });
+    expect(restored.filename).toBe("storyboard.mp4");
+    expect(restored.url).toBe("blob:restored-5");
+    const remove = vi.fn(async () => true);
+    await clearStoryboardMovie("canvas-1", { remove });
+    expect(remove).toHaveBeenCalledWith("storyboard-movie:canvas-1");
   });
 });

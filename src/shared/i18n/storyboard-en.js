@@ -6,6 +6,7 @@ export default {
   "toolbar.storyboard": "Storyboard",
   "storyboard.approve": "Approve & generate video",
   "storyboard.renderMp4": "Render MP4",
+  "storyboard.downloadMovie": "Download",
   "storyboard.attachVideo": "Attach the generated video clip",
   "storyboard.reorderShot": "Drag to reorder shot",
   "storyboard.videoReady": "Clip",

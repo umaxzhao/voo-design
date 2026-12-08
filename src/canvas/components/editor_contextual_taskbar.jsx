@@ -16,7 +16,7 @@ import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPla
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
-import { clearStoryboardProject, persistStoryboardVideo, restoreStoryboardProject, saveStoryboardProject } from "../storyboard/storyboard_project_store.js";
+import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -213,6 +213,9 @@ function EditorContextualTaskBar({
   const [storyboard, setStoryboard] = useState(null);
   const storyboardRef = useRef(storyboard);
   storyboardRef.current = storyboard;
+  const [renderedMovie, setRenderedMovie] = useState(null);
+  const renderedMovieRef = useRef(renderedMovie);
+  renderedMovieRef.current = renderedMovie;
   const [storyboardBusy, setStoryboardBusy] = useState(false);
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
@@ -259,6 +262,7 @@ function EditorContextualTaskBar({
     setTimelinePlaying(false);
     releaseStoryboardAssets();
     cancelPendingShot();
+    dropMovie();
     storyboardPastRef.current = [];
     storyboardFutureRef.current = [];
     setStoryboard(null);
@@ -269,10 +273,19 @@ function EditorContextualTaskBar({
   useEffect(() => {
     let cancelled = false;
     restoreStoryboardProject(storyboardProjectId)
-      .then((shots) => {
+      .then(async (shots) => {
         if (cancelled || !shots?.length) return;
         setStoryboard(shots);
         setAiInputOpen(true);
+        const movie = await restoreStoryboardMovie(storyboardProjectId);
+        if (cancelled || !movie) return;
+        if (shouldRestoreMovie(movie, shots)) {
+          dropMovie();
+          setRenderedMovie(movie);
+        } else {
+          if (movie.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
+          await clearStoryboardMovie(storyboardProjectId);
+        }
       })
       .catch(() => {});
     return () => {
@@ -436,10 +449,18 @@ function EditorContextualTaskBar({
     pendingShotRef.current?.cancel?.();
     pendingShotRef.current = null;
   };
+  const dropMovie = () => {
+    const movie = renderedMovieRef.current;
+    if (movie?.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
+    renderedMovieRef.current = null;
+    setRenderedMovie(null);
+  };
   const commitStoryboard = (updater) => {
     const current = storyboardRef.current;
     const next = typeof updater === "function" ? updater(current) : updater;
     if (next === current) return;
+    // Any edit to the board makes the last MP4 describe an older cut.
+    dropMovie();
     storyboardPastRef.current.push(current);
     if (storyboardPastRef.current.length > 50) storyboardPastRef.current.shift();
     storyboardFutureRef.current = [];
@@ -470,6 +491,7 @@ function EditorContextualTaskBar({
   const closeAiInput = () => {
     cancelPendingShot();
     releaseStoryboardAssets();
+    dropMovie();
     storyboardPastRef.current = [];
     storyboardFutureRef.current = [];
     setAiInputOpen(false);
@@ -1082,6 +1104,7 @@ function EditorContextualTaskBar({
     }
     setStoryboardBusy(true);
     setStoryboardError(null);
+    dropMovie();
     const videos = new Map();
     try {
       for (const shot of storyboard) {
@@ -1155,14 +1178,26 @@ function EditorContextualTaskBar({
           return context.startRendering();
         },
       });
+      const timestamp = new Date()
+        .toISOString()
+        .replace(/[-:]/g, "")
+        .replace("T", "-")
+        .slice(0, 15);
+      const filename = `storyboard-${String(storyboardProjectId).slice(0, 8)}-${timestamp}.mp4`;
+      const metadata = {
+        filename,
+        duration: result.duration,
+        width: result.width,
+        height: result.height,
+        fps: result.fps,
+        createdAt: Date.now(),
+        shotsSignature: storyboardSignature(storyboard),
+        completed: result.completedShots.length,
+      };
+      dropMovie();
       const url = URL.createObjectURL(result.blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = result.failedShot ? "storyboard-partial.mp4" : "storyboard.mp4";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      setRenderedMovie({ ...metadata, url, blob: result.blob });
+      await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
     } catch {
       setStoryboardError(t("storyboard.error.render"));
@@ -1249,6 +1284,8 @@ function EditorContextualTaskBar({
               const shots = storyboardRef.current;
               releaseStoryboardAssets(shots);
               void clearStoryboardProject(storyboardProjectId, shots);
+              void clearStoryboardMovie(storyboardProjectId);
+              dropMovie();
               encodedShotCacheRef.current.clear();
               setStoryboard(null);
               setStoryboardError(null);
@@ -1266,6 +1303,7 @@ function EditorContextualTaskBar({
             onRenderMp4={renderStoryboardMp4}
             onAttachVideo={attachStoryboardVideo}
             onMove={moveStoryboardShot}
+            movie={renderedMovie}
             onUndo={undoStoryboard}
             onRedo={redoStoryboard}
             canUndo={storyboardPastRef.current.length > 0}

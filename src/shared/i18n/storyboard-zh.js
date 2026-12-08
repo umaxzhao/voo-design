@@ -6,6 +6,7 @@ export default {
   "toolbar.storyboard": "故事板",
   "storyboard.approve": "确认并生成视频",
   "storyboard.renderMp4": "渲染 MP4",
+  "storyboard.downloadMovie": "下载",
   "storyboard.attachVideo": "接入生成的视频片段",
   "storyboard.reorderShot": "拖动调整镜头顺序",
   "storyboard.videoReady": "片段",

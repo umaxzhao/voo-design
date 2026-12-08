@@ -52,6 +52,7 @@ export default function StoryboardReview({
   onRedo,
   canUndo = false,
   canRedo = false,
+  movie = null,
   busy = false,
   error = null,
 }) {
@@ -74,6 +75,32 @@ export default function StoryboardReview({
       {error ? (
         <div role="alert" className="rounded-md bg-rose-500/10 px-2 py-1 text-[10px] text-rose-300">
           {error}
+        </div>
+      ) : null}
+      {movie ? (
+        <div className="rounded-lg bg-white/[0.04] p-1.5">
+          <video
+            key={movie.url}
+            data-testid="storyboard-movie-preview"
+            src={movie.url}
+            controls
+            playsInline
+            className="max-h-40 w-full rounded-md bg-black object-contain"
+          />
+          <div className="flex min-w-0 items-center gap-2 pt-1 font-mono text-[9px] text-neutral-500">
+            <span className="truncate" title={movie.filename}>{movie.filename}</span>
+            <span className="shrink-0">
+              {movie.width}×{movie.height} · {Number(movie.duration ?? 0).toFixed(2)}s
+            </span>
+            <a
+              href={movie.url}
+              download={movie.filename}
+              data-testid="storyboard-movie-download"
+              className="ml-auto shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+            >
+              {t("storyboard.downloadMovie")}
+            </a>
+          </div>
         </div>
       ) : null}
       <input
@@ -411,6 +438,7 @@ StoryboardReview.propTypes = {
   onRedo: PropTypes.func,
   canUndo: PropTypes.bool,
   canRedo: PropTypes.bool,
+  movie: PropTypes.object,
   busy: PropTypes.bool,
   error: PropTypes.string,
 };
