@@ -2110,9 +2110,14 @@ impl EditorView {
                 let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
                 if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
                     let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
-                    let shadow_line = window.text_system().shape_line(
+                    let mut shadow_line_variant = std::collections::hash_map::DefaultHasher::new();
+                    "shadow".hash(&mut shadow_line_variant);
+                    run.color.h.to_bits().hash(&mut shadow_line_variant);
+                    run.color.a.to_bits().hash(&mut shadow_line_variant);
+                    let shadow_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, shadow_line_variant.finish());
+                    let shadow_line = self.shape_cache.get_or_insert(shadow_line_key, || window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
-                        std::slice::from_ref(&run), None);
+                        std::slice::from_ref(&run), None));
                     let _ = shadow_line.paint(
                         point(origin.x + px(dx), origin.y + px(dy)), line_height, window, cx);
                 }
@@ -2120,9 +2125,14 @@ impl EditorView {
                     // GPUI cannot outline glyphs, so the outline is approximated
                     // by painting the line in eight directions around it.
                     let run = plain_run(with_opacity(stroke_color, node.opacity).into());
-                    let stroke_line = window.text_system().shape_line(
+                    let mut stroke_line_variant = std::collections::hash_map::DefaultHasher::new();
+                    "stroke".hash(&mut stroke_line_variant);
+                    run.color.h.to_bits().hash(&mut stroke_line_variant);
+                    run.color.a.to_bits().hash(&mut stroke_line_variant);
+                    let stroke_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, stroke_line_variant.finish());
+                    let stroke_line = self.shape_cache.get_or_insert(stroke_line_key, || window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
-                        std::slice::from_ref(&run), None);
+                        std::slice::from_ref(&run), None));
                     for (sx, sy) in outline_offsets(width) {
                             let _ = stroke_line.paint(
                             point(origin.x + px(sx), origin.y + px(sy)),
@@ -2209,9 +2219,16 @@ impl EditorView {
                         thickness: decoration_thickness, color: Some(segment_color.into()),
                     }),
                 };
-                let shaped = window.text_system().shape_line(
+                let mut segment_variant = std::collections::hash_map::DefaultHasher::new();
+                serde_json::to_string(&style).unwrap_or_default().hash(&mut segment_variant);
+                selected_here.hash(&mut segment_variant);
+                underlined.hash(&mut segment_variant);
+                struck.hash(&mut segment_variant);
+                let segment_key = shape_key(segment, segment_size, &run.font.family, weight, italic,
+                    segment_variant.finish());
+                let shaped = self.shape_cache.get_or_insert(segment_key, || window.text_system().shape_line(
                     SharedString::from(segment.to_owned()), px(segment_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 shaped_segments.push((shaped, segment_size));
             }
             if shaped_segments.is_empty() {
@@ -2230,17 +2247,27 @@ impl EditorView {
             let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
             if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
                 let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
-                let shadow_line = window.text_system().shape_line(
+                let mut shadow_line_variant = std::collections::hash_map::DefaultHasher::new();
+                "shadow".hash(&mut shadow_line_variant);
+                run.color.h.to_bits().hash(&mut shadow_line_variant);
+                run.color.a.to_bits().hash(&mut shadow_line_variant);
+                let shadow_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, shadow_line_variant.finish());
+                let shadow_line = self.shape_cache.get_or_insert(shadow_line_key, || window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 let _ = shadow_line.paint(
                     point(origin.x + px(dx), origin.y + px(dy)), line_height_line, window, cx);
             }
             if let Some((stroke_color, width)) = stroke {
                 let run = plain_run(with_opacity(stroke_color, node.opacity).into());
-                let stroke_line = window.text_system().shape_line(
+                let mut stroke_line_variant = std::collections::hash_map::DefaultHasher::new();
+                "stroke".hash(&mut stroke_line_variant);
+                run.color.h.to_bits().hash(&mut stroke_line_variant);
+                run.color.a.to_bits().hash(&mut stroke_line_variant);
+                let stroke_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, stroke_line_variant.finish());
+                let stroke_line = self.shape_cache.get_or_insert(stroke_line_key, || window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 for (sx, sy) in outline_offsets(width) {
                     let _ = stroke_line.paint(
                         point(origin.x + px(sx), origin.y + px(sy)),
@@ -4002,6 +4029,8 @@ fn shape_key(text: &str, font_size: f32, family: &str, weight: f32, italic: bool
 #[derive(Default)]
 struct ShapeCache {
     entries: RefCell<HashMap<u64, gpui::ShapedLine>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
@@ -4009,8 +4038,10 @@ const SHAPE_CACHE_LIMIT: usize = 512;
 impl ShapeCache {
     fn get_or_insert(&self, key: u64, shape: impl FnOnce() -> gpui::ShapedLine) -> gpui::ShapedLine {
         if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
             return cached.clone();
         }
+        self.misses.set(self.misses.get() + 1);
         let line = shape();
         let mut entries = self.entries.borrow_mut();
         if entries.len() >= SHAPE_CACHE_LIMIT {
@@ -5800,8 +5831,10 @@ mod tests {
         let second = cache.get_or_insert(7, shape);
         assert_eq!(builds.get(), 1, "second lookup must hit");
         assert_eq!(first.text, second.text);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
         cache.get_or_insert(8, shape);
         assert_eq!(builds.get(), 2);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 2));
         let base = shape_key("abc", 20.0, "Inter", 400.0, false, 0);
         assert_eq!(base, shape_key("abc", 20.0, "Inter", 400.0, false, 0));
         assert_ne!(base, shape_key("abc", 20.0, "Inter", 700.0, false, 0));
