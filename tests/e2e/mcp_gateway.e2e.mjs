@@ -63,6 +63,28 @@ async function waitForCanvas(manager, { stable = 3, timeoutMs = 60_000 } = {}) {
   throw new Error(`Canvas did not stay connected (streak ${streak})`);
 }
 
+async function probeCanvas(url, token, timeoutMs = 30_000) {
+  const deadline = Date.now() + timeoutMs;
+  let lastError = "no attempt";
+  while (Date.now() < deadline) {
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ jsonrpc: "2.0", id: "warmup", method: "tools/call", params: { name: "inspect_layer_tree", arguments: { depth: 1 } } }),
+      });
+      const body = await response.json();
+      const text = body?.result?.content?.[0]?.text ?? "";
+      if (!body?.result?.isError && !/disconnected|No VOO canvas/i.test(text)) return;
+      lastError = text;
+    } catch (error) {
+      lastError = error?.message || String(error);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Canvas did not answer a read probe: ${lastError}`);
+}
+
 async function runAcceptance(url, token) {
   const child = spawn(process.execPath, [path.join(ROOT, "tests/e2e/helpers/mcp_http_client.mjs"), url, token], {
     cwd: ROOT,
@@ -102,9 +124,12 @@ try {
   const page = await browser.newPage();
   // Warm Vite's dependency optimization once, then reload so the acceptance
   // runs against a page that will not be reloaded mid-flight.
+  let lastNavigation = Date.now();
+  page.on("framenavigated", () => { lastNavigation = Date.now(); });
   await page.goto(`http://127.0.0.1:${vitePort}/?mcp=1&harness=1`, { waitUntil: "networkidle" });
   await page.waitForTimeout(1500);
   await page.reload({ waitUntil: "networkidle" });
+  while (Date.now() - lastNavigation < 3000) await page.waitForTimeout(250);
 
   manager = createMcpGatewayManager({ stateFile: path.join(tmp, "mcp-gateway.json") });
   await manager.setPort(gatewayPort);
@@ -112,6 +137,7 @@ try {
   if (!status.running) throw new Error(`Gateway did not start: ${JSON.stringify(status.recentErrors)}`);
 
   status = await waitForCanvas(manager);
+  await probeCanvas(status.url, status.token);
   const run = await runAcceptance(status.url, status.token);
   process.stdout.write(run.output);
   // No retry: the first round must pass on its own.

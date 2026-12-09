@@ -68,6 +68,43 @@ describe("canvas MCP link resilience", () => {
     stop();
   });
 
+  it("reconnects when an open socket stops answering heartbeats", () => {
+    vi.useFakeTimers();
+    const { Socket, sockets } = fakeSockets();
+    vi.stubGlobal("WebSocket", Socket);
+    const stop = startCanvasMcpLink({
+      url: "ws://127.0.0.1:1", executeTool: vi.fn(),
+      retryBaseMs: 10, retryMaxMs: 40, heartbeatIntervalMs: 100, heartbeatTimeoutMs: 50,
+    });
+    sockets[0].open();
+    vi.advanceTimersByTime(100);
+    expect(sockets[0].sent.some((frame) => frame.channel === C.MCP_STATUS)).toBe(true);
+    vi.advanceTimersByTime(50);
+    expect(sockets[0].readyState).toBe(Socket.CLOSED);
+    vi.advanceTimersByTime(10);
+    expect(sockets).toHaveLength(2);
+    stop();
+  });
+
+  it("keeps the socket when a heartbeat is answered", () => {
+    vi.useFakeTimers();
+    const { Socket, sockets } = fakeSockets();
+    vi.stubGlobal("WebSocket", Socket);
+    const stop = startCanvasMcpLink({
+      url: "ws://127.0.0.1:1", executeTool: vi.fn(),
+      retryBaseMs: 10, retryMaxMs: 40, heartbeatIntervalMs: 100, heartbeatTimeoutMs: 50,
+    });
+    sockets[0].open();
+    vi.advanceTimersByTime(100);
+    const beat = sockets[0].sent.find((frame) => frame.channel === C.MCP_STATUS);
+    sockets[0].message({ type: "result", id: beat.id, ok: true, value: {} });
+    vi.advanceTimersByTime(50);
+    expect(sockets[0].readyState).toBe(Socket.OPEN);
+    vi.advanceTimersByTime(100);
+    expect(sockets[0].sent.filter((frame) => frame.channel === C.MCP_STATUS)).toHaveLength(2);
+    stop();
+  });
+
   it("answers concurrent tool calls with matching ids and isolated errors", async () => {
     const { Socket, sockets } = fakeSockets();
     vi.stubGlobal("WebSocket", Socket);
