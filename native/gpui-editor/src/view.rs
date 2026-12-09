@@ -124,6 +124,7 @@ pub struct EditorView {
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
     clip_cache: ClipCache,
+    line_cache: LineCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -273,6 +274,7 @@ impl EditorView {
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
             clip_cache: ClipCache::default(),
+            line_cache: LineCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -2384,6 +2386,18 @@ impl EditorView {
         };
         // Every line keeps its byte offset in the source so inline runs and
         // the caret map back correctly even after wrapping.
+        let mut line_key = std::collections::hash_map::DefaultHasher::new();
+        content.hash(&mut line_key);
+        wrap_width.to_bits().hash(&mut line_key);
+        font_size.to_bits().hash(&mut line_key);
+        node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("").hash(&mut line_key);
+        for run in &runs {
+            run.start.hash(&mut line_key);
+            run.end.hash(&mut line_key);
+            serde_json::to_string(&run.style).unwrap_or_default().hash(&mut line_key);
+        }
+        let line_key = std::hash::Hasher::finish(&line_key);
+        let lines = self.line_cache.get_or_insert(line_key, || {
         let mut lines: Vec<(String, usize)> = Vec::new();
         let mut source = 0;
         for paragraph in content.split('\n') {
@@ -2413,6 +2427,8 @@ impl EditorView {
                 search = found + wrapped.len();
             }
         }
+        lines
+        });
         if node.extra.get("direction").and_then(Value::as_str) == Some("vertical") {
             let glyphs = vertical_glyphs(&lines, font_size,
                 f32::from(line_height),
@@ -5052,6 +5068,36 @@ struct ShapeCache {
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
+const LINE_CACHE_LIMIT: usize = 128;
+
+/// Wrapped line splits keyed by content and layout. Selection and caret are
+/// not part of the key, so moving them reuses the lines.
+#[derive(Default)]
+struct LineCache {
+    entries: RefCell<HashMap<u64, Vec<(String, usize)>>>,
+    order: RefCell<std::collections::VecDeque<u64>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl LineCache {
+    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<(String, usize)>) -> Vec<(String, usize)> {
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return cached.clone();
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        let mut entries = self.entries.borrow_mut();
+        let mut order = self.order.borrow_mut();
+        if entries.len() >= LINE_CACHE_LIMIT {
+            if let Some(oldest) = order.pop_front() { entries.remove(&oldest); }
+        }
+        order.push_back(key);
+        entries.insert(key, value.clone());
+        value
+    }
+}
 
 /// Per-frame clip results keyed by node for one generation (content plus
 /// viewport). A new generation drops everything, so stale clips never survive.
@@ -7861,6 +7907,30 @@ mod tests {
         assert_eq!((cache.hits.get(), cache.misses.get()), (1, 3));
         // Entries of the old generation are dropped, not reused.
         assert_eq!(cache.entries.borrow().len(), 1);
+    }
+
+    #[test]
+    fn line_cache_hits_caps_and_evicts() {
+        let cache = LineCache::default();
+        let builds = std::cell::Cell::new(0);
+        let builds_ref = &builds;
+        let build = |text: &str| {
+            let text = text.to_owned();
+            move || { builds_ref.set(builds_ref.get() + 1); vec![(text, 0)] }
+        };
+        assert_eq!(cache.get_or_insert(1, build("a"))[0].0, "a");
+        assert_eq!(cache.get_or_insert(1, build("b"))[0].0, "a");
+        assert_eq!(builds.get(), 1);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        cache.get_or_insert(2, build("c"));
+        assert_eq!(builds.get(), 2);
+        // The oldest entry is evicted once the cap is reached.
+        for key in 3..(LINE_CACHE_LIMIT as u64 + 2) {
+            cache.get_or_insert(key, build("d"));
+        }
+        assert_eq!(cache.entries.borrow().len(), LINE_CACHE_LIMIT);
+        cache.get_or_insert(1, build("e"));
+        assert_eq!(cache.entries.borrow().get(&1).unwrap()[0].0, "e");
     }
 
     #[test]
