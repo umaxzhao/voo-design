@@ -1,0 +1,11 @@
+{
+  "status": "pending_windows",
+  "updatedAt": null,
+  "windowsSession": null,
+  "report": null,
+  "model": null,
+  "chosenTools": [],
+  "artifacts": { "mp4": false, "srt": false },
+  "reason": "Run after r6 on Windows with a real Qwen/Test Model.",
+  "notes": "Never substitute a manual tool plan for a failed model run."
+}

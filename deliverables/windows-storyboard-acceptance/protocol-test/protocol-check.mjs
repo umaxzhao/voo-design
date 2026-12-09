@@ -138,6 +138,9 @@ async function main() {
     const parsed = JSON.parse(fs.readFileSync(report, "utf8"));
     assert.equal(parsed.passed, true);
     assert.deepEqual(parsed.modelChose.map((call) => call.args.op), ["trim", "trim", "export"]);
+    assert.deepEqual(parsed.callOrder.map((call) => call.args.op), ["trim", "trim", "export"]);
+    assert.equal(parsed.artifacts.mp4, true);
+    assert.ok(parsed.artifacts.srt.includes("中文字幕"));
     assert.ok(parsed.transcript.some((entry) => entry.type === "tool_result" && entry.isError));
     const raw = fs.readFileSync(report, "utf8");
     assert.ok(!raw.includes("mcp-secret-token"));

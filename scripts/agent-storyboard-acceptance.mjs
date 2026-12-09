@@ -87,11 +87,15 @@ async function mcp(frame) {
 }
 
 const transcript = [];
+const callOrder = [];
+const artifacts = { mp4: false, srt: null };
 const report = {
   model: MODEL,
   instruction: redactSecrets(instruction),
   toolsOffered: [],
   modelChose: [],
+  callOrder,
+  artifacts,
   passed: false,
   reason: null,
   transcript,
@@ -163,6 +167,7 @@ try {
         args = { raw: call.function?.arguments };
       }
       transcript.push({ type: "tool_call", name, args: JSON.parse(redactSecrets(JSON.stringify(args))) });
+      callOrder.push({ name, args: JSON.parse(redactSecrets(JSON.stringify(args))) });
       if (name === "storyboard_edit" || name === "clip_edit") report.modelChose.push({ name, args });
       const reply = await mcp({
         jsonrpc: "2.0",
@@ -174,6 +179,14 @@ try {
         reply?.result?.content?.find((item) => item.type === "text")?.text ??
         JSON.stringify(reply?.result ?? reply?.error ?? null);
       const isError = Boolean(reply?.result?.isError || reply?.error);
+      if (!isError && ["storyboard_edit", "clip_edit"].includes(name) && args.op === "export") {
+        let exported = null;
+        try { exported = JSON.parse(text); } catch { exported = null; }
+        if (exported?.exported) {
+          artifacts.mp4 = true;
+          artifacts.srt = typeof exported.srt === "string" ? exported.srt : null;
+        }
+      }
       transcript.push({ type: "tool_result", name, isError, text: redactSecrets(String(text)).slice(0, 4000) });
       messages.push({ role: "tool", tool_call_id: call.id, content: String(text) });
     }
@@ -181,18 +194,13 @@ try {
 
   if (!report.modelChose.length) {
     report.reason = "The model never chose storyboard_edit or clip_edit.";
+  } else if (!artifacts.mp4) {
+    report.reason = "The model edited but never exported an MP4.";
+  } else if (artifacts.srt === null) {
+    report.reason = "The export returned no SRT text.";
   } else {
-    const exported = transcript.some(
-      (entry) =>
-        entry.type === "tool_call" &&
-        entry.args?.op === "export" &&
-        ["storyboard_edit", "clip_edit"].includes(entry.name),
-    );
-    const lastRead = [...transcript].reverse().find((entry) => entry.type === "tool_result" && !entry.isError);
-    report.passed = exported || Boolean(lastRead);
-    report.reason = exported
-      ? "The model edited and exported the Storyboard."
-      : "The model chose Storyboard tools but did not export.";
+    report.passed = true;
+    report.reason = "The model chose Storyboard tools, edited, exported MP4 and produced SRT.";
   }
 } catch (error) {
   report.reason = redactSecrets(error?.message || error);

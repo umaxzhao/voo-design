@@ -8,6 +8,9 @@ has no provider and did not run PowerShell.
 ```
 accept-storyboard.ps1                  one-click wrapper
 agent-storyboard-acceptance.mjs        MCP/model runner (no tool plan)
+package-check.mjs                      manifest + required-file check
+record-status.mjs                      fold a report into status.json
+status.json                            Windows execution state
 protocol-test/protocol-check.mjs        fake-model protocol check (not real evidence)
 protocol-test/agent_storyboard_acceptance.vitest.test.js
 report.example.json                    redacted report shape
@@ -51,6 +54,17 @@ node .\protocol-test\protocol-check.mjs
 
 It verifies JSON/`tool_calls`, multi-round error feedback, timeout, report output
 and token/key redaction against fake local servers.
+
+## Package and status
+
+```powershell
+node .\package-check.mjs
+node .\record-status.mjs .\reports\storyboard-agent.json
+```
+
+`package-check.mjs` verifies the manifest. `record-status.mjs` writes the
+model's chosen tools, call order, MP4/SRT artifact flags and pass/fail into
+`status.json`.
 
 ## Hash verification
 

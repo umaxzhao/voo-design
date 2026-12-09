@@ -12,7 +12,8 @@ Run after the current r6 work is closed.
 
 1. Copy this folder to the Windows machine with the Qwen or configured Test
    Model and the VOO MCP gateway.
-2. Verify the hashes with the command in `README.md`.
+2. Verify the hashes with the command in `README.md` and run
+   `node .\package-check.mjs`.
 3. Run the protocol check:
    `node .\protocol-test\protocol-check.mjs`
    This is not real-model evidence.
@@ -20,7 +21,9 @@ Run after the current r6 work is closed.
 5. Set the five environment variables listed in `README.md`.
 6. Run:
    `.\accept-storyboard.ps1 "把第二镜头缩短、加叠化和中文字幕并导出" -ReportPath .\reports\storyboard-agent.json -TimeoutSec 600`
-7. Return `reports\storyboard-agent.json` and the PowerShell output.
+7. Record the result:
+   `node .\record-status.mjs .\reports\storyboard-agent.json`
+8. Return `reports\storyboard-agent.json`, `status.json` and the PowerShell output.
 
 ## Pass criteria
 

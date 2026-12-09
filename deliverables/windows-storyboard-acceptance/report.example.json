@@ -9,6 +9,17 @@
     { "name": "storyboard_edit", "args": { "op": "caption", "index": 1, "text": "中文字幕" } },
     { "name": "storyboard_edit", "args": { "op": "export" } }
   ],
+  "callOrder": [
+    { "name": "storyboard_edit", "args": { "op": "read" } },
+    { "name": "storyboard_edit", "args": { "op": "trim", "index": 1, "outPoint": 0.4 } },
+    { "name": "clip_edit", "args": { "op": "transition", "index": 1, "type": "dissolve", "duration": 0.2 } },
+    { "name": "storyboard_edit", "args": { "op": "caption", "index": 1, "text": "中文字幕" } },
+    { "name": "storyboard_edit", "args": { "op": "export" } }
+  ],
+  "artifacts": {
+    "mp4": true,
+    "srt": "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n"
+  },
   "passed": true,
   "reason": "The model edited and exported the Storyboard.",
   "transcript": [

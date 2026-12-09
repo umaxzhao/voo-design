@@ -133,6 +133,9 @@ describe("real-model acceptance runner", () => {
     const parsed = JSON.parse(fs.readFileSync(report, "utf8"));
     expect(parsed.passed).toBe(true);
     expect(parsed.modelChose.map((call) => call.args.op)).toEqual(["trim", "trim", "export"]);
+    expect(parsed.callOrder.map((call) => call.args.op)).toEqual(["trim", "trim", "export"]);
+    expect(parsed.artifacts.mp4).toBe(true);
+    expect(parsed.artifacts.srt).toContain("中文字幕");
     expect(parsed.transcript.some((entry) => entry.type === "tool_result" && entry.isError)).toBe(true);
     const raw = fs.readFileSync(report, "utf8");
     expect(raw).not.toContain("mcp-secret-token");
