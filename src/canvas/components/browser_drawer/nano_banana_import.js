@@ -52,11 +52,38 @@ export function previewNanoBananaDesign({ parsed, engine }) {
 /** Apply the preview as one editor transaction (one undo entry). */
 export async function importNanoBananaDesign({ parsed, engine, node = null, title = "Nano Banana design", canCommit = () => true }) {
   const preview = previewNanoBananaDesign({ parsed, engine });
-  return importGeneratedDesign({
-    result: { html: preview.html },
-    engine,
-    node,
-    title,
-    canCommit,
-  });
+  const history = engine?.historyApi;
+  const grouped = typeof history?.beginBatch === "function" && typeof history?.endBatch === "function" && typeof history?.commit === "function";
+  const imageLayers = (parsed?.layers ?? []).filter((layer) => layer.type === "image");
+  const htmlLayers = (parsed?.layers ?? []).filter((layer) => layer.type !== "image");
+  if (grouped) history.beginBatch();
+  try {
+    if (htmlLayers.length) {
+      await importGeneratedDesign({
+        result: { html: buildNanoBananaHtml({ ...parsed, layers: htmlLayers }) },
+        engine,
+        node,
+        title,
+        canCommit,
+      });
+    }
+    for (const layer of imageLayers) {
+      if (!canCommit()) throw Object.assign(new Error("Editor changed"), { code: "editorChanged" });
+      const inserted = await engine.insertImage?.(parsed.assets[layer.assetId].dataUrl);
+      if (!inserted) throw Object.assign(new Error("Image insertion failed"), { code: "imageInsertFailed" });
+      if ((layer.x || layer.y) && inserted.id) engine.updateNode?.(inserted.id, { x: layer.x, y: layer.y });
+    }
+  } catch (error) {
+    if (grouped) {
+      history.endBatch();
+      // Keep a partial import undoable instead of leaving unrecorded changes.
+      history.commit(`${title} (partial)`);
+    }
+    throw error;
+  }
+  if (grouped) {
+    history.endBatch();
+    history.commit(title);
+  }
+  return { ...preview, grouped };
 }
