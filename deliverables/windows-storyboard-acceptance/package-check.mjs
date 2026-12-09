@@ -62,13 +62,14 @@ const discovered = explicitReport
 const reportPath = discovered[0] ?? null;
 
 function writeSummary(result) {
+  const relative = (value) => (value ? path.relative(root, value) || value : "missing");
   const lines = result
     ? [
         "# Storyboard real-model acceptance",
         "",
         `Status: **${result.summary.classification.toUpperCase()}**`,
         `Checked: ${new Date().toISOString()}`,
-        `Report: \`${result.summary.report}\``,
+        `Report: \`${relative(result.summary.report)}\``,
         `Model: ${result.summary.model ?? "unknown"}`,
         result.summary.modelEvidence
           ? `Real model evidence: ${result.summary.modelEvidence}`
@@ -76,10 +77,10 @@ function writeSummary(result) {
         `Model chose: ${result.summary.chosen.join(" -> ") || "nothing"}`,
         `Call order: ${result.summary.callOrder.join(" -> ") || "empty"}`,
         result.summary.mp4
-          ? `MP4: \`${result.summary.mp4.path}\` (${result.summary.mp4.bytes} bytes, ${result.summary.mp4.frames ?? "?"} frames, ${result.summary.mp4.duration ?? "?"}s)`
+          ? `MP4: \`${relative(result.summary.mp4.path)}\` (${result.summary.mp4.bytes} bytes, ${result.summary.mp4.frames ?? "?"} frames, ${result.summary.mp4.duration ?? "?"}s)`
           : "MP4: missing",
         result.summary.srt
-          ? `SRT: \`${result.summary.srt.path ?? "missing"}\` (${result.summary.srt.cues} cues)`
+          ? `SRT: \`${relative(result.summary.srt.path)}\` (${result.summary.srt.cues} cues)`
           : "SRT: missing",
         ...(result.failures.length ? ["", "Failures:", ...result.failures.map((failure) => `- ${failure}`)] : []),
         ...(result.warnings.length ? ["", "Warnings:", ...result.warnings.map((warning) => `- ${warning}`)] : []),
@@ -104,7 +105,7 @@ function writeStatus(result) {
         ...previous,
         status: result.summary.classification,
         updatedAt: new Date().toISOString(),
-        report: result.summary.report,
+        report: path.relative(root, result.summary.report) || result.summary.report,
         model: result.summary.model,
         modelEvidence: result.summary.modelEvidence,
         chosenTools: result.summary.chosen.map((entry) => {
