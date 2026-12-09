@@ -126,6 +126,7 @@ pub struct EditorView {
     clip_cache: ClipCache,
     line_cache: LineCache,
     tree_rows_cache: TreeRowsCache,
+    segment_cache: SegmentCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -277,6 +278,7 @@ impl EditorView {
             clip_cache: ClipCache::default(),
             line_cache: LineCache::default(),
             tree_rows_cache: TreeRowsCache::default(),
+            segment_cache: SegmentCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -2587,71 +2589,45 @@ impl EditorView {
             // Inline runs: shape every segment at its own size, then align the
             // baselines and advance the pen by the real widths.
             let mut shaped_segments: Vec<(gpui::ShapedLine, f32)> = Vec::new();
-            let mut boundaries = vec![line_start, line_end];
+            let mut segment_hasher = std::collections::hash_map::DefaultHasher::new();
+            line_text.hash(&mut segment_hasher);
+            line_start.hash(&mut segment_hasher);
+            selection.hash(&mut segment_hasher);
             for run in &runs {
-                for edge in [run.start, run.end] {
-                    if edge > line_start && edge < line_end { boundaries.push(edge); }
-                }
+                run.start.hash(&mut segment_hasher);
+                run.end.hash(&mut segment_hasher);
+                serde_json::to_string(&run.style).unwrap_or_default().hash(&mut segment_hasher);
             }
-            if selection.0 < selection.1 {
-                for edge in [selection.0, selection.1] {
-                    if edge > line_start && edge < line_end { boundaries.push(edge); }
-                }
-            }
-            boundaries.sort_unstable();
-            boundaries.dedup();
-            for pair in boundaries.windows(2) {
-                let (start, end) = (pair[0], pair[1]);
-                let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
-                let selected_here = editing && selection.0 < selection.1
-                    && start >= selection.0 && start < selection.1;
-                // Runs index the raw text, so the case transform is applied
-                // per segment instead of over the whole line.
-                let segment = apply_text_case(content.get(start..end).unwrap_or(""),
-                    node.extra.get("textCase").and_then(Value::as_str));
-                if segment.is_empty() { continue; }
-                let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
-                let family = style_value("fontFamily").and_then(Value::as_str).map(str::to_owned)
-                    .unwrap_or_else(|| node.extra.get("fontFamily").and_then(Value::as_str)
-                        .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned()));
-                let family = if segment.chars().any(is_emoji) {
-                    format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
-                } else {
-                    family
-                };
-                let mut segment_font = font(SharedString::from(family));
-                let weight = font_weight_value(style_value("fontWeight"), font_weight(node));
-                segment_font.weight = FontWeight(weight);
-                let italic = style_value("italic").and_then(Value::as_bool)
-                    .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
-                if italic { segment_font.style = gpui::FontStyle::Italic; }
-                let segment_size = style_value("fontSize").and_then(Value::as_f64)
-                    .map(|value| value as f32 * self.zoom).unwrap_or(font_size);
-                let segment_color = style_value("fill").and_then(Value::as_str).map(color)
-                    .unwrap_or_else(|| color(node.fill.as_deref().unwrap_or("#191919")));
-                let underlined = style_value("underline").and_then(Value::as_bool).unwrap_or(underline);
-                let struck = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(strikethrough);
+            let segment_key = std::hash::Hasher::finish(&segment_hasher);
+            for descriptor in self.segment_cache.get_or_insert(segment_key, || {
+                segment_descriptors(node, &runs, &content, line_start, line_end, selection)
+            }) {
+                if descriptor.text.is_empty() { continue; }
+                let mut segment_font = font(SharedString::from(descriptor.family.clone()));
+                segment_font.weight = FontWeight(descriptor.weight);
+                if descriptor.italic { segment_font.style = gpui::FontStyle::Italic; }
+                let segment_size = descriptor.size * self.zoom;
                 let run = TextRun {
-                    len: segment.len(),
+                    len: descriptor.text.len(),
                     font: segment_font,
-                    color: segment_color.into(),
-                    background_color: selected_here.then_some(selection_color),
-                    underline: underlined.then(|| gpui::UnderlineStyle {
-                        thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
+                    color: descriptor.color.into(),
+                    background_color: descriptor.selected.then_some(selection_color),
+                    underline: descriptor.underline.then(|| gpui::UnderlineStyle {
+                        thickness: decoration_thickness, color: Some(descriptor.color.into()), wavy: false,
                     }),
-                    strikethrough: struck.then(|| gpui::StrikethroughStyle {
-                        thickness: decoration_thickness, color: Some(segment_color.into()),
+                    strikethrough: descriptor.strikethrough.then(|| gpui::StrikethroughStyle {
+                        thickness: decoration_thickness, color: Some(descriptor.color.into()),
                     }),
                 };
-                let mut segment_variant = std::collections::hash_map::DefaultHasher::new();
-                serde_json::to_string(&style).unwrap_or_default().hash(&mut segment_variant);
-                selected_here.hash(&mut segment_variant);
-                underlined.hash(&mut segment_variant);
-                struck.hash(&mut segment_variant);
-                let segment_key = shape_key(&segment, segment_size, &run.font.family, weight, italic,
-                    segment_variant.finish());
+                let mut variant = std::collections::hash_map::DefaultHasher::new();
+                descriptor.selected.hash(&mut variant);
+                descriptor.underline.hash(&mut variant);
+                descriptor.strikethrough.hash(&mut variant);
+                u32::from(descriptor.color).hash(&mut variant);
+                let segment_key = shape_key(&descriptor.text, segment_size, &run.font.family,
+                    descriptor.weight, descriptor.italic, std::hash::Hasher::finish(&variant));
                 let shaped = self.shape_cache.get_or_insert(segment_key, || window.text_system().shape_line(
-                    SharedString::from(segment.to_owned()), px(segment_size),
+                    SharedString::from(descriptor.text.clone()), px(segment_size),
                     std::slice::from_ref(&run), None));
                 shaped_segments.push((shaped, segment_size));
             }
@@ -5112,6 +5088,104 @@ const LINE_CACHE_LIMIT: usize = 128;
 
 /// Wrapped line splits keyed by content and layout. Selection and caret are
 /// not part of the key, so moving them reuses the lines.
+/// Resolved style of one segment of a rich text line.
+#[derive(Clone, Debug, PartialEq)]
+struct SegmentDescriptor {
+    text: String,
+    family: String,
+    size: f32,
+    weight: f32,
+    italic: bool,
+    color: Rgba,
+    underline: bool,
+    strikethrough: bool,
+    selected: bool,
+}
+
+/// Split a line at run and selection edges and resolve each segment's style.
+/// This is the cheap half of drawing; shaping is cached separately.
+#[allow(clippy::too_many_arguments)]
+fn segment_descriptors(node: &Node, runs: &[crate::document::TextRun], content: &str,
+    line_start: usize, line_end: usize, selection: (usize, usize)) -> Vec<SegmentDescriptor>
+{
+    let mut boundaries = vec![line_start, line_end];
+    for run in runs {
+        for edge in [run.start, run.end] {
+            if edge > line_start && edge < line_end { boundaries.push(edge); }
+        }
+    }
+    if selection.0 < selection.1 {
+        for edge in [selection.0, selection.1] {
+            if edge > line_start && edge < line_end { boundaries.push(edge); }
+        }
+    }
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    boundaries.windows(2).filter(|pair| pair[1] > pair[0]).map(|pair| {
+        let (start, end) = (pair[0], pair[1]);
+        let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
+        let value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+        let text = apply_text_case(content.get(start..end).unwrap_or(""),
+            node.extra.get("textCase").and_then(Value::as_str));
+        let family = value("fontFamily").and_then(Value::as_str).map(str::to_owned)
+            .or_else(|| node.extra.get("fontFamily").and_then(Value::as_str).map(str::to_owned))
+            .unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let family = emoji_fallback_family(&text, &family);
+        let size = value("fontSize").and_then(Value::as_f64).map(|value| value as f32)
+            .or_else(|| node.extra.get("fontSize").and_then(Value::as_f64).map(|value| value as f32))
+            .unwrap_or(16.0);
+        let weight = font_weight_value(value("fontWeight"), font_weight(node));
+        let italic = value("italic").and_then(Value::as_bool)
+            .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
+        let color = value("fill").and_then(Value::as_str).map(|value| color(value))
+            .or_else(|| node.fill.as_deref().map(|value| color(value)))
+            .unwrap_or_else(|| color("#191919"));
+        SegmentDescriptor {
+            text,
+            family,
+            size,
+            weight,
+            italic,
+            color,
+            underline: value("underline").and_then(Value::as_bool)
+                .unwrap_or_else(|| node.extra.get("underline").and_then(Value::as_bool).unwrap_or(false)),
+            strikethrough: value("strikethrough").and_then(Value::as_bool)
+                .unwrap_or_else(|| node.extra.get("strikethrough").and_then(Value::as_bool).unwrap_or(false)),
+            selected: selection.0 < selection.1 && start >= selection.0 && start < selection.1,
+        }
+    }).collect()
+}
+
+/// Bounded cache of segment descriptors, separate from the shaped lines.
+#[derive(Default)]
+struct SegmentCache {
+    entries: RefCell<HashMap<u64, Vec<SegmentDescriptor>>>,
+    order: RefCell<std::collections::VecDeque<u64>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+const SEGMENT_CACHE_LIMIT: usize = 128;
+
+impl SegmentCache {
+    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<SegmentDescriptor>) -> Vec<SegmentDescriptor> {
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return cached.clone();
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        let mut entries = self.entries.borrow_mut();
+        let mut order = self.order.borrow_mut();
+        if entries.len() >= SEGMENT_CACHE_LIMIT {
+            if let Some(oldest) = order.pop_front() { entries.remove(&oldest); }
+        }
+        order.push_back(key);
+        entries.insert(key, value.clone());
+        value
+    }
+}
+
 #[derive(Default)]
 struct LineCache {
     entries: RefCell<HashMap<u64, Vec<(String, usize)>>>,
@@ -7986,6 +8060,34 @@ mod tests {
         cache.get(2, build);
         assert_eq!(builds.get(), 2);
         assert_eq!((cache.hits.get(), cache.misses.get()), (1, 2));
+    }
+
+    #[test]
+    fn segment_descriptors_split_at_runs_and_selection() {
+        let mut node = Node::text(0.0, 0.0, "hello");
+        node.extra.insert("fontSize".into(), Value::from(20.0));
+        let runs = vec![crate::document::TextRun {
+            start: 0, end: 2,
+            style: serde_json::json!({ "fill": "#ff0000" }).as_object().unwrap().clone(),
+        }];
+        let plain = segment_descriptors(&node, &runs, "hello", 0, 5, (0, 0));
+        assert_eq!(plain.len(), 2);
+        assert_eq!(plain[0].text, "he");
+        assert_eq!(plain[0].color, color("#ff0000"));
+        assert_eq!(plain[1].text, "llo");
+        assert!(!plain[0].selected);
+
+        let selected = segment_descriptors(&node, &runs, "hello", 0, 5, (1, 3));
+        let texts: Vec<&str> = selected.iter().map(|segment| segment.text.as_str()).collect();
+        assert_eq!(texts, vec!["h", "e", "l", "lo"]);
+        assert!(selected[1].selected && selected[2].selected);
+        assert!(!selected[0].selected);
+
+        // CJK keeps its byte boundaries and emoji segments get the emoji family.
+        let cjk = segment_descriptors(&node, &[], "中文🎨", 0, "中文🎨".len(), (0, 0));
+        assert_eq!(cjk.len(), 1);
+        assert!(cjk[0].family.starts_with("Apple Color Emoji"));
+        assert_eq!(cjk[0].size, 20.0);
     }
 
     #[test]
