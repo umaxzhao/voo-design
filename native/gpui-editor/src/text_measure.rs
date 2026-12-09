@@ -6,6 +6,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::fmt::Write as _;
 use std::rc::Rc;
 
 /// One outline command in font units, cached per glyph.
@@ -21,6 +22,23 @@ enum GlyphOp {
 #[derive(Default)]
 struct OutlineRecorder(Vec<GlyphOp>);
 
+/// Write a fixed-point number without the generic float formatter.
+fn write_fixed(out: &mut String, value: f32, decimals: u32) {
+    let factor = 10i64.pow(decimals);
+    let mut scaled = (f64::from(value) * factor as f64).round() as i64;
+    if scaled < 0 {
+        out.push('-');
+        scaled = -scaled;
+    }
+    let _ = write!(out, "{}.{:0width$}", scaled / factor, scaled % factor, width = decimals as usize);
+}
+
+/// A cached glyph: its `<defs>` id and the outline in font units.
+struct GlyphEntry {
+    key: String,
+    ops: Vec<GlyphOp>,
+}
+
 impl rustybuzz::ttf_parser::OutlineBuilder for OutlineRecorder {
     fn move_to(&mut self, x: f32, y: f32) { self.0.push(GlyphOp::Move(x, y)); }
     fn line_to(&mut self, x: f32, y: f32) { self.0.push(GlyphOp::Line(x, y)); }
@@ -35,9 +53,8 @@ pub struct TextMeasurer {
     database: fontdb::Database,
     faces: RefCell<HashMap<(String, u16, bool), Option<fontdb::ID>>>,
     /// Glyph outlines in font units, shared by every text node that uses them.
-    outlines: RefCell<HashMap<(fontdb::ID, u16), Option<Rc<Vec<GlyphOp>>>>>,
-    /// Outline definition id per face/glyph, and the `<defs>` markup they need.
-    outline_keys: RefCell<HashMap<(fontdb::ID, u16), String>>,
+    outlines: RefCell<HashMap<(fontdb::ID, u16), Option<Rc<GlyphEntry>>>>,
+    /// `<defs>` path markup per outline id.
     outline_defs: RefCell<std::collections::BTreeMap<String, String>>,
 }
 
@@ -46,7 +63,6 @@ impl TextMeasurer {
         let mut database = fontdb::Database::new();
         database.load_system_fonts();
         Self { database, faces: RefCell::new(HashMap::new()), outlines: RefCell::new(HashMap::new()),
-            outline_keys: RefCell::new(HashMap::new()),
             outline_defs: RefCell::new(std::collections::BTreeMap::new()) }
     }
 
@@ -109,7 +125,7 @@ impl TextMeasurer {
     }
 
     /// Outline commands for one glyph in font units, built once per face/glyph.
-    fn glyph_outline(&self, id: fontdb::ID, glyph: u16) -> Option<Rc<Vec<GlyphOp>>> {
+    fn glyph_entry(&self, id: fontdb::ID, glyph: u16) -> Option<Rc<GlyphEntry>> {
         let cached = self.outlines.borrow().get(&(id, glyph)).cloned();
         if let Some(cached) = cached { return cached; }
         let mut recorder = OutlineRecorder::default();
@@ -117,38 +133,43 @@ impl TextMeasurer {
             let face = rustybuzz::ttf_parser::Face::parse(data, face_index).ok()?;
             face.outline_glyph(rustybuzz::ttf_parser::GlyphId(glyph), &mut recorder).map(|_| ())
         }).flatten().is_some();
-        let value = drawn.then(|| Rc::new(recorder.0));
+        let value = drawn.then(|| Rc::new(GlyphEntry {
+            key: format!("vg{}-{glyph}", self.outlines.borrow().len()),
+            ops: recorder.0,
+        }));
         self.outlines.borrow_mut().insert((id, glyph), value.clone());
         value
     }
 
-    /// One `<use>` for a glyph, with its outline stored once in `<defs>`.
-    fn glyph_use(&self, id: fontdb::ID, glyph: u16, x: f32, y: f32, scale: f32) -> Option<String> {
-        let ops = self.glyph_outline(id, glyph)?;
-        let cached = self.outline_keys.borrow().get(&(id, glyph)).cloned();
-        let key = match cached {
-            Some(key) => key,
-            None => {
-                let key = format!("vg{}-{glyph}", self.outline_keys.borrow().len());
-                self.outline_keys.borrow_mut().insert((id, glyph), key.clone());
-                key
-            }
-        };
-        if !self.outline_defs.borrow().contains_key(&key) {
+    /// Append one `<use>` for a glyph, with its outline stored once.
+    fn glyph_use(&self, out: &mut String, id: fontdb::ID, glyph: u16, x: f32, y: f32, scale_attr: &str) {
+        let Some(entry) = self.glyph_entry(id, glyph) else { return };
+        let mut defs = self.outline_defs.borrow_mut();
+        if !defs.contains_key(&entry.key) {
             let mut path = String::new();
-            for op in ops.iter() {
+            for op in &entry.ops {
                 match *op {
-                    GlyphOp::Move(gx, gy) => path.push_str(&format!("M{gx:.1} {gy:.1} ")),
-                    GlyphOp::Line(gx, gy) => path.push_str(&format!("L{gx:.1} {gy:.1} ")),
-                    GlyphOp::Quad(x1, y1, gx, gy) => path.push_str(&format!("Q{x1:.1} {y1:.1} {gx:.1} {gy:.1} ")),
-                    GlyphOp::Cubic(x1, y1, x2, y2, gx, gy) => path.push_str(&format!(
-                        "C{x1:.1} {y1:.1} {x2:.1} {y2:.1} {gx:.1} {gy:.1} ")),
+                    GlyphOp::Move(gx, gy) => { let _ = write!(path, "M{gx:.1} {gy:.1} "); }
+                    GlyphOp::Line(gx, gy) => { let _ = write!(path, "L{gx:.1} {gy:.1} "); }
+                    GlyphOp::Quad(x1, y1, gx, gy) => { let _ = write!(path, "Q{x1:.1} {y1:.1} {gx:.1} {gy:.1} "); }
+                    GlyphOp::Cubic(x1, y1, x2, y2, gx, gy) => {
+                        let _ = write!(path, "C{x1:.1} {y1:.1} {x2:.1} {y2:.1} {gx:.1} {gy:.1} ");
+                    }
                     GlyphOp::Close => path.push_str("Z "),
                 }
             }
-            self.outline_defs.borrow_mut().insert(key.clone(), path);
+            defs.insert(entry.key.clone(), path);
         }
-        Some(format!("<use href=\"#{key}\" transform=\"translate({x:.2} {y:.2}) scale({scale:.5} {flip:.5})\"/>", flip = -scale))
+        drop(defs);
+        out.push_str("<use href=\"#");
+        out.push_str(&entry.key);
+        out.push_str("\" transform=\"translate(");
+        write_fixed(out, x, 2);
+        out.push(' ');
+        write_fixed(out, y, 2);
+        out.push(')');
+        out.push_str(scale_attr);
+        out.push_str("\"/>");
     }
 
     /// `<defs>` markup for every glyph referenced so far.
@@ -156,14 +177,14 @@ impl TextMeasurer {
         let defs = self.outline_defs.borrow();
         let mut out = String::new();
         for (key, path) in defs.iter() {
-            out.push_str(&format!("    <path id=\"{key}\" d=\"{}\"/>\n", path.trim_end()));
+            let _ = write!(out, "    <path id=\"{key}\" d=\"{}\"/>\n", path.trim_end());
         }
         out
     }
 
-    /// Shape `text` and return `<use>` markup with the baseline at `baseline`,
-    /// plus the advance width. Glyph outlines come from the cache, so repeated
-    /// characters across layers only cost the transform.
+    /// Shape `text` once and return `<use>` markup with the baseline at
+    /// `baseline`, plus the advance width. Glyph outlines come from the cache,
+    /// so repeated characters across layers only cost the transform.
     pub fn outline(&self, text: &str, family: &str, size: f32, weight: u16, italic: bool,
         x: f32, baseline: f32) -> Option<(String, f32)>
     {
@@ -175,14 +196,18 @@ impl TextMeasurer {
             let mut buffer = rustybuzz::UnicodeBuffer::new();
             buffer.push_str(text);
             let shaped = rustybuzz::shape(&face, &[], buffer);
-            let mut markup = String::new();
+            let mut markup = String::with_capacity(text.len() * 24);
+            // The scale is the same for every glyph of this run.
+            let mut scale_attr = String::from(" scale(");
+            write_fixed(&mut scale_attr, scale, 5);
+            scale_attr.push(' ');
+            write_fixed(&mut scale_attr, -scale, 5);
+            scale_attr.push(')');
             let mut pen = 0.0f32;
             for (info, position) in shaped.glyph_infos().iter().zip(shaped.glyph_positions()) {
                 let glyph_x = x + (pen + position.x_offset as f32) * scale;
                 let glyph_y = baseline - position.y_offset as f32 * scale;
-                if let Some(glyph) = self.glyph_use(id, info.glyph_id as u16, glyph_x, glyph_y, scale) {
-                    markup.push_str(&glyph);
-                }
+                self.glyph_use(&mut markup, id, info.glyph_id as u16, glyph_x, glyph_y, &scale_attr);
                 pen += position.x_advance as f32;
             }
             Some((markup, pen * scale))
