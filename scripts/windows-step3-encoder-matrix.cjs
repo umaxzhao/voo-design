@@ -10,7 +10,7 @@ const OUT = "C:/Data/contention/step3";
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
   const result = await page.evaluate(async () => {
-    const { Muxer, ArrayBufferTarget } = await import("mp4-muxer");
+    const { Muxer, ArrayBufferTarget } = await import("/src/tmp_mp4.js");
     const canvas = document.createElement("canvas");
     canvas.width = 1280; canvas.height = 720;
     const ctx = canvas.getContext("2d");
