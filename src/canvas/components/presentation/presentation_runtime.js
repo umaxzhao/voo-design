@@ -82,11 +82,68 @@ async function pngPayload(canvas) {
   };
 }
 
+let imageWorkerPromise = null;
+const pendingImages = new Map();
+let nextImageRequest = 0;
+
+/** One module worker for every slide image; null when the platform lacks it. */
+function getImageWorker() {
+  if (imageWorkerPromise) return imageWorkerPromise;
+  imageWorkerPromise = Promise.resolve().then(() => {
+    if (
+      typeof Worker === "undefined" ||
+      typeof OffscreenCanvas === "undefined"
+    )
+      return null;
+    const worker = new Worker(
+      new URL("./presentation_image_worker.js", import.meta.url),
+      { type: "module" },
+    );
+    worker.onmessage = (event) => {
+      const entry = pendingImages.get(event.data?.id);
+      if (!entry) return;
+      pendingImages.delete(event.data.id);
+      if (event.data.error) entry.reject(new Error(event.data.error));
+      else
+        entry.resolve({
+          bytes: event.data.bytes,
+          mimeType: event.data.mimeType,
+          width: event.data.width,
+          height: event.data.height,
+        });
+    };
+    worker.onerror = (event) => {
+      const error = new Error(
+        event.message || "Presentation image worker failed",
+      );
+      for (const entry of pendingImages.values()) entry.reject(error);
+      pendingImages.clear();
+      worker.terminate();
+      imageWorkerPromise = null;
+    };
+    return worker;
+  });
+  return imageWorkerPromise;
+}
+
+/** Decode/draw/encode one image in the worker, or null when unsupported. */
+async function imageInWorker(src) {
+  const worker = await getImageWorker();
+  if (!worker) return null;
+  return new Promise((resolve, reject) => {
+    const id = ++nextImageRequest;
+    pendingImages.set(id, { resolve, reject });
+    worker.postMessage({ id, src });
+  });
+}
+
 export async function resolvePresentationImage(imageId) {
   const store = useDesignStore.getState();
   const src = store.images[imageId] ?? imageId;
   if (typeof src !== "string" || !/^(blob:|data:|https?:)/.test(src))
     throw new Error(`Presentation image is missing: ${imageId}`);
+  const offThread = await imageInWorker(src);
+  if (offThread) return offThread;
   const response = await fetch(src);
   if (!response.ok) throw new Error("Presentation image could not be loaded");
   const image = await createImageBitmap(await response.blob());
