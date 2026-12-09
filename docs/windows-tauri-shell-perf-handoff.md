@@ -42,6 +42,12 @@ C:\Data\voo_tauri_tools\node_modules\.bin\tauri.cmd build --no-bundle
 
 The binary is `src-tauri\target\release\voo-design-tauri.exe`. Use a separate `WEBVIEW2_USER_DATA_FOLDER` and do not touch `C:\Program Files\VOO Design`.
 
+## Startup finding
+
+A no-bundle candidate that keeps the installed app's identifier exits silently while the installed app is running. For isolated runs build the candidate with a separate identifier (for example `run.voo.design.tauri.perf` in a `--config` override). With that override the candidate stays alive.
+
+In this build, WebView2 remote debugging was not exposed by either `app.windows[].additionalBrowserArgs` or `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (no listener on the chosen port), so IPC could not be driven from outside. Use a Windows GUI agent or add a first-class debug configuration before repeating the measurement.
+
 ## Measurement
 
 1. Start the candidate with WebView2 remote debugging:
