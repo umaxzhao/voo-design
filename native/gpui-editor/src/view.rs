@@ -119,11 +119,15 @@ pub struct EditorView {
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
-    raster_cache: RefCell<Option<RasterEntry>>,
+    raster_tiles: RefCell<Option<TileSet>>,
     /// Pending debounced high-resolution redraw; replaced on every camera change.
     raster_settle: RefCell<Option<gpui::Task<()>>>,
     /// Key the pending redraw is for, so unchanged frames do not restart it.
     raster_pending: RefCell<Option<RasterKey>>,
+    /// Camera identity of the current tiles; a completed task with an older
+    /// generation must never overwrite the newer camera.
+    raster_key: RefCell<Option<RasterKey>>,
+    raster_generation: std::cell::Cell<u64>,
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
@@ -225,8 +229,8 @@ struct WindowBench {
     max_stretch: std::cell::Cell<f32>,
     /// Stretch at the most recent raster paint; 1.0 means sharp.
     last_stretch: std::cell::Cell<f32>,
-    /// Completed background raster redraws: (frame, scale, milliseconds).
-    raster_renders: std::cell::RefCell<Vec<(usize, f32, f64)>>,
+    /// Completed background raster redraws: (frame, scale, tiles, milliseconds).
+    raster_renders: std::cell::RefCell<Vec<(usize, f32, usize, f64)>>,
 }
 
 /// Phase of one benchmark frame: settle, pan, zoom, then settle again.
@@ -375,9 +379,11 @@ impl EditorView {
             draft_header: crate::voo::HeaderBuffer::default(),
             recents: Recents::load(),
             needs_text_measure: false,
-            raster_cache: RefCell::new(None),
+            raster_tiles: RefCell::new(None),
             raster_settle: RefCell::new(None),
             raster_pending: RefCell::new(None),
+            raster_key: RefCell::new(None),
+            raster_generation: std::cell::Cell::new(0),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
@@ -911,91 +917,142 @@ impl EditorView {
         })
     }
 
-    /// Paint the cached page raster. The bitmap holds `scale` pixels per
-    /// document unit and is drawn at the current zoom, so a zoom change shows
-    /// a stretched preview until the settle redraw replaces it.
-    fn paint_raster(&self, document: &Document, bounds: Bounds<Pixels>,
-        image: &Arc<RenderImage>, scale: f32, window: &mut Window)
+    /// Visible viewport in document coordinates: (x, y, width, height).
+    fn viewport_document(&self, bounds: Bounds<Pixels>) -> (f32, f32, f32, f32) {
+        (
+            -f32::from(self.pan.x) / self.zoom,
+            -f32::from(self.pan.y) / self.zoom,
+            f32::from(bounds.size.width) / self.zoom,
+            f32::from(bounds.size.height) / self.zoom,
+        )
+    }
+
+    /// Paint cached tiles stretched to the current camera. Returns
+    /// (painted anything, tiles are sharp and cover the viewport).
+    fn paint_tiles(&self, bounds: Bounds<Pixels>, needed: &[(i32, i32)],
+        key: &RasterKey, dpr: f32, window: &mut Window) -> (bool, bool)
     {
-        let page = Bounds::new(
-            point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
-            size(px(document.width * self.zoom), px(document.height * self.zoom)),
-        );
-        let _ = window.paint_image(page, Default::default(), image.clone(), 0, false);
+        let (painted, stretch) = {
+            let tiles = self.raster_tiles.borrow();
+            let Some(set) = tiles.as_ref() else { return (false, false) };
+            for ((column, row), image) in &set.tiles {
+                let half = TILE_SIZE as f32 / set.scale;
+                let rect = Bounds::new(
+                    point(bounds.origin.x + self.pan.x + px(*column as f32 * half * self.zoom),
+                        bounds.origin.y + self.pan.y + px(*row as f32 * half * self.zoom)),
+                    size(px(half * self.zoom), px(half * self.zoom)));
+                let _ = window.paint_image(rect, Default::default(), image.clone(), 0, false);
+            }
+            let stretch = dpr * self.zoom / set.scale.max(f32::EPSILON);
+            let sharp = set.key == *key && !set.tiles.is_empty()
+                && needed.iter().all(|index| set.tiles.contains_key(index));
+            (!set.tiles.is_empty(), if sharp { 1.0 } else { stretch })
+        };
         if let Some(bench) = self.window_bench.as_ref() {
-            let stretch = window.scale_factor().clamp(1.0, 2.0) * self.zoom / scale.max(f32::EPSILON);
             bench.max_stretch.set(bench.max_stretch.get().max(stretch));
             bench.last_stretch.set(stretch);
         }
+        (painted, (stretch - 1.0).abs() < 0.001)
     }
 
-    /// Composite documents that need blend modes, masks or clips into one
-    /// texture through the SVG export. Panning reuses the sharp texture; a
-    /// zoom change reuses it stretched and schedules a background redraw that
-    /// replaces it once the camera settles.
+    /// Preview the page from high-resolution tiles. Gesture frames reuse the
+    /// previous tiles stretched; once the camera settles, missing tiles are
+    /// rendered in the background at the exact device scale and installed.
     fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>,
         window: &mut Window, cx: &mut App) -> bool
     {
         let dpr = window.scale_factor().clamp(1.0, 2.0);
         let key = RasterKey::new(document, &self.assets, dpr, self.zoom);
-        let cached = self.raster_cache.borrow().as_ref()
-            .map(|entry| (entry.key.clone(), Arc::clone(&entry.image), entry.scale));
-        match cached {
-            Some((cached, image, scale)) if cached == key => {
-                self.paint_raster(document, bounds, &image, scale, window);
-                true
-            }
-            Some((cached, image, scale)) if cached.same_view(&key) => {
-                // Blurry only while the zoom moves; the redraw below settles it.
-                self.paint_raster(document, bounds, &image, scale, window);
-                self.schedule_raster_refresh(dpr, key, cx);
-                true
-            }
-            _ => {
-                self.schedule_raster_refresh(dpr, key, cx);
-                false
-            }
+        if self.raster_key.borrow().as_ref() != Some(&key) {
+            self.raster_key.replace(Some(key.clone()));
+            self.raster_generation.set(self.raster_generation.get() + 1);
         }
+        let viewport = self.viewport_document(bounds);
+        let needed = visible_tiles(document.width, document.height, viewport, dpr * self.zoom);
+        let (painted, sharp) = self.paint_tiles(bounds, &needed, &key, dpr, window);
+        if !sharp {
+            self.schedule_tiles(dpr, key, needed, cx);
+        }
+        painted
     }
 
-    /// Debounced background render at the current camera scale. Every call
-    /// replaces the pending task, so it starts only after the camera stops.
-    fn schedule_raster_refresh(&self, dpr: f32, key: RasterKey, cx: &mut App) {
-        // One pending redraw per camera state: continuous frames must not keep
-        // cancelling the debounce before it fires.
+    /// Debounced tile render. A call for the same camera key does not restart
+    /// the timer, and a task that finishes for an older generation is dropped.
+    fn schedule_tiles(&self, dpr: f32, key: RasterKey, _needed: Vec<(i32, i32)>, cx: &mut App) {
         if self.raster_pending.borrow().as_ref() == Some(&key) { return; }
         self.raster_pending.replace(Some(key.clone()));
+        let generation = self.raster_generation.get();
         let weak = self.entity.clone();
         let task = cx.spawn(async move |cx| {
             cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
             // Snapshot only after the debounce, so gesture frames allocate nothing.
-            let Some((document, assets, scale, key)) = weak.update(cx, |view, _| {
+            let Some((document, assets, scale, needed)) = weak.update(cx, |view, _| {
+                if view.raster_generation.get() != generation { return None; }
+                let bounds = view.stage_origin?;
+                let key = view.raster_key.borrow().clone()?;
+                let dpr = f32::from_bits(key.dpr);
+                let scale = dpr * view.zoom;
                 let document = view.history.document();
-                let key = RasterKey::new(document, &view.assets, dpr, view.zoom);
-                let scale = raster_scale(document.width, document.height, dpr * view.zoom);
-                Some((document.clone(), view.assets.clone(), scale, key))
+                let viewport = view.viewport_document(bounds);
+                let needed: Vec<(i32, i32)> = visible_tiles(document.width, document.height, viewport, scale)
+                    .into_iter()
+                    .filter(|index| view.raster_tiles.borrow().as_ref()
+                        .map(|set| set.key != key || !set.tiles.contains_key(index))
+                        .unwrap_or(true))
+                    .collect();
+                if needed.is_empty() { return None; }
+                Some((document.clone(), view.assets.clone(), scale, needed))
             }).ok().flatten() else { return };
             let started = std::time::Instant::now();
             let rendered = cx.background_executor().spawn(async move {
-                let png = document_to_png(&document, &assets, scale)?;
-                let mut rgba = image::load_from_memory(&png).map_err(|error| error.to_string())?.into_rgba8();
-                for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
-                Ok::<_, String>(rgba)
+                let measurer = crate::text_measure::TextMeasurer::new();
+                let svg = document_to_svg_with_text(&document, &assets, Some(&measurer), true);
+                let mut options = resvg::usvg::Options::default();
+                *options.fontdb_mut() = measurer.database().clone();
+                let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+                let mut tiles = Vec::new();
+                for (column, row) in needed {
+                    let mut pixmap = resvg::tiny_skia::Pixmap::new(TILE_SIZE, TILE_SIZE)
+                        .ok_or_else(|| "invalid tile size".to_string())?;
+                    let transform = resvg::tiny_skia::Transform::from_scale(scale, scale)
+                        .post_translate(-(column as f32 * TILE_SIZE as f32), -(row as f32 * TILE_SIZE as f32));
+                    resvg::render(&tree, transform, &mut pixmap.as_mut());
+                    let mut rgba = image::RgbaImage::from_raw(TILE_SIZE, TILE_SIZE, pixmap.data().to_vec())
+                        .ok_or_else(|| "invalid tile pixels".to_string())?;
+                    for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
+                    tiles.push(((column, row), rgba));
+                }
+                Ok::<_, String>(tiles)
             }).await;
             let elapsed = started.elapsed().as_secs_f64() * 1000.0;
-            let Ok(rgba) = rendered else { return };
+            let Ok(rendered) = rendered else { return; };
             weak.update(cx, |view, cx| {
-                // The camera may have moved on while the render ran.
-                let current = RasterKey::new(view.history.document(), &view.assets, dpr, view.zoom);
+                // A newer camera owns the view now; never overwrite it.
+                if view.raster_generation.get() != generation { return; }
+                let Some(key) = view.raster_key.borrow().clone() else { return };
+                let scale = f32::from_bits(key.dpr) * view.zoom;
+                let mut set = view.raster_tiles.borrow_mut();
+                let entry = set.get_or_insert_with(|| TileSet { key: key.clone(), scale, tiles: HashMap::new() });
+                if entry.key != key {
+                    *entry = TileSet { key: key.clone(), scale, tiles: HashMap::new() };
+                }
+                for (index, rgba) in rendered {
+                    entry.tiles.insert(index, Arc::new(RenderImage::new([Frame::new(rgba)])));
+                }
+                if entry.tiles.len() > MAX_TILES {
+                    let visible = view.stage_origin.map(|bounds| visible_tiles(
+                        view.history.document().width, view.history.document().height,
+                        view.viewport_document(bounds), scale)).unwrap_or_default();
+                    entry.tiles.retain(|index, _| visible.contains(index));
+                }
+                let tile_count = entry.tiles.len();
+                drop(set);
+                if let Some(bench) = view.window_bench.as_ref() {
+                    bench.raster_renders.borrow_mut().push(
+                        (bench.intervals.len(), scale, tile_count, elapsed));
+                }
                 if view.raster_pending.borrow().as_ref() == Some(&key) {
                     view.raster_pending.replace(None);
-                }
-                if current != key { return; }
-                view.raster_cache.replace(Some(RasterEntry {
-                    key: current, scale, image: Arc::new(RenderImage::new([Frame::new(rgba)])),
-                }));
-                if let Some(bench) = view.window_bench.as_ref() {
-                    bench.raster_renders.borrow_mut().push((bench.intervals.len(), scale, elapsed));
                 }
                 cx.notify();
             }).ok();
@@ -1401,7 +1458,7 @@ impl EditorView {
                 "rasterMaxStretch": bench.max_stretch.get(),
                 "rasterLastStretch": bench.last_stretch.get(),
                 "rasterRenders": bench.raster_renders.borrow().iter()
-                    .map(|(frame, scale, ms)| serde_json::json!({ "frame": frame, "scale": scale, "ms": ms }))
+                    .map(|(frame, scale, tiles, ms)| serde_json::json!({ "frame": frame, "scale": scale, "tiles": tiles, "ms": ms }))
                     .collect::<Vec<_>>(),
                 "paint": bench.profile.to_json(),
                 "shapeCache": {
@@ -5511,24 +5568,44 @@ impl RasterKey {
     }
 
     /// Same document, page and display density, only the zoom differs.
+    #[allow(dead_code)] // used by the preview tests
     fn same_view(&self, other: &Self) -> bool {
         self.revision == other.revision && self.assets == other.assets
             && self.dpr == other.dpr && self.page == other.page
     }
 }
 
-struct RasterEntry {
+/// Device-pixel size of one preview tile.
+const TILE_SIZE: u32 = 512;
+/// Tiles kept at once; one 512² RGBA tile is 1 MiB.
+const MAX_TILES: usize = 96;
+
+/// High-resolution tiles for one camera identity, in document space.
+struct TileSet {
     key: RasterKey,
     /// Bitmap pixels per document unit.
     scale: f32,
-    image: Arc<RenderImage>,
+    tiles: HashMap<(i32, i32), Arc<RenderImage>>,
 }
 
-/// Scale for a preview bitmap: the wanted camera scale, capped by the
-/// per-viewport pixel budget so a deep zoom cannot exhaust memory.
-fn raster_scale(width: f32, height: f32, wanted: f32) -> f32 {
-    let budget = (16_777_216.0 / (width * height).max(1.0)).sqrt();
-    wanted.clamp(0.1, 8.0).min(budget).max(0.1)
+/// Tile indices covering the visible viewport, clamped to the page.
+fn visible_tiles(width: f32, height: f32, viewport: (f32, f32, f32, f32), scale: f32) -> Vec<(i32, i32)> {
+    let (x, y, w, h) = viewport;
+    let tile = TILE_SIZE as f32;
+    let max_col = ((width * scale) / tile).ceil() as i32;
+    let max_row = ((height * scale) / tile).ceil() as i32;
+    if max_col <= 0 || max_row <= 0 { return Vec::new(); }
+    let col0 = ((x * scale) / tile).floor() as i32;
+    let row0 = ((y * scale) / tile).floor() as i32;
+    let col1 = (((x + w) * scale) / tile).floor() as i32;
+    let row1 = (((y + h) * scale) / tile).floor() as i32;
+    let mut tiles = Vec::new();
+    for row in row0.max(0)..=row1.min(max_row - 1) {
+        for col in col0.max(0)..=col1.min(max_col - 1) {
+            tiles.push((col, row));
+        }
+    }
+    tiles
 }
 
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
@@ -8729,13 +8806,18 @@ mod tests {
     }
 
     #[test]
-    fn raster_scale_respects_the_pixel_budget() {
-        assert_eq!(raster_scale(100.0, 100.0, 2.0), 2.0);
-        // A deep zoom on a big page is capped rather than allocating gigabytes.
-        let scale = raster_scale(4000.0, 4000.0, 8.0);
-        assert!(scale < 8.0);
-        assert!((4000.0 * scale) * (4000.0 * scale) <= 16_777_216.0 + 1.0);
-        assert_eq!(raster_scale(10.0, 10.0, 0.0), 0.1);
+    fn visible_tiles_cover_the_viewport_and_clamp_to_the_page() {
+        // 1000x800 page, 512px tiles at scale 1: the viewport spans 2x2 tiles.
+        let tiles = visible_tiles(1000.0, 800.0, (100.0, 100.0, 900.0, 600.0), 1.0);
+        assert!(tiles.contains(&(0, 0)));
+        assert!(tiles.contains(&(1, 1)));
+        assert!(!tiles.contains(&(2, 0)));
+        // Deep zoom: more tiles, never outside the page.
+        let deep = visible_tiles(1000.0, 800.0, (0.0, 0.0, 400.0, 400.0), 8.0);
+        assert!(deep.len() > tiles.len());
+        assert!(deep.iter().all(|(col, row)| *col <= 15 && *row <= 12));
+        // A viewport outside the page paints nothing.
+        assert!(visible_tiles(1000.0, 800.0, (2000.0, 2000.0, 100.0, 100.0), 1.0).is_empty());
     }
 
     #[test]
