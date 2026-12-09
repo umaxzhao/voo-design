@@ -1687,7 +1687,9 @@ impl Document {
     /// Snap a pending move to nearby node edges and centers. Returns the
     /// adjusted delta plus the guide lines that produced it.
     pub fn snap_move(&self, moving: &HashSet<String>, dx: f32, dy: f32, threshold: f32) -> Snap {
-        let roots = self.selection_roots(moving);
+        let roots: HashSet<String> = self.selection_roots(moving).into_iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == id))
+            .collect();
         if roots.is_empty() { return Snap::default(); }
         let subtree = self.subtree_ids(&roots);
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
@@ -1697,13 +1699,18 @@ impl Document {
         let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
         let mut targets_x = vec![0.0, self.width / 2.0, self.width];
         let mut targets_y = vec![0.0, self.height / 2.0, self.height];
+        // Spans along each axis, used for equal-spacing detection.
+        let mut spans_x: Vec<(f32, f32)> = vec![(0.0, self.width)];
+        let mut spans_y: Vec<(f32, f32)> = vec![(0.0, self.height)];
         for node in &self.nodes {
             if !node.visible || node.opacity <= 0.0 || subtree.contains(&node.id) { continue; }
             targets_x.extend([node.x, node.x + node.width / 2.0, node.x + node.width]);
             targets_y.extend([node.y, node.y + node.height / 2.0, node.y + node.height]);
+            spans_x.push((node.x, node.x + node.width));
+            spans_y.push((node.y, node.y + node.height));
         }
         // (distance, adjustment, snapped target line)
-        let best = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
+        let best_edge = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
             let mut best: Option<(f32, f32, f32)> = None;
             for edge in edges {
                 for target in targets {
@@ -1715,16 +1722,53 @@ impl Document {
             }
             best
         };
-        let snap_x = best([left + dx, (left + right) / 2.0 + dx, right + dx], &targets_x);
-        let snap_y = best([top + dy, (top + bottom) / 2.0 + dy, bottom + dy], &targets_y);
+        // Equal gaps between the nearest neighbours on both sides.
+        let best_spacing = |edges: [f32; 3], delta: f32, spans: &[(f32, f32)]| -> Option<(f32, f32, f32, f32)> {
+            let (start, end) = (edges[0] + delta, edges[2] + delta);
+            let left_neighbour = spans.iter().filter(|(_, span_end)| *span_end <= start + threshold)
+                .max_by(|a, b| a.1.total_cmp(&b.1))?;
+            let right_neighbour = spans.iter().filter(|(span_start, _)| *span_start >= end - threshold)
+                .min_by(|a, b| a.0.total_cmp(&b.0))?;
+            let gap = ((right_neighbour.0 - left_neighbour.1) - (end - start)) / 2.0;
+            if gap < 0.0 { return None; }
+            let adjust = left_neighbour.1 + gap - start;
+            if adjust.abs() > threshold { return None; }
+            Some((adjust, gap, left_neighbour.1, right_neighbour.0))
+        };
+
         let mut guides = Vec::new();
-        if let Some((_, _, target)) = snap_x { guides.push(SnapGuide { vertical: true, position: target }); }
-        if let Some((_, _, target)) = snap_y { guides.push(SnapGuide { vertical: false, position: target }); }
-        Snap {
-            dx: dx + snap_x.map_or(0.0, |(_, adjust, _)| adjust),
-            dy: dy + snap_y.map_or(0.0, |(_, adjust, _)| adjust),
-            guides,
+        let mut spacings = Vec::new();
+        let edge_x = best_edge([left + dx, (left + right) / 2.0 + dx, right + dx], &targets_x);
+        let space_x = best_spacing([left, (left + right) / 2.0, right], dx, &spans_x);
+        let mut snap_dx = dx;
+        match (space_x, edge_x) {
+            (Some((adjust, gap, from, to)), best) if best.is_none_or(|(distance, _, _)| adjust.abs() <= distance) => {
+                snap_dx = dx + adjust;
+                spacings.push(SpacingGuide { horizontal: true, start: from, end: (from + gap), gap });
+                spacings.push(SpacingGuide { horizontal: true, start: (to - gap), end: to, gap });
+            }
+            (_, Some((_, adjust, target))) => {
+                snap_dx = dx + adjust;
+                guides.push(SnapGuide { vertical: true, position: target });
+            }
+            _ => {}
         }
+        let edge_y = best_edge([top + dy, (top + bottom) / 2.0 + dy, bottom + dy], &targets_y);
+        let space_y = best_spacing([top, (top + bottom) / 2.0, bottom], dy, &spans_y);
+        let mut snap_dy = dy;
+        match (space_y, edge_y) {
+            (Some((adjust, gap, from, to)), best) if best.is_none_or(|(distance, _, _)| adjust.abs() <= distance) => {
+                snap_dy = dy + adjust;
+                spacings.push(SpacingGuide { horizontal: false, start: from, end: (from + gap), gap });
+                spacings.push(SpacingGuide { horizontal: false, start: (to - gap), end: to, gap });
+            }
+            (_, Some((_, adjust, target))) => {
+                snap_dy = dy + adjust;
+                guides.push(SnapGuide { vertical: false, position: target });
+            }
+            _ => {}
+        }
+        Snap { dx: snap_dx, dy: snap_dy, guides, spacings }
     }
 
     /// Equalize the gaps between selected roots along one axis. The first and
@@ -1864,6 +1908,17 @@ pub struct Snap {
     pub dx: f32,
     pub dy: f32,
     pub guides: Vec<SnapGuide>,
+    pub spacings: Vec<SpacingGuide>,
+}
+
+/// An equal-gap hint: a bar from `start` to `end` on one axis with the gap size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpacingGuide {
+    /// True for a horizontal bar (measuring a horizontal gap).
+    pub horizontal: bool,
+    pub start: f32,
+    pub end: f32,
+    pub gap: f32,
 }
 
 /// An in-memory clipboard of copied nodes, keeping the flat order intact.
@@ -3473,6 +3528,24 @@ mod tests {
         }
         assert_eq!(document.nested_variant_axes("outer"),
             vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
+    }
+
+    #[test]
+    fn spacing_snaps_center_a_box_between_neighbours() {
+        let mut document = Document::new(1000.0, 200.0);
+        document.add(Node::rect(100.0, 0.0, 50.0, 100.0));
+        document.add(Node::rect(250.0, 0.0, 50.0, 100.0));
+        let moving = document.add(Node::rect(0.0, 0.0, 40.0, 40.0));
+        // Between the two neighbours the equal gaps are (100 - 40) / 2 = 30,
+        // so the box lands at x=180.
+        let snap = document.snap_move(&HashSet::from([moving]), 175.0, 0.0, 8.0);
+        assert!((snap.dx - 180.0).abs() < 0.01, "{:?}", snap.dx);
+        assert_eq!(snap.spacings.len(), 2);
+        assert!(snap.spacings.iter().all(|spacing| (spacing.gap - 30.0).abs() < 0.01));
+        assert!(snap.spacings.iter().all(|spacing| spacing.horizontal));
+        // Far away nothing snaps.
+        let snap = document.snap_move(&HashSet::from(["missing".to_string()]), 0.0, 0.0, 8.0);
+        assert!(snap.spacings.is_empty());
     }
 
     #[test]

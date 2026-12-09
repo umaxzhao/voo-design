@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -115,6 +115,7 @@ struct Drag {
     last: Point<Pixels>,
     snapshot: Option<Document>,
     guides: Vec<SnapGuide>,
+    spacings: Vec<SpacingGuide>,
     additive: bool,
     moved: bool,
 }
@@ -596,6 +597,7 @@ impl EditorView {
                     last: position,
                     snapshot: Some(self.history.document().clone()),
                     guides: Vec::new(),
+                    spacings: Vec::new(),
                     additive: false,
                     moved: false,
                 });
@@ -621,6 +623,7 @@ impl EditorView {
             last: position,
             snapshot: Some(self.history.document().clone()),
             guides: Vec::new(),
+            spacings: Vec::new(),
             additive: false,
             moved: false,
         });
@@ -1339,6 +1342,7 @@ impl EditorView {
             last: event.position,
             snapshot: None,
             guides: Vec::new(),
+            spacings: Vec::new(),
             additive: false,
             moved: false,
         });
@@ -1364,7 +1368,7 @@ impl EditorView {
                         let position = Self::anchor_screen(&node,
                             anchor.x + handle.0, anchor.y + handle.1, bounds, self.zoom);
                         if near(position, event.position) {
-                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
+                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), spacings: Vec::new(), additive: false, moved: false });
                             cx.notify();
                             return;
                         }
@@ -1376,13 +1380,13 @@ impl EditorView {
                         } else if !self.selected_anchors.contains(&index) {
                             self.selected_anchors = HashSet::from([index]);
                         }
-                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
+                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), spacings: Vec::new(), additive: false, moved: false });
                         cx.notify();
                         return;
                     }
                 }
                 // Empty press inside the focused path starts an anchor marquee.
-                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: None, guides: Vec::new(), additive: event.modifiers.shift, moved: false });
+                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: None, guides: Vec::new(), spacings: Vec::new(), additive: event.modifiers.shift, moved: false });
                 cx.notify();
                 return;
             }
@@ -1394,6 +1398,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             });
@@ -1407,6 +1412,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             });
@@ -1431,6 +1437,7 @@ impl EditorView {
                             last: event.position,
                             snapshot: None,
                             guides: Vec::new(),
+                            spacings: Vec::new(),
                             additive: false,
                             moved: false,
                         });
@@ -1475,6 +1482,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: None,
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive,
                 moved: false,
             })
@@ -1491,6 +1499,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             })
@@ -1543,6 +1552,7 @@ impl EditorView {
                 };
                 if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
                     drag.guides = snap.guides;
+                    drag.spacings = snap.spacings;
                     drag.moved = true;
                     cx.notify();
                 }
@@ -2680,6 +2690,35 @@ impl EditorView {
                     Bounds::new(point(bounds.origin.x, y), size(bounds.size.width, px(1.0)))
                 };
                 window.paint_quad(fill(bounds, rgb(0xff5c8a)));
+            }
+            let center = self.selection_bounds().map(|(x, y, width, height)| (
+                x + width / 2.0, y + height / 2.0)).unwrap_or((0.0, 0.0));
+            for spacing in &drag.spacings {
+                let bar = if spacing.horizontal {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(spacing.start * self.zoom),
+                            bounds.origin.y + self.pan.y + px(center.1 * self.zoom)),
+                        size(px((spacing.end - spacing.start) * self.zoom), px(1.0)))
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(center.0 * self.zoom),
+                            bounds.origin.y + self.pan.y + px(spacing.start * self.zoom)),
+                        size(px(1.0), px((spacing.end - spacing.start) * self.zoom)))
+                };
+                window.paint_quad(fill(bar, rgb(0xff5c8a)));
+                let label = format!("{:.0}", spacing.gap);
+                let run = TextRun {
+                    len: label.len(),
+                    font: font(SharedString::from(".SystemUIFont")),
+                    color: rgb(0xff8cb0).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
+                let _ = shaped.paint(
+                    point(bar.origin.x, bar.origin.y - px(13.0)), px(13.0), window, cx);
             }
         }
     }
