@@ -93,3 +93,29 @@ canvas) performs the conversion.
   been inspected on a display yet; verify it on a desktop before relying on it.
 - Emoji need an emoji family first in the font list, otherwise usvg renders the
   whole line as .notdef boxes; the exporter does that automatically.
+
+## Cross-renderer consistency
+
+The same document is drawn by three renderers. This is what each supports
+today; entries marked (approx) are known approximations.
+
+| Feature | GPUI canvas | macOS CALayer | SVG/PNG export |
+| --- | --- | --- | --- |
+| Solid fill, opacity | yes | yes | yes |
+| Gradient fill | quads only | no (solid fallback) | yes |
+| Corner radius | images (banded approx) | yes | yes |
+| Stroke (node/PSD) | quads, paths, images | yes | yes (centered positions) |
+| Drop shadow / glow | quads | yes | yes |
+| Image crop | yes | contentsRect | yes |
+| Blend modes | no | yes | yes |
+| Image masks / clips | no | yes | yes |
+| Text: plain | yes | yes | yes |
+| Text: rich runs | yes (one size per line before segmentation) | yes | yes (estimated before real measurement) |
+| Text: vertical | yes (Latin upright) | yes (rotation best-effort) | yes (Latin rotated) |
+| Text: rotation | no | yes | yes |
+| Shape rotation | quads | yes | yes |
+
+The GPUI column is limited by GPUI's public primitives (no blend modes, no
+glyph rotation, rectangular masks only). The raster compositing fallback
+covers documents that need blend modes or masks on platforms without the
+CALayer overlay.

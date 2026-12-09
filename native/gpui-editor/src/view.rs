@@ -4157,7 +4157,10 @@ pub(crate) fn document_to_svg_with(
             "text" => {
                 let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
                 let content = apply_text_case(raw, node.extra.get("textCase").and_then(Value::as_str));
-                if content.is_empty() { continue; }
+                if content.is_empty() {
+                    for _ in &clips { out.push_str("  </g>\n"); }
+                    continue;
+                }
                 let font_size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
                 let family = node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("sans-serif").to_owned();
                 let weight = font_weight(node);
@@ -4222,6 +4225,7 @@ pub(crate) fn document_to_svg_with(
                             svg_escape(&glyph_fill), svg_escape(&glyph_family), svg_escape(&glyph)));
                     }
                     out.push_str("  </g>\n");
+                    for _ in &clips { out.push_str("  </g>\n"); }
                     continue;
                 }
                 let mut line_start = 0;
@@ -5089,6 +5093,21 @@ mod tests {
         assert_eq!(bottom, 0.0);
         // Fewer rows than the window.
         assert_eq!(visible_row_window(5, 0.0, 30.0, 40), (0, 5, 0.0, 0.0));
+    }
+
+    #[test]
+    fn svg_export_stays_well_formed_for_early_continue_branches() {
+        // Regression: vertical and empty text used to skip the clip group close.
+        let mut document = Document::new(200.0, 100.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 200.0, 100.0));
+        let mut vertical = Node::text(20.0, 20.0, "竖排AB");
+        vertical.extra.insert("direction".into(), Value::String("vertical".into()));
+        document.add_to(vertical, &frame).unwrap();
+        document.add_to(Node::text(20.0, 60.0, ""), &frame).unwrap();
+        let svg = document_to_svg(&document, &[]);
+        assert_eq!(svg.matches("<g").count(), svg.matches("</g>").count(), "{svg}");
+        let options = resvg::usvg::Options::default();
+        assert!(resvg::usvg::Tree::from_str(&svg, &options).is_ok(), "invalid SVG:\n{svg}");
     }
 
     #[test]
