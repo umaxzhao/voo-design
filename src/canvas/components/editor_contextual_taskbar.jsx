@@ -536,7 +536,7 @@ function EditorContextualTaskBar({
           };
           })();
         }
-        if (!storyboardRef.current?.length) {
+        if (operation.op !== "add" && !storyboardRef.current?.length) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
         }
         commitStoryboard((shots) => applyStoryboardOperation(shots, operation));
