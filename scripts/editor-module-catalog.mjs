@@ -102,7 +102,7 @@ export const EDITOR_MODULES = [
       "src/canvas/storyboard/*", "src/canvas/components/storyboard_review.jsx", "src/canvas/components/bezier_easing_editor.jsx",
       "tests/unit/storyboard_*.test.*", "tests/unit/motion_*.test.*", "tests/unit/video_output_presets.test.js", "tests/unit/bezier_easing_editor.test.jsx",
       "src/canvas/components/editor_zoom.jsx", "src/canvas/editor/node-hit-test.js",
-      "tests/unit/scene_motion_timeline.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
+      "tests/unit/scene_motion_timeline.test.js", "tests/unit/selection_transform_chrome.test.js", "tests/e2e/editor-motion-timeline.e2e.mjs",
       "src/canvas/components/editor_hooks/editor_camera_restore.js",
       "tests/unit/document_tab_camera_restore.test.js",
       "tests/unit/free-artwork-hit-regions.test.js", "src/canvas/editor/frame-canvas-labels.js", "tests/unit/frame-canvas-labels.test.js",

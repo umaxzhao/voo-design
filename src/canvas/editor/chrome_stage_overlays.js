@@ -72,8 +72,8 @@ export function drawTextDraftRect(ctx, rect, viewport) {
 }
 
 /**
- * The transform-selection chrome: a dashed box for the dragged target rect,
- * four corner resize handles, and a rotation grip above the top edge.
+ * The transform-selection chrome: a dashed box for the dragged target rect and
+ * four corner resize handles. Rotation lives on those corner rings.
  */
 export function drawSelectionTransformBox(ctx, box, viewport) {
   const { rotation = 0, rect = box } = box ?? {};
@@ -121,17 +121,6 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
   ctx.setLineDash([6 / viewport.zoom, 4 / viewport.zoom]);
   ctx.strokeRect(rect.x, rect.y, rect.width, rect.height);
   ctx.setLineDash([]);
-
-  // Rotation grip: a small line above the top edge with a dot.
-  const gripY = rect.y - 24 / viewport.zoom;
-  ctx.beginPath();
-  ctx.moveTo(cx, rect.y);
-  ctx.lineTo(cx, gripY);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.arc(cx, gripY - 6 / viewport.zoom, 5 / viewport.zoom, 0, Math.PI * 2);
-  ctx.fillStyle = SELECTION_COLOR;
-  ctx.fill();
 
   // Four corner handles, matching object-selection chrome.
   const size = 7 / viewport.zoom;
