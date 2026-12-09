@@ -38,35 +38,15 @@ function outermostOf(doc, node, chain) {
 }
 
 /**
- * Canvas clicks stay on the current level. The first click selects the
- * outermost frame; a click inside the current selection keeps it; a click in
- * a sibling branch selects that sibling. Deeper layers are a double-click.
+ * A click selects what is actually painted under the pointer: the visible
+ * child (or its ordinary group unit) before the Frame that contains it. A
+ * Frame is selected only when the pointer lands on its empty surface or its
+ * border, where hit testing returns the Frame itself. Double-click still
+ * walks outward/inward through `canvasDrillTarget`.
  */
-export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
+export function canvasClickTarget(doc, node) {
   if (!node) return null;
-  const chain = ancestorChain(doc, node);
-  if (selectedGroupId && chain.some(item => item.id === selectedGroupId)) {
-    return chain.find(item => item.id === selectedGroupId);
-  }
-  const selected = new Set(selectedIds);
-  let deepest = -1;
-  chain.forEach((item, index) => { if (selected.has(item.id)) deepest = index; });
-  if (deepest >= 0) return chain[deepest];
-
-  const byId = indexedNodes(doc?.nodes ?? []);
-  const contextIds = selectedGroupId ? [selectedGroupId] : selectedIds;
-  for (const id of contextIds) {
-    let current = byId.get(id);
-    const seen = new Set();
-    while (current && !seen.has(current.id)) {
-      seen.add(current.id);
-      const parentId = current.parentId ?? null;
-      const peer = chain.find(item => (item.parentId ?? null) === parentId);
-      if (peer && peer.id !== current.id) return peer;
-      current = current.parentId ? byId.get(current.parentId) : null;
-    }
-  }
-  return outermostOf(doc, node, chain);
+  return frameSelectionUnit(doc, node);
 }
 
 /** One double-click moves one step from the current selection toward `node`. */

@@ -98,11 +98,11 @@ describe("Level-by-level canvas selection", () => {
   const other = { ...frame, id: "other", parentId: "page", x: 500 };
   const doc = { nodes: [page, section, card, title, other] };
 
-  it("selects the outermost frame on the first click and siblings after that", () => {
-    expect(canvasClickTarget(doc, title, {}).id).toBe("page");
-    expect(canvasClickTarget(doc, title, { selectedIds: ["page"] }).id).toBe("page");
-    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("section");
-    expect(canvasClickTarget(doc, other, { selectedIds: ["section"] }).id).toBe("other");
+  it("selects the visible child before any containing frame", () => {
+    expect(canvasClickTarget(doc, title).id).toBe("title");
+    expect(canvasClickTarget(doc, card).id).toBe("card");
+    expect(canvasClickTarget(doc, section).id).toBe("section");
+    expect(canvasClickTarget(doc, other).id).toBe("other");
   });
 
   it("moves one level closer on each double-click, then edits the leaf", () => {
@@ -127,5 +127,28 @@ describe("Frame hit surfaces", () => {
     expect(nodeAtPoint({ nodes: [{ ...frame, isFrame: false }, first] }, { x: 300, y: 230 })).toBeNull();
     expect(nodeAtPoint({ nodes: [{ ...frame, visible: false }, first] }, { x: 116, y: 116 })).toBeNull();
     expect(nodeAtPoint({ nodes: [{ ...frame, locked: true }, first] }, { x: 116, y: 116 })).toBeNull();
+  });
+
+  it("prefers the visible leaf in nested frames and keeps each frame surface", () => {
+    const nested = { ...frame, id: "nested", parentId: frame.id, x: 100, y: 100, width: 200, height: 200 };
+    const leaf = { ...first, id: "leaf", parentId: nested.id, x: 140, y: 140 };
+    const doc = { nodes: [frame, nested, leaf] };
+    expect(nodeAtPoint(doc, { x: 150, y: 150 })?.id).toBe("leaf");
+    expect(nodeAtPoint(doc, { x: 280, y: 280 })?.id).toBe("nested");
+    expect(nodeAtPoint(doc, { x: 20, y: 20 })?.id).toBe("frame");
+    expect(canvasClickTarget(doc, nodeAtPoint(doc, { x: 150, y: 150 })).id).toBe("leaf");
+    expect(canvasClickTarget(doc, nodeAtPoint(doc, { x: 280, y: 280 })).id).toBe("nested");
+  });
+
+  it("skips locked or hidden children without losing the frame surface", () => {
+    const doc = { nodes: [frame, { ...first, id: "locked-child", locked: true }, { ...second, id: "hidden-child", visible: false }] };
+    expect(nodeAtPoint(doc, { x: 116, y: 116 })?.id).toBe("frame");
+    expect(nodeAtPoint(doc, { x: 216, y: 116 })?.id).toBe("frame");
+  });
+
+  it("hits a rotated child through its local coordinates", () => {
+    const rotated = { ...first, id: "rotated", x: 100, y: 100, width: 40, height: 40, rotation: 45 };
+    const doc = { nodes: [frame, rotated] };
+    expect(nodeAtPoint(doc, { x: 120, y: 120 })?.id).toBe("rotated");
   });
 });
