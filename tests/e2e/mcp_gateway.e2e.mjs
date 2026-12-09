@@ -227,6 +227,7 @@ try {
       case "setScope": return manager.setScope(value);
       case "rotateToken": return manager.rotateToken();
       case "clearAudit": return manager.clearAudit();
+      case "exportAudit": return manager.exportAudit();
       case "checkCanvas": return manager.checkCanvas();
       default: throw new Error(`Unknown MCP gateway operation: ${operation}`);
     }
@@ -241,6 +242,7 @@ try {
         setScope: (scope) => window.__vooMcpGateway("setScope", scope),
         rotateToken: () => window.__vooMcpGateway("rotateToken"),
         clearAudit: () => window.__vooMcpGateway("clearAudit"),
+        exportAudit: () => window.__vooMcpGateway("exportAudit"),
         checkCanvas: () => window.__vooMcpGateway("checkCanvas"),
       },
     };
@@ -283,6 +285,18 @@ try {
   const audit = gatewaySection.getByTestId("mcp-gateway-audit");
   if (!(await audit.getByText("inspect_layer_tree").count())) throw new Error("Audit did not record tool calls");
   if ((await audit.innerText()).match(/[a-f0-9]{48}/)) throw new Error("Audit leaked a full token");
+  if (!(await audit.getByText(/arguments|document text|参数|文稿内容/).isVisible())) throw new Error("Missing export privacy hint");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    audit.getByText(/^(Export audit|导出审计)$/).click(),
+  ]);
+  const exported = JSON.parse(fs.readFileSync(await download.path(), "utf8"));
+  if (!Array.isArray(exported.entries) || !exported.entries.length) throw new Error("Exported audit has no entries");
+  if (/[a-f0-9]{48}/.test(JSON.stringify(exported))) throw new Error("Exported audit leaked a full token");
+  for (const entry of exported.entries) {
+    const keys = Object.keys(entry).sort().join(",");
+    if (keys !== "at,durationMs,errorCode,ok,scope,tool") throw new Error(`Unexpected audit fields: ${keys}`);
+  }
   await audit.getByText(/^(Clear|清空)$/).click();
   await page.waitForFunction(() => !document.querySelector("[data-testid='mcp-gateway-audit']")?.innerText.includes("inspect_layer_tree"));
 

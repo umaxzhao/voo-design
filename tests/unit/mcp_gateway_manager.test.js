@@ -147,6 +147,26 @@ describe("MCP gateway manager", () => {
     expect(createMcpGatewayManager({ stateFile: file }).status().audit).toEqual([]);
   });
 
+  it("exports only sanitized audit metadata", async () => {
+    const file = stateFile();
+    let captured;
+    const manager = createMcpGatewayManager({
+      stateFile: file,
+      startServer: async (options) => { captured = options; return fakeRuntime(options.port); },
+    });
+    await manager.setEnabled(true);
+    captured.onToolCall({ tool: "create_shape", scope: "write", ok: false, durationMs: 12, errorCode: "toolError", token: "SECRET", args: { secret: "DOC" } });
+    const exported = manager.exportAudit();
+    expect(Object.keys(exported).sort()).toEqual(["auditLimit", "entries", "exportedAt", "retentionDays", "version"]);
+    expect(exported.entries[0]).toEqual({
+      at: expect.any(String), tool: "create_shape", scope: "write", ok: false, durationMs: 12, errorCode: "toolError",
+    });
+    const text = JSON.stringify(exported);
+    expect(text).not.toContain("SECRET");
+    expect(text).not.toContain("DOC");
+    expect(text).not.toContain("arguments");
+  });
+
   it("drops audit entries older than the retention window", () => {
     const file = stateFile();
     fs.writeFileSync(file, JSON.stringify({

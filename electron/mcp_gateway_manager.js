@@ -25,6 +25,7 @@ export const MCP_GATEWAY_IPC_CHANNEL = Object.freeze({
   ROTATE_TOKEN: "mcpGateway:rotateToken",
   SET_SCOPE: "mcpGateway:setScope",
   CLEAR_AUDIT: "mcpGateway:clearAudit",
+  EXPORT_AUDIT: "mcpGateway:exportAudit",
   CHECK_CANVAS: "mcpGateway:checkCanvas",
 });
 
@@ -145,6 +146,16 @@ export function createMcpGatewayManager({
     return status();
   }
 
+  function exportAudit() {
+    return {
+      version: 1,
+      exportedAt: new Date(now()).toISOString(),
+      auditLimit: MCP_GATEWAY_MAX_AUDIT,
+      retentionDays: Math.round(MCP_GATEWAY_AUDIT_MAX_AGE_MS / (24 * 60 * 60 * 1000)),
+      entries: sanitizeAudit(state.audit, now()),
+    };
+  }
+
   async function start() {
     if (runtime) return status();
     try {
@@ -249,7 +260,7 @@ export function createMcpGatewayManager({
     await stop();
   }
 
-  return { init, start, stop, setEnabled, setPort, setScope, rotateToken, clearAudit, checkCanvas, status, dispose };
+  return { init, start, stop, setEnabled, setPort, setScope, rotateToken, clearAudit, exportAudit, checkCanvas, status, dispose };
 }
 
 export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true } = {}) {
@@ -262,6 +273,7 @@ export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true 
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.ROTATE_TOKEN, (event) => isAuthorized(event) ? manager.rotateToken() : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_SCOPE, (event, scope) => isAuthorized(event) ? manager.setScope(scope) : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.CLEAR_AUDIT, (event) => isAuthorized(event) ? manager.clearAudit() : null);
+  ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.EXPORT_AUDIT, (event) => isAuthorized(event) ? manager.exportAudit() : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.CHECK_CANVAS, (event) => isAuthorized(event) ? manager.checkCanvas() : null);
   return manager;
 }

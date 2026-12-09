@@ -73,6 +73,8 @@ export default {
   "mcpGateway.disableWrite": "Switch to read-only",
   "mcpGateway.audit": "Recent calls",
   "mcpGateway.clearAudit": "Clear",
+  "mcpGateway.exportAudit": "Export audit",
+  "mcpGateway.exportAuditHint": "The exported file contains only tool name, scope, outcome, duration and error code; no arguments, document text or token.",
   "mcpGateway.auditOk": "ok",
   "mcpGateway.auditError": "error",
   "mcpGateway.auditEmpty": "No calls recorded. Only tool name, scope, outcome and duration are stored.",

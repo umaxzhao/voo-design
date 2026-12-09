@@ -6,7 +6,7 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
 - MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `f012c77761ab08d7b5f4f5ec9da9f962fc22b20be61743ffabb64c8952a5b43c`).
+- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `1c9dff47cf66b4b82a415bc1214661b57b85e9f3ae34de1a20adfa4355de4034`).
 - Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `5248a176f73707f47f79c6ce05a9f2aed4f499c079e1a4d1cc1174b0125af1c7` (clean checkout `aa62fe65` with `npm ci`; `npm run dist` and `verify:package` passed with 2023 archive entries; not a Windows installer).
 - For the Windows installer, record the artifact name and run:
 
@@ -36,7 +36,7 @@ Do not substitute the Linux hash for the Windows installer hash.
 6. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`, the new token works immediately without restarting the gateway, an in-flight call keeps running, and the scope is unchanged.
 7. Change the port, confirm the URL follows it.
 8. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
-9. Make a few MCP calls: the audit lists tool name, read/write scope, success/error and duration, but no arguments, token or document text. Clear it, restart the app, and confirm it stays cleared; entries otherwise persist for up to 7 days with a 50-entry cap.
+9. Make a few MCP calls: the audit lists tool name, read/write scope, success/error and duration, but no arguments, token or document text. Export the audit JSON and confirm it only has `at`, `tool`, `scope`, `ok`, `durationMs`, `errorCode` per entry (plus version/export metadata) and no token or arguments. Clear it, restart the app, and confirm it stays cleared; entries otherwise persist for up to 7 days with a 50-entry cap.
 
 ## Failure and restart
 
