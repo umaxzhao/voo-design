@@ -6,6 +6,7 @@ export default {
   "presentation.present": "放映",
   "presentation.export": "导出演示文稿",
   "presentation.exportFailed": "演示文稿导出失败",
+  "presentation.exportTimeout": "演示文稿导出超时：{stage}",
   "presentation.pageActionFailed": "无法更新此页面",
   "presentation.page": "第{number}页",
   "presentation.previewFailed": "无法加载此页",

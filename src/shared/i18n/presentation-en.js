@@ -6,6 +6,7 @@ export default {
   "presentation.present": "Present",
   "presentation.export": "Export presentation",
   "presentation.exportFailed": "Presentation export failed",
+  "presentation.exportTimeout": "Presentation export timed out: {stage}",
   "presentation.pageActionFailed": "Could not update this page",
   "presentation.page": "Page {number}",
   "presentation.previewFailed": "Could not load this slide",

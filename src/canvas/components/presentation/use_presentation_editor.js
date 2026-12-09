@@ -11,6 +11,48 @@ import { useI18n } from "../../use_i18n.js";
 
 const initial = { preview: null, busy: false, error: null, warnings: [] };
 
+// A stuck engine flush or page render must never leave the dialog waiting
+// forever with no download and no message. Each stage is timed separately.
+const EXPORT_STAGE_TIMEOUT_MS = 20000;
+const EXPORT_RENDER_TIMEOUT_MS = 60000;
+
+function createExportTrace(controller) {
+  const started = performance.now();
+  const elapsed = () => Math.round(performance.now() - started);
+  return {
+    async run(name, task, timeoutMs = EXPORT_STAGE_TIMEOUT_MS) {
+      console.info(`[presentation-export] +${elapsed()}ms ${name} start`);
+      let timer;
+      try {
+        const value = await Promise.race([
+          Promise.resolve().then(task),
+          new Promise((_, reject) => {
+            timer = setTimeout(() => {
+              controller.abort();
+              reject(
+                Object.assign(
+                  new Error(`Presentation export timed out during ${name}`),
+                  { stage: name, timedOut: true },
+                ),
+              );
+            }, timeoutMs);
+          }),
+        ]);
+        console.info(`[presentation-export] +${elapsed()}ms ${name} done`);
+        return value;
+      } catch (error) {
+        console.error(
+          `[presentation-export] +${elapsed()}ms ${name} failed`,
+          error,
+        );
+        throw error;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+  };
+}
+
 export function usePresentationEditor({
   ownerId,
   focusedId,
@@ -125,16 +167,27 @@ export function usePresentationEditor({
 
   const exportDeck = useCallback(
     async (format = "pptx") => {
-      if (controllerRef.current) return;
+      if (controllerRef.current) {
+        console.info(
+          "[presentation-export] ignored: an export is already running",
+        );
+        return;
+      }
       const controller = new AbortController();
       controllerRef.current = controller;
+      const trace = createExportTrace(controller);
       patch({ busy: true, error: null, warnings: [] });
       try {
-        for (const value of enginesRef.current.values()) {
-          await value.engine?.flushTransforms?.();
-          await value.engine?.flushMasks?.();
+        // Flush every live page before reading it, one timed stage per engine.
+        for (const [pageId, value] of enginesRef.current) {
+          await trace.run(`flush transforms ${pageId}`, () =>
+            value.engine?.flushTransforms?.(),
+          );
+          await trace.run(`flush masks ${pageId}`, () =>
+            value.engine?.flushMasks?.(),
+          );
         }
-        const deck = collect();
+        const deck = await trace.run("collect deck", collect);
         const presentationCanvases = new Map(
           deck.pages.flatMap((page) =>
             page.doc
@@ -146,29 +199,53 @@ export function usePresentationEditor({
           ),
         );
         const renderPage = (page) =>
-          renderPresentationPage(page, {
-            resolveCanvas: (canvasId) =>
-              presentationCanvases.get(canvasId) ?? null,
-          });
+          trace.run(
+            `render page ${page.id}`,
+            () =>
+              renderPresentationPage(page, {
+                resolveCanvas: (canvasId) =>
+                  presentationCanvases.get(canvasId) ?? null,
+              }),
+            EXPORT_RENDER_TIMEOUT_MS,
+          );
         let blob;
         let warnings = [];
         if (format === "pdf") {
-          const { buildPresentationPdf } = await import("../../presentation/presentation-pdf.js");
+          const { buildPresentationPdf } = await trace.run(
+            "load PDF builder",
+            () => import("../../presentation/presentation-pdf.js"),
+          );
           controller.signal.throwIfAborted();
-          const result = await buildPresentationPdf(deck, {
-            renderPage,
-            signal: controller.signal,
-          });
+          const result = await trace.run(
+            "build PDF",
+            () =>
+              buildPresentationPdf(deck, {
+                renderPage,
+                signal: controller.signal,
+              }),
+            EXPORT_RENDER_TIMEOUT_MS,
+          );
           blob = result.blob;
           warnings = result.warnings ?? [];
         } else {
-          const { buildPresentationPptx } = await import("../../presentation/presentation-pptx.js");
+          const { buildPresentationPptx } = await trace.run(
+            "load PPTX builder",
+            () => import("../../presentation/presentation-pptx.js"),
+          );
           controller.signal.throwIfAborted();
-          const result = await buildPresentationPptx(deck, {
-            resolveImage: resolvePresentationImage,
-            renderPage,
-            signal: controller.signal,
-          });
+          const result = await trace.run(
+            "build PPTX",
+            () =>
+              buildPresentationPptx(deck, {
+                resolveImage: (imageId) =>
+                  trace.run(`resolve image ${imageId}`, () =>
+                    resolvePresentationImage(imageId),
+                  ),
+                renderPage,
+                signal: controller.signal,
+              }),
+            EXPORT_RENDER_TIMEOUT_MS,
+          );
           blob = result.blob;
           warnings = result.warnings ?? [];
         }
@@ -196,10 +273,16 @@ export function usePresentationEditor({
             })),
           });
       } catch (error) {
-        if (!controller.signal.aborted) {
+        // A timeout aborts the controller on purpose, so an aborted signal is
+        // not proof that this was a user cancel.
+        if (!controller.signal.aborted || error?.timedOut) {
           console.error("Presentation export failed", error);
           if (mountedRef.current)
-            patch({ error: t("presentation.exportFailed") });
+            patch({
+              error: error?.stage
+                ? t("presentation.exportTimeout", { stage: error.stage })
+                : t("presentation.exportFailed"),
+            });
         }
       } finally {
         controllerRef.current = null;

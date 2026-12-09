@@ -359,6 +359,9 @@ export async function buildProjectVooFile({
         ? { presentationOwnerId: node.data.presentationOwnerId }
         : {}),
       ...(node.data?.presentation ? { presentation: node.data.presentation } : {}),
+      ...(node.data?.presentationNotes
+        ? { presentationNotes: node.data.presentationNotes }
+        : {}),
     };
   });
 

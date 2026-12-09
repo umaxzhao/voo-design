@@ -18,8 +18,7 @@ export default function PresentationSlide({
       return;
     const engine = state.engine;
     preparedRef.current = engine;
-    void engine
-      .prepareFrame(0)
+    void (engine.prepareFrame?.(0) ?? Promise.resolve())
       .then(() => {
         if (engine.getDocument().timeline) engine.play();
       })

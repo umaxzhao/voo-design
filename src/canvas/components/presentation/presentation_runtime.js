@@ -75,11 +75,10 @@ async function pngPayload(canvas) {
 }
 
 export async function resolvePresentationImage(imageId) {
-  if (!/^(blob:|data:|https?:)/.test(imageId))
-    await useDesignStore.getState().hydrateImages([imageId]);
-  const src = useDesignStore.getState().images[imageId] ?? imageId;
+  const store = useDesignStore.getState();
+  const src = store.images[imageId] ?? imageId;
   if (typeof src !== "string" || !/^(blob:|data:|https?:)/.test(src))
-    throw new Error("Presentation image is missing");
+    throw new Error(`Presentation image is missing: ${imageId}`);
   const response = await fetch(src);
   if (!response.ok) throw new Error("Presentation image could not be loaded");
   const image = await createImageBitmap(await response.blob());
@@ -110,8 +109,8 @@ export async function renderPresentationPage(
   const engine = createEditor({ canvas, stage, host, onChange() {} });
   try {
     await engine.open({ savedDoc: page.doc });
-    await engine.prepareFrame(0);
-    for (const node of engine.getEvaluatedDocument().nodes) {
+    await engine.prepareFrame?.(0);
+    for (const node of engine.getDocument().nodes) {
       if (
         node.visible === false ||
         !["image", "video", "model3d"].includes(node.kind)
@@ -123,9 +122,11 @@ export async function renderPresentationPage(
       if (!bitmap || isAssetPlaceholder(bitmap))
         throw new Error(`Presentation asset could not be rendered: ${node.id}`);
     }
-    if (Object.keys(engine.getMediaErrors()).length)
+    if (Object.keys(engine.getMediaErrors?.() ?? {}).length)
       throw new Error("Presentation media could not be loaded");
-    const output = await engine.exportPngCanvasAsync(1, resolveCanvas);
+    const output = await engine.exportPngCanvasAsync(1, resolveCanvas, {
+      time: 0,
+    });
     if (!output) throw new Error("Presentation page could not be rendered");
     return await pngPayload(output);
   } finally {

@@ -746,6 +746,9 @@ export const useDesignStore = create((set, get) => {
             ? { presentationOwnerId: page.presentationOwnerId }
             : {}),
           ...(page.presentation ? { presentation: page.presentation } : {}),
+          ...(page.presentationNotes
+            ? { presentationNotes: page.presentationNotes }
+            : {}),
         },
       }));
       const nextIds = nextNodes.map((n) => n.id);
