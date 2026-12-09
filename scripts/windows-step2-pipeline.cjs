@@ -60,7 +60,7 @@ const TIMEOUT_MS = 240_000;
     let movie = null;
     try {
       movie = await assembleStoryboardMp4({
-        shots: [shot], width: 320, height: 180, fps, signal: controller.signal,
+        shots: [shot], width: 320, height: 180, fps, videoCodec: "vp9", signal: controller.signal,
         drawFrame: async (ctx, shot, localFrame, _g, info) => {
           const mediaTime = await seek((shot.inPoint ?? 0) + localFrame / fps);
           pctx.drawImage(video, 0, 0, 320, 180);
