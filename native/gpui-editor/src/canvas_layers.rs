@@ -15,6 +15,7 @@
 use crate::document::{Document, Node};
 use crate::view::{apply_text_case, color, text_line_height, text_stroke, vertical_glyphs, with_opacity, wrap_text};
 use crate::voo::Asset;
+use core_foundation::array::CFArray;
 use core_foundation::attributed_string::CFMutableAttributedString;
 use core_foundation::base::{CFRange, TCFType};
 use core_foundation::boolean::CFBoolean;
@@ -24,6 +25,7 @@ use core_graphics::color_space::CGColorSpace;
 use core_graphics::context::{CGContext, CGLineJoin, CGTextDrawingMode};
 use core_graphics::data_provider::CGDataProvider;
 use core_graphics::geometry::{CGAffineTransform, CGPoint, CGRect, CGSize};
+use core_graphics::gradient::{CGGradient, CGGradientDrawingOptions};
 use core_graphics::image::CGImage;
 use core_text::font::CTFont;
 use core_text::line::CTLine;
@@ -341,7 +343,12 @@ impl CanvasLayers {
             }
             "adjustment" | "boolean" => {}
             _ => {
-                if let Some(fill) = node.fill.as_deref() {
+                if let Some((angle, from, to)) = crate::view::node_gradient(node) {
+                    if let Some(image) = self.gradient_bitmap(node, angle, from, to, scale) {
+                        set_contents(layer, &image);
+                        set_contents_gravity(layer, "resize");
+                    }
+                } else if let Some(fill) = node.fill.as_deref() {
                     let fill_opacity = node.extra.get("fillOpacity")
                         .and_then(Value::as_f64).unwrap_or(1.0) as f32;
                     set_background_color(layer, css_color(fill, fill_opacity.clamp(0.0, 1.0)));
@@ -573,6 +580,34 @@ impl CanvasLayers {
                     }
                 }
             }
+        })
+    }
+
+    fn gradient_bitmap(&mut self, node: &Node, angle: f32, from: (f32, Rgba), to: (f32, Rgba), scale: f32) -> Option<CGImage> {
+        let width = node.width.max(1.0);
+        let height = node.height.max(1.0);
+        let key = bitmap_key(node);
+        self.bitmap_for_key(&format!("grad-{}", node.id), key, width, height, scale, |ctx| {
+            let space = CGColorSpace::create_device_rgb();
+            let from_color = CGColor::rgb(f64::from(from.1.r), f64::from(from.1.g),
+                f64::from(from.1.b), f64::from(from.1.a));
+            let to_color = CGColor::rgb(f64::from(to.1.r), f64::from(to.1.g),
+                f64::from(to.1.b), f64::from(to.1.a));
+            let colors = CFArray::from_CFTypes(&[from_color, to_color]);
+            let gradient = CGGradient::create_with_colors(&space, &colors,
+                &[f64::from(from.0), f64::from(to.0)]);
+            // Same y-down angle convention as the SVG export.
+            let radians = angle.to_radians();
+            let (dx, dy) = (radians.sin(), -radians.cos());
+            let half_width = f64::from(width) / 2.0;
+            let half_height = f64::from(height) / 2.0;
+            let extent = half_width * f64::from(dx.abs()) + half_height * f64::from(dy.abs());
+            let center = (half_width, half_height);
+            ctx.draw_linear_gradient(&gradient,
+                CGPoint::new(center.0 - f64::from(dx) * extent, center.1 - f64::from(dy) * extent),
+                CGPoint::new(center.0 + f64::from(dx) * extent, center.1 + f64::from(dy) * extent),
+                CGGradientDrawingOptions::CGGradientDrawsBeforeStartLocation
+                    | CGGradientDrawingOptions::CGGradientDrawsAfterEndLocation);
         })
     }
 
@@ -1233,6 +1268,19 @@ mod tests {
         let large_width = large.get_typographic_bounds().width;
         assert!(small_width > 0.0);
         assert!(large_width > small_width, "{large_width} vs {small_width}");
+    }
+
+    #[test]
+    fn gradient_fills_rasterize_into_layer_contents() {
+        let mut layers = CanvasLayers::new();
+        let mut node = Node::rect(0.0, 0.0, 40.0, 20.0);
+        node.extra.insert("fills".into(), serde_json::json!([
+            { "fill": "linear-gradient(180deg, #ff0000 0%, #0000ff 100%)" }
+        ]));
+        let image = layers.gradient_bitmap(&node, 180.0,
+            (0.0, gpui::rgba(0xff0000ff)), (1.0, gpui::rgba(0x0000ffff)), 1.0).expect("gradient rasterizes");
+        assert_eq!((image.width(), image.height()), (40, 20));
+        assert!(opaque_pixels(&image) > 100);
     }
 
     #[test]

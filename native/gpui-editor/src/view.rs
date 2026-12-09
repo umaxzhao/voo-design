@@ -3300,6 +3300,11 @@ fn parse_linear_gradient(value: &str) -> Option<(f32, (f32, Rgba), (f32, Rgba))>
     Some((angle, from, to))
 }
 
+/// Resolved linear gradient of a node: angle and the first/last stops.
+pub(crate) fn node_gradient(node: &Node) -> Option<(f32, (f32, Rgba), (f32, Rgba))> {
+    node_paints(node).iter().find_map(|paint| parse_linear_gradient(paint))
+}
+
 /// Every visible paint of a node, from the fill stack or the legacy fill.
 fn node_paints(node: &Node) -> Vec<String> {
     let mut paints: Vec<String> = node.extra.get("fills").and_then(Value::as_array).map(|fills| {
