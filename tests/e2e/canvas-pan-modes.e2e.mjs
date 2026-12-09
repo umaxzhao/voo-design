@@ -48,6 +48,19 @@ await withEditorBrowser(async ({ page }) => {
   assert.deepEqual(await page.evaluate(() => { const node = window.__vooEditor.getNode("pan-target"); return { x: node.x, y: node.y }; }), targetBox, "marquee must not move the artwork");
   checks.push("left drag on empty canvas marquees and selects without panning");
 
+  // The contextual island mounts/unmounts with the selection. Toggle it
+  // repeatedly: a hook-count change would unmount the editor here.
+  for (let round = 0; round < 3; round += 1) {
+    await page.mouse.click(empty.x, empty.y); await settled();
+    assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), true, `editor survives deselect round ${round}`);
+    await page.mouse.move(empty.x, empty.y); await page.mouse.down();
+    await page.mouse.move(target.x, target.y, { steps: 6 });
+    await page.mouse.up(); await settled();
+    assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["pan-target"]);
+    assert.equal(await page.evaluate(() => Boolean(window.__vooEditor)), true, `editor survives reselect round ${round}`);
+  }
+  checks.push("repeated island mount/unmount keeps the editor alive");
+
   // 2a. Space+drag pans.
   const beforeSpace = await camera();
   await page.keyboard.down("Space");
