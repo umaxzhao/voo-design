@@ -41,7 +41,7 @@
     "test:e2e:fps": "node tests/e2e/canvas_fps.e2e.mjs",
     "notices": "node scripts/generate-third-party-notices.mjs",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
-    "smoke:online": "node tests/e2e/online-alt-group.smoke.mjs",
+    "smoke:online": "node tests/e2e/online-editor-smoke.mjs",
     "bench:wasm-engine": "node scripts/bench-wasm-engine.mjs",
     "verify:package": "node scripts/verify-package.mjs",
     "analyze:editor": "node scripts/analyze-editor-bundle.mjs",
