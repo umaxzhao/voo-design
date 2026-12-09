@@ -24,12 +24,21 @@ vi.mock("../../src/canvas/agent/web_image_gen.js", () => ({
   resolveWebImageBridge: webGenMocks.resolveWebImageBridge,
 }));
 
-import EditorContextualTaskBar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import EditorContextualTaskBar, { defaultAiInputMode } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
 import EditorContextualAiInput from "../../src/canvas/components/editor_contextual_ai_input.jsx";
+import { setSetting } from "../../src/shared/settings.js";
+import {
+  LIGHTWEIGHT_WEB_PLATFORM,
+  LIGHTWEIGHT_WEB_PLATFORM_KEY,
+  ONBOARDING_MODE,
+  ONBOARDING_MODE_KEY,
+} from "../../src/canvas/components/onboarding/onboarding_state.js";
 
 beforeEach(() => {
   webGenMocks.generateImageWeb.mockReset();
   webGenMocks.resolveWebImageBridge.mockReset();
+  setSetting(ONBOARDING_MODE_KEY, null);
+  setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, null);
 });
 
 describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
@@ -84,6 +93,31 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     expect(html.slice(toolsIdx, redesignIdx)).toContain("text-accent-purple");
     expect(html.slice(toolsIdx, redesignIdx)).toContain("hover:text-white");
     expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
+  });
+
+  it.each([
+    [LIGHTWEIGHT_WEB_PLATFORM.GEMINI, "gemini-web", "editor.taskbar.geminiWebPlaceholder"],
+    [LIGHTWEIGHT_WEB_PLATFORM.CHATGPT, "chatgpt-web", "editor.taskbar.chatgptWebPlaceholder"],
+  ])("defaults the AI input to %s web", (platform, mode, placeholder) => {
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, platform);
+    expect(defaultAiInputMode()).toBe(mode);
+    const html = renderToStaticMarkup(
+      <EditorContextualTaskBar
+        selected={{ id: "frame-1", kind: "frame", isFrame: true }}
+        initialAiOpen
+      />,
+    );
+    expect(html).toContain(placeholder);
+  });
+
+  it.each([
+    LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD,
+    LIGHTWEIGHT_WEB_PLATFORM.NONE,
+  ])("keeps the agent default for %s", (platform) => {
+    setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
+    setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, platform);
+    expect(defaultAiInputMode()).toBe("agent");
   });
 
   it("renders AI rewrite, polish, and translate tools for selected text", () => {

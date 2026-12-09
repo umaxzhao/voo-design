@@ -42,6 +42,16 @@ const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-whi
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
 const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
 
+/** The AI input opens on the web account the user picked during onboarding. */
+export function defaultAiInputMode() {
+  if (getSetting(ONBOARDING_MODE_KEY) !== "lightweight") return "agent";
+  const platform = getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY);
+  const selected = Array.isArray(platform) ? platform : [platform];
+  if (selected.includes("gemini")) return "gemini-web";
+  if (selected.includes("chatgpt")) return "chatgpt-web";
+  return "agent";
+}
+
 const AI_PROMPT_MODES = Object.freeze({
   "chatgpt-web": { triggerTestId: "editor-taskbar-chatgpt-web", placeholderKey: "editor.taskbar.chatgptWebPlaceholder" },
   "gemini-web": { triggerTestId: "editor-taskbar-gemini-web", placeholderKey: "editor.taskbar.geminiWebPlaceholder" },
@@ -210,7 +220,7 @@ function EditorContextualTaskBar({
     t
   } = useI18n();
   const [aiInputOpen, setAiInputOpen] = useState(initialAiOpen);
-  const [aiInputMode, setAiInputMode] = useState("agent");
+  const [aiInputMode, setAiInputMode] = useState(defaultAiInputMode);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
@@ -262,7 +272,7 @@ function EditorContextualTaskBar({
   const selectionKey = ids.join(",");
   useEffect(() => {
     setAiInputOpen(false);
-    setAiInputMode("agent");
+    setAiInputMode(defaultAiInputMode());
     setAdjustOpen(false);
     setMoreOpen(false);
     setImageTo3dOpen(false);
@@ -352,7 +362,7 @@ function EditorContextualTaskBar({
       if (event.type === "keydown") webGenRequest.current?.abort();
       if (event.type === "keydown" || !webGenBusyRef.current) {
         setAiInputOpen(false);
-        setAiInputMode("agent");
+        setAiInputMode(defaultAiInputMode());
       }
     };
     document.addEventListener("keydown", close);
@@ -455,7 +465,7 @@ function EditorContextualTaskBar({
     dispatchToAgent(payload);
     onDispatch?.(payload);
     setAiInputOpen(false);
-    setAiInputMode("agent");
+    setAiInputMode(defaultAiInputMode());
   };
   const isRepaintInput = effectiveAiMode === "repaint" && typeof onRepaint === "function";
   const webPlatforms = getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY);
@@ -516,7 +526,7 @@ function EditorContextualTaskBar({
     storyboardPastRef.current = [];
     storyboardFutureRef.current = [];
     setAiInputOpen(false);
-    setAiInputMode("agent");
+    setAiInputMode(defaultAiInputMode());
     setStoryboard(null);
     setStoryboardError(null);
     storyboardRequestRef.current = null;
@@ -532,7 +542,7 @@ function EditorContextualTaskBar({
       closeAiInput();
       return;
     }
-    setAiInputMode("agent");
+    setAiInputMode(defaultAiInputMode());
     setHoverOpened(false);
     setAiInputOpen(true);
   };
@@ -1290,7 +1300,7 @@ function EditorContextualTaskBar({
         }
       }
       setAiInputOpen(false);
-      setAiInputMode("agent");
+      setAiInputMode(defaultAiInputMode());
     }, 220);
   };
   const toolbar = <nav ref={barRef} data-testid="editor-contextual-taskbar" aria-label={label("ariaLabel")} onMouseEnter={handleIslandMouseEnter} onMouseLeave={handleIslandMouseLeave} style={docked ? {
