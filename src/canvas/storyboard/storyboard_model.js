@@ -98,6 +98,8 @@ const SHOT_DEFAULTS = Object.freeze({
   muted: false,
   fadeIn: 0,
   fadeOut: 0,
+  subtitleIn: null,
+  subtitleOut: null,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -179,6 +181,8 @@ export function normalizeShot(raw = {}) {
     muted: source.muted === true,
     fadeIn: Number.isFinite(source.fadeIn) ? Math.max(0, source.fadeIn) : 0,
     fadeOut: Number.isFinite(source.fadeOut) ? Math.max(0, source.fadeOut) : 0,
+    subtitleIn: Number.isFinite(source.subtitleIn) ? Math.max(0, source.subtitleIn) : null,
+    subtitleOut: Number.isFinite(source.subtitleOut) ? Math.max(0, source.subtitleOut) : null,
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";
@@ -451,6 +455,22 @@ export function shotPromptSummary(shot, max = 140) {
     .filter(Boolean)
     .join(" · ")
     .slice(0, max);
+}
+
+/** Subtitle window relative to the trimmed shot, clamped after trim/split. */
+export function subtitleRange(shot) {
+  const duration = shotPlayableDuration(shot);
+  const start = Math.min(duration, Math.max(0, Number(shot?.subtitleIn) || 0));
+  const end = Math.min(
+    duration,
+    Math.max(
+      start,
+      shot?.subtitleOut != null && Number.isFinite(Number(shot.subtitleOut))
+        ? Number(shot.subtitleOut)
+        : duration,
+    ),
+  );
+  return { start, end, duration };
 }
 
 /** Trimmed length of a shot, clamped to its real clip when one is attached. */

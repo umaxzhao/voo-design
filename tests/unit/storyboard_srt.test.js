@@ -37,6 +37,13 @@ describe("storyboard SRT", () => {
     expect(srt).toContain("2\n00:00:00,600 --> 00:00:01,200\n第一行\n第二行");
   });
 
+  it("honours an edited subtitle window and clamps it after a trim", () => {
+    const edited = [{ ...shots[0], subtitleIn: 0.1, subtitleOut: 0.5 }];
+    expect(buildStoryboardSrt(edited, { fps: 10 })).toContain("00:00:00,100 --> 00:00:00,500");
+    const trimmed = [{ ...edited[0], outPoint: 0.3 }];
+    expect(buildStoryboardSrt(trimmed, { fps: 10 })).toContain("00:00:00,100 --> 00:00:00,300");
+  });
+
   it("skips shots without a caption", () => {
     expect(buildStoryboardSrt([{ ...shots[0], captionText: "  " }], { fps: 10 })).toBe("");
   });

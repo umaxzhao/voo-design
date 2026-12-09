@@ -29,6 +29,7 @@ export default {
   "storyboard.captionPosition.center": "居中",
   "storyboard.captionPosition.bottom": "底部",
   "storyboard.captionBg": "背景底条",
+  "storyboard.subtitleRange": "字幕入/出",
   "storyboard.audioVolume": "音量",
   "storyboard.mute": "静音",
   "storyboard.fade": "淡入淡出",

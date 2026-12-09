@@ -769,6 +769,29 @@ export default function StoryboardReview({
                     />
                     {t("storyboard.captionBg")}
                   </label>
+                  <span className="flex items-center gap-1">
+                    {t("storyboard.subtitleRange")}
+                    <input
+                      type="number"
+                      min="0"
+                      max={shotPlayableDuration(shot)}
+                      step="0.01"
+                      value={Math.min(shotPlayableDuration(shot), Math.max(0, Number(shot.subtitleIn) || 0))}
+                      aria-label={`Subtitle in ${index + 1}`}
+                      onChange={(event) => onChange(index, { subtitleIn: Math.max(0, event.currentTarget.valueAsNumber || 0) })}
+                      className={`${FIELD} w-12 text-right`}
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      max={shotPlayableDuration(shot)}
+                      step="0.01"
+                      value={Math.min(shotPlayableDuration(shot), Math.max(0, shot.subtitleOut != null ? Number(shot.subtitleOut) : shotPlayableDuration(shot)))}
+                      aria-label={`Subtitle out ${index + 1}`}
+                      onChange={(event) => onChange(index, { subtitleOut: Math.max(0, event.currentTarget.valueAsNumber || 0) })}
+                      className={`${FIELD} w-12 text-right`}
+                    />
+                  </span>
                 </div>
               ) : null}
             </div>

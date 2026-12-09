@@ -3,6 +3,7 @@
  * the final MP4. Captions keep their authored language and line breaks.
  */
 import { planStoryboardSegments } from "./storyboard_assembly.js";
+import { subtitleRange } from "./storyboard_model.js";
 
 export function formatSrtTime(seconds) {
   const total = Math.max(0, Math.round((Number(seconds) || 0) * 1000));
@@ -26,12 +27,17 @@ export function buildStoryboardSrt(shots, { fps = 30 } = {}) {
       .join("\n")
       .trim();
     if (!text) return;
-    const start = plan.starts[index] / plan.rate;
-    const end = (plan.starts[index] + plan.durations[index]) / plan.rate;
+    const range = subtitleRange(shot);
+    const start = plan.starts[index] / plan.rate + range.start;
+    const end = plan.starts[index] / plan.rate + range.end;
+    if (!(end > start)) return;
+    const key = `${start.toFixed(3)}:${end.toFixed(3)}:${text}`;
+    if (cues.some((cue) => cue.key === key)) return;
     cues.push({
+      key,
       index: cues.length + 1,
       start,
-      end: Math.max(start + 1 / plan.rate, end),
+      end,
       text,
     });
   });

@@ -29,6 +29,7 @@ export default {
   "storyboard.captionPosition.center": "Center",
   "storyboard.captionPosition.bottom": "Bottom",
   "storyboard.captionBg": "Background bar",
+  "storyboard.subtitleRange": "Sub in/out",
   "storyboard.audioVolume": "Vol",
   "storyboard.mute": "Mute",
   "storyboard.fade": "Fade",
