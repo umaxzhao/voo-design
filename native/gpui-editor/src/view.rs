@@ -1464,6 +1464,7 @@ impl EditorView {
             self.commit_name(cx);
         }
         self.layer_focus = false;
+        self.hovered_layer = None;
         self.context_menu = None;
         let Some(origin) = self.stage_origin else { return };
         if self.pen_mode {
@@ -3176,6 +3177,7 @@ impl Render for EditorView {
                 self.hovered_layer.as_deref() == Some(id.as_str()),
                 intent,
                 editing_name.as_deref() == Some(id.as_str()),
+                self.layer_focus,
             );
             let label = if editing_name.as_deref() == Some(id.as_str()) {
                 format!("{}▎", name_draft)
@@ -3189,7 +3191,9 @@ impl Render for EditorView {
                 .items_center()
                 .text_sm()
                 .bg(rgb(match row_state {
-                    RowState::Selected | RowState::Renaming => SELECTED_ROW,
+                    RowState::Renaming => SELECTED_ROW,
+                    RowState::Focused => 0x2d3b33,
+                    RowState::Selected => SELECTED_ROW,
                     RowState::Hover => 0x25282b,
                     RowState::DropInto => 0x324a3f,
                     _ => TOOLBAR,
@@ -4432,19 +4436,22 @@ enum RowState {
     Default,
     Hover,
     Selected,
+    Focused,
     DropBefore,
     DropAfter,
     DropInto,
     Renaming,
 }
 
-/// Priority: renaming > drop intent > selection > hover.
-fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renaming: bool) -> RowState {
+/// Priority: renaming > drop intent > selected (focused when the tree owns
+/// the keyboard) > hover. Hover never implies focus.
+fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renaming: bool, focused: bool) -> RowState {
     if renaming { return RowState::Renaming; }
     match intent {
         Some(DropPosition::Before) => RowState::DropBefore,
         Some(DropPosition::After) => RowState::DropAfter,
         Some(DropPosition::Into) => RowState::DropInto,
+        None if selected && focused => RowState::Focused,
         None if selected => RowState::Selected,
         None if hovered => RowState::Hover,
         None => RowState::Default,
@@ -7474,15 +7481,18 @@ mod tests {
     #[test]
     fn row_states_and_drop_intents_have_a_stable_priority() {
         use DropPosition::*;
-        assert_eq!(row_state(false, false, None, false), RowState::Default);
-        assert_eq!(row_state(false, true, None, false), RowState::Hover);
-        assert_eq!(row_state(true, true, None, false), RowState::Selected);
-        assert_eq!(row_state(true, true, Some(Into), false), RowState::DropInto);
-        assert_eq!(row_state(true, true, Some(Before), false), RowState::DropBefore);
-        assert_eq!(row_state(true, true, Some(After), true), RowState::Renaming);
+        assert_eq!(row_state(false, false, None, false, false), RowState::Default);
+        assert_eq!(row_state(false, true, None, false, false), RowState::Hover);
+        assert_eq!(row_state(true, true, None, false, false), RowState::Selected);
+        // Keyboard focus wins over hover but never over a drop intent.
+        assert_eq!(row_state(true, true, None, false, true), RowState::Focused);
+        assert_eq!(row_state(false, true, None, false, true), RowState::Hover);
+        assert_eq!(row_state(true, true, Some(Into), false, true), RowState::DropInto);
+        assert_eq!(row_state(true, true, Some(Before), false, false), RowState::DropBefore);
+        assert_eq!(row_state(true, true, Some(After), true, true), RowState::Renaming);
         // Dragging over a row never changes selection by itself: the state is
         // derived from the intent, not from mutating the selection.
-        assert_ne!(row_state(false, true, Some(Into), false), RowState::Selected);
+        assert_ne!(row_state(false, true, Some(Into), false, false), RowState::Selected);
 
         assert_eq!(drop_position(0.1, true), Before);
         assert_eq!(drop_position(0.5, true), Into);
