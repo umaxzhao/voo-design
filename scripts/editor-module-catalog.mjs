@@ -90,7 +90,7 @@ export const EDITOR_MODULES = [
       "tests/unit/wasm_engine.test.js", "tests/unit/viewport_culling.test.js",
       "tests/unit/skia-rect-scene-cache.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
-      "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js",
+      "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/hit-region-path.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
@@ -119,7 +119,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
-      "root-contextual-toolbar", "canvas-zoom-preview",
+      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes",
       "editor-motion-timeline",
     ],
     remaining: [
