@@ -1,6 +1,23 @@
 import { getCanonicalSource, markEvaluatedFrame } from "./scene-evaluated-frame.js";
 
-export const MOTION_PROPERTIES = Object.freeze(["x", "y", "width", "height", "rotation", "opacity"]);
+export const MOTION_PATHS = Object.freeze({
+  modelRotationX: ["model", "rotation", "x"],
+  modelRotationY: ["model", "rotation", "y"],
+  modelRotationZ: ["model", "rotation", "z"],
+  cameraAzimuth: ["model", "camera", "azimuth"],
+  cameraElevation: ["model", "camera", "elevation"],
+  cameraDistance: ["model", "camera", "distance"],
+  cameraFov: ["model", "camera", "fov"],
+  metalness: ["model", "metalness"],
+  roughness: ["model", "roughness"],
+});
+
+const BASE_MOTION_PROPERTIES = ["x", "y", "width", "height", "rotation", "opacity"];
+
+export const MOTION_PROPERTIES = Object.freeze([
+  ...BASE_MOTION_PROPERTIES,
+  ...Object.keys(MOTION_PATHS),
+]);
 
 const EASINGS = new Set(["linear", "hold", "ease-in", "ease-out", "ease-in-out"]);
 
@@ -14,9 +31,20 @@ function parseBezier(value) {
 }
 
 function motionValue(property, value) {
-  if (property === "opacity") return Math.max(0, Math.min(1, value));
+  if (property === "opacity" || property === "metalness" || property === "roughness") return Math.max(0, Math.min(1, value));
   if (property === "width" || property === "height") return Math.max(1, value);
+  if (property === "cameraFov") return Math.max(10, Math.min(150, value));
+  if (property === "cameraDistance") return Math.max(0.2, Math.min(100, value));
+  if (property === "cameraElevation") return Math.max(-89, Math.min(89, value));
   return value;
+}
+
+function withPath(node, path, value) {
+  const [head, ...rest] = path;
+  return {
+    ...node,
+    [head]: rest.length ? withPath(node?.[head] ?? {}, rest, value) : value,
+  };
 }
 
 export function normalizeMotionTracks(tracks) {
@@ -139,11 +167,13 @@ export function evaluateMotionDocument(doc, time) {
     ...doc,
     nodes: doc.nodes.map((node) => {
       if (!node.animations?.length) return node;
-      const frame = { ...node };
+      let frame = { ...node };
       for (const track of node.animations) {
         if (!MOTION_PROPERTIES.includes(track.property)) continue;
         const value = evaluateMotionTrack(track, time);
-        if (value !== null) frame[track.property] = value;
+        if (value === null) continue;
+        const path = MOTION_PATHS[track.property];
+        frame = path ? withPath(frame, path, value) : { ...frame, [track.property]: value };
       }
       return frame;
     }),

@@ -30,6 +30,23 @@ describe("design canvas motion timeline", () => {
     expect(setMotionKeyframeEasing(eased, shape.id, "x", 9, "hold")).toBe(eased);
   });
 
+  it("animates nested 3D model and camera properties without touching the source", () => {
+    const model = {
+      id: "m3d", kind: "model3d", x: 0, y: 0, width: 200, height: 200,
+      model: { rotation: { x: 0, y: 0, z: 0 }, camera: { azimuth: 32, elevation: 18, distance: 3.3, fov: 40 } },
+    };
+    const doc = { ...createDocument(600, 400), nodes: [model], timeline: { duration: 5, fps: 30 } };
+    let animated = changeMotionKeyframe(doc, model.id, "modelRotationY", 0, 0);
+    animated = changeMotionKeyframe(animated, model.id, "modelRotationY", 1, 90);
+    animated = changeMotionKeyframe(animated, model.id, "cameraAzimuth", 0, 32);
+    animated = changeMotionKeyframe(animated, model.id, "cameraAzimuth", 1, 120);
+    const preview = evaluateMotionDocument(animated, 1).nodes[0];
+    expect(preview.model.rotation.y).toBe(90);
+    expect(preview.model.camera.azimuth).toBe(120);
+    expect(animated.nodes[0].model.rotation.y).toBe(0);
+    expect(animated.nodes[0].model.camera.azimuth).toBe(32);
+  });
+
   it("extends a legacy timeline to retain keyframes beyond the saved duration", () => {
     const shape = createRectNode({ x: 0, y: 0, width: 50, height: 40 });
     const doc = { ...createDocument(600, 400), nodes: [shape], timeline: { duration: 2, fps: 30 } };

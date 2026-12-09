@@ -246,6 +246,7 @@ export default function PropertiesPanelSections({
           edit={edit}
           editAndCommit={editAndCommit}
           commitNow={commitNow}
+          motionKey={motionKey}
           error={mediaError}
           t={t}
         />

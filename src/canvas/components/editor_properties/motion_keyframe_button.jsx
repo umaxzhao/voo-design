@@ -70,6 +70,6 @@ MotionKeyframeButton.propTypes = {
     engine: PropTypes.object,
     node: PropTypes.object,
   }),
-  property: PropTypes.oneOf(["x", "y", "width", "height", "rotation", "opacity"]).isRequired,
+  property: PropTypes.string.isRequired,
   className: PropTypes.string,
 };
