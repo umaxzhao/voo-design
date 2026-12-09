@@ -2806,7 +2806,13 @@ impl EditorView {
         };
         let rastered = use_raster && self.raster_preview(document, bounds, window);
         if !rastered {
+        let viewport = Bounds::new(
+            point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
+            size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
+        );
+        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
         for node in &paint_document.nodes {
+            if culled.contains(&node.id) { continue; }
             if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
@@ -3803,6 +3809,81 @@ fn toolbar_button(
         .tooltip(move |_, cx| cx.new(|_| TooltipLabel { text: tooltip.to_owned() }).into())
         .on_mouse_down(MouseButton::Left, listener)
         .child(label)
+}
+
+/// How far a node's paint can extend past its box: stroke, shadows and glow.
+fn node_paint_margin(node: &Node) -> f32 {
+    let mut margin = path_stroke(node, 1.0).map(|(_, width)| width).unwrap_or(0.0);
+    for shadow in node_shadows(node, 1.0) {
+        margin = margin.max(f32::from(shadow.offset.x).abs() + f32::from(shadow.blur_radius)
+            + f32::from(shadow.spread_radius));
+    }
+    margin
+}
+
+/// Doc-space box of the viewport.
+fn viewport_in_document(origin: Bounds<Pixels>, pan: Point<Pixels>, zoom: f32) -> Bounds<Pixels> {
+    let _ = origin;
+    let zoom = zoom.max(0.001);
+    Bounds::new(
+        point(px(-f32::from(pan.x) / zoom), px(-f32::from(pan.y) / zoom)),
+        size(px(1.0), px(1.0)),
+    )
+}
+
+/// Whether a node box, expanded by its margin (and rotation overhang),
+/// intersects the viewport.
+fn viewport_intersects(bounds: Bounds<Pixels>, viewport: Bounds<Pixels>, margin: f32, rotated: bool) -> bool {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let extra = margin + if rotated {
+        (width.hypot(height) - width.max(height)) / 2.0
+    } else {
+        0.0
+    };
+    let left = f32::from(bounds.origin.x) - extra;
+    let top = f32::from(bounds.origin.y) - extra;
+    let right = f32::from(bounds.origin.x) + width + extra;
+    let bottom = f32::from(bounds.origin.y) + height + extra;
+    right >= f32::from(viewport.origin.x)
+        && left <= f32::from(viewport.origin.x) + f32::from(viewport.size.width)
+        && bottom >= f32::from(viewport.origin.y)
+        && top <= f32::from(viewport.origin.y) + f32::from(viewport.size.height)
+}
+
+/// Ids that would not paint: offscreen boxes, hidden nodes and their subtrees.
+/// Only clipping frames prune descendants (an unclipped child may stick out of
+/// an offscreen parent); masked, clipped and instance nodes are never culled.
+fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+    // `skipped` is not painted; `pruned` also hides every descendant (only a
+    // clipping frame can, since unclipped children may stick out).
+    let mut skipped: HashSet<String> = HashSet::new();
+    let mut pruned: HashSet<String> = HashSet::new();
+    for node in &document.nodes {
+        if node.parent_id.as_ref().is_some_and(|parent| pruned.contains(parent)) {
+            pruned.insert(node.id.clone());
+            skipped.insert(node.id.clone());
+            continue;
+        }
+        if !node.visible || node.opacity <= 0.0 {
+            skipped.insert(node.id.clone());
+            continue;
+        }
+        if node.mask_id().is_some() || node.clip_to().is_some() || node.kind == "canvasInstance" {
+            continue;
+        }
+        let bounds = Bounds::new(point(px(node.x), px(node.y)), size(px(node.width), px(node.height)));
+        let rotated = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) != 0.0;
+        if viewport_intersects(bounds, viewport, margin(node), rotated) {
+            continue;
+        }
+        skipped.insert(node.id.clone());
+        let clips = node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
+        if clips {
+            pruned.insert(node.id.clone());
+        }
+    }
+    skipped
 }
 
 fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
@@ -8079,6 +8160,59 @@ mod tests {
         assert_ne!(base, raster_key(&document, &changed, 2.0));
         // A different display scale invalidates.
         assert_ne!(base, raster_key(&document, &assets, 1.0));
+    }
+
+    #[test]
+    fn viewport_culling_keeps_visible_subtrees() {
+        let viewport = Bounds::new(point(px(0.0), px(0.0)), size(px(100.0), px(100.0)));
+        let boxed = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), size(px(10.0), px(10.0)));
+        assert!(viewport_intersects(boxed(20.0, 20.0), viewport, 0.0, false));
+        assert!(!viewport_intersects(boxed(200.0, 20.0), viewport, 0.0, false));
+        // Touching the edge still counts.
+        assert!(viewport_intersects(boxed(100.0, 20.0), viewport, 0.0, false));
+        // A margin brings a near box back.
+        assert!(viewport_intersects(boxed(105.0, 20.0), viewport, 8.0, false));
+        // Rotation expands the box conservatively.
+        assert!(viewport_intersects(boxed(101.5, 20.0), viewport, 0.0, true));
+
+        let mut document = Document::new(2000.0, 2000.0);
+        let clipping = document.add(Node::frame(500.0, 500.0, 100.0, 100.0));
+        let inside = document.add_to(Node::rect(510.0, 510.0, 10.0, 10.0), &clipping).unwrap();
+        let open = document.add(Node::frame(600.0, 600.0, 100.0, 100.0));
+        open_frame_clip_off(&mut document, &open);
+        let sticking_out = document.add_to(Node::rect(10.0, 10.0, 10.0, 10.0), &open).unwrap();
+        let masked = document.add(Node::rect(700.0, 700.0, 10.0, 10.0));
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == masked) {
+            node.extra.insert("maskId".into(), Value::String("mask".into()));
+        }
+        let culled = culled_nodes(&document, viewport, |_| 0.0);
+        assert!(culled.contains(&clipping), "offscreen clipping frame");
+        assert!(culled.contains(&inside), "children of a clipped offscreen frame");
+        // The offscreen unclipped frame itself is skipped, but its child is not.
+        assert!(culled.contains(&open));
+        assert!(!culled.contains(&sticking_out), "child may stick out of its parent");
+        assert!(!culled.contains(&masked), "masked nodes are never culled");
+    }
+
+    fn open_frame_clip_off(document: &mut Document, id: &str) {
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == id) {
+            node.extra.insert("clipContent".into(), Value::Bool(false));
+        }
+    }
+
+    #[test]
+    fn culling_scales_to_a_large_document() {
+        let mut document = Document::new(10000.0, 10000.0);
+        for row in 0..50 {
+            for column in 0..100 {
+                document.add(Node::rect(column as f32 * 100.0, row as f32 * 100.0, 40.0, 40.0));
+            }
+        }
+        assert_eq!(document.nodes.len(), 5000);
+        let viewport = Bounds::new(point(px(0.0), px(0.0)), size(px(300.0), px(300.0)));
+        let culled = culled_nodes(&document, viewport, |_| 0.0);
+        // Nodes touching the 300px edge still count, so columns/rows 0..=3 stay.
+        assert_eq!(5000 - culled.len(), 4 * 4);
     }
 
     #[test]
