@@ -123,6 +123,7 @@ import {
   resolveDotGridStep,
   useEditorSharedCamera,
 } from "./editor_hooks/use_editor_shared_camera.js";
+import { useCameraPanDelta } from "./editor_hooks/use_camera_pan_transform.js";
 import { useEditorArtboardLayouts } from "./editor_hooks/use_editor_artboard_layouts.js";
 import { useDraftAutosave } from "./editor_hooks/use_draft_autosave.js";
 import { useEditorRaster } from "./editor_hooks/use_editor_raster.js";
@@ -1930,6 +1931,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <CameraPositionedOverlay
             component={EditorComments}
             layout={focusedLayout}
+            followPan
             cameraActive={
               (commentsOpen && panelsVisible) ||
               commentMode ||
@@ -3441,14 +3443,25 @@ ImageEditor.propTypes = {
 // An overlay with nothing camera-anchored on screen (hidden rulers, a closed
 // comment launcher) must not rebuild its subtree for every pan frame, so the
 // subscription is suspended until the camera actually matters to it.
-function CameraPositionedOverlay({ component: Component, layout, cameraActive = true, ...props }) {
-  const camera = useDesignStore((state) =>
-    cameraActive ? state.editorCamera : null,
+function CameraPositionedOverlay({ component: Component, layout, cameraActive = true, followPan = false, ...props }) {
+  if (typeof window !== "undefined" && window.location?.search?.includes("voo-test=1")) window.__vooTestOverlayRenders = (window.__vooTestOverlayRenders || 0) + 1;
+  // Zoom is discrete and changes what the child lays out, so it stays in React.
+  // Pan is continuous and, when followPan is set, moves the finished DOM layer.
+  const zoom = useDesignStore((state) =>
+    cameraActive ? state.editorCamera?.zoom ?? 1 : 1,
   );
-  const lastCamera = useRef(camera);
-  if (camera) lastCamera.current = camera;
-  const activeCamera = camera ?? lastCamera.current;
-  return <Component {...props} zoom={activeCamera?.zoom ?? 1}
-    offsetX={(layout?.x ?? 0) * (activeCamera?.zoom ?? 1) + (activeCamera?.panX ?? 0)}
-    offsetY={(layout?.y ?? 0) * (activeCamera?.zoom ?? 1) + (activeCamera?.panY ?? 0)} />;
+  const camera = useDesignStore.getState().editorCamera;
+  const panX = camera?.panX || 0;
+  const panY = camera?.panY || 0;
+  const panLayerRef = useRef(null);
+  useCameraPanDelta(panLayerRef, panX, panY, followPan && cameraActive);
+  const content = <Component {...props} zoom={zoom}
+    offsetX={(layout?.x ?? 0) * zoom + panX}
+    offsetY={(layout?.y ?? 0) * zoom + panY} />;
+  if (!followPan) return content;
+  return (
+    <div ref={panLayerRef} className="pointer-events-none absolute inset-0 will-change-transform">
+      {content}
+    </div>
+  );
 }

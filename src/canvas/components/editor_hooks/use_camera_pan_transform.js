@@ -29,3 +29,31 @@ export function useCameraPanTransform(ref, enabled = true) {
     });
   }, [ref, enabled]);
 }
+
+/**
+ * Applies only the pan that happened after `basePanX/basePanY` were rendered.
+ *
+ * The child keeps laying out against the camera snapshot it rendered with, so
+ * pointer maths inside it stay correct, while this wrapper moves the finished
+ * DOM with the live camera. A zoom change re-renders with a new base and the
+ * delta returns to zero.
+ */
+export function useCameraPanDelta(ref, basePanX = 0, basePanY = 0, enabled = true) {
+  useIsomorphicLayoutEffect(() => {
+    if (!enabled) return undefined;
+    const apply = (camera) => {
+      const element = ref.current;
+      if (!element) return;
+      const x = (camera?.panX || 0) - basePanX;
+      const y = (camera?.panY || 0) - basePanY;
+      element.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    };
+    apply(useDesignStore.getState().editorCamera);
+    let lastCamera = useDesignStore.getState().editorCamera;
+    return useDesignStore.subscribe((state) => {
+      if (state.editorCamera === lastCamera) return;
+      lastCamera = state.editorCamera;
+      apply(lastCamera);
+    });
+  }, [ref, basePanX, basePanY, enabled]);
+}
