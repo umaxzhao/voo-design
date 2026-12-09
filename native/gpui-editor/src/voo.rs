@@ -110,9 +110,18 @@ impl Project {
         bytes.extend_from_slice(&header_length.to_le_bytes());
         bytes.extend_from_slice(&header);
         bytes.extend_from_slice(&payload);
+        // Write beside the target and rename, so a failure can never leave a
+        // truncated document at the real path.
         let temporary = self.path.with_extension("voo.tmp");
-        fs::write(&temporary, &bytes).map_err(|error| format!("{}: {error}", temporary.display()))?;
-        fs::rename(&temporary, &self.path).map_err(|error| format!("{}: {error}", self.path.display()))
+        if let Err(error) = fs::write(&temporary, &bytes) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("{}: {error}", temporary.display()));
+        }
+        if let Err(error) = fs::rename(&temporary, &self.path) {
+            let _ = fs::remove_file(&temporary);
+            return Err(format!("{}: {error}", self.path.display()));
+        }
+        Ok(())
     }
 }
 
@@ -188,6 +197,83 @@ mod tests {
             checked += 1;
         }
         assert!(checked > 0, "no example projects were checked");
+    }
+
+    #[test]
+    fn corrupted_containers_report_errors_instead_of_panicking() {
+        let valid = fs::read(example("form-poster.voo")).unwrap();
+        let header_length = u32::from_le_bytes(valid[8..12].try_into().unwrap()) as usize;
+        let mut header: serde_json::Value = serde_json::from_slice(&valid[12..12 + header_length]).unwrap();
+        let payload = &valid[12 + header_length..];
+        if let Some(index) = header.get_mut("assetIndex").and_then(|value| value.as_object_mut()) {
+            for entry in index.values_mut() {
+                entry["length"] = serde_json::json!(u64::MAX / 2);
+            }
+        }
+        let header_bytes = serde_json::to_vec(&header).unwrap();
+        let mut out_of_range = b"VOOBIN01".to_vec();
+        out_of_range.extend_from_slice(&(header_bytes.len() as u32).to_le_bytes());
+        out_of_range.extend_from_slice(&header_bytes);
+        out_of_range.extend_from_slice(payload);
+
+        let cases: Vec<(&str, Vec<u8>)> = vec![
+            ("empty", Vec::new()),
+            ("magic only", b"VOOBIN01".to_vec()),
+            ("bad magic", {
+                let mut bytes = valid.clone();
+                bytes[0] = b'X';
+                bytes
+            }),
+            ("header length", {
+                let mut bytes = valid.clone();
+                bytes[8..12].copy_from_slice(&u32::MAX.to_le_bytes());
+                bytes
+            }),
+            ("bad json", {
+                let mut bytes = b"VOOBIN01".to_vec();
+                bytes.extend_from_slice(&4u32.to_le_bytes());
+                bytes.extend_from_slice(b"{bad");
+                bytes
+            }),
+            ("truncated payload", valid[..valid.len() - 8].to_vec()),
+            ("asset out of range", out_of_range),
+        ];
+        for (name, bytes) in cases {
+            let path = std::env::temp_dir().join(format!("voo-corrupt-{name}-{}.voo", std::process::id()));
+            fs::write(&path, &bytes).unwrap();
+            // Must be a clean error, never a panic.
+            let result = Project::open(&path);
+            assert!(result.is_err(), "{name} should not open");
+            let _ = fs::remove_file(&path);
+        }
+    }
+
+    #[test]
+    fn a_failed_save_leaves_the_existing_file_untouched() {
+        let directory = std::env::temp_dir().join(format!("voo-save-guard-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let path = directory.join("doc.voo");
+        let mut project = Project::open(example("form-poster.voo")).unwrap();
+        project.path = path.clone();
+        project.save().unwrap();
+        let original = fs::read(&path).unwrap();
+
+        // A read-only directory stops the temporary file from being created.
+        let mut permissions = fs::metadata(&directory).unwrap().permissions();
+        permissions.set_readonly(true);
+        fs::set_permissions(&directory, permissions).unwrap();
+        let mut failing = Project::open(&path).unwrap();
+        failing.document.nodes.clear();
+        let result = failing.save();
+        let mut permissions = fs::metadata(&directory).unwrap().permissions();
+        permissions.set_readonly(false);
+        fs::set_permissions(&directory, permissions).unwrap();
+
+        assert!(result.is_err());
+        assert_eq!(fs::read(&path).unwrap(), original, "the document must be intact");
+        assert!(!directory.join("doc.voo.tmp").exists(), "no temporary file is left");
+        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]
