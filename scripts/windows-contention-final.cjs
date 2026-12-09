@@ -52,8 +52,8 @@ async function aiRequest(tag) {
     if (await onboarding.count()) await onboarding.getByRole("button").first().click().catch(() => {});
   }
   if (!(await page.locator('[data-testid="design-editor"]').count())) {
-    await page.getByRole("button", { name: "Design13.voo", exact: true }).first().click();
-    await page.locator('[data-testid="design-editor"]').waitFor({ timeout: 30000 });
+    await page.getByRole("button", { name: "落地页6.voo", exact: true }).first().click();
+    await page.locator('[data-testid="design-editor"]').waitFor({ timeout: 90000 });
   }
   await page.waitForFunction(() => Boolean(window.__vooEditor), null, { timeout: 30000 });
   await page.evaluate(() => {
