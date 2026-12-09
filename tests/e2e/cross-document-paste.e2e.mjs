@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { withEditorBrowser } from "../tests/e2e/editor-browser-fixture.mjs";
+import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 await withEditorBrowser(async ({ page }) => {
   const result = await page.evaluate(async () => {
@@ -47,10 +47,25 @@ await withEditorBrowser(async ({ page }) => {
     await second.redo();
     outcome.afterRedo = second.getDocument().nodes.map((node) => node.id);
     outcome.redoRestored = outcome.afterRedo.includes(copy?.id ?? "");
+
+    // Two consecutive pastes must unwind two history entries, in order.
+    second.paste();
+    second.paste();
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    outcome.afterTwoPastes = second.getDocument().nodes.length;
+    await second.undo();
+    await second.undo();
+    outcome.afterTwoUndo = second.getDocument().nodes.map((node) => node.id);
+    outcome.twoUndoDepth = JSON.stringify(outcome.afterTwoUndo) === JSON.stringify(outcome.afterRedo);
+    await second.redo();
+    await second.redo();
+    outcome.afterTwoRedo = second.getDocument().nodes.length;
     return outcome;
   });
   assert.equal(result.uniqueId, true, `id not unique: ${JSON.stringify(result)}`);
   assert.equal(result.styleKept, true, `style lost: ${JSON.stringify(result)}`);
   assert.equal(result.oneUndo, true, `undo not one-step: ${JSON.stringify(result)}`);
+  assert.equal(result.twoUndoDepth, true, `two pastes need two undos: ${JSON.stringify(result)}`);
+  assert.equal(result.afterTwoRedo, result.afterTwoPastes, "redo restores both pastes");
   console.log(JSON.stringify({ passed: ["cross-document paste", "unique id", "style", "one undo"], ...result }));
 });
