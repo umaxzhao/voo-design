@@ -10,7 +10,7 @@ const root = join(process.cwd(), "tests/fixtures/roundtrip");
 
 /** Mask/effect/paint totals in the decoded Figma message. */
 function sourceStats(message) {
-  const stats = { masks: { alpha: 0, outline: 0, luminance: 0 }, drop: 0, inner: 0, paintBlends: 0 };
+  const stats = { masks: { alpha: 0, outline: 0, luminance: 0 }, drop: 0, inner: 0, paintBlends: 0, strokeBlends: 0 };
   for (const node of message.nodeChanges ?? []) {
     if (!node) continue;
     if (node.mask === true) {
@@ -26,13 +26,16 @@ function sourceStats(message) {
     for (const paint of Array.isArray(node.fillPaints) ? node.fillPaints : []) {
       if (paint && paint.visible !== false && paint.blendMode && paint.blendMode !== "NORMAL") stats.paintBlends++;
     }
+    for (const paint of Array.isArray(node.strokePaints) ? node.strokePaints : []) {
+      if (paint && paint.visible !== false && paint.blendMode && paint.blendMode !== "NORMAL") stats.strokeBlends++;
+    }
   }
   return stats;
 }
 
 /** The same totals in the imported VOO document. */
 function importedStats(vooFile) {
-  const stats = { masks: { alpha: 0, outline: 0, luminance: 0 }, drop: 0, inner: 0, paintBlends: 0 };
+  const stats = { masks: { alpha: 0, outline: 0, luminance: 0 }, drop: 0, inner: 0, paintBlends: 0, strokeBlends: 0 };
   const document = vooFile.document;
   const nodes = [...(document.nodes ?? [])];
   for (const page of document.pages ?? []) nodes.push(...(page.sceneDoc?.nodes ?? []));
@@ -48,6 +51,9 @@ function importedStats(vooFile) {
     for (const paint of Array.isArray(node.fills) ? node.fills : []) {
       if (paint?.blendMode && paint.blendMode !== "source-over") stats.paintBlends++;
     }
+    for (const stroke of Array.isArray(node.strokes) ? node.strokes : []) {
+      if (stroke?.blendMode && stroke.blendMode !== "source-over") stats.strokeBlends++;
+    }
   }
   return stats;
 }
@@ -59,6 +65,7 @@ function expectNoLoss(source, imported, label) {
   expect(imported.drop, `${label}: drop shadows`).toBeGreaterThanOrEqual(source.drop);
   expect(imported.inner, `${label}: inner shadows`).toBeGreaterThanOrEqual(source.inner);
   expect(imported.paintBlends, `${label}: paint blend modes`).toBeGreaterThanOrEqual(source.paintBlends);
+  expect(imported.strokeBlends, `${label}: stroke blend modes`).toBeGreaterThanOrEqual(source.strokeBlends);
 }
 
 const guid = (localID) => ({ sessionID: 0, localID });
@@ -85,6 +92,9 @@ async function buildFixture() {
       transform: identity, size: { x: 50, y: 50 }, fillPaints: [solid(0, 0, 1)],
       effects: [shadow("DROP_SHADOW", 8, 2, 3), shadow("DROP_SHADOW", 14, -2, 4),
         shadow("INNER_SHADOW", 5, 1, 1), shadow("INNER_SHADOW", 3, -1, -1)] },
+    { guid: guid(9), type: "RECTANGLE", name: "Multi stroke", parentIndex: { guid: guid(2), position: "%" },
+      transform: identity, size: { x: 30, y: 30 }, fillPaints: [solid(1, 1, 1)],
+      strokePaints: [{ ...solid(0, 0, 0), opacity: 0.8 }, { ...solid(1, 0, 0), blendMode: "SCREEN" }], strokeWeight: 3 },
     { guid: guid(6), type: "RECTANGLE", name: "Multi paint", parentIndex: { guid: guid(2), position: "$" },
       transform: identity, size: { x: 40, y: 40 },
       fillPaints: [{ ...solid(1, 0, 0), blendMode: "MULTIPLY" }, { ...solid(0, 0, 1), blendMode: "SCREEN" }] },
@@ -107,7 +117,7 @@ describe("real .fig fixtures keep masks, shadows and paint blends", () => {
     const bytes = await buildFixture();
     const parsed = await parseFigFile(bytes);
     const source = sourceStats(parsed.message);
-    expect(source).toMatchObject({ drop: 2, inner: 2, paintBlends: 2 });
+    expect(source).toMatchObject({ drop: 2, inner: 2, paintBlends: 2, strokeBlends: 1 });
     expect(source.masks.outline).toBe(1);
     const { vooFile } = await figBytesToVooFileStreaming(bytes);
     const imported = importedStats(vooFile);

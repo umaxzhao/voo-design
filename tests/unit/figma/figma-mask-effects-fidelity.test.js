@@ -68,6 +68,21 @@ describe("Figma mask and effect fidelity", () => {
     expect(node.fills.map((paint) => paint.blendMode)).toEqual(["multiply", "screen"]);
   });
 
+  it("keeps every stroke paint, not only the first solid one", () => {
+    const nodes = baseNodes();
+    nodes.push({ guid: guid(3), type: "RECTANGLE", name: "Stroked", parentIndex: { guid: guid(2), position: "!" },
+      transform: identity, size: { x: 40, y: 40 }, fillPaints: [solid(1, 1, 1)],
+      strokePaints: [{ ...solid(0, 0, 0), opacity: 0.8 }, { ...solid(1, 0, 0), blendMode: "SCREEN", opacity: 0.5 }],
+      strokeWeight: 3 });
+    const node = figmaMessageToPages(message(nodes)).pages[0].nodes.find((item) => item.name === "Stroked");
+    expect(node.stroke).toBe("#000000");
+    expect(node.strokeWidth).toBe(3);
+    expect(node.strokes).toHaveLength(2);
+    expect(node.strokes[1].stroke).toBe("#ff0000");
+    expect(node.strokes[1].blendMode).toBe("screen");
+    expect(node.strokes[1].strokeOpacity).toBe(0.5);
+  });
+
   it("normalises shadow arrays and paints outline masks as a stroke", () => {
     const effects = normalizeEffects({
       shadow: { enabled: true, blur: 4, color: "#000000" },
