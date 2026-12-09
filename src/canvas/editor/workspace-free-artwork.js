@@ -64,6 +64,21 @@ export function attachFreeCanvasArtwork({
   stage.insertBefore(hits, canvas);
   let pendingFrame = 0;
   let previousDoc, previousPathKey;
+  // While a canvas gesture owns the pointer, the hit plane cannot be queried,
+  // so rebuilding its 5k-node path every frame is wasted work. Refresh once
+  // when the gesture ends.
+  let pointerHeld = false;
+  const onPointerDown = (event) => {
+    if (event.target?.closest?.('[data-testid="editor-pages"]')) pointerHeld = true;
+  };
+  const onPointerRelease = () => {
+    if (!pointerHeld) return;
+    pointerHeld = false;
+    schedulePaint();
+  };
+  window.addEventListener("pointerdown", onPointerDown, true);
+  window.addEventListener("pointerup", onPointerRelease, true);
+  window.addEventListener("pointercancel", onPointerRelease, true);
   const picture = paintArtwork ? createArtworkPicture(canvas, engine) : null;
   const paint = (forceExact = false) => {
     const zoom = store.getState?.().editorCamera?.zoom ?? engine.getViewport().zoom;
@@ -86,7 +101,7 @@ export function attachFreeCanvasArtwork({
     const creationPath = creation ? creationHitPath(hits, workspace) : null;
     const selection = tool === TOOL.SELECT ? engine.getSelectedIds?.() : null;
     const pathKey = JSON.stringify([surface, tool, creationPath, selection]);
-    if (previousDoc !== doc || previousPathKey !== pathKey) {
+    if (!pointerHeld && (previousDoc !== doc || previousPathKey !== pathKey)) {
       // Creation tools need the whole workspace, including an empty canvas,
       // except where another page sits. Select/Hand keep artwork hit regions
       // so background panning is preserved.
@@ -129,6 +144,9 @@ export function attachFreeCanvasArtwork({
       unsubscribeTool();
       unsubscribeStore();
       observer.disconnect();
+      window.removeEventListener("pointerdown", onPointerDown, true);
+      window.removeEventListener("pointerup", onPointerRelease, true);
+      window.removeEventListener("pointercancel", onPointerRelease, true);
       picture?.dispose();
       hits.remove();
       for (const [index, key] of styleKeys.entries()) canvas.style[key] = originalStyles[index];
