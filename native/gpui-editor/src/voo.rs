@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 const MAGIC: &[u8; 8] = b"VOOBIN01";
@@ -155,45 +156,64 @@ impl Project {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let mut document = serde_json::to_value(&self.document)
-            .map_err(|error| error.to_string())?;
-        synchronize_primary_page(&mut document);
-        let mut index = serde_json::Map::new();
-        let mut payload = Vec::new();
-        for asset in &self.assets {
-            index.insert(asset.id.clone(), serde_json::to_value(IndexEntryRef {
-                offset: payload.len() as u64,
-                length: asset.bytes.len(),
-                mime: &asset.mime,
-            }).map_err(|error| error.to_string())?);
-            payload.extend_from_slice(&asset.bytes);
-        }
-        let header = serde_json::json!({
-            "format": "voo-editor",
-            "version": 2,
-            "kind": "design",
-            "document": document,
-            "assetIndex": index,
-        });
-        let header = serde_json::to_vec(&header).map_err(|error| error.to_string())?;
-        let header_length = u32::try_from(header.len()).map_err(|_| "voo header too large")?;
-        let mut bytes = Vec::with_capacity(PREFIX + header.len() + payload.len());
-        bytes.extend_from_slice(MAGIC);
-        bytes.extend_from_slice(&header_length.to_le_bytes());
-        bytes.extend_from_slice(&header);
-        bytes.extend_from_slice(&payload);
+        let header = self.encode_header()?;
         // Write beside the target and rename, so a failure can never leave a
         // truncated document at the real path.
         let temporary = self.path.with_extension("voo.tmp");
-        if let Err(error) = fs::write(&temporary, &bytes) {
+        let write = (|| -> Result<(), String> {
+            let mut file = fs::File::create(&temporary)
+                .map_err(|error| format!("{}: {error}", temporary.display()))?;
+            let write_error = |error: std::io::Error| format!("{}: {error}", temporary.display());
+            file.write_all(MAGIC).map_err(write_error)?;
+            let header_length = u32::try_from(header.len()).map_err(|_| "voo header too large")?;
+            file.write_all(&header_length.to_le_bytes()).map_err(write_error)?;
+            file.write_all(&header).map_err(write_error)?;
+            // Assets stream straight into the file: no second copy of the payload.
+            for asset in &self.assets {
+                file.write_all(&asset.bytes).map_err(write_error)?;
+            }
+            file.flush().map_err(write_error)?;
+            Ok(())
+        })();
+        if let Err(error) = write {
             let _ = fs::remove_file(&temporary);
-            return Err(format!("{}: {error}", temporary.display()));
+            return Err(error);
         }
         if let Err(error) = fs::rename(&temporary, &self.path) {
             let _ = fs::remove_file(&temporary);
             return Err(format!("{}: {error}", self.path.display()));
         }
         Ok(())
+    }
+
+    /// Serialize the container header. Documents with a page list go through a
+    /// Value so the active page is synchronized; everything else streams the
+    /// document JSON straight into the buffer.
+    fn encode_header(&self) -> Result<Vec<u8>, String> {
+        let mut index = serde_json::Map::new();
+        let mut offset = 0u64;
+        for asset in &self.assets {
+            index.insert(asset.id.clone(), serde_json::to_value(IndexEntryRef {
+                offset,
+                length: asset.bytes.len(),
+                mime: &asset.mime,
+            }).map_err(|error| error.to_string())?);
+            offset += asset.bytes.len() as u64;
+        }
+
+        let mut header = Vec::with_capacity(4096);
+        header.extend_from_slice(b"{\"format\":\"voo-editor\",\"version\":2,\"kind\":\"design\",\"document\":");
+        if self.document.extra.contains_key("pages") {
+            let mut document = serde_json::to_value(&self.document).map_err(|error| error.to_string())?;
+            synchronize_primary_page(&mut document);
+            serde_json::to_writer(&mut header, &document).map_err(|error| error.to_string())?;
+        } else {
+            serde_json::to_writer(&mut header, &self.document).map_err(|error| error.to_string())?;
+        }
+        header.extend_from_slice(b",\"assetIndex\":");
+        serde_json::to_writer(&mut header, &Value::Object(index)).map_err(|error| error.to_string())?;
+        header.push(b'}');
+        Ok(header)
     }
 }
 
@@ -233,6 +253,7 @@ fn synchronize_primary_page(document: &mut Value) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::Node;
 
     fn example(name: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/examples").join(name)
@@ -399,6 +420,53 @@ mod tests {
         assert!(!draft_path(&source).exists());
         assert!(!draft_is_newer(&source));
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn saving_a_paged_document_still_synchronizes_the_active_page() {
+        let mut project = Project::open(example("form-poster.voo")).unwrap();
+        let mut node = Node::rect(5.0, 5.0, 20.0, 20.0);
+        node.extra.insert("name".into(), Value::String("page-marker".into()));
+        project.document.add(node);
+        project.document.extra.insert("pages".into(), serde_json::json!([
+            { "id": "page-1", "name": "One", "sceneDoc": { "width": 10, "height": 10, "nodes": [] } }
+        ]));
+        project.document.extra.insert("editingNodeId".into(), Value::String("page-1".into()));
+        let path = std::env::temp_dir().join(format!("voo-pages-{}.voo", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let saved = Project { path: path.clone(), document: project.document, assets: project.assets };
+        saved.save().unwrap();
+        let bytes = fs::read(&path).unwrap();
+        let header_length = u32::from_le_bytes(bytes[8..12].try_into().unwrap()) as usize;
+        let header: Value = serde_json::from_slice(&bytes[12..12 + header_length]).unwrap();
+        let page_nodes = header["document"]["pages"][0]["sceneDoc"]["nodes"].as_array().unwrap();
+        assert!(page_nodes.iter().any(|node| node["name"] == "page-marker"));
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn large_documents_save_and_open_quickly() {
+        let mut document = Document::new(2000.0, 1500.0);
+        for index in 0..5000 {
+            let mut node = Node::rect((index % 100) as f32 * 10.0, (index / 100) as f32 * 10.0, 8.0, 8.0);
+            node.extra.insert("name".into(), Value::String(format!("layer {index}")));
+            document.add(node);
+        }
+        let path = std::env::temp_dir().join(format!("voo-large-{}.voo", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let project = Project { path: path.clone(), document, assets: Vec::new() };
+        let start = std::time::Instant::now();
+        project.save().unwrap();
+        let save_time = start.elapsed();
+        let start = std::time::Instant::now();
+        let reopened = Project::open(&path).unwrap();
+        let open_time = start.elapsed();
+        assert_eq!(reopened.document.nodes.len(), 5000);
+        println!("5000 nodes: save {:?}, open {:?}, {} bytes", save_time, open_time, fs::metadata(&path).unwrap().len());
+        // Generous bounds: they catch pathological regressions, not noise.
+        assert!(save_time < std::time::Duration::from_secs(5), "{save_time:?}");
+        assert!(open_time < std::time::Duration::from_secs(5), "{open_time:?}");
+        let _ = fs::remove_file(&path);
     }
 
     #[test]
