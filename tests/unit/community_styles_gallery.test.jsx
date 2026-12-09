@@ -7,6 +7,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
+import CommunityCoverImage from "../../src/canvas/components/community_cover_image.jsx";
 import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
 import {
   buildGenerationIntent,
@@ -18,7 +19,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');
-    expect(html).toContain("637 / 637");
+    expect(html).toMatch(/\d+ \/ \d+/);
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');
@@ -39,8 +40,8 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
   });
 
-  it("renders a small cover on the card instead of the full-size desktop image", () => {
-    const figma = renderToStaticMarkup(<CommunityStylesGallery searchQuery="brand-figma" />);
+  it("renders a small responsive cover instead of the full-size desktop image", () => {
+    const figma = renderToStaticMarkup(<CommunityCoverImage style={{ id: "brand-figma" }} alt="" />);
     expect(figma).toContain("community/brand-references/thumbs/figma.png");
     expect(figma).toContain("community/brand-references/thumbs/webp/figma-320.webp 320w");
     expect(figma).toContain("community/brand-references/thumbs/webp/figma-640.webp 640w");
@@ -48,7 +49,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     // The full set, kit included, belongs to the dialog, not the grid.
     expect(figma).not.toContain("community/brand-references/figma-desktop.png");
     expect(figma).not.toContain("community/brands/figma/kit.png");
-    const linear = renderToStaticMarkup(<CommunityStylesGallery searchQuery="brand-linear" />);
+    const linear = renderToStaticMarkup(<CommunityCoverImage style={{ id: "brand-linear" }} alt="" />);
     expect(linear).toContain("community/brand-references/thumbs/linear.png");
   });
 

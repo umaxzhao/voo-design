@@ -39,12 +39,12 @@ const hasFfmpeg = () =>
  * already the card's reference size, so only the 2x candidate decodes the
  * original screenshot.
  */
-function writeWebp(slug, entry, width, ffmpeg) {
+function writeWebp(slug, sourceFile, width, ffmpeg) {
   const target = resolve(WEBP_DIR, `${slug}-${width}.webp`);
   if (existsSync(target)) return target;
   if (!ffmpeg) return null;
   const source = width > THUMB_W
-    ? resolve(ROOT, "public", entry.desktop)
+    ? resolve(ROOT, "public", sourceFile)
     : resolve(THUMB_DIR, `${slug}.png`);
   if (!existsSync(source)) return null;
   const height = Math.round((width * THUMB_H) / THUMB_W);
@@ -116,15 +116,18 @@ for (const [slug, entry] of [...entries].sort(([a], [b]) => a.localeCompare(b)))
   if (existsSync(kit)) previews.push({ label: "Kit", src: `community/brands/${slug}/kit.png` });
   if (previews.length === 0) continue;
   mkdirSync(THUMB_DIR, { recursive: true });
-  if (entry.desktop) writeThumb(`${slug}-desktop.png`, slug);
+  // Web and mobile screens both make usable card covers; a mobile-only
+  // brand must not fall back to the full-size screenshot.
+  const coverSource = entry.desktop ?? entry.mobile;
+  if (coverSource) writeThumb(coverSource, slug);
   const thumb = existsSync(resolve(THUMB_DIR, `${slug}.png`))
     ? `community/brand-references/thumbs/${slug}.png`
     : previews[0].src;
   let coverImageSrcSet;
-  if (entry.desktop && existsSync(resolve(THUMB_DIR, `${slug}.png`))) {
+  if (coverSource && existsSync(resolve(THUMB_DIR, `${slug}.png`))) {
     mkdirSync(WEBP_DIR, { recursive: true });
     const candidates = WEBP_WIDTHS
-      .map((width) => ({ width, file: writeWebp(slug, entry, width, ffmpegAvailable) }))
+      .map((width) => ({ width, file: writeWebp(slug, coverSource, width, ffmpegAvailable) }))
       .filter((candidate) => candidate.file);
     if (candidates.length > 1) {
       coverImageSrcSet = candidates
