@@ -20,6 +20,12 @@ type:
   numeral: "系统数字 · 天数"
 radius: { chip: 999, card: 18, button: 999 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "打卡挑战"
+  subhead: "每天一点点 让改变发生"
+  streak: "连续打卡 · 第 5 天"
+  reward: "轻量保温杯"
+  cta: "今日打卡"
 ---
 
 # 打卡挑战 · 设计规范
@@ -40,10 +46,13 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | 角色 | 值 |
 |---|---|
 | canvas | `#FFF6E8` |
+| surface（卡片底） | `#FFFFFF` |
 | orange（主行动、进度） | `#FF7A1A` |
 | amber（进度渐变端） | `#FFC53D` |
-| done（已完成） | `#34C77B` |
 | ink | `#2B1F14` |
+| ink-2（次级文字） | `#7A6A58` |
+| done（已完成） | `#34C77B` |
+| hairline（分割线） | `#F0E2CC` |
 
 ## 适用场景
 打卡、习惯养成、运动挑战、阅读计划、学习计划、减脂与早起。

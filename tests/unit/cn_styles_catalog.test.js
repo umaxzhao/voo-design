@@ -59,6 +59,22 @@ describe("cn-* styles are wired into the catalog", () => {
       .sort();
     expect(dirs).toEqual(CN_STYLES.map((style) => style.slug).sort());
   });
+
+  it("keeps the palette table and content block in sync with the frontmatter", () => {
+    for (const style of CN_STYLES) {
+      const md = readFileSync(resolve(PUBLIC, "community/design-md", style.slug, "DESIGN.md"), "utf8");
+      const fm = md.split(/^---$/m)[1] ?? "";
+      const declared = [...fm.matchAll(/^\s{2}[\w-]+:\s*"(#[0-9A-Fa-f]{6})"/gm)].map((m) => m[1].toUpperCase());
+      const table = md.match(/^## 配色 token\n([\s\S]*?)(?=^## )/m)?.[1] ?? "";
+      const tableHexes = new Set([...table.matchAll(/#[0-9A-Fa-f]{6}/g)].map((m) => m[0].toUpperCase()));
+      expect(declared.length, `${style.id} frontmatter colours`).toBeGreaterThan(0);
+      for (const hex of declared) {
+        expect(tableHexes.has(hex), `${style.id} table lists ${hex}`).toBe(true);
+      }
+      const content = fm.match(/^content:\n((?:  .*\n?)*)/m)?.[1] ?? "";
+      expect((content.match(/^\s{2}[\w-]+:/gm) ?? []).length, `${style.id} content fields`).toBeGreaterThanOrEqual(3);
+    }
+  });
 });
 
 describe("cn-* brief is fully resolved", () => {

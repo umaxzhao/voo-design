@@ -20,6 +20,14 @@ type:
   numeral: "DIN Condensed 或系统数字 · 价格与倒计时"
 radius: { chip: 999, card: 16, button: 999 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "双十一"
+  subhead: "狂欢价直降"
+  product: "无线降噪耳机"
+  price: "¥399"
+  original-price: "¥699"
+  countdown: "16:59:21"
+  cta: "立即领券"
 ---
 
 # 双十一大促 · 设计规范
@@ -44,7 +52,9 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | hot（主行动） | `#FF3B2F` |
 | gold（角标、倒计时） | `#FFB800` |
 | ink | `#1A1A1A` |
+| ink-2（次级文字） | `#5C5C5C` |
 | dark（banner 底） | `#2B0A0A` |
+| hairline（分割线） | `#F2DED8` |
 
 ## 适用场景
 电商大促、节日活动页、优惠券、限时抢购、会员日。

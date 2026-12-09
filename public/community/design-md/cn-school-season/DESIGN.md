@@ -20,6 +20,12 @@ type:
   numeral: "系统数字 · 天数与优惠"
 radius: { chip: 999, card: 14, button: 14 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "开学季"
+  subhead: "好物抢先购"
+  product: "简约笔记本套装"
+  reward: "+10 积分"
+  cta: "签到领好礼"
 ---
 
 # 开学季 · 设计规范
@@ -40,10 +46,13 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | 角色 | 值 |
 |---|---|
 | canvas | `#FFF9D6` |
+| surface（卡片底） | `#FFFFFF` |
 | acid（高亮底） | `#E4FF3A` |
+| ink | `#111111` |
+| ink-2（次级文字） | `#555555` |
 | sky（链接、进度） | `#3AB7FF` |
 | coral（提醒） | `#FF7A59` |
-| ink | `#111111` |
+| hairline（分割线） | `#E9E4B8` |
 
 ## 适用场景
 开学、新学期、学习工具、校园活动、清单与待办、课表。

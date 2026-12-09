@@ -20,6 +20,12 @@ type:
   numeral: "系统数字 · 价格与折扣"
 radius: { chip: 999, card: 20, button: 999 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "618 为你省下一整个月"
+  subhead: "多种福利 轻松拿"
+  product: "无线蓝牙耳机"
+  price: "¥129 / ¥299"
+  cta: "立即抢购"
 ---
 
 # 618 狂欢 · 设计规范
@@ -40,10 +46,13 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | 角色 | 值 |
 |---|---|
 | canvas | `#FFF0F6` |
+| surface（卡片底） | `#FFFFFF` |
 | pink（爆款、价格） | `#FF5FA2` |
 | purple（已选、行动） | `#8B5CF6` |
 | lilac（底色块） | `#F1E6FF` |
 | ink | `#1F1B2E` |
+| ink-2（次级文字） | `#6B6480` |
+| hairline（分割线） | `#EBDDEA` |
 
 ## 适用场景
 年中大促、美妆、服饰、零食、礼物清单、清单类活动页。

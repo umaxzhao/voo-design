@@ -21,6 +21,12 @@ type:
   numeral: "系统数字 · 抽取次数"
 radius: { chip: 999, card: 22, button: 999 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "盲盒抽抽"
+  subhead: "惊喜不设限"
+  prize: "隐藏款"
+  remaining: "剩 3 次"
+  cta: "摇一摇"
 ---
 
 # 盲盒抽抽 · 设计规范
@@ -41,11 +47,14 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | 角色 | 值 |
 |---|---|
 | canvas | `#F7F4FF` |
+| surface（卡片底） | `#FFFFFF` |
 | candy-pink | `#FF9EC7` |
 | candy-mint | `#8EE3C4` |
 | candy-yellow | `#FFE27A` |
 | candy-blue | `#8EC5FF` |
 | ink | `#24203A` |
+| ink-2（次级文字） | `#6E6790` |
+| hairline（分割线） | `#E4DEF2` |
 
 ## 适用场景
 盲盒、抽奖、随机福利、潮玩社区、新品预告、抽卡类活动。

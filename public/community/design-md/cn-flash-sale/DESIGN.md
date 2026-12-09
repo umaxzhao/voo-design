@@ -19,6 +19,14 @@ type:
   numeral: "DIN Condensed 或系统数字 · 倒计时"
 radius: { chip: 999, card: 14, button: 999 }
 spacing: { gutter: 16, row-v: 12, group-gap: 20 }
+content:
+  headline: "限时秒杀"
+  subhead: "限时福利"
+  countdown: "02:59:48"
+  product: "真无线蓝牙耳机"
+  price: "¥99"
+  original-price: "¥199"
+  cta: "立即抢购"
 ---
 
 # 限时秒杀 · 设计规范
@@ -43,6 +51,8 @@ spacing: { gutter: 16, row-v: 12, group-gap: 20 }
 | neon-green（倒计时、行动） | `#B6FF3B` |
 | hot（价格、库存） | `#FF4D4D` |
 | ink | `#F5F5F7` |
+| ink-2（次级文字） | `#9A9AA8` |
+| hairline（分割线） | `#26262F` |
 
 ## 适用场景
 秒杀、闪购、限时优惠、限量发售、开售提醒。
