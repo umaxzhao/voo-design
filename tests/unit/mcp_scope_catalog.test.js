@@ -43,6 +43,14 @@ describe("MCP scope catalog", () => {
     }
   });
 
+  it("requires explicit readOnlyHint and destructiveHint for every tool", () => {
+    for (const tool of buildMcpTools()) {
+      expect(typeof tool.annotations?.readOnlyHint, tool.name).toBe("boolean");
+      expect(typeof tool.annotations?.destructiveHint, tool.name).toBe("boolean");
+      expect(tool.annotations.destructiveHint, tool.name).toBe(!tool.annotations.readOnlyHint);
+    }
+  });
+
   it("keeps every mutating family out of the read-only set", () => {
     for (const name of WRITE_FAMILIES) expect(isReadOnlyTool(name), name).toBe(false);
   });
