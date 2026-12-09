@@ -20,6 +20,7 @@ export default function ToolSliderField({
   scrubHint,
   disabled = false,
   labelClassName = "w-[84px]",
+  fieldClassName = "",
 }) {
   // Keep the caption as an additional drag target for established workflows.
   const scrub = useScrubDrag({
@@ -59,6 +60,7 @@ export default function ToolSliderField({
         scrubHint={scrubHint}
         disabled={disabled}
         showRange
+        fieldClassName={fieldClassName}
         className="min-w-0 flex-1"
       />
     </div>
@@ -80,4 +82,5 @@ ToolSliderField.propTypes = {
   scrubHint: PropTypes.string,
   disabled: PropTypes.bool,
   labelClassName: PropTypes.string,
+  fieldClassName: PropTypes.string,
 };
