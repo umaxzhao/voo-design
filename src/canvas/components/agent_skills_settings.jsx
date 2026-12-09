@@ -182,12 +182,14 @@ export default function AgentSkillsSettings() {
     setExternalPacks(next);
   };
 
-  // Persist the reconciled view once, so a stale pending entry left by an older
-  // build is cleaned up after a restart.
+  // Reconcile a stale pending entry when the installed list changes, for
+  // example after a restart or a manual install.
   useEffect(() => {
-    setSetting(EXTERNAL_SKILL_PACKS_KEY, externalPacks);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const reconciled = reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY));
+    if (!reconciled.changed) return;
+    setSetting(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
+    setExternalPacks(reconciled.packs);
+  }, [skills]);
 
   const handleInstallPack = (pack) => {
     if (externalPacks[pack.id]?.status === "pending") return;
