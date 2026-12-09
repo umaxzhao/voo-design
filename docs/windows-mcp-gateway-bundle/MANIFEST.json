@@ -17,7 +17,7 @@
     },
     {
       "path": "tests/e2e/mcp_gateway.e2e.mjs",
-      "sha256": "1c9dff47cf66b4b82a415bc1214661b57b85e9f3ae34de1a20adfa4355de4034"
+      "sha256": "2e19e7722ad95ec2e12b6c5bc94e550f6348324734eca91296572c96f6f20d86"
     },
     {
       "path": "docs/mcp-desktop-bridge.md",
