@@ -1,0 +1,24 @@
+name: Online editor smoke
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: Editor URL to smoke
+        required: false
+        default: https://voo.run/editor/
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Run the full online editor smoke
+        env:
+          VOO_SMOKE_URL: ${{ inputs.url }}
+        run: npm run smoke:online
