@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Code2, Download, Expand, Film, Languages, LayoutTemplate, Paintbrush, Palette, PenLine, Rotate3d, Scissors, Sparkle, Timer, Volume2, VolumeX, ZoomIn } from "lucide-react";
+import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -783,8 +783,8 @@ function EditorContextualTaskBar({
     if (type === "image") {
       return [
         toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign")),
-        toolItem("ai-remove-bg", <Scissors size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
-        ...(onRepaint ? [toolItem("ai-repaint-btn", <Paintbrush size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+        toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
+        ...(onRepaint ? [toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
           if (aiInputOpen && isRepaintInput) {
             closeAiInput();
             return;
@@ -795,8 +795,8 @@ function EditorContextualTaskBar({
           setAdjustOpen(false);
           setImageTo3dOpen(false);
         }, { disabled: repaintBusy })] : []),
-        ...(onOutpaint ? [toolItem("ai-outpaint", <Expand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
-        ...(onUpscale ? [toolItem("ai-upscale", <ZoomIn size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
+        ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
+        ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
         ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
         ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
           setMoreOpen(false);
@@ -897,6 +897,7 @@ function EditorContextualTaskBar({
         action(item.id, item.icon, item.onClick, {
           label: item.label,
           disabled: item.disabled,
+          ai: true,
         }),
       )}
     </div>

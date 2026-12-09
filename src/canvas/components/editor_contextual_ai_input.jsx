@@ -214,8 +214,6 @@ function EditorContextualAiInput({
   const caretStyle = typeof caretLeft === "number"
     ? { left: `${caretLeft}px` }
     : { left: "50%" };
-  const botName = (entry) => entry?.bot?.codename || entry?.name || entry?.id || "";
-
   return (
     <div className={`relative flex flex-col items-center gap-1.5 ${className}`}>
       {status ? (
@@ -227,50 +225,6 @@ function EditorContextualAiInput({
           }`}
         >
           {status.text}
-        </div>
-      ) : null}
-
-      {embedded && (bot || suggestions.length) ? (
-        <div className="flex w-[min(460px,calc(100vw-32px))] flex-col gap-1.5">
-          {bot ? (
-            <div className="flex items-center gap-2 px-1">
-              <span className="shrink-0 font-mono text-[10px] uppercase tracking-wide text-neutral-500">
-                VOO
-              </span>
-              <div className="no-scrollbar flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
-                {bots.map((entry) => (
-                  <button
-                    key={entry.id}
-                    type="button"
-                    onClick={() => onSelectBot?.(entry.id)}
-                    aria-pressed={entry.id === bot.id}
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] transition-colors ${
-                      entry.id === bot.id
-                        ? "bg-[#E5B2FF]/15 text-[#E5B2FF]"
-                        : "bg-white/[0.05] text-neutral-400 hover:bg-white/10 hover:text-neutral-100"
-                    }`}
-                  >
-                    {botName(entry)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : null}
-          {suggestions.length ? (
-            <div className="no-scrollbar flex gap-1 overflow-x-auto px-1">
-              {suggestions.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => item.onClick?.()}
-                  className="flex shrink-0 items-center gap-1 rounded-full bg-white/[0.05] px-2 py-0.5 text-[10px] text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-100"
-                >
-                  {item.icon}
-                  <span>{item.label}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
         </div>
       ) : null}
 
