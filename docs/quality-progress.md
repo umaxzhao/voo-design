@@ -1,5 +1,15 @@
 # 项目检查总进度
 
+## 2026-12-09 Windows 本地引擎 GPU 租约、队列 chip 与 LLM 轮次诊断
+
+`platform.local-engine-gpu-lease`、`platform.agent-gpu-queue`、`platform.agent-llm-turn-diagnostics` 在真实运行的 Windows VOO Create（Tauri 2 / WebView2，RTX 3090）上完成一次本地 Qwen 短设计生成。验证对象是 `C:\Data\voo_build2` 的 07:59 源码构建、08:50 启动的安装版；8 个任务源文件与工作区逐文件 MD5 一致（`gpu_lease.js` 072be455、`local_engine_server.js` 0cc65ba8、`llm_turn_diagnostics.js` db63af1d、`chat_stream.js` 913d0af4、`use_gpu_queue.js` 91225647、`agent_panel_view.jsx` 34d94d3c、`en.js` 97c1ef09、`zh.js` 164c4cd8）。
+
+- **单次生成**：busy 期间 chip 依次为「队列状态未知」「等待中」「生成中」，实测宽度 58.3 / 40.4 px，任何采样都不为空；结束后 busy=false。控制台 `agent_llm_turn` 为 outcome=ok、model=qwen4-35b-a3b-iq4xs、host=127.0.0.1:1234、finishReason=stop、toolCallCount=0。此前记录的“busy 但 chip 文本为空”在当前构建上不可复现，因此没有额外改 UI 代码。
+- **短暂并发**：生成中另发一条 16-token 本地 chat，chip 显示「生成中 (排队 1)」（62.4 px），`/queue` 返回 running=chat、queued=1；并发请求正常完成。
+- **断线恢复**：生成中通过 CDP 屏蔽 `*queue*`，chip 变为「队列状态未知」，网络事件记为失败；解除后约 1 秒恢复为已知状态标签。
+- **可配置短超时**：`config.idleTimeoutMs` 的短超时由 `tests/unit/llm_turn_diagnostics.test.js` 覆盖；生产界面未暴露该配置，故未在 Windows 应用内实测。相关单测 `gpu_lease`、`gpu_queue_label`、`llm_turn_diagnostics` 共 13 项全部通过。
+- **未验证**：整夜队列（未启动、未改动）、其他 GPU 型号、需要鉴权的远程 `/queue`、真实界面中的超时设置。控制台、网络与截图证据保存在 Windows `C:\Data\evidence_task`、`C:\Data\evidence_recovery` 及本机 `tmp/win_task/evidence/`。
+
 ## 2026-12-07 GPUI 放大后的矢量与原图细节
 
 `canvas.gpui-viewport-detail`、`compositing.detail-clip-sampling` 在主线基准 `8906d06c` 的 4,854 节点原稿上完成同稿检查。8.32 至 64 像素/文档单位的六个视口共 1,001,728 像素，与独立读取原稿的系统 WebKit 参考逐字节一致。矢量、文字、位图和普通蒙版已覆盖。冷导入、单视口像素预算、特殊空间滤镜及其他显示设备的限制见[实测与证据](performance/README.md#2026-12-07-gpui-高倍率视口清晰度)。

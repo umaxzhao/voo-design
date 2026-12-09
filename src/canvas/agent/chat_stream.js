@@ -1,6 +1,12 @@
 import { abortable } from "./abortable.js";
 import { supportsVision } from "../../shared/providers.js";
 import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import {
+  classifyLlmTurn,
+  isLoopbackBaseUrl,
+  logLlmTurn,
+  redactHost,
+} from "./llm_turn_diagnostics.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -9,6 +15,9 @@ import { creditsBalanceFromResponse } from "../../shared/providers/provider_cred
  */
 
 const DATA_PREFIX = "data:";
+
+/** Default quiet time before a local model stream is treated as stalled. */
+export const DEFAULT_STREAM_IDLE_TIMEOUT_MS = 180000;
 
 /**
  * Anthropic refuses browser-origin requests unless the caller opts in with this
@@ -34,8 +43,8 @@ export const CHAT_ERROR = Object.freeze({
   HTTP: "agentHttpError",
 });
 
-/** Reads an SSE body, yielding each parsed JSON event. */
-export async function* readSseJson(body, signal) {
+/** Reads an SSE body, yielding each parsed JSON event. Calls onActivity after every byte chunk. */
+export async function* readSseJson(body, signal, onActivity) {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -50,6 +59,7 @@ export async function* readSseJson(body, signal) {
       signal?.throwIfAborted();
       const { value, done } = await abortable(() => reader.read(), signal);
       signal?.throwIfAborted();
+      onActivity?.();
       finished = done;
       buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
       // Some compatible endpoints close immediately after their last JSON event.
@@ -156,12 +166,17 @@ export function sanitizeMessagesForModel(messages, model) {
  * @returns {Promise<{ text: string, toolCalls: {id:string,name:string,arguments:string}[] }>}
  */
 export async function streamChatTurn({ config, messages, tools, signal, onText }) {
+  return streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt: 1 });
+}
+
+async function streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt }) {
   if (!config?.apiKey || !config?.baseUrl || !config?.model) {
     throw Object.assign(new Error(CHAT_ERROR.NOT_CONFIGURED), {
       code: CHAT_ERROR.NOT_CONFIGURED,
     });
   }
   signal?.throwIfAborted();
+  const startedAt = Date.now();
   const sanitizedMessages = sanitizeMessagesForModel(messages, config.model);
   const endpointBase = config.baseUrl.replace(/\/+$/, "");
   const payload = JSON.stringify({
@@ -169,6 +184,17 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
     messages: sanitizedMessages,
     tools,
     stream: true,
+  });
+  const requestChars = payload.length;
+  const host = redactHost(endpointBase);
+  const logTurn = (fields = {}) => logLlmTurn({
+    model: config.model,
+    host,
+    attempt,
+    requestChars,
+    durationMs: Date.now() - startedAt,
+    contextLimit: config.contextWindow ?? config.maxTokens ?? null,
+    ...fields,
   });
   let response;
   try {
@@ -241,6 +267,7 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
     const message = errorDetail
       ? `${CHAT_ERROR.HTTP}: ${response.status} - ${errorDetail}`
       : `${CHAT_ERROR.HTTP}: ${response.status}`;
+    logTurn({ httpStatus: response.status });
     throw Object.assign(new Error(message), {
       code: CHAT_ERROR.HTTP,
       status: response.status,
@@ -249,16 +276,72 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
   }
   let text = "";
   const toolCalls = [];
-  for await (const event of readSseJson(response.body, signal)) {
-    signal?.throwIfAborted();
-    const delta = event.choices?.[0]?.delta;
-    if (!delta) continue;
-    if (typeof delta.content === "string" && delta.content) {
-      text += delta.content;
-      onText?.(text);
+  let finishReason = null;
+  let usage = null;
+  const idleTimeoutMs = Number(config.idleTimeoutMs) > 0 ? Number(config.idleTimeoutMs) : DEFAULT_STREAM_IDLE_TIMEOUT_MS;
+  const idleController = new AbortController();
+  let idleTimer = null;
+  const armIdle = () => {
+    if (idleTimer) clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => idleController.abort(), idleTimeoutMs);
+  };
+  const combinedSignal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.any === "function"
+      ? AbortSignal.any([signal, idleController.signal].filter(Boolean))
+      : signal;
+  armIdle();
+  try {
+    for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
+      signal?.throwIfAborted();
+      const choice = event.choices?.[0];
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+      if (event.usage) usage = event.usage;
+      const delta = choice?.delta;
+      if (!delta) continue;
+      if (typeof delta.content === "string" && delta.content) {
+        text += delta.content;
+        onText?.(text);
+      }
+      if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
     }
-    if (Array.isArray(delta.tool_calls)) mergeToolCalls(toolCalls, delta.tool_calls);
+  } catch (error) {
+    const stalled = idleController.signal.aborted && !signal?.aborted;
+    logTurn({
+      textChars: text.length,
+      toolCallCount: toolCalls.filter(Boolean).length,
+      finishReason,
+      promptTokens: usage?.prompt_tokens ?? null,
+      completionTokens: usage?.completion_tokens ?? null,
+      parseError: stalled ? "agentStreamStalled" : error?.message || String(error),
+      aborted: Boolean(signal?.aborted),
+    });
+    if (stalled) {
+      throw Object.assign(new Error("agentStreamStalled"), {
+        code: "agentStreamStalled",
+        details: { idleTimeoutMs, finishReason },
+      });
+    }
+    throw error;
+  } finally {
+    if (idleTimer) clearTimeout(idleTimer);
   }
   signal?.throwIfAborted();
+  const turn = {
+    textChars: text.length,
+    toolCallCount: toolCalls.filter(Boolean).length,
+    finishReason,
+    promptTokens: usage?.prompt_tokens ?? null,
+    completionTokens: usage?.completion_tokens ?? null,
+  };
+  const record = logTurn(turn);
+  if (record.outcome === "context_overflow") {
+    throw Object.assign(new Error("agentContextOverflow"), {
+      code: "agentContextOverflow",
+      details: record,
+    });
+  }
+  if (record.outcome === "empty_output" && attempt === 1 && isLoopbackBaseUrl(endpointBase)) {
+    return streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt: 2 });
+  }
   return { text, toolCalls: toolCalls.filter(Boolean) };
 }

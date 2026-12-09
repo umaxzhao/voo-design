@@ -23,6 +23,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
+import { createGpuLeaseScheduler } from "./gpu_lease.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
@@ -1268,6 +1269,11 @@ export function createLocalEngineServer({
   let activeJob = null;
   let completedJobsCount = 0;
 
+  // One heavy GPU task at a time across LLM chat, image, vector and queued jobs.
+  const gpuLease = createGpuLeaseScheduler({
+    log: (entry) => console.info(JSON.stringify(entry)),
+  });
+
   // Tracks active/warm models in memory for LRU eviction & idle unload
   const loadedModels = new Map(); // key -> { modelId, capability, estimatedBytes, loadedAt, lastUsedAt, unload }
 
@@ -2334,7 +2340,14 @@ export function createLocalEngineServer({
           }, next.timeoutMs)
         : null;
     Promise.resolve()
-      .then(() => runJob(next))
+      .then(async () => {
+        const release = await gpuLease.acquire(`job:${next.capability}`, next.abortController.signal);
+        try {
+          await runJob(next);
+        } finally {
+          release();
+        }
+      })
       .then(() => {
         if (next.abortController.signal.aborted) {
           throw next.abortController.signal.reason;
@@ -2899,6 +2912,15 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (method === "GET" && pathname === "/queue") {
+        sendJson(res, 200, {
+          ok: true,
+          ...gpuLease.snapshot(),
+          jobs: { active: activeJob?.id ?? null, queued: jobQueue.length },
+        });
+        return;
+      }
+
       // 4. Storage configuration (protected)
       if (method === "POST" && pathname === "/models/storage") {
         if (!isAuthorizedToken(req)) {
@@ -3248,6 +3270,16 @@ export function createLocalEngineServer({
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
         });
+        let releaseChat;
+        try {
+          releaseChat = await gpuLease.acquire("chat", abortController.signal);
+        } catch {
+          res.statusCode = 499;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, error: "cancelled" }));
+          return;
+        }
+        try {
         let upstreamResp = await fetchImpl(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3290,6 +3322,9 @@ export function createLocalEngineServer({
           reader.releaseLock();
           res.end();
         }
+        } finally {
+          releaseChat();
+        }
         return;
       }
 
@@ -3305,6 +3340,16 @@ export function createLocalEngineServer({
         res.on("close", () => {
           if (!res.writableEnded) abortController.abort();
         });
+        let releaseImage;
+        try {
+          releaseImage = await gpuLease.acquire("image", abortController.signal);
+        } catch {
+          res.statusCode = 499;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, error: "cancelled" }));
+          return;
+        }
+        try {
         const upstreamResp = await fetchImpl(targetUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -3317,6 +3362,9 @@ export function createLocalEngineServer({
         res.setHeader("Content-Type", contentType);
         res.setHeader("Cache-Control", "no-cache");
         res.end(await upstreamResp.text());
+        } finally {
+          releaseImage();
+        }
         return;
       }
 

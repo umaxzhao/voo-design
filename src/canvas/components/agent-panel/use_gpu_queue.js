@@ -1,0 +1,54 @@
+import { useEffect, useState } from "react";
+import { getConnectedVooEngineEndpoint } from "../../../shared/voo_engine_client.js";
+
+const EMPTY = Object.freeze({ known: false, running: null, queued: [] });
+
+/** Polls the local engine's GPU queue while a generation is active. */
+export function useGpuQueue({ active, pollMs = 2000, endpoint } = {}) {
+  const [state, setState] = useState(EMPTY);
+  useEffect(() => {
+    if (!active) {
+      setState(EMPTY);
+      return undefined;
+    }
+    let cancelled = false;
+    let timer = null;
+    const tick = async () => {
+      const base = endpoint || getConnectedVooEngineEndpoint();
+      if (!base) {
+        if (!cancelled) setState((prev) => ({ ...prev, known: false }));
+      } else {
+        try {
+          const res = await fetch(`${base.replace(/\/+$/, "")}/queue`, { cache: "no-store" });
+          const json = await res.json();
+          if (!cancelled) {
+            setState({
+              known: true,
+              running: json.running ?? null,
+              queued: Array.isArray(json.queued) ? json.queued : [],
+            });
+          }
+        } catch {
+          // Engine restarting or offline: keep the last state, mark it unknown,
+          // and keep polling so the panel recovers on its own.
+          if (!cancelled) setState((prev) => ({ ...prev, known: false }));
+        }
+      }
+      if (!cancelled) timer = setTimeout(tick, pollMs);
+    };
+    tick();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [active, pollMs, endpoint]);
+  return state;
+}
+
+/** Pure label for the queue chip; exported for unit tests. */
+export function gpuQueueLabel(state, t = (key) => key) {
+  if (!state?.known) return t("agent.queue.unknown");
+  const base = state.running ? t("agent.queue.running") : t("agent.queue.waiting");
+  const queued = state.queued?.length ?? 0;
+  return queued > 0 ? `${base} (${t("agent.queue.queued")} ${queued})` : base;
+}

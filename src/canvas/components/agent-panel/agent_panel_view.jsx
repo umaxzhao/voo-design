@@ -9,6 +9,7 @@ import AgentContextChip from "./agent_context_chip.jsx";
 import PromptImageAttachments from "../prompt_image_attachments.jsx";
 import AgentSelectionSuggestions, { appendSuggestion } from "./agent_selection_suggestions.jsx";
 import ReasoningEffortControl from "./reasoning_effort_control.jsx";
+import { gpuQueueLabel, useGpuQueue } from "./use_gpu_queue.js";
 import AssistantMessageCopy from "./assistant_message_copy.jsx";
 import AgentSessionHistory from "./agent_session_history.jsx";
 import DesignBotAvatar from "./design_bot_avatar.jsx";
@@ -75,6 +76,7 @@ export default function AgentPanelView({
     if (!el) return;
     el.scrollTop = el.scrollHeight;
   }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
+  const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
   const stageBots = getDesignBots("stage");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
@@ -391,6 +393,14 @@ export default function AgentPanelView({
             onChange={onSelectReasoningEffort}
             t={t}
           />
+          {busy && (
+            <span
+              data-testid="agent-gpu-queue"
+              className="max-w-[160px] truncate rounded-lg px-2 py-1 text-[10px] tabular-nums text-neutral-500"
+            >
+              {gpuQueueLabel(gpuQueue, t)}
+            </span>
+          )}
           {busy && (
             <button
               type="button"
