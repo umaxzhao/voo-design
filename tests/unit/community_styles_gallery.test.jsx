@@ -7,6 +7,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
+import { nextCardIndex } from "../../src/canvas/components/community_styles_gallery.jsx";
 import {
   buildGenerationIntent,
   designSystemOptions,
@@ -35,6 +36,16 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
+  });
+
+  it("moves card focus with arrow keys and stops at the edges", () => {
+    expect(nextCardIndex(0, "ArrowRight", 4, 24)).toBe(1);
+    expect(nextCardIndex(0, "ArrowDown", 4, 24)).toBe(4);
+    expect(nextCardIndex(4, "ArrowUp", 4, 24)).toBe(0);
+    expect(nextCardIndex(3, "ArrowRight", 4, 24)).toBe(4);
+    expect(nextCardIndex(3, "ArrowDown", 4, 5)).toBe(3);
+    expect(nextCardIndex(0, "ArrowLeft", 4, 24)).toBe(0);
+    expect(nextCardIndex(0, "Tab", 4, 24)).toBe(0);
   });
 
   it("renders a keyboard-usable, touch-sized search field", () => {

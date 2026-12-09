@@ -17,6 +17,29 @@ function displayName(style, locale) {
   return locale === "zh" && style.nameZh ? style.nameZh : style.name;
 }
 
+/** The card an arrow key moves focus to, or the same index at an edge. */
+export function nextCardIndex(index, key, columns, total) {
+  const delta = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : key === "ArrowDown" ? columns : key === "ArrowUp" ? -columns : 0;
+  if (!delta) return index;
+  const next = index + delta;
+  return next >= 0 && next < total ? next : index;
+}
+
+/** Arrow keys move focus between the gallery cards, Enter opens one. */
+function handleCardKeyDown(event) {
+  if (!["ArrowRight", "ArrowLeft", "ArrowDown", "ArrowUp"].includes(event.key)) return;
+  const buttons = [...(event.currentTarget.closest(".grid")?.querySelectorAll('[data-testid^="community-style-card"]') ?? [])];
+  const index = buttons.indexOf(event.currentTarget);
+  if (index < 0) return;
+  const grid = event.currentTarget.closest(".grid");
+  const columns = grid ? getComputedStyle(grid).gridTemplateColumns.split(" ").length : 1;
+  const next = nextCardIndex(index, event.key, columns, buttons.length);
+  if (next !== index) {
+    event.preventDefault();
+    buttons[next].focus();
+  }
+}
+
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
 function ReferenceSet({ style, all = false }) {
   const { t } = useI18n();
@@ -158,7 +181,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   const closeDialog = () => {
     const target = returnFocusRef.current;
     onClose();
-    requestAnimationFrame(() => target?.focus?.());
+    requestAnimationFrame(() => target?.focus?.({ preventScroll: true }));
   };
   const [promptText, setPromptText] = useState("");
   const [loadingPrompt, setLoadingPrompt] = useState(Boolean(style?.cardUrl));
@@ -479,6 +502,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                     data-testid={`community-style-card-${style.id}`}
                     aria-label={title}
                     onClick={() => setActiveStyle(style)}
+                    onKeyDown={handleCardKeyDown}
                     className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
