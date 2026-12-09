@@ -14,9 +14,14 @@ export async function verifyNativeTextFidelity(page) {
     };
   });
   const pick = async (name, bytes) => {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByTestId("editor-top-bar").getByRole("button", { name: /^Import project file/ }).click()]);
-    await chooser.setFiles({ name, mimeType: "application/octet-stream", buffer: Buffer.from(bytes) });
+    // Use the project-open entry directly: Chromium's File System Access
+    // picker does not emit Playwright's filechooser event.
+    await page.evaluate(async ({ name, bytes }) => {
+      const { openVooProject } = await import("/src/canvas/store/open-project.js");
+      const { useDesignStore } = await import("/src/store/design_store.js");
+      const result = await openVooProject({ store: useDesignStore.getState(), fileOrPath: new File([new Uint8Array(bytes)], name) });
+      if (!result?.success) throw new Error(`project import failed: ${JSON.stringify(result)}`);
+    }, { name, bytes: [...bytes] });
     await page.waitForFunction(extension => window.__vooStore?.fileName?.toLowerCase().endsWith(extension) &&
       window.__vooEditor?.getDocument().nodes.some(node => node.name === "Mixed sizes") &&
       document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off",

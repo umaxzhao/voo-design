@@ -55,9 +55,15 @@ await withEditorBrowser(async ({ page, errors }) => {
   const bytes = await serializeFigArchive({ version: 106, schema: await loadFigmaSchema(), message },
     { name: "Native import regression", images: new Map([[hash, { hashHex: hash, bytes: image }]]) });
   const pick = async file => {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"),
-      page.getByTestId("editor-top-bar").getByRole("button", { name: "Import project file (⌘O / Ctrl+O)", exact: true }).click()]);
-    await chooser.setFiles(file);
+    // Feed the document through the same project-open entry the picker uses.
+    // Chromium's File System Access picker does not emit Playwright's
+    // filechooser event, and the picker itself is covered elsewhere.
+    await page.evaluate(async ({ bytes, name }) => {
+      const { openVooProject } = await import("/src/canvas/store/open-project.js");
+      const { useDesignStore } = await import("/src/store/design_store.js");
+      const result = await openVooProject({ store: useDesignStore.getState(), fileOrPath: new File([new Uint8Array(bytes)], name) });
+      if (!result?.success) throw new Error(`project import failed: ${JSON.stringify(result)}`);
+    }, { bytes: [...file.buffer], name: file.name });
     await page.waitForFunction(() => window.__vooEditor && window.__vooStore?.fileName?.includes("NativeFigma"));
     await page.getByTestId("loading-modal").waitFor({ state: "detached" });
     // The modal can detach before the new engine publishes the reopened scene.
