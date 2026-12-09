@@ -252,6 +252,23 @@ function findInstalledH3ModelDir(modelsRoot) {
   return null;
 }
 
+/** Installed Wan video weights (GGUF + VAE), when the model catalog has them. */
+function findInstalledWanVideoModelDir(modelsRoot) {
+  if (!modelsRoot) return null;
+  const videoRoot = path.join(modelsRoot, "video");
+  if (!isDirSafe(videoRoot)) return null;
+  for (const name of fs.readdirSync(videoRoot)) {
+    if (!/wan/i.test(name)) continue;
+    const dir = path.join(videoRoot, name);
+    if (!isDirSafe(dir)) continue;
+    const files = fs.readdirSync(dir);
+    const hasModel = files.some((f) => /\.gguf$/i.test(f) && /wan/i.test(f));
+    const hasVae = files.some((f) => /\.(safetensors|gguf)$/i.test(f) && /vae/i.test(f));
+    if (hasModel && hasVae) return dir;
+  }
+  return null;
+}
+
 function roundToMultipleOf32(value, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return fallback;
@@ -2151,26 +2168,27 @@ export function createLocalEngineServer({
         storageConfig.h3NcnnBinaryPath,
         storageConfig.modelsRoot,
       );
-      if (!h3Binary) {
-        job.status = "failed";
-        job.phase = "failed";
-        job.error = {
-          code: "localEngine.runtimeNotInstalled",
-          message:
-            "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
-        };
-        job.completedAt = Date.now();
-        return;
-      }
       const h3ModelDir = findInstalledH3ModelDir(storageConfig.modelsRoot);
-      if (!h3ModelDir) {
+      if (!h3Binary || !h3ModelDir) {
+        const wanModelDir = findInstalledWanVideoModelDir(storageConfig.modelsRoot);
         job.status = "failed";
         job.phase = "failed";
-        job.error = {
-          code: "localEngine.modelNotInstalled",
-          message:
-            "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
-        };
+        job.error = wanModelDir
+          ? {
+              code: "localEngine.videoRuntimeUnsupported",
+              message: `Wan video weights are installed (${path.basename(wanModelDir)}), but this video adapter only runs MiniMax H3 (h3-ncnn-vulkan). Install the H3 runtime and weights, or serve Wan from sd-server and set VOO_VIDEO_SERVER_ENDPOINT.`,
+            }
+          : !h3Binary
+            ? {
+                code: "localEngine.runtimeNotInstalled",
+                message:
+                  "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
+              }
+            : {
+                code: "localEngine.modelNotInstalled",
+                message:
+                  "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
+              };
         job.completedAt = Date.now();
         return;
       }
