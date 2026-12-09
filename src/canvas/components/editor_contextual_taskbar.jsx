@@ -17,6 +17,7 @@ import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storybo
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
 import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
+import { releaseShotAssetUrls } from "../storyboard/storyboard_asset_lifecycle.js";
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
@@ -230,6 +231,7 @@ function EditorContextualTaskBar({
   const [renderedMovie, setRenderedMovie] = useState(null);
   const renderedMovieRef = useRef(renderedMovie);
   renderedMovieRef.current = renderedMovie;
+  const releasedAssetUrlsRef = useRef(new Set());
   const [renderProgress, setRenderProgress] = useState(null);
   const renderAbortRef = useRef(null);
   const [outputPreset, setOutputPreset] = useState(DEFAULT_VIDEO_OUTPUT);
@@ -473,17 +475,17 @@ function EditorContextualTaskBar({
     (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
   const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
   const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
-  const cancelPendingShot = () => {
+  function cancelPendingShot() {
     pendingShotRef.current?.cancel?.();
     pendingShotRef.current = null;
-  };
-  const dropMovie = () => {
+  }
+  function dropMovie() {
     const movie = renderedMovieRef.current;
     if (movie?.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
     if (movie?.srtUrl?.startsWith("blob:")) URL.revokeObjectURL(movie.srtUrl);
     renderedMovieRef.current = null;
     setRenderedMovie(null);
-  };
+  }
   const commitStoryboard = (updater) => {
     const current = storyboardRef.current;
     const next = typeof updater === "function" ? updater(current) : updater;
@@ -510,13 +512,9 @@ function EditorContextualTaskBar({
     storyboardRef.current = next;
     setStoryboard(next);
   };
-  const releaseStoryboardAssets = (shots = storyboardRef.current) => {
-    for (const shot of shots ?? []) {
-      if (shot.videoAsset?.url?.startsWith("blob:")) {
-        URL.revokeObjectURL(shot.videoAsset.url);
-      }
-    }
-  };
+  function releaseStoryboardAssets(shots = storyboardRef.current) {
+    releaseShotAssetUrls(shots, releasedAssetUrlsRef.current);
+  }
   const closeAiInput = () => {
     renderAbortRef.current?.abort();
     cancelPendingShot();
