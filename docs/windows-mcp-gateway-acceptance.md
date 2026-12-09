@@ -7,7 +7,7 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
 - MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
 - Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `f012c77761ab08d7b5f4f5ec9da9f962fc22b20be61743ffabb64c8952a5b43c`).
-- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `04461447ab485ad8f09b31c9ce87127a255d3cb5af974634a5ecb1df36fb363a` (clean checkout `738b99d7` with `npm ci`; `npm run dist` and `verify:package` passed with 2022 archive entries; not a Windows installer).
+- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `5248a176f73707f47f79c6ce05a9f2aed4f499c079e1a4d1cc1174b0125af1c7` (clean checkout `aa62fe65` with `npm ci`; `npm run dist` and `verify:package` passed with 2023 archive entries; not a Windows installer).
 - For the Windows installer, record the artifact name and run:
 
 ```powershell
