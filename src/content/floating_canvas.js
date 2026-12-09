@@ -215,20 +215,26 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
     }
   });
   view.setInterval(() => { if (!panel.hidden && panel.isConnected) syncRoute(); }, 500);
+  const viewportWidth = () =>
+    document.documentElement.clientWidth || view.innerWidth;
+
   function currentDockWidth() {
-    const desired = rememberedWidth ?? dockWidthFor(view.innerWidth);
-    return clampDockWidth(desired, view.innerWidth);
+    const viewport = viewportWidth();
+    const desired = rememberedWidth ?? dockWidthFor(viewport);
+    return clampDockWidth(desired, viewport);
   }
 
   function updateDockWidth() {
     const width = currentDockWidth();
     host.style.setProperty("--panel-width", `${width}px`);
-    document.body.style.width = `calc(100vw - ${width + DOCK_GUTTER}px)`;
+    // clientWidth excludes the host page scrollbar; 100vw would not, leaving
+    // the editor's right edge under it.
+    document.body.style.width = `${Math.max(0, viewportWidth() - width - DOCK_GUTTER)}px`;
     document.body.style.maxWidth = "none";
   }
 
   function setDocked(next) {
-    const shouldDock = Boolean(next) && view.innerWidth >= DOCK_MIN_VIEWPORT;
+    const shouldDock = Boolean(next) && viewportWidth() >= DOCK_MIN_VIEWPORT;
     if (shouldDock === docked) {
       if (docked) updateDockWidth();
       return;
@@ -301,8 +307,8 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
   });
   view.addEventListener("resize", () => {
     if (!pinned || panel.hidden) return;
-    if (!docked && view.innerWidth >= DOCK_MIN_VIEWPORT) setDocked(true);
-    else if (docked && view.innerWidth < DOCK_MIN_VIEWPORT) setDocked(false);
+    if (!docked && viewportWidth() >= DOCK_MIN_VIEWPORT) setDocked(true);
+    else if (docked && viewportWidth() < DOCK_MIN_VIEWPORT) setDocked(false);
     else if (docked) updateDockWidth();
   });
   const resize = document.createElement("div");

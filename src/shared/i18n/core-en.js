@@ -2,6 +2,7 @@
 export default {
   // Keep essential properties-panel section labels available before the
   // deferred full dictionary chunk has finished loading.
+  "editor.panels.show": "Show panels",
   "editor.props.transform": "Transform",
   "editor.props.position": "Position",
   "editor.props.frame": "Frame",

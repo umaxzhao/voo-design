@@ -1455,6 +1455,30 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         setContextMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {panelsHidden ? (
+        <>
+          <button
+            type="button"
+            data-testid="editor-show-panels-left"
+            aria-label={t("editor.panels.show")}
+            title={t("editor.panels.show")}
+            onClick={() => setPanelsHidden(false)}
+            className="absolute left-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-r-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
+          </button>
+          <button
+            type="button"
+            data-testid="editor-show-panels-right"
+            aria-label={t("editor.panels.show")}
+            title={t("editor.panels.show")}
+            onClick={() => setPanelsHidden(false)}
+            className="absolute right-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-l-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+          >
+            <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
+          </button>
+        </>
+      ) : null}
       <div
         data-open-guard={openGuard ? "on" : "off"}
         className={`relative min-h-0 flex-1 overflow-hidden ${

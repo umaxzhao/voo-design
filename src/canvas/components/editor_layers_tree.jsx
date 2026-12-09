@@ -60,7 +60,7 @@ export default function EditorLayersTree({
       // Figma. Clicks on a row or the background row keep their own handler.
       if (event.target === event.currentTarget) onSelectExactly?.([]);
     }}
-    className="ui-scroll min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 outline-none"
+    className="no-scrollbar min-h-0 flex-1 overflow-x-auto overflow-y-auto pt-1.5 outline-none"
   >
     {listEmpty ? <div
       className="flex min-h-[80px] items-center justify-center px-3 py-4 text-center text-[11px] font-mono text-neutral-500"
