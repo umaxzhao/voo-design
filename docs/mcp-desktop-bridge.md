@@ -42,3 +42,9 @@ These are kept for the recorded Electron r7 evidence only:
 - `package.json`: `mcp:http` script and `build.files`.
 
 Do not copy `electron/preload.cjs` or `electron/main.cjs` into Tauri; the Tauri shim maps methods to Rust commands instead.
+
+## Windows shell performance notes
+
+Observed on the Windows host `UMAX` on 2026-12-09: WebView2 runtime `157.0.4341.60`, NVIDIA RTX 3090 driver `32.0.16.1088`, no `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (hardware acceleration is not disabled by flags), installed app `1.0.0-beta.16`, 31 WebView2 processes using about 1.25 GB working set. These are environment facts, not a latency profile.
+
+Measured on the same code: a tool call while the canvas is disconnected takes **8068 ms** to return its error (the 8 s reconnect grace plus polling). Tauri synchronous commands run on the IPC path, so `mcp_gateway_request` is now `async` and its blocking relay runs in `spawn_blocking`; file read/write commands use `spawn_blocking` too. Per-command Windows latency profiling (WebView2 tracing) is still pending.

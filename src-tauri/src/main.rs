@@ -99,31 +99,38 @@ fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
 }
 
 #[tauri::command]
-fn mcp_gateway_request(state: State<'_, ManagedGateway>, op: String, arg: Option<Value>) -> Result<Value, String> {
-    let mut guard = state.process.lock().map_err(|error| error.to_string())?;
-    let process = guard.as_mut().ok_or("MCP gateway is not running")?;
-    process.next_id += 1;
-    let id = process.next_id;
-    writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
-    process.stdin.flush().map_err(|error| error.to_string())?;
-    loop {
-        let mut line = String::new();
-        let read = std::io::BufRead::read_line(&mut process.stdout, &mut line).map_err(|error| error.to_string())?;
-        if read == 0 {
-            return Err("MCP gateway exited".to_string());
+async fn mcp_gateway_request(app: tauri::AppHandle, op: String, arg: Option<Value>) -> Result<Value, String> {
+    // The relay can block for seconds (gateway start or the canvas reconnect
+    // grace), so keep it off the webview IPC/main thread.
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<ManagedGateway>();
+        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+        let process = guard.as_mut().ok_or("MCP gateway is not running")?;
+        process.next_id += 1;
+        let id = process.next_id;
+        writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
+        process.stdin.flush().map_err(|error| error.to_string())?;
+        loop {
+            let mut line = String::new();
+            let read = std::io::BufRead::read_line(&mut process.stdout, &mut line).map_err(|error| error.to_string())?;
+            if read == 0 {
+                return Err("MCP gateway exited".to_string());
+            }
+            let value: Value = match serde_json::from_str(line.trim()) {
+                Ok(value) => value,
+                Err(_) => continue,
+            };
+            if value.get("id").and_then(Value::as_u64) != Some(id) {
+                continue;
+            }
+            if value.get("ok").and_then(Value::as_bool) == Some(true) {
+                return Ok(value.get("value").cloned().unwrap_or(Value::Null));
+            }
+            return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
         }
-        let value: Value = match serde_json::from_str(line.trim()) {
-            Ok(value) => value,
-            Err(_) => continue,
-        };
-        if value.get("id").and_then(Value::as_u64) != Some(id) {
-            continue;
-        }
-        if value.get("ok").and_then(Value::as_bool) == Some(true) {
-            return Ok(value.get("value").cloned().unwrap_or(Value::Null));
-        }
-        return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
-    }
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 fn extended_search_dirs() -> Vec<PathBuf> {
@@ -560,8 +567,12 @@ fn get_hardware_info() -> serde_json::Value {
 }
 
 #[tauri::command]
-fn read_file_text(file_path: String) -> Result<String, String> {
-    fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
+async fn read_file_text(file_path: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::read_to_string(Path::new(&file_path)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -585,20 +596,32 @@ fn write_file_atomic(target: &Path, bytes: &[u8]) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
-    write_file_atomic(Path::new(&file_path), content.as_bytes())?;
-    Ok(true)
+async fn write_file_text(file_path: String, content: String) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_file_atomic(Path::new(&file_path), content.as_bytes())?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
-    fs::read(Path::new(&file_path)).map_err(|e| e.to_string())
+async fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        fs::read(Path::new(&file_path)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
-fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
-    write_file_atomic(Path::new(&file_path), &bytes)?;
-    Ok(true)
+async fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        write_file_atomic(Path::new(&file_path), &bytes)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
