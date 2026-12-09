@@ -1,0 +1,107 @@
+import { describe, expect, it } from "vitest";
+import {
+  DESIGN_SKILL_PRESETS,
+  EXTERNAL_SKILL_PACKAGES,
+  classifyAgentSkills,
+  resolveExternalSkillPacks,
+  setExternalSkillPackStatus,
+} from "../../src/shared/agent_skills.js";
+
+const appllama = EXTERNAL_SKILL_PACKAGES[0];
+
+describe("external skill packs", () => {
+  it("defaults every external pack to installable", () => {
+    const packs = resolveExternalSkillPacks(undefined);
+    expect(packs[appllama.id].status).toBe("installable");
+    expect(packs[appllama.id].requestedAt).toBeNull();
+  });
+
+  it("records an install request without running anything", () => {
+    const next = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    expect(next[appllama.id].status).toBe("pending");
+    expect(typeof next[appllama.id].requestedAt).toBe("number");
+    expect(resolveExternalSkillPacks(next)[appllama.id].status).toBe("pending");
+  });
+
+  it("can cancel an install request", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const cancelled = setExternalSkillPackStatus(pending, appllama.id, "installable");
+    expect(cancelled[appllama.id].status).toBe("installable");
+    expect(cancelled[appllama.id].requestedAt).toBeNull();
+  });
+
+  it("rejects unknown packs and statuses", () => {
+    expect(() => setExternalSkillPackStatus(undefined, "nope", "pending")).toThrow();
+    expect(() => setExternalSkillPackStatus(undefined, appllama.id, "installed")).toThrow();
+  });
+});
+
+describe("classifyAgentSkills", () => {
+  it("labels presets built-in, customs installed and packs installable", () => {
+    const entries = classifyAgentSkills([
+      { id: DESIGN_SKILL_PRESETS[0].id, name: DESIGN_SKILL_PRESETS[0].name, content: "x", enabled: true },
+      { id: "custom-1", name: "My Skill", content: "x", enabled: false },
+    ]);
+    const preset = entries.find((entry) => entry.id === DESIGN_SKILL_PRESETS[0].id);
+    const custom = entries.find((entry) => entry.id === "custom-1");
+    const pack = entries.find((entry) => entry.id === appllama.id);
+    expect(preset).toMatchObject({ source: "builtin", enabled: true });
+    expect(custom).toMatchObject({ source: "installed", enabled: false });
+    expect(pack).toMatchObject({ source: "installable", enabled: false });
+  });
+
+  it("shows an installed external pack as installed and enabled", () => {
+    const entries = classifyAgentSkills([
+      { id: appllama.id, name: appllama.name, content: "x", enabled: true },
+    ]);
+    const pack = entries.find((entry) => entry.id === appllama.id);
+    expect(pack).toMatchObject({ source: "installed", enabled: true });
+    expect(entries.filter((entry) => entry.name === appllama.name)).toHaveLength(1);
+  });
+
+  it("deduplicates pack skills by name, case-insensitively, into one pack entry", () => {
+    const entries = classifyAgentSkills([
+      { id: "custom-a", name: "appllama skills", content: "x", enabled: true },
+      { id: "custom-b", name: "Appllama Skills", content: "y", enabled: false },
+    ]);
+    const packEntries = entries.filter((entry) => entry.name === appllama.name);
+    expect(packEntries).toHaveLength(1);
+    expect(packEntries[0]).toMatchObject({ id: appllama.id, source: "installed", enabled: true });
+    expect(entries.some((entry) => entry.id === "custom-a" || entry.id === "custom-b")).toBe(false);
+  });
+
+  it("keeps a disabled pack skill disabled", () => {
+    const entries = classifyAgentSkills([
+      { id: appllama.id, name: appllama.name, content: "x", enabled: false },
+    ]);
+    expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installed", enabled: false });
+  });
+
+  it("surfaces a pending install status on the pack entry", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const entries = classifyAgentSkills([], pending);
+    expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installable", status: "pending" });
+  });
+
+  it("marks presets disabled when absent or disabled and enabled when installed", () => {
+    const preset = DESIGN_SKILL_PRESETS[0];
+    const empty = classifyAgentSkills([]);
+    expect(empty.find((entry) => entry.id === preset.id)).toMatchObject({ source: "builtin", enabled: false });
+    const off = classifyAgentSkills([{ id: preset.id, name: preset.name, content: "x", enabled: false }]);
+    expect(off.find((entry) => entry.id === preset.id)).toMatchObject({ source: "builtin", enabled: false });
+    const on = classifyAgentSkills([{ id: preset.id, name: preset.name, content: "x", enabled: true }]);
+    expect(on.find((entry) => entry.id === preset.id)).toMatchObject({ source: "builtin", enabled: true });
+  });
+
+  it("ignores malformed entries instead of throwing", () => {
+    const entries = classifyAgentSkills([null, "nope", 42, { id: "ok", name: "Ok", content: "x" }]);
+    expect(entries.find((entry) => entry.id === "ok")).toMatchObject({ source: "installed", enabled: true });
+  });
+
+  it("defaults malformed persisted pack state", () => {
+    expect(resolveExternalSkillPacks(["x"]).appllama).toBeUndefined();
+    expect(resolveExternalSkillPacks(["x"])[appllama.id].status).toBe("installable");
+    expect(resolveExternalSkillPacks({ [appllama.id]: { status: "bogus" } })[appllama.id].status).toBe("installable");
+    expect(resolveExternalSkillPacks({ [appllama.id]: { status: "pending", requestedAt: "12" } })[appllama.id].requestedAt).toBe(12);
+  });
+});

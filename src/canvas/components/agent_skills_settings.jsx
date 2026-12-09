@@ -28,8 +28,14 @@ import { getSetting, setSetting } from "../../shared/settings.js";
 import {
   AGENT_SKILLS_KEY,
   DESIGN_SKILL_PRESETS,
+  EXTERNAL_SKILL_PACKAGES,
+  EXTERNAL_SKILL_PACKS_KEY,
+  classifyAgentSkills,
+  matchExternalSkillPack,
   parseSkillMarkdown,
   resolveAgentSkills,
+  resolveExternalSkillPacks,
+  setExternalSkillPackStatus,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -96,6 +102,30 @@ function SkillPresetIcon({ preset }) {
   return <SkillBrandGlyph icon={preset.icon} name={preset.name} />;
 }
 
+function SkillSourceBadge({ source }) {
+  const { t } = useI18n();
+  const label =
+    source === "builtin"
+      ? t("agent.skills.source.builtin")
+      : source === "installed"
+        ? t("agent.skills.source.installed")
+        : t("agent.skills.source.installable");
+  const tone =
+    source === "builtin"
+      ? "bg-[#a7ffd4]/10 text-[#a7ffd4]"
+      : source === "installed"
+        ? "bg-emerald-400/10 text-emerald-300"
+        : "bg-amber-400/10 text-amber-300";
+  return (
+    <span
+      data-testid={`agent-skill-source-${source}`}
+      className={`shrink-0 rounded-md px-1.5 py-0.5 text-[10px] font-medium ${tone}`}
+    >
+      {label}
+    </span>
+  );
+}
+
 const LINK_BUTTON_CLASS =
   "self-start rounded-md px-1 py-1 text-xs text-neutral-200 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 const SECONDARY_BTN_CLASS =
@@ -120,6 +150,32 @@ export default function AgentSkillsSettings() {
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState(false);
+  const [externalPacks, setExternalPacks] = useState(() =>
+    resolveExternalSkillPacks(getSetting(EXTERNAL_SKILL_PACKS_KEY)),
+  );
+  const [copiedPack, setCopiedPack] = useState(null);
+
+  const saveExternalPacks = (next) => {
+    setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
+    setExternalPacks(next);
+  };
+
+  const handleInstallPack = (pack) => {
+    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
+  };
+
+  const handleCancelPack = (pack) => {
+    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
+  };
+
+  const handleCopyCommand = async (pack) => {
+    try {
+      await navigator.clipboard?.writeText(pack.installCommand);
+      setCopiedPack(pack.id);
+    } catch {
+      setCopiedPack(null);
+    }
+  };
 
   const save = (next) => {
     const validated = validateAgentSkills(next);
@@ -185,7 +241,10 @@ export default function AgentSkillsSettings() {
       .filter((item) => presetIds.has(item.id) && item.enabled !== false)
       .map((item) => item.id),
   );
-  const customSkills = skills.filter((item) => !presetIds.has(item.id));
+  const customSkills = skills.filter((item) => !presetIds.has(item.id) && !matchExternalSkillPack(item));
+  const classifiedById = new Map(
+    classifyAgentSkills(skills, externalPacks).map((entry) => [entry.id, entry]),
+  );
 
   const togglePreset = (preset) => {
     if (preset.alwaysOn) return;
@@ -213,6 +272,7 @@ export default function AgentSkillsSettings() {
 
   return (
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
+      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified">
       <div
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
@@ -239,6 +299,7 @@ export default function AgentSkillsSettings() {
                     <span className="truncate text-xs font-medium text-neutral-100">
                       {preset.name}
                     </span>
+                    <SkillSourceBadge source={classifiedById.get(preset.id)?.source ?? "builtin"} />
                     {preset.sourceUrl ? (
                       <a
                         href={preset.sourceUrl}
@@ -306,7 +367,10 @@ export default function AgentSkillsSettings() {
                   }
                 />
                 <div className="min-w-0 flex-1">
-                  <div className="truncate font-medium text-neutral-100">{skill.name}</div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="truncate font-medium text-neutral-100">{skill.name}</div>
+                    <SkillSourceBadge source={classifiedById.get(skill.id)?.source ?? "installed"} />
+                  </div>
                   {skill.description && (
                     <div className="truncate text-[11px] text-neutral-400">{skill.description}</div>
                   )}
@@ -330,6 +394,87 @@ export default function AgentSkillsSettings() {
           ))}
         </div>
       )}
+
+      {EXTERNAL_SKILL_PACKAGES.map((pack) => {
+        const packState = externalPacks[pack.id] || { status: "installable" };
+        const installedSkill = skills.find(
+          (item) => item.id === pack.id || String(item.name).toLowerCase() === pack.name.toLowerCase(),
+        );
+        const packEntry = classifiedById.get(pack.id);
+        const source = packEntry?.source ?? (installedSkill ? "installed" : "installable");
+        return (
+          <div
+            key={pack.id}
+            data-testid={`agent-skill-external-${pack.id}`}
+            className="flex flex-col gap-2 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 flex-1 items-center gap-2.5">
+                <TheSvgIcon
+                  brand={pack.name}
+                  size={16}
+                  fallback={<Sparkle size={14} strokeWidth={1.7} className="shrink-0 text-neutral-400" aria-hidden="true" />}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate font-medium text-neutral-100">{pack.name}</span>
+                    <SkillSourceBadge source={source} />
+                  </div>
+                  <div className="truncate text-[11px] text-neutral-400">{t(pack.descriptionKey)}</div>
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                {installedSkill ? (
+                  <Switch
+                    checked={packEntry?.enabled ?? false}
+                    onCheckedChange={(checked) => handleToggle(installedSkill.id, checked)}
+                    label={pack.name}
+                  />
+                ) : packState.status === "pending" ? (
+                  <>
+                    <span data-testid={`agent-skill-external-status-${pack.id}`} className="text-[11px] text-amber-300">
+                      {t("agent.skills.installPending")}
+                    </span>
+                    <button type="button" className={LINK_BUTTON_CLASS} onClick={() => handleCancelPack(pack)}>
+                      {t("agent.skills.cancelInstall")}
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid={`agent-skill-install-${pack.id}`}
+                    className={SECONDARY_BTN_CLASS}
+                    onClick={() => handleInstallPack(pack)}
+                  >
+                    {t("agent.skills.install")}
+                  </button>
+                )}
+              </div>
+            </div>
+            {packState.status === "pending" && !installedSkill && (
+              <div className="flex flex-col gap-1.5 rounded-lg bg-black/30 px-2.5 py-2">
+                <div className="text-[11px] text-neutral-400">{t("agent.skills.installCommand")}</div>
+                <div className="flex items-center gap-2">
+                  <code className="min-w-0 flex-1 truncate text-[11px] text-neutral-200">{pack.installCommand}</code>
+                  <button
+                    type="button"
+                    data-testid={`agent-skill-copy-${pack.id}`}
+                    className={LINK_BUTTON_CLASS}
+                    onClick={() => handleCopyCommand(pack)}
+                  >
+                    {copiedPack === pack.id ? t("agent.skills.copied") : t("agent.skills.copyCommand")}
+                  </button>
+                </div>
+                <div className="text-[10px] leading-snug text-neutral-500">{t("agent.skills.externalNoAuto")}</div>
+                <a href={pack.sourceUrl} target="_blank" rel="noreferrer" className={LINK_BUTTON_CLASS}>
+                  {pack.sourceUrl}
+                </a>
+              </div>
+            )}
+          </div>
+        );
+      })}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <button
