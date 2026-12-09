@@ -307,15 +307,26 @@ describe("keyboard arrow nudging for groups and pen anchors", () => {
     // Cut at middle anchor (local (50, 0) -> doc (100, 100)) splits into 2 rebased paths before top-rect
     expect(penTools.api.cutAt({ x: 100, y: 100 })).toBe(true);
     expect(doc.nodes.map((n) => n.id)).toEqual(["rot-path", expect.any(String), "top-rect"]);
-    // Rebased halves keep the segment centres at (100, 75) and (100, 125);
-    // trigonometry leaves ~5e-7 doc px of drift, so compare with tolerance.
-    expect(doc.nodes[0].x).toBeCloseTo(75, 4);
-    expect(doc.nodes[0].y).toBeCloseTo(75, 4);
+    // The box has a 1px minimum height, so rotation pivots on a centre half a
+    // pixel away from the anchor line. The contract is that anchors stay put
+    // in world space, not that the rebased origin is 75.
+    const worldAnchor = (node, anchor) => {
+      const radians = ((node.rotation ?? 0) * Math.PI) / 180;
+      const cos = Math.cos(radians), sin = Math.sin(radians);
+      const centreX = node.x + node.width / 2, centreY = node.y + node.height / 2;
+      const dx = node.x + anchor.x - centreX, dy = node.y + anchor.y - centreY;
+      return { x: centreX + cos * dx - sin * dy, y: centreY + sin * dx + cos * dy };
+    };
     expect(doc.nodes[0].width).toBe(50);
-    expect(doc.nodes[1].x).toBeCloseTo(75, 4);
-    expect(doc.nodes[1].y).toBeCloseTo(125, 4);
     expect(doc.nodes[1].width).toBe(50);
-    expect(doc.nodes[1].points[0]).toMatchObject({ x: 0, y: 0 });
+    const firstStart = worldAnchor(doc.nodes[0], doc.nodes[0].points[0]);
+    const firstEnd = worldAnchor(doc.nodes[0], doc.nodes[0].points.at(-1));
+    const secondStart = worldAnchor(doc.nodes[1], doc.nodes[1].points[0]);
+    const secondEnd = worldAnchor(doc.nodes[1], doc.nodes[1].points.at(-1));
+    expect(firstStart.x).toBeCloseTo(100, 4); expect(firstStart.y).toBeCloseTo(50, 4);
+    expect(firstEnd.x).toBeCloseTo(100, 4); expect(firstEnd.y).toBeCloseTo(100, 4);
+    expect(secondStart.x).toBeCloseTo(100, 4); expect(secondStart.y).toBeCloseTo(100, 4);
+    expect(secondEnd.x).toBeCloseTo(100, 4); expect(secondEnd.y).toBeCloseTo(150, 4);
   });
 });
 
