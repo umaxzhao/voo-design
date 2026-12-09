@@ -214,7 +214,16 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   }
   const point = api.toDocPoint(event.clientX, event.clientY);
   const hit = api.nodeAtPoint(point);
-  if (hit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
+  // A directly editable leaf wins over group drilling: text edits in place and
+  // shapes enter anchor editing even when nested. Double-clicking a group's own
+  // surface still drills one level.
+  const editableHit = Boolean(
+    hit &&
+      (hit.kind === NODE_KIND.TEXT ||
+        (hit.kind === NODE_KIND.PATH && hit.pen === true) ||
+        (currentTool === TOOL.SELECT && canConvertToPath(hit))),
+  );
+  if (hit && !editableHit && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
   if (hit) {
     if (hit.kind === NODE_KIND.TEXT) {
       api.endMaskEdit?.();
