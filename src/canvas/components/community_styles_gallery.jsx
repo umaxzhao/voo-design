@@ -335,7 +335,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           <div className="flex min-h-0 flex-1 flex-col rounded-xl bg-neutral-950 p-4">
             <div className="mb-2.5 flex items-center justify-between gap-2">
               <span className="font-mono text-[10px] uppercase tracking-wider text-neutral-400">
-                PROMPT
+                {t("welcome.community.promptLabel")}
               </span>
               <button
                 type="button"
