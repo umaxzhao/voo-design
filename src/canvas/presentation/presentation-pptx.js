@@ -1,4 +1,4 @@
-import { isDefaultAdjustments } from "../editor/scene_model_core.js";
+import { isDefaultAdjustments, normalizeCornerRadius, resolveCornerRadii } from "../editor/scene_model_core.js";
 import { packPresentationPptx } from "./presentation-pptx-zip.js";
 import {
   baseEntries,
@@ -6,6 +6,7 @@ import {
   slideSize,
 } from "./presentation-pptx-package.js";
 import {
+  groupXml,
   isClosedPath,
   notesXml,
   parseColor,
@@ -232,13 +233,19 @@ export function nodeReason(node) {
     return "layer-effects";
   if (node.adjustments && !isDefaultAdjustments(node.adjustments))
     return "adjustments";
-  if (node.gradient || node.fillVariableId || node.strokeVariableId)
-    return "dynamic-fill";
+  if (node.fillVariableId || node.strokeVariableId) return "dynamic-fill";
+  if (node.gradient) {
+    // Conic gradients have no DrawingML equivalent.
+    const type = node.gradient.type;
+    if (type !== "linear" && type !== "radial") return "gradient-type";
+    const stops = node.gradient.stops;
+    if (!Array.isArray(stops) || !stops.length || stops.some((stop) => !parseColor(stop.color))) {
+      return "gradient-stops";
+    }
+  }
   if (node.shear || node.scaleX || node.scaleY)
     return "complex-transform";
   if (
-    (node.fillOpacity ?? 1) !== 1 ||
-    (node.strokeOpacity ?? 1) !== 1 ||
     node.fillHidden ||
     node.strokeHidden
   )
@@ -292,15 +299,6 @@ export function nodeReason(node) {
     )
       return "invalid-text";
     if (
-      node.direction === "vertical" ||
-      node.baselineShift ||
-      node.stroke ||
-      node.highlight ||
-      node.shadow?.enabled ||
-      node.textTransform
-    )
-      return "complex-text-style";
-    if (
       !isValidFontWeight(node.fontWeight) ||
       !["left", "center", "right", "justify", undefined].includes(node.align)
     )
@@ -315,6 +313,252 @@ export function nodeReason(node) {
   return null;
 }
 
+/** True when no two leaves overlap, so group opacity can be applied per leaf. */
+function leavesAreDisjoint(leaves) {
+  const boxes = leaves.map((leaf) =>
+    (leaf.rotation ?? 0) !== 0 ? rotatedBounds(leaf) : leaf,
+  );
+  for (let i = 0; i < boxes.length; i += 1) {
+    for (let j = i + 1; j < boxes.length; j += 1) {
+      const a = boxes[i];
+      const b = boxes[j];
+      const overlaps =
+        a.x < b.x + b.width &&
+        b.x < a.x + a.width &&
+        a.y < b.y + b.height &&
+        b.y < a.y + a.height;
+      if (overlaps) return false;
+    }
+  }
+  return true;
+}
+
+/** Axis-aligned bounds of a rotated layer, used only for clip decisions. */
+function rotatedBounds(node) {
+  const radians = ((node.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.abs(Math.cos(radians));
+  const sin = Math.abs(Math.sin(radians));
+  const width = node.width * cos + node.height * sin;
+  const height = node.width * sin + node.height * cos;
+  return {
+    x: node.x + node.width / 2 - width / 2,
+    y: node.y + node.height / 2 - height / 2,
+    width,
+    height,
+  };
+}
+
+/** Rigid rotation of a leaf around a container centre: exact and reversible. */
+function rotateLeaf(leaf, container, degrees) {
+  if (!degrees) return leaf;
+  const radians = (degrees * Math.PI) / 180;
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  const cx = container.x + container.width / 2;
+  const cy = container.y + container.height / 2;
+  const lx = leaf.x + leaf.width / 2;
+  const ly = leaf.y + leaf.height / 2;
+  const dx = lx - cx;
+  const dy = ly - cy;
+  return {
+    ...leaf,
+    x: cx + dx * cos - dy * sin - leaf.width / 2,
+    y: cy + dx * sin + dy * cos - leaf.height / 2,
+    rotation: (leaf.rotation ?? 0) + degrees,
+  };
+}
+
+/**
+ * Clips one leaf against a clipping container.
+ *
+ * Returns null when the leaf was kept or hidden, or a reason string when the
+ * result cannot be represented losslessly. Images carry the clip rectangle so
+ * the picture can express it as a native `a:srcRect` crop.
+ */
+function clipLeaf(leaf, container, kept) {
+  // A rotated layer is only safe when the clip keeps or hides it entirely:
+  // trimming a rotated shape would need a new outline.
+  const rotated = (leaf.rotation ?? 0) !== 0;
+  const box = rotated ? rotatedBounds(leaf) : leaf;
+  const left = Math.max(box.x, container.x);
+  const top = Math.max(box.y, container.y);
+  const right = Math.min(box.x + box.width, container.x + container.width);
+  const bottom = Math.min(box.y + box.height, container.y + container.height);
+  // Fully outside: the clip hides it completely, so dropping is exact.
+  if (right <= left || bottom <= top) return null;
+  const whole =
+    left === box.x &&
+    top === box.y &&
+    right === box.x + box.width &&
+    bottom === box.y + box.height;
+  // A rounded clip only hides whole leaves exactly inside its straight core.
+  const containerRadius = normalizeCornerRadius(container.cornerRadius);
+  if (containerRadius > 0) {
+    const radii = resolveCornerRadii(containerRadius, container.width, container.height);
+    const inset = Math.max(radii.tl, radii.tr, radii.br, radii.bl);
+    const insideCore =
+      left >= container.x + inset &&
+      top >= container.y + inset &&
+      right <= container.x + container.width - inset &&
+      bottom <= container.y + container.height - inset;
+    if (!insideCore) return "group-clip";
+  }
+  if (whole) {
+    kept.push(leaf);
+    return null;
+  }
+  if (rotated) return "group-clip";
+  if (leaf.kind === "image") {
+    if (normalizeCornerRadius(leaf.cornerRadius) > 0 || leaf.shadow?.enabled) {
+      return "group-clip";
+    }
+    const previous = leaf.clipRect;
+    kept.push({
+      ...leaf,
+      clipRect: previous
+        ? {
+            x: Math.max(previous.x, left),
+            y: Math.max(previous.y, top),
+            width: Math.min(previous.x + previous.width, right) - Math.max(previous.x, left),
+            height: Math.min(previous.y + previous.height, bottom) - Math.max(previous.y, top),
+          }
+        : { x: left, y: top, width: right - left, height: bottom - top },
+    });
+    return null;
+  }
+  // A filled rectangle can be trimmed exactly when no stroke or shadow would
+  // be redrawn along the new edge and every rounded corner survives intact.
+  // Ellipses and paths have no exact trimmed equivalent today: an ellipse
+  // would need a custom-geometry arc/chord boundary and a path would need real
+  // path intersection. Both keep the explicit reason so the page falls back
+  // to a faithful raster instead of silently changing shape.
+  if (leaf.kind !== "rect" || leaf.strokeWidth > 0 || leaf.shadow?.enabled) {
+    return "group-clip";
+  }
+  const radii = resolveCornerRadii(leaf.cornerRadius, leaf.width, leaf.height);
+  const corners = {
+    tl: cornerAfterClip(radii.tl, leaf.x, leaf.y, left, top, right, bottom),
+    tr: cornerAfterClip(radii.tr, leaf.x + leaf.width - radii.tr, leaf.y, left, top, right, bottom),
+    br: cornerAfterClip(radii.br, leaf.x + leaf.width - radii.br, leaf.y + leaf.height - radii.br, left, top, right, bottom),
+    bl: cornerAfterClip(radii.bl, leaf.x, leaf.y + leaf.height - radii.bl, left, top, right, bottom),
+  };
+  if (Object.values(corners).some((corner) => corner === null)) return "group-clip";
+  const trimmed = {
+    ...leaf,
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+    cornerRadius: {
+      tl: corners.tl,
+      tr: corners.tr,
+      br: corners.br,
+      bl: corners.bl,
+    },
+  };
+  kept.push(trimmed);
+  return null;
+}
+
+/**
+ * Radius that survives a clip: the arc box is either fully kept, or the corner
+ * becomes square. A partially cut arc has no exact rounded-rect equivalent.
+ */
+function cornerAfterClip(radius, arcX, arcY, left, top, right, bottom) {
+  if (!(radius > 0)) return 0;
+  const kept =
+    arcX >= left && arcY >= top && arcX + radius <= right && arcY + radius <= bottom;
+  if (kept) return radius;
+  const gone =
+    arcX + radius <= left || arcY + radius <= top || arcX >= right || arcY >= bottom;
+  return gone ? 0 : null;
+}
+
+/**
+ * Flattens container nodes into paintable leaves. Group opacity, clipping and
+ * masks change the composited result, so those containers are reported instead
+ * of being silently approximated.
+ */
+/**
+ * Builds the layer tree for one page: plain groups stay native `p:grpSp`
+ * elements, clipping groups are flattened into exactly clipped leaves, and
+ * anything that would change the composited result is reported.
+ */
+function pageTree(doc) {
+  const ids = new Set(doc.nodes.map((node) => node.id));
+  const children = new Map();
+  for (const node of doc.nodes) {
+    const parent = node.parentId && ids.has(node.parentId) ? node.parentId : null;
+    if (!parent) continue;
+    const list = children.get(parent);
+    if (list) list.push(node);
+    else children.set(parent, [node]);
+  }
+  const leavesOf = (items) =>
+    items.flatMap((item) => (item.type === "leaf" ? [item.node] : leavesOf(item.children)));
+  const walk = (node, alpha) => {
+    if (node.visible === false) return [];
+    const kids = children.get(node.id) || [];
+    const own = alpha * (node.opacity ?? 1);
+    if (!kids.length) {
+      return [
+        {
+          type: "leaf",
+          node:
+            own !== 1
+              ? { ...node, opacity: (node.opacity ?? 1) * alpha }
+              : node,
+        },
+      ];
+    }
+    if (
+      node.maskId ||
+      node.clipTo ||
+      (node.blendMode && node.blendMode !== "source-over")
+    )
+      return { reason: "group-mask-or-blend" };
+    const inner = [];
+    for (const kid of kids) {
+      const result = walk(kid, own);
+      if (!Array.isArray(result)) return result;
+      inner.push(...result);
+    }
+    if (node.clipContent) {
+      // A rotated clip is no longer an axis-aligned rectangle.
+      if ((node.rotation ?? 0) !== 0) return { reason: "group-clip" };
+      const leaves = leavesOf(inner);
+      const kept = [];
+      for (const leaf of leaves) {
+        const reason = clipLeaf(leaf, node, kept);
+        if (reason) return { reason };
+      }
+      // Nothing was trimmed or hidden: the clip has no visual effect, so the
+      // nested groups below it stay editable instead of being flattened.
+      const untouched =
+        kept.length === leaves.length && kept.every((leaf, i) => leaf === leaves[i]);
+      if (untouched) {
+        return [{ type: "group", node, children: inner }];
+      }
+      return kept.map((leaf) => ({ type: "leaf", node: leaf }));
+    }
+    // PowerPoint has no group alpha: folding is exact only when nothing overlaps.
+    if (inner.length && (node.opacity ?? 1) !== 1 && !leavesAreDisjoint(leavesOf(inner))) {
+      return { reason: "group-opacity" };
+    }
+    // Degenerate boxes cannot carry a child coordinate space.
+    if (!(node.width > 0) || !(node.height > 0)) return inner;
+    return [{ type: "group", node, children: inner }];
+  };
+  const items = [];
+  for (const node of doc.nodes) {
+    if (node.parentId && ids.has(node.parentId)) continue;
+    const result = walk(node, 1);
+    if (!Array.isArray(result)) return result;
+    items.push(...result);
+  }
+  return { items, leavesOf };
+}
+
 function pageReason(page, size) {
   const doc = page?.doc;
   if (!doc || !Array.isArray(doc.nodes)) return "missing-native-scene";
@@ -326,7 +570,12 @@ function pageReason(page, size) {
     doc.height <= 0
   )
     return "invalid-scene-size";
-  if (doc.width !== size.width || doc.height !== size.height)
+  // The deck is described in design pixels while `size` is already in EMU,
+  // so compare after scaling. Comparing raw values rasterised every page.
+  if (
+    Math.abs(doc.width * size.scale - size.width) > 1 ||
+    Math.abs(doc.height * size.scale - size.height) > 1
+  )
     return "page-size-mismatch";
   if (
     doc.crop ||
@@ -337,12 +586,47 @@ function pageReason(page, size) {
       !parseColor(doc.backgroundColor))
   )
     return "complex-page-style";
-  for (const node of doc.nodes) {
-    if (node?.visible === false) continue;
+  const tree = pageTree(doc);
+  if (tree.reason) return tree.reason;
+  for (const node of tree.leavesOf(tree.items)) {
     const reason = nodeReason(node);
     if (reason) return reason;
   }
   return null;
+}
+
+/**
+ * Expresses an ancestor clip as an image crop.
+ *
+ * A clip only hides part of the picture, so the frame becomes the visible
+ * rectangle and `a:srcRect` grows by the matching fraction of the source. An
+ * existing layer crop is composed in, keeping both edits editable in PowerPoint.
+ */
+function clipSourceRect(node, base) {
+  const clip = node.clipRect;
+  if (!clip || node.width <= 0 || node.height <= 0) {
+    return { frame: node, sourceRect: base };
+  }
+  const clamp01 = (value) => Math.max(0, Math.min(1, value));
+  const left = clamp01((clip.x - node.x) / node.width);
+  const top = clamp01((clip.y - node.y) / node.height);
+  const right = clamp01((node.x + node.width - (clip.x + clip.width)) / node.width);
+  const bottom = clamp01((node.y + node.height - (clip.y + clip.height)) / node.height);
+  const l = base?.left ?? 0;
+  const t = base?.top ?? 0;
+  const r = base?.right ?? 0;
+  const b = base?.bottom ?? 0;
+  const width = 1 - l - r;
+  const height = 1 - t - b;
+  return {
+    frame: { ...node, x: clip.x, y: clip.y, width: clip.width, height: clip.height },
+    sourceRect: {
+      left: l + width * left,
+      top: t + height * top,
+      right: r + width * right,
+      bottom: b + height * bottom,
+    },
+  };
 }
 
 async function editableShapes(
@@ -355,39 +639,53 @@ async function editableShapes(
   cache,
 ) {
   const images = [];
-  const shapes = [];
-  for (const node of page.doc.nodes) {
-    throwIfAborted(signal);
-    if (node.visible === false) continue;
-    const id = shapes.length + 2;
+  const tree = pageTree(page.doc);
+  if (tree.reason) return { reason: tree.reason };
+  let nextId = 2;
+  const emitLeaf = async (node) => {
+    const id = nextId;
+    nextId += 1;
     if (node.kind === "image") {
       if (typeof resolveImage !== "function")
         return { reason: "image-resolver-unavailable" };
       try {
         if (!cache.has(node.imageId))
           cache.set(node.imageId, await resolveImage(node.imageId));
-        throwIfAborted(signal);
         const image = validateImage(cache.get(node.imageId));
         const path = registerMedia(image, media, entries);
         const relationshipId = `rId${3 + images.length}`;
         images.push([relationshipId, "image", `../media/${path}`]);
-        shapes.push(
-          pictureXml(
-            id,
-            node,
-            relationshipId,
-            scale,
-            imageSourceRect(node, image),
-          ),
-        );
+        const clipped = clipSourceRect(node, imageSourceRect(node, image));
+        return pictureXml(id, clipped.frame, relationshipId, scale, clipped.sourceRect);
       } catch (error) {
         if (signal?.aborted) throw error;
         return { reason: "image-unavailable" };
       }
-    } else if (node.kind === "text") shapes.push(textXml(id, node, scale));
-    else shapes.push(shapeXml(id, node, scale));
-  }
-  return { shapes: shapes.join(""), images };
+    }
+    if (node.kind === "text") return textXml(id, node, scale);
+    return shapeXml(id, node, scale);
+  };
+  const emit = async (items) => {
+    let xml = "";
+    for (const item of items) {
+      throwIfAborted(signal);
+      if (item.type === "leaf") {
+        const result = await emitLeaf(item.node);
+        if (typeof result === "object" && result?.reason) return result;
+        xml += result;
+      } else {
+        const id = nextId;
+        nextId += 1;
+        const children = await emit(item.children);
+        if (typeof children === "object" && children?.reason) return children;
+        xml += groupXml(id, item.node, scale, children);
+      }
+    }
+    return xml;
+  };
+  const result = await emit(tree.items);
+  if (typeof result === "object" && result?.reason) return result;
+  return { shapes: result, images };
 }
 
 async function pageParts(page, index, reason, options, state, size) {
@@ -460,7 +758,7 @@ async function pageParts(page, index, reason, options, state, size) {
 /** Export ordered native scene pages. Unsupported pages require explicit full-page rendering. */
 export async function buildPresentationPptx(
   deck,
-  { resolveImage, renderPage, signal } = {},
+  { resolveImage, renderPage, signal, onProgress } = {},
 ) {
   if (!deck || !Array.isArray(deck.pages) || deck.pages.length === 0) {
     throw new TypeError("Presentation must contain at least one page");
@@ -481,6 +779,7 @@ export async function buildPresentationPptx(
   };
   for (const [index, page] of deck.pages.entries()) {
     throwIfAborted(signal);
+    onProgress?.({ page: index + 1, total: deck.pages.length, stage: "page" });
     await pageParts(
       page,
       index,

@@ -73,6 +73,8 @@ export default {
   "mcpGateway.disableWrite": "切回只读",
   "mcpGateway.audit": "最近调用",
   "mcpGateway.clearAudit": "清空",
+  "mcpGateway.exportAudit": "导出审计",
+  "mcpGateway.exportAuditHint": "导出文件只含工具名、权限、结果、耗时和错误码，不含参数、文稿内容或令牌。",
   "mcpGateway.auditOk": "成功",
   "mcpGateway.auditError": "错误",
   "mcpGateway.auditEmpty": "暂无调用记录。只记录工具名、权限、结果与耗时。",

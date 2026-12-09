@@ -71,10 +71,27 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-session", "version-history-setting", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
-      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export", "presentation-export", "model3d-pbr",
+      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export", "model3d-pbr",
     ],
     remaining: [
       "Interrupted native writes, signed installer recovery and every legacy document version are not certified by browser round trips.",
+    ],
+  },
+  {
+    id: "presentation",
+    title: "Presentation decks and slide export",
+    paths: [
+      "src/canvas/presentation/*", "src/canvas/components/presentation/*",
+      "tests/e2e/presentation-export.e2e.mjs", "tests/unit/presentation_*.test.js",
+      "tests/unit/design_store.test.js",
+    ],
+    related: ["documents", "inspector"],
+    features: [
+      "presentation.metadata-roundtrip", "presentation.pptx-export", "presentation.export-timeout", "presentation.raster-fallback-report",
+    ],
+    suites: ["presentation-export"],
+    remaining: [
+      "Editable group and text PPTX fidelity on the presentation feature branch is not certified here; this checkout asserts slide structure, media, notes and raster-fallback reporting.",
     ],
   },
   {
@@ -91,7 +108,7 @@ export const EDITOR_MODULES = [
       "tests/unit/skia-rect-scene-cache.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
       "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs",
-      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs",
+      "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/hit-region-path.js",
       "src/canvas/editor/workspace-artwork-stamp.js", "tests/unit/workspace-artwork-picture.test.js", "tests/unit/workspace-artwork-stamp.test.js",
@@ -120,7 +137,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
-      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-large-document",
+      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-large-document", "canvas-handle-boundary",
       "editor-motion-timeline", "four-corner-handles",
     ],
     remaining: [

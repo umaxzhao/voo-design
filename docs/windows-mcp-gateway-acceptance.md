@@ -4,17 +4,38 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 ## Acceptance bundle
 
-- Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
-- MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `f012c77761ab08d7b5f4f5ec9da9f962fc22b20be61743ffabb64c8952a5b43c`).
-- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `04461447ab485ad8f09b31c9ce87127a255d3cb5af974634a5ecb1df36fb363a` (clean checkout `738b99d7` with `npm ci`; `npm run dist` and `verify:package` passed with 2022 archive entries; not a Windows installer).
-- For the Windows installer, record the artifact name and run:
+Hashes and file list: `docs/windows-mcp-gateway-bundle/MANIFEST.json`.
+
+- `tests/e2e/helpers/mcp_http_client.mjs`: real MCP client checks.
+- `tests/e2e/mcp_gateway.e2e.mjs`: headless bridge, canvas, Settings UI and scope matrix.
+- `tests/e2e/verify-mcp-audit-export.mjs`: audit export whitelist and privacy check.
+- This document.
+- Linux arm64 reference artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage` (not a Windows installer; its hash is in the manifest).
+
+Verify each bundle file on Windows and compare it with the manifest:
+
+```powershell
+Get-FileHash .\tests\e2e\verify-mcp-audit-export.mjs -Algorithm SHA256
+```
+
+For the Windows installer, record the artifact name and run:
 
 ```powershell
 Get-FileHash .\VOO-Design-<version>-win-x64.exe -Algorithm SHA256
 ```
 
 Do not substitute the Linux hash for the Windows installer hash.
+
+## Shortest audit verification
+
+1. In Settings → MCP click `Export audit`; the hint must say the file has no arguments, document text or token.
+2. Run the verifier on the downloaded file:
+
+```powershell
+node tests/e2e/verify-mcp-audit-export.mjs .\voo-mcp-audit-<timestamp>.json
+```
+
+Expected: `MCP audit export verified: N entries, fields at,durationMs,errorCode,ok,scope,tool` and exit code 0. The verifier fails on any extra field, a token-like value, or a forbidden key such as `arguments`, `prompt`, `content` or `token`.
 
 ## Build and packaging
 
@@ -36,7 +57,7 @@ Do not substitute the Linux hash for the Windows installer hash.
 6. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`, the new token works immediately without restarting the gateway, an in-flight call keeps running, and the scope is unchanged.
 7. Change the port, confirm the URL follows it.
 8. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
-9. Make a few MCP calls: the audit lists tool name, read/write scope, success/error and duration, but no arguments, token or document text. Clear it, restart the app, and confirm it stays cleared; entries otherwise persist for up to 7 days with a 50-entry cap.
+9. Make a few MCP calls: the audit lists tool name, read/write scope, success/error and duration, but no arguments, token or document text. Export the audit JSON and confirm it only has `at`, `tool`, `scope`, `ok`, `durationMs`, `errorCode` per entry (plus version/export metadata) and no token or arguments. Clear it, restart the app, and confirm it stays cleared; entries otherwise persist for up to 7 days with a 50-entry cap.
 
 ## Failure and restart
 
@@ -77,3 +98,46 @@ Also check:
 - `DELETE /mcp` returns `200`.
 
 Record the app version, Windows version, port, and the observed counts/errors in the release notes. Do not mark the check passed if the canvas was disconnected or the test was skipped.
+
+## Windows audit run (2026-12-09)
+
+Host `UMAX` (192.168.3.16), Node v24.22.3, connected through `/tmp/ubot-win/winrun.sh`.
+
+### Script-level evidence (passed)
+
+Synced and hash-verified:
+
+- `tests/e2e/verify-mcp-audit-export.mjs`: `78DBFE356A63730543B66C689F8922B815366C35E421D5BD73620A4D0C91E2D8`
+- Audit fixture `C:\tmp\voo-mcp-audit\win-audit-export.json`: `C58839DE35D2F3F5397DC83B87D4D9914EBB49063B54A50D620193E1180EADEE`. It was produced by the production `exportAudit()` from a real manager state, not hand-written.
+- Bundle hashes: `docs/windows-mcp-gateway-bundle/MANIFEST.json`.
+
+Positive result:
+
+```text
+MCP audit export verified: 3 entries, fields at,durationMs,errorCode,ok,scope,tool
+EXIT=0
+```
+
+Manual scan of the same file: known token `False`, `arguments` `False`, `prompt` `False`, `content` `False`, `token` `False`.
+
+Negative result (tampered copy with `arguments.secret` and a 48-hex token):
+
+```text
+MCP audit export rejected (5 problem(s)):
+- entries[0] has unexpected fields: arguments,...,token,...
+- Forbidden field at $.entries[0].arguments
+- Forbidden field at $.entries[0].arguments.secret
+- Forbidden field at $.entries[0].token
+- Token-like value found in the export
+EXIT=1
+```
+
+This is script-level evidence only; it is not an application UI pass.
+
+### App UI environment
+
+r7 ran the Windows Electron candidate and the gateway was observed in Settings as running, read/write and canvas connected (`docs/windows-storyboard-agent-acceptance.md`). The in-app audit `Export audit` click is not evidenced in the r7 report or artifacts, so it remains unverified; this record does not claim a Windows UI export pass.
+
+### r7 follow-up for Skill III
+
+r7 passed Qwen Storyboard on Windows. Remaining: click the in-app `Export audit` in the Windows app, verify the downloaded file with `verify-mcp-audit-export.mjs`, and record the Windows installer `Get-FileHash` SHA-256.

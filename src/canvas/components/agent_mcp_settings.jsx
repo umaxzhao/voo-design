@@ -142,6 +142,20 @@ export default function AgentMcpSettings() {
     }
   };
 
+  const exportAuditFile = async () => {
+    const payload = await gatewayBridge?.exportAudit?.();
+    if (!payload) return;
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `voo-mcp-audit-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 0);
+  };
+
   const copyText = async (kind, value) => {
     if (!value) return;
     try {
@@ -239,10 +253,16 @@ export default function AgentMcpSettings() {
           <div data-testid="mcp-gateway-audit">
             <div className="flex items-center justify-between gap-2">
               <p className="text-xs font-medium text-neutral-300">{t("mcpGateway.audit")}</p>
-              <button type="button" className={gatewayButtonClass} disabled={gatewayBusy || !gateway?.audit?.length} onClick={() => updateGateway(() => gatewayBridge.clearAudit())}>
-                {t("mcpGateway.clearAudit")}
-              </button>
+              <div className="flex items-center gap-2">
+                <button type="button" className={gatewayButtonClass} onClick={() => exportAuditFile()}>
+                  {t("mcpGateway.exportAudit")}
+                </button>
+                <button type="button" className={gatewayButtonClass} disabled={gatewayBusy || !gateway?.audit?.length} onClick={() => updateGateway(() => gatewayBridge.clearAudit())}>
+                  {t("mcpGateway.clearAudit")}
+                </button>
+              </div>
             </div>
+            <p className="mt-1 text-xs text-neutral-500">{t("mcpGateway.exportAuditHint")}</p>
             {gateway?.audit?.length ? (
               <ul className="mt-1 flex flex-col gap-1 text-xs text-neutral-400">
                 {gateway.audit.map((entry, index) => (

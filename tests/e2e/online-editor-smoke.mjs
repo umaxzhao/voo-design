@@ -36,8 +36,8 @@ const openEditor = async (page) => {
   await page.waitForTimeout(1200);
 };
 
-const check = async (name, run) => {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+const check = async (name, run, contextOptions = {}) => {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, ...contextOptions });
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -182,6 +182,107 @@ await check("four-corner-handles", async (page) => {
   assert.equal(results.ne.x, base.x); assert.ok(results.ne.y < base.y);
   assert.ok(results.sw.x < base.x); assert.equal(results.sw.y, base.y);
   return results;
+});
+
+await check("touch-two-finger-pan", async (page) => {
+  await openEditor(page);
+  await setSharedCamera(page, DRAG_CAMERA);
+  const client = await page.context().newCDPSession(page);
+  const centre = await page.evaluate(() => {
+    const stage = document.querySelector('[data-testid="editor-pages"]').getBoundingClientRect();
+    return { x: stage.left + stage.width / 2, y: stage.top + stage.height / 2 };
+  });
+  const touch = (type, points) => client.send("Input.dispatchTouchEvent", {
+    type,
+    touchPoints: points.map((point, index) => ({ x: point.x, y: point.y, id: index + 1 })),
+  });
+  const before = await cameraOfLayer(page);
+  await touch("touchStart", [{ x: centre.x - 50, y: centre.y }, { x: centre.x + 50, y: centre.y }]);
+  for (let step = 1; step <= 5; step += 1) {
+    await touch("touchMove", [
+      { x: centre.x - 50 + step * 8, y: centre.y + step * 6 },
+      { x: centre.x + 50 + step * 8, y: centre.y + step * 6 },
+    ]);
+  }
+  await touch("touchEnd", []);
+  await page.waitForTimeout(200);
+  const after = await cameraOfLayer(page);
+  assert.ok(Math.abs(after.panX - before.panX - 40) < 4, `touch pan X: ${JSON.stringify({ before, after })}`);
+  assert.ok(Math.abs(after.panY - before.panY - 30) < 4, `touch pan Y: ${JSON.stringify({ before, after })}`);
+  return { before, after };
+}, { hasTouch: true });
+
+await check("handle-36px-boundary", async (page) => {
+  await openEditor(page);
+  await page.evaluate(() => {
+    const editor = window.__vooEditor;
+    editor.setDoc({ ...editor.getDocument(), isCanvasRoot: true, width: 1000, height: 700, nodes: [
+      { id: "boundary", kind: "rect", visible: true, x: 300, y: 300, width: 36, height: 36, fill: "#ff0000" },
+    ] });
+    editor.setTool("select"); editor.selectExactly(["boundary"]);
+  });
+  await setSharedCamera(page, DRAG_CAMERA);
+  const dragCorner = async () => {
+    const corner = await screenOf(page, "boundary", 39, 39);
+    await page.mouse.move(corner.x, corner.y); await page.mouse.down();
+    await page.mouse.move(corner.x + 12, corner.y + 12, { steps: 8 }); await page.mouse.up();
+    await page.waitForTimeout(150);
+  };
+  await dragCorner();
+  const at36 = await page.evaluate(() => window.__vooEditor.getNode("boundary").width);
+  assert.ok(at36 > 36, `36px keeps handles: ${at36}`);
+  await page.evaluate(() => { const editor = window.__vooEditor; editor.updateNode("boundary", { width: 35, height: 35, x: 300, y: 300 }); editor.selectExactly(["boundary"]); });
+  await page.waitForTimeout(150);
+  const corner = await screenOf(page, "boundary", 38, 38);
+  await page.mouse.move(corner.x, corner.y); await page.mouse.down();
+  await page.mouse.move(corner.x + 12, corner.y + 12, { steps: 8 }); await page.mouse.up();
+  await page.waitForTimeout(150);
+  const at35 = await page.evaluate(() => window.__vooEditor.getNode("boundary").width);
+  assert.equal(at35, 35, `below 36px hides handles: ${at35}`);
+  await page.evaluate(() => { const editor = window.__vooEditor; editor.updateNode("boundary", { width: 35.9, height: 35.9, x: 300, y: 300 }); editor.selectExactly(["boundary"]); });
+  await page.waitForTimeout(150);
+  const edge = await screenOf(page, "boundary", 38.9, 38.9);
+  await page.mouse.move(edge.x, edge.y); await page.mouse.down();
+  await page.mouse.move(edge.x + 12, edge.y + 12, { steps: 8 }); await page.mouse.up();
+  await page.waitForTimeout(150);
+  const at359 = await page.evaluate(() => window.__vooEditor.getNode("boundary").width);
+  assert.ok(Math.abs(at359 - 35.9) < 0.001, `35.9px hides handles: ${at359}`);
+  return { at36, at35, at359 };
+});
+
+await check("accessibility", async (page) => {
+  await openEditor(page);
+  const button = page.getByTestId("editor-select-tool");
+  await button.hover();
+  await page.waitForTimeout(500);
+  const tooltip = await page.evaluate(() => {
+    const trigger = document.querySelector('[data-testid="editor-select-tool"]');
+    const described = trigger?.closest("[aria-describedby]")?.getAttribute("aria-describedby") ?? null;
+    const tip = described ? document.getElementById(described) : document.querySelector('[role="tooltip"]');
+    return { described, role: tip?.getAttribute("role") ?? null, text: tip?.innerText.trim() ?? "", visible: Boolean(tip?.getClientRects().length) };
+  });
+  assert.equal(tooltip.role, "tooltip");
+  assert.ok(tooltip.visible, `tooltip is visible: ${JSON.stringify(tooltip)}`);
+  assert.match(tooltip.text, /Select/);
+  assert.ok(tooltip.described, "trigger is described by the tooltip");
+  const client = await page.context().newCDPSession(page);
+  await client.send("Accessibility.enable");
+  const { nodes } = await client.send("Accessibility.getFullAXTree");
+  const prop = (node, name) => node.properties?.find((item) => item.name === name)?.value?.value;
+  const focusable = nodes.filter((node) => !node.ignored && prop(node, "focusable"));
+  const unnamed = focusable.filter((node) => !String(node.name?.value ?? "").trim());
+  assert.equal(unnamed.length, 0, `unnamed focusable nodes: ${JSON.stringify(unnamed.slice(0, 5).map((node) => node.role?.value))}`);
+  const input = page.locator('input, textarea, [contenteditable="true"]').first();
+  await input.focus();
+  const before = await page.evaluate(() => window.__vooEditor.getTool());
+  await page.keyboard.press("r");
+  const inInput = await page.evaluate(() => window.__vooEditor.getTool());
+  assert.equal(inInput, before, "single-key shortcuts stay out of form fields");
+  await page.evaluate(() => document.activeElement?.blur?.());
+  await page.keyboard.press("r");
+  const onCanvas = await page.evaluate(() => window.__vooEditor.getTool());
+  assert.equal(onCanvas, "rect", `canvas shortcut selects the rect tool: ${onCanvas}`);
+  return { tooltip: { role: tooltip.role, text: tooltip.text, visible: tooltip.visible, described: Boolean(tooltip.described) }, focusable: focusable.length, unnamed: unnamed.length, shortcut: { before, inInput, onCanvas } };
 });
 
 await check("shortcuts-island", async (page) => {

@@ -17,6 +17,7 @@ import { parseGradient } from "../color_picker/gradient_fill.js";
 import { gradientLineGeometry, nodeGradientFill, rotatePointAround } from "./editor_pointer_gradient.js";
 import { absolutePathEndpoints, isEndpointEditable } from "./shape_geometry.js";
 import { HANDLE_SIZE, SELECTION_COLOR } from "./render_nodes.js";
+import { MIN_HANDLE_SPAN } from "./selection_handle_metrics.js";
 import { getBotSelectionAccent } from "./chrome-agent-feedback.js";
 import { docToScreenPoint, docToScreenRect } from "./chrome_coords.js";
 import {
@@ -28,8 +29,6 @@ import {
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
 const HANDLE_RING_WIDTH = 2;
-/** Below this on-screen span the resize handles would overlap; hide them like Figma. */
-const MIN_HANDLE_SPAN = 36;
 /**
  * The 1px selection stroke. Centre it on the visible stroke, not the node's
  * geometric edge: a centred stroke hangs half its width outside the box, an

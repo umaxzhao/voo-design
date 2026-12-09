@@ -39,7 +39,9 @@ describe("small text node drag vs handle hit testing", () => {
 
     // Clicking slightly outside the top-left corner still grabs the nw resize handle.
     const outsideCornerEvent = { clientX: 100 * 0.21 - 4, clientY: 100 * 0.21 - 4 };
-    expect(nodeHandleUnder(textNode, outsideCornerEvent)).toBe("nw");
+    // At this zoom the handle set spans under 36px on screen, so it is not
+    // painted; hit testing must not grab an invisible corner either.
+    expect(nodeHandleUnder(textNode, outsideCornerEvent)).toBeNull();
   });
 
   it("prioritizes dragging inside a small text box at 100% zoom", () => {

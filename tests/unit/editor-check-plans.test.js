@@ -14,7 +14,7 @@ describe("module ownership and conservative check planning", () => {
     const discoveredSuites = readdirSync("tests/e2e").filter(path => path.endsWith(".e2e.mjs")).map(path => path.slice(0, -8));
     const inventory = validateModuleCatalog(EDITOR_MODULES, path => existsSync(path), { discoveredSuites,
       additionalChecks: ADDITIONAL_BROWSER_CHECKS });
-    expect(inventory.modules).toBe(12);
+    expect(inventory.modules).toBe(13);
     // Suite counts change as parallel work adds checks. Require a complete census
     // and critical release coverage instead of pinning yesterday's count.
     expect(inventory.browserSuites + inventory.additionalChecks).toBe(discoveredSuites.length);
