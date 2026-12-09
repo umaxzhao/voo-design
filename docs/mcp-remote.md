@@ -49,6 +49,10 @@ On 2026-12-09 an HTTP MCP client ran against the in-app manager with a live canv
 
 Web ChatGPT and Gemini only expose MCP/connector support in some plans or clients; the VOO Chrome extension cannot register tools with the web model by itself. If a provider cannot add a remote MCP server, use a client that can run the stdio server instead (`npm run mcp`).
 
+## Platform packaging
+
+A macOS desktop candidate (`npm run dist:dir`) was built and its `app.asar` contains the gateway manager, the stdio MCP server, the tool catalog and `scripts/mcp-http-server.mjs`; the renderer bundle contains the settings page. The candidate cannot be launched on the build machine: macOS AMFI rejects its ad-hoc signature (`The file is adhoc signed or signed by an unknown certificate chain`), and no Developer ID identity was available. This is an environment blocker, not a pass; do not bypass Gatekeeper. Use the signed release build for live acceptance. Windows packaged acceptance is described in `docs/windows-mcp-gateway-acceptance.md`.
+
 ## Security
 
 The gateway can mutate the canvas. Keep the token secret, prefer loopback plus a tunnel over exposing the port directly, and stop the process when finished.

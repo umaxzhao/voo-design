@@ -31,7 +31,13 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 ## Real MCP canvas call
 
-With an editor project open and the gateway enabled:
+With an editor project open and the gateway enabled, run the checked-in client:
+
+```powershell
+node tests/e2e/mcp_http.e2e.mjs http://127.0.0.1:8787/mcp <bearer-token>
+```
+
+It performs:
 
 ```text
 initialize

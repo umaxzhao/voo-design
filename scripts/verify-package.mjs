@@ -91,5 +91,8 @@ export function verifyPackage(appDir, modelCatalog = expectedDesktopModels()) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  console.log('Package contents verified:', verifyPackage(path.resolve(process.argv[2] || 'release/linux-unpacked')));
+  // electron-builder names the unpacked directory by arch: linux-unpacked on
+  // x64, linux-arm64-unpacked on arm64.
+  const defaultDir = process.arch === 'arm64' ? 'release/linux-arm64-unpacked' : 'release/linux-unpacked';
+  console.log('Package contents verified:', verifyPackage(path.resolve(process.argv[2] || defaultDir)));
 }
