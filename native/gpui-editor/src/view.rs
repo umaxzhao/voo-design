@@ -68,6 +68,8 @@ pub struct EditorView {
     drop_intent: Option<(String, DropPosition)>,
     snap_tolerance: f32,
     layer_scroll: f32,
+    layer_query: String,
+    search_editing: bool,
     /// Fingerprint of the open file when it was read or written.
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
@@ -204,6 +206,8 @@ impl EditorView {
             snap_tolerance: std::env::var("VOO_SNAP_TOLERANCE").ok()
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
+            layer_query: String::new(),
+            search_editing: false,
             disk_fingerprint: None,
             save_conflict: None,
             recovery: None,
@@ -1538,6 +1542,20 @@ impl EditorView {
             }
             return;
         }
+        if self.search_editing {
+            match event.keystroke.key.as_str() {
+                "escape" => { self.search_editing = false; self.layer_query.clear(); }
+                "enter" | "return" => self.search_editing = false,
+                "backspace" => { self.layer_query.pop(); }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.layer_query.push_str(key);
+                }
+                _ => {}
+            }
+            self.layer_scroll = 0.0;
+            cx.notify();
+            return;
+        }
         if self.save_conflict.is_some() {
             match event.keystroke.key.as_str() {
                 "r" => {
@@ -1689,6 +1707,10 @@ impl EditorView {
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
             "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
+            "f" if modifiers.control || modifiers.platform => {
+                self.search_editing = true;
+                cx.notify();
+            }
             "s" if modifiers.control || modifiers.platform => self.save(cx),
             "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
             "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
@@ -2688,11 +2710,15 @@ impl Render for EditorView {
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let row_height = 30.0;
-        let total_rows = self.history.document().nodes.len();
+        let query = self.layer_query.trim().to_lowercase();
+        let filtered: Vec<&Node> = self.history.document().nodes.iter().rev()
+            .filter(|node| layer_matches(node, &query))
+            .collect();
+        let total_rows = filtered.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
         let mut rows = Vec::new();
-        for (row_index, node) in self.history.document().nodes.iter().rev().enumerate() {
+        for (row_index, node) in filtered.into_iter().enumerate() {
             // Only the visible window is turned into elements.
             if row_index < window_start || row_index >= window_end {
                 continue;
@@ -2713,11 +2739,7 @@ impl Render for EditorView {
             let label = if editing_name.as_deref() == Some(id.as_str()) {
                 format!("{}▎", name_draft)
             } else {
-                node.extra.get("name").and_then(|name| name.as_str())
-                    .map(str::to_owned).unwrap_or_else(|| {
-                        if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
-                        else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
-                    })
+                layer_label(node)
             };
             rows.push(
             div()
@@ -2946,7 +2968,18 @@ impl Render for EditorView {
                             .border_l_1()
                             .border_color(rgb(0x303030))
                             .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
-                                .text_xs().text_color(rgb(0x989898)).child("LAYERS"))
+                                .text_xs().text_color(rgb(0x989898))
+                                .cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
+                                    view.search_editing = true;
+                                    cx.notify();
+                                }))
+                                .child(if self.layer_query.is_empty() && !self.search_editing {
+                                    "LAYERS".to_owned()
+                                } else {
+                                    format!("SEARCH  {}{}", self.layer_query,
+                                        if self.search_editing { "▎" } else { "" })
+                                }))
                             .child(
                                 div()
                                     .flex_1()
@@ -3585,6 +3618,20 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
             .unwrap_or_else(|| color("#000000")),
         width * zoom,
     ))
+}
+
+/// Display label of a layer row, also used by the search filter.
+fn layer_label(node: &Node) -> String {
+    node.extra.get("name").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| {
+        if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
+        else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
+    })
+}
+
+/// Case-insensitive, CJK-safe name match. An empty query matches everything.
+fn layer_matches(node: &Node, query: &str) -> bool {
+    if query.is_empty() { return true; }
+    layer_label(node).to_lowercase().contains(query)
 }
 
 /// Byte ranges of each line: (start, end) without the newline.
@@ -5496,6 +5543,21 @@ mod tests {
         // already on the first/last line: nothing changes
         assert_eq!(move_caret_line("ab\ncd", 0, true, None, measure).0, 0);
         assert_eq!(move_caret_line("ab\ncd", 5, false, None, measure).0, 5);
+    }
+
+    #[test]
+    fn layer_search_is_case_insensitive_and_cjk_safe() {
+        let mut named = Node::rect(0.0, 0.0, 10.0, 10.0);
+        named.extra.insert("name".into(), Value::String("Hero 卡片".into()));
+        assert!(layer_matches(&named, ""));
+        assert!(layer_matches(&named, "hero"));
+        assert!(layer_matches(&named, "卡片"));
+        assert!(layer_matches(&named, "hero 卡"));
+        assert!(!layer_matches(&named, "footer"));
+        let unnamed = Node::rect(0.0, 0.0, 10.0, 10.0);
+        assert!(layer_matches(&unnamed, "rect"));
+        assert!(!layer_matches(&unnamed, "frame"));
+        assert_eq!(layer_label(&unnamed), format!("rect · {}", &unnamed.id[..6.min(unnamed.id.len())]));
     }
 
     #[test]
