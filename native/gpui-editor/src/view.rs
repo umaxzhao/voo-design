@@ -123,6 +123,7 @@ pub struct EditorView {
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
+    clip_cache: ClipCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -271,6 +272,7 @@ impl EditorView {
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
+            clip_cache: ClipCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -3795,33 +3797,49 @@ fn toolbar_button(
 }
 
 fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
-    let mut clip: Option<Bounds<Pixels>> = None;
-    let mut parent = node.parent_id.as_deref();
-    let mut visited = HashSet::new();
-    while let Some(id) = parent {
-        if !visited.insert(id) { break; }
-        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
-        if frame.is_frame && frame.extra.get("clipContent").and_then(|value| value.as_bool()) != Some(false) {
-            let bounds = view.node_bounds(frame, origin);
-            clip = Some(match clip {
-                None => bounds,
-                Some(current) => {
-                    let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
-                    let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
-                    let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
-                        current.origin.x + current.size.width
-                    } else { bounds.origin.x + bounds.size.width };
-                    let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
-                        current.origin.y + current.size.height
-                    } else { bounds.origin.y + bounds.size.height };
-                    Bounds::new(point(left, top), size(px(f32::from(right - left).max(0.0)),
-                        px(f32::from(bottom - top).max(0.0))))
-                }
-            });
+    // The generation folds everything that moves the clip: content, viewport.
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    document.revision().hash(&mut hasher);
+    f32::from(origin.origin.x).to_bits().hash(&mut hasher);
+    f32::from(origin.origin.y).to_bits().hash(&mut hasher);
+    f32::from(view.pan.x).to_bits().hash(&mut hasher);
+    f32::from(view.pan.y).to_bits().hash(&mut hasher);
+    view.zoom.to_bits().hash(&mut hasher);
+    let generation = std::hash::Hasher::finish(&hasher);
+    let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
+    node.id.hash(&mut key_hasher);
+    let key = std::hash::Hasher::finish(&key_hasher);
+
+    view.clip_cache.get(key, generation, || {
+        let mut clip: Option<Bounds<Pixels>> = None;
+        let mut parent = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent {
+            if !visited.insert(id) { break; }
+            let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+            if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+                let bounds = view.node_bounds(frame, origin);
+                clip = Some(match clip {
+                    None => bounds,
+                    Some(current) => {
+                        let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
+                        let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
+                        let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
+                            current.origin.x + current.size.width
+                        } else { bounds.origin.x + bounds.size.width };
+                        let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
+                            current.origin.y + current.size.height
+                        } else { bounds.origin.y + bounds.size.height };
+                        Bounds::new(point(left, top), size(
+                            px(f32::from(right - left).max(0.0)),
+                            px(f32::from(bottom - top).max(0.0))))
+                    }
+                });
+            }
+            parent = frame.parent_id.as_deref();
         }
-        parent = frame.parent_id.as_deref();
-    }
-    clip
+        clip
+    })
 }
 
 /// Decoded asset bitmaps keyed by asset id and content, shared process-wide
@@ -5034,6 +5052,33 @@ struct ShapeCache {
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
+
+/// Per-frame clip results keyed by node for one generation (content plus
+/// viewport). A new generation drops everything, so stale clips never survive.
+#[derive(Default)]
+struct ClipCache {
+    entries: RefCell<HashMap<u64, Option<Bounds<Pixels>>>>,
+    generation: std::cell::Cell<u64>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl ClipCache {
+    fn get(&self, key: u64, generation: u64, build: impl FnOnce() -> Option<Bounds<Pixels>>) -> Option<Bounds<Pixels>> {
+        if self.generation.get() != generation {
+            self.entries.borrow_mut().clear();
+            self.generation.set(generation);
+        }
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return *cached;
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        self.entries.borrow_mut().insert(key, value);
+        value
+    }
+}
 
 impl ShapeCache {
     fn get_or_insert(&self, key: u64, shape: impl FnOnce() -> gpui::ShapedLine) -> gpui::ShapedLine {
@@ -7796,6 +7841,26 @@ mod tests {
         // No results is empty, not a stray header.
         assert!(palette_entries("no such command").is_empty());
         assert!(palette_shortcuts("no such command").is_empty());
+    }
+
+    #[test]
+    fn clip_cache_reuses_entries_until_the_generation_changes() {
+        let cache = ClipCache::default();
+        let builds = std::cell::Cell::new(0);
+        let build = || { builds.set(builds.get() + 1); None };
+        cache.get(1, 10, build);
+        cache.get(1, 10, build);
+        assert_eq!(builds.get(), 1);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        // Another node misses.
+        cache.get(2, 10, build);
+        assert_eq!(builds.get(), 2);
+        // A new generation (content or viewport change) invalidates all.
+        cache.get(1, 11, build);
+        assert_eq!(builds.get(), 3);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 3));
+        // Entries of the old generation are dropped, not reused.
+        assert_eq!(cache.entries.borrow().len(), 1);
     }
 
     #[test]
