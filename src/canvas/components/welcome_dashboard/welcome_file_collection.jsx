@@ -316,7 +316,7 @@ export function WelcomeFileCollection({
     return (
       <div className="w-full rounded-3xl bg-neutral-900/30 overflow-hidden">
         {/* Table Header */}
-        <div className="grid grid-cols-12 gap-3 px-4 py-2 text-[11px] font-medium text-neutral-500 bg-neutral-950/40">
+        <div className="grid grid-cols-12 gap-3 px-4 py-2 text-[11px] font-medium text-neutral-400 bg-neutral-950/40">
           <div className="col-span-6 flex items-center gap-2">
             <span>{t("welcome.table.name")}</span>
           </div>
