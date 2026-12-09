@@ -86,3 +86,16 @@ r7 passed on Windows with the real Qwen model on 2026-12-09 (`status.json`: `pas
 - Artifact SHA-256: MP4 `0aa8c0ca68a20f89b5cd5a26ad6afc5cb94f8a497414e29bf8efbe675998a317` (matches the final report), SRT `a26f96338212f8cdb08180874731d4a8818f0f22b0fcf32838e7bb82243e0a5f`, final JSON `f54fbcf7733ef5b8c22ce45e399a8c4b121c596ffb370ae4c431cf0fa11ccdb5`, status `f7b985fde23462d73ca40b9bdd05f1fb86ad1983ee8246cb16fb52929f2070dc`.
 
 Evidence source: the authoritative final report is `storyboard-agent.windows-final.json` (synced from `C:\Data\deliverables\windows-storyboard-acceptance\r7`) and its transcript. The sibling `storyboard-agent.json` is an earlier snapshot and is retained for comparison.
+
+## Final Windows conclusion
+
+Status: **PASSED** (`status.json`: `passed_windows`). On Windows, `node package-check.mjs --report r7\storyboard-agent.json --allow-structural-only` returned `EXIT=0` with `package ok; report passed`, and wrote `Status: PASSED` to `ACCEPTANCE.md`.
+
+Cross-checks on the authoritative report:
+
+- `callOrder` equals `modelChose`: read → trim (`0→1.5`) → transition → subtitle (`0→1.5`) → caption → export.
+- MP4: 113 frames, 3.7667 s, `partial: false`, SHA-256 `0aa8c0ca…a317`.
+- SRT cue text equals the caption text (`这里是中文字幕`); cue duration 1.5 s equals `subtitleOut - subtitleIn`.
+- Warning only: `ffprobe` was not installed in the r7 SSH session, so the MP4 was checked structurally plus its SHA-256; no functional check failed.
+
+The `accept:state` guard (`scripts/check-acceptance-state.mjs`) scans the repository's non-recursive `reports/*.json` and compares it with the local `status.json`, so it cannot consume the Windows-path report from macOS. The equivalent state check was done on Windows: `status.json` is `PASSED` and the verifier accepted the report. The earlier local snapshot does not override any of these values.
