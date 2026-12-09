@@ -3162,12 +3162,47 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
     clip
 }
 
+/// Decoded asset bitmaps keyed by asset id and content, shared process-wide
+/// so reopening a project (or undoing back to it) does not decode again.
+const DECODED_CACHE_LIMIT: usize = 256;
+
+fn decoded_cache() -> &'static std::sync::Mutex<HashMap<u64, Arc<RenderImage>>> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, Arc<RenderImage>>>> =
+        std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+}
+
+fn asset_key(asset: &Asset) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    asset.id.hash(&mut hasher);
+    asset.bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn decode_asset(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    let mut pixels = image::load_from_memory(bytes).ok()?.into_rgba8();
+    // GPUI's atlas consumes BGRA bytes.
+    for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
+    Some(Arc::new(RenderImage::new([Frame::new(pixels)])))
+}
+
 fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
+    let mut cache = decoded_cache().lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
     assets.iter().filter_map(|asset| {
-        let mut pixels = image::load_from_memory(&asset.bytes).ok()?.into_rgba8();
-        // GPUI's atlas consumes BGRA bytes.
-        for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
-        Some((asset.id.clone(), Arc::new(RenderImage::new([Frame::new(pixels)]))))
+        let key = asset_key(asset);
+        let image = match cache.get(&key) {
+            Some(image) => image.clone(),
+            None => {
+                let image = decode_asset(&asset.bytes)?;
+                if cache.len() >= DECODED_CACHE_LIMIT {
+                    cache.clear();
+                }
+                cache.insert(key, image.clone());
+                image
+            }
+        };
+        Some((asset.id.clone(), image))
     }).collect()
 }
 
@@ -5667,6 +5702,27 @@ mod tests {
         assert_eq!(svg.matches("<g").count(), svg.matches("</g>").count(), "{svg}");
         let options = resvg::usvg::Options::default();
         assert!(resvg::usvg::Tree::from_str(&svg, &options).is_ok(), "invalid SVG:\n{svg}");
+    }
+
+    #[test]
+    fn decoded_assets_are_cached_by_content() {
+        let encode = |width: u32, color: [u8; 4]| {
+            let mut cursor = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(width, 1, image::Rgba(color)))
+                .write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+            cursor.into_inner()
+        };
+        let asset = Asset { id: "cached".into(), mime: "image/png".into(), bytes: encode(2, [10, 20, 30, 255]) };
+        let first = decode_images(std::slice::from_ref(&asset));
+        let second = decode_images(std::slice::from_ref(&asset));
+        assert!(Arc::ptr_eq(first.get("cached").unwrap(), second.get("cached").unwrap()));
+        // Different content is a different entry.
+        let changed = Asset { bytes: encode(3, [10, 20, 30, 255]), ..asset.clone() };
+        let third = decode_images(std::slice::from_ref(&changed));
+        assert!(!Arc::ptr_eq(first.get("cached").unwrap(), third.get("cached").unwrap()));
+        // Invalid bytes are skipped, never cached as a broken image.
+        let invalid = Asset { id: "bad".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] };
+        assert!(decode_images(std::slice::from_ref(&invalid)).is_empty());
     }
 
     #[test]
