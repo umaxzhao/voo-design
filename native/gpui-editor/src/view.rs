@@ -71,6 +71,8 @@ pub struct EditorView {
     layer_scroll: f32,
     layer_query: String,
     search_editing: bool,
+    palette_open: bool,
+    palette_query: String,
     /// Fingerprint of the open file when it was read or written.
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
@@ -211,6 +213,8 @@ impl EditorView {
             layer_scroll: 0.0,
             layer_query: String::new(),
             search_editing: false,
+            palette_open: false,
+            palette_query: String::new(),
             disk_fingerprint: None,
             save_conflict: None,
             recovery: None,
@@ -841,6 +845,8 @@ impl EditorView {
             Some(&self.field_draft)
         } else if self.search_editing {
             Some(&self.layer_query)
+        } else if self.palette_open {
+            Some(&self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&self.text_draft)
         } else {
@@ -853,6 +859,8 @@ impl EditorView {
             Some(&mut self.field_draft)
         } else if self.search_editing {
             Some(&mut self.layer_query)
+        } else if self.palette_open {
+            Some(&mut self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&mut self.text_draft)
         } else {
@@ -861,7 +869,7 @@ impl EditorView {
     }
 
     fn edit_target_active(&self) -> bool {
-        self.editing_field.is_some() || self.search_editing || self.editing_text.is_some()
+        self.editing_field.is_some() || self.search_editing || self.palette_open || self.editing_text.is_some()
     }
 
     /// Ordered byte range of the selection, clamped to the active buffer.
@@ -1605,6 +1613,20 @@ impl EditorView {
             }
             return;
         }
+        if self.palette_open {
+            match event.keystroke.key.as_str() {
+                "escape" => self.palette_open = false,
+                "backspace" => { self.palette_query.pop(); }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.palette_query.push_str(key);
+                }
+                _ => {}
+            }
+            self.text_caret = self.palette_query.len();
+            self.text_anchor = self.text_caret;
+            cx.notify();
+            return;
+        }
         if self.search_editing {
             match event.keystroke.key.as_str() {
                 "escape" => { self.search_editing = false; self.layer_query.clear(); }
@@ -1742,6 +1764,16 @@ impl EditorView {
         }
         match event.keystroke.key.as_str() {
             "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
+            "?" if !modifiers.control && !modifiers.platform => {
+                self.palette_open = true;
+                self.palette_query.clear();
+                cx.notify();
+            }
+            "/" if modifiers.control || modifiers.platform => {
+                self.palette_open = true;
+                self.palette_query.clear();
+                cx.notify();
+            }
             "p" if !modifiers.control && !modifiers.platform => {
                 self.pen_mode = !self.pen_mode;
                 self.pen_target = None;
@@ -2799,6 +2831,24 @@ impl Render for EditorView {
         let total_rows = filtered.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
+        let palette_rows: Vec<Div> = if self.palette_open {
+            let mut rows = vec![
+                div().px(px(10.0)).py(px(6.0)).text_xs().text_color(rgb(0x989898))
+                    .child(format!("SHORTCUTS  {}{}", self.palette_query, "▎")),
+            ];
+            for shortcut in filter_shortcuts(&self.palette_query).into_iter().take(24) {
+                rows.push(
+                    div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                        .justify_between().text_xs()
+                        .child(div().text_color(rgb(0xc8c8c8))
+                            .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
+                        .child(div().text_color(rgb(MINT)).child(shortcut.keys)),
+                );
+            }
+            rows
+        } else {
+            Vec::new()
+        };
         let mut rows = Vec::new();
         for (row_index, node) in filtered.into_iter().enumerate() {
             // Only the visible window is turned into elements.
@@ -3049,6 +3099,7 @@ impl Render for EditorView {
                             .bg(rgb(TOOLBAR))
                             .border_l_1()
                             .border_color(rgb(0x303030))
+                            .children(palette_rows)
                             .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
                                 .text_xs().text_color(rgb(0x989898))
                                 .cursor_pointer()
@@ -4121,6 +4172,62 @@ fn zoom_around(zoom: f32, pan: (f32, f32), position: (f32, f32), origin: (f32, f
 /// Autosave only when the document changed and the last write is old enough.
 fn should_autosave(last_revision: Option<u64>, revision: u64, elapsed: std::time::Duration) -> bool {
     last_revision != Some(revision) && elapsed >= std::time::Duration::from_secs(5)
+}
+
+/// One documented binding. The key string is what the handler listens for;
+/// the labels are shown in both languages.
+pub(crate) struct Shortcut {
+    pub keys: &'static str,
+    pub label_en: &'static str,
+    pub label_zh: &'static str,
+}
+
+pub(crate) const SHORTCUTS: &[Shortcut] = &[
+    Shortcut { keys: "?", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+/", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+F", label_en: "Search layers", label_zh: "搜索图层" },
+    Shortcut { keys: "Cmd+S", label_en: "Save", label_zh: "保存" },
+    Shortcut { keys: "Cmd+O", label_en: "Open", label_zh: "打开" },
+    Shortcut { keys: "Cmd+E", label_en: "Export SVG", label_zh: "导出 SVG" },
+    Shortcut { keys: "Cmd+Shift+E", label_en: "Export PNG", label_zh: "导出 PNG" },
+    Shortcut { keys: "Cmd+Z", label_en: "Undo", label_zh: "撤销" },
+    Shortcut { keys: "Cmd+Shift+Z", label_en: "Redo", label_zh: "重做" },
+    Shortcut { keys: "Cmd+A", label_en: "Select all", label_zh: "全选" },
+    Shortcut { keys: "Cmd+D", label_en: "Duplicate", label_zh: "复制" },
+    Shortcut { keys: "Cmd+C", label_en: "Copy", label_zh: "拷贝" },
+    Shortcut { keys: "Cmd+V", label_en: "Paste", label_zh: "粘贴" },
+    Shortcut { keys: "Cmd+X", label_en: "Cut", label_zh: "剪切" },
+    Shortcut { keys: "Cmd+G", label_en: "Group", label_zh: "编组" },
+    Shortcut { keys: "Cmd+Shift+G", label_en: "Ungroup", label_zh: "解组" },
+    Shortcut { keys: "Cmd+]", label_en: "Bring forward", label_zh: "上移一层" },
+    Shortcut { keys: "Cmd+[", label_en: "Send backward", label_zh: "下移一层" },
+    Shortcut { keys: "Alt+L/R/T/B", label_en: "Align edges", label_zh: "对齐边缘" },
+    Shortcut { keys: "Alt+C/M", label_en: "Align centers", label_zh: "对齐中心" },
+    Shortcut { keys: "Alt+H/V", label_en: "Distribute", label_zh: "等间距分布" },
+    Shortcut { keys: "Alt+,/", label_en: "Rotate 15 degrees", label_zh: "旋转 15 度" },
+    Shortcut { keys: "Alt+U/S/I/X", label_en: "Boolean ops", label_zh: "布尔运算" },
+    Shortcut { keys: "Cmd+Alt+K", label_en: "Create component", label_zh: "创建组件" },
+    Shortcut { keys: "Cmd+Alt+D", label_en: "Detach instance", label_zh: "脱离实例" },
+    Shortcut { keys: "R/F/E/T/P", label_en: "Rectangle / Frame / Ellipse / Text / Pen", label_zh: "矩形/画板/椭圆/文字/钢笔" },
+    Shortcut { keys: "Enter", label_en: "Edit text or finish path", label_zh: "编辑文字/结束路径" },
+    Shortcut { keys: "C", label_en: "Close or reopen path", label_zh: "闭合或重开路径" },
+    Shortcut { keys: "Delete", label_en: "Delete selection", label_zh: "删除" },
+    Shortcut { keys: "Arrows", label_en: "Nudge (Shift 10px)", label_zh: "微移（Shift 10 像素）" },
+    Shortcut { keys: "Space", label_en: "Play or pause video", label_zh: "播放/暂停视频" },
+    Shortcut { keys: "0/1/2", label_en: "Fit / 100% / Zoom selection", label_zh: "适应/100%/缩放到选区" },
+    Shortcut { keys: "[/]", label_en: "Snap tolerance", label_zh: "吸附容差" },
+    Shortcut { keys: "Esc", label_en: "Cancel current mode", label_zh: "取消当前模式" },
+];
+
+/// Case-insensitive match over the key string and both labels.
+pub(crate) fn filter_shortcuts(query: &str) -> Vec<&'static Shortcut> {
+    let query = query.trim().to_lowercase();
+    SHORTCUTS.iter().filter(|shortcut| {
+        query.is_empty()
+            || shortcut.keys.to_lowercase().contains(&query)
+            || shortcut.label_en.to_lowercase().contains(&query)
+            || shortcut.label_zh.contains(&query)
+    }).collect()
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -5988,6 +6095,25 @@ mod tests {
         assert!(should_autosave(Some(5), 6, slow));
         // Any different revision triggers; revisions never repeat in practice.
         assert!(should_autosave(Some(6), 5, slow));
+    }
+
+    #[test]
+    fn shortcut_table_filters_and_has_no_duplicate_keys() {
+        assert_eq!(filter_shortcuts("").len(), SHORTCUTS.len());
+        assert!(filter_shortcuts("保存").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(filter_shortcuts("undo").iter().any(|shortcut| shortcut.keys == "Cmd+Z"));
+        assert!(filter_shortcuts("cmd+shift+e").iter().any(|shortcut| shortcut.keys == "Cmd+Shift+E"));
+        assert!(filter_shortcuts("撤销").iter().any(|shortcut| shortcut.keys == "Cmd+Z"));
+        assert!(filter_shortcuts("no such binding").is_empty());
+        // Every documented key is listed once.
+        let mut keys: Vec<&str> = SHORTCUTS.iter().map(|shortcut| shortcut.keys).collect();
+        let count = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count, "duplicate shortcut key in the table");
+        assert!(SHORTCUTS.iter().all(|shortcut| {
+            !shortcut.keys.is_empty() && !shortcut.label_en.is_empty() && !shortcut.label_zh.is_empty()
+        }));
     }
 
     #[test]
