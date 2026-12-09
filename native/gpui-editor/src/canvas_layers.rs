@@ -24,7 +24,7 @@ use core_graphics::color::CGColor;
 use core_graphics::color_space::CGColorSpace;
 use core_graphics::context::{CGContext, CGLineJoin, CGTextDrawingMode};
 use core_graphics::data_provider::CGDataProvider;
-use core_graphics::geometry::{CGAffineTransform, CGPoint, CGRect, CGSize};
+use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 use core_graphics::gradient::{CGGradient, CGGradientDrawingOptions};
 use core_graphics::image::CGImage;
 use core_text::font::CTFont;
@@ -77,9 +77,6 @@ pub struct CanvasLayers {
     chrome: Id,
     signature: Option<u64>,
     chrome_signature: Option<u64>,
-    /// Zoom/pan the page subtree was built at; later changes become a transform.
-    base_zoom: f32,
-    base_pan: (f32, f32),
     /// Node id -> (fingerprint, rasterized contents).
     bitmaps: HashMap<String, (u64, CGImage)>,
     /// Asset id -> decoded image (None caches decode failures).
@@ -95,8 +92,6 @@ impl CanvasLayers {
             chrome: std::ptr::null_mut(),
             signature: None,
             chrome_signature: None,
-            base_zoom: 1.0,
-            base_pan: (0.0, 0.0),
             bitmaps: HashMap::new(),
             assets: HashMap::new(),
         }
@@ -174,18 +169,12 @@ impl CanvasLayers {
             set_sublayers(self.root, &[page, chrome]);
             self.page = page;
             self.chrome = chrome;
-            self.base_zoom = state.zoom;
-            self.base_pan = state.pan;
             self.signature = Some(signature);
             self.chrome_signature = Some(chrome_signature(state));
             unsafe { let _: () = msg_send![class!(CATransaction), commit]; };
             return true;
         }
 
-        // Zoom and pan only transform the already-built page subtree; the
-        // layer tree itself is not rebuilt, so nothing can flash mid-gesture.
-        set_affine(self.page, page_affine(
-            self.base_zoom, self.base_pan, state.zoom, state.pan, state.content.height));
         let chrome_signature = chrome_signature(state);
         if self.chrome_signature != Some(chrome_signature) {
             unsafe {
@@ -719,6 +708,11 @@ fn content_signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
     let mut hasher = DefaultHasher::new();
     f32::from(bounds.size.width).to_bits().hash(&mut hasher);
     f32::from(bounds.size.height).to_bits().hash(&mut hasher);
+    // Zoom and pan are geometry: rebuilding keeps content and chrome in sync
+    // (the affine shortcut could drift them apart).
+    state.zoom.to_bits().hash(&mut hasher);
+    state.pan.0.to_bits().hash(&mut hasher);
+    state.pan.1.to_bits().hash(&mut hasher);
     state.scale_factor.to_bits().hash(&mut hasher);
     state.editing_text.hash(&mut hasher);
     for asset in state.assets {
@@ -847,53 +841,6 @@ fn set_bounds(layer: Id, bounds: CGRect) {
 
 fn set_position(layer: Id, position: CGPoint) {
     unsafe { let _: () = msg_send![layer, setPosition: position]; }
-}
-
-/// Affine in Core Animation's layer space (y-up, applied about the anchor).
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Affine {
-    a: f64,
-    b: f64,
-    c: f64,
-    d: f64,
-    tx: f64,
-    ty: f64,
-}
-
-#[cfg(test)]
-impl Affine {
-    const IDENTITY: Self = Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, tx: 0.0, ty: 0.0 };
-
-    fn apply(self, x: f64, y: f64) -> (f64, f64) {
-        (self.a * x + self.c * y + self.tx, self.b * x + self.d * y + self.ty)
-    }
-}
-
-/// Transform from the page built at `base` to the current zoom/pan. The page
-/// anchor is its bottom-left, so scaling keeps that corner and the translation
-/// moves it to the new bottom-left.
-fn page_affine(base_zoom: f32, base_pan: (f32, f32), zoom: f32, pan: (f32, f32), document_height: f32) -> Affine {
-    let scale = f64::from(zoom / base_zoom.max(f32::EPSILON));
-    Affine {
-        a: scale,
-        b: 0.0,
-        c: 0.0,
-        d: scale,
-        tx: f64::from(pan.0 - base_pan.0),
-        ty: f64::from(base_pan.1 - pan.1) - f64::from(document_height) * (f64::from(zoom) - f64::from(base_zoom)),
-    }
-}
-
-fn set_affine(layer: Id, transform: Affine) {
-    let affine = CGAffineTransform {
-        a: transform.a,
-        b: transform.b,
-        c: transform.c,
-        d: transform.d,
-        tx: transform.tx,
-        ty: transform.ty,
-    };
-    unsafe { let _: () = msg_send![layer, setAffineTransform: affine]; }
 }
 
 fn set_frame(layer: Id, frame: CGRect) {
@@ -1216,22 +1163,6 @@ fn measure_line(text: &str, font: &CTFont) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn page_affine_maps_the_page_corners_to_their_new_screen_rect() {
-        // Page 100x50 at zoom 1, pan 0, parent canvas 400 high. Zoom to 2, pan (10, 20).
-        let transform = page_affine(1.0, (0.0, 0.0), 2.0, (10.0, 20.0), 50.0);
-        // Offsets applied to the built layer position (its bottom-left).
-        assert_eq!(transform.apply(0.0, 0.0), (10.0, -70.0));
-        assert_eq!(transform.apply(100.0, 50.0), (210.0, 30.0));
-        // Absolute corners: new bottom-left (10, 400-120) and top-right (210, 400-20).
-        let position = (0.0, 400.0 - 50.0);
-        let bottom_left = (position.0 + 10.0, position.1 - 70.0);
-        assert_eq!(bottom_left, (10.0, 400.0 - 20.0 - 100.0));
-        let top_right = (position.0 + 210.0, position.1 + 30.0);
-        assert_eq!(top_right, (10.0 + 200.0, 400.0 - 20.0));
-        assert_eq!(page_affine(1.0, (5.0, 5.0), 1.0, (5.0, 5.0), 50.0), Affine::IDENTITY);
-    }
 
     #[test]
     fn styled_and_vertical_text_rasterizes() {

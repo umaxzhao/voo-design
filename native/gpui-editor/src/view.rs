@@ -1138,12 +1138,15 @@ impl EditorView {
 
     fn zoom_at(&mut self, position: Point<Pixels>, factor: f32) {
         let Some(origin) = self.stage_origin else { return };
-        let (before_x, before_y) = self.screen_to_document(position, origin);
-        self.zoom = (self.zoom * factor).clamp(0.05, 16.0);
-        self.pan = point(
-            position.x - origin.origin.x - px(before_x * self.zoom),
-            position.y - origin.origin.y - px(before_y * self.zoom),
+        let (zoom, pan) = zoom_around(
+            self.zoom,
+            (f32::from(self.pan.x), f32::from(self.pan.y)),
+            (f32::from(position.x), f32::from(position.y)),
+            (f32::from(origin.origin.x), f32::from(origin.origin.y)),
+            factor,
         );
+        self.zoom = zoom;
+        self.pan = point(px(pan.0), px(pan.1));
     }
 
     fn handle_at(&self, position: Point<Pixels>, origin: Bounds<Pixels>) -> Option<Handle> {
@@ -4018,6 +4021,18 @@ impl ShapeCache {
     }
 }
 
+/// Zoom around a screen point: the document point under it must not move.
+fn zoom_around(zoom: f32, pan: (f32, f32), position: (f32, f32), origin: (f32, f32), factor: f32) -> (f32, (f32, f32)) {
+    let document_x = (position.0 - origin.0 - pan.0) / zoom.max(f32::EPSILON);
+    let document_y = (position.1 - origin.1 - pan.1) / zoom.max(f32::EPSILON);
+    let next_zoom = (zoom * factor).clamp(0.05, 16.0);
+    (
+        next_zoom,
+        (position.0 - origin.0 - document_x * next_zoom,
+         position.1 - origin.1 - document_y * next_zoom),
+    )
+}
+
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
     let (dx, dy) = (f32::from(a.x - b.x), f32::from(a.y - b.y));
     dx * dx + dy * dy <= 100.0
@@ -5794,6 +5809,29 @@ mod tests {
         assert_ne!(base, shape_key("abd", 20.0, "Inter", 400.0, false, 0));
         assert_ne!(base, shape_key("abc", 20.0, "Inter", 400.0, true, 0));
         assert_ne!(base, shape_key("abc", 20.0, "Inter", 400.0, false, 1));
+    }
+
+    #[test]
+    fn zooming_keeps_the_document_point_under_the_cursor() {
+        let origin = (10.0, 20.0);
+        let position = (110.0, 120.0);
+        let (zoom, pan) = (1.5, (30.0, -40.0));
+        let before = ((position.0 - origin.0 - pan.0) / zoom, (position.1 - origin.1 - pan.1) / zoom);
+        let (next_zoom, next_pan) = zoom_around(zoom, pan, position, origin, 1.25);
+        assert!((next_zoom - 1.875).abs() < 0.001);
+        let after = ((position.0 - origin.0 - next_pan.0) / next_zoom, (position.1 - origin.1 - next_pan.1) / next_zoom);
+        assert!((before.0 - after.0).abs() < 0.001, "{before:?} vs {after:?}");
+        assert!((before.1 - after.1).abs() < 0.001);
+        // At the zoom limit the anchor still holds for the starting state.
+        let (limit_zoom, limit_pan) = (16.0, pan);
+        let before_limit = ((position.0 - origin.0 - limit_pan.0) / limit_zoom,
+            (position.1 - origin.1 - limit_pan.1) / limit_zoom);
+        let (clamped, clamped_pan) = zoom_around(limit_zoom, limit_pan, position, origin, 2.0);
+        assert_eq!(clamped, 16.0);
+        let after = ((position.0 - origin.0 - clamped_pan.0) / clamped,
+            (position.1 - origin.1 - clamped_pan.1) / clamped);
+        assert!((before_limit.0 - after.0).abs() < 0.001);
+        assert!((before_limit.1 - after.1).abs() < 0.001);
     }
 
     #[test]
