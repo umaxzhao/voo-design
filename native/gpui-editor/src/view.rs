@@ -1242,7 +1242,7 @@ impl EditorView {
     /// Run the entry at `index` of the filtered shortcut list, if it maps to
     /// a command. Closes the panel and returns focus either way.
     fn run_palette_entry(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let filtered = filter_shortcuts(&self.palette_query);
+        let filtered = palette_shortcuts(&self.palette_query);
         let command = filtered.get(index).and_then(|shortcut| shortcut_command(shortcut));
         self.palette_open = false;
         self.focus_handle.focus(window);
@@ -1992,7 +1992,7 @@ impl EditorView {
                 "escape" => self.palette_open = false,
                 "up" => self.palette_index = self.palette_index.saturating_sub(1),
                 "down" => {
-                    let count = filter_shortcuts(&self.palette_query).len();
+                    let count = palette_shortcuts(&self.palette_query).len();
                     if self.palette_index + 1 < count { self.palette_index += 1; }
                 }
                 "enter" | "return" => {
@@ -3239,21 +3239,34 @@ impl Render for EditorView {
                 div().px(px(10.0)).py(px(6.0)).text_xs().text_color(rgb(0x989898))
                     .child(format!("SHORTCUTS  {}{}", self.palette_query, "▎")),
             ];
-            for (index, shortcut) in filter_shortcuts(&self.palette_query).into_iter().take(24).enumerate() {
-                let command = shortcut_command(shortcut);
-                let highlighted = index == self.palette_index;
-                let entry = div().px(px(10.0)).py(px(2.0)).flex().items_center()
-                    .justify_between().text_xs()
-                    .when(highlighted, |this| this.bg(rgb(SELECTED_ROW)))
-                    .child(div().text_color(rgb(if command.is_some() { 0xc8c8c8 } else { 0x6a6a6a }))
-                        .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
-                    .child(div().text_color(rgb(if command.is_some() { MINT } else { 0x5a5a5a })).child(shortcut.keys));
-                rows.push(if command.is_some() {
-                    entry.cursor_pointer().on_mouse_down(MouseButton::Left,
-                        cx.listener(move |view, _, window, cx| view.run_palette_entry(index, window, cx)))
-                } else {
-                    entry
-                });
+            let mut shortcut_index = 0;
+            for entry in palette_entries(&self.palette_query) {
+                if shortcut_index >= 24 { break; }
+                match entry {
+                    PaletteEntry::Header(group) => rows.push(
+                        div().px(px(10.0)).pt(px(6.0)).pb(px(2.0)).text_xs()
+                            .text_color(rgb(0x7a7a7a)).child(group),
+                    ),
+                    PaletteEntry::Shortcut(shortcut) => {
+                        let index = shortcut_index;
+                        shortcut_index += 1;
+                        let command = shortcut_command(shortcut);
+                        let highlighted = index == self.palette_index;
+                        let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                            .justify_between().text_xs()
+                            .when(highlighted, |this| this.bg(rgb(SELECTED_ROW)))
+                            .child(div().text_color(rgb(if command.is_some() { 0xc8c8c8 } else { 0x6a6a6a }))
+                                .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
+                            .child(div().text_color(rgb(if command.is_some() { MINT } else { 0x5a5a5a }))
+                                .child(shortcut.keys));
+                        rows.push(if command.is_some() {
+                            row.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                cx.listener(move |view, _, window, cx| view.run_palette_entry(index, window, cx)))
+                        } else {
+                            row
+                        });
+                    }
+                }
             }
             rows
         } else {
@@ -5060,52 +5073,53 @@ fn should_autosave(last_revision: Option<u64>, revision: u64, elapsed: std::time
 /// the labels are shown in both languages.
 pub(crate) struct Shortcut {
     pub keys: &'static str,
+    pub group: &'static str,
     pub label_en: &'static str,
     pub label_zh: &'static str,
 }
 
 pub(crate) const SHORTCUTS: &[Shortcut] = &[
-    Shortcut { keys: "?", label_en: "Shortcut panel", label_zh: "快捷键面板" },
-    Shortcut { keys: "Cmd+/", label_en: "Shortcut panel", label_zh: "快捷键面板" },
-    Shortcut { keys: "Cmd+F", label_en: "Search layers", label_zh: "搜索图层" },
-    Shortcut { keys: "Cmd+S", label_en: "Save", label_zh: "保存" },
-    Shortcut { keys: "Cmd+O", label_en: "Open", label_zh: "打开" },
-    Shortcut { keys: "Cmd+E", label_en: "Export SVG", label_zh: "导出 SVG" },
-    Shortcut { keys: "Cmd+Shift+E", label_en: "Export PNG", label_zh: "导出 PNG" },
-    Shortcut { keys: "Cmd+Z", label_en: "Undo", label_zh: "撤销" },
-    Shortcut { keys: "Cmd+Shift+Z", label_en: "Redo", label_zh: "重做" },
-    Shortcut { keys: "Cmd+A", label_en: "Select all", label_zh: "全选" },
-    Shortcut { keys: "Cmd+D", label_en: "Duplicate", label_zh: "复制" },
-    Shortcut { keys: "Cmd+C", label_en: "Copy", label_zh: "拷贝" },
-    Shortcut { keys: "Cmd+V", label_en: "Paste", label_zh: "粘贴" },
-    Shortcut { keys: "Cmd+X", label_en: "Cut", label_zh: "剪切" },
-    Shortcut { keys: "Cmd+G", label_en: "Group", label_zh: "编组" },
-    Shortcut { keys: "Cmd+Shift+G", label_en: "Ungroup", label_zh: "解组" },
-    Shortcut { keys: "Cmd+]", label_en: "Bring forward", label_zh: "上移一层" },
-    Shortcut { keys: "Cmd+[", label_en: "Send backward", label_zh: "下移一层" },
-    Shortcut { keys: "Alt+L/R/T/B", label_en: "Align edges", label_zh: "对齐边缘" },
-    Shortcut { keys: "Alt+C/M", label_en: "Align centers", label_zh: "对齐中心" },
-    Shortcut { keys: "Alt+H/V", label_en: "Distribute", label_zh: "等间距分布" },
-    Shortcut { keys: "Alt+,/", label_en: "Rotate 15 degrees", label_zh: "旋转 15 度" },
-    Shortcut { keys: "Alt+U/S/I/X", label_en: "Boolean ops", label_zh: "布尔运算" },
-    Shortcut { keys: "Cmd+Alt+K", label_en: "Create component", label_zh: "创建组件" },
-    Shortcut { keys: "Cmd+Alt+D", label_en: "Detach instance", label_zh: "脱离实例" },
-    Shortcut { keys: "R", label_en: "Rectangle", label_zh: "矩形" },
-    Shortcut { keys: "F", label_en: "Frame", label_zh: "画板" },
-    Shortcut { keys: "E", label_en: "Ellipse", label_zh: "椭圆" },
-    Shortcut { keys: "T", label_en: "Text", label_zh: "文字" },
-    Shortcut { keys: "P", label_en: "Pen tool", label_zh: "钢笔" },
-    Shortcut { keys: "Enter", label_en: "Edit text or finish path", label_zh: "编辑文字/结束路径" },
-    Shortcut { keys: "C", label_en: "Close or reopen path", label_zh: "闭合或重开路径" },
-    Shortcut { keys: "Delete", label_en: "Delete selection", label_zh: "删除" },
-    Shortcut { keys: "Arrows", label_en: "Nudge (Shift 10px)", label_zh: "微移（Shift 10 像素）" },
-    Shortcut { keys: "Space", label_en: "Play or pause video", label_zh: "播放/暂停视频" },
-    Shortcut { keys: "0", label_en: "Fit page", label_zh: "适应页面" },
-    Shortcut { keys: "1", label_en: "Zoom 100%", label_zh: "缩放 100%" },
-    Shortcut { keys: "2", label_en: "Zoom to selection", label_zh: "缩放到选区" },
-    Shortcut { keys: "[", label_en: "Smaller snap tolerance", label_zh: "减小吸附容差" },
-    Shortcut { keys: "]", label_en: "Larger snap tolerance", label_zh: "增大吸附容差" },
-    Shortcut { keys: "Esc", label_en: "Cancel current mode", label_zh: "取消当前模式" },
+    Shortcut { keys: "?", group: "View", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+/", group: "View", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+F", group: "View", label_en: "Search layers", label_zh: "搜索图层" },
+    Shortcut { keys: "Cmd+S", group: "File", label_en: "Save", label_zh: "保存" },
+    Shortcut { keys: "Cmd+O", group: "File", label_en: "Open", label_zh: "打开" },
+    Shortcut { keys: "Cmd+E", group: "File", label_en: "Export SVG", label_zh: "导出 SVG" },
+    Shortcut { keys: "Cmd+Shift+E", group: "File", label_en: "Export PNG", label_zh: "导出 PNG" },
+    Shortcut { keys: "Cmd+Z", group: "Edit", label_en: "Undo", label_zh: "撤销" },
+    Shortcut { keys: "Cmd+Shift+Z", group: "Edit", label_en: "Redo", label_zh: "重做" },
+    Shortcut { keys: "Cmd+A", group: "Layers", label_en: "Select all", label_zh: "全选" },
+    Shortcut { keys: "Cmd+D", group: "Edit", label_en: "Duplicate", label_zh: "复制" },
+    Shortcut { keys: "Cmd+C", group: "Edit", label_en: "Copy", label_zh: "拷贝" },
+    Shortcut { keys: "Cmd+V", group: "Edit", label_en: "Paste", label_zh: "粘贴" },
+    Shortcut { keys: "Cmd+X", group: "Edit", label_en: "Cut", label_zh: "剪切" },
+    Shortcut { keys: "Cmd+G", group: "Layers", label_en: "Group", label_zh: "编组" },
+    Shortcut { keys: "Cmd+Shift+G", group: "Layers", label_en: "Ungroup", label_zh: "解组" },
+    Shortcut { keys: "Cmd+]", group: "Layers", label_en: "Bring forward", label_zh: "上移一层" },
+    Shortcut { keys: "Cmd+[", group: "Layers", label_en: "Send backward", label_zh: "下移一层" },
+    Shortcut { keys: "Alt+L/R/T/B", group: "Layers", label_en: "Align edges", label_zh: "对齐边缘" },
+    Shortcut { keys: "Alt+C/M", group: "Layers", label_en: "Align centers", label_zh: "对齐中心" },
+    Shortcut { keys: "Alt+H/V", group: "Layers", label_en: "Distribute", label_zh: "等间距分布" },
+    Shortcut { keys: "Alt+,/", group: "Layers", label_en: "Rotate 15 degrees", label_zh: "旋转 15 度" },
+    Shortcut { keys: "Alt+U/S/I/X", group: "Layers", label_en: "Boolean ops", label_zh: "布尔运算" },
+    Shortcut { keys: "Cmd+Alt+K", group: "Layers", label_en: "Create component", label_zh: "创建组件" },
+    Shortcut { keys: "Cmd+Alt+D", group: "Layers", label_en: "Detach instance", label_zh: "脱离实例" },
+    Shortcut { keys: "R", group: "Tools", label_en: "Rectangle", label_zh: "矩形" },
+    Shortcut { keys: "F", group: "Tools", label_en: "Frame", label_zh: "画板" },
+    Shortcut { keys: "E", group: "Tools", label_en: "Ellipse", label_zh: "椭圆" },
+    Shortcut { keys: "T", group: "Tools", label_en: "Text", label_zh: "文字" },
+    Shortcut { keys: "P", group: "Tools", label_en: "Pen tool", label_zh: "钢笔" },
+    Shortcut { keys: "Enter", group: "Text", label_en: "Edit text or finish path", label_zh: "编辑文字/结束路径" },
+    Shortcut { keys: "C", group: "Layers", label_en: "Close or reopen path", label_zh: "闭合或重开路径" },
+    Shortcut { keys: "Delete", group: "Layers", label_en: "Delete selection", label_zh: "删除" },
+    Shortcut { keys: "Arrows", group: "Layers", label_en: "Nudge (Shift 10px)", label_zh: "微移（Shift 10 像素）" },
+    Shortcut { keys: "Space", group: "View", label_en: "Play or pause video", label_zh: "播放/暂停视频" },
+    Shortcut { keys: "0", group: "View", label_en: "Fit page", label_zh: "适应页面" },
+    Shortcut { keys: "1", group: "View", label_en: "Zoom 100%", label_zh: "缩放 100%" },
+    Shortcut { keys: "2", group: "View", label_en: "Zoom to selection", label_zh: "缩放到选区" },
+    Shortcut { keys: "[", group: "View", label_en: "Smaller snap tolerance", label_zh: "减小吸附容差" },
+    Shortcut { keys: "]", group: "View", label_en: "Larger snap tolerance", label_zh: "增大吸附容差" },
+    Shortcut { keys: "Esc", group: "View", label_en: "Cancel current mode", label_zh: "取消当前模式" },
 ];
 
 /// Commands resolved from the shared binding table.
@@ -5205,6 +5219,38 @@ pub(crate) fn command_for(key: &str, modifiers: &gpui::Modifiers) -> Option<Comm
             && binding.shift == modifiers.shift
             && binding.alt == modifiers.alt
     }).map(|binding| binding.command)
+}
+
+/// Display order of the shortcut groups.
+pub(crate) const SHORTCUT_GROUPS: &[&str] = &["File", "Edit", "View", "Layers", "Text", "Tools"];
+
+/// One palette row: a group header or a shortcut.
+pub(crate) enum PaletteEntry {
+    Header(&'static str),
+    Shortcut(&'static Shortcut),
+}
+
+/// Grouped palette rows for a query. The shortcut order inside is exactly
+/// `palette_shortcuts()`, which is what the highlight indexes.
+pub(crate) fn palette_entries(query: &str) -> Vec<PaletteEntry> {
+    let mut entries = Vec::new();
+    for group in SHORTCUT_GROUPS {
+        let matches: Vec<&'static Shortcut> = filter_shortcuts(query).into_iter()
+            .filter(|shortcut| shortcut.group == *group)
+            .collect();
+        if matches.is_empty() { continue; }
+        entries.push(PaletteEntry::Header(group));
+        entries.extend(matches.into_iter().map(PaletteEntry::Shortcut));
+    }
+    entries
+}
+
+/// Flat shortcut order of the palette, used for Enter/click indices.
+pub(crate) fn palette_shortcuts(query: &str) -> Vec<&'static Shortcut> {
+    palette_entries(query).into_iter().filter_map(|entry| match entry {
+        PaletteEntry::Shortcut(shortcut) => Some(shortcut),
+        PaletteEntry::Header(_) => None,
+    }).collect()
 }
 
 /// The command a documented shortcut maps to, if the binding table has one.
@@ -7719,6 +7765,37 @@ mod tests {
         // Documented but not table-driven (contextual or punctuation).
         assert_eq!(shortcut_command(find("Cmd+]")), None);
         assert_eq!(shortcut_command(find("?")), None);
+    }
+
+    #[test]
+    fn palette_groups_filter_and_keep_index_order() {
+        // Headers appear once per non-empty group, in the documented order.
+        let entries = palette_entries("");
+        let headers: Vec<&str> = entries.iter().filter_map(|entry| match entry {
+            PaletteEntry::Header(group) => Some(*group),
+            _ => None,
+        }).collect();
+        assert_eq!(headers, SHORTCUT_GROUPS.to_vec());
+        // The flat shortcut list is exactly the shortcut order in the entries.
+        let from_entries: Vec<&str> = entries.iter().filter_map(|entry| match entry {
+            PaletteEntry::Shortcut(shortcut) => Some(shortcut.keys),
+            _ => None,
+        }).collect();
+        let flat: Vec<&str> = palette_shortcuts("").iter().map(|shortcut| shortcut.keys).collect();
+        assert_eq!(from_entries, flat);
+        // Chinese label, English label and key string all filter.
+        assert!(palette_shortcuts("保存").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(palette_shortcuts("save").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(palette_shortcuts("cmd+shift+z").iter().any(|shortcut| shortcut.keys == "Cmd+Shift+Z"));
+        // A query only keeps its groups.
+        let entries = palette_entries("撤销");
+        assert!(entries.iter().all(|entry| match entry {
+            PaletteEntry::Header(group) => *group == "Edit",
+            _ => true,
+        }));
+        // No results is empty, not a stray header.
+        assert!(palette_entries("no such command").is_empty());
+        assert!(palette_shortcuts("no such command").is_empty());
     }
 
     #[test]
