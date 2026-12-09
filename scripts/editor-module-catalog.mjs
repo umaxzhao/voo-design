@@ -286,7 +286,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
-      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs",
+      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs", "tests/e2e/text-multiline-edit.e2e.mjs",
     ],
     related: [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
@@ -297,7 +297,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries", "text-ime-composition",
+      "agent-paint-text", "text-creation-boundaries", "text-ime-composition", "text-multiline-edit",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",
