@@ -85,7 +85,7 @@ const sha = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
       mp4HashEqual: first.hash === second.hash,
       frames: [first.frames, second.frames],
     };
-  }, { url, mode });
+  }, { url, mode: MODE });
   fs.writeFileSync(`${OUT}/focused-${MODE}.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify({ mode: report.mode, hashesEqual: report.hashesEqual, mediaTimesEqual: report.mediaTimesEqual, mp4HashEqual: report.mp4HashEqual, frames: report.frames, firstMs: report.firstMs, secondMs: report.secondMs, samples: report.samples, max: report.max, p95: report.p95 }));
   clipServer.close();
