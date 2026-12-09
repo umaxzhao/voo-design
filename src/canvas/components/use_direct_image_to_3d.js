@@ -20,6 +20,7 @@ import {
   updateAgentCursorStatus,
 } from "../editor/chrome-agent-feedback.js";
 import { t } from "../../shared/i18n.js";
+import { resolveModel3dInsertion } from "../editor/model3d_insertion.js";
 
 /**
  * Direct 1-click Image-to-3D conversion for a selected canvas image.
@@ -121,9 +122,10 @@ export function useDirectImageTo3d({
       if (engine && res.glbBase64) {
         const blob = glbBase64ToBlob(res.glbBase64);
         const baseName = (target.name || "Model").replace(/\.[a-z0-9]+$/i, "");
+        const insertion = resolveModel3dInsertion(target) ?? {};
         await importEditorModel3dFile(engine, blob, {
           name: `${baseName}-3d.glb`,
-          replaceNodeId: target.id,
+          ...insertion,
           modelMeta: {
             vertices: res.vertices,
             faces: res.faces,
