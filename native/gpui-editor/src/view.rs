@@ -71,6 +71,7 @@ pub struct EditorView {
     snap_tolerance: f32,
     layer_scroll: f32,
     layer_query: String,
+    collapsed_layers: HashSet<String>,
     search_editing: bool,
     palette_open: bool,
     palette_query: String,
@@ -215,6 +216,7 @@ impl EditorView {
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
             layer_query: String::new(),
+            collapsed_layers: HashSet::new(),
             search_editing: false,
             palette_open: false,
             palette_query: String::new(),
@@ -2881,11 +2883,8 @@ impl Render for EditorView {
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let row_height = 30.0;
-        let query = self.layer_query.trim().to_lowercase();
-        let filtered: Vec<&Node> = self.history.document().nodes.iter().rev()
-            .filter(|node| layer_matches(node, &query))
-            .collect();
-        let total_rows = filtered.len();
+        let tree_rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let total_rows = tree_rows.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
         let palette_rows: Vec<Div> = if self.palette_open {
@@ -2907,11 +2906,18 @@ impl Render for EditorView {
             Vec::new()
         };
         let mut rows = Vec::new();
-        for (row_index, node) in filtered.into_iter().enumerate() {
+        for (row_index, tree_row) in tree_rows.into_iter().enumerate() {
             // Only the visible window is turned into elements.
             if row_index < window_start || row_index >= window_end {
                 continue;
             }
+            let depth = tree_row.depth;
+            let has_children = tree_row.has_children;
+            let expanded = tree_row.expanded;
+            let toggle_group = tree_row.id.clone();
+            let Some(node) = self.history.document().nodes.iter().find(|node| node.id == tree_row.id) else {
+                continue;
+            };
 
             let id = node.id.clone();
             let select_id = id.clone();
@@ -2948,7 +2954,8 @@ impl Render for EditorView {
                         .flex_1()
                         .min_w(px(0.0))
                         .overflow_hidden()
-                        .px(px(8.0))
+                        .pl(px(4.0 + depth as f32 * 12.0))
+                        .pr(px(8.0))
                         .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
                             if event.click_count == 2 {
@@ -3004,6 +3011,21 @@ impl Render for EditorView {
                             }
                         }))
                         .child(label),
+                )
+                .child(
+                    div()
+                        .w(px(14.0))
+                        .flex()
+                        .justify_center()
+                        .text_color(rgb(0x888888))
+                        .when(has_children, |this| this.cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                if !view.collapsed_layers.remove(&toggle_group) {
+                                    view.collapsed_layers.insert(toggle_group.clone());
+                                }
+                                cx.notify();
+                            })))
+                        .child(if has_children { if expanded { "\u{25be}" } else { "\u{25b8}" } } else { "" }),
                 )
                 .child(
                     div()
@@ -3889,6 +3911,68 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
             .unwrap_or_else(|| color("#000000")),
         width * zoom,
     ))
+}
+
+/// One visible layer row: id, nesting depth and whether it can expand.
+#[derive(Debug, PartialEq)]
+struct LayerRowData {
+    id: String,
+    depth: usize,
+    has_children: bool,
+    expanded: bool,
+}
+
+/// Flatten the layer tree top-first for the panel, honouring collapsed
+/// containers and a name filter (matches keep their ancestors visible).
+fn layer_tree_rows(document: &Document, collapsed: &HashSet<String>, query: &str) -> Vec<LayerRowData> {
+    let query = query.trim().to_lowercase();
+    let mut children: HashMap<&str, Vec<&Node>> = HashMap::new();
+    let ids: HashSet<&str> = document.nodes.iter().map(|node| node.id.as_str()).collect();
+    let mut roots: Vec<&Node> = Vec::new();
+    for node in &document.nodes {
+        match node.parent_id.as_deref() {
+            // A missing parent is treated as a root instead of vanishing.
+            Some(parent) if ids.contains(parent) => children.entry(parent).or_default().push(node),
+            _ => roots.push(node),
+        }
+    }
+    fn subtree_matches(node: &Node, children: &HashMap<&str, Vec<&Node>>, query: &str, visited: &mut HashSet<String>) -> bool {
+        if !visited.insert(node.id.clone()) { return false; }
+        if layer_matches(node, query) { return true; }
+        children.get(node.id.as_str()).map(|list| list.iter()
+            .any(|child| subtree_matches(child, children, query, visited))).unwrap_or(false)
+    }
+    fn visit(node: &Node, depth: usize, children: &HashMap<&str, Vec<&Node>>,
+             collapsed: &HashSet<String>, query: &str,
+             rows: &mut Vec<LayerRowData>, visited: &mut HashSet<String>) {
+        // Cycles (or shared parents) visit each node once.
+        if !visited.insert(node.id.clone()) { return; }
+        let descendants = children.get(node.id.as_str()).map(Vec::as_slice).unwrap_or(&[]);
+        if !query.is_empty() && !subtree_matches(node, children, query, &mut HashSet::new()) {
+            return;
+        }
+        // Searching expands everything so matches are visible.
+        let expanded = !descendants.is_empty()
+            && (!collapsed.contains(&node.id) || !query.is_empty());
+        rows.push(LayerRowData {
+            id: node.id.clone(),
+            depth,
+            has_children: !descendants.is_empty(),
+            expanded,
+        });
+        if expanded {
+            // Siblings paint top-first, i.e. in reverse document order.
+            for child in descendants.iter().rev() {
+                visit(child, depth + 1, children, collapsed, query, rows, visited);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    let mut visited = HashSet::new();
+    for root in roots.iter().rev() {
+        visit(root, 0, &children, collapsed, &query, &mut rows, &mut visited);
+    }
+    rows
 }
 
 /// Display label of a layer row, also used by the search filter.
@@ -6681,6 +6765,63 @@ mod tests {
         assert_eq!(f32::from(bottom.bounds.origin.y) + f32::from(bottom.bounds.size.height), 80.0);
         // Zero blur and offset produce nothing.
         assert!(inner_effect_bands(bounds, 0.0, 0.0, 0.0).is_empty());
+    }
+
+    #[test]
+    fn layer_tree_rows_nest_collapse_filter_and_survive_cycles() {
+        let mut document = Document::new(400.0, 300.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let first = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let second = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let loose = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == frame) {
+            node.extra.insert("name".into(), Value::String("Group".into()));
+        }
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == second) {
+            node.extra.insert("name".into(), Value::String("Needle".into()));
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        assert_eq!(rows.len(), 4);
+        // Top-first: the last added root is first, children follow their frame.
+        assert_eq!(rows[0].id, loose);
+        assert_eq!(rows[1].id, frame);
+        assert_eq!((rows[1].depth, rows[1].expanded, rows[1].has_children), (0, true, true));
+        assert_eq!(rows[2].depth, 1);
+        assert_eq!(rows[3].depth, 1);
+        // Children are top-first too.
+        assert_eq!(rows[2].id, second);
+
+        // Collapsing hides the children.
+        let collapsed = HashSet::from([frame.clone()]);
+        let rows = layer_tree_rows(&document, &collapsed, "");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].id, frame);
+        assert!(!rows[1].expanded);
+
+        // Filtering keeps ancestors of a match and ignores collapsing.
+        let rows = layer_tree_rows(&document, &collapsed, "needle");
+        assert_eq!(rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>(), vec![frame.clone(), second.clone()]);
+        assert!(rows[0].expanded);
+
+        // Missing parent becomes a root.
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == first) {
+            node.parent_id = Some("missing".into());
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        assert!(rows.iter().any(|row| row.id == first && row.depth == 0));
+
+        // A cycle terminates and lists each node once.
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == frame) {
+            node.parent_id = Some(second.clone());
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+        let mut unique = ids.clone();
+        unique.sort();
+        unique.dedup();
+        // Terminates and never lists a node twice; unreachable cycle members
+        // are simply not shown.
+        assert_eq!(ids.len(), unique.len());
     }
 
     #[test]
