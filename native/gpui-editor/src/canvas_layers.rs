@@ -56,6 +56,8 @@ pub struct CanvasState<'a> {
     /// Resolved content (instances expanded); `document` keeps instance nodes
     /// for chrome and selection lookups.
     pub content: &'a Document,
+    /// Ids already decided to be offscreen by the editor.
+    pub culled: &'a HashSet<String>,
     pub assets: &'a [Asset],
     pub zoom: f32,
     pub pan: (f32, f32),
@@ -232,6 +234,7 @@ impl CanvasLayers {
         state: &CanvasState,
     ) {
         if !node.visible || node.opacity <= 0.0 || state.document.is_mask_related(node) { return; }
+        if state.culled.contains(&node.id) { return; }
         let zoom = state.zoom;
         let width = (node.width * zoom).max(0.0);
         let height = (node.height * zoom).max(0.0);

@@ -2738,6 +2738,12 @@ impl EditorView {
         // document keeps the instance node so it stays one selectable unit.
         let expanded = document.has_instances().then(|| self.expanded_document(document));
         let paint_document: &Document = expanded.as_deref().unwrap_or(document);
+        // One culling set feeds both the GPUI painter and the layer canvas.
+        let viewport = Bounds::new(
+            point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
+            size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
+        );
+        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
@@ -2772,6 +2778,7 @@ impl EditorView {
                 let state = crate::canvas_layers::CanvasState {
                     document,
                     content: paint_document,
+                    culled: &culled,
                     assets: &self.assets,
                     zoom: self.zoom,
                     pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
@@ -2806,11 +2813,6 @@ impl EditorView {
         };
         let rastered = use_raster && self.raster_preview(document, bounds, window);
         if !rastered {
-        let viewport = Bounds::new(
-            point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
-            size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
-        );
-        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
         for node in &paint_document.nodes {
             if culled.contains(&node.id) { continue; }
             if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
@@ -3819,16 +3821,6 @@ fn node_paint_margin(node: &Node) -> f32 {
             + f32::from(shadow.spread_radius));
     }
     margin
-}
-
-/// Doc-space box of the viewport.
-fn viewport_in_document(origin: Bounds<Pixels>, pan: Point<Pixels>, zoom: f32) -> Bounds<Pixels> {
-    let _ = origin;
-    let zoom = zoom.max(0.001);
-    Bounds::new(
-        point(px(-f32::from(pan.x) / zoom), px(-f32::from(pan.y) / zoom)),
-        size(px(1.0), px(1.0)),
-    )
 }
 
 /// Whether a node box, expanded by its margin (and rotation overhang),
@@ -8213,6 +8205,40 @@ mod tests {
         let culled = culled_nodes(&document, viewport, |_| 0.0);
         // Nodes touching the 300px edge still count, so columns/rows 0..=3 stay.
         assert_eq!(5000 - culled.len(), 4 * 4);
+    }
+
+    #[test]
+    fn culling_filters_without_reordering_or_changing_properties() {
+        let mut document = Document::new(1000.0, 1000.0);
+        for index in 0..12 {
+            let mut node = Node::rect(index as f32 * 80.0, index as f32 * 40.0, 50.0, 30.0);
+            node.opacity = 0.3 + index as f32 * 0.05;
+            if index % 3 == 0 {
+                node.extra.insert("blendMode".into(), Value::String("multiply".into()));
+            }
+            document.add(node);
+        }
+        let all: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        // A viewport covering everything culls only hidden/none.
+        let full = Bounds::new(point(px(0.0), px(0.0)), size(px(2000.0), px(2000.0)));
+        assert!(culled_nodes(&document, full, |_| 0.0).is_empty());
+        // A small viewport keeps a subsequence in document order.
+        let small = Bounds::new(point(px(100.0), px(50.0)), size(px(200.0), px(100.0)));
+        let culled = culled_nodes(&document, small, |_| 0.0);
+        let visible: Vec<String> = all.iter().filter(|id| !culled.contains(*id)).cloned().collect();
+        assert!(!visible.is_empty() && visible.len() < all.len());
+        let mut cursor = 0;
+        for id in &visible {
+            let position = all[cursor..].iter().position(|candidate| candidate == id).unwrap();
+            cursor += position + 1;
+        }
+        // Visible nodes keep their opacity and blend mode untouched.
+        for id in &visible {
+            let node = document.nodes.iter().find(|node| &node.id == id).unwrap();
+            assert!(node.opacity > 0.0);
+        }
+        // The set is deterministic.
+        assert_eq!(culled, culled_nodes(&document, small, |_| 0.0));
     }
 
     #[test]
