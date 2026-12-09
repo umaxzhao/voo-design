@@ -63,6 +63,8 @@ export default {
   "welcome.community.template.bloom-mobile-launch": "BLOOM Mobile Lifestyle",
   "welcome.community.title": "Community",
   "welcome.community.searchPlaceholder": "Search templates",
+  "welcome.community.searchStyles": "Search design styles",
+  "welcome.community.clearSearch": "Clear search",
   "welcome.community.all": "All",
   "welcome.community.dashboard": "SaaS Dashboard",
   "welcome.community.mobile": "Mobile UI",

@@ -63,6 +63,8 @@ export default {
   "welcome.community.template.bloom-mobile-launch": "BLOOM 生活方式",
   "welcome.community.title": "社区",
   "welcome.community.searchPlaceholder": "搜索设计灵感",
+  "welcome.community.searchStyles": "搜索设计风格",
+  "welcome.community.clearSearch": "清除搜索",
   "welcome.community.all": "全部",
   "welcome.community.dashboard": "SaaS 看板",
   "welcome.community.mobile": "移动端 UI",

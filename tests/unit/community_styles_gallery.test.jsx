@@ -37,6 +37,21 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
   });
 
+  it("renders a keyboard-usable, touch-sized search field", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
+    expect(html).toContain('data-testid="community-style-search"');
+    expect(html).toContain('type="search"');
+    expect(html).toContain('aria-label="welcome.community.searchStyles"');
+    expect(html).toContain('enterKeyHint="search"');
+    expect(html).toContain("h-11");
+  });
+
+  it("shows the empty hint when the search has no match", () => {
+    const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="zzz-no-such-style" />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain("designSystems.noMatch");
+  });
+
   it("shows cn-* Chinese styles with their reference preview", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="520" />);
     expect(html).toContain("cn-520-confession");

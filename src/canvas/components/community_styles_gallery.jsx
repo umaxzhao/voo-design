@@ -256,15 +256,20 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [mode, setMode] = useState("all");
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
+  const [query, setQuery] = useState(searchQuery);
+
+  useEffect(() => {
+    setQuery(searchQuery);
+  }, [searchQuery]);
 
   const filtered = useMemo(
-    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
-    [category, mode, searchQuery, t],
+    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query, t }),
+    [category, mode, query, t],
   );
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, mode, searchQuery]);
+  }, [category, mode, query]);
 
   const visible = filtered.slice(0, visibleCount);
   const modeOptions = [
@@ -288,6 +293,40 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
 
   return (
     <div className="space-y-5" data-testid="community-styles-gallery">
+      <div className="relative" data-testid="community-style-search">
+        <svg className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-neutral-500" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="10.5" cy="10.5" r="7" />
+          <path d="m16 16 5 5" />
+        </svg>
+        <input
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              setQuery("");
+              event.currentTarget.blur();
+            }
+          }}
+          placeholder={t("welcome.community.searchStyles")}
+          aria-label={t("welcome.community.searchStyles")}
+          enterKeyHint="search"
+          autoComplete="off"
+          className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-sm text-white placeholder:text-neutral-500 outline-none transition-colors focus-visible:border-[#a7ffd4]/50 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/40"
+        />
+        {query ? (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label={t("welcome.community.clearSearch")}
+            className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-neutral-400 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18" />
+            </svg>
+          </button>
+        ) : null}
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap gap-1" role="group" aria-label={t("welcome.community.categories")}>
           <button
@@ -352,7 +391,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
       ) : null}
       {filtered.length === 0 ? (
         <div className="rounded-xl bg-neutral-900 px-6 py-12 text-center text-xs text-neutral-400">
-          {t("designSystems.noMatch")}
+          <span role="status">{t("designSystems.noMatch")}</span>
         </div>
       ) : (
         <>
