@@ -19,11 +19,18 @@ function displayName(style, locale) {
 
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
 function ReferenceSet({ style, all = false }) {
+  const { t } = useI18n();
   // The card uses the light 640-wide variant when the index provides one.
   // The detail view shows one full-size preview at a time and fetches the
   // others only when the reader switches to them.
   const [activeShot, setActiveShot] = useState(0);
-  useEffect(() => setActiveShot(0), [style.id]);
+  const [failedSrc, setFailedSrc] = useState(null);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    setActiveShot(0);
+    setFailedSrc(null);
+    setAttempt(0);
+  }, [style.id]);
   const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
   const current = Math.min(activeShot, shots.length - 1);
   const visible = all ? [shots[current]] : shots;
@@ -32,12 +39,33 @@ function ReferenceSet({ style, all = false }) {
       {visible.map((shot) => (
         <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
           <img
-            src={shot.src}
+            src={attempt && failedSrc === shot.src ? `${shot.src}?retry=${attempt}` : shot.src}
             alt=""
             loading="lazy"
             decoding="async"
+            onError={() => setFailedSrc(shot.src)}
+            onLoad={() => setFailedSrc((current) => (current === shot.src ? null : current))}
+            ref={(element) => {
+              // A fast local 404 can fail before React attaches onError, so
+              // also read the element's own state when it mounts.
+              if (element?.complete && element.naturalWidth === 0) {
+                setFailedSrc((current) => (current === shot.src ? current : shot.src));
+              }
+            }}
             className="aspect-video w-full object-cover"
           />
+          {failedSrc === shot.src && (
+            <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-neutral-400">
+              <span>{t("welcome.community.imageFailed")}</span>
+              <button
+                type="button"
+                onClick={() => setAttempt((value) => value + 1)}
+                className="rounded-md border border-white/15 px-2 py-1 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
+              >
+                {t("welcome.community.retry")}
+              </button>
+            </div>
+          )}
           {all && (
             <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shot.label}</figcaption>
           )}

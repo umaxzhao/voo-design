@@ -51,6 +51,7 @@ export default {
   "welcome.community.loading": "Loading Voo Run templates…",
   "welcome.community.loadFailed": "Online templates could not be loaded. Try again later.",
   "welcome.community.retry": "Retry",
+  "welcome.community.imageFailed": "Image failed to load.",
   "welcome.community.applyFailed": "Could not open this template. Try again or choose another template.",
   "welcome.community.reset": "Clear filters",
   "welcome.community.template.saas-analytics-dashboard": "Analytics dashboard",

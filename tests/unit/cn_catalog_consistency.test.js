@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+
+const PUBLIC = resolve(__dirname, "../../public");
+const fileFor = (path) => resolve(PUBLIC, path);
+
+describe("cn style catalog consistency", () => {
+  it("gives every style a 640 card preview that exists and is plumbed through", () => {
+    for (const style of CN_STYLES) {
+      expect(style.cardPreview, style.id).toBeTruthy();
+      expect(existsSync(fileFor(style.cardPreview)), style.id).toBe(true);
+      expect(CN_DESIGN_SYSTEMS[style.id]?.cardPreview, style.id).toBe(style.cardPreview);
+    }
+  });
+
+  it("keeps the full-size references, cover and brand metadata for every style", () => {
+    for (const style of CN_STYLES) {
+      const mobile = `community/brand-references/${style.slug}-cn-mobile.png`;
+      const web = `community/brand-references/${style.slug}-cn-web.png`;
+      for (const path of [mobile, web, style.coverImage, style.designMdUrl]) {
+        expect(existsSync(fileFor(path)), `${style.slug}: ${path}`).toBe(true);
+      }
+      expect(style.name && style.nameZh, style.slug).toBeTruthy();
+      expect(style.tagline && style.taglineZh, style.slug).toBeTruthy();
+      expect(style.colors.brand).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      const detailSources = (CN_DESIGN_SYSTEMS[style.id]?.previews ?? []).map((shot) => shot.src);
+      expect(detailSources, style.slug).toContain(mobile);
+      expect(detailSources, style.slug).toContain(web);
+    }
+  });
+
+  it("maps every referenced reference image to exactly one style", () => {
+    const owners = new Map();
+    for (const style of CN_STYLES) {
+      for (const path of [
+        style.cardPreview,
+        `community/brand-references/${style.slug}-cn-mobile.png`,
+        `community/brand-references/${style.slug}-cn-web.png`,
+      ]) {
+        expect(owners.get(path), `${path} shared by ${owners.get(path)} and ${style.slug}`).toBeUndefined();
+        owners.set(path, style.slug);
+      }
+    }
+  });
+});
