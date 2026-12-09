@@ -12,6 +12,7 @@ export default function EditorLayerContextMenu({
     cancelRenameRef,
     setRenamingId,
     t,
+    onToggle,
     onToggleLock,
     onDuplicateLayer,
     onLayerToFront,
@@ -69,6 +70,17 @@ export default function EditorLayerContextMenu({
           className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.08] hover:text-white"
         >
           {t("editor.layer.rename")}
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          onClick={() => {
+            onToggle?.(contextMenu.index);
+            setContextMenu(null);
+          }}
+          className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/[0.08] hover:text-white"
+        >
+          {t(contextMenu.object.visible ? "editor.hide" : "editor.show")}
         </button>
         <button
           type="button"
