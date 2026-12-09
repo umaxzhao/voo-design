@@ -9,7 +9,7 @@ use gpui::{
     App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
     Render, RenderImage, Rgba, ScrollWheelEvent, SharedString, TextRun, Window, canvas, div, fill,
-    font, linear_color_stop, linear_gradient, outline, point, px, rgb, rgba, size,
+    font, linear_color_stop, linear_gradient, outline, point, px, rgb, rgba, size, Div,
 };
 use image::Frame;
 use serde_json::{Map, Value};
@@ -52,6 +52,8 @@ pub struct EditorView {
     text_draft: String,
     text_caret: usize,
     text_anchor: usize,
+    /// Column kept while moving between lines with up/down.
+    text_preferred_x: Option<f32>,
     marked_range: Option<std::ops::Range<usize>>,
     entity: gpui::WeakEntity<EditorView>,
     editing_field: Option<Field>,
@@ -66,6 +68,8 @@ pub struct EditorView {
     drop_intent: Option<(String, DropPosition)>,
     snap_tolerance: f32,
     layer_scroll: f32,
+    layer_query: String,
+    search_editing: bool,
     /// Fingerprint of the open file when it was read or written.
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
@@ -187,6 +191,7 @@ impl EditorView {
             text_draft: String::new(),
             text_caret: 0,
             text_anchor: 0,
+            text_preferred_x: None,
             marked_range: None,
             entity: cx.weak_entity(),
             editing_field: None,
@@ -201,6 +206,8 @@ impl EditorView {
             snap_tolerance: std::env::var("VOO_SNAP_TOLERANCE").ok()
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
+            layer_query: String::new(),
+            search_editing: false,
             disk_fingerprint: None,
             save_conflict: None,
             recovery: None,
@@ -440,6 +447,7 @@ impl EditorView {
         self.text_draft.replace_range(start..end, insert);
         self.text_caret = start + insert.len();
         self.text_anchor = self.text_caret;
+        self.text_preferred_x = None;
     }
 
     /// Byte offset in the draft under a screen point, using the same shaped
@@ -609,6 +617,7 @@ impl EditorView {
         self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
         self.text_caret = self.text_draft.len();
         self.text_anchor = self.text_caret;
+        self.text_preferred_x = None;
         self.editing_text = Some(id);
         cx.notify();
     }
@@ -822,9 +831,66 @@ impl EditorView {
         cx.notify();
     }
 
+    /// Buffer the IME currently writes to: inspector field, layer search or
+    /// the canvas text draft, in that priority.
+    fn edit_target_buffer(&self) -> Option<&String> {
+        if self.editing_field.is_some() {
+            Some(&self.field_draft)
+        } else if self.search_editing {
+            Some(&self.layer_query)
+        } else if self.editing_text.is_some() {
+            Some(&self.text_draft)
+        } else {
+            None
+        }
+    }
+
+    fn edit_target_buffer_mut(&mut self) -> Option<&mut String> {
+        if self.editing_field.is_some() {
+            Some(&mut self.field_draft)
+        } else if self.search_editing {
+            Some(&mut self.layer_query)
+        } else if self.editing_text.is_some() {
+            Some(&mut self.text_draft)
+        } else {
+            None
+        }
+    }
+
+    fn edit_target_active(&self) -> bool {
+        self.editing_field.is_some() || self.search_editing || self.editing_text.is_some()
+    }
+
+    /// Ordered byte range of the selection, clamped to the active buffer.
+    fn edit_caret_range(&self, buffer: &str) -> (usize, usize) {
+        let clamp = |offset: usize| {
+            let mut offset = offset.min(buffer.len());
+            while offset > 0 && !buffer.is_char_boundary(offset) { offset -= 1; }
+            offset
+        };
+        let anchor = clamp(self.text_anchor);
+        let caret = clamp(self.text_caret);
+        (anchor.min(caret), anchor.max(caret))
+    }
+
+    /// The active buffer as an owned string (borrow-friendly in handlers).
+    fn field_or_text(&self) -> String {
+        self.edit_target_buffer().cloned().unwrap_or_default()
+    }
+
+    fn focus_search(&mut self) {
+        self.search_editing = true;
+        self.text_caret = self.layer_query.len();
+        self.text_anchor = self.text_caret;
+        self.marked_range = None;
+    }
+
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
         self.editing_field = Some(field);
         self.field_draft = value;
+        self.text_caret = self.field_draft.len();
+        self.text_anchor = self.text_caret;
+        self.marked_range = None;
         cx.notify();
     }
 
@@ -1215,6 +1281,7 @@ impl EditorView {
                 if inside {
                     if let Some(index) = self.text_index_at(event.position, node_bounds, node, window) {
                         self.text_caret = index;
+                        self.text_preferred_x = None;
                         if !event.modifiers.shift { self.text_anchor = index; }
                         self.drag = Some(Drag {
                             mode: DragMode::TextSelect,
@@ -1517,7 +1584,7 @@ impl EditorView {
         cx.notify();
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         if self.recovery.is_some() {
             match event.keystroke.key.as_str() {
@@ -1530,6 +1597,22 @@ impl EditorView {
                 "escape" => self.recovery = None,
                 _ => {}
             }
+            return;
+        }
+        if self.search_editing {
+            match event.keystroke.key.as_str() {
+                "escape" => { self.search_editing = false; self.layer_query.clear(); }
+                "enter" | "return" => self.search_editing = false,
+                "backspace" => { self.layer_query.pop(); }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.layer_query.push_str(key);
+                }
+                _ => {}
+            }
+            self.text_caret = self.layer_query.len();
+            self.text_anchor = self.text_caret;
+            self.layer_scroll = 0.0;
+            cx.notify();
             return;
         }
         if self.save_conflict.is_some() {
@@ -1564,10 +1647,9 @@ impl EditorView {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_field = None,
                 "enter" | "return" => self.commit_field(field, cx),
-                "backspace" => { self.field_draft.pop(); }
-                key if key.chars().count() == 1
-                    && key.chars().all(|character| character.is_ascii_alphanumeric() || ".#-_".contains(character)) => {
-                    self.field_draft.push_str(key);
+                key if !modifiers.control && !modifiers.platform => {
+                    apply_edit_key(&mut self.field_draft, &mut self.text_caret,
+                        &mut self.text_anchor, key, modifiers.shift);
                 }
                 _ => {}
             }
@@ -1594,42 +1676,58 @@ impl EditorView {
                 }
                 "enter" | "return" => {
                     self.replace_text_range(selection, "\n");
+                    self.text_preferred_x = None;
                 }
-                "left" => {
-                    self.text_caret = previous_boundary(&self.text_draft, self.text_caret);
-                    if !shift { self.text_anchor = self.text_caret; }
+                "left" | "right" | "home" | "end" => {
+                    let key = event.keystroke.key.clone();
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
+                    self.text_preferred_x = None;
                 }
-                "right" => {
-                    self.text_caret = next_boundary(&self.text_draft, self.text_caret);
-                    if !shift { self.text_anchor = self.text_caret; }
+                "up" | "down" => {
+                    let up = event.keystroke.key == "up";
+                    let draft = self.text_draft.clone();
+                    let (family, size, fill) = self.editing_text.as_ref()
+                        .and_then(|id| self.history.document().nodes.iter().find(|node| &node.id == id))
+                        .map(|node| (
+                            node.extra.get("fontFamily").and_then(Value::as_str)
+                                .unwrap_or(".SystemUIFont").to_owned(),
+                            node.extra.get("fontSize").and_then(Value::as_f64)
+                                .unwrap_or(16.0) as f32 * self.zoom,
+                            node.fill.clone().unwrap_or_else(|| "#191919".into()),
+                        ))
+                        .unwrap_or_else(|| (".SystemUIFont".into(), 16.0, "#191919".into()));
+                    let caret_font = font(SharedString::from(family));
+                    let caret_color = color(&fill);
+                    let (index, x) = move_caret_line(&draft, self.text_caret, up, self.text_preferred_x, |prefix| {
+                        if prefix.is_empty() { return 0.0; }
+                        let run = TextRun {
+                            len: prefix.len(),
+                            font: caret_font.clone(),
+                            color: caret_color.into(),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        f32::from(window.text_system().shape_line(
+                            SharedString::from(prefix.to_owned()), px(size),
+                            std::slice::from_ref(&run), None).width)
+                    });
+                    self.text_caret = index;
+                    self.text_preferred_x = Some(x);
+                    if !shift { self.text_anchor = index; }
                 }
-                "home" => {
-                    self.text_caret = 0;
-                    if !shift { self.text_anchor = self.text_caret; }
-                }
-                "end" => {
-                    self.text_caret = self.text_draft.len();
-                    if !shift { self.text_anchor = self.text_caret; }
-                }
-                "backspace" => {
-                    let range = if selection.0 != selection.1 {
-                        selection
-                    } else {
-                        (previous_boundary(&self.text_draft, self.text_caret), self.text_caret)
-                    };
-                    self.replace_text_range(range, "");
-                }
-                "delete" => {
-                    let range = if selection.0 != selection.1 {
-                        selection
-                    } else {
-                        (self.text_caret, next_boundary(&self.text_draft, self.text_caret))
-                    };
-                    self.replace_text_range(range, "");
+                "backspace" | "delete" => {
+                    let key = event.keystroke.key.clone();
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
+                    self.text_preferred_x = None;
                 }
                 key if key.chars().count() == 1 && !modifiers.alt => {
                     let key = key.to_owned();
-                    self.replace_text_range(selection, &key);
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
+                    self.text_preferred_x = None;
                 }
                 _ => return,
             }
@@ -1648,6 +1746,10 @@ impl EditorView {
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
             "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
+            "f" if modifiers.control || modifiers.platform => {
+                self.focus_search();
+                cx.notify();
+            }
             "s" if modifiers.control || modifiers.platform => self.save(cx),
             "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
             "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
@@ -2011,15 +2113,13 @@ impl EditorView {
                 if let Some((stroke_color, width)) = stroke {
                     // GPUI cannot outline glyphs, so the outline is approximated
                     // by painting the line in eight directions around it.
-                    let run = plain_run(stroke_color.into());
+                    let run = plain_run(with_opacity(stroke_color, node.opacity).into());
                     let stroke_line = window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
                         std::slice::from_ref(&run), None);
-                    let radius = width / 2.0;
-                    for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
-                        (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-                        let _ = stroke_line.paint(
-                            point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                    for (sx, sy) in outline_offsets(width) {
+                            let _ = stroke_line.paint(
+                            point(origin.x + px(sx), origin.y + px(sy)),
                             line_height, window, cx);
                     }
                 }
@@ -2130,15 +2230,13 @@ impl EditorView {
                     point(origin.x + px(dx), origin.y + px(dy)), line_height_line, window, cx);
             }
             if let Some((stroke_color, width)) = stroke {
-                let run = plain_run(stroke_color.into());
+                let run = plain_run(with_opacity(stroke_color, node.opacity).into());
                 let stroke_line = window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
                     std::slice::from_ref(&run), None);
-                let radius = width / 2.0;
-                for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
-                    (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                for (sx, sy) in outline_offsets(width) {
                     let _ = stroke_line.paint(
-                        point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                        point(origin.x + px(sx), origin.y + px(sy)),
                         line_height_line, window, cx);
                 }
             }
@@ -2186,17 +2284,18 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
-        // Route IME and composition events into the text draft while editing.
-        if let Some(id) = self.editing_text.clone() {
-            if let Some(node) = document.nodes.iter().find(|node| node.id == id) {
-                if let Some(entity) = self.entity.upgrade() {
-                    let node_bounds = self.node_bounds(node, bounds);
-                    window.handle_input(
-                        &self.focus_handle,
-                        gpui::ElementInputHandler::new(node_bounds, entity),
-                        cx,
-                    );
-                }
+        // Route IME and composition events into the focused edit target.
+        if self.edit_target_active() {
+            if let Some(entity) = self.entity.upgrade() {
+                let node_bounds = self.editing_text.as_ref()
+                    .and_then(|id| document.nodes.iter().find(|node| &node.id == id))
+                    .map(|node| self.node_bounds(node, bounds))
+                    .unwrap_or(bounds);
+                window.handle_input(
+                    &self.focus_handle,
+                    gpui::ElementInputHandler::new(node_bounds, entity),
+                    cx,
+                );
             }
         }
         // Instances are painted as their resolved component layers; the real
@@ -2446,25 +2545,26 @@ fn offset_to_utf16(text: &str, offset: usize) -> usize {
 
 impl gpui::EntityInputHandler for EditorView {
     fn text_for_range(&mut self, range_utf16: std::ops::Range<usize>, actual_range: &mut Option<std::ops::Range<usize>>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<String> {
-        let start = offset_from_utf16(&self.text_draft, range_utf16.start);
-        let end = offset_from_utf16(&self.text_draft, range_utf16.end);
-        actual_range.replace(
-            offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end));
-        self.text_draft.get(start..end).map(str::to_owned)
+        let buffer = self.edit_target_buffer()?.clone();
+        let start = offset_from_utf16(&buffer, range_utf16.start);
+        let end = offset_from_utf16(&buffer, range_utf16.end);
+        actual_range.replace(offset_to_utf16(&buffer, start)..offset_to_utf16(&buffer, end));
+        buffer.get(start..end).map(str::to_owned)
     }
 
     fn selected_text_range(&mut self, _ignore_disabled_input: bool, _window: &mut Window, _cx: &mut Context<Self>) -> Option<gpui::UTF16Selection> {
-        let start = self.text_anchor.min(self.text_caret);
-        let end = self.text_anchor.max(self.text_caret);
+        let buffer = self.edit_target_buffer()?.clone();
+        let (start, end) = self.edit_caret_range(&buffer);
         Some(gpui::UTF16Selection {
-            range: offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end),
+            range: offset_to_utf16(&buffer, start)..offset_to_utf16(&buffer, end),
             reversed: self.text_caret < self.text_anchor,
         })
     }
 
     fn marked_text_range(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
+        let buffer = self.edit_target_buffer()?;
         self.marked_range.as_ref().map(|range| {
-            offset_to_utf16(&self.text_draft, range.start)..offset_to_utf16(&self.text_draft, range.end)
+            offset_to_utf16(buffer, range.start)..offset_to_utf16(buffer, range.end)
         })
     }
 
@@ -2473,13 +2573,16 @@ impl gpui::EntityInputHandler for EditorView {
     }
 
     fn replace_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(buffer) = self.edit_target_buffer().cloned() else { return };
         let range = range_utf16.map(|range| {
-            offset_from_utf16(&self.text_draft, range.start)..offset_from_utf16(&self.text_draft, range.end)
+            offset_from_utf16(&buffer, range.start)..offset_from_utf16(&buffer, range.end)
         }).or_else(|| self.marked_range.clone())
-            .unwrap_or_else(|| self.text_anchor.min(self.text_caret)..self.text_anchor.max(self.text_caret));
-        let end = range.end.min(self.text_draft.len());
+            .unwrap_or_else(|| { let (start, end) = self.edit_caret_range(&buffer); start..end });
+        let end = range.end.min(buffer.len());
         let start = range.start.min(end);
-        self.text_draft.replace_range(start..end, new_text);
+        if let Some(target) = self.edit_target_buffer_mut() {
+            target.replace_range(start..end, new_text);
+        }
         self.text_caret = start + new_text.len();
         self.text_anchor = self.text_caret;
         self.marked_range = None;
@@ -2487,16 +2590,18 @@ impl gpui::EntityInputHandler for EditorView {
     }
 
     fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, new_selected_range_utf16: Option<std::ops::Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
-        let start_of_composition = range_utf16.clone().map(|range| offset_from_utf16(&self.text_draft, range.start))
+        let Some(buffer) = self.edit_target_buffer().cloned() else { return };
+        let start_of_composition = range_utf16.clone()
+            .map(|range| offset_from_utf16(&buffer, range.start))
             .or_else(|| self.marked_range.as_ref().map(|range| range.start))
-            .unwrap_or_else(|| self.text_anchor.min(self.text_caret));
+            .unwrap_or_else(|| self.edit_caret_range(&buffer).0);
         self.replace_text_in_range(range_utf16, new_text, window, cx);
         if !new_text.is_empty() {
             self.marked_range = Some(start_of_composition..start_of_composition + new_text.len());
         }
         if let Some(selected) = new_selected_range_utf16 {
-            let start = offset_from_utf16(&self.text_draft, selected.start);
-            let end = offset_from_utf16(&self.text_draft, selected.end);
+            let start = offset_from_utf16(&self.field_or_text(), selected.start);
+            let end = offset_from_utf16(&self.field_or_text(), selected.end);
             let base = self.marked_range.as_ref().map(|range| range.start).unwrap_or(0);
             self.text_anchor = base + start;
             self.text_caret = base + end;
@@ -2526,6 +2631,7 @@ impl Render for EditorView {
         let selected = self.selected.clone();
         let editing_field = self.editing_field;
         let field_draft = self.field_draft.clone();
+        let field_marked = self.marked_range.clone();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
             Some(vec![
@@ -2651,11 +2757,15 @@ impl Render for EditorView {
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let row_height = 30.0;
-        let total_rows = self.history.document().nodes.len();
+        let query = self.layer_query.trim().to_lowercase();
+        let filtered: Vec<&Node> = self.history.document().nodes.iter().rev()
+            .filter(|node| layer_matches(node, &query))
+            .collect();
+        let total_rows = filtered.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
         let mut rows = Vec::new();
-        for (row_index, node) in self.history.document().nodes.iter().rev().enumerate() {
+        for (row_index, node) in filtered.into_iter().enumerate() {
             // Only the visible window is turned into elements.
             if row_index < window_start || row_index >= window_end {
                 continue;
@@ -2676,11 +2786,7 @@ impl Render for EditorView {
             let label = if editing_name.as_deref() == Some(id.as_str()) {
                 format!("{}▎", name_draft)
             } else {
-                node.extra.get("name").and_then(|name| name.as_str())
-                    .map(str::to_owned).unwrap_or_else(|| {
-                        if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
-                        else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
-                    })
+                layer_label(node)
             };
             rows.push(
             div()
@@ -2909,7 +3015,23 @@ impl Render for EditorView {
                             .border_l_1()
                             .border_color(rgb(0x303030))
                             .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
-                                .text_xs().text_color(rgb(0x989898)).child("LAYERS"))
+                                .text_xs().text_color(rgb(0x989898))
+                                .cursor_pointer()
+                                .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
+                                    view.focus_search();
+                                    cx.notify();
+                                }))
+                                .child(if self.layer_query.is_empty() && !self.search_editing {
+                                    div().child("LAYERS")
+                                } else {
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .child("SEARCH  ")
+                                        .child(marked_text_element(&self.layer_query,
+                                            if self.search_editing { self.marked_range.as_ref() } else { None }))
+                                        .child(if self.search_editing { "▎" } else { "" })
+                                }))
                             .child(
                                 div()
                                     .flex_1()
@@ -2931,12 +3053,12 @@ impl Render for EditorView {
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
                                 .children(inspector.into_iter().map(|(field, label, value)| {
-                                    let shown = match field {
-                                        Some(field) if editing_field == Some(field) => format!("{label}  {field_draft}▎"),
-                                        _ if label.is_empty() => value.clone(),
-                                        _ => format!("{label}  {value}"),
-                                    };
-                                    let row = div().px(px(10.0)).py(px(2.0)).child(shown);
+                                    let editing = field.is_some() && editing_field == field;
+                                    let display = if editing { format!("{field_draft}▎") } else { value.clone() };
+                                    let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                                        .when(!label.is_empty(), |this| this.child(format!("{label}  ")))
+                                        .child(marked_text_element(&display,
+                                            if editing { field_marked.as_ref() } else { None }));
                                     match field {
                                         Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
                                             cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
@@ -3523,6 +3645,16 @@ fn text_shadow(node: &Node, zoom: f32) -> Option<(f32, f32, Rgba, f32)> {
 }
 
 /// Text outline: the node's own stroke wins over the PSD stroke effect.
+/// Offsets of the outline approximation. `stroke-width` is the full
+/// centered width (SVG and CoreText agree), so the ring smears at half of it.
+fn outline_offsets(width: f32) -> [(f32, f32); 8] {
+    let radius = width.max(0.0) / 2.0;
+    [
+        (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius),
+        (radius, radius), (radius, -radius), (-radius, radius), (-radius, -radius),
+    ]
+}
+
 pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
         let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
@@ -3538,6 +3670,119 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
             .unwrap_or_else(|| color("#000000")),
         width * zoom,
     ))
+}
+
+/// Display label of a layer row, also used by the search filter.
+fn layer_label(node: &Node) -> String {
+    node.extra.get("name").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| {
+        if node.is_frame { format!("Frame · {}", &node.id[..6.min(node.id.len())]) }
+        else { format!("{} · {}", node.kind, &node.id[..6.min(node.id.len())]) }
+    })
+}
+
+/// Case-insensitive, CJK-safe name match. An empty query matches everything.
+fn layer_matches(node: &Node, query: &str) -> bool {
+    if query.is_empty() { return true; }
+    layer_label(node).to_lowercase().contains(query)
+}
+
+/// Byte ranges of each line: (start, end) without the newline.
+fn line_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        if character == '\n' {
+            ranges.push((start, index));
+            start = index + 1;
+        }
+    }
+    ranges.push((start, text.len()));
+    ranges
+}
+
+/// Move the caret one line up or down, keeping the horizontal position when
+/// possible. Returns the new byte offset and the column to keep for the next
+/// move. `measure` is the shaped width of a line prefix.
+fn move_caret_line(text: &str, caret: usize, up: bool, preferred_x: Option<f32>, measure: impl Fn(&str) -> f32) -> (usize, f32) {
+    let ranges = line_ranges(text);
+    let current = ranges.iter().position(|(start, end)| caret >= *start && caret <= *end).unwrap_or(0);
+    let prefix_width = |line: (usize, usize), offset: usize| {
+        measure(&text[line.0..(line.0 + offset).min(line.1)])
+    };
+    let x = preferred_x.unwrap_or_else(|| prefix_width(ranges[current], caret - ranges[current].0));
+    let target = if up {
+        current.checked_sub(1)
+    } else if current + 1 < ranges.len() {
+        Some(current + 1)
+    } else {
+        None
+    };
+    let Some(target) = target else { return (caret, x) };
+    let range = ranges[target];
+    let mut best = range.0;
+    let mut best_distance = f32::INFINITY;
+    let mut offset = 0;
+    loop {
+        let width = prefix_width(range, offset);
+        let distance = (width - x).abs();
+        if distance < best_distance {
+            best_distance = distance;
+            best = range.0 + offset;
+        }
+        if range.0 + offset >= range.1 { break; }
+        offset += text[range.0 + offset..].chars().next().map(char::len_utf8).unwrap_or(1);
+    }
+    (best, x)
+}
+
+/// Apply a key to a simple single-buffer editor. Returns whether the text
+/// changed; `anchor` follows the caret unless shift is held.
+fn apply_edit_key(text: &mut String, caret: &mut usize, anchor: &mut usize, key: &str, shift: bool) -> bool {
+    let mut changed = false;
+    let selection = (*anchor != *caret)
+        .then(|| ((*anchor).min(*caret), (*anchor).max(*caret)));
+    let replaces = matches!(key, "backspace" | "delete") || key.chars().count() == 1;
+    if let (Some((start, end)), true) = (selection, replaces) {
+        text.replace_range(start..end, "");
+        *caret = start;
+        *anchor = start;
+        changed = true;
+        // Backspace/delete with a selection only remove that selection.
+        if matches!(key, "backspace" | "delete") {
+            return true;
+        }
+    }
+    match key {
+        "left" => *caret = previous_boundary(text, *caret),
+        "right" => *caret = next_boundary(text, *caret),
+        "home" => *caret = 0,
+        "end" => *caret = text.len(),
+        "backspace" => {
+            let start = previous_boundary(text, *caret);
+            if start < *caret {
+                text.replace_range(start..*caret, "");
+                *caret = start;
+                changed = true;
+            }
+        }
+        "delete" => {
+            let end = next_boundary(text, *caret);
+            if end > *caret {
+                text.replace_range(*caret..end, "");
+                changed = true;
+            }
+        }
+        key if key.chars().count() == 1 => {
+            text.insert_str(*caret, key);
+            *caret += key.len();
+            changed = true;
+        }
+        _ => {}
+    }
+    if !shift {
+        *anchor = *caret;
+    }
+    changed
 }
 
 fn previous_boundary(text: &str, index: usize) -> usize {
@@ -3706,6 +3951,31 @@ fn visible_row_window(total: usize, scroll: f32, row_height: f32, max_visible: u
 
 fn caret_line(lines: &[(String, usize)], caret: usize) -> Option<usize> {
     lines.iter().position(|(line, start)| caret >= *start && caret <= start + line.len())
+}
+
+/// Split a buffer at the IME marked range: (before, marked, after).
+fn marked_parts<'a>(text: &'a str, marked: Option<&std::ops::Range<usize>>) -> (&'a str, &'a str, &'a str) {
+    match marked {
+        Some(range) if range.start <= range.end && range.end <= text.len()
+            && text.is_char_boundary(range.start) && text.is_char_boundary(range.end) =>
+        {
+            (&text[..range.start], &text[range.start..range.end], &text[range.end..])
+        }
+        _ => (text, "", ""),
+    }
+}
+
+/// Text with the composing part tinted, like the canvas marked range.
+fn marked_text_element(text: &str, marked: Option<&std::ops::Range<usize>>) -> Div {
+    let (before, composing, after) = marked_parts(text, marked);
+    div()
+        .flex()
+        .items_center()
+        .when(!before.is_empty(), |this| this.child(before.to_owned()))
+        .when(!composing.is_empty(), |this| {
+            this.child(div().bg(rgb(0x5a3a2a)).child(composing.to_owned()))
+        })
+        .when(!after.is_empty(), |this| this.child(after.to_owned()))
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -3924,6 +4194,26 @@ fn svg_node_effects(node: &Node) -> Option<String> {
     Some(format!("    <filter id=\"fx-{}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n{primitives}    </filter>\n", node.id))
 }
 
+/// The node's silhouette as an SVG element without paint attributes.
+fn svg_shape_markup(node: &Node) -> Option<String> {
+    match node.kind.as_str() {
+        "ellipse" => Some(format!(
+            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\"",
+            node.x + node.width / 2.0, node.y + node.height / 2.0,
+            node.width / 2.0, node.height / 2.0)),
+        "path" => {
+            let data = node.extra.get("svgPath").and_then(Value::as_array)
+                .map(|segments| svg_commands(segments))
+                .or_else(|| svg_pen_path(node))?;
+            Some(format!("<path d=\"{}\"", data.trim_end()))
+        }
+        "rect" | "group" => Some(format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"",
+            node.x, node.y, node.width, node.height)),
+        _ => None,
+    }
+}
+
 fn svg_commands(segments: &[Value]) -> String {
     let mut out = String::new();
     for segment in segments {
@@ -4083,6 +4373,23 @@ pub(crate) fn document_to_svg_with(
         out.push_str("  </defs>\n");
     }
     let mut crop_defs = String::new();
+    // Inside/outside strokes paint a clipped or masked doubled stroke.
+    for node in &document.nodes {
+        let effect_stroke = node.extra.get("stroke").and_then(Value::as_str).is_none()
+            && node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+                .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))
+                .is_some();
+        if !effect_stroke { continue; }
+        let Some(shape) = svg_shape_markup(node) else { continue };
+        match stroke_position(node) {
+            "inside" => crop_defs.push_str(&format!(
+                "    <clipPath id=\"self-{}\">{shape}/></clipPath>\n", node.id)),
+            "outside" => crop_defs.push_str(&format!(
+                "    <mask id=\"outside-{}\" maskUnits=\"userSpaceOnUse\" x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\"><rect x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\" fill=\"white\"/>{shape} fill=\"black\"/></mask>\n",
+                node.id)),
+            _ => {}
+        }
+    }
     for node in &document.nodes {
         if node.kind != "image" { continue; }
         let radii = node_corner_radii(node, 1.0);
@@ -4219,10 +4526,29 @@ pub(crate) fn document_to_svg_with(
                     .unwrap_or("inside"),
             )),
         };
-        let stroke_attrs = match &stroke_info {
+        let mut stroke_attrs = match &stroke_info {
             Some((color, width, _)) => format!(" stroke=\"{}\" stroke-width=\"{}\"" , svg_escape(color), width),
             None => String::new(),
         };
+        // A centered SVG stroke cannot express inside/outside, so those are
+        // painted as a doubled stroke clipped to (or masked away from) the shape.
+        let stroke_overlay = match &stroke_info {
+            Some((color, width, position)) if *position != "center" => {
+                svg_shape_markup(node).map(|shape| {
+                    let wrapper = if *position == "inside" {
+                        format!("  <g clip-path=\"url(#self-{})\">\n", node.id)
+                    } else {
+                        format!("  <g mask=\"url(#outside-{})\">\n", node.id)
+                    };
+                    format!("{wrapper}    {shape} fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{transform}/>\n  </g>\n",
+                        svg_escape(color), width * 2.0)
+                }).unwrap_or_default()
+            }
+            _ => String::new(),
+        };
+        if !stroke_overlay.is_empty() {
+            stroke_attrs = String::new();
+        }
         match node.kind.as_str() {
             "image" => {
                 let radii = node_corner_radii(node, 1.0);
@@ -4452,6 +4778,7 @@ pub(crate) fn document_to_svg_with(
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
+        out.push_str(&stroke_overlay);
         for _ in 0..wrappers {
             out.push_str("  </g>\n");
         }
@@ -4947,7 +5274,9 @@ mod tests {
         }));
         document.add(node.clone());
         let svg = document_to_svg(&document, &[]);
-        assert!(svg.contains("stroke=\"#0000ff\" stroke-width=\"5\""), "{svg}");
+        // Inside strokes export as a doubled stroke clipped to the shape.
+        assert!(svg.contains("stroke=\"#0000ff\" stroke-width=\"10\""), "{svg}");
+        assert!(svg.contains("<clipPath id=\"self-"));
         // A node stroke takes precedence, so the effect never strokes twice.
         node.fill = Some("#123456".into());
         node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
@@ -5286,6 +5615,122 @@ mod tests {
         // A different opacity is a different entry, so undo repaints at once.
         let opaque = styled_image(&cache, "a", source, None, 1.0).unwrap();
         assert!(Arc::ptr_eq(&opaque, source));
+    }
+
+    #[test]
+    fn inside_and_outside_strokes_export_exact_geometry() {
+        let mut document = Document::new(200.0, 200.0);
+        let mut inside = Node::rect(20.0, 20.0, 60.0, 60.0);
+        inside.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#0000ff", "width": 4, "position": "inside" }
+        }));
+        document.add(inside);
+        let mut outside = Node::rect(100.0, 20.0, 60.0, 60.0);
+        outside.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#00ff00", "width": 4, "position": "outside" }
+        }));
+        document.add(outside);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<clipPath id=\"self-"), "{svg}");
+        assert!(svg.contains("<mask id=\"outside-"));
+        // The doubled stroke is clipped, the main element carries no stroke.
+        assert!(svg.contains("stroke-width=\"8\""));
+        assert_eq!(svg.matches("stroke-width=\"8\"").count(), 2);
+        assert_eq!(svg.matches("stroke-width=\"4\"").count(), 0);
+    }
+
+    #[test]
+    fn outline_offsets_use_half_the_centered_width() {
+        let offsets = outline_offsets(10.0);
+        assert_eq!(offsets[0], (5.0, 0.0));
+        assert_eq!(offsets[2], (0.0, 5.0));
+        assert_eq!(offsets[4], (5.0, 5.0));
+        assert_eq!(outline_offsets(0.0)[0], (0.0, 0.0));
+    }
+
+    #[test]
+    fn vertical_caret_moves_keep_the_column_and_respect_boundaries() {
+        let measure = |prefix: &str| prefix.chars().count() as f32 * 10.0;
+        // caret after 'a' on the first line moves to the same column below
+        let (index, x) = move_caret_line("ab\ncdef\n", 1, false, None, measure);
+        assert_eq!((index, x), (4, 10.0));
+        // the preferred column survives a short line and moves back up
+        let (index, x) = move_caret_line("ab\nc\nxyzw", 1, false, Some(10.0), measure);
+        assert_eq!((index, x), (4, 10.0));
+        let (index, _) = move_caret_line("ab\nc\nxyzw", 4, true, Some(10.0), measure);
+        assert_eq!(index, 1);
+        // CJK and emoji stay on character boundaries
+        // "中文" is six bytes: a caret after the first character keeps x=10,
+        // which lands after 'a' on the next line (offset 1 from its start).
+        let (index, _) = move_caret_line("中文\nabcd", 3, false, None, measure);
+        assert_eq!(index, 8);
+        assert!("中文\nabcd".is_char_boundary(index));
+        let (index, _) = move_caret_line("🎨x\nabc", "🎨".len(), false, None, measure);
+        assert_eq!(index, 7);
+        // already on the first/last line: nothing changes
+        assert_eq!(move_caret_line("ab\ncd", 0, true, None, measure).0, 0);
+        assert_eq!(move_caret_line("ab\ncd", 5, false, None, measure).0, 5);
+    }
+
+    #[test]
+    fn layer_search_is_case_insensitive_and_cjk_safe() {
+        let mut named = Node::rect(0.0, 0.0, 10.0, 10.0);
+        named.extra.insert("name".into(), Value::String("Hero 卡片".into()));
+        assert!(layer_matches(&named, ""));
+        assert!(layer_matches(&named, "hero"));
+        assert!(layer_matches(&named, "卡片"));
+        assert!(layer_matches(&named, "hero 卡"));
+        assert!(!layer_matches(&named, "footer"));
+        let unnamed = Node::rect(0.0, 0.0, 10.0, 10.0);
+        assert!(layer_matches(&unnamed, "rect"));
+        assert!(!layer_matches(&unnamed, "frame"));
+        assert_eq!(layer_label(&unnamed), format!("rect · {}", &unnamed.id[..6.min(unnamed.id.len())]));
+    }
+
+    #[test]
+    fn marked_parts_split_on_character_boundaries() {
+        assert_eq!(marked_parts("hello", None), ("hello", "", ""));
+        assert_eq!(marked_parts("hello", Some(&(1..3))), ("h", "el", "lo"));
+        assert_eq!(marked_parts("中文", Some(&(0..3))), ("", "中", "文"));
+        // Out-of-range or non-boundary ranges fall back to plain text.
+        assert_eq!(marked_parts("中文", Some(&(1..3))), ("中文", "", ""));
+        assert_eq!(marked_parts("abc", Some(&(2..9))), ("abc", "", ""));
+        assert_eq!(marked_parts("abc", Some(&(3..1))), ("abc", "", ""));
+    }
+
+    #[test]
+    fn field_editing_moves_and_edits_at_the_caret() {
+        let mut text = String::from("abc");
+        let (mut caret, mut anchor) = (3, 3);
+        // move left twice, then type
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", false);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", false);
+        assert_eq!((caret, anchor), (1, 1));
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "X", false);
+        assert_eq!(text, "aXbc");
+        assert_eq!((caret, anchor), (2, 2));
+        // delete forward and backspace
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "delete", false);
+        assert_eq!(text, "aXc");
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
+        assert_eq!((text.as_str(), caret), ("ac", 1));
+        // home/end
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "home", false);
+        assert_eq!(caret, 0);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "end", false);
+        assert_eq!(caret, 2);
+        // shift extends the selection; typing replaces it
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", true);
+        assert_eq!((caret, anchor), (1, 2));
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "Z", false);
+        assert_eq!((text.as_str(), caret, anchor), ("aZ", 2, 2));
+        // CJK boundaries
+        let mut text = String::from("中文");
+        let (mut caret, mut anchor) = (0, 0);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "right", false);
+        assert_eq!(caret, 3);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
+        assert_eq!((text.as_str(), caret), ("文", 0));
     }
 
     #[test]
