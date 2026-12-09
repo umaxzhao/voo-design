@@ -2016,6 +2016,68 @@ pub struct SpacingGuide {
     pub gap: f32,
 }
 
+/// One Alt measurement readout between two boxes, in document coordinates.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct MeasureGuide {
+    /// True when the gap is measured along x (a horizontal line).
+    pub horizontal: bool,
+    /// Start and end of the measured gap along its axis.
+    pub from: f32,
+    pub to: f32,
+    /// Position on the other axis where the line is drawn.
+    pub cross: f32,
+    pub gap: f32,
+}
+
+/// Gaps between an inner box and the box that contains it.
+fn measure_inside(inner: (f32, f32, f32, f32), outer: (f32, f32, f32, f32)) -> Vec<MeasureGuide> {
+    let (ix, iy, iw, ih) = inner;
+    let (ox, oy, ow, oh) = outer;
+    let (mid_x, mid_y) = (ix + iw / 2.0, iy + ih / 2.0);
+    let mut guides = Vec::new();
+    let top = iy - oy;
+    if top > 0.5 { guides.push(MeasureGuide { horizontal: false, from: oy, to: iy, cross: mid_x, gap: top }); }
+    let bottom = oy + oh - (iy + ih);
+    if bottom > 0.5 { guides.push(MeasureGuide { horizontal: false, from: iy + ih, to: oy + oh, cross: mid_x, gap: bottom }); }
+    let left = ix - ox;
+    if left > 0.5 { guides.push(MeasureGuide { horizontal: true, from: ox, to: ix, cross: mid_y, gap: left }); }
+    let right = ox + ow - (ix + iw);
+    if right > 0.5 { guides.push(MeasureGuide { horizontal: true, from: ix + iw, to: ox + ow, cross: mid_y, gap: right }); }
+    guides
+}
+
+/// Figma-style distance readouts between two boxes `(x, y, width, height)`.
+/// Containment is measured edge by edge; separate boxes measure the gap on
+/// each axis where they do not overlap.
+pub fn measure_gaps(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> Vec<MeasureGuide> {
+    let (ax, ay, aw, ah) = a;
+    let (bx, by, bw, bh) = b;
+    if aw <= 0.0 || ah <= 0.0 || bw <= 0.0 || bh <= 0.0 { return Vec::new(); }
+    let (ar, ab, br, bb) = (ax + aw, ay + ah, bx + bw, by + bh);
+    if ax >= bx - 1.0 && ay >= by - 1.0 && ar <= br + 1.0 && ab <= bb + 1.0 {
+        return measure_inside(a, b);
+    }
+    if bx >= ax - 1.0 && by >= ay - 1.0 && br <= ar + 1.0 && bb <= ab + 1.0 {
+        return measure_inside(b, a);
+    }
+    let mut guides = Vec::new();
+    let overlap_y = (ay.max(by), ab.min(bb));
+    let cross_y = if overlap_y.0 <= overlap_y.1 { (overlap_y.0 + overlap_y.1) / 2.0 } else { (ay + by) / 2.0 };
+    if ar < bx {
+        guides.push(MeasureGuide { horizontal: true, from: ar, to: bx, cross: cross_y, gap: bx - ar });
+    } else if br < ax {
+        guides.push(MeasureGuide { horizontal: true, from: br, to: ax, cross: cross_y, gap: ax - br });
+    }
+    let overlap_x = (ax.max(bx), ar.min(br));
+    let cross_x = if overlap_x.0 <= overlap_x.1 { (overlap_x.0 + overlap_x.1) / 2.0 } else { (ax + bx) / 2.0 };
+    if ab < by {
+        guides.push(MeasureGuide { horizontal: false, from: ab, to: by, cross: cross_x, gap: by - ab });
+    } else if bb < ay {
+        guides.push(MeasureGuide { horizontal: false, from: bb, to: ay, cross: cross_x, gap: ay - bb });
+    }
+    guides
+}
+
 /// An in-memory clipboard of copied nodes, keeping the flat order intact.
 #[derive(Clone, Debug, Default)]
 pub struct Clipboard {
@@ -3659,6 +3721,25 @@ mod tests {
         }
         assert_eq!(document.nested_variant_axes("outer"),
             vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
+    }
+
+    #[test]
+    fn alt_measure_reports_gaps_between_boxes() {
+        let side_by_side = measure_gaps((0.0, 0.0, 100.0, 50.0), (150.0, 10.0, 50.0, 30.0));
+        assert_eq!(side_by_side.len(), 1);
+        let gap = side_by_side[0];
+        assert!(gap.horizontal);
+        assert_eq!((gap.from, gap.to, gap.gap), (100.0, 150.0, 50.0));
+        let stacked = measure_gaps((0.0, 0.0, 50.0, 50.0), (10.0, 80.0, 30.0, 20.0));
+        assert!(stacked.iter().any(|guide| !guide.horizontal && guide.gap == 30.0));
+        let inside = measure_gaps((10.0, 10.0, 20.0, 20.0), (0.0, 0.0, 100.0, 100.0));
+        assert_eq!(inside.len(), 4);
+        assert_eq!(inside.iter().filter(|guide| guide.gap == 10.0).count(), 2);
+        assert_eq!(inside.iter().filter(|guide| guide.gap == 70.0).count(), 2);
+        // The parent is measured with the same edges when it is the second box.
+        assert_eq!(measure_gaps((0.0, 0.0, 100.0, 100.0), (10.0, 10.0, 20.0, 20.0)).len(), 4);
+        assert!(measure_gaps((0.0, 0.0, 10.0, 10.0), (0.0, 0.0, 10.0, 10.0)).is_empty());
+        assert!(measure_gaps((0.0, 0.0, 0.0, 10.0), (5.0, 0.0, 10.0, 10.0)).is_empty());
     }
 
     #[test]

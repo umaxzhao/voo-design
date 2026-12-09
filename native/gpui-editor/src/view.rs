@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, MeasureGuide, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -137,6 +137,8 @@ pub struct EditorView {
     stage_origin: Option<Bounds<Pixels>>,
     fitted: bool,
     drag: Option<Drag>,
+    /// Alt distance readouts for the current move drag.
+    alt_measures: Vec<MeasureGuide>,
     /// macOS Core Animation overlay used when a document needs blend modes
     /// or masks that GPUI's primitives cannot express.
     #[cfg(target_os = "macos")]
@@ -289,6 +291,7 @@ impl EditorView {
             stage_origin: None,
             fitted: false,
             drag: None,
+            alt_measures: Vec::new(),
             #[cfg(target_os = "macos")]
             layer_canvas: crate::canvas_layers::CanvasLayers::new(),
         }
@@ -1188,6 +1191,7 @@ impl EditorView {
         self.auto_scroll = None;
         self.auto_scroll_task = None;
         self.drag_anchor = None;
+        self.alt_measures.clear();
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -1549,11 +1553,14 @@ impl EditorView {
         let [selected] = self.selected.as_slice() else { return None };
         let node = self.history.document().nodes.iter().find(|node| &node.id == selected)?;
         let bounds = self.node_bounds(node, origin);
-        let center_x = f32::from(bounds.origin.x) + f32::from(bounds.size.width) / 2.0;
-        let center_y = f32::from(bounds.origin.y) + f32::from(bounds.size.height) / 2.0;
-        let handle = (center_x, f32::from(bounds.origin.y) - 20.0);
-        let (dx, dy) = (f32::from(position.x) - handle.0, f32::from(position.y) - handle.1);
-        if dx * dx + dy * dy > 100.0 { return None; }
+        let (center_x, center_y) = rotation_zone(
+            f32::from(position.x - bounds.origin.x),
+            f32::from(position.y - bounds.origin.y),
+            f32::from(bounds.size.width),
+            f32::from(bounds.size.height),
+        )?;
+        let center_x = f32::from(bounds.origin.x) + center_x;
+        let center_y = f32::from(bounds.origin.y) + center_y;
         Some(RotateState {
             center_x,
             center_y,
@@ -1693,19 +1700,7 @@ impl EditorView {
             }
         }
         self.override_target = None;
-        match hit {
-            Some(id) if additive => {
-                if let Some(index) = self.selected.iter().position(|selected| selected == &id) {
-                    self.selected.remove(index);
-                } else {
-                    self.selected.push(id);
-                }
-            }
-            Some(id) if !self.selected.contains(&id) => self.selected = vec![id],
-            Some(_) => {}
-            None if !additive => self.selected.clear(),
-            None => {}
-        }
+        click_selection(&mut self.selected, hit.as_deref(), additive);
         self.drag = if empty_press {
             // An empty-space press starts a marquee; shift keeps the selection.
             Some(Drag {
@@ -1786,26 +1781,26 @@ impl EditorView {
                     drag.guides = snap.guides;
                     drag.spacings = snap.spacings;
                     drag.moved = true;
+                    // Alt measures the moved selection against the nearest layer.
+                    self.alt_measures = if event.modifiers.alt {
+                        let document = self.history.document();
+                        roots_box(document, &roots).and_then(|selection| {
+                            document.nodes.iter()
+                                .filter(|node| node.visible && !roots.contains(&node.id))
+                                .min_by(|a, b| box_gap(selection, node_box(a))
+                                    .total_cmp(&box_gap(selection, node_box(b))))
+                                .map(|node| crate::document::measure_gaps(selection, node_box(node)))
+                        }).unwrap_or_default()
+                    } else {
+                        Vec::new()
+                    };
                     cx.notify();
                 }
             }
             DragMode::Resize(handle) => {
                 let Some((left, top, width, height)) = selection else { return };
-                let (mut x, mut y, mut w, mut h) = (left, top, width, height);
-                if matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest) {
-                    x += dx; w -= dx;
-                }
-                if matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast) {
-                    w += dx;
-                }
-                if matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast) {
-                    y += dy; h -= dy;
-                }
-                if matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast) {
-                    h += dy;
-                }
-                if w < 1.0 { w = 1.0; }
-                if h < 1.0 { h = 1.0; }
+                let (x, y, w, h) = resize_box(handle, left, top, width, height,
+                    dx, dy, event.modifiers.alt, event.modifiers.shift);
                 let ids: HashSet<String> = self.selected.iter().cloned().collect();
                 if self.history.document_mut().resize_selection(&ids, x, y, w, h).is_ok() {
                     drag.moved = true;
@@ -3013,6 +3008,37 @@ impl EditorView {
                     SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
                 let _ = shaped.paint(
                     point(bar.origin.x, bar.origin.y - px(13.0)), px(13.0), window, cx);
+            }
+            for measure in &self.alt_measures {
+                let bar = if measure.horizontal {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.from * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.cross * self.zoom)),
+                        size(px((measure.to - measure.from) * self.zoom), px(1.0)))
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(measure.cross * self.zoom),
+                            bounds.origin.y + self.pan.y + px(measure.from * self.zoom)),
+                        size(px(1.0), px((measure.to - measure.from) * self.zoom)))
+                };
+                window.paint_quad(fill(bar, rgb(0xff5c8a)));
+                let label = format!("{:.0}", measure.gap);
+                let run = TextRun {
+                    len: label.len(),
+                    font: font(SharedString::from(".SystemUIFont")),
+                    color: rgb(0xff8cb0).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
+                let label_at = if measure.horizontal {
+                    point(bar.origin.x + bar.size.width / 2.0, bar.origin.y - px(13.0))
+                } else {
+                    point(bar.origin.x + px(4.0), bar.origin.y + bar.size.height / 2.0)
+                };
+                let _ = shaped.paint(label_at, px(13.0), window, cx);
             }
         }
     }
@@ -5718,6 +5744,134 @@ fn marquee_bounds(start: Point<Pixels>, end: Point<Pixels>) -> Bounds<Pixels> {
     Bounds::new(point(px(x), px(y)), size(px(width), px(height)))
 }
 
+/// New selection after a canvas click. A plain click on an already selected
+/// layer keeps the whole selection so the following drag moves it; Shift
+/// toggles one layer; an empty press clears unless it is additive.
+fn click_selection(selected: &mut Vec<String>, hit: Option<&str>, additive: bool) {
+    match hit {
+        Some(id) if additive => {
+            if let Some(index) = selected.iter().position(|layer| layer == id) {
+                selected.remove(index);
+            } else {
+                selected.push(id.to_owned());
+            }
+        }
+        Some(id) if !selected.iter().any(|layer| layer == id) => *selected = vec![id.to_owned()],
+        Some(_) => {}
+        None if !additive => selected.clear(),
+        None => {}
+    }
+}
+
+/// New selection box while dragging a resize handle. Alt grows both sides
+/// around the centre and Shift keeps the original aspect ratio.
+fn resize_box(handle: Handle, left: f32, top: f32, width: f32, height: f32,
+    dx: f32, dy: f32, from_center: bool, keep_aspect: bool) -> (f32, f32, f32, f32)
+{
+    let (width, height) = (width.max(1.0), height.max(1.0));
+    let west = matches!(handle, Handle::NorthWest | Handle::West | Handle::SouthWest);
+    let east = matches!(handle, Handle::NorthEast | Handle::East | Handle::SouthEast);
+    let north = matches!(handle, Handle::NorthWest | Handle::North | Handle::NorthEast);
+    let south = matches!(handle, Handle::SouthWest | Handle::South | Handle::SouthEast);
+    let (mut left, mut top) = (left, top);
+    let (mut right, mut bottom) = (left + width, top + height);
+    if west { left += dx; }
+    if east { right += dx; }
+    if north { top += dy; }
+    if south { bottom += dy; }
+    if from_center {
+        if west { right -= dx; }
+        if east { left -= dx; }
+        if north { bottom -= dy; }
+        if south { top -= dy; }
+    }
+    if keep_aspect {
+        let scale_x = (right - left).max(1.0) / width;
+        let scale_y = (bottom - top).max(1.0) / height;
+        // Follow the axis the pointer changed most, like Figma's corner drag.
+        let scale = if (scale_x - 1.0).abs() >= (scale_y - 1.0).abs() { scale_x } else { scale_y };
+        let (scaled_width, scaled_height) = ((width * scale).max(1.0), (height * scale).max(1.0));
+        if from_center {
+            let (center_x, center_y) = ((left + right) / 2.0, (top + bottom) / 2.0);
+            left = center_x - scaled_width / 2.0;
+            right = center_x + scaled_width / 2.0;
+            top = center_y - scaled_height / 2.0;
+            bottom = center_y + scaled_height / 2.0;
+        } else {
+            // Keep the edge opposite the dragged handle in place.
+            if west { left = right - scaled_width; } else if east { right = left + scaled_width; }
+            else {
+                let center_x = (left + right) / 2.0;
+                left = center_x - scaled_width / 2.0;
+                right = center_x + scaled_width / 2.0;
+            }
+            if north { top = bottom - scaled_height; } else if south { bottom = top + scaled_height; }
+            else {
+                let center_y = (top + bottom) / 2.0;
+                top = center_y - scaled_height / 2.0;
+                bottom = center_y + scaled_height / 2.0;
+            }
+        }
+    }
+    // Keep at least one pixel, holding the fixed edge or the centre.
+    if right - left < 1.0 {
+        if from_center {
+            let center = (left + right) / 2.0;
+            left = center - 0.5;
+            right = center + 0.5;
+        } else if west { left = right - 1.0; } else { right = left + 1.0; }
+    }
+    if bottom - top < 1.0 {
+        if from_center {
+            let center = (top + bottom) / 2.0;
+            top = center - 0.5;
+            bottom = center + 0.5;
+        } else if north { top = bottom - 1.0; } else { bottom = top + 1.0; }
+    }
+    (left, top, right - left, bottom - top)
+}
+
+/// Rotation grab zones in screen space around a selection box: the handle
+/// above the top edge and the area just outside each corner. Returns the
+/// centre to rotate around.
+fn rotation_zone(x: f32, y: f32, width: f32, height: f32) -> Option<(f32, f32)> {
+    let center = (width / 2.0, height / 2.0);
+    if (x - center.0).abs() <= 10.0 && (-30.0..=-10.0).contains(&y) {
+        return Some(center);
+    }
+    let reach = 16.0;
+    let outside = x < 0.0 || x > width || y < 0.0 || y > height;
+    if !outside { return None; }
+    for (corner_x, corner_y) in [(0.0, 0.0), (width, 0.0), (width, height), (0.0, height)] {
+        if (x - corner_x).abs() <= reach && (y - corner_y).abs() <= reach {
+            return Some(center);
+        }
+    }
+    None
+}
+
+/// Distance between two boxes, zero when they overlap.
+fn box_gap(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
+    let dx = (a.0 - (b.0 + b.2)).max(b.0 - (a.0 + a.2)).max(0.0);
+    let dy = (a.1 - (b.1 + b.3)).max(b.1 - (a.1 + a.3)).max(0.0);
+    (dx * dx + dy * dy).sqrt()
+}
+
+fn node_box(node: &Node) -> (f32, f32, f32, f32) {
+    (node.x, node.y, node.width, node.height)
+}
+
+/// Union box of the selected roots.
+fn roots_box(document: &Document, roots: &HashSet<String>) -> Option<(f32, f32, f32, f32)> {
+    let nodes: Vec<&Node> = document.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
+    if nodes.is_empty() { return None; }
+    let left = nodes.iter().map(|node| node.x).fold(f32::INFINITY, f32::min);
+    let top = nodes.iter().map(|node| node.y).fold(f32::INFINITY, f32::min);
+    let right = nodes.iter().map(|node| node.x + node.width).fold(f32::NEG_INFINITY, f32::max);
+    let bottom = nodes.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
+    Some((left, top, right - left, bottom - top))
+}
+
 fn clipping_ancestors<'a>(node: &'a Node, document: &'a Document) -> Vec<&'a Node> {
     let mut clips = Vec::new();
     let mut parent = node.parent_id.as_deref();
@@ -8383,5 +8537,55 @@ mod tests {
         assert_eq!(f32::from(bounds.origin.y), 20.0);
         assert_eq!(f32::from(bounds.size.width), 80.0);
         assert_eq!(f32::from(bounds.size.height), 50.0);
+    }
+
+    #[test]
+    fn resize_handles_follow_alt_and_shift() {
+        // South-east without modifiers only grows the box.
+        assert_eq!(resize_box(Handle::SouthEast, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (10.0, 20.0, 110.0, 55.0));
+        // North-west moves the origin and shrinks.
+        assert_eq!(resize_box(Handle::NorthWest, 10.0, 20.0, 100.0, 50.0, 10.0, 5.0, false, false),
+            (20.0, 25.0, 90.0, 45.0));
+        // Alt keeps the centre fixed.
+        assert_eq!(resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 10.0, 10.0, true, false),
+            (-10.0, -10.0, 120.0, 70.0));
+        // Shift keeps the 2:1 ratio on a corner drag.
+        let (x, y, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, 50.0, 0.0, false, true);
+        assert_eq!((x, y), (0.0, 0.0));
+        assert!((width / height - 2.0).abs() < 0.001, "{width}x{height}");
+        assert_eq!(width, 150.0);
+        // A box never collapses below one pixel.
+        let (_, _, width, height) = resize_box(Handle::SouthEast, 0.0, 0.0, 100.0, 50.0, -500.0, -500.0, false, false);
+        assert_eq!((width, height), (1.0, 1.0));
+    }
+
+    #[test]
+    fn rotation_zones_cover_the_top_handle_and_corners() {
+        assert_eq!(rotation_zone(50.0, -20.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(-8.0, -8.0, 100.0, 40.0), Some((50.0, 20.0)));
+        assert_eq!(rotation_zone(108.0, 48.0, 100.0, 40.0), Some((50.0, 20.0)));
+        // Inside the box the resize handles win.
+        assert_eq!(rotation_zone(5.0, 5.0, 100.0, 40.0), None);
+        assert_eq!(rotation_zone(50.0, -60.0, 100.0, 40.0), None);
+    }
+
+    #[test]
+    fn click_selection_matches_toggle_rules() {
+        let mut selected = vec!["a".to_string()];
+        // A plain click on a selected layer keeps the whole selection.
+        click_selection(&mut selected, Some("a"), false);
+        assert_eq!(selected, vec!["a".to_string()]);
+        click_selection(&mut selected, Some("b"), false);
+        assert_eq!(selected, vec!["b".to_string()]);
+        click_selection(&mut selected, Some("c"), true);
+        assert_eq!(selected, vec!["b".to_string(), "c".to_string()]);
+        click_selection(&mut selected, Some("b"), true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        // Shift on empty space keeps the selection; a plain press clears it.
+        click_selection(&mut selected, None, true);
+        assert_eq!(selected, vec!["c".to_string()]);
+        click_selection(&mut selected, None, false);
+        assert!(selected.is_empty());
     }
 }
