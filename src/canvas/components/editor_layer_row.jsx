@@ -58,6 +58,7 @@ export default function EditorLayerRow({
       role="option"
       id={`layer-row-${object.id}`}
       aria-selected={rowSelected}
+      aria-label={object.name || undefined}
       {...draggable ? {
         "data-layer-row": true,
         "data-layer-row-id": object.id,

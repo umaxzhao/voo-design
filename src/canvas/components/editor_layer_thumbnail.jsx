@@ -37,6 +37,8 @@ export default function EditorLayerThumbnail({
     <button
       type="button"
       data-no-drag
+      tabIndex={-1}
+      aria-hidden="true"
       onClick={event => {
         event.stopPropagation();
         if (maskEdit?.nodeId === object.id) {
