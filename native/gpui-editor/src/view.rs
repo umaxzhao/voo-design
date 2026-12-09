@@ -1916,6 +1916,24 @@ impl EditorView {
                     }
                 }
                 let _ = line.paint(origin, line_height, window, cx);
+                if editing && self.text_caret >= line_start && self.text_caret <= line_end {
+                    let prefix = content.get(line_start..self.text_caret).unwrap_or("");
+                    let run = TextRun {
+                        len: prefix.len(),
+                        font: selected_font.clone(),
+                        color: text_color,
+                        background_color: None,
+                        underline: None,
+                        strikethrough: None,
+                    };
+                    let shaped_prefix = window.text_system().shape_line(
+                        SharedString::from(prefix.to_owned()), px(font_size),
+                        std::slice::from_ref(&run), None);
+                    window.paint_quad(fill(
+                        Bounds::new(point(origin.x + shaped_prefix.width, origin.y),
+                            size(px(1.0), line_height)),
+                        rgb(0xffffff)));
+                }
                 top += f32::from(line_height);
                 continue;
             }
@@ -1923,7 +1941,24 @@ impl EditorView {
             // Inline runs: shape every segment at its own size, then align the
             // baselines and advance the pen by the real widths.
             let mut shaped_segments: Vec<(gpui::ShapedLine, f32)> = Vec::new();
-            for (start, end, style) in text_segments(&runs, line_start, line_end) {
+            let mut boundaries = vec![line_start, line_end];
+            for run in &runs {
+                for edge in [run.start, run.end] {
+                    if edge > line_start && edge < line_end { boundaries.push(edge); }
+                }
+            }
+            if selection.0 < selection.1 {
+                for edge in [selection.0, selection.1] {
+                    if edge > line_start && edge < line_end { boundaries.push(edge); }
+                }
+            }
+            boundaries.sort_unstable();
+            boundaries.dedup();
+            for pair in boundaries.windows(2) {
+                let (start, end) = (pair[0], pair[1]);
+                let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
+                let selected_here = editing && selection.0 < selection.1
+                    && start >= selection.0 && start < selection.1;
                 let segment = content.get(start..end).unwrap_or("");
                 if segment.is_empty() { continue; }
                 let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
@@ -1951,7 +1986,7 @@ impl EditorView {
                     len: segment.len(),
                     font: segment_font,
                     color: segment_color.into(),
-                    background_color: None,
+                    background_color: selected_here.then_some(selection_color),
                     underline: underlined.then(|| gpui::UnderlineStyle {
                         thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
                     }),
@@ -2008,6 +2043,24 @@ impl EditorView {
             for ((line, _), baseline) in shaped_segments.iter().zip(baselines) {
                 let _ = line.paint(point(pen, origin.y + px(common - baseline)), line_height_line, window, cx);
                 pen += line.width;
+            }
+            if editing && self.text_caret >= line_start && self.text_caret <= line_end {
+                let prefix = content.get(line_start..self.text_caret).unwrap_or("");
+                let run = TextRun {
+                    len: prefix.len(),
+                    font: selected_font.clone(),
+                    color: text_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped_prefix = window.text_system().shape_line(
+                    SharedString::from(prefix.to_owned()), px(font_size),
+                    std::slice::from_ref(&run), None);
+                window.paint_quad(fill(
+                    Bounds::new(point(origin.x + shaped_prefix.width, origin.y),
+                        size(px(1.0), line_height_line)),
+                    rgb(0xffffff)));
             }
             top += f32::from(line_height_line);
         }
