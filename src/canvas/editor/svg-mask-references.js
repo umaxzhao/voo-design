@@ -3,6 +3,7 @@ import { number } from "./editor_svg_xml.js";
 import { paintedNodeBounds } from "./painted-node-bounds.js";
 import { paintsBeyondFill } from "./svg-stroke-paints.js";
 import { containerMaskNode } from "./container-opacity.js";
+import { maskBasePaint } from "./mask-base.js";
 
 const CLIP_SHAPE_KINDS = new Set([NODE_KIND.RECT, NODE_KIND.ELLIPSE, NODE_KIND.PATH]);
 const SINGLE_SHAPE_ELEMENT = /^<(rect|ellipse|path)\s[^<]*\/>$/;
@@ -65,7 +66,7 @@ export function createSvgMaskReferences({ doc, byId, defs, nodeMarkup, opacityPl
     if (!base || base.visible === false || isHiddenByGroup(doc, base) || seen.has(base.id)) return null;
     const key = JSON.stringify([base.id, [...isolated]]);
     if (references.has(key)) return references.get(key);
-    const paint = containerMaskNode(base, isolated, opacityPlan);
+    const paint = maskBasePaint(containerMaskNode(base, isolated, opacityPlan));
     let markup = nodeMarkup(paint, isolated);
     if (base.clipTo) {
       const inherited = referenceOf(byId.get(base.clipTo), isolated, new Set([...seen, base.id]));
