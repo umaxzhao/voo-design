@@ -2334,7 +2334,13 @@ export class SkiaScenePainter {
     drawCanvasBackground(canvas, viewport, mode, pointerPos) {
         if (mode === "none")
             return;
-        const step = 24; // Grid spacing in world units
+        // Keep the on-screen pitch near 20px at every zoom instead of letting
+        // a world-locked 24px lattice become invisible when zoomed in.
+        let step = 24;
+        while (step * viewport.zoom < 16)
+            step *= 2;
+        while (step * viewport.zoom > 24 && step > 0.5)
+            step /= 2;
         const worldLeft = -viewport.x / viewport.zoom;
         const worldTop = -viewport.y / viewport.zoom;
         const worldRight = worldLeft + viewport.width / viewport.zoom;
