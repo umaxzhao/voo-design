@@ -12,6 +12,7 @@ const CHIP_BASE =
   "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 const CHIP_ACTIVE = `${CHIP_BASE} bg-white/10 text-white`;
 const CHIP_IDLE = `${CHIP_BASE} text-neutral-400 hover:bg-white/5 hover:text-white`;
+const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/40";
 
 function displayName(style, locale) {
   return locale === "zh" && style.nameZh ? style.nameZh : style.name;
@@ -83,7 +84,7 @@ function ReferenceSet({ style, all = false }) {
               <button
                 type="button"
                 onClick={() => setAttempt((value) => value + 1)}
-                className="rounded-md border border-white/15 px-2 py-1 text-[11px] text-neutral-200 outline-none transition-colors hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
+                className={`rounded-md border border-white/15 px-2 py-1 text-[11px] text-neutral-200 ${FOCUS_RING} transition-colors hover:bg-white/10`}
               >
                 {t("welcome.community.retry")}
               </button>
@@ -102,7 +103,7 @@ function ReferenceSet({ style, all = false }) {
               type="button"
               aria-pressed={index === current}
               onClick={() => setActiveShot(index)}
-              className={`h-11 rounded-lg px-3 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50 ${
+              className={`h-11 rounded-lg px-3 text-[11px] ${FOCUS_RING} transition-colors ${
                 index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
               }`}
             >
@@ -402,7 +403,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           aria-label={t("welcome.community.searchStyles")}
           enterKeyHint="search"
           autoComplete="off"
-          className="h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-xs text-white placeholder:text-neutral-400 outline-none transition-colors focus-visible:border-[#a7ffd4]/50 focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/40"
+          className={`h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-xs text-white placeholder:text-neutral-400 ${FOCUS_RING} transition-colors focus-visible:border-[#a7ffd4]/50`}
         />
         {query ? (
           <button
@@ -412,7 +413,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               searchInputRef.current?.focus();
             }}
             aria-label={t("welcome.community.clearSearch")}
-            className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-neutral-400 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
+            className={`absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-neutral-400 ${FOCUS_RING} transition-colors hover:text-white`}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="m6 6 12 12M18 6 6 18" />

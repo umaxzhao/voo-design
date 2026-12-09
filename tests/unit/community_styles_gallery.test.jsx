@@ -67,6 +67,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('aria-label="welcome.community.searchStyles"');
     expect(html).toContain('enterKeyHint="search"');
     expect(html).toContain("h-11");
+    expect(html).toContain("focus-visible:ring-2");
   });
 
   it("shows the empty hint when the search has no match", () => {
