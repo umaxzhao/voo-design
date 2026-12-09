@@ -159,10 +159,20 @@ fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
 }
 
 #[tauri::command]
+fn mcp_gateway_ping() -> String {
+    "pong".to_string()
+}
+
+#[tauri::command]
 async fn mcp_gateway_request(app: tauri::AppHandle, op: String, arg: Option<Value>) -> Result<Value, String> {
     // The relay can block for seconds (gateway start or the canvas reconnect
     // grace), so keep it off the webview IPC/main thread.
     tauri::async_runtime::spawn_blocking(move || {
+        if let Ok(mut log) = fs::OpenOptions::new().create(true).append(true)
+            .open(std::env::temp_dir().join("voo-mcp-gateway-debug.log"))
+        {
+            let _ = writeln!(log, "request op={op} pid={}", std::process::id());
+        }
         let state = app.state::<ManagedGateway>();
         // Recover from a timed-out sidecar by starting a fresh one.
         if state.process.lock().map(|guard| guard.is_none()).unwrap_or(false) {
@@ -765,6 +775,7 @@ fn main() {
             local_engine_status,
             local_engine_ensure_running,
             local_engine_stop,
+            mcp_gateway_ping,
             mcp_gateway_request,
             cli_check_status,
             cli_check_all,
