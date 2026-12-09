@@ -473,7 +473,7 @@ export const EDITOR_MODULES = [
       "tests/unit/chat_image_import.test.js",
       "tests/unit/web_image_batch.test.js",
       "scripts/mcp-http-server.mjs", "electron/mcp_gateway_manager.js",
-      "tests/unit/mcp_gateway_manager.test.js", "tests/unit/mcp_http_server.test.js", "tests/e2e/helpers/mcp_http_client.mjs",
+      "tests/unit/mcp_gateway_manager.test.js", "tests/unit/mcp_gateway_scope_persistence.test.js", "tests/unit/mcp_http_server.test.js", "tests/e2e/helpers/mcp_http_client.mjs",
     ],
     related: [
       "workspace", "documents", "inspector", "images", "text",
