@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
 import { CATALOG_DESIGN_SYSTEMS, CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import { filterDesignSystems } from "../../src/canvas/components/settings_design_systems.jsx";
 
 const PUBLIC = resolve(__dirname, "../../public");
 const fileFor = (path) => resolve(PUBLIC, path);
@@ -39,6 +40,20 @@ describe("cn style catalog consistency", () => {
       expect(previews.length, style.slug).toBeGreaterThanOrEqual(2);
       expect(new Set(previews.map((shot) => shot.label)).size, style.slug).toBe(previews.length);
       expect(previews.every((shot) => existsSync(fileFor(shot.src))), style.slug).toBe(true);
+    }
+  });
+
+  it("is reachable by name, Chinese name, tagline and category in the gallery filter", () => {
+    const systems = Object.values(CN_DESIGN_SYSTEMS);
+    for (const style of CN_STYLES) {
+      for (const query of [style.name, style.nameZh, style.tagline, style.taglineZh]) {
+        const hits = filterDesignSystems(systems, { query });
+        expect(hits.some((system) => system.id === style.id), `${style.slug}: ${query}`).toBe(true);
+      }
+      for (const type of style.appTypes ?? []) {
+        const hits = filterDesignSystems(systems, { category: type });
+        expect(hits.some((system) => system.id === style.id), `${style.slug}: category ${type}`).toBe(true);
+      }
     }
   });
 
