@@ -32,6 +32,7 @@
     "test:e2e": "node tests/e2e/agent_tools.e2e.mjs",
     "test:e2e:qa": "node tests/e2e/qa_flows.e2e.mjs",
     "bench:agent": "node scripts/agent-bench/run.mjs --dry-run",
+    "accept:storyboard": "node scripts/agent-storyboard-acceptance.mjs",
     "test:e2e:codex": "node tests/e2e/codex_agent.e2e.mjs",
     "test:e2e:claude": "node tests/e2e/claude_agent.e2e.mjs",
     "dist": "npm run copy:ort && npm run copy:canvaskit && npm run notices && vite build --mode electron && node scripts/build-connector-resource.mjs && node scripts/signing-env.mjs --linux AppImage --publish never && npm run verify:package",

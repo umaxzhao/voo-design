@@ -28,14 +28,17 @@ const OPERATION_PROPERTIES = {
 };
 
 const DESCRIPTION =
-  "Edit the Storyboard that is currently open in the editor. Operations: read, split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo. Returns the current shots, SRT and history availability. All edits use the Storyboard's own undo history.";
+  "Edit the Storyboard that is currently open in the editor. Operations: read, split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo, export. Returns the current shots, SRT and history availability. Use this when the user asks to change shots, order, trims, transitions, subtitles or clip audio; all edits use the Storyboard's own undo history.";
 
 function schema(name) {
+  const alias = name === "clip_edit";
   return {
     type: "function",
     function: {
       name,
-      description: DESCRIPTION,
+      description: alias
+        ? `${DESCRIPTION} This is the clip-level alias of storyboard_edit; prefer storyboard_edit when both are available.`
+        : DESCRIPTION,
       parameters: {
         type: "object",
         properties: OPERATION_PROPERTIES,
