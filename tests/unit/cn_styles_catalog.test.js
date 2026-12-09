@@ -68,6 +68,26 @@ describe("cn-* style mode follows the canvas", () => {
   });
 });
 
+describe("cn-* action text is readable", () => {
+  it("keeps button text at 4.5:1 on every brand colour", () => {
+    const luminance = (hex) => {
+      const n = parseInt(hex.slice(1), 16);
+      const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const contrast = (a, b) => {
+      const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+      return (hi + 0.05) / (lo + 0.05);
+    };
+    for (const style of CN_STYLES) {
+      expect(contrast(style.colors.brand, style.colors.brandInk), style.id).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
+
 describe("cn-* divider colour is its own hairline", () => {
   it("uses the spec's hairline, never the secondary text colour", async () => {
     const { readFileSync } = await import("node:fs");

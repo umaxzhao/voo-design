@@ -53,6 +53,24 @@ const ROLE_MAP = {
   hairline: "line",
 };
 
+/** Relative luminance of a hex colour (WCAG). */
+function relativeLuminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Button text: whichever of white or black reads better on the accent. */
+function readableInk(hex) {
+  const l = relativeLuminance(hex);
+  const withWhite = 1.05 / (l + 0.05);
+  const withBlack = (l + 0.05) / 0.05;
+  return withWhite >= withBlack ? "#FFFFFF" : "#000000";
+}
+
 function roleColors(own) {
   const out = {};
   for (const [name, hex] of Object.entries(own)) {
@@ -62,7 +80,7 @@ function roleColors(own) {
   const accent = Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
   out.brand = out.brand ?? accent ?? own.ink ?? "#000000";
   out.brandHover = out.brand;
-  out.brandInk = "#FFFFFF";
+  out.brandInk = readableInk(out.brand);
   out.paper = out.paper ?? own.canvas ?? "#FFFFFF";
   out.white = out.white ?? own.surface ?? "#FFFFFF";
   out.soft = out.soft ?? own.raised ?? out.paper;
@@ -81,12 +99,7 @@ function fontLine(md) {
 /** Relative luminance of a hex colour, so a dark canvas is detected whatever its first digit is. */
 function isDarkColor(hex) {
   if (typeof hex !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
-  const n = parseInt(hex.slice(1), 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
-    const s = v / 255;
-    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
-  });
-  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25;
+  return relativeLuminance(hex) < 0.25;
 }
 
 const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
