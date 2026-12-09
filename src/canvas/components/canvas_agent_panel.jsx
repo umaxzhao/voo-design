@@ -26,6 +26,7 @@ import {
   upsertSession,
 } from "../agent/session_history.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
+import { restoreDraft } from "./agent-panel/draft_recovery.js";
 import { CLI_MODEL_GROUPS, getModelDisplayLabel, getModelDisplayParts } from "./agent-panel/model_catalog.js";
 import { useModelGroups } from "./agent-panel/use_model_groups.js";
 import { useUserStore } from "../store/user_store.js";
@@ -296,6 +297,7 @@ export default function CanvasAgentPanel({ onClose }) {
         setSelectedModel(generationIntent.modelId);
       }
       const controller = new AbortController();
+      let succeeded = false;
       const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
       useDesignStore.setState({ agentGenerating: true });
@@ -425,6 +427,7 @@ export default function CanvasAgentPanel({ onClose }) {
           history: historyRef.current,
           createdAt: Date.now(),
         });
+        succeeded = true;
       } catch (caught) {
         if (generationIntent) await persistGenerationIfHasLayers(generationIntent);
         if (!controller.signal.aborted) {
@@ -454,10 +457,16 @@ export default function CanvasAgentPanel({ onClose }) {
                 : t("agent.error.insufficientCredits"),
             );
           } else {
-            setError(
+            const retrySeconds = Math.ceil((caught?.retryAfterMs ?? 0) / 1000);
+            const baseText =
               code === CHAT_ERROR.NOT_CONFIGURED
                 ? t("agent.panel.notConfigured")
-                : errorText({ code, message: caught?.message }),
+                : errorText({ code, message: caught?.message });
+            // Surface the server's Retry-After so the wait is not a guess.
+            setError(
+              retrySeconds > 0
+                ? `${baseText} · ${t("agent.error.retryAfter", { seconds: retrySeconds })}`
+                : baseText,
             );
           }
           if (!useDesignStore.getState().agentPanelOpen) {
@@ -466,6 +475,10 @@ export default function CanvasAgentPanel({ onClose }) {
         }
       } finally {
         turnRef.current = null;
+        // Every failure path keeps the user's draft; a success does not.
+        if (!succeeded && !controller.signal.aborted && overrideText === undefined) {
+          setInput((current) => restoreDraft(current, text));
+        }
         if (controller.signal.aborted) {
           clearAgentCursor();
           clearAgentFocusNode();
