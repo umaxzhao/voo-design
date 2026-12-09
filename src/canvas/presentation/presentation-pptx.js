@@ -1,6 +1,6 @@
 import { isDefaultAdjustments, normalizeCornerRadius, resolveCornerRadii } from "../editor/scene_model_core.js";
 import { yieldToMain } from "./yield_to_main.js";
-import { packPresentationPptx } from "./presentation-pptx-zip.js";
+import { packPresentationPptxAsync } from "./presentation-pptx-zip.js";
 import {
   baseEntries,
   contentTypes,
@@ -806,7 +806,7 @@ export async function buildPresentationPptx(
   }
   state.entries.push(["[Content_Types].xml", contentTypes(deck.pages.length)]);
   return {
-    blob: new Blob([packPresentationPptx(state.entries)], {
+    blob: new Blob([await packPresentationPptxAsync(state.entries, { signal })], {
       type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     }),
     warnings: state.warnings,

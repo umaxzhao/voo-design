@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { buildPresentationPptx } from "../../src/canvas/presentation/presentation-pptx.js";
+import { packPresentationPptx, packPresentationPptxAsync } from "../../src/canvas/presentation/presentation-pptx-zip.js";
 
 /** Minimal STORE-only ZIP reader: enough for the PPTX package. */
 function readZip(bytes) {
@@ -110,5 +111,22 @@ describe("PPTX package integrity", () => {
     expect(slide).toContain("今日训练");
     const notes = new TextDecoder().decode(entries.get("ppt/notesSlides/notesSlide1.xml"));
     expect(notes).toContain("备注");
+  });
+
+  it("chunked packing is byte-identical and abortable", async () => {
+    const entries = [
+      ["a.xml", "<a>hello</a>"],
+      ["empty.txt", ""],
+      ["media/big.bin", Uint8Array.from({ length: 512 * 1024 }, (_, index) => (index * 31) % 251)],
+    ];
+    const sync = packPresentationPptx(entries);
+    for (const yieldEvery of [4096, 65536, 1 << 20]) {
+      const asyncBytes = await packPresentationPptxAsync(entries, { yieldEvery });
+      expect(Buffer.compare(Buffer.from(asyncBytes), Buffer.from(sync))).toBe(0);
+    }
+    const controller = new AbortController();
+    controller.abort();
+    await expect(packPresentationPptxAsync(entries, { signal: controller.signal }))
+      .rejects.toMatchObject({ name: "AbortError" });
   });
 });
