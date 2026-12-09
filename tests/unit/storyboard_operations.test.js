@@ -13,6 +13,9 @@ describe("storyboard operations", () => {
     expect(validateStoryboardOperation({ op: "split", index: 0, time: 1 })).toBeNull();
     expect(validateStoryboardOperation({ op: "move", from: 0, to: 1 })).toBeNull();
     expect(validateStoryboardOperation({ op: "export" })).toBeNull();
+    expect(validateStoryboardOperation({ op: "add" })).toBeNull();
+    expect(validateStoryboardOperation({ op: "add", videoUrl: "blob:x", duration: 1 })).toBeNull();
+    expect(validateStoryboardOperation({ op: "add", videoUrl: "blob:x", duration: 0 })).toBe("invalidDuration");
     expect(validateStoryboardOperation({ op: "nope" })).toBe("unsupportedOperation");
     expect(validateStoryboardOperation({ op: "split", index: -1, time: 1 })).toBe("invalidIndex");
     expect(validateStoryboardOperation({ op: "split", index: 0, time: 0 })).toBe("invalidTime");
@@ -28,6 +31,12 @@ describe("storyboard operations", () => {
     expect(list[0].id).not.toBe(shots()[0].id);
     list = applyStoryboardOperation(list, { op: "ripple_delete", index: 1 });
     expect(list).toHaveLength(2);
+  });
+
+  it("adds a shot with real video metadata", () => {
+    const list = applyStoryboardOperation(shots(), { op: "add", videoUrl: "blob:clip", duration: 2, width: 320, height: 180, text: "新镜头" });
+    expect(list).toHaveLength(3);
+    expect(list[2]).toMatchObject({ captionText: "新镜头", state: "generated", videoAsset: { url: "blob:clip", duration: 2, width: 320, height: 180 } });
   });
 
   it("updates transition, subtitle, audio and caption metadata", () => {
