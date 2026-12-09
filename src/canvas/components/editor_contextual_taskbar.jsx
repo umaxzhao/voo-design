@@ -17,7 +17,7 @@ import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storybo
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
 import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
-import { releaseShotAssetUrls } from "../storyboard/storyboard_asset_lifecycle.js";
+import { releaseMovieUrls, releaseShotAssetUrls } from "../storyboard/storyboard_asset_lifecycle.js";
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
@@ -481,8 +481,8 @@ function EditorContextualTaskBar({
   }
   function dropMovie() {
     const movie = renderedMovieRef.current;
-    if (movie?.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
-    if (movie?.srtUrl?.startsWith("blob:")) URL.revokeObjectURL(movie.srtUrl);
+    if (!movie) return;
+    releaseMovieUrls(movie, releasedAssetUrlsRef.current);
     renderedMovieRef.current = null;
     setRenderedMovie(null);
   }
@@ -959,8 +959,8 @@ function EditorContextualTaskBar({
     if (removed?.id && pendingShotRef.current?.shotId === removed.id) {
       cancelPendingShot();
     }
-    if (removed?.videoAsset?.url?.startsWith("blob:")) {
-      URL.revokeObjectURL(removed.videoAsset.url);
+    if (removed?.videoAsset) {
+      releaseShotAssetUrls([removed], releasedAssetUrlsRef.current);
     }
     commitStoryboard((shots) => (shots ?? []).filter((_, i) => i !== index));
   };
@@ -1141,8 +1141,8 @@ function EditorContextualTaskBar({
     commitStoryboard((shots) =>
       (shots ?? []).map((shot, i) => {
         if (i !== index) return shot;
-        if (shot.videoAsset?.url?.startsWith("blob:")) {
-          URL.revokeObjectURL(shot.videoAsset.url);
+        if (shot.videoAsset) {
+          releaseShotAssetUrls([shot], releasedAssetUrlsRef.current);
         }
         return {
           ...shot,
