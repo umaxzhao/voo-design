@@ -805,10 +805,21 @@ export async function buildPresentationPptx(
     await yieldToMain();
   }
   state.entries.push(["[Content_Types].xml", contentTypes(deck.pages.length)]);
-  return {
-    blob: new Blob([await packPresentationPptxAsync(state.entries, { signal })], {
-      type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
-    }),
-    warnings: state.warnings,
+  const mark = (label) => {
+    try { performance.mark(label); } catch {}
   };
+  const measure = (name, start, end) => {
+    try { performance.measure(name, start, end); } catch {}
+  };
+  mark("voo-export:pack:start");
+  const packed = await packPresentationPptxAsync(state.entries, { signal });
+  mark("voo-export:pack:end");
+  measure("voo-export:pack", "voo-export:pack:start", "voo-export:pack:end");
+  mark("voo-export:blob:start");
+  const blob = new Blob([packed], {
+    type: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  });
+  mark("voo-export:blob:end");
+  measure("voo-export:blob", "voo-export:blob:start", "voo-export:blob:end");
+  return { blob, warnings: state.warnings };
 }
