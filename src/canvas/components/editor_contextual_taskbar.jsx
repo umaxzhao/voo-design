@@ -502,7 +502,39 @@ function EditorContextualTaskBar({
           return read();
         }
         if (operation.op === "export") {
-          return renderStoryboardMp4().then(() => ({ ...read(), exported: true }));
+          return (async () => {
+          const movie = await renderStoryboardMp4();
+          if (!movie) return { ...read(), exported: false };
+          const limit = 24 * 1024 * 1024;
+          let mp4Base64 = null;
+          let mp4TooLarge = false;
+          if (movie.blob.size <= limit) {
+            const bytes = new Uint8Array(await movie.blob.arrayBuffer());
+            let binary = "";
+            for (let i = 0; i < bytes.length; i += 8192) {
+              binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            }
+            mp4Base64 = btoa(binary);
+          } else {
+            mp4TooLarge = true;
+          }
+          return {
+            ...read(),
+            exported: true,
+            movie: {
+              filename: movie.filename,
+              srtFilename: movie.srtFilename,
+              srt: movie.srt,
+              duration: movie.duration,
+              frames: movie.frames,
+              width: movie.width,
+              height: movie.height,
+              partial: movie.partial,
+              mp4Base64,
+              mp4TooLarge,
+            },
+          };
+          })();
         }
         if (!storyboardRef.current?.length) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
