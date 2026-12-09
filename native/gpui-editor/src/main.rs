@@ -24,6 +24,94 @@ fn parse_flag(value: &str) -> Result<bool, String> {
     }
 }
 
+/// Apply one frame/auto-layout property with validation.
+fn apply_frame_property(document: &mut document::Document, id: &str, key: &str, value: &str) -> Result<(), String> {
+    if key == "parent" {
+        if !document.nodes.iter().any(|candidate| candidate.id == value) {
+            return Err(format!("missing parent {value}"));
+        }
+        let node = document.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing layer {id}"))?;
+        node.parent_id = Some(value.to_owned());
+        return Ok(());
+    }
+    let node = document.nodes.iter_mut().find(|node| node.id == id)
+        .ok_or_else(|| format!("missing layer {id}"))?;
+    let layout_keys = ["direction", "gap", "crossGap", "padding", "paddingTop", "paddingRight",
+        "paddingBottom", "paddingLeft", "justifyContent", "alignItems", "alignContent", "wrap",
+        "widthMode", "heightMode"];
+    if layout_keys.contains(&key) {
+        let mut layout = node.extra.get("autoLayout").and_then(serde_json::Value::as_object).cloned()
+            .unwrap_or_default();
+        match key {
+            "direction" => {
+                if value != "horizontal" && value != "vertical" {
+                    return Err(format!("direction must be horizontal or vertical, got {value:?}"));
+                }
+                layout.insert("direction".into(), serde_json::Value::String(value.to_owned()));
+            }
+            "gap" | "crossGap" => {
+                let number = parse_number(value, key)?;
+                if number < 0.0 { return Err(format!("{key} must be >= 0")); }
+                layout.insert(key.into(), serde_json::Value::from(number));
+            }
+            "padding" => {
+                let parts: Vec<&str> = value.split(',').collect();
+                let numbers: Vec<f32> = match parts.as_slice() {
+                    [all] => vec![parse_number(all, "padding")?; 4],
+                    [vertical, horizontal] => vec![parse_number(vertical, "padding")?, parse_number(horizontal, "padding")?,
+                        parse_number(vertical, "padding")?, parse_number(horizontal, "padding")?],
+                    [top, right, bottom, left] => vec![parse_number(top, "padding")?, parse_number(right, "padding")?,
+                        parse_number(bottom, "padding")?, parse_number(left, "padding")?],
+                    _ => return Err("padding=all | vertical,horizontal | top,right,bottom,left".into()),
+                };
+                if numbers.iter().any(|number| *number < 0.0) { return Err("padding must be >= 0".into()); }
+                layout.insert("padding".into(), serde_json::json!({
+                    "top": numbers[0], "right": numbers[1], "bottom": numbers[2], "left": numbers[3]
+                }));
+            }
+            "paddingTop" | "paddingRight" | "paddingBottom" | "paddingLeft" => {
+                let number = parse_number(value, key)?;
+                if number < 0.0 { return Err(format!("{key} must be >= 0")); }
+                let side = &key["padding".len()..];
+                let side = format!("{}{}", side[..1].to_lowercase(), &side[1..]);
+                let mut padding = layout.get("padding").and_then(serde_json::Value::as_object).cloned()
+                    .unwrap_or_default();
+                padding.insert(side, serde_json::Value::from(number));
+                layout.insert("padding".into(), serde_json::Value::Object(padding));
+            }
+            "justifyContent" | "alignItems" | "alignContent" => {
+                if !["start", "center", "end", "space-between", "space-around", "space-evenly", "stretch"].contains(&value) {
+                    return Err(format!("unknown {key} {value:?}"));
+                }
+                layout.insert(key.into(), serde_json::Value::String(value.to_owned()));
+            }
+            "wrap" => { layout.insert("wrap".into(), serde_json::Value::Bool(parse_flag(value)?)); }
+            "widthMode" | "heightMode" => {
+                if value != "hug" && value != "fixed" { return Err(format!("{key} must be hug or fixed")); }
+                layout.insert(key.into(), serde_json::Value::String(value.to_owned()));
+            }
+            _ => {}
+        }
+        node.extra.insert("autoLayout".into(), serde_json::Value::Object(layout));
+        return Ok(());
+    }
+    match key {
+        "x" => { let x = parse_number(value, "x")?; node.x = x; }
+        "y" => { let y = parse_number(value, "y")?; node.y = y; }
+        "width" => { let width = parse_number(value, "width")?; if width < 1.0 { return Err("width must be at least 1".into()); } node.width = width; }
+        "height" => { let height = parse_number(value, "height")?; if height < 1.0 { return Err("height must be at least 1".into()); } node.height = height; }
+        "clip" => { node.extra.insert("clipContent".into(), serde_json::Value::Bool(parse_flag(value)?)); }
+        "cornerRadius" => {
+            let radius = parse_number(value, "cornerRadius")?;
+            if radius < 0.0 { return Err("cornerRadius must be >= 0".into()); }
+            node.extra.insert("cornerRadius".into(), serde_json::Value::from(radius));
+        }
+        other => return Err(format!("unknown frame property {other}")),
+    }
+    Ok(())
+}
+
 /// Apply one node property with validation.
 fn apply_node_property(document: &mut document::Document, id: &str, key: &str, value: &str) -> Result<(), String> {
     let node = document.nodes.iter().find(|node| node.id == id)
@@ -136,6 +224,158 @@ fn parse_number(value: &str, label: &str) -> Result<f32, String> {
 
 fn parse_index(value: &str, label: &str) -> Result<usize, String> {
     value.trim().parse().map_err(|_| format!("{label} must be an anchor index, got {value:?}"))
+}
+
+/// Reference problems that `Document::validate` cannot see: masks, clips,
+/// assets and component sources must resolve inside the document.
+fn node_reference_errors(document: &document::Document, assets: &[voo::Asset]) -> Vec<String> {
+    let has_node = |id: &str| document.nodes.iter().any(|node| node.id == id);
+    let has_asset = |id: &str| assets.iter().any(|asset| asset.id == id);
+    let mut errors = Vec::new();
+    for node in &document.nodes {
+        if let Some(mask) = node.mask_id() {
+            if !has_node(mask) { errors.push(format!("{}: missing mask {mask}", node.id)); }
+        }
+        if let Some(clip) = node.clip_to() {
+            if !has_node(clip) { errors.push(format!("{}: missing clip {clip}", node.id)); }
+        }
+        if let Some(asset) = node.extra.get("imageId").and_then(serde_json::Value::as_str) {
+            if !has_asset(asset) { errors.push(format!("{}: missing image asset {asset}", node.id)); }
+        }
+        if let Some(asset) = node.extra.get("assetId").and_then(serde_json::Value::as_str) {
+            let external = asset.starts_with("http://") || asset.starts_with("https://") || asset.starts_with("data:");
+            if !external && !has_asset(asset) { errors.push(format!("{}: missing asset {asset}", node.id)); }
+        }
+        if node.kind == "canvasInstance" {
+            if let Some(source) = node.extra.get("sourceCanvasId").and_then(serde_json::Value::as_str) {
+                if !document.has_component(source) {
+                    errors.push(format!("{}: missing component {source}", node.id));
+                }
+            }
+        }
+    }
+    errors
+}
+
+/// Validate the live scene and every stored page scene without mutating the
+/// project. Pages are activated on a clone.
+fn reference_errors(document: &document::Document, assets: &[voo::Asset]) -> Vec<String> {
+    let mut errors = node_reference_errors(document, assets);
+    for (page, name) in document.pages() {
+        let mut scene = document.clone();
+        if !scene.activate_page(&page) {
+            errors.push(format!("page {page} ({name}): no scene"));
+            continue;
+        }
+        if let Err(error) = scene.validate() { errors.push(format!("page {page} ({name}): {error}")); }
+        errors.extend(node_reference_errors(&scene, assets).into_iter()
+            .map(|error| format!("page {page} ({name}): {error}")));
+    }
+    errors
+}
+
+/// Read-only JSON summary used by agents to inspect a document.
+fn inspect_project(project: &voo::Project) -> serde_json::Value {
+    let document = &project.document;
+    let mut kinds = std::collections::BTreeMap::new();
+    for node in &document.nodes { *kinds.entry(node.kind.as_str()).or_insert(0usize) += 1; }
+    let layers: Vec<serde_json::Value> = document.nodes.iter().map(|node| serde_json::json!({
+        "id": node.id,
+        "kind": node.kind,
+        "name": node.extra.get("name").and_then(serde_json::Value::as_str).unwrap_or(&node.kind),
+        "parent": node.parent_id,
+        "frame": node.is_frame,
+        "visible": node.visible,
+        "x": node.x, "y": node.y, "width": node.width, "height": node.height,
+    })).collect();
+    let pages: Vec<serde_json::Value> = document.pages().into_iter()
+        .map(|(id, name)| serde_json::json!({ "id": id, "name": name })).collect();
+    let mut errors = Vec::new();
+    if let Err(error) = document.validate() { errors.push(error); }
+    errors.extend(reference_errors(document, &project.assets));
+    serde_json::json!({
+        "path": project.path.display().to_string(),
+        "width": document.width, "height": document.height,
+        "nodes": document.nodes.len(),
+        "kinds": kinds,
+        "hidden": document.nodes.iter().filter(|node| !node.visible).count(),
+        "frames": document.nodes.iter().filter(|node| node.is_frame).count(),
+        "components": document.extra.get("components").and_then(serde_json::Value::as_object)
+            .map_or(0, |components| components.len()),
+        "instances": document.nodes.iter().filter(|node| node.kind == "canvasInstance").count(),
+        "assets": project.assets.len(),
+        "pages": pages,
+        "activePage": document.active_page_id(),
+        "valid": errors.is_empty(),
+        "errors": errors,
+        "layers": layers,
+    })
+}
+
+/// Parse the `<verb>` or `<verb>:<count>` form of a history step.
+fn history_count(step: &str, verb: &str) -> Result<usize, String> {
+    let Some((_, count)) = step.split_once(':') else { return Ok(1) };
+    let count: usize = count.parse()
+        .map_err(|_| format!("{verb} count must be a positive integer, got {count:?}"))?;
+    if count == 0 { return Err(format!("{verb} count must be at least 1")); }
+    Ok(count)
+}
+
+/// Apply `set:<id>:<key>=<value>`, `undo[:<n>]` and `redo[:<n>]` steps through
+/// one History, then save. Nothing is written when a step fails.
+fn run_history(input: &str, output: &str, steps: &[String]) -> Result<String, String> {
+    if steps.is_empty() {
+        return Err("history needs at least one step: set:<id>:<key>=<value>, undo[:<n>], redo[:<n>]".into());
+    }
+    let project = voo::Project::open(input)?;
+    let assets = project.assets;
+    let mut history = document::History::new(project.document);
+    for step in steps {
+        if let Some(rest) = step.strip_prefix("set:") {
+            let (id, pair) = rest.split_once(':').ok_or("set steps are set:<id>:<key>=<value>")?;
+            let (key, value) = pair.split_once('=').ok_or("set steps are set:<id>:<key>=<value>")?;
+            if !history.document().nodes.iter().any(|node| node.id == id) {
+                return Err(format!("missing layer {id}"));
+            }
+            history.commit(|document| apply_node_property(document, id, key, value))?;
+        } else if step == "undo" || step.starts_with("undo:") {
+            for _ in 0..history_count(step, "undo")? {
+                if !history.undo() { return Err("nothing to undo".into()); }
+            }
+        } else if step == "redo" || step.starts_with("redo:") {
+            for _ in 0..history_count(step, "redo")? {
+                if !history.redo() { return Err("nothing to redo".into()); }
+            }
+        } else {
+            return Err(format!("unknown history step {step:?}"));
+        }
+    }
+    history.document().validate()?;
+    voo::Project { path: PathBuf::from(output), document: history.document().clone(), assets }.save()?;
+    Ok(format!("saved {output} ({} nodes)", history.document().nodes.len()))
+}
+
+/// Combine layers with a boolean operation and save the result.
+fn run_boolean(input: &str, output: &str, operation: &str, targets: &str) -> Result<String, String> {
+    let ids: std::collections::HashSet<String> = targets.split(',').map(str::to_owned).collect();
+    if ids.is_empty() || ids.contains("") { return Err("boolean needs layer ids".into()); }
+    let project = voo::Project::open(input)?;
+    let assets = project.assets;
+    let mut history = document::History::new(project.document);
+    for id in &ids {
+        if !history.document().nodes.iter().any(|node| node.id == *id) {
+            return Err(format!("missing layer {id}"));
+        }
+    }
+    let mut result = None;
+    history.commit(|document| {
+        result = document.boolean_selection(&ids, operation)?;
+        Ok(())
+    })?;
+    let result = result.ok_or("boolean needs at least two selected layers")?;
+    history.document().validate()?;
+    voo::Project { path: PathBuf::from(output), document: history.document().clone(), assets }.save()?;
+    Ok(format!("{operation} -> {result}"))
 }
 
 /// Apply one pen action to a path layer.
@@ -343,6 +583,99 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--inspect") {
+        let Some(input) = args.get(2) else {
+            eprintln!("usage: voo-gpui-editor --inspect <input.voo>");
+            return ExitCode::FAILURE;
+        };
+        return match voo::Project::open(input) {
+            Ok(project) => match serde_json::to_string_pretty(&inspect_project(&project)) {
+                Ok(text) => { println!("{text}"); ExitCode::SUCCESS }
+                Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+            },
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--validate") {
+        let Some(input) = args.get(2) else {
+            eprintln!("usage: voo-gpui-editor --validate <input.voo>");
+            return ExitCode::FAILURE;
+        };
+        let run = || -> Result<String, String> {
+            let project = voo::Project::open(input)?;
+            let mut errors = Vec::new();
+            if let Err(error) = project.document.validate() { errors.push(error); }
+            errors.extend(reference_errors(&project.document, &project.assets));
+            if !errors.is_empty() { return Err(errors.join("\n")); }
+            Ok(format!("ok: {input} ({} nodes, {} pages, {} assets)",
+                project.document.nodes.len(), project.document.pages().len(), project.assets.len()))
+        };
+        return match run() {
+            Ok(message) => { println!("{message}"); ExitCode::SUCCESS }
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--frame") {
+        let (Some(input), Some(output), Some(target)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --frame <in.voo> <out.voo> <id|new> key=value ...");
+            eprintln!("keys: parent x y width height direction gap crossGap padding paddingTop.. justifyContent alignItems alignContent wrap widthMode heightMode clip cornerRadius");
+            return ExitCode::FAILURE;
+        };
+        let properties: Vec<(String, String)> = args[5..].iter()
+            .filter_map(|pair| pair.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
+            .collect();
+        let run = || -> Result<(), String> {
+            if properties.len() != args.len().saturating_sub(5) {
+                return Err("frame properties are key=value".into());
+            }
+            let project = voo::Project::open(input)?;
+            let assets = project.assets;
+            let mut history = document::History::new(project.document);
+            let target = target.clone();
+            history.commit(|document| {
+                let id = if target == "new" {
+                    let parent = properties.iter().find(|(key, _)| key == "parent").map(|(_, value)| value.clone());
+                    if let Some(parent) = &parent {
+                        if !document.nodes.iter().any(|node| &node.id == parent) {
+                            return Err(format!("missing parent {parent}"));
+                        }
+                    }
+                    let read = |key: &str, fallback: f32| -> f32 {
+                        properties.iter().find(|(name, _)| name == key)
+                            .and_then(|(_, value)| value.parse::<f32>().ok()).unwrap_or(fallback)
+                    };
+                    let (x, y) = (read("x", 20.0), read("y", 20.0));
+                    let (width, height) = (read("width", 200.0), read("height", 200.0));
+                    let mut node = document::Node::frame(x, y, width.max(1.0), height.max(1.0));
+                    node.parent_id = parent.clone();
+                    let id = node.id.clone();
+                    let insert_at = parent.as_ref().and_then(|parent| {
+                        document.subtree_ids(&std::collections::HashSet::from([parent.clone()]))
+                            .iter().filter_map(|child| document.nodes.iter().position(|node| &node.id == child))
+                            .max().map(|index| index + 1)
+                    }).unwrap_or(document.nodes.len());
+                    document.nodes.insert(insert_at, node);
+                    document.touch();
+                    id
+                } else {
+                    if !document.nodes.iter().any(|node| node.id == target) {
+                        return Err(format!("missing layer {target}"));
+                    }
+                    target.clone()
+                };
+                for (key, value) in &properties {
+                    apply_frame_property(document, &id, key, value)?;
+                }
+                Ok(())
+            })?;
+            voo::Project { path: std::path::PathBuf::from(output),
+                document: history.document().clone(), assets }.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     if args.get(1).map(String::as_str) == Some("--node") {
         let (Some(input), Some(output), Some(targets)) = (args.get(2), args.get(3), args.get(4)) else {
             eprintln!("usage: voo-gpui-editor --node <in.voo> <out.voo> <id[,id...]> key=value ...");
@@ -497,6 +830,28 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--history") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --history <in.voo> <out.voo> <step>...");
+            eprintln!("steps: set:<id>:<key>=<value>, undo[:<n>], redo[:<n>]");
+            return ExitCode::FAILURE;
+        };
+        return match run_history(input, output, &args[4..]) {
+            Ok(message) => { println!("{message}"); ExitCode::SUCCESS }
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--boolean") {
+        let (Some(input), Some(output), Some(operation), Some(targets)) =
+            (args.get(2), args.get(3), args.get(4), args.get(5)) else {
+            eprintln!("usage: voo-gpui-editor --boolean <in.voo> <out.voo> union|subtract|intersect|exclude <id[,id...]>");
+            return ExitCode::FAILURE;
+        };
+        return match run_boolean(input, output, operation, targets) {
+            Ok(message) => { eprintln!("{message}"); ExitCode::SUCCESS }
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     if args.get(1).map(String::as_str) == Some("--component") {
         let (Some(input), Some(output), Some(operation)) = (args.get(2), args.get(3), args.get(4)) else {
             eprintln!("usage: voo-gpui-editor --component <in.voo> <out.voo> create|swap|variant|reset-layer ...");
@@ -614,4 +969,32 @@ fn main() -> ExitCode {
         .detach();
     });
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reference_errors_report_dangling_links_and_assets() {
+        let mut document = document::Document::new(100.0, 100.0);
+        let rect = document.add(document::Node::rect(0.0, 0.0, 10.0, 10.0));
+        let node = document.nodes.iter_mut().find(|node| node.id == rect).unwrap();
+        node.extra.insert("maskId".into(), serde_json::json!("missing-mask"));
+        node.extra.insert("clipTo".into(), serde_json::json!("missing-clip"));
+        node.extra.insert("imageId".into(), serde_json::json!("missing-image"));
+        let errors = reference_errors(&document, &[]);
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        for expected in ["missing-mask", "missing-clip", "missing-image"] {
+            assert!(errors.iter().any(|error| error.contains(expected)), "{errors:?}");
+        }
+    }
+
+    #[test]
+    fn history_count_parses_verbs_and_rejects_zero() {
+        assert_eq!(history_count("undo", "undo").unwrap(), 1);
+        assert_eq!(history_count("undo:3", "undo").unwrap(), 3);
+        assert!(history_count("undo:0", "undo").is_err());
+        assert!(history_count("undo:many", "undo").is_err());
+    }
 }
