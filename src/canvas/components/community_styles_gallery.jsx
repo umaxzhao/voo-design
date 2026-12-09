@@ -19,12 +19,17 @@ function displayName(style, locale) {
 
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
 function ReferenceSet({ style, all = false }) {
-  // The card uses the light 640-wide variant when the index provides one;
-  // the detail view keeps every full-size preview.
+  // The card uses the light 640-wide variant when the index provides one.
+  // The detail view shows one full-size preview at a time and fetches the
+  // others only when the reader switches to them.
+  const [activeShot, setActiveShot] = useState(0);
+  useEffect(() => setActiveShot(0), [style.id]);
   const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
+  const current = Math.min(activeShot, shots.length - 1);
+  const visible = all ? [shots[current]] : shots;
   return (
     <div data-testid="community-style-stage" className="flex flex-col gap-2">
-      {shots.map((shot) => (
+      {visible.map((shot) => (
         <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
           <img
             src={shot.src}
@@ -38,6 +43,23 @@ function ReferenceSet({ style, all = false }) {
           )}
         </figure>
       ))}
+      {all && shots.length > 1 && (
+        <div role="group" aria-label="Preview image" className="flex flex-wrap gap-1">
+          {shots.map((shot, index) => (
+            <button
+              key={shot.src}
+              type="button"
+              aria-pressed={index === current}
+              onClick={() => setActiveShot(index)}
+              className={`h-8 rounded-lg px-2.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50 ${
+                index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
+              }`}
+            >
+              {shot.label}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
