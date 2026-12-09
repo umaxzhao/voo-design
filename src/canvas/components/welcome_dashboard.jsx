@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from "react";
+import React, { lazy, Suspense, useEffect, useState, useRef } from "react";
 import { Trash2 } from "lucide-react";
 import { useDesignStore } from "../../store/design_store.js";
 import { useI18n } from "../use_i18n.js";
@@ -15,7 +15,7 @@ import {
   DEFAULT_DESIGN_SYSTEM_SETTING,
   saveDefaultDesignSystemId,
 } from "../editor/design_system_registry.js";
-import CommunityTemplatesView from "./community_templates_view.jsx";
+const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx"));
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
 import { useWelcomeFiles } from "./welcome_dashboard/use_welcome_files.js";
@@ -382,14 +382,16 @@ export default function WelcomeDashboard() {
         {/* =================== TAB 5: COMMUNITY TEMPLATES & DESIGN SYSTEMS =================== */}
         {activeTab === "design-systems" && (
           <div className="flex-1 p-8 max-w-6xl w-full mx-auto space-y-6">
-            <CommunityTemplatesView
-              onUseTemplate={handleSelectOnlineTemplate}
-              onSelectDesignStyle={(style) => {
-                handleSelectDesignSystem(style.id);
-                void saveDefaultDesignSystemId(style.id);
-                setActiveTab("home");
-              }}
-            />
+            <Suspense fallback={<p role="status" className="py-12 text-center text-xs text-neutral-400">{t("common.loading")}</p>}>
+              <CommunityTemplatesView
+                onUseTemplate={handleSelectOnlineTemplate}
+                onSelectDesignStyle={(style) => {
+                  handleSelectDesignSystem(style.id);
+                  void saveDefaultDesignSystemId(style.id);
+                  setActiveTab("home");
+                }}
+              />
+            </Suspense>
           </div>
         )}
 
