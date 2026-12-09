@@ -2230,7 +2230,10 @@ impl EditorView {
                 let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
                 let selected_here = editing && selection.0 < selection.1
                     && start >= selection.0 && start < selection.1;
-                let segment = content.get(start..end).unwrap_or("");
+                // Runs index the raw text, so the case transform is applied
+                // per segment instead of over the whole line.
+                let segment = apply_text_case(content.get(start..end).unwrap_or(""),
+                    node.extra.get("textCase").and_then(Value::as_str));
                 if segment.is_empty() { continue; }
                 let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
                 let family = style_value("fontFamily").and_then(Value::as_str).map(str::to_owned)
@@ -2270,7 +2273,7 @@ impl EditorView {
                 selected_here.hash(&mut segment_variant);
                 underlined.hash(&mut segment_variant);
                 struck.hash(&mut segment_variant);
-                let segment_key = shape_key(segment, segment_size, &run.font.family, weight, italic,
+                let segment_key = shape_key(&segment, segment_size, &run.font.family, weight, italic,
                     segment_variant.finish());
                 let shaped = self.shape_cache.get_or_insert(segment_key, || window.text_system().shape_line(
                     SharedString::from(segment.to_owned()), px(segment_size),
@@ -5143,7 +5146,8 @@ pub(crate) fn document_to_svg_with(
                             _ => node.x,
                         };
                         for (start, end, style) in segments {
-                            let segment = content.get(start..end).unwrap_or("");
+                            let segment = apply_text_case(&content[start..end],
+                                node.extra.get("textCase").and_then(Value::as_str));
                             if segment.is_empty() { continue; }
                             let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
                             let segment_size = style_value("fontSize").and_then(Value::as_f64)
@@ -5151,7 +5155,7 @@ pub(crate) fn document_to_svg_with(
                             let segment_weight = font_weight_value(style_value("fontWeight"), weight);
                             let segment_family = style_value("fontFamily").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| family.clone());
-                            let segment_family = emoji_fallback_family(segment, &segment_family);
+                            let segment_family = emoji_fallback_family(&segment, &segment_family);
                             let segment_fill = style_value("fill").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
                             let segment_italic = style_value("italic").and_then(Value::as_bool)
@@ -5168,8 +5172,8 @@ pub(crate) fn document_to_svg_with(
                                 "    <text x=\"{pen}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{segment_size}\" font-weight=\"{segment_weight}\"{}{segment_decoration} text-anchor=\"start\">{}</text>\n",
                                 svg_escape(&segment_fill), svg_escape(&segment_family),
                                 if segment_italic { " font-style=\"italic\"" } else { "" },
-                                svg_escape(segment)));
-                            pen += width_of(segment, segment_size, &segment_family, segment_weight, segment_italic);
+                                svg_escape(&segment)));
+                            pen += width_of(&segment, segment_size, &segment_family, segment_weight, segment_italic);
                         }
                     }
                     line_start = line_end + 1;
@@ -6311,6 +6315,22 @@ mod tests {
             let display = binding_display(binding);
             assert!(SHORTCUTS.iter().any(|shortcut| shortcut.keys.eq_ignore_ascii_case(&display)), "{display}");
         }
+    }
+
+    #[test]
+    fn text_case_applies_inside_inline_runs() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut node = Node::text(10.0, 10.0, "hello world");
+        node.extra.insert("textCase".into(), Value::String("upper".into()));
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 5, "fontWeight": "bold" },
+            { "start": 6, "end": 11, "fill": "#ff0000" }
+        ]));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains(">HELLO</text>"), "{svg}");
+        assert!(svg.contains(">WORLD</text>"), "{svg}");
+        assert!(!svg.contains("hello"), "{svg}");
     }
 
     #[test]

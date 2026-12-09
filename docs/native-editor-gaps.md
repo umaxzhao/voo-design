@@ -6,6 +6,10 @@ common work, P2 is polish. Every item names how it is accepted.
 Batch 1 (text + compositing consistency) is done: A3, A4, A5 and B1 are fixed
 on main; the rows stay for their acceptance criteria.
 
+Batch 2: A9 is fixed (case applies per run segment). A1 and A2 are blocked by
+GPUI's public API (no glyph or text rotation); A6 stays a documented
+approximation; A7 (selection in the CoreText path) is still open.
+
 ## A. Text rendering consistency
 
 | # | Gap | P | Acceptance |
