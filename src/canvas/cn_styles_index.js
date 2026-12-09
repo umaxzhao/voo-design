@@ -47,6 +47,7 @@ export const CN_STYLES = Object.freeze([
       "bold-graphic"
     ],
     "coverImage": "community/brand-references/thumbs/cn-618-party.png",
+    "cardPreview": "community/brand-references/previews/cn-618-party-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-618-party/DESIGN.md",
     "designMdUrl": "community/design-md/cn-618-party/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -77,6 +78,7 @@ export const CN_STYLES = Object.freeze([
       "editorial-print"
     ],
     "coverImage": "community/brand-references/thumbs/cn-anniversary-memory.png",
+    "cardPreview": "community/brand-references/previews/cn-anniversary-memory-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-anniversary-memory/DESIGN.md",
     "designMdUrl": "community/design-md/cn-anniversary-memory/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -107,6 +109,7 @@ export const CN_STYLES = Object.freeze([
       "playful-illustrated"
     ],
     "coverImage": "community/brand-references/thumbs/cn-blind-box.png",
+    "cardPreview": "community/brand-references/previews/cn-blind-box-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-blind-box/DESIGN.md",
     "designMdUrl": "community/design-md/cn-blind-box/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -137,6 +140,7 @@ export const CN_STYLES = Object.freeze([
       "playful-illustrated"
     ],
     "coverImage": "community/brand-references/thumbs/cn-checkin-challenge.png",
+    "cardPreview": "community/brand-references/previews/cn-checkin-challenge-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-checkin-challenge/DESIGN.md",
     "designMdUrl": "community/design-md/cn-checkin-challenge/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -167,6 +171,7 @@ export const CN_STYLES = Object.freeze([
       "bold-graphic"
     ],
     "coverImage": "community/brand-references/thumbs/cn-double11-rush.png",
+    "cardPreview": "community/brand-references/previews/cn-double11-rush-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-double11-rush/DESIGN.md",
     "designMdUrl": "community/design-md/cn-double11-rush/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -290,6 +295,7 @@ export const CN_STYLES = Object.freeze([
       "bold-graphic"
     ],
     "coverImage": "community/brand-references/thumbs/cn-flash-sale.png",
+    "cardPreview": "community/brand-references/previews/cn-flash-sale-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-flash-sale/DESIGN.md",
     "designMdUrl": "community/design-md/cn-flash-sale/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -568,6 +574,7 @@ export const CN_STYLES = Object.freeze([
       "playful-illustrated"
     ],
     "coverImage": "community/brand-references/thumbs/cn-school-season.png",
+    "cardPreview": "community/brand-references/previews/cn-school-season-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-school-season/DESIGN.md",
     "designMdUrl": "community/design-md/cn-school-season/DESIGN.md",
     "sourceName": "VOO 原创",
@@ -598,6 +605,7 @@ export const CN_STYLES = Object.freeze([
       "retro-tactile"
     ],
     "coverImage": "community/brand-references/thumbs/cn-spring-red-packet.png",
+    "cardPreview": "community/brand-references/previews/cn-spring-red-packet-cn-mobile-640.png",
     "cardUrl": "community/design-md/cn-spring-red-packet/DESIGN.md",
     "designMdUrl": "community/design-md/cn-spring-red-packet/DESIGN.md",
     "sourceName": "VOO 原创",
