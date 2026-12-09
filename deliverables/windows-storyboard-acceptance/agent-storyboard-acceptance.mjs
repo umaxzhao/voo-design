@@ -16,6 +16,8 @@
  *   VOO_ACCEPT_REPORT=/path/report.json
  */
 import fs from "node:fs";
+import path from "node:path";
+import { createHash } from "node:crypto";
 
 const instruction =
   process.argv.slice(2).join(" ").trim() ||
@@ -88,7 +90,7 @@ async function mcp(frame) {
 
 const transcript = [];
 const callOrder = [];
-const artifacts = { mp4: false, srt: null };
+const artifacts = { mp4: false, mp4Path: null, mp4Sha256: null, srt: null, srtPath: null, duration: null, frames: null, partial: false };
 const report = {
   model: MODEL,
   instruction: redactSecrets(instruction),
@@ -182,9 +184,24 @@ try {
       if (!isError && ["storyboard_edit", "clip_edit"].includes(name) && args.op === "export") {
         let exported = null;
         try { exported = JSON.parse(text); } catch { exported = null; }
-        if (exported?.exported) {
+        const movie = exported?.movie;
+        const reportBase = process.env.VOO_ACCEPT_REPORT
+          ? path.resolve(process.env.VOO_ACCEPT_REPORT).replace(/\.json$/i, "")
+          : path.join(process.cwd(), `storyboard-acceptance-${Date.now()}`);
+        if (movie?.mp4Base64) {
+          const bytes = Buffer.from(movie.mp4Base64, "base64");
+          artifacts.mp4Path = `${reportBase}.mp4`;
+          fs.writeFileSync(artifacts.mp4Path, bytes);
           artifacts.mp4 = true;
-          artifacts.srt = typeof exported.srt === "string" ? exported.srt : null;
+          artifacts.mp4Sha256 = createHash("sha256").update(bytes).digest("hex");
+          artifacts.duration = movie.duration ?? null;
+          artifacts.frames = movie.frames ?? null;
+          artifacts.partial = Boolean(movie.partial);
+        }
+        if (typeof movie?.srt === "string") {
+          artifacts.srt = movie.srt;
+          artifacts.srtPath = `${reportBase}.srt`;
+          fs.writeFileSync(artifacts.srtPath, movie.srt);
         }
       }
       transcript.push({ type: "tool_result", name, isError, text: redactSecrets(String(text)).slice(0, 4000) });
@@ -195,9 +212,11 @@ try {
   if (!report.modelChose.length) {
     report.reason = "The model never chose storyboard_edit or clip_edit.";
   } else if (!artifacts.mp4) {
-    report.reason = "The model edited but never exported an MP4.";
+    report.reason = "The model edited but never exported a usable MP4 artifact.";
   } else if (artifacts.srt === null) {
     report.reason = "The export returned no SRT text.";
+  } else if (artifacts.partial) {
+    report.reason = "The export was partial; retry the failed shot before accepting.";
   } else {
     report.passed = true;
     report.reason = "The model chose Storyboard tools, edited, exported MP4 and produced SRT.";

@@ -421,7 +421,7 @@ export const EDITOR_MODULES = [
       "src/store/design_store.js", "src/store/editor-panel-actions.js", "tests/unit/editor-panel-actions.test.js",
       "scripts/generate-third-party-notices.mjs", "scripts/bundled-third-party-notices.mjs", "scripts/license-texts/*", "scripts/verify-package.mjs",
       "NOTICE", "tests/e2e/agent-cancel-harness.jsx", "tests/e2e/editor-browser-server.mjs", "tests/e2e/editor-browser-fixture.mjs",
-      "tests/unit/third_party_notices.test.js", "tests/unit/package_contents.test.js", "src/canvas/agent/*", "src/canvas/mcp/*", "tests/unit/canvas_storyboard_tool.test.js", "tests/unit/agent_storyboard_acceptance.test.js",
+      "tests/unit/third_party_notices.test.js", "tests/unit/package_contents.test.js", "src/canvas/agent/*", "src/canvas/mcp/*", "tests/unit/canvas_storyboard_tool.test.js", "tests/unit/agent_storyboard_acceptance.test.js", "tests/unit/windows_acceptance_verifier.test.js",
       "scripts/build-tauri-cli-bridge.mjs", "src-tauri/resources/mcp/*", "tests/unit/html_pipeline/incremental.test.js",
       "src/canvas/collab/*", "src/canvas/comments/*", "src/canvas/components/agent-panel/*", "src/canvas/components/onboarding/*", "electron/*",
       "src/canvas/components/first_run*", "tests/unit/first_run_onboarding.test.jsx", "tests/unit/onboarding_lazy_page.test.jsx",

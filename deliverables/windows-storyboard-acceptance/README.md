@@ -10,6 +10,7 @@ accept-storyboard.ps1                  one-click wrapper
 agent-storyboard-acceptance.mjs        MCP/model runner (no tool plan)
 package-check.mjs                      manifest + required-file check
 record-status.mjs                      fold a report into status.json
+verify-acceptance-report.mjs           automatic pass/fail report check
 status.json                            Windows execution state
 protocol-test/protocol-check.mjs        fake-model protocol check (not real evidence)
 protocol-test/agent_storyboard_acceptance.vitest.test.js
@@ -59,10 +60,13 @@ and token/key redaction against fake local servers.
 
 ```powershell
 node .\package-check.mjs
+node .\verify-acceptance-report.mjs .\reports\storyboard-agent.json --allow-structural-only
 node .\record-status.mjs .\reports\storyboard-agent.json
 ```
 
-`package-check.mjs` verifies the manifest. `record-status.mjs` writes the
+`package-check.mjs` verifies the manifest. `verify-acceptance-report.mjs` checks
+the model choices, call order, MP4/SRT artifacts and secret redaction (drop
+`--allow-structural-only` when ffprobe is installed). `record-status.mjs` writes the
 model's chosen tools, call order, MP4/SRT artifact flags and pass/fail into
 `status.json`.
 

@@ -21,9 +21,11 @@ Run after the current r6 work is closed.
 5. Set the five environment variables listed in `README.md`.
 6. Run:
    `.\accept-storyboard.ps1 "把第二镜头缩短、加叠化和中文字幕并导出" -ReportPath .\reports\storyboard-agent.json -TimeoutSec 600`
-7. Record the result:
+7. Verify the report:
+   `node .\verify-acceptance-report.mjs .\reports\storyboard-agent.json --allow-structural-only`
+8. Record the result:
    `node .\record-status.mjs .\reports\storyboard-agent.json`
-8. Return `reports\storyboard-agent.json`, `status.json` and the PowerShell output.
+9. Return `reports\storyboard-agent.json`, the adjacent `.mp4`/`.srt`, `status.json` and the PowerShell output.
 
 ## Pass criteria
 

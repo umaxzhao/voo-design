@@ -59,7 +59,7 @@ function mcpServer(secret) {
       }
     }
     const value = args.op === "export"
-      ? { exported: true, srt: "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n" }
+      ? { exported: true, movie: { srt: "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n", mp4Base64: Buffer.from("fake-mp4").toString("base64"), duration: 1, frames: 10, partial: false } }
       : { shots: [{ id: "shot-1", outPoint: 0.4 }], srt: "1\n..." };
     return { body: { jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: JSON.stringify(value) }] } } };
   });

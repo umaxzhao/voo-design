@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const verifier = path.resolve("deliverables/windows-storyboard-acceptance/verify-acceptance-report.mjs");
+
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-verify-"));
+  const mp4 = Buffer.alloc(240);
+  mp4.writeUInt32BE(20, 0);
+  mp4.write("ftypisom", 4);
+  mp4.write("moov", 40);
+  mp4.write("mdat", 60);
+  mp4.write("avc1", 80);
+  mp4.write("mp4a", 100);
+  const mp4Path = path.join(dir, "movie.mp4");
+  fs.writeFileSync(mp4Path, mp4);
+  const srt = "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n";
+  const srtPath = path.join(dir, "movie.srt");
+  fs.writeFileSync(srtPath, srt);
+  const report = {
+    model: "fake",
+    instruction: "把第二镜头缩短、加叠化和中文字幕并导出",
+    modelChose: [
+      { name: "storyboard_edit", args: { op: "trim", index: 1 } },
+      { name: "storyboard_edit", args: { op: "export" } },
+    ],
+    callOrder: [
+      { name: "storyboard_edit", args: { op: "trim", index: 1 } },
+      { name: "storyboard_edit", args: { op: "export" } },
+    ],
+    artifacts: {
+      mp4: true,
+      mp4Path,
+      mp4Sha256: createHash("sha256").update(mp4).digest("hex"),
+      srt,
+      srtPath,
+      partial: false,
+    },
+    passed: true,
+    transcript: [],
+  };
+  const reportPath = path.join(dir, "report.json");
+  fs.writeFileSync(reportPath, JSON.stringify(report));
+  return { dir, reportPath, report };
+}
+
+function verify(reportPath) {
+  return spawnSync(process.execPath, [verifier, reportPath, "--allow-structural-only"], { encoding: "utf8" });
+}
+
+describe("Windows acceptance verifier", () => {
+  it("accepts a complete Storyboard report with MP4/SRT artifacts", () => {
+    const { dir, reportPath } = fixture();
+    try {
+      const run = verify(reportPath);
+      expect(run.status).toBe(0);
+      expect(run.stdout).toContain("PASS");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects an unredacted secret or a missing export", () => {
+    const { dir, reportPath, report } = fixture();
+    try {
+      fs.writeFileSync(reportPath, JSON.stringify({ ...report, instruction: "Bearer abc123" }));
+      expect(verify(reportPath).status).toBe(1);
+      fs.writeFileSync(
+        reportPath,
+        JSON.stringify({
+          ...report,
+          instruction: "ok",
+          modelChose: [{ name: "storyboard_edit", args: { op: "trim" } }],
+          callOrder: [{ name: "storyboard_edit", args: { op: "trim" } }],
+        }),
+      );
+      const run = verify(reportPath);
+      expect(run.status).toBe(1);
+      expect(run.stderr).toContain("export");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

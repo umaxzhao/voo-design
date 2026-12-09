@@ -18,7 +18,13 @@
   ],
   "artifacts": {
     "mp4": true,
-    "srt": "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n"
+    "mp4Path": "C:\\reports\\storyboard-agent.mp4",
+    "mp4Sha256": "<sha256>",
+    "srt": "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n",
+    "srtPath": "C:\\reports\\storyboard-agent.srt",
+    "duration": 1.2,
+    "frames": 12,
+    "partial": false
   },
   "passed": true,
   "reason": "The model edited and exported the Storyboard.",

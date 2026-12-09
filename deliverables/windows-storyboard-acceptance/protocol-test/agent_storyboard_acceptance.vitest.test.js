@@ -56,7 +56,7 @@ function mcpServer(secret) {
       }
     }
     const value = args.op === "export"
-      ? { exported: true, srt: "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n" }
+      ? { exported: true, movie: { srt: "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n", mp4Base64: Buffer.from("fake-mp4").toString("base64"), duration: 1, frames: 10, partial: false } }
       : { shots: [{ id: "shot-1", outPoint: 0.4 }], srt: "1\n..." };
     return { body: { jsonrpc: "2.0", id: frame.id, result: { content: [{ type: "text", text: JSON.stringify(value) }] } } };
   });
@@ -136,6 +136,8 @@ describe("real-model acceptance runner", () => {
     expect(parsed.callOrder.map((call) => call.args.op)).toEqual(["trim", "trim", "export"]);
     expect(parsed.artifacts.mp4).toBe(true);
     expect(parsed.artifacts.srt).toContain("中文字幕");
+    expect(fs.readFileSync(parsed.artifacts.mp4Path, "utf8")).toBe("fake-mp4");
+    expect(fs.readFileSync(parsed.artifacts.srtPath, "utf8")).toContain("中文字幕");
     expect(parsed.transcript.some((entry) => entry.type === "tool_result" && entry.isError)).toBe(true);
     const raw = fs.readFileSync(report, "utf8");
     expect(raw).not.toContain("mcp-secret-token");
