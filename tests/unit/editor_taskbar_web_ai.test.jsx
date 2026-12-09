@@ -24,7 +24,7 @@ vi.mock("../../src/canvas/agent/web_image_gen.js", () => ({
   resolveWebImageBridge: webGenMocks.resolveWebImageBridge,
 }));
 
-import EditorContextualTaskBar, { defaultAiInputMode } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import EditorContextualTaskBar, { defaultAiInputMode, SEEK_PRESENT_FALLBACK_MS } from "../../src/canvas/components/editor_contextual_taskbar.jsx";
 import EditorContextualAiInput from "../../src/canvas/components/editor_contextual_ai_input.jsx";
 import { setSetting } from "../../src/shared/settings.js";
 import {
@@ -42,6 +42,10 @@ beforeEach(() => {
 });
 
 describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
+  it("keeps the seek presentation fallback short", () => {
+    expect(SEEK_PRESENT_FALLBACK_MS).toBeLessThanOrEqual(100);
+  });
+
   it("renders ChatGPT and Gemini icons at the leftmost side of the image AI taskbar", () => {
     const html = renderToStaticMarkup(
       <EditorContextualTaskBar

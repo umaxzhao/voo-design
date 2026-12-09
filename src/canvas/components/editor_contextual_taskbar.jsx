@@ -40,6 +40,8 @@ import { useActiveDesignBot, useDesignBotRoster } from "./agent-panel/use_active
 import { useDesignStore } from "../../store/design_store.js";
 import { LIGHTWEIGHT_WEB_PLATFORM_KEY, ONBOARDING_MODE_KEY } from "./onboarding/onboarding_state.js";
 export { extractNodeContext, dispatchToAgent };
+/** A decoded seek is usable after `seeked`; rVFC is only a refinement. */
+export const SEEK_PRESENT_FALLBACK_MS = 50;
 const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4] disabled:opacity-40";
 const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-white`;
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
@@ -1330,7 +1332,7 @@ function EditorContextualTaskBar({
               // `seeked` already means the frame at currentTime is decoded.
               // The presentation callback is a refinement, not a requirement:
               // a hidden/headless page may never present, so do not wait 500ms.
-              setTimeout(done, 50);
+              setTimeout(done, SEEK_PRESENT_FALLBACK_MS);
             } else {
               requestAnimationFrame(() => done());
             }
