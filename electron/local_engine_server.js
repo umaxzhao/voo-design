@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
 import { createGpuLeaseScheduler } from "./gpu_lease.js";
+import { createGpuMemoryMonitor, gpuOutOfMemoryError, shouldWaitForGpuMemory } from "./gpu_memory.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
 import {
   HY3D_DEFAULT_SHAPE_SLOT,
@@ -1274,6 +1275,49 @@ export function createLocalEngineServer({
     log: (entry) => console.info(JSON.stringify(entry)),
   });
 
+  // Never start heavy work on a nearly full card: wait for room and let
+  // /queue explain why, instead of an OOM that can take the engine down.
+  const gpuMemory = createGpuMemoryMonitor({
+    execFileImpl: execFile,
+    reserveMiB: Number(process.env.VOO_GPU_RESERVE_MIB) || undefined,
+    lowMiB: Number(process.env.VOO_GPU_LOW_MIB) || undefined,
+  });
+
+  function gpuCancelled() {
+    return Object.assign(new Error("gpuLeaseCancelled"), { code: "gpuLeaseCancelled" });
+  }
+
+  async function waitForGpuMemory(signal, kind) {
+    let waiting = false;
+    for (;;) {
+      if (signal?.aborted) throw signal.reason ?? gpuCancelled();
+      const reading = await gpuMemory.read();
+      if (!shouldWaitForGpuMemory(reading)) {
+        if (waiting) {
+          console.info(JSON.stringify({ event: "gpu_memory_resumed", kind, freeMiB: reading.freeMiB ?? null }));
+        }
+        return reading;
+      }
+      if (!waiting) {
+        waiting = true;
+        console.info(JSON.stringify({ event: "gpu_memory_wait", kind, freeMiB: reading.freeMiB, reserveMiB: reading.reserveMiB }));
+      }
+      await new Promise((resolve, reject) => {
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(signal.reason ?? gpuCancelled());
+        };
+        const timer = setTimeout(() => {
+          signal?.removeEventListener("abort", onAbort);
+          resolve();
+        }, 2000);
+        signal?.addEventListener("abort", onAbort, { once: true });
+      });
+      gpuMemory.invalidate();
+    }
+  }
+
+
   // Tracks active/warm models in memory for LRU eviction & idle unload
   const loadedModels = new Map(); // key -> { modelId, capability, estimatedBytes, loadedAt, lastUsedAt, unload }
 
@@ -2341,6 +2385,7 @@ export function createLocalEngineServer({
         : null;
     Promise.resolve()
       .then(async () => {
+        await waitForGpuMemory(next.abortController.signal, `job:${next.capability}`);
         const release = await gpuLease.acquire(`job:${next.capability}`, next.abortController.signal);
         try {
           await runJob(next);
@@ -2368,12 +2413,15 @@ export function createLocalEngineServer({
             next.phase = "cancelled";
           }
         } else {
+          const oom = gpuOutOfMemoryError(error?.message || error);
           next.status = "failed";
           next.phase = "failed";
-          next.error = {
-            code: error?.code || "localEngine.jobFailed",
-            message: String(error?.message || error),
-          };
+          next.error = oom
+            ? { code: oom.code, message: oom.message, hint: "Close other GPU apps or unload a local model, then retry." }
+            : {
+                code: error?.code || "localEngine.jobFailed",
+                message: String(error?.message || error),
+              };
         }
         next.completedAt = Date.now();
       })
@@ -2916,6 +2964,7 @@ export function createLocalEngineServer({
         sendJson(res, 200, {
           ok: true,
           ...gpuLease.snapshot(),
+          memory: await gpuMemory.read(),
           jobs: { active: activeJob?.id ?? null, queued: jobQueue.length },
         });
         return;
@@ -3272,6 +3321,7 @@ export function createLocalEngineServer({
         });
         let releaseChat;
         try {
+          await waitForGpuMemory(abortController.signal, "chat");
           releaseChat = await gpuLease.acquire("chat", abortController.signal);
         } catch {
           res.statusCode = 499;
@@ -3280,14 +3330,25 @@ export function createLocalEngineServer({
           return;
         }
         try {
-        let upstreamResp = await fetchImpl(targetUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(upstreamBody),
-          signal: abortController.signal,
-        });
+        let upstreamResp;
+        try {
+          upstreamResp = await fetchImpl(targetUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(upstreamBody),
+            signal: abortController.signal,
+          });
+        } catch (error) {
+          const oom = gpuOutOfMemoryError(error?.message);
+          if (!oom) throw error;
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
         if (upstreamResp.status === 500) {
           const errText = await upstreamResp.text();
+          const oom = gpuOutOfMemoryError(errText);
           if (/Failed to parse tool call arguments as JSON/i.test(errText)) {
             upstreamResp = await fetchImpl(targetUrl, {
               method: "POST",
@@ -3295,6 +3356,11 @@ export function createLocalEngineServer({
               body: JSON.stringify({ ...upstreamBody, temperature: 0.1 }),
               signal: abortController.signal,
             });
+          } else if (oom) {
+            res.statusCode = 503;
+            res.setHeader("Content-Type", "application/json; charset=utf-8");
+            res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+            return;
           } else {
             res.statusCode = 500;
             res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -3342,6 +3408,7 @@ export function createLocalEngineServer({
         });
         let releaseImage;
         try {
+          await waitForGpuMemory(abortController.signal, "image");
           releaseImage = await gpuLease.acquire("image", abortController.signal);
         } catch {
           res.statusCode = 499;
@@ -3350,18 +3417,36 @@ export function createLocalEngineServer({
           return;
         }
         try {
-        const upstreamResp = await fetchImpl(targetUrl, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: abortController.signal,
-        });
+        let upstreamResp;
+        try {
+          upstreamResp = await fetchImpl(targetUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+            signal: abortController.signal,
+          });
+        } catch (error) {
+          const oom = gpuOutOfMemoryError(error?.message);
+          if (!oom) throw error;
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
+        const text = await upstreamResp.text();
+        const oom = upstreamResp.status >= 500 ? gpuOutOfMemoryError(text) : null;
+        if (oom) {
+          res.statusCode = 503;
+          res.setHeader("Content-Type", "application/json; charset=utf-8");
+          res.end(JSON.stringify({ ok: false, code: oom.code, error: oom.message }));
+          return;
+        }
         const contentType =
           upstreamResp.headers.get("content-type") || "application/json; charset=utf-8";
         res.statusCode = upstreamResp.status;
         res.setHeader("Content-Type", contentType);
         res.setHeader("Cache-Control", "no-cache");
-        res.end(await upstreamResp.text());
+        res.end(text);
         } finally {
           releaseImage();
         }

@@ -453,6 +453,8 @@ export default {
   "agent.queue.waiting": "Waiting",
   "agent.queue.queued": "queued",
   "agent.queue.unknown": "Queue unavailable",
+  "agent.queue.vramLow": "low VRAM",
+  "agent.queue.vramCritical": "VRAM full",
   "agent.plan.review.cancelled": "Plan review cancelled",
   "agent.plan.review.toggle": "Review plan before running",
   "agent.plan.review.toggleShort": "Plan review",

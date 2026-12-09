@@ -425,6 +425,8 @@ export default {
   "agent.queue.waiting": "等待中",
   "agent.queue.queued": "排队",
   "agent.queue.unknown": "队列状态未知",
+  "agent.queue.vramLow": "显存偏低",
+  "agent.queue.vramCritical": "显存不足",
   "agent.plan.review.cancelled": "已取消计划审阅",
   "agent.plan.review.toggle": "执行前审阅计划",
   "agent.plan.review.toggleShort": "计划审阅",

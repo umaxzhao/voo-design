@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { getConnectedVooEngineEndpoint } from "../../../shared/voo_engine_client.js";
 
-const EMPTY = Object.freeze({ known: false, running: null, queued: [] });
+const EMPTY = Object.freeze({ known: false, running: null, queued: [], memory: null });
 
 /** Polls the local engine's GPU queue while a generation is active. */
 export function useGpuQueue({ active, pollMs = 2000, endpoint } = {}) {
@@ -26,6 +26,7 @@ export function useGpuQueue({ active, pollMs = 2000, endpoint } = {}) {
               known: true,
               running: json.running ?? null,
               queued: Array.isArray(json.queued) ? json.queued : [],
+              memory: json.memory ?? null,
             });
           }
         } catch {
@@ -50,5 +51,13 @@ export function gpuQueueLabel(state, t = (key) => key) {
   if (!state?.known) return t("agent.queue.unknown");
   const base = state.running ? t("agent.queue.running") : t("agent.queue.waiting");
   const queued = state.queued?.length ?? 0;
-  return queued > 0 ? `${base} (${t("agent.queue.queued")} ${queued})` : base;
+  const label = queued > 0 ? `${base} (${t("agent.queue.queued")} ${queued})` : base;
+  const memory = state.memory;
+  if (memory?.available && memory.pressure === "critical") {
+    return `${label} · ${t("agent.queue.vramCritical")}`;
+  }
+  if (memory?.available && memory.pressure === "low") {
+    return `${label} · ${t("agent.queue.vramLow")}`;
+  }
+  return label;
 }

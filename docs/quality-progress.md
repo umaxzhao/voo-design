@@ -1,5 +1,16 @@
 # 项目检查总进度
 
+## 2026-12-09 Windows 显存压力与生成队列保护
+
+`platform.local-engine-vram-guard` 在 Windows RTX 3090（24 GB）上验证。显存构成：生成期间 `nvidia-smi` 为 22,788 / 24,576 MiB，其中本地 Qwen 大模型进程（llama-server）约 20 GB，WebView2/Chromium GPU 进程按 Windows GPU 计数约 2.8 GB，其余为系统与其他应用；空闲时为 1.6-1.8 GB。未卸载任何主人模型。
+
+- 本地引擎在重型任务开始前读取 `nvidia-smi` 并做压力分级（保留 1536 MiB，低于 3072 MiB 记为偏低）。`/queue` 新增 `memory` 字段（总量/已用/空闲/压力）。
+- 当空闲显存低于保留值时任务等待而不加载模型，日志记录 `gpu_memory_wait`，显存恢复后继续；`/queue` chip 在压力偏高时追加「显存偏低 / 显存不足」。
+- 上游 OOM 文本会被映射为 `gpuOutOfMemory`（附带可操作提示），不再作为普通 500 冒出。
+- 独立第二实例（端口 1235、独立状态目录，未触碰 1234 上的主人引擎与模型）实测：强制保留 25000 MiB 时 `/queue` 为 critical、任务记录 `gpu_memory_wait` 并可取消（`status=cancelled`）；默认保留时为 ok，任务正常获取租约（`gpu_started waitedMs=0`）后以 `unsupportedCapability` 快速失败，未挂起。
+- 单测 `gpu_memory`、`gpu_queue_label`、`gpu_lease` 共 19 项通过；设计检查干净。
+- 未验证：显存真正耗尽时的端到端 OOM 恢复与应用内 chip 实际显示（需要重启主人引擎/模型，未擅自执行）。
+
 ## 2026-12-09 Windows 本地引擎 GPU 租约、队列 chip 与 LLM 轮次诊断
 
 `platform.local-engine-gpu-lease`、`platform.agent-gpu-queue`、`platform.agent-llm-turn-diagnostics` 在真实运行的 Windows VOO Create（Tauri 2 / WebView2，RTX 3090）上完成一次本地 Qwen 短设计生成。验证对象是 `C:\Data\voo_build2` 的 07:59 源码构建、08:50 启动的安装版；8 个任务源文件与工作区逐文件 MD5 一致（`gpu_lease.js` 072be455、`local_engine_server.js` 0cc65ba8、`llm_turn_diagnostics.js` db63af1d、`chat_stream.js` 913d0af4、`use_gpu_queue.js` 91225647、`agent_panel_view.jsx` 34d94d3c、`en.js` 97c1ef09、`zh.js` 164c4cd8）。
