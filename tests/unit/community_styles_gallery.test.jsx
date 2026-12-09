@@ -7,17 +7,18 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
+import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
 import {
   buildGenerationIntent,
   designSystemOptions,
 } from "../../src/canvas/components/welcome_dashboard/generation_intent.js";
 
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
-  it("renders the 6-category vertical phone-stage gallery with mode filter and 329 styles count", () => {
+  it("renders the vertical phone-stage gallery with mode filter and 629 styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');
-    expect(html).toContain("329 / 329");
+    expect(html).toContain("637 / 637");
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');
@@ -32,9 +33,33 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
       expect(html).toContain(`data-testid="community-style-cat-${slug}"`);
     }
     expect(html).toContain('data-testid="community-styles-load-more"');
+    expect(html).toContain('data-testid="community-style-cat-brand-dev-ai"');
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
+  });
+
+  it("renders a small cover on the card instead of the full-size desktop image", () => {
+    const figma = renderToStaticMarkup(<CommunityStylesGallery searchQuery="brand-figma" />);
+    expect(figma).toContain("community/brand-references/thumbs/figma.png");
+    expect(figma).toContain("community/brand-references/thumbs/webp/figma-320.webp 320w");
+    expect(figma).toContain("community/brand-references/thumbs/webp/figma-640.webp 640w");
+    expect(figma).toContain('sizes="(min-width: 768px) 320px, 45vw"');
+    // The full set, kit included, belongs to the dialog, not the grid.
+    expect(figma).not.toContain("community/brand-references/figma-desktop.png");
+    expect(figma).not.toContain("community/brands/figma/kit.png");
+    const linear = renderToStaticMarkup(<CommunityStylesGallery searchQuery="brand-linear" />);
+    expect(linear).toContain("community/brand-references/thumbs/linear.png");
+  });
+
+  it("lists desktop, phones and kit in the style dialog", () => {
+    const set = BRAND_REFERENCE_SETS.figma;
+    expect(set.coverImage).toBe("community/brand-references/thumbs/figma.png");
+    expect(set.coverImageSrcSet).toContain("thumbs/webp/figma-320.webp 320w");
+    expect(set.coverImageSrcSet).toContain("thumbs/webp/figma-640.webp 640w");
+    expect(set.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
+    expect(BRAND_REFERENCE_SETS.linear.previews.map((shot) => shot.label)).toEqual(["Desktop", "Phones", "Kit"]);
+    expect(Object.keys(BRAND_REFERENCE_SETS).length).toBeGreaterThan(250);
   });
 
   it("injects the selected Stringers style DESIGN.md automatically when the user sends a short prompt", () => {
