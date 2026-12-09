@@ -58,7 +58,8 @@ loses that evidence and that `status.json` agrees with the report.
 
 ## Known limits
 
-- The PowerShell wrapper was authored on macOS and has not been executed there
-  (no `pwsh`).
-- No real Qwen/Test Model run has happened yet.
+- The PowerShell wrapper was authored on macOS and was not executed there (no
+  `pwsh`). Windows r7 did run the real Qwen acceptance.
+- `reports/r7/VERIFICATION.md` records that the final report's MP4 is not in
+  this package; only the snapshot MP4/SRT is verified.
 - Never paste an unredacted token or API key into the report.

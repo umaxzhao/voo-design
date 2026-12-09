@@ -1,16 +1,66 @@
 {
-  "status": "blocked_environment",
-  "updatedAt": "2026-12-09T08:27:49.908Z",
+  "status": "passed",
+  "updatedAt": "2026-12-09T10:34:51.236Z",
   "windowsSession": null,
-  "report": "/Volumes/TD/Projects/voo_design/deliverables/windows-storyboard-acceptance/reports/blocked-mcp-gateway.json",
+  "report": "reports/r7/storyboard-agent.json",
   "model": "qwen4-35b-a3b-iq4xs",
-  "chosenTools": [],
+  "chosenTools": [
+    {
+      "name": "storyboard_edit",
+      "op": "read"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "trim"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "transition"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "subtitle"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "caption"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "export"
+    }
+  ],
   "artifacts": {
-    "mp4": false,
-    "srt": false
+    "mp4": true,
+    "srt": true
   },
-  "reason": "Blocked by the environment; the real model had already selected: The model autonomously returned tool_calls: storyboard_edit {\"op\":\"read\"} (finish_reason tool_calls, HTTP 200).",
+  "reason": "Report verified.",
   "notes": "Never substitute a manual tool plan for a failed model run.",
-  "callOrder": [],
-  "modelEvidence": "The model autonomously returned tool_calls: storyboard_edit {\"op\":\"read\"} (finish_reason tool_calls, HTTP 200)."
+  "callOrder": [
+    {
+      "name": "storyboard_edit",
+      "op": "read"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "trim"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "transition"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "subtitle"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "caption"
+    },
+    {
+      "name": "storyboard_edit",
+      "op": "export"
+    }
+  ],
+  "modelEvidence": null
 }
