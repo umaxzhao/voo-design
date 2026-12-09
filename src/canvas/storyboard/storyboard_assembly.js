@@ -164,6 +164,7 @@ export async function assembleStoryboardMp4({
   height,
   fps = 30,
   videoCodec = "avc",
+  audioCodec = "aac",
   isPaused = null,
   drawFrame,
   renderAudio = null,
@@ -404,7 +405,7 @@ export async function assembleStoryboardMp4({
     ...(audioBuffer
       ? {
           audio: {
-            codec: "aac",
+            codec: audioCodec === "opus" ? "opus" : "aac",
             sampleRate: audioBuffer.sampleRate,
             numberOfChannels: Math.min(2, audioBuffer.numberOfChannels),
           },
@@ -431,7 +432,7 @@ export async function assembleStoryboardMp4({
     }
   }
   if (audioBuffer) {
-    const encoded = await encodeExportAudio(audioBuffer, muxer);
+    const encoded = await encodeExportAudio(audioBuffer, muxer, audioCodec);
     if (!encoded) {
       throw Object.assign(new Error("STORYBOARD_AUDIO_ENCODE_FAILED"), {
         code: "STORYBOARD_AUDIO_ENCODE_FAILED",
