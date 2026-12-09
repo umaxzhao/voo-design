@@ -65,6 +65,7 @@ pub struct EditorView {
     selected_anchors: HashSet<usize>,
     drop_intent: Option<(String, DropPosition)>,
     snap_tolerance: f32,
+    layer_scroll: f32,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -191,6 +192,7 @@ impl EditorView {
             drop_intent: None,
             snap_tolerance: std::env::var("VOO_SNAP_TOLERANCE").ok()
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
+            layer_scroll: 0.0,
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -2562,8 +2564,16 @@ impl Render for EditorView {
 
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
+        let row_height = 30.0;
+        let total_rows = self.history.document().nodes.len();
+        let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
+            total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
         let mut rows = Vec::new();
-        for node in self.history.document().nodes.iter().rev() {
+        for (row_index, node) in self.history.document().nodes.iter().rev().enumerate() {
+            // Only the visible window is turned into elements.
+            if row_index < window_start || row_index >= window_end {
+                continue;
+            }
 
             let id = node.id.clone();
             let select_id = id.clone();
@@ -2814,7 +2824,22 @@ impl Render for EditorView {
                             .border_color(rgb(0x303030))
                             .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
                                 .text_xs().text_color(rgb(0x989898)).child("LAYERS"))
-                            .child(div().flex_1().overflow_hidden().flex().flex_col().children(rows))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .overflow_hidden()
+                                    .flex()
+                                    .flex_col()
+                                    .on_scroll_wheel(cx.listener(|view, event: &ScrollWheelEvent, _, cx| {
+                                        let delta = event.delta.pixel_delta(px(30.0));
+                                        let max = view.history.document().nodes.len() as f32 * 30.0;
+                                        view.layer_scroll = (view.layer_scroll - f32::from(delta.y)).clamp(0.0, max);
+                                        cx.notify();
+                                    }))
+                                    .child(div().h(px(top_spacer)))
+                                    .children(rows)
+                                    .child(div().h(px(bottom_spacer))),
+                            )
                             .child(div()
                                 .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
                                 .text_xs().text_color(rgb(0xb8b8b8))
@@ -3522,6 +3547,22 @@ fn anchor_snap_targets(path: &Node, document: &Document, bounds: Bounds<Pixels>,
         ys.extend([top, top + height / 2.0, top + height]);
     }
     (xs, ys)
+}
+
+/// Rows of the layer list to build: (first, end, spacer above, spacer below).
+const MAX_VISIBLE_ROWS: usize = 40;
+
+fn visible_row_window(total: usize, scroll: f32, row_height: f32, max_visible: usize) -> (usize, usize, f32, f32) {
+    if total == 0 {
+        return (0, 0, 0.0, 0.0);
+    }
+    let row_height = row_height.max(1.0);
+    let scroll = scroll.max(0.0);
+    let start = ((scroll / row_height).floor() as usize).min(total - 1);
+    let end = (start + max_visible.max(1)).min(total);
+    let top = start as f32 * row_height;
+    let bottom = (total - end) as f32 * row_height;
+    (start, end, top, bottom)
 }
 
 fn caret_line(lines: &[(String, usize)], caret: usize) -> Option<usize> {
@@ -5029,6 +5070,25 @@ mod tests {
         // Offset 6 starts the trailing empty line.
         assert_eq!(caret_line(&lines, 6), Some(2));
         assert_eq!(caret_line(&lines, 99), None);
+    }
+
+    #[test]
+    fn visible_row_window_only_builds_the_viewport() {
+        assert_eq!(visible_row_window(0, 0.0, 30.0, 40), (0, 0, 0.0, 0.0));
+        let (start, end, top, bottom) = visible_row_window(500, 0.0, 30.0, 40);
+        assert_eq!((start, end), (0, 40));
+        assert_eq!(top, 0.0);
+        assert_eq!(bottom, 460.0 * 30.0);
+        // Scrolled by two rows.
+        let (start, end, top, _) = visible_row_window(500, 75.0, 30.0, 40);
+        assert_eq!((start, end), (2, 42));
+        assert_eq!(top, 60.0);
+        // Near the end the window clamps.
+        let (start, end, _, bottom) = visible_row_window(500, 1e9, 30.0, 40);
+        assert_eq!((start, end), (499, 500));
+        assert_eq!(bottom, 0.0);
+        // Fewer rows than the window.
+        assert_eq!(visible_row_window(5, 0.0, 30.0, 40), (0, 5, 0.0, 0.0));
     }
 
     #[test]
