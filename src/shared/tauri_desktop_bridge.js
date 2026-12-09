@@ -91,6 +91,9 @@ export function installTauriDesktopBridge() {
     },
     readFileBytes: async (filePath) => {
       const res = await tauriInvoke("workspace_read_file_bytes", { filePath });
+      if (res instanceof ArrayBuffer || ArrayBuffer.isView(res)) {
+        return { ok: true, bytes: new Uint8Array(res) };
+      }
       if (res?.ok && Array.isArray(res.bytes)) {
         return { ...res, bytes: new Uint8Array(res.bytes) };
       }

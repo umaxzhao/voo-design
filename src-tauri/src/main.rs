@@ -606,9 +606,13 @@ async fn write_file_text(file_path: String, content: String) -> Result<bool, Str
 }
 
 #[tauri::command]
-async fn read_file_bytes(file_path: String) -> Result<Vec<u8>, String> {
+async fn read_file_bytes(file_path: String) -> Result<tauri::ipc::Response, String> {
+    // Raw IPC response: the webview receives an ArrayBuffer instead of a JSON
+    // array with one number per byte.
     tauri::async_runtime::spawn_blocking(move || {
-        fs::read(Path::new(&file_path)).map_err(|e| e.to_string())
+        fs::read(Path::new(&file_path))
+            .map(tauri::ipc::Response::new)
+            .map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
