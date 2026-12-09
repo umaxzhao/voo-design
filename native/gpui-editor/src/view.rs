@@ -15,6 +15,7 @@ use image::Frame;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
+use std::hash::{Hash, Hasher};
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -86,6 +87,7 @@ pub struct EditorView {
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
+    shape_cache: ShapeCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -218,6 +220,7 @@ impl EditorView {
             raster_cache: RefCell::new(None),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
+            shape_cache: ShapeCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -2134,9 +2137,10 @@ impl EditorView {
                         underline: None,
                         strikethrough: None,
                     };
-                    let shaped_prefix = window.text_system().shape_line(
+                    let prefix_key = shape_key(prefix, font_size, ".SystemUIFont", font_weight(node), false, 1);
+                    let shaped_prefix = self.shape_cache.get_or_insert(prefix_key, || window.text_system().shape_line(
                         SharedString::from(prefix.to_owned()), px(font_size),
-                        std::slice::from_ref(&run), None);
+                        std::slice::from_ref(&run), None));
                     window.paint_quad(fill(
                         Bounds::new(point(origin.x + shaped_prefix.width, origin.y),
                             size(px(1.0), line_height)),
@@ -2260,9 +2264,10 @@ impl EditorView {
                     underline: None,
                     strikethrough: None,
                 };
-                let shaped_prefix = window.text_system().shape_line(
+                let prefix_key = shape_key(prefix, font_size, ".SystemUIFont", font_weight(node), false, 2);
+                let shaped_prefix = self.shape_cache.get_or_insert(prefix_key, || window.text_system().shape_line(
                     SharedString::from(prefix.to_owned()), px(font_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 window.paint_quad(fill(
                     Bounds::new(point(origin.x + shaped_prefix.width, origin.y),
                         size(px(1.0), line_height_line)),
@@ -3976,6 +3981,41 @@ fn marked_text_element(text: &str, marked: Option<&std::ops::Range<usize>>) -> D
             this.child(div().bg(rgb(0x5a3a2a)).child(composing.to_owned()))
         })
         .when(!after.is_empty(), |this| this.child(after.to_owned()))
+}
+
+/// Stable key for a shaped line: text plus everything that changes its layout.
+fn shape_key(text: &str, font_size: f32, family: &str, weight: f32, italic: bool, variant: u64) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    text.hash(&mut hasher);
+    font_size.to_bits().hash(&mut hasher);
+    family.hash(&mut hasher);
+    weight.to_bits().hash(&mut hasher);
+    italic.hash(&mut hasher);
+    variant.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Bounded cache of shaped lines so a repaint does not re-shape unchanged text.
+#[derive(Default)]
+struct ShapeCache {
+    entries: RefCell<HashMap<u64, gpui::ShapedLine>>,
+}
+
+const SHAPE_CACHE_LIMIT: usize = 512;
+
+impl ShapeCache {
+    fn get_or_insert(&self, key: u64, shape: impl FnOnce() -> gpui::ShapedLine) -> gpui::ShapedLine {
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            return cached.clone();
+        }
+        let line = shape();
+        let mut entries = self.entries.borrow_mut();
+        if entries.len() >= SHAPE_CACHE_LIMIT {
+            entries.clear();
+        }
+        entries.insert(key, line.clone());
+        line
+    }
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -5731,6 +5771,29 @@ mod tests {
         assert_eq!(caret, 3);
         apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
         assert_eq!((text.as_str(), caret), ("文", 0));
+    }
+
+    #[test]
+    fn shape_cache_reuses_entries_and_shape_keys_differ_by_style() {
+        let cache = ShapeCache::default();
+        let builds = std::cell::Cell::new(0);
+        let shape = || {
+            builds.set(builds.get() + 1);
+            gpui::ShapedLine::default()
+        };
+        let first = cache.get_or_insert(7, shape);
+        let second = cache.get_or_insert(7, shape);
+        assert_eq!(builds.get(), 1, "second lookup must hit");
+        assert_eq!(first.text, second.text);
+        cache.get_or_insert(8, shape);
+        assert_eq!(builds.get(), 2);
+        let base = shape_key("abc", 20.0, "Inter", 400.0, false, 0);
+        assert_eq!(base, shape_key("abc", 20.0, "Inter", 400.0, false, 0));
+        assert_ne!(base, shape_key("abc", 20.0, "Inter", 700.0, false, 0));
+        assert_ne!(base, shape_key("abc", 21.0, "Inter", 400.0, false, 0));
+        assert_ne!(base, shape_key("abd", 20.0, "Inter", 400.0, false, 0));
+        assert_ne!(base, shape_key("abc", 20.0, "Inter", 400.0, true, 0));
+        assert_ne!(base, shape_key("abc", 20.0, "Inter", 400.0, false, 1));
     }
 
     #[test]
