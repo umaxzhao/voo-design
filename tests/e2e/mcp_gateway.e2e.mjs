@@ -51,7 +51,7 @@ function spawnLogged(command, args, env) {
 }
 
 async function runAcceptance(url, token) {
-  const child = spawn(process.execPath, [path.join(ROOT, "tests/e2e/mcp_http.e2e.mjs"), url, token], {
+  const child = spawn(process.execPath, [path.join(ROOT, "tests/e2e/helpers/mcp_http_client.mjs"), url, token], {
     cwd: ROOT,
     stdio: ["ignore", "pipe", "pipe"],
   });

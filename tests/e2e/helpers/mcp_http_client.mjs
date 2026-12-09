@@ -3,7 +3,7 @@
  * inspect it, undo, inspect again. Also checks concurrency, error recovery,
  * bearer rejection and session close.
  *
- * Usage: node tests/e2e/mcp_http.e2e.mjs http://127.0.0.1:8787/mcp <bearer-token>
+ * Usage: node tests/e2e/helpers/mcp_http_client.mjs http://127.0.0.1:8787/mcp <bearer-token>
  * Requires the VOO app (or bridge + canvas) and the MCP gateway to be running.
  */
 const url = process.argv[2] || "http://127.0.0.1:8789/mcp";

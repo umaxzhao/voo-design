@@ -5,7 +5,7 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 ## Acceptance bundle
 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
-- MCP client: `tests/e2e/mcp_http.e2e.mjs` (SHA-256 `e0bf32a61781e088a333e8b11117b0e54b9283e6dc460340c3eef245702ff171`).
+- MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 recorded below after the move).
 - Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `0299d77f3634339e96333bd5a7925d2ecbd372263154f2b8f3496c3d6e8cdff8`).
 - Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `f087b97301d65055f103bd764a7ec653478b7227d7ec6179f95f9c3229ce1031` (verified locally, not a Windows installer).
 - For the Windows installer, record the artifact name and run:
@@ -48,7 +48,7 @@ Do not substitute the Linux hash for the Windows installer hash.
 With an editor project open and the gateway enabled, run the checked-in client:
 
 ```powershell
-node tests/e2e/mcp_http.e2e.mjs http://127.0.0.1:8787/mcp <bearer-token>
+node tests/e2e/helpers/mcp_http_client.mjs http://127.0.0.1:8787/mcp <bearer-token>
 ```
 
 It performs:

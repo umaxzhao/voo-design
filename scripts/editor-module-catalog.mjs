@@ -471,6 +471,8 @@ export const EDITOR_MODULES = [
       "tests/unit/chatgpt_turns.test.js",
       "tests/unit/chat_image_import.test.js",
       "tests/unit/web_image_batch.test.js",
+      "scripts/mcp-http-server.mjs", "electron/mcp_gateway_manager.js",
+      "tests/unit/mcp_gateway_manager.test.js", "tests/unit/mcp_http_server.test.js", "tests/e2e/helpers/mcp_http_client.mjs",
     ],
     related: [
       "workspace", "documents", "inspector", "images", "text",
@@ -493,7 +495,7 @@ export const EDITOR_MODULES = [
       "platform.extension-brand-icons",
       "platform.chat-image-clip",
       "platform.lightweight-gemini-design",
-      "platform.web-image-batch", "platform.web-prompt-expansion",
+      "platform.web-image-batch", "platform.web-prompt-expansion", "platform.mcp-http-gateway",
       "platform.dsh-plugin-market",
     ],
     suites: [
@@ -503,6 +505,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
+      "mcp_gateway",
     ],
     remaining: [
       "Paid endpoints, authenticated external clients, signed installers and skipped collaboration cases require separate evidence and cannot inherit an offline pass.",
