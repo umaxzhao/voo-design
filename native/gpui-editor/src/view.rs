@@ -25,6 +25,25 @@ const STAGE: u32 = 0x0c0c0c;
 const TOOLBAR: u32 = 0x17191b;
 const SELECTED_ROW: u32 = 0x26362f;
 
+/// Small hover/focus hint shown by Div::tooltip.
+struct TooltipLabel {
+    text: String,
+}
+
+impl Render for TooltipLabel {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(6.0))
+            .py(px(3.0))
+            .bg(rgb(0x1b1d1f))
+            .border_1()
+            .border_color(rgb(0x3a3a3a))
+            .text_xs()
+            .text_color(rgb(0xdddddd))
+            .child(self.text.clone())
+    }
+}
+
 struct DragLabel {
     label: String,
 }
@@ -3219,22 +3238,22 @@ impl Render for EditorView {
                     .text_sm()
                     .text_color(rgb(0xdddddd))
                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
-                    .child(toolbar_button("Rectangle", cx.listener(|view, _, _, cx| view.add_rect(cx))))
-                    .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
-                    .child(toolbar_button("Ellipse", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
-                    .child(toolbar_button("Text", cx.listener(|view, _, _, cx| view.add_text(cx))))
-                    .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
-                    .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
-                    .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
-                    .child(toolbar_button("Export PNG", cx.listener(|view, _, _, cx| view.export_png(cx))))
-                    .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
-                    .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
+                    .child(toolbar_button("Rectangle", "矩形 Rectangle (R)", cx.listener(|view, _, _, cx| view.add_rect(cx))))
+                    .child(toolbar_button("Frame", "画板 Frame (F)", cx.listener(|view, _, _, cx| view.add_frame(cx))))
+                    .child(toolbar_button("Ellipse", "椭圆 Ellipse (E)", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
+                    .child(toolbar_button("Text", "文字 Text (T)", cx.listener(|view, _, _, cx| view.add_text(cx))))
+                    .child(toolbar_button("Open", "打开 Open (Cmd+O)", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
+                    .child(toolbar_button("Save", "保存 Save (Cmd+S)", cx.listener(|view, _, _, cx| view.save(cx))))
+                    .child(toolbar_button("Export SVG", "导出 SVG Export (Cmd+E)", cx.listener(|view, _, _, cx| view.export_svg(cx))))
+                    .child(toolbar_button("Export PNG", "导出 PNG Export (Cmd+Shift+E)", cx.listener(|view, _, _, cx| view.export_png(cx))))
+                    .child(toolbar_button("Undo", "撤销 Undo (Cmd+Z)", cx.listener(|view, _, _, cx| view.undo(cx))))
+                    .child(toolbar_button("Redo", "重做 Redo (Cmd+Shift+Z)", cx.listener(|view, _, _, cx| view.redo(cx))))
                     .child(div().flex_1())
                     .child(div().text_xs().text_color(rgb(0x989898)).max_w(px(360.0))
                         .overflow_hidden().child(self.status.clone()))
-                    .child(toolbar_button("\u{2212}", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
-                    .child(toolbar_button("+", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
-                    .child(toolbar_button("Fit", cx.listener(|view, _, _, cx| view.fit_view(cx))))
+                    .child(toolbar_button("\u{2212}", "缩小 Zoom out", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
+                    .child(toolbar_button("+", "放大 Zoom in", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
+                    .child(toolbar_button("Fit", "适应页面 Fit (0)", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
             .children(page_strip)
@@ -3311,27 +3330,38 @@ impl Render for EditorView {
                                 .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
-                                .child(if self.selected.len() >= 2 {
-                                    let mut buttons: Vec<Div> = ALIGN_BUTTONS.iter().map(|(glyph, edge, label)| {
+                                .child({
+                                    let enabled = self.selected.len() >= 2;
+                                    let mut buttons: Vec<gpui::AnyElement> = ALIGN_BUTTONS.iter().map(|(glyph, edge, label)| {
                                         let edge = *edge;
-                                        div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
-                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
-                                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| view.align_selected(edge, cx)))
-                                            .child(format!("{glyph} {label}"))
+                                        let tip = format!("{} {} ({}){}", align_label_zh(edge), edge,
+                                            align_shortcut(edge),
+                                            if enabled { "" } else { " · 需选择 2 个以上图层" });
+                                        let button = div().px(px(6.0)).py(px(3.0)).text_xs()
+                                            .bg(rgb(0x25272a))
+                                            .text_color(rgb(if enabled { 0xd8d8d8 } else { 0x666666 }))
+                                            .id(SharedString::from(format!("align-{edge}")))
+                                            .tooltip(move |_, cx| cx.new(|_| TooltipLabel { text: tip.clone() }).into())
+                                            .child(format!("{glyph} {label}"));
+                                        if enabled {
+                                            button.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                                cx.listener(move |view, _, _, cx| view.align_selected(edge, cx)))
+                                                .into_any_element()
+                                        } else {
+                                            button.into_any_element()
+                                        }
                                     }).collect();
                                     if self.selected.len() >= 3 {
                                         buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
                                             .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
                                             .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(true, cx)))
-                                            .child("\u{2261} H"));
+                                            .child("\u{2261} H").into_any_element());
                                         buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
                                             .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
                                             .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(false, cx)))
-                                            .child("\u{2261} V"));
+                                            .child("\u{2261} V").into_any_element());
                                     }
                                     div().flex().flex_wrap().gap(px(4.0)).px(px(10.0)).py(px(4.0)).children(buttons)
-                                } else {
-                                    div()
                                 })
                                 .children(inspector.into_iter().map(|(field, label, value)| {
                                     let editing = field.is_some() && editing_field == field;
@@ -3387,6 +3417,7 @@ fn starter_document() -> Document {
 
 fn toolbar_button(
     label: &'static str,
+    tooltip: &'static str,
     listener: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
     div()
@@ -3395,6 +3426,8 @@ fn toolbar_button(
         .bg(rgb(0x25272a))
         .text_color(rgb(0xd8d8d8))
         .cursor_pointer()
+        .id(label)
+        .tooltip(move |_, cx| cx.new(|_| TooltipLabel { text: tooltip.to_owned() }).into())
         .on_mouse_down(MouseButton::Left, listener)
         .child(label)
 }
@@ -4117,6 +4150,30 @@ fn layer_tree_rows(document: &Document, collapsed: &HashSet<String>, query: &str
 }
 
 /// Keyboard letter to alignment edge.
+fn align_label_zh(edge: &str) -> &'static str {
+    match edge {
+        "left" => "左对齐",
+        "center" => "水平居中",
+        "right" => "右对齐",
+        "top" => "顶对齐",
+        "middle" => "垂直居中",
+        "bottom" => "底对齐",
+        _ => "对齐",
+    }
+}
+
+fn align_shortcut(edge: &str) -> &'static str {
+    match edge {
+        "left" => "Alt+L",
+        "center" => "Alt+C",
+        "right" => "Alt+R",
+        "top" => "Alt+T",
+        "middle" => "Alt+M",
+        "bottom" => "Alt+B",
+        _ => "",
+    }
+}
+
 fn align_edge(key: &str) -> Option<&'static str> {
     Some(match key {
         "l" => "left",
@@ -7017,6 +7074,15 @@ mod tests {
         assert_eq!(align_edge("z"), None);
         for (_, edge, _) in ALIGN_BUTTONS {
             assert!(crate::document::ALIGN_EDGES.contains(edge), "{edge}");
+        }
+    }
+
+    #[test]
+    fn every_alignment_has_a_label_and_shortcut() {
+        for edge in crate::document::ALIGN_EDGES {
+            assert_ne!(align_label_zh(edge), "对齐", "{edge}");
+            assert!(align_shortcut(edge).starts_with("Alt+"), "{edge}");
+            assert_eq!(align_edge(&align_shortcut(edge)[4..].to_lowercase()), Some(*edge));
         }
     }
 
