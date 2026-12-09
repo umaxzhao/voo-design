@@ -1,0 +1,54 @@
+# Windows acceptance: in-app MCP gateway
+
+Run this after a Windows candidate build. The gateway is local-only by default; do not expose the port publicly.
+
+## Build and packaging
+
+1. Build the Windows candidate: `npm run electron:build` followed by `npx electron-builder --win --dir` (or `npm run dist:all` for the full installer set).
+2. Open `resources/app.asar` with `npx asar list` and confirm it contains:
+   - `electron/mcp_gateway_manager.js`
+   - `electron/mcp_server/stdio_server.js`
+   - `electron/mcp_server/tool_catalog.js`
+   - `scripts/mcp-http-server.mjs`
+3. In the renderer bundle (`dist/assets/*.js`) confirm the settings page and the `mcpGateway` preload API are present (`VOO MCP gateway` text, `mcpGateway:status` channel).
+
+## Settings
+
+1. Launch the app and open Settings → MCP.
+2. The VOO MCP gateway section shows the local address (`http://127.0.0.1:8787/mcp`), a masked token, `画布状态未知`, and no errors.
+3. Enable the gateway: status becomes running; `检查画布` reports connected when an editor project is open.
+4. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`.
+5. Change the port, confirm the URL follows it.
+6. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
+
+## Failure and restart
+
+1. Occupy the configured port with another listener (for example a PowerShell `TcpListener`).
+2. Disable and enable the gateway: the UI shows a visible error in `最近错误` (`EADDRINUSE`), the gateway is not running, and the setting stays enabled.
+3. Change to a free port and enable: the gateway starts.
+4. Quit and relaunch the app: enabled state, port, and token are restored (compare with `%APPDATA%/VOO Create/mcp-gateway.json`; the token is masked in the UI).
+5. Inspect application logs and the state file: the bearer token must not appear in logs, error messages are redacted as `[redacted]`, and the state file is user-only.
+
+## Real MCP canvas call
+
+With an editor project open and the gateway enabled:
+
+```text
+initialize
+tools/list
+tools/call inspect_layer_tree    -> baseline count
+tools/call create_shape         {"kind":"rect","x":120,"y":90,"width":160,"height":100,"fill":"#ff3366","name":"MCP Acceptance Rect"}
+tools/call inspect_layer_tree   -> count + 1, contains "MCP Acceptance Rect"
+tools/call undo
+tools/call inspect_layer_tree   -> baseline count again
+```
+
+Also check:
+
+- Missing or wrong `Authorization: Bearer` returns `401`.
+- Two concurrent read calls keep their request ids.
+- An unknown tool returns an MCP error, and a following `ping` still succeeds.
+- Closing the canvas makes the next tool call fail with a canvas-disconnected message; reopening the canvas and retrying succeeds.
+- `DELETE /mcp` returns `200`.
+
+Record the app version, Windows version, port, and the observed counts/errors in the release notes. Do not mark the check passed if the canvas was disconnected or the test was skipped.

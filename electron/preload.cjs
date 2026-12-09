@@ -73,6 +73,13 @@ contextBridge.exposeInMainWorld("vooDesktop", {
   localBackend: {
     request: (request) => ipcRenderer.invoke("voo:local-engine-request", request),
   },
+  mcpGateway: {
+    status: () => ipcRenderer.invoke("mcpGateway:status"),
+    setEnabled: (enabled) => ipcRenderer.invoke("mcpGateway:setEnabled", enabled),
+    setPort: (port) => ipcRenderer.invoke("mcpGateway:setPort", port),
+    rotateToken: () => ipcRenderer.invoke("mcpGateway:rotateToken"),
+    checkCanvas: () => ipcRenderer.invoke("mcpGateway:checkCanvas"),
+  },
   remoteServer: {
     status: () => ipcRenderer.invoke("voo:remote-server-status"),
     detectTransports: () => ipcRenderer.invoke("voo:remote-server-detect-transports"),

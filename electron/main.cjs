@@ -258,6 +258,13 @@ import("./local_engine_manager.js").then(({ registerLocalEngineIpc }) => {
 }).catch((err) => {
   console.warn("[electron] Could not register VOO Local Engine IPC:", err);
 });
+// In-app MCP HTTP gateway: lets remote MCP clients drive the local canvas.
+let mcpGatewayRuntime = null;
+import("./mcp_gateway_manager.js").then(({ registerMcpGatewayIpc }) => {
+  mcpGatewayRuntime = registerMcpGatewayIpc(ipcMain, { app });
+}).catch((err) => {
+  console.warn("[electron] Could not register MCP gateway IPC:", err);
+});
 // Remote VOO Server: share web editor + local models over LAN / Tailscale / Cloudflare.
 let remoteServerRuntime = null;
 import("./remote_server_manager.js").then(({ registerRemoteServerIpc }) => {
@@ -329,6 +336,7 @@ app.on("before-quit", (event) => {
       await cliBridgeStartup;
       if (cliBridge) await cliBridge.close();
       if (remoteServerRuntime) await remoteServerRuntime.dispose();
+      if (mcpGatewayRuntime) await mcpGatewayRuntime.dispose();
       if (localEngineRuntime) await localEngineRuntime.dispose();
       if (hy3dSwiftRuntime) await hy3dSwiftRuntime.dispose();
       await loopbackCollab.stop();

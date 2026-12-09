@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Box, Boxes, Check, Frame, Globe, Layers, Plus, Terminal } from "lucide-react";
 import { useI18n } from "../use_i18n.js";
 import { getSetting, setSetting } from "../../shared/settings.js";
@@ -110,7 +110,123 @@ export default function AgentMcpSettings() {
     }
   };
 
+  const gatewayBridge = typeof window !== "undefined" ? window.vooDesktop?.mcpGateway : null;
+  const [gateway, setGateway] = useState(null);
+  const [gatewayPort, setGatewayPort] = useState("");
+  const [gatewayBusy, setGatewayBusy] = useState(false);
+  const [revealToken, setRevealToken] = useState(false);
+  const [copied, setCopied] = useState("");
+
+  useEffect(() => {
+    if (!gatewayBridge) return undefined;
+    let cancelled = false;
+    gatewayBridge.status().then((next) => {
+      if (cancelled || !next) return;
+      setGateway(next);
+      setGatewayPort(String(next.port ?? ""));
+    }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [gatewayBridge]);
+
+  const updateGateway = async (operation) => {
+    if (!gatewayBridge || gatewayBusy) return;
+    setGatewayBusy(true);
+    try {
+      const next = await operation();
+      if (next) {
+        setGateway(next);
+        setGatewayPort(String(next.port ?? ""));
+      }
+    } finally {
+      setGatewayBusy(false);
+    }
+  };
+
+  const copyText = async (kind, value) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard?.writeText?.(value);
+      setCopied(kind);
+      setTimeout(() => setCopied(""), 1500);
+    } catch {
+      setCopied("");
+    }
+  };
+
+  const gatewayButtonClass = "min-h-8 rounded-lg bg-white/[0.08] px-2.5 py-1 text-xs text-neutral-200 outline-none transition-colors hover:bg-white/[0.14] disabled:opacity-50";
+
   return (
+    <>
+    <SettingsSection title={t("mcpGateway.title")} hint={t("mcpGateway.hint")}>
+      {!gatewayBridge ? (
+        <p className="text-xs text-neutral-400">{t("mcpGateway.unavailable")}</p>
+      ) : (
+        <div className="flex flex-col gap-3" data-testid="mcp-gateway-settings">
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" className={gatewayButtonClass} disabled={gatewayBusy} onClick={() => updateGateway(() => gatewayBridge.setEnabled(!gateway?.enabled))}>
+              {gateway?.enabled ? t("mcpGateway.disable") : t("mcpGateway.enable")}
+            </button>
+            <span className="text-xs text-neutral-300">
+              {gateway?.running ? t("mcpGateway.running") : t("mcpGateway.stopped")}
+            </span>
+            <span className="text-xs text-neutral-500">
+              {gateway?.canvasConnected === true ? t("mcpGateway.canvasConnected") : gateway?.canvasConnected === false ? t("mcpGateway.canvasDisconnected") : t("mcpGateway.canvasUnknown")}
+            </span>
+            <button type="button" className={gatewayButtonClass} disabled={gatewayBusy} onClick={() => updateGateway(() => gatewayBridge.checkCanvas())}>
+              {t("mcpGateway.checkCanvas")}
+            </button>
+          </div>
+          <SettingsField label={t("mcpGateway.address")}>
+            <div className="flex items-center gap-2">
+              <code className="min-w-0 flex-1 truncate text-xs text-neutral-300">{gateway?.url ?? ""}</code>
+              <button type="button" className={gatewayButtonClass} onClick={() => copyText("url", gateway?.url)}>
+                {copied === "url" ? t("mcpGateway.copied") : t("mcpGateway.copy")}
+              </button>
+            </div>
+          </SettingsField>
+          <SettingsField label={t("mcpGateway.port")}>
+            <div className="flex items-center gap-2">
+              <input className={SETTINGS_INPUT_CLASS} inputMode="numeric" value={gatewayPort} onChange={(event) => setGatewayPort(event.target.value.replace(/[^0-9]/g, ""))} />
+              <button type="button" className={gatewayButtonClass} disabled={gatewayBusy || !gatewayPort} onClick={() => updateGateway(() => gatewayBridge.setPort(Number(gatewayPort)))}>
+                {t("mcpGateway.apply")}
+              </button>
+            </div>
+          </SettingsField>
+          <SettingsField label={t("mcpGateway.token")}>
+            <div className="flex flex-wrap items-center gap-2">
+              <code className="min-w-0 flex-1 truncate text-xs text-neutral-300">{revealToken ? gateway?.token : gateway?.tokenMasked}</code>
+              <button type="button" className={gatewayButtonClass} onClick={() => setRevealToken((value) => !value)}>
+                {revealToken ? t("mcpGateway.hide") : t("mcpGateway.show")}
+              </button>
+              <button type="button" className={gatewayButtonClass} onClick={() => copyText("token", gateway?.token)}>
+                {copied === "token" ? t("mcpGateway.copied") : t("mcpGateway.copy")}
+              </button>
+              <button type="button" className={gatewayButtonClass} disabled={gatewayBusy} onClick={() => updateGateway(() => gatewayBridge.rotateToken())}>
+                {t("mcpGateway.rotate")}
+              </button>
+            </div>
+          </SettingsField>
+          <div className="flex flex-col gap-1 text-xs text-neutral-400">
+            <p className="font-medium text-neutral-300">{t("mcpGateway.guide")}</p>
+            <p>{t("mcpGateway.guideChatgpt")}</p>
+            <p>{t("mcpGateway.guideGemini")}</p>
+            <p>{t("mcpGateway.guideGeneric")}</p>
+          </div>
+          <div>
+            <p className="text-xs font-medium text-neutral-300">{t("mcpGateway.recentErrors")}</p>
+            {gateway?.recentErrors?.length ? (
+              <ul className="mt-1 flex flex-col gap-1 text-xs text-rose-300">
+                {gateway.recentErrors.map((entry, index) => (
+                  <li key={`${entry.at}-${index}`}>{entry.at} · {entry.code}: {entry.message}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs text-neutral-500">{t("mcpGateway.noErrors")}</p>
+            )}
+          </div>
+        </div>
+      )}
+    </SettingsSection>
     <SettingsSection title={t("agent.mcp.title")} hint={t("agent.mcp.hint")} flush>
       {/* App-store style 1-click installable MCP connectors */}
       <div
@@ -317,5 +433,6 @@ export default function AgentMcpSettings() {
         </form>
       )}
     </SettingsSection>
+    </>
   );
 }
