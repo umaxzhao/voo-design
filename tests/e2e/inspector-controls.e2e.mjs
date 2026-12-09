@@ -153,19 +153,18 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   assert.equal(await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments?.brightness?.enabled, adjustmentId), false, "Brightness toggle must persist disabled state");
   assert.equal(await sample(175, 150), brightnessBefore);
   checks.push("adjustment inspector brightness field and enable switch change actual composite pixels");
-  await host.locator('input[type="checkbox"]').first().click();
-  const paired = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(paired.brightness.enabled, true, "Header must enable brightness together with contrast");
-  assert.equal(paired.contrast.enabled, true);
-  await host.locator('input[type="checkbox"]').first().click();
-  const disabledPair = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(disabledPair.brightness.enabled, false);
-  assert.equal(disabledPair.contrast.enabled, false);
+  await host.getByRole("checkbox", { name: "Brightness", exact: true }).click();
+  const reenabled = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(reenabled.brightness.enabled, true, "Brightness switch re-enables its own parameter");
+  assert.equal(reenabled.contrast.enabled, true, "toggling brightness leaves contrast unchanged");
+  await host.getByRole("checkbox", { name: "Brightness", exact: true }).click();
+  const disabledAgain = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(disabledAgain.brightness.enabled, false);
+  assert.equal(disabledAgain.contrast.enabled, true);
   await tool("undo");
-  const restoredPair = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
-  assert.equal(restoredPair.brightness.enabled, true);
-  assert.equal(restoredPair.contrast.enabled, true);
-  checks.push("adjustment header switches both paired parameters atomically with one undo");
+  const restored = await page.evaluate((id) => window.__vooEditor.getNode(id).adjustments, adjustmentId);
+  assert.equal(restored.brightness.enabled, true);
+  checks.push("brightness switch toggles independently and one undo restores it");
 
   id = await seedImage();
   await page.evaluate(async (id) => {
