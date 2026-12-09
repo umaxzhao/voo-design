@@ -12,9 +12,10 @@ keyed by a render content signature) and C4 is fixed (SVG masks import as
 luminance/alpha mask containers; mask and clip on one element nest mask then
 clip). Mask content that is text or images is still skipped.
 
-Batch 6: D2 is partly fixed: inner shadow and inner glow export as SVG filter
-primitives (offset, blur, morphology spread, tint, merge) and are pixel tested.
-The live GPUI canvas and the layer canvas still paint only outer shadow/glow.
+Batch 6: D2 is partly fixed: inner shadow, inner glow, gradient overlay and
+satin export as SVG filter primitives / clipped overlays and are tested.
+Texture is not exported (grain cannot be matched) and the live GPUI canvas and
+layer canvas still paint only outer shadow/glow.
 
 Batch 5: C3 is fixed (PSD groups restore their nesting) and C2 is partly
 fixed: EngineData supplies font size, leading, tracking, justification and

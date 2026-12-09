@@ -4640,39 +4640,51 @@ fn svg_node_effects(node: &Node) -> Option<String> {
     }
     // Inner effects: shape alpha minus the offset/blurred alpha, tinted and
     // composited over the graphic.
-    for (key, name) in [("innerShadow", "innerShadow"), ("innerGlow", "innerGlow")] {
-        let Some(inner) = enabled(effects.and_then(|effects| effects.get(key))) else { continue };
-        let offset_x = if key == "innerGlow" { 0.0 } else { unit(inner, "offsetX") };
-        let offset_y = if key == "innerGlow" { 0.0 } else { unit(inner, "offsetY") };
-        let blur = (unit(inner, "blur") / 2.0).max(0.0);
-        let spread = unit(inner, "spread").max(0.0);
-        let opacity = if inner.get("opacity").is_some() {
-            unit(inner, "opacity") / 100.0
-        } else {
-            1.0
-        };
-        let offset_result = format!("{name}-off");
-        let blur_result = format!("{name}-blur");
-        let mask_result = format!("{name}-mask");
-        let paint_result = format!("{name}-paint");
+    let mut inner_pass = |primitives: &mut String, name: &str, color_value: &str, opacity: f32,
+                          dx: f64, dy: f64, blur: f64, spread: f64| {
         primitives.push_str(&format!(
-            "      <feOffset dx=\"{offset_x}\" dy=\"{offset_y}\" in=\"SourceAlpha\" result=\"{offset_result}\"/>\n"));
-        let mut source = offset_result.clone();
+            "      <feOffset dx=\"{dx}\" dy=\"{dy}\" in=\"SourceAlpha\" result=\"{name}-off\"/>\n"));
+        let mut source = format!("{name}-off");
         if spread > 0.0 {
             primitives.push_str(&format!(
                 "      <feMorphology operator=\"dilate\" radius=\"{spread}\" in=\"{source}\" result=\"{name}-spread\"/>\n"));
             source = format!("{name}-spread");
         }
         primitives.push_str(&format!(
-            "      <feGaussianBlur stdDeviation=\"{blur}\" in=\"{}\" result=\"{blur_result}\"/>\n", source));
+            "      <feGaussianBlur stdDeviation=\"{blur}\" in=\"{source}\" result=\"{name}-blur\"/>\n"));
         primitives.push_str(&format!(
-            "      <feComposite in=\"SourceAlpha\" in2=\"{blur_result}\" operator=\"out\" result=\"{mask_result}\"/>\n"));
+            "      <feComposite in=\"SourceAlpha\" in2=\"{name}-blur\" operator=\"out\" result=\"{name}-mask\"/>\n"));
         primitives.push_str(&format!(
-            "      <feFlood flood-color=\"{}\" flood-opacity=\"{}\"/>\n", text(inner, "color"),
-            opacity.clamp(0.0, 1.0)));
+            "      <feFlood flood-color=\"{color_value}\" flood-opacity=\"{}\"/>\n", opacity.clamp(0.0, 1.0)));
         primitives.push_str(&format!(
-            "      <feComposite in2=\"{mask_result}\" operator=\"in\" result=\"{paint_result}\"/>\n"));
-        layers.push(if key == "innerShadow" { "innerShadow" } else { "innerGlow" });
+            "      <feComposite in2=\"{name}-mask\" operator=\"in\" result=\"{name}-paint\"/>\n"));
+    };
+    if let Some(inner) = enabled(effects.and_then(|effects| effects.get("innerShadow"))) {
+        let opacity = if inner.get("opacity").is_some() { unit(inner, "opacity") / 100.0 } else { 1.0 };
+        inner_pass(&mut primitives, "innerShadow", &text(inner, "color"), opacity as f32,
+            unit(inner, "offsetX"), unit(inner, "offsetY"),
+            (unit(inner, "blur") / 2.0).max(0.0), unit(inner, "spread").max(0.0));
+        layers.push("innerShadow");
+    }
+    if let Some(inner) = enabled(effects.and_then(|effects| effects.get("innerGlow"))) {
+        let opacity = if inner.get("opacity").is_some() { unit(inner, "opacity") / 100.0 } else { 1.0 };
+        inner_pass(&mut primitives, "innerGlow", &text(inner, "color"), opacity as f32,
+            0.0, 0.0,
+            (unit(inner, "blur") / 2.0).max(0.0), unit(inner, "spread").max(0.0));
+        layers.push("innerGlow");
+    }
+    if let Some(satin) = enabled(effects.and_then(|effects| effects.get("satin"))) {
+        // Satin is a soft highlight/shadow pair; two opposing inner passes
+        // approximate it.
+        let angle = f64::from(unit(satin, "angle")).to_radians();
+        let distance = unit(satin, "distance");
+        let blur = (unit(satin, "blur") / 2.0).max(0.0);
+        let opacity = (unit(satin, "opacity") / 100.0) as f32;
+        let (dx, dy) = (distance * angle.cos(), -distance * angle.sin());
+        inner_pass(&mut primitives, "satinA", &text(satin, "color"), opacity, dx, dy, blur, 0.0);
+        inner_pass(&mut primitives, "satinB", &text(satin, "color"), opacity, -dx, -dy, blur, 0.0);
+        layers.push("satinA");
+        layers.push("satinB");
     }
     if layers.is_empty() { return None; }
     primitives.push_str("      <feMerge>\n");
@@ -4885,6 +4897,29 @@ pub(crate) fn document_to_svg_with(
                 "    <mask id=\"outside-{}\" maskUnits=\"userSpaceOnUse\" x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\"><rect x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\" fill=\"white\"/>{shape} fill=\"black\"/></mask>\n",
                 node.id)),
             _ => {}
+        }
+    }
+    // Gradient overlays clip to the node's own silhouette.
+    for node in &document.nodes {
+        if let Some(overlay) = effect_enabled(node.extra.get("effects").and_then(|effects| effects.get("gradientOverlay"))) {
+            let angle = overlay.get("angle").and_then(Value::as_f64).unwrap_or(90.0) as f32;
+            let radians = angle.to_radians();
+            let (dx, dy) = (radians.sin(), -radians.cos());
+            let stops: String = overlay.get("stops").and_then(Value::as_array)
+                .map(|stops| stops.iter().filter_map(|stop| {
+                    let color = stop.get("color").and_then(Value::as_str)?;
+                    let location = stop.get("location").and_then(Value::as_f64).unwrap_or(0.0);
+                    Some(format!("      <stop offset=\"{}\" stop-color=\"{}\"/>\n", location, svg_escape(color)))
+                }).collect()).unwrap_or_default();
+            if !stops.is_empty() {
+                crop_defs.push_str(&format!(
+                    "    <linearGradient id=\"go-{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">\n{stops}    </linearGradient>\n",
+                    node.id, 0.5 - dx * 0.5, 0.5 - dy * 0.5, 0.5 + dx * 0.5, 0.5 + dy * 0.5));
+            }
+            if let Some(shape) = svg_shape_markup(node) {
+                crop_defs.push_str(&format!(
+                    "    <clipPath id=\"cover-{}\">{shape}/></clipPath>\n", node.id));
+            }
         }
     }
     for node in &document.nodes {
@@ -5289,6 +5324,14 @@ pub(crate) fn document_to_svg_with(
             }
         }
         out.push_str(&stroke_overlay);
+        if let Some(overlay) = effect_enabled(node.extra.get("effects").and_then(|effects| effects.get("gradientOverlay"))) {
+            if svg_shape_markup(node).is_some() {
+                let opacity = (overlay.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0);
+                out.push_str(&format!(
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"url(#go-{})\" opacity=\"{}\" clip-path=\"url(#cover-{})\"{transform}/>\n",
+                    node.x, node.y, node.width, node.height, node.id, opacity, node.id));
+            }
+        }
         for _ in 0..wrappers {
             out.push_str("  </g>\n");
         }
@@ -6460,6 +6503,34 @@ mod tests {
         let edge = decoded.get_pixel(13, 40).0;
         let center = decoded.get_pixel(50, 50).0;
         assert!(edge[0] < center[0] || edge[1] < center[1], "{edge:?} vs {center:?}");
+    }
+
+    #[test]
+    fn gradient_overlay_and_satin_export() {
+        let mut document = Document::new(100.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 60.0, 60.0);
+        node.fill = Some("#ffffff".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "gradientOverlay": { "enabled": true, "angle": 90, "opacity": 50, "stops": [
+                { "color": "#ff0000", "location": 0 },
+                { "color": "#0000ff", "location": 1 }
+            ]},
+            "satin": { "enabled": true, "color": "#000000", "blur": 8, "distance": 5, "angle": 120, "opacity": 75 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("linearGradient id=\"go-"));
+        assert!(svg.contains("stop-color=\"#ff0000\""));
+        assert!(svg.contains("clipPath id=\"cover-"));
+        assert!(svg.contains("fill=\"url(#go-"));
+        assert!(svg.contains("satinA-off") && svg.contains("satinB-off"), "{svg}");
+        // The two satin passes offset in opposite directions.
+        let offsets: Vec<f64> = svg.split("dx=\"").skip(1)
+            .filter_map(|part| part.split('"').next()?.parse().ok()).collect();
+        assert!(offsets.iter().any(|value| *value < -1.0), "{offsets:?}");
+        assert!(offsets.iter().any(|value| *value > 1.0), "{offsets:?}");
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
     }
 
     #[test]
