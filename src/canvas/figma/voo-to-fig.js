@@ -172,8 +172,34 @@ function writtenParentId(node, byId) {
   return null;
 }
 
+/** Figma effect records for a node's shadows and blurs, bottom to top. */
+function effectsOf(node) {
+  const effects = [];
+  const color = (hex, opacity = 100) => {
+    const value = parseHexColor(hex);
+    const alpha = Math.max(0, Math.min(1, opacity / 100));
+    return value ? { r: value.r, g: value.g, b: value.b, a: value.a * alpha }
+      : { r: 0, g: 0, b: 0, a: alpha };
+  };
+  const shadows = (single, many, type) => {
+    const list = Array.isArray(many) && many.length ? many : (single ? [single] : []);
+    for (const shadow of list) {
+      if (!shadow?.enabled) continue;
+      effects.push({ type, visible: true, radius: shadow.blur ?? 0, spread: shadow.spread ?? 0,
+        color: color(shadow.color, shadow.opacity ?? 100),
+        offset: { x: shadow.offsetX ?? 0, y: shadow.offsetY ?? 0 }, blendMode: "NORMAL" });
+    }
+  };
+  shadows(node.effects?.shadow, node.effects?.shadows, "DROP_SHADOW");
+  shadows(node.effects?.innerShadow, node.effects?.innerShadows, "INNER_SHADOW");
+  if (node.layerBlur > 0) effects.push({ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 });
+  if (node.backgroundBlur > 0) effects.push({ type: "BACKGROUND_BLUR", visible: true, radius: node.backgroundBlur });
+  return effects;
+}
+
 function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs }) {
   const isText = node.kind === NODE_KIND.TEXT;
+  const effects = effectsOf(node);
   const fontName = isText ? exportFontFace(node) : null;
   const fontSize = Math.max(1, node.fontSize ?? 16);
   const base = {
@@ -190,10 +216,10 @@ function layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blo
     transform: nativeLayerTransform(node, frame),
     ...(node.strokeWidth > 0 ? nativeStrokeFields(node) : {}),
     // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
-    ...(node.layerBlur > 0 ? { effects: [{ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 }] } : {}),
+    ...(effects.length ? { effects } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
     fillPaints: fillsOf(node, imageAssets),
-    ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : "ALPHA" } : {}),
+    ...(node.maskBase ? { mask: true, maskType: node.maskType === "luminance" ? "LUMINANCE" : node.maskType === "outline" ? "OUTLINE" : "ALPHA" } : {}),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
   };
   if (isText) {
