@@ -82,7 +82,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('aria-label="welcome.community.searchStyles"');
     expect(html).toContain('enterKeyHint="search"');
     expect(html).toContain("h-11");
-    expect(html).toContain("focus-visible:ring-2");
+    expect(html).toContain("voo-focus-ring");
     expect(html).toContain("hover:ring-1");
   });
 
