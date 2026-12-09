@@ -86,7 +86,7 @@ pub struct EditorView {
     pen_mode: bool,
     pen_target: Option<String>,
     selected_anchors: HashSet<usize>,
-    drop_intent: Option<(String, DropPosition)>,
+    drop_intent: Option<(String, DropPosition, bool)>,
     snap_tolerance: f32,
     layer_scroll: f32,
     layer_query: String,
@@ -3166,8 +3166,10 @@ impl Render for EditorView {
             let menu_row_id = id.clone();
             let hover_id = id.clone();
             let move_id = id.clone();
-            let intent = self.drop_intent.as_ref()
-                .filter(|(target, _)| target == &id).map(|(_, position)| *position);
+            let (intent, intent_allowed) = match self.drop_intent.as_ref().filter(|(target, _, _)| target == &id) {
+                Some((_, position, allowed)) => (Some(*position), *allowed),
+                None => (None, true),
+            };
             let up_id = id.clone();
             let down_id = id.clone();
             let visible = node.visible;
@@ -3195,11 +3197,14 @@ impl Render for EditorView {
                     RowState::Focused => 0x2d3b33,
                     RowState::Selected => SELECTED_ROW,
                     RowState::Hover => 0x25282b,
-                    RowState::DropInto => 0x324a3f,
+                    RowState::DropInto if intent_allowed => 0x324a3f,
+                    RowState::DropInto => 0x4a2f2f,
                     _ => TOOLBAR,
                 }))
-                .when(matches!(row_state, RowState::DropBefore), |this| this.border_t_1().border_color(rgb(MINT)))
-                .when(matches!(row_state, RowState::DropAfter), |this| this.border_b_1().border_color(rgb(MINT)))
+                .when(matches!(row_state, RowState::DropBefore), |this| this.border_t_1()
+                    .border_color(rgb(if intent_allowed { MINT } else { 0xff5c5c })))
+                .when(matches!(row_state, RowState::DropAfter), |this| this.border_b_1()
+                    .border_color(rgb(if intent_allowed { MINT } else { 0xff5c5c })))
                 .child(
                     div()
                         .flex_1()
@@ -3263,16 +3268,28 @@ impl Render for EditorView {
                                 .map(|node| node.is_frame || node.kind == "group")
                                 .unwrap_or(false);
                             let position = drop_position(relative, can_contain);
-                            view.drop_intent = Some((move_id.clone(), position));
+                            // Dropping into the moved block would be a cycle.
+                            let roots: HashSet<String> = if view.selected.contains(&move_id) {
+                                view.selected.iter().cloned().collect()
+                            } else {
+                                HashSet::from([move_id.clone()])
+                            };
+                            let blocked = view.history.document().subtree_ids(&roots).contains(&move_id);
+                            view.drop_intent = Some((move_id.clone(), position, !blocked));
                             cx.notify();
                         }))
                         .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
                             let source = source.clone();
                             let target = drop_id.clone();
-                            let position = view.drop_intent.take()
-                                .filter(|(id, _)| id == &target)
-                                .map(|(_, position)| position)
-                                .unwrap_or(DropPosition::Before);
+                            let (position, allowed) = view.drop_intent.take()
+                                .filter(|(id, _, _)| id == &target)
+                                .map(|(_, position, allowed)| (position, allowed))
+                                .unwrap_or((DropPosition::Before, true));
+                            if !allowed {
+                                view.status = "Cannot drop a layer into itself".into();
+                                cx.notify();
+                                return;
+                            }
                             // A multi-selection drags as one block in document order.
                             let roots: HashSet<String> = if view.selected.contains(&source) {
                                 view.selected.iter().cloned().collect()
@@ -4466,6 +4483,14 @@ fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renami
         None if selected => RowState::Selected,
         None if hovered => RowState::Hover,
         None => RowState::Default,
+    }
+}
+
+/// Indentation the dropped block will have: nesting adds one level.
+fn drop_depth(row_depth: usize, position: DropPosition) -> usize {
+    match position {
+        DropPosition::Into => row_depth + 1,
+        _ => row_depth,
     }
 }
 
@@ -7512,6 +7537,14 @@ mod tests {
         assert_eq!(drop_position(0.5, false), After);
         assert_eq!(drop_position(-1.0, true), Before);
         assert_eq!(drop_position(2.0, true), After);
+    }
+
+    #[test]
+    fn drop_depth_matches_the_final_nesting() {
+        assert_eq!(drop_depth(2, DropPosition::Before), 2);
+        assert_eq!(drop_depth(2, DropPosition::After), 2);
+        assert_eq!(drop_depth(2, DropPosition::Into), 3);
+        assert_eq!(drop_depth(0, DropPosition::Into), 1);
     }
 
     #[test]
