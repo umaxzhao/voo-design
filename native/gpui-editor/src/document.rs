@@ -3621,6 +3621,18 @@ mod tests {
         let mut reopened = reopened;
         reopened.document.set_instance_override(&instance, &text, patch).unwrap();
         assert_eq!(reopened.document.instance_layer(&instance, &text).unwrap().extra["text"], "Changed");
+        // A reset layer stays reset across another save/reopen.
+        assert!(reopened.document.clear_instance_layer_override(&instance, &text).unwrap());
+        reopened.save().unwrap();
+        let again = crate::voo::Project::open(&path).unwrap();
+        assert_eq!(again.document.instance_override_count(&instance), 0);
+        // Old documents without instance fields fall back to defaults.
+        let legacy: Node = serde_json::from_value(serde_json::json!({
+            "id": "legacy", "kind": "canvasInstance", "x": 0, "y": 0,
+            "width": 10, "height": 10, "sourceCanvasId": "component-a"
+        })).unwrap();
+        assert!(legacy.extra.get("instance").is_none());
+        assert_eq!(again.document.instance_overrides("legacy").len(), 0);
         let _ = std::fs::remove_file(&path);
     }
 

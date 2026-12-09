@@ -31,6 +31,53 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--component") {
+        let (Some(input), Some(output), Some(operation)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --component <in.voo> <out.voo> create|swap|variant|reset-layer ...");
+            return ExitCode::FAILURE;
+        };
+        let run = || -> Result<(), String> {
+            let mut project = voo::Project::open(input)?;
+            match operation.as_str() {
+                "create" => {
+                    let ids: std::collections::HashSet<String> = args[5..].iter().cloned().collect();
+                    if ids.is_empty() { return Err("create needs layer ids".into()); }
+                    project.document.create_component(&ids)?;
+                }
+                "swap" => {
+                    let instance = args.get(5).ok_or("swap needs <instance> <component>")?;
+                    let source = args.get(6).ok_or("swap needs <instance> <component>")?;
+                    let dropped = project.document.swap_instance_source_mapped(instance, source)?;
+                    if !dropped.is_empty() {
+                        eprintln!("unmapped overrides: {}", dropped.join(", "));
+                    }
+                }
+                "variant" => {
+                    let instance = args.get(5).ok_or("variant needs <instance> Axis=Value ...")?;
+                    let mut properties = serde_json::Map::new();
+                    for pair in &args[6..] {
+                        let (key, value) = pair.split_once('=').ok_or("variant properties are Axis=Value")?;
+                        properties.insert(key.to_owned(), serde_json::Value::String(value.to_owned()));
+                    }
+                    project.document.set_instance_variant(instance, &properties)?;
+                }
+                "reset-layer" => {
+                    let instance = args.get(5).ok_or("reset-layer needs <instance> <layer>")?;
+                    let layer = args.get(6).ok_or("reset-layer needs <instance> <layer>")?;
+                    if !project.document.clear_instance_layer_override(instance, layer)? {
+                        return Err("layer had no override".into());
+                    }
+                }
+                other => return Err(format!("unknown component operation {other}")),
+            }
+            project.path = std::path::PathBuf::from(output);
+            project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     if args.get(1).map(String::as_str) == Some("--render-psd") {
         let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
             eprintln!("usage: voo-gpui-editor --render-psd <input.psd> <output.png> [scale]");
