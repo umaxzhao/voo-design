@@ -379,7 +379,7 @@ export default function AgentSkillsSettings() {
               <div className="flex shrink-0 items-center gap-2">
                 <Switch
                   checked={skill.enabled}
-                  onCheckedChange={(checked) => handleToggle(skill.id, checked)}
+                  onChange={(checked) => handleToggle(skill.id, checked)}
                   label={skill.name}
                 />
                 <button
@@ -427,7 +427,7 @@ export default function AgentSkillsSettings() {
                 {installedSkill ? (
                   <Switch
                     checked={packEntry?.enabled ?? false}
-                    onCheckedChange={(checked) => handleToggle(installedSkill.id, checked)}
+                    onChange={(checked) => handleToggle(installedSkill.id, checked)}
                     label={pack.name}
                   />
                 ) : packState.status === "pending" ? (
