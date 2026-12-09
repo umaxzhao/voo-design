@@ -34,7 +34,14 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(current.welcomeOpen, false);
 
   // A dirty tab respects the same confirmation as the tab-strip close button.
-  await page.evaluate(async () => { const { useDesignStore } = await import("/src/store/design_store.js"); useDesignStore.getState().setIsDirty(true); });
+  // Auto-save (on by default) intentionally skips that prompt, so turn it off
+  // to exercise the confirmation path.
+  await page.evaluate(async () => {
+    const { setSetting } = await import("/src/shared/settings.js");
+    setSetting("voo.editor.autoSaveDrafts", false);
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    useDesignStore.getState().setIsDirty(true);
+  });
   await page.evaluate(() => { window.confirm = () => false; });
   await page.evaluate(() => window.__menuAction("file:closeTab"));
   await settle();
