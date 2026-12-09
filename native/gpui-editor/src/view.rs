@@ -3166,10 +3166,43 @@ fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &
 /// so reopening a project (or undoing back to it) does not decode again.
 const DECODED_CACHE_LIMIT: usize = 256;
 
-fn decoded_cache() -> &'static std::sync::Mutex<HashMap<u64, Arc<RenderImage>>> {
-    static CACHE: std::sync::OnceLock<std::sync::Mutex<HashMap<u64, Arc<RenderImage>>>> =
-        std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(HashMap::new()))
+#[derive(Default)]
+struct DecodeCache {
+    entries: HashMap<u64, Arc<RenderImage>>,
+    hits: usize,
+    misses: usize,
+}
+
+impl DecodeCache {
+    fn images(&mut self, assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
+        assets.iter().filter_map(|asset| {
+            // The key hashes the id and the whole payload, so format, pixel
+            // size, alpha channel and any other content change invalidate it.
+            // RenderImage has no DPR (scale factor is fixed at 1.0 here).
+            let key = asset_key(asset);
+            let image = match self.entries.get(&key) {
+                Some(image) => {
+                    self.hits += 1;
+                    image.clone()
+                }
+                None => {
+                    let image = decode_asset(&asset.bytes)?;
+                    self.misses += 1;
+                    if self.entries.len() >= DECODED_CACHE_LIMIT {
+                        self.entries.clear();
+                    }
+                    self.entries.insert(key, image.clone());
+                    image
+                }
+            };
+            Some((asset.id.clone(), image))
+        }).collect()
+    }
+}
+
+fn decoded_cache() -> &'static std::sync::Mutex<DecodeCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<DecodeCache>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(DecodeCache::default()))
 }
 
 fn asset_key(asset: &Asset) -> u64 {
@@ -3189,21 +3222,7 @@ fn decode_asset(bytes: &[u8]) -> Option<Arc<RenderImage>> {
 fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
     let mut cache = decoded_cache().lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    assets.iter().filter_map(|asset| {
-        let key = asset_key(asset);
-        let image = match cache.get(&key) {
-            Some(image) => image.clone(),
-            None => {
-                let image = decode_asset(&asset.bytes)?;
-                if cache.len() >= DECODED_CACHE_LIMIT {
-                    cache.clear();
-                }
-                cache.insert(key, image.clone());
-                image
-            }
-        };
-        Some((asset.id.clone(), image))
-    }).collect()
+    cache.images(assets)
 }
 
 /// Rotates a point clockwise around a center, matching the document's
@@ -5713,16 +5732,45 @@ mod tests {
             cursor.into_inner()
         };
         let asset = Asset { id: "cached".into(), mime: "image/png".into(), bytes: encode(2, [10, 20, 30, 255]) };
-        let first = decode_images(std::slice::from_ref(&asset));
-        let second = decode_images(std::slice::from_ref(&asset));
+        let mut cache = DecodeCache::default();
+        let first = cache.images(std::slice::from_ref(&asset));
+        assert_eq!((cache.hits, cache.misses), (0, 1));
+        let second = cache.images(std::slice::from_ref(&asset));
+        assert_eq!((cache.hits, cache.misses), (1, 1));
         assert!(Arc::ptr_eq(first.get("cached").unwrap(), second.get("cached").unwrap()));
-        // Different content is a different entry.
-        let changed = Asset { bytes: encode(3, [10, 20, 30, 255]), ..asset.clone() };
-        let third = decode_images(std::slice::from_ref(&changed));
+        // Natural pixel size is kept (no DPR scaling in the decoded bitmap).
+        assert_eq!(first.get("cached").unwrap().size(0).width.0, 2);
+        // Different content is a different entry: format/size/alpha changes
+        // all change the payload bytes.
+        let changed = Asset { bytes: encode(3, [10, 20, 30, 128]), ..asset.clone() };
+        let third = cache.images(std::slice::from_ref(&changed));
+        assert_eq!((cache.hits, cache.misses), (1, 2));
         assert!(!Arc::ptr_eq(first.get("cached").unwrap(), third.get("cached").unwrap()));
-        // Invalid bytes are skipped, never cached as a broken image.
+        // Corrupt payloads are skipped and not cached.
         let invalid = Asset { id: "bad".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] };
-        assert!(decode_images(std::slice::from_ref(&invalid)).is_empty());
+        assert!(cache.images(std::slice::from_ref(&invalid)).is_empty());
+        let truncated = Asset { id: "cut".into(), mime: "image/png".into(), bytes: asset.bytes[..8].to_vec() };
+        assert!(cache.images(std::slice::from_ref(&truncated)).is_empty());
+        assert_eq!((cache.hits, cache.misses), (1, 2));
+    }
+
+    #[test]
+    fn decoding_a_large_asset_reuses_the_cache() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(1024, 1024, image::Rgba([90, 140, 60, 255])))
+            .write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+        let asset = Asset { id: "large".into(), mime: "image/png".into(), bytes: cursor.into_inner() };
+        let mut cache = DecodeCache::default();
+        let start = std::time::Instant::now();
+        let first = cache.images(std::slice::from_ref(&asset));
+        let cold = start.elapsed();
+        let start = std::time::Instant::now();
+        let second = cache.images(std::slice::from_ref(&asset));
+        let warm = start.elapsed();
+        println!("1024x1024 decode: cold {cold:?}, cached {warm:?}");
+        assert!(cold < std::time::Duration::from_secs(5), "{cold:?}");
+        assert!(Arc::ptr_eq(first.get("large").unwrap(), second.get("large").unwrap()));
+        assert_eq!(cache.hits, 1);
     }
 
     #[test]
