@@ -79,6 +79,7 @@ pub struct EditorView {
     recovery: Option<PathBuf>,
     last_draft_revision: Option<u64>,
     last_draft_at: std::time::Instant,
+    draft_header: crate::voo::HeaderBuffer,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -215,6 +216,7 @@ impl EditorView {
             recovery: None,
             last_draft_revision: None,
             last_draft_at: std::time::Instant::now(),
+            draft_header: crate::voo::HeaderBuffer::default(),
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -801,12 +803,10 @@ impl EditorView {
     fn maybe_autosave(&mut self) {
         let Some(path) = self.path.clone() else { return };
         let revision = self.history.document().revision();
-        if self.last_draft_revision == Some(revision)
-            || self.last_draft_at.elapsed() < std::time::Duration::from_secs(5)
-        {
+        if !should_autosave(self.last_draft_revision, revision, self.last_draft_at.elapsed()) {
             return;
         }
-        if crate::voo::write_draft(&path, self.history.document(), &self.assets).is_ok() {
+        if crate::voo::write_draft_with(&path, self.history.document(), &self.assets, &mut self.draft_header).is_ok() {
             self.last_draft_revision = Some(revision);
             self.last_draft_at = std::time::Instant::now();
         }
@@ -4064,6 +4064,11 @@ fn zoom_around(zoom: f32, pan: (f32, f32), position: (f32, f32), origin: (f32, f
     )
 }
 
+/// Autosave only when the document changed and the last write is old enough.
+fn should_autosave(last_revision: Option<u64>, revision: u64, elapsed: std::time::Duration) -> bool {
+    last_revision != Some(revision) && elapsed >= std::time::Duration::from_secs(5)
+}
+
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
     let (dx, dy) = (f32::from(a.x - b.x), f32::from(a.y - b.y));
     dx * dx + dy * dy <= 100.0
@@ -5865,6 +5870,20 @@ mod tests {
             (position.1 - origin.1 - clamped_pan.1) / clamped);
         assert!((before_limit.0 - after.0).abs() < 0.001);
         assert!((before_limit.1 - after.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn autosave_runs_once_per_revision_after_the_delay() {
+        let slow = std::time::Duration::from_secs(6);
+        let fast = std::time::Duration::from_secs(1);
+        assert!(should_autosave(None, 5, slow));
+        // Unchanged revision never writes again.
+        assert!(!should_autosave(Some(5), 5, slow));
+        // A new revision waits for the delay.
+        assert!(!should_autosave(Some(5), 6, fast));
+        assert!(should_autosave(Some(5), 6, slow));
+        // Any different revision triggers; revisions never repeat in practice.
+        assert!(should_autosave(Some(6), 5, slow));
     }
 
     #[test]
