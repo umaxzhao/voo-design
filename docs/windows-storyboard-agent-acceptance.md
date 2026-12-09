@@ -75,5 +75,14 @@ that contains an unredacted secret.
 
 ## Current evidence
 
-No real Windows model run has been recorded yet. The latest implementation
-deployment is at https://voo.run/editor/.
+r7 passed on Windows with the real Qwen model on 2026-12-09 (`status.json`: `passed_windows`). Report and artifacts: `deliverables/windows-storyboard-acceptance/reports/r7/`.
+
+- Host: Windows 11 Pro 10.0.26100, Node v24.22.3, `Umax` (192.168.3.16).
+- Candidate: Electron desktop app from `C:\Data\voo_r7` at `8e20ac9c`, isolated profile, CLI bridge on 4180.
+- Gateway: running, read/write scope, canvas connected, `http://127.0.0.1:8787/mcp`, loopback only.
+- Model: `qwen4-35b-a3b-iq4xs` through the local engine at `127.0.0.1:1234`; no tool plan was supplied.
+- Recorded tool chain in `storyboard-agent.json`: `storyboard_edit:read` → `trim` → `transition` → `subtitle` → `export`, then `voo_status`.
+- `passed: true`; MP4 is 4 s / 120 frames and not partial; the SRT has one Chinese cue (`这里是中文字幕`, 00:00:02,000 → 00:00:04,000).
+- Artifact SHA-256: MP4 `7a933c31b1aa8286aa0d701bc7e43e4d84bd56e968078f08d4c082a3625d475b` (matches the report), SRT `6ab8ef99a1bebaec800214bd323946525d4cc98ef98afd8fd90ef23be60a0e76`, JSON `b8d7337f603f8e464bee2cd38042c5a8f8a5587089196e974cae185904e40a8f`, status `f7b985fde23462d73ca40b9bdd05f1fb86ad1983ee8246cb16fb52929f2070dc`.
+
+Evidence boundary: `SUMMARY.md` lists a `caption` call and trim `10→12`, but the machine-readable report and transcript contain no caption tool call (only empty `captionText` fields in tool results) and record trim `0→2`. The Chinese SRT cue came from the `subtitle` op. The verified chain is read→trim→transition→subtitle→export; caption is not evidenced.

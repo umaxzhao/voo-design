@@ -134,10 +134,10 @@ EXIT=1
 
 This is script-level evidence only; it is not an application UI pass.
 
-### App UI environment (missing, not passed)
+### App UI environment
 
-Missing UI environment: `%APPDATA%` has no VOO application data and the synced source checkout does not contain `electron/mcp_gateway_manager.js`, so the in-app Settings export button could not be clicked on Windows. This record does not claim a Windows UI export pass.
+r7 ran the Windows Electron candidate and the gateway was observed in Settings as running, read/write and canvas connected (`docs/windows-storyboard-agent-acceptance.md`). The in-app audit `Export audit` click is not evidenced in the r7 report or artifacts, so it remains unverified; this record does not claim a Windows UI export pass.
 
-### r7 / in-app export handoff to Skill III
+### r7 follow-up for Skill III
 
-Remaining for Skill III: install/sync the full app package on Windows, run r7 and click the in-app `Export audit`, verify that file with the same command, and record the Windows installer `Get-FileHash` SHA-256.
+r7 passed Qwen Storyboard on Windows. Remaining: click the in-app `Export audit` in the Windows app, verify the downloaded file with `verify-mcp-audit-export.mjs`, and record the Windows installer `Get-FileHash` SHA-256.
