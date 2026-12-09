@@ -176,6 +176,22 @@ describe("unified list edge states", () => {
     expect(entries.every((entry) => entry.enabled === false)).toBe(true);
   });
 
+  it("orders built-in, then installed, then external entries", () => {
+    const entries = classifyAgentSkills([{ id: "custom-1", name: "Custom", content: "x" }]);
+    const lastBuiltin = entries.map((entry) => entry.source).lastIndexOf("builtin");
+    const customIndex = entries.findIndex((entry) => entry.id === "custom-1");
+    const packIndex = entries.findIndex((entry) => entry.id === appllama.id);
+    expect(customIndex).toBeGreaterThan(lastBuiltin);
+    expect(packIndex).toBeGreaterThan(customIndex);
+  });
+
+  it("keeps a pending pack matched by search", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const pack = classifyAgentSkills([], pending).find((entry) => entry.id === appllama.id);
+    expect(pack.status).toBe("pending");
+    expect(skillMatchesQuery("appllama", pack.name, "Appllama official pack")).toBe(true);
+  });
+
   it("keeps very long names and descriptions intact and searchable", () => {
     const longName = "超长 Skill 名称 " + "A".repeat(300);
     const longDesc = "描述 " + "很长的说明".repeat(200);

@@ -516,11 +516,21 @@ export default function AgentSkillsSettings() {
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {installedSkill ? (
-                  <Switch
-                    checked={packEntry?.enabled ?? false}
-                    onChange={(checked) => handleToggle(installedSkill.id, checked)}
-                    label={pack.name}
-                  />
+                  <>
+                    <Switch
+                      checked={packEntry?.enabled ?? false}
+                      onChange={(checked) => handleToggle(installedSkill.id, checked)}
+                      label={pack.name}
+                    />
+                    <button
+                      type="button"
+                      data-testid={`agent-skill-external-remove-${pack.id}`}
+                      className={LINK_BUTTON_CLASS}
+                      onClick={() => handleRemove(installedSkill.id)}
+                    >
+                      {t("agent.mcp.remove")}
+                    </button>
+                  </>
                 ) : packState.status === "pending" ? (
                   <>
                     <span data-testid={`agent-skill-external-status-${pack.id}`} className="text-[11px] text-amber-300">
