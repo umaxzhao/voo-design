@@ -129,6 +129,7 @@ export default function ScrubField({
   bare = false,
   disabled = false,
   showRange = false,
+  fieldClassName = "",
   rangeTestId,
   trailing = null,
   className = undefined,
@@ -153,7 +154,7 @@ export default function ScrubField({
   });
 
   const fieldClass = showRange
-    ? "group/field flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700"
+    ? `group/field flex h-7 w-[60px] shrink-0 items-center rounded-lg bg-neutral-800 focus-within:bg-neutral-700 ${fieldClassName}`
     : bare
     ? `group/field flex flex-1 min-w-0 items-center bg-transparent ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`
     : `group/field flex h-7 min-w-0 items-center rounded-xl bg-neutral-800 transition-colors hover:bg-neutral-800/80 focus-within:bg-neutral-700 ${disabled ? "opacity-40 pointer-events-none" : ""} ${className ?? ""}`;
@@ -252,6 +253,7 @@ ScrubField.propTypes = {
   bare: PropTypes.bool,
   disabled: PropTypes.bool,
   showRange: PropTypes.bool,
+  fieldClassName: PropTypes.string,
   rangeTestId: PropTypes.string,
   /** Optional control rendered inside the field, after the unit suffix. */
   trailing: PropTypes.node,

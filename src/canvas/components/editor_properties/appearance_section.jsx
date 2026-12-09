@@ -3,13 +3,12 @@
 import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import { StaticSection } from "./property_section.jsx";
-import ScrubField from "../scrub_field.jsx";
+import ToolSliderField from "./tool_slider_field.jsx";
 import MixedField from "./mixed_field.jsx";
 import FlatSelect from "../flat_select.jsx";
 import { BLEND_MODES, DEFAULT_BLEND_MODE, normalizeBlendMode } from "../../editor/scene_model_core.js";
 import { commonValue, MIXED } from "../../editor/selection_values.js";
 import { IconMix } from "../../icons.jsx";
-import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 
 const blendModeLabelKey = (mode) =>
   `editor.blend.${mode.replace(/-([a-z])/g, (_, c) => c.toUpperCase())}`;
@@ -48,8 +47,8 @@ export default function AppearanceSection({
             commitNow={commitNow}
           />
         ) : (
-          <ScrubField
-            suffix="%"
+          <ToolSliderField
+            label={t("editor.props.opacity")}
             min={0}
             max={100}
             value={value}
@@ -57,7 +56,8 @@ export default function AppearanceSection({
             onCommit={commitNow}
             ariaLabel={t("editor.props.opacity")}
             scrubHint={t("editor.props.dragToAdjust")}
-            trailing={<MotionKeyframeButton motionKey={motionKey} property="opacity" />}
+            labelClassName="sr-only"
+            fieldClassName="!w-11"
           />
         )}
         <FlatSelect
