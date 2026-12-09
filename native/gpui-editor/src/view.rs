@@ -1676,23 +1676,12 @@ impl EditorView {
                 }
                 "enter" | "return" => {
                     self.replace_text_range(selection, "\n");
-                }
-                "left" => {
-                    self.text_caret = previous_boundary(&self.text_draft, self.text_caret);
-                    if !shift { self.text_anchor = self.text_caret; }
-                }
-                "right" => {
-                    self.text_caret = next_boundary(&self.text_draft, self.text_caret);
-                    if !shift { self.text_anchor = self.text_caret; }
-                }
-                "home" => {
-                    self.text_caret = 0;
-                    if !shift { self.text_anchor = self.text_caret; }
                     self.text_preferred_x = None;
                 }
-                "end" => {
-                    self.text_caret = self.text_draft.len();
-                    if !shift { self.text_anchor = self.text_caret; }
+                "left" | "right" | "home" | "end" => {
+                    let key = event.keystroke.key.clone();
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
                     self.text_preferred_x = None;
                 }
                 "up" | "down" => {
@@ -1728,25 +1717,17 @@ impl EditorView {
                     self.text_preferred_x = Some(x);
                     if !shift { self.text_anchor = index; }
                 }
-                "backspace" => {
-                    let range = if selection.0 != selection.1 {
-                        selection
-                    } else {
-                        (previous_boundary(&self.text_draft, self.text_caret), self.text_caret)
-                    };
-                    self.replace_text_range(range, "");
-                }
-                "delete" => {
-                    let range = if selection.0 != selection.1 {
-                        selection
-                    } else {
-                        (self.text_caret, next_boundary(&self.text_draft, self.text_caret))
-                    };
-                    self.replace_text_range(range, "");
+                "backspace" | "delete" => {
+                    let key = event.keystroke.key.clone();
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
+                    self.text_preferred_x = None;
                 }
                 key if key.chars().count() == 1 && !modifiers.alt => {
                     let key = key.to_owned();
-                    self.replace_text_range(selection, &key);
+                    apply_edit_key(&mut self.text_draft, &mut self.text_caret,
+                        &mut self.text_anchor, &key, shift);
+                    self.text_preferred_x = None;
                 }
                 _ => return,
             }
