@@ -89,6 +89,8 @@ pub struct EditorView {
     snap_tolerance: f32,
     layer_scroll: f32,
     layer_query: String,
+    axis_dropdown: Option<String>,
+    axis_query: String,
     collapsed_layers: HashSet<String>,
     layer_focus: bool,
     hovered_layer: Option<String>,
@@ -250,6 +252,8 @@ impl EditorView {
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
             layer_query: String::new(),
+            axis_dropdown: None,
+            axis_query: String::new(),
             collapsed_layers: HashSet::new(),
             layer_focus: false,
             hovered_layer: None,
@@ -1258,6 +1262,20 @@ impl EditorView {
         cx.notify();
     }
 
+    /// Set one variant axis and keep the others.
+    fn apply_axis(&mut self, axis: &str, value: &str, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        if self.history.commit(|document| {
+            let mut properties: Map<String, Value> = document.instance_variant_properties(&id)
+                .into_iter().map(|(key, current)| (key, Value::String(current)))
+                .collect();
+            properties.insert(axis.to_owned(), Value::String(value.to_owned()));
+            document.set_instance_variant(&id, &properties)
+        }).is_ok() {
+            cx.notify();
+        }
+    }
+
     fn boolean_selected(&mut self, operation: &str, cx: &mut Context<Self>) {
         let ids = self.selected.iter().cloned().collect();
         let mut result = None;
@@ -2058,6 +2076,18 @@ impl EditorView {
             self.text_caret = self.layer_query.len();
             self.text_anchor = self.text_caret;
             self.layer_scroll = 0.0;
+            cx.notify();
+            return;
+        }
+        if self.axis_dropdown.is_some() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.axis_dropdown = None,
+                "backspace" => { self.axis_query.pop(); }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.axis_query.push_str(key);
+                }
+                _ => {}
+            }
             cx.notify();
             return;
         }
@@ -3117,6 +3147,7 @@ impl Render for EditorView {
         let editing_field = self.editing_field;
         let field_draft = self.field_draft.clone();
         let field_marked = self.marked_range.clone();
+        let mut axis_rows: Vec<Div> = Vec::new();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
             Some(vec![
@@ -3167,21 +3198,59 @@ impl Render for EditorView {
                     rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
                     rows.push((Some(Field::Variant), "Variant".into(), variant));
                     let properties = self.history.document().instance_variant_properties(&node.id);
-                    // Own axes cycle; axes exposed by nested instances are
-                    // aggregated read-only so the indices stay stable.
+                    // Own axes get real controls; nested ones stay read-only.
                     let own_axes = self.history.document().variant_axes(source);
-                    for (index, (axis, values)) in own_axes.iter().enumerate() {
+                    for (axis, values) in &own_axes {
                         let current = properties.iter().find(|(key, _)| key == axis)
                             .map(|(_, value)| value.clone())
                             .unwrap_or_else(|| values.first().cloned().unwrap_or_default());
-                        let marker = if Document::axis_control(values) == "boolean" { "\u{2611} " } else { "" };
-                        rows.push((Some(Field::Axis(index)), format!("{marker}{axis}"), current));
+                        let boolean = Document::axis_control(values) == "boolean";
+                        let axis_key = axis.clone();
+                        let values_owned = values.clone();
+                        let current_owned = current.clone();
+                        let entry = div().px(px(10.0)).py(px(2.0)).flex().justify_between()
+                            .text_xs().cursor_pointer().text_color(rgb(0xc8c8c8))
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                if boolean {
+                                    if let Some(next) = toggled_boolean(&values_owned, &current_owned) {
+                                        view.apply_axis(&axis_key, &next, cx);
+                                    }
+                                } else if view.axis_dropdown.as_deref() == Some(axis_key.as_str()) {
+                                    view.axis_dropdown = None;
+                                } else {
+                                    view.axis_dropdown = Some(axis_key.clone());
+                                    view.axis_query.clear();
+                                }
+                                cx.notify();
+                            }))
+                            .child(format!("{} {axis}",
+                                if boolean { if boolean_value(&current) { "\u{2611}" } else { "\u{2610}" } } else { "\u{25b8}" }))
+                            .child(div().text_color(rgb(MINT)).child(current));
+                        axis_rows.push(entry);
+                        if !boolean && self.axis_dropdown.as_deref() == Some(axis.as_str()) {
+                            axis_rows.push(div().px(px(10.0)).py(px(1.0)).text_xs().text_color(rgb(0x989898))
+                                .child(format!("filter {}{}", self.axis_query, "\u{2502}")));
+                            for value in filter_axis_values(values, &self.axis_query) {
+                                let value_key = value.clone();
+                                let axis_key = axis.clone();
+                                axis_rows.push(div().pl(px(20.0)).pr(px(10.0)).py(px(1.0)).text_xs()
+                                    .cursor_pointer().text_color(rgb(0xd8d8d8))
+                                    .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                        view.apply_axis(&axis_key, &value_key, cx);
+                                        view.axis_dropdown = None;
+                                        cx.notify();
+                                    }))
+                                    .child(value));
+                            }
+                        }
                     }
                     for (axis, values) in self.history.document().nested_variant_axes(source) {
                         if own_axes.iter().any(|(key, _)| key == &axis) { continue; }
-                        rows.push((None, format!("{axis} \u{00b7} nested"), values.join(" / ")));
+                        axis_rows.push(div().px(px(10.0)).py(px(2.0)).flex().justify_between()
+                            .text_xs().text_color(rgb(0x777777))
+                            .child(format!("{axis} · nested"))
+                            .child(values.join(" / ")));
                     }
-                    rows.push((None, "Overrides".into(), count.to_string()));
                 }
                 if node.kind == "text" {
                     rows.push((Some(Field::FontSize), "Font".into(),
@@ -3785,7 +3854,8 @@ impl Render for EditorView {
                                         None => row,
                                     }
                                 }))),
-                    ),
+                    )
+                    .children(axis_rows),
             )
     }
 }
@@ -4616,6 +4686,23 @@ fn layer_tree_rows(document: &Document, collapsed: &HashSet<String>, query: &str
         visit(root, 0, &children, collapsed, &query, &mut rows, &mut visited);
     }
     rows
+}
+
+/// Whether a boolean axis value means "on".
+fn boolean_value(value: &str) -> bool {
+    matches!(value.to_lowercase().as_str(), "on" | "true" | "yes")
+}
+
+/// The other value of a boolean axis.
+fn toggled_boolean(values: &[String], current: &str) -> Option<String> {
+    let on = boolean_value(current);
+    values.iter().find(|value| boolean_value(value) != on).cloned()
+}
+
+/// Case-insensitive value search for the axis dropdown.
+fn filter_axis_values(values: &[String], query: &str) -> Vec<String> {
+    let query = query.trim().to_lowercase();
+    values.iter().filter(|value| query.is_empty() || value.to_lowercase().contains(&query)).cloned().collect()
 }
 
 /// Keyboard letter to alignment edge.
@@ -8290,6 +8377,21 @@ mod tests {
         let mean = values.iter().sum::<i32>() as f64 / values.len() as f64;
         let variance = values.iter().map(|value| (*value as f64 - mean).powi(2)).sum::<f64>() / values.len() as f64;
         assert!(variance > 1.0, "textured row is not flat: {variance}");
+    }
+
+    #[test]
+    fn axis_controls_map_state_to_values() {
+        assert!(boolean_value("On"));
+        assert!(!boolean_value("Off"));
+        let values = vec!["Off".to_string(), "On".to_string()];
+        assert_eq!(toggled_boolean(&values, "Off"), Some("On".to_string()));
+        assert_eq!(toggled_boolean(&values, "On"), Some("Off".to_string()));
+        assert_eq!(toggled_boolean(&[], "On"), None);
+        let sizes = vec!["Small".to_string(), "Large".to_string(), "Medium".to_string()];
+        assert_eq!(filter_axis_values(&sizes, ""), sizes);
+        assert_eq!(filter_axis_values(&sizes, "l"), vec!["Small".to_string(), "Large".to_string()]);
+        assert_eq!(filter_axis_values(&sizes, "MED"), vec!["Medium".to_string()]);
+        assert!(filter_axis_values(&sizes, "huge").is_empty());
     }
 
     #[test]
