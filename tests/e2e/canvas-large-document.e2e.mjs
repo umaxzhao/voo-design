@@ -35,7 +35,6 @@ await withEditorBrowser(async ({ page }) => {
   });
 
   await page.evaluate(() => {
-    window.__vooTestHitPathRebuilds = 0;
     window.__largePerf = { frames: [], long: [], latencies: [], recording: true, last: 0 };
     new PerformanceObserver((list) => {
       for (const entry of list.getEntries()) window.__largePerf.long.push(entry.duration);
@@ -56,6 +55,8 @@ await withEditorBrowser(async ({ page }) => {
 
   await page.mouse.move(corner.x, corner.y);
   await page.mouse.down();
+  // Start counting after the press: hover/setup paints are not drag frames.
+  await page.evaluate(() => { window.__vooTestHitPathRebuilds = 0; });
   await page.mouse.move(corner.x + 20, corner.y + 18, { steps: 12 });
   assert.equal(await page.evaluate(() => window.__vooTestHitPathRebuilds), 0,
     "the hit path must not rebuild while the pointer is held");
