@@ -93,7 +93,7 @@ struct Drag {
     mode: DragMode,
     start: Point<Pixels>,
     last: Point<Pixels>,
-    snapshot: Document,
+    snapshot: Option<Document>,
     guides: Vec<SnapGuide>,
     additive: bool,
     moved: bool,
@@ -518,7 +518,7 @@ impl EditorView {
                     mode: DragMode::AnchorHandle(index, true),
                     start: position,
                     last: position,
-                    snapshot: self.history.document().clone(),
+                    snapshot: Some(self.history.document().clone()),
                     guides: Vec::new(),
                     additive: false,
                     moved: false,
@@ -543,7 +543,7 @@ impl EditorView {
             mode: DragMode::AnchorHandle(0, true),
             start: position,
             last: position,
-            snapshot: self.history.document().clone(),
+            snapshot: Some(self.history.document().clone()),
             guides: Vec::new(),
             additive: false,
             moved: false,
@@ -1061,7 +1061,7 @@ impl EditorView {
             mode: DragMode::Pan,
             start: event.position,
             last: event.position,
-            snapshot: self.history.document().clone(),
+            snapshot: None,
             guides: Vec::new(),
             additive: false,
             moved: false,
@@ -1087,7 +1087,7 @@ impl EditorView {
                         let position = Self::anchor_screen(&node,
                             anchor.x + handle.0, anchor.y + handle.1, bounds, self.zoom);
                         if near(position, event.position) {
-                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: false, moved: false });
+                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
                             cx.notify();
                             return;
                         }
@@ -1099,13 +1099,13 @@ impl EditorView {
                         } else if !self.selected_anchors.contains(&index) {
                             self.selected_anchors = HashSet::from([index]);
                         }
-                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: false, moved: false });
+                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
                         cx.notify();
                         return;
                     }
                 }
                 // Empty press inside the focused path starts an anchor marquee.
-                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: self.history.document().clone(), guides: Vec::new(), additive: event.modifiers.shift, moved: false });
+                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: None, guides: Vec::new(), additive: event.modifiers.shift, moved: false });
                 cx.notify();
                 return;
             }
@@ -1115,7 +1115,7 @@ impl EditorView {
                 mode: DragMode::Rotate(rotate),
                 start: event.position,
                 last: event.position,
-                snapshot: self.history.document().clone(),
+                snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
                 additive: false,
                 moved: false,
@@ -1128,7 +1128,7 @@ impl EditorView {
                 mode: DragMode::Resize(handle),
                 start: event.position,
                 last: event.position,
-                snapshot: self.history.document().clone(),
+                snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
                 additive: false,
                 moved: false,
@@ -1151,7 +1151,7 @@ impl EditorView {
                             mode: DragMode::TextSelect,
                             start: event.position,
                             last: event.position,
-                            snapshot: self.history.document().clone(),
+                            snapshot: None,
                             guides: Vec::new(),
                             additive: false,
                             moved: false,
@@ -1195,7 +1195,7 @@ impl EditorView {
                 mode: DragMode::Marquee,
                 start: event.position,
                 last: event.position,
-                snapshot: self.history.document().clone(),
+                snapshot: None,
                 guides: Vec::new(),
                 additive,
                 moved: false,
@@ -1211,7 +1211,7 @@ impl EditorView {
                 mode: DragMode::Move,
                 start: event.position,
                 last: event.position,
-                snapshot: self.history.document().clone(),
+                snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
                 additive: false,
                 moved: false,
@@ -1400,7 +1400,9 @@ impl EditorView {
             DragMode::Pan | DragMode::TextSelect | DragMode::Anchor(_) | DragMode::AnchorHandle(_, _) => {
                 // Live edits already mutated the document; record one undo step.
                 if drag.moved {
-                    self.history.commit_snapshot(drag.snapshot);
+                    if let Some(snapshot) = drag.snapshot {
+                        self.history.commit_snapshot(snapshot);
+                    }
                 }
                 cx.notify();
             }
@@ -1427,7 +1429,9 @@ impl EditorView {
             }
             _ => {
                 if drag.moved {
-                    self.history.commit_snapshot(drag.snapshot);
+                    if let Some(snapshot) = drag.snapshot {
+                        self.history.commit_snapshot(snapshot);
+                    }
                     cx.notify();
                 }
             }

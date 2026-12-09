@@ -3108,6 +3108,40 @@ mod tests {
     }
 
     #[test]
+    fn a_text_edit_session_is_one_undo_step() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::text(0.0, 0.0, "start"));
+        let mut history = History::new(document);
+        // Typing mutates only the draft, never the document or the history.
+        let mut draft = String::from("start");
+        for _ in 0..50 {
+            draft.push('x');
+        }
+        // An empty history has nothing to undo while the draft is live.
+        assert!(!history.undo());
+        history.commit(|document| {
+            let node = document.nodes.iter_mut().find(|node| node.id == id).unwrap();
+            node.extra.insert("text".into(), Value::String(draft.clone()));
+            Ok(())
+        }).unwrap();
+        assert_eq!(history.document().nodes[0].extra["text"], draft);
+        assert!(history.undo());
+        assert_eq!(history.document().nodes[0].extra["text"], "start");
+        assert!(history.redo());
+        assert_eq!(history.document().nodes[0].extra["text"], draft);
+
+        // A cancelled session (no commit) leaves no entry behind.
+        let mut cancelled = History::new(history.document().clone());
+        let before = cancelled.document().nodes[0].extra["text"].clone();
+        let mut draft = String::from("discarded");
+        for _ in 0..10 {
+            draft.push('y');
+        }
+        assert!(!cancelled.undo());
+        assert_eq!(cancelled.document().nodes[0].extra["text"], before);
+    }
+
+    #[test]
     fn serde_preserves_unknown_document_and_node_fields() {
         let input = serde_json::json!({
             "width": 800, "height": 600, "backgroundColor": "#525252", "isCanvasRoot": true,
