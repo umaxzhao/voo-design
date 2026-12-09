@@ -239,7 +239,15 @@ await check("handle-36px-boundary", async (page) => {
   await page.waitForTimeout(150);
   const at35 = await page.evaluate(() => window.__vooEditor.getNode("boundary").width);
   assert.equal(at35, 35, `below 36px hides handles: ${at35}`);
-  return { at36, at35 };
+  await page.evaluate(() => { const editor = window.__vooEditor; editor.updateNode("boundary", { width: 35.9, height: 35.9, x: 300, y: 300 }); editor.selectExactly(["boundary"]); });
+  await page.waitForTimeout(150);
+  const edge = await screenOf(page, "boundary", 38.9, 38.9);
+  await page.mouse.move(edge.x, edge.y); await page.mouse.down();
+  await page.mouse.move(edge.x + 12, edge.y + 12, { steps: 8 }); await page.mouse.up();
+  await page.waitForTimeout(150);
+  const at359 = await page.evaluate(() => window.__vooEditor.getNode("boundary").width);
+  assert.ok(Math.abs(at359 - 35.9) < 0.001, `35.9px hides handles: ${at359}`);
+  return { at36, at35, at359 };
 });
 
 await check("accessibility", async (page) => {
