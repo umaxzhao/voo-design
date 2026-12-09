@@ -2,6 +2,11 @@ import { artworkHitPath } from "./free-artwork-hit-regions.js";
 import { createArtworkPicture } from "./workspace-artwork-picture.js";
 import { TOOL } from "./editor_constants.js";
 
+const HIT_PATH_REBUILD_COUNTER =
+  typeof window !== "undefined" && window.location?.search?.includes("voo-test=1")
+    ? "__vooTestHitPathRebuilds"
+    : null;
+
 /**
  * Creation tools own the whole workspace, but a press on another page must
  * still reach that page so it can take focus and the shared tool. The hit
@@ -109,6 +114,7 @@ export function attachFreeCanvasArtwork({
         artworkHitPath(doc, surface, selection?.length ? engine.getSelectedNodes() : []);
       previousDoc = doc;
       previousPathKey = pathKey;
+      if (HIT_PATH_REBUILD_COUNTER) window[HIT_PATH_REBUILD_COUNTER] = (window[HIT_PATH_REBUILD_COUNTER] || 0) + 1;
     }
     if (paintArtwork) {
       picture.paint(surface, forceExact);
