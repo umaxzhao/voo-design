@@ -47,7 +47,15 @@ async function aiRequest() {
   await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
   const cdp = await page.context().newCDPSession(page);
 
-  const setup = await page.evaluate(async ({ urls }) => {
+  const evaluateStable = async (fn, arg) => {
+    try { return await page.evaluate(fn, arg); }
+    catch (error) {
+      if (!/Execution context was destroyed/i.test(String(error))) throw error;
+      await page.waitForTimeout(2500);
+      return await page.evaluate(fn, arg);
+    }
+  };
+  const setup = await evaluateStable(async ({ urls }) => {
     const { assembleStoryboardMp4 } = await import("/src/canvas/storyboard/storyboard_assembly.js");
     const { createShot, buildStoryboardSrt } = await import("/src/canvas/storyboard/storyboard_model.js");
     const { renderStoryboardAudio } = await import("/src/canvas/storyboard/storyboard_audio.js");
@@ -63,6 +71,8 @@ async function aiRequest() {
     ];
     return { durations: [a.duration, b.duration], sizes: [[a.videoWidth, a.videoHeight], [b.videoWidth, b.videoHeight]] };
   }, { urls });
+  await page.waitForTimeout(1000);
+  await page.waitForFunction(() => Boolean(window.__h));
   report.setup = setup;
   report.shots = 2;
 
