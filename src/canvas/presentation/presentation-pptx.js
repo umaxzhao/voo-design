@@ -1,4 +1,5 @@
 import { isDefaultAdjustments, normalizeCornerRadius, resolveCornerRadii } from "../editor/scene_model_core.js";
+import { yieldToMain } from "./yield_to_main.js";
 import { packPresentationPptx } from "./presentation-pptx-zip.js";
 import {
   baseEntries,
@@ -800,6 +801,8 @@ export async function buildPresentationPptx(
       state,
       size,
     );
+    // One page's XML and media can be large; let the canvas paint between pages.
+    await yieldToMain();
   }
   state.entries.push(["[Content_Types].xml", contentTypes(deck.pages.length)]);
   return {

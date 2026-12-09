@@ -11,6 +11,7 @@ import {
   getPresentationOwner,
   getPresentationPages,
 } from "../../presentation/presentation-document.js";
+import { yieldToMain } from "../../presentation/yield_to_main.js";
 
 export function readPresentationPage(store, pageId, engines, snapshots) {
   const live = engines?.get(pageId);
@@ -39,20 +40,27 @@ export function readPresentationPage(store, pageId, engines, snapshots) {
   return doc;
 }
 
-export function readPresentationDeck(store, ownerId, readPage) {
+export async function readPresentationDeck(store, ownerId, readPage) {
   const owner = getPresentationOwner(store.nodes, ownerId);
   if (!owner) throw new TypeError("Presentation is missing");
+  const pages = [];
+  // Each page clones/serialises a whole document. Yield between pages so a
+  // large deck does not monopolise the main thread while the canvas paints.
+  for (const page of getPresentationPages(store.nodes, owner.id)) {
+    pages.push({
+      id: page.id,
+      title: page.data?.label ?? page.data?.title ?? "",
+      notes: page.data?.presentationNotes ?? "",
+      doc: readPage(page.id),
+    });
+    await yieldToMain();
+  }
   return {
     ownerId: owner.id,
     title: owner.data.title ?? owner.data.label ?? "",
     width: owner.data.presentation.width,
     height: owner.data.presentation.height,
-    pages: getPresentationPages(store.nodes, owner.id).map((page) => ({
-      id: page.id,
-      title: page.data?.label ?? page.data?.title ?? "",
-      notes: page.data?.presentationNotes ?? "",
-      doc: readPage(page.id),
-    })),
+    pages,
   };
 }
 

@@ -147,7 +147,7 @@ export function usePresentationEditor({
       }
       if (!mountedRef.current) return;
       patch({
-        preview: { ...collect(), initialPageId: focusedId },
+        preview: { ...(await collect()), initialPageId: focusedId },
         error: null,
       });
     } catch (error) {
