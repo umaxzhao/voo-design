@@ -28,7 +28,7 @@ export const EDITOR_MODULES = [
       "workspace.bitmap-import",
     ],
     suites: [
-      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
+      "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers", "welcome-cover-retry",
       "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
     ],
     remaining: [
