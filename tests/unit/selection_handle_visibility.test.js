@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { drawSelection } from "../../src/canvas/editor/chrome_selection.js";
 
-function mockCtx() {
+function mockCtx({ dpr = 1 } = {}) {
   const fills = [];
   const strokes = [];
   return {
     fills,
     strokes,
-    canvas: { width: 800, height: 600 },
-    getTransform: () => ({ a: 1 }),
+    canvas: { width: 800 * dpr, height: 600 * dpr },
+    getTransform: () => ({ a: dpr }),
     save() {},
     restore() {},
     strokeRect(...rect) { strokes.push({ rect, width: this.lineWidth }); },
@@ -51,5 +51,31 @@ describe("selection handles on small objects", () => {
     const ctx = mockCtx();
     drawSelection(ctx, rect(60, 60), { zoom: 0.5, panX: 0, panY: 0 }, true);
     expect(ctx.fills).toHaveLength(0);
+  });
+
+  it("keeps the 36px boundary exact at fractional zoom", () => {
+    const atBoundary = mockCtx();
+    drawSelection(atBoundary, rect(36 / 0.75, 36 / 0.75), { zoom: 0.75, panX: 0, panY: 0 }, true);
+    expect(atBoundary.fills).toHaveLength(8);
+    const below = mockCtx();
+    drawSelection(below, rect(35.9 / 0.75, 35.9 / 0.75), { zoom: 0.75, panX: 0, panY: 0 }, true);
+    expect(below.fills).toHaveLength(0);
+  });
+
+  it("brings handles back on a tiny object when zoomed in enough", () => {
+    const ctx = mockCtx();
+    drawSelection(ctx, rect(10, 10), { zoom: 4, panX: 0, panY: 0 }, true);
+    expect(ctx.fills).toHaveLength(8);
+  });
+
+  it("paints 6px handles with a 2px ring at every device pixel ratio", () => {
+    const atDpr1 = mockCtx({ dpr: 1 });
+    const atDpr2 = mockCtx({ dpr: 2 });
+    drawSelection(atDpr1, rect(200, 120), viewport, true);
+    drawSelection(atDpr2, rect(200, 120), viewport, true);
+    expect(atDpr2.fills).toEqual(atDpr1.fills);
+    expect(atDpr1.fills.every(([, , width, height]) => width === 6 && height === 6)).toBe(true);
+    expect(atDpr1.strokes.filter((stroke) => stroke.width === 2)).toHaveLength(8);
+    expect(atDpr2.strokes.filter((stroke) => stroke.width === 2)).toHaveLength(8);
   });
 });
