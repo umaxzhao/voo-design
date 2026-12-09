@@ -18,6 +18,14 @@ function displayName(style, locale) {
   return locale === "zh" && style.nameZh ? style.nameZh : style.name;
 }
 
+/** The next preview index for a left/right key, wrapping at both ends. */
+export function nextShotIndex(index, key, total) {
+  if (total < 2) return 0;
+  if (key === "ArrowRight") return (index + 1) % total;
+  if (key === "ArrowLeft") return (index - 1 + total) % total;
+  return index;
+}
+
 /** Cache-busted retry URL that keeps an existing query string intact. */
 export function retryUrl(src, attempt) {
   if (!attempt || !src) return src;
@@ -109,7 +117,18 @@ function ReferenceSet({ style, all = false }) {
         </figure>
       ))}
       {all && shots.length > 1 && (
-        <div role="group" aria-label={t("welcome.community.previewImage")} className="flex flex-wrap gap-1">
+        <div
+          role="group"
+          aria-label={t("welcome.community.previewImage")}
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            event.preventDefault();
+            const next = nextShotIndex(current, event.key, shots.length);
+            setActiveShot(next);
+            event.currentTarget.querySelectorAll("button")[next]?.focus();
+          }}
+          className="flex flex-wrap gap-1"
+        >
           {shots.map((shot, index) => (
             <button
               key={shot.src}

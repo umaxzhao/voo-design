@@ -7,7 +7,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
-import { nextCardIndex, retryUrl } from "../../src/canvas/components/community_styles_gallery.jsx";
+import { nextCardIndex, nextShotIndex, retryUrl } from "../../src/canvas/components/community_styles_gallery.jsx";
 import {
   buildGenerationIntent,
   designSystemOptions,
@@ -36,6 +36,15 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
+  });
+
+  it("switches previews with left/right keys and wraps", () => {
+    expect(nextShotIndex(0, "ArrowRight", 2)).toBe(1);
+    expect(nextShotIndex(1, "ArrowRight", 2)).toBe(0);
+    expect(nextShotIndex(0, "ArrowLeft", 2)).toBe(1);
+    expect(nextShotIndex(1, "ArrowLeft", 2)).toBe(0);
+    expect(nextShotIndex(0, "ArrowRight", 1)).toBe(0);
+    expect(nextShotIndex(0, "Tab", 2)).toBe(0);
   });
 
   it("builds a cache-busted retry URL without breaking existing queries", () => {
