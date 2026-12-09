@@ -1,4 +1,82 @@
 export const AGENT_SKILLS_KEY = "agent.skills";
+export const EXTERNAL_SKILL_PACKS_KEY = "agent.externalSkillPacks";
+
+/** External skill packs shown as "installable" in the unified Skills list. */
+export const EXTERNAL_SKILL_PACKAGES = Object.freeze([
+  Object.freeze({
+    id: "external-appllama-skills",
+    name: "Appllama Skills",
+    author: "Appllama",
+    sourceUrl: "https://appllama.io/r/x9k7vb",
+    installCommand: "npx skills add appllama/appllama-skills",
+    descriptionKey: "agent.skills.external.appllama",
+  }),
+]);
+
+const EXTERNAL_PACK_STATUSES = Object.freeze(["installable", "pending"]);
+
+/** Normalises the persisted external-pack state ({ [id]: { status } }). */
+export function resolveExternalSkillPacks(stored) {
+  const out = {};
+  for (const pack of EXTERNAL_SKILL_PACKAGES) out[pack.id] = { status: "installable", requestedAt: null };
+  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return out;
+  for (const pack of EXTERNAL_SKILL_PACKAGES) {
+    const entry = stored[pack.id];
+    const status = entry && EXTERNAL_PACK_STATUSES.includes(entry.status) ? entry.status : "installable";
+    out[pack.id] = { status, requestedAt: status === "pending" ? Number(entry.requestedAt) || null : null };
+  }
+  return out;
+}
+
+/** Returns a new pack-state object with one pack's status changed. */
+export function setExternalSkillPackStatus(stored, id, status) {
+  if (!EXTERNAL_PACK_STATUSES.includes(status)) throw new Error("agent.skills.invalid");
+  const next = resolveExternalSkillPacks(stored);
+  if (!next[id]) throw new Error("agent.skills.invalid");
+  next[id] = { status, requestedAt: status === "pending" ? Date.now() : null };
+  return next;
+}
+
+/** The external pack a stored skill belongs to, matched by id or name. */
+export function matchExternalSkillPack(skill) {
+  if (!skill || typeof skill !== "object") return null;
+  return (
+    EXTERNAL_SKILL_PACKAGES.find(
+      (pack) => pack.id === skill.id || pack.name.toLowerCase() === String(skill.name || "").toLowerCase(),
+    ) || null
+  );
+}
+
+/**
+ * Unified Skills list model: built-in presets, installed skills and
+ * installable external packs, each with a source label and enabled state.
+ * External-pack skills are deduplicated into their pack entry.
+ */
+export function classifyAgentSkills(skills, externalPacks) {
+  const list = (Array.isArray(skills) ? skills : []).filter((skill) => skill && typeof skill === "object");
+  const packs = resolveExternalSkillPacks(externalPacks);
+  const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
+  const entries = [];
+  for (const preset of DESIGN_SKILL_PRESETS) {
+    const installed = list.find((skill) => skill.id === preset.id);
+    entries.push({ id: preset.id, name: preset.name, source: "builtin", enabled: Boolean(installed && installed.enabled !== false) });
+  }
+  for (const skill of list) {
+    if (presetIds.has(skill.id) || matchExternalSkillPack(skill)) continue;
+    entries.push({ id: skill.id, name: skill.name, source: "installed", enabled: skill.enabled !== false });
+  }
+  for (const pack of EXTERNAL_SKILL_PACKAGES) {
+    const installed = list.find((skill) => matchExternalSkillPack(skill)?.id === pack.id);
+    entries.push({
+      id: pack.id,
+      name: pack.name,
+      source: installed ? "installed" : "installable",
+      enabled: installed ? installed.enabled !== false : false,
+      status: packs[pack.id]?.status || "installable",
+    });
+  }
+  return entries;
+}
 
 export const DESIGN_SKILL_PRESETS = Object.freeze([
   Object.freeze({
