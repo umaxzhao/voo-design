@@ -28,8 +28,10 @@ describe("selection handle span", () => {
     expect(selectionHandleSpan([{ x: 0, y: 0 }, { x: 200, y: 12 }])).toBe(200);
   });
 
-  it("keeps the empty set non-blocking", () => {
+  it("keeps unmeasurable sets non-blocking", () => {
     expect(selectionHandleSpan([])).toBe(Infinity);
     expect(selectionHandlesVisible([])).toBe(true);
+    expect(Number.isNaN(selectionHandleSpan([{ x: NaN, y: 0 }, { x: 10, y: 10 }]))).toBe(true);
+    expect(selectionHandlesVisible([{ x: NaN, y: 0 }, { x: 10, y: 10 }])).toBe(true);
   });
 });

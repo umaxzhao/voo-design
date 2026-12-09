@@ -14,5 +14,8 @@ export function selectionHandleSpan(points) {
 
 /** Whether the handle set is large enough to paint and to hit. */
 export function selectionHandlesVisible(points) {
-  return selectionHandleSpan(points) >= MIN_HANDLE_SPAN;
+  const span = selectionHandleSpan(points);
+  // Unmeasurable coordinates must not block non-corner affordances (image
+  // edge crop works in local space); the corner matcher itself rejects them.
+  return !Number.isFinite(span) || span >= MIN_HANDLE_SPAN;
 }
