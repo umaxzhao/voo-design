@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { compileMaterialGraph, normalizeMaterialGraph } from "../../src/canvas/editor/material_graph.js";
+import { compileMaterialGraph, normalizeMaterialGraph, validateMaterialGraph } from "../../src/canvas/editor/material_graph.js";
+import { createModel3dNode } from "../../src/canvas/editor/scene_model3d.js";
+import { createDocument, deserialiseDocument, serialiseDocument } from "../../src/canvas/editor/scene_model.js";
 
 describe("material node graph", () => {
   it("normalizes nodes, drops unknown types and repairs dangling inputs", () => {
@@ -50,6 +52,27 @@ describe("material node graph", () => {
     expect(compiled.expression).toContain("uRoughnessFactor");
     expect(compiled.expression).toContain("max(uExposure, 0.05)");
     expect(compiled.expression).toContain("mix(");
+  });
+
+  it("reports cycles, missing inputs and an uncompilable output", () => {
+    const cycle = normalizeMaterialGraph({
+      nodes: [
+        { id: "a", type: "math", op: "multiply", inputs: ["b"] },
+        { id: "b", type: "math", op: "multiply", inputs: ["a"] },
+      ],
+      output: "a",
+    });
+    expect(validateMaterialGraph(cycle).errors.some((error) => error.code === "cycle")).toBe(true);
+    expect(validateMaterialGraph({ nodes: [{ id: "m", type: "math", op: "multiply", inputs: [null, null] }], output: "m" }).errors.some((error) => error.code === "missingInput")).toBe(true);
+    expect(validateMaterialGraph(null)).toEqual({ ok: false, errors: [{ code: "empty" }] });
+  });
+
+  it("survives document serialisation", () => {
+    const graph = { nodes: [{ id: "tint", type: "color", value: "#ff8000" }], output: "tint" };
+    const node = createModel3dNode({ box: { x: 0, y: 0, width: 200, height: 200 }, model: { materialGraph: graph } });
+    const doc = { ...createDocument(600, 400), nodes: [node] };
+    const round = deserialiseDocument(serialiseDocument(doc));
+    expect(round.nodes[0].model.materialGraph).toEqual(normalizeMaterialGraph(graph));
   });
 
   it("returns no expression for a cycle or empty graph", () => {

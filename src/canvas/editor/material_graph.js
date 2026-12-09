@@ -74,8 +74,7 @@ function outputType(node, types) {
 
 /**
  * @returns {{ expression: string|null, declarations: string[], colorUniforms: Array<{name:string, value:string}> }}
- */
-export function compileMaterialGraph(graph) {
+ */export function compileMaterialGraph(graph) {
   const normalized = normalizeMaterialGraph(graph);
   if (!normalized) return { expression: null, declarations: [], colorUniforms: [] };
   const byId = new Map(normalized.nodes.map((node) => [node.id, node]));
@@ -136,4 +135,42 @@ export function compileMaterialGraph(graph) {
 
   const expression = compile(normalized.output);
   return { expression, declarations, colorUniforms };
+}
+
+/** Human-readable problems, shared by the editor and the agent surface. */
+export function validateMaterialGraph(graph) {
+  const normalized = normalizeMaterialGraph(graph);
+  if (!normalized) return { ok: false, errors: [{ code: "empty" }] };
+  const byId = new Map(normalized.nodes.map((node) => [node.id, node]));
+  const errors = [];
+  if (!byId.has(normalized.output)) errors.push({ code: "noOutput" });
+  for (const node of normalized.nodes) {
+    if (node.type !== "math") continue;
+    const needed = node.op === "mix" ? 3 : node.op === "clamp" ? 1 : 2;
+    const inputs = node.inputs ?? [];
+    for (let index = 0; index < needed; index += 1) {
+      if (!inputs[index] || !byId.has(inputs[index])) {
+        errors.push({ code: "missingInput", nodeId: node.id });
+        break;
+      }
+    }
+  }
+  const visiting = new Set();
+  const visited = new Set();
+  const visit = (id) => {
+    if (!id || visited.has(id)) return;
+    if (visiting.has(id)) {
+      errors.push({ code: "cycle", nodeId: id });
+      return;
+    }
+    visiting.add(id);
+    for (const input of byId.get(id)?.inputs ?? []) visit(input);
+    visiting.delete(id);
+    visited.add(id);
+  };
+  for (const node of normalized.nodes) visit(node.id);
+  if (!errors.length && compileMaterialGraph(normalized).expression === null) {
+    errors.push({ code: "uncompilable" });
+  }
+  return { ok: errors.length === 0, errors };
 }

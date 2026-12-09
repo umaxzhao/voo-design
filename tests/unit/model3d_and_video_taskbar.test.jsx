@@ -85,33 +85,28 @@ describe("Phase 2 & 3: 3D snapshot & video contextual taskbar", () => {
     expect(html).toContain('data-testid="editor-taskbar-video-to-video"');
   });
 
-  it("groups image-to-3d and image-to-video together inside their own divider section with purple AI icons", () => {
+  it("keeps the four image actions in the bar and secondary AI tools out of it", () => {
     const node = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
     const html = renderToStaticMarkup(
       <EditorContextualTaskbar
         engine={{ getSelected: () => node, getSelectedIds: () => [node.id] }}
         selected={node}
         selectedIds={[node.id]}
-        onImageTo3d={() => {}}
-        onVectorize={() => {}}
+        removeBackground={() => {}}
+        onRepaint={() => {}}
+        onOutpaint={() => {}}
+        onUpscale={() => {}}
         docked
       />,
     );
     expect(html).toContain('data-testid="editor-taskbar-image-actions"');
-    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
-    const menuIdx = html.indexOf('data-testid="editor-taskbar-ai-tools-menu"');
-    const vectorizeIdx = html.indexOf('data-testid="editor-taskbar-ai-vectorize"');
-    const to3dIdx = html.indexOf('data-testid="editor-taskbar-ai-image-to-3d"');
-    const toVideoIdx = html.indexOf('data-testid="editor-taskbar-image-to-video"');
-    const moreIdx = html.indexOf('data-testid="editor-taskbar-more"');
-
-    expect(toolsIdx).toBeGreaterThan(-1);
-    expect(menuIdx).toBeGreaterThan(toolsIdx);
-    expect(vectorizeIdx).toBeGreaterThan(menuIdx);
-    expect(to3dIdx).toBeGreaterThan(vectorizeIdx);
-    expect(toVideoIdx).toBeGreaterThan(to3dIdx);
-    expect(moreIdx).toBeGreaterThan(toVideoIdx);
-    expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
-    expect(html.slice(toolsIdx, menuIdx)).toContain("text-accent-purple");
+    const primaryIdx = html.indexOf('data-testid="editor-taskbar-image-primary"');
+    expect(primaryIdx).toBeGreaterThan(-1);
+    for (const id of ["ai-remove-bg", "ai-repaint-btn", "ai-outpaint", "ai-upscale"]) {
+      expect(html.indexOf(`data-testid="editor-taskbar-${id}"`)).toBeGreaterThan(primaryIdx);
+    }
+    // Secondary tools (vectorize, image-to-3D, image-to-video) moved into More.
+    expect(html).not.toContain('data-testid="editor-taskbar-ai-tools"');
+    expect(html).toContain('data-testid="editor-taskbar-more"');
   });
 });

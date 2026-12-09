@@ -4,6 +4,7 @@ import {
   MATERIAL_MATH_OPS,
   MATERIAL_NODE_TYPES,
   normalizeMaterialGraph,
+  validateMaterialGraph,
 } from "../../editor/material_graph.js";
 
 const FIELD =
@@ -22,7 +23,7 @@ export const DEFAULT_MATERIAL_GRAPH = Object.freeze({
 export default function MaterialGraphEditor({ graph, onChange }) {
   const { t } = useI18n();
   const value = normalizeMaterialGraph(graph);
-  if (!value) {
+  const validation = validateMaterialGraph(value);  if (!value) {
     return (
       <button
         type="button"
@@ -65,8 +66,17 @@ export default function MaterialGraphEditor({ graph, onChange }) {
         <button type="button" onClick={addNode} className="h-6 rounded-md bg-white/[0.06] px-1.5 text-neutral-300 hover:bg-white/[0.12] hover:text-white">+</button>
         <button type="button" onClick={() => onChange?.(null)} className="h-6 rounded-md px-1.5 text-neutral-500 hover:bg-white/10 hover:text-rose-300">×</button>
       </div>
+      {!validation.ok ? (
+        <div role="alert" data-testid="material-graph-errors" className="rounded-md bg-rose-500/10 px-1.5 py-1 text-[9px] leading-snug text-rose-300">
+          {validation.errors
+            .map((error) =>
+              t(`editor.materialGraph.error.${error.code}`, error.nodeId ? { node: error.nodeId } : undefined),
+            )
+            .join(" · ")}
+        </div>
+      ) : null}
       {value.nodes.map((node) => (
-        <div key={node.id} className="flex items-center gap-1 rounded-md bg-neutral-900/60 p-1">
+        <div key={node.id} className={`flex items-center gap-1 rounded-md bg-neutral-900/60 p-1 ${validation.errors.some((error) => error.nodeId === node.id) ? "ring-1 ring-rose-500/50" : ""}`}>
           <span className="w-14 shrink-0 truncate font-mono text-[9px] text-neutral-500">{node.id}</span>
           <select
             value={node.type}
