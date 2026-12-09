@@ -63,8 +63,9 @@ try {
       </svg>
       <style>@import url(https://evil.example/a.css); .x{background:url(https://evil.example/b.png)}</style>
       <div style="background-image:url(https://evil.example/c.png)" class="ok">hello</div>
+      <img src="https://evil.example/img.png" alt="x" />
     </main>`;
-    const safe = `<main><h1>Hi</h1><button>Buy</button><svg viewBox="0 0 10 10"><rect width="10" height="10" fill="#b2ffd6" /></svg></main>`;
+    const safe = `<main><h1>Hi</h1><button>Buy</button><svg viewBox="0 0 10 10"><text x="1" y="2" font-size="12">Hi</text><mask id="m"><rect width="10" height="10" /></mask><use href="#m" /><rect width="10" height="10" fill="#b2ffd6" /></svg><img src="data:image/png;base64,AAAA" alt="pic" /></main>`;
     return {
       hostile: sanitizeGeneratedDesignHtml(hostile),
       safe: sanitizeGeneratedDesignHtml(safe),
@@ -73,13 +74,13 @@ try {
   });
 
   const failures = [];
-  for (const forbidden of ["<script", "onload", "<image", "href=", "<foreignObject", "@import", "evil.example"]) {
+  for (const forbidden of ["<script", "onload", "<image", "href=", "<foreignObject", "@import", "evil.example", 'src="https']) {
     if (result.hostile.toLowerCase().includes(forbidden.toLowerCase())) failures.push(`hostile output kept ${forbidden}`);
   }
   for (const required of ["<rect", "fill=\"#ff0000\"", "class=\"ok\"", "hello"]) {
     if (!result.hostile.includes(required)) failures.push(`hostile output lost ${required}`);
   }
-  for (const required of ["<h1>Hi</h1>", "<button>Buy</button>", "fill=\"#b2ffd6\""]) {
+  for (const required of ["<h1>Hi</h1>", "<button>Buy</button>", "fill=\"#b2ffd6\"", "<text", "font-size", "<mask", 'href="#m"', 'src="data:image/png;base64,AAAA"']) {
     if (!result.safe.includes(required)) failures.push(`safe output lost ${required}`);
   }
   if (result.oversize !== "") failures.push("oversize document was not rejected");
