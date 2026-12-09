@@ -435,7 +435,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           aria-label={t("welcome.community.searchStyles")}
           enterKeyHint="search"
           autoComplete="off"
-          className={`h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-xs text-white placeholder:text-neutral-400 ${FOCUS_RING} transition-colors focus-visible:border-[#a7ffd4]/50`}
+          className={`h-11 w-full rounded-xl border border-white/10 bg-white/[0.04] pl-10 pr-12 text-xs text-white placeholder:text-neutral-400 voo-focus-ring transition-colors focus-visible:border-[#a7ffd4]/50`}
         />
         {query ? (
           <button

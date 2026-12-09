@@ -1,0 +1,19 @@
+/*
+ * UI colour tokens - pilot.
+ *
+ * Tailwind needs literal class names, so the accent lives here as a CSS
+ * variable with the literal as its fallback. One component uses it so far;
+ * see docs/ui-color-tokens.md for the migration plan.
+ */
+:root {
+  --voo-accent: #a7ffd4;
+  --voo-focus-ring: rgb(167 255 212 / 0.4);
+}
+
+.voo-focus-ring {
+  outline: none;
+}
+
+.voo-focus-ring:focus-visible {
+  box-shadow: 0 0 0 2px var(--voo-focus-ring, rgb(167 255 212 / 0.4));
+}
