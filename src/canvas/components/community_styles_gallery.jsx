@@ -79,7 +79,7 @@ function ReferenceSet({ style, all = false }) {
               type="button"
               aria-pressed={index === current}
               onClick={() => setActiveShot(index)}
-              className={`h-8 rounded-lg px-2.5 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50 ${
+              className={`h-11 rounded-lg px-3 text-[11px] outline-none transition-colors focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50 ${
                 index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
               }`}
             >
