@@ -1,10 +1,27 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import PropTypes from "prop-types";
 import { Search, X } from "lucide-react";
 import { WelcomePromptComposer } from "./welcome_prompt_composer.jsx";
 import { WelcomeQuickActions } from "./welcome_quick_actions.jsx";
 import { WelcomeFileCollection } from "./welcome_file_collection.jsx";
-import { styleOptions, designSystemOptions, sizeOptions } from "./generation-options.js";
+import { styleOptions, sizeOptions } from "./generation-options.js";
+
+/** Load the catalog-backed picker options only when the picker opens. */
+function useDesignSystemOptions(t, designSystemId) {
+  const [options, setOptions] = useState([]);
+  const [requested, setRequested] = useState(false);
+  useEffect(() => {
+    if (!requested) return undefined;
+    let live = true;
+    void import("./design-system-options.js")
+      .then(({ designSystemOptions }) => {
+        if (live) setOptions(designSystemOptions(t, designSystemId));
+      })
+      .catch(() => {});
+    return () => { live = false; };
+  }, [requested, t, designSystemId]);
+  return [options, () => setRequested(true)];
+}
 
 export function WelcomeRecentsTab({
   t,
@@ -40,6 +57,8 @@ export function WelcomeRecentsTab({
   setMobileSearchOpen,
   sharedCollectionProps,
 }) {
+  const [designSystemOptions, requestDesignSystemOptions] =
+    useDesignSystemOptions(t, designSystemId);
   return (
     <div className="welcome-home-content flex-1 p-4 lg:p-8 max-w-6xl w-full mx-auto space-y-8">
       <h1 className="text-center text-[15px] font-medium text-neutral-100" data-testid="welcome-prompt-heading">
@@ -58,7 +77,8 @@ export function WelcomeRecentsTab({
         styleOptions={styleOptions()}
         onSelectStyle={setStyleId}
         designSystemId={designSystemId}
-        designSystemOptions={designSystemOptions(t, designSystemId)}
+        designSystemOptions={designSystemOptions}
+        onRequestDesignSystemOptions={requestDesignSystemOptions}
         onSelectDesignSystem={handleSelectDesignSystem}
         size={size}
         sizeOptions={sizeOptions()}

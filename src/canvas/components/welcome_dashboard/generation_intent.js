@@ -8,8 +8,10 @@
  */
 import { fromDesignSystemPreset } from "../../agent/design_system/from-preset.js";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
-import { DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID, MAX_REFERENCE_IMAGES, MAX_REFERENCE_BYTES, designSystemById, styleById } from "./generation-options.js";
+import { DEFAULT_STYLE_ID, DEFAULT_DESIGN_SYSTEM_ID, MAX_REFERENCE_IMAGES, MAX_REFERENCE_BYTES, styleById } from "./generation-options.js";
+import { designSystemById } from "./design-system-options.js";
 export * from "./generation-options.js";
+export * from "./design-system-options.js";
 
 /** Resolved contract + brief for an explicitly selected design system. */
 export function resolveDesignSystemIntent(id, t = (key) => key, locale = "en", { designMdOverride } = {}) {

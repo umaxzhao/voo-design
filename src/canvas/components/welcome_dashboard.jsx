@@ -11,10 +11,10 @@ import {
   DEFAULT_DESIGN_SYSTEM_ID,
   DEFAULT_STYLE_ID,
 } from "./welcome_dashboard/generation-options.js";
-import {
-  DEFAULT_DESIGN_SYSTEM_SETTING,
-  saveDefaultDesignSystemId,
-} from "../editor/design_system_registry.js";
+/** Kept local so the welcome screen does not pull the design-system registry (and catalog) on first paint. */
+const DEFAULT_DESIGN_SYSTEM_SETTING = "voo.designSystems.default";
+const saveDefaultDesignSystemId = (id) =>
+  import("../editor/design_system_registry.js").then((module) => module.saveDefaultDesignSystemId(id));
 const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx"));
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
@@ -153,7 +153,7 @@ export default function WelcomeDashboard() {
 
   const handleSelectDesignSystem = (nextId) => {
     setDesignSystemId(nextId);
-    void saveDefaultDesignSystemId(nextId);
+    void saveDefaultDesignSystemId(nextId).catch(() => {});
     if (nextId !== DEFAULT_DESIGN_SYSTEM_ID) setStyleId(DEFAULT_STYLE_ID);
   };
 
@@ -387,7 +387,7 @@ export default function WelcomeDashboard() {
                 onUseTemplate={handleSelectOnlineTemplate}
                 onSelectDesignStyle={(style) => {
                   handleSelectDesignSystem(style.id);
-                  void saveDefaultDesignSystemId(style.id);
+                  void saveDefaultDesignSystemId(style.id).catch(() => {});
                   setActiveTab("home");
                 }}
               />

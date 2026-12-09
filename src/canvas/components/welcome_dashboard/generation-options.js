@@ -1,5 +1,4 @@
 import { STYLE_KITS } from "../../agent/design_quality/style_kits.js";
-import { DESIGN_SYSTEMS } from "../../design_systems.js";
 import { AI_GEN_TYPES } from "./welcome_constants.js";
 
 /** Picker metadata must not initialize design-system validators or font catalogs. */
@@ -32,39 +31,6 @@ export function sizeOptions() {
     sizes.push({ id, width: preset.width, height: preset.height });
   }
   return sizes;
-}
-
-/** Picker options: automatic routing first, then the signature collection (plus any selected catalog style). */
-export function designSystemOptions(t = (key) => key, selectedId = DEFAULT_DESIGN_SYSTEM_ID) {
-  const options = [
-    { id: DEFAULT_DESIGN_SYSTEM_ID, label: t("designSystem.auto"), description: "" },
-    ...SIGNATURE_DESIGN_SYSTEM_IDS.filter((id) => DESIGN_SYSTEMS[id]).map((id) => ({
-      id,
-      label: t(DESIGN_SYSTEMS[id].labelKey),
-      description: t(DESIGN_SYSTEMS[id].descriptionKey),
-    })),
-  ];
-  if (
-    selectedId &&
-    selectedId !== DEFAULT_DESIGN_SYSTEM_ID &&
-    !options.some((item) => item.id === selectedId) &&
-    DESIGN_SYSTEMS[selectedId]
-  ) {
-    const picked = DESIGN_SYSTEMS[selectedId];
-    options.splice(1, 0, {
-      id: picked.id,
-      label: picked.name || (picked.labelKey ? t(picked.labelKey) : picked.id),
-      description: picked.taglineZh || picked.tagline || "",
-    });
-  }
-  return options;
-}
-
-export function designSystemById(id) {
-  if (!id || id === DEFAULT_DESIGN_SYSTEM_ID) return null;
-  const system = DESIGN_SYSTEMS[id];
-  if (!system) throw new Error(`unknown-design-system:${id}`);
-  return system;
 }
 
 export function presetById(id) {

@@ -48,9 +48,13 @@ export function WelcomePromptComposer({
   configNeeded = false,
   onOpenSettings,
   onSubmit,
+  onRequestDesignSystemOptions,
   initialAdvancedOpen = false
 }) {
   const [advancedOpen, setAdvancedOpen] = useState(initialAdvancedOpen);
+  useEffect(() => {
+    if (advancedOpen) onRequestDesignSystemOptions?.();
+  }, [advancedOpen, onRequestDesignSystemOptions]);
   const [panelPos, setPanelPos] = useState(null);
   const rootRef = useRef(null);
   const formRef = useRef(null);
@@ -214,6 +218,7 @@ WelcomePromptComposer.propTypes = {
   onSelectStyle: PropTypes.func,
   designSystemId: PropTypes.string,
   designSystemOptions: PropTypes.array,
+  onRequestDesignSystemOptions: PropTypes.func,
   onSelectDesignSystem: PropTypes.func,
   size: PropTypes.object,
   sizeOptions: PropTypes.array,
