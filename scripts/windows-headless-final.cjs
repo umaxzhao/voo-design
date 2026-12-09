@@ -42,7 +42,7 @@ async function aiRequest() {
   const port = clipServer.address().port;
   const urls = CLIPS.map((_, index) => `http://127.0.0.1:${port}/clip.mp4?i=${index}`);
 
-  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
+  const browser = await chromium.launch({ headless: true, channel: "msedge", args: ["--no-sandbox", "--autoplay-policy=no-user-gesture-required"] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
   const cdp = await page.context().newCDPSession(page);
