@@ -129,6 +129,11 @@ await withEditorBrowser(async ({ page }) => {
   const entries = UZIP.parse(new Uint8Array(runs[0].bytes));
   const media = Object.entries(entries).filter(([name]) => /^ppt\/media\//.test(name));
   assert.ok(media.some(([, bytes]) => bytes.length === asset.bytes), "the large asset is packed unchanged");
+  const bigMedia = media.map(([, bytes]) => bytes).sort((left, right) => right.length - left.length)[0];
+  const mediaView = new DataView(bigMedia.buffer, bigMedia.byteOffset, bigMedia.byteLength);
+  assert.equal(mediaView.getUint32(16), asset.side, "media keeps the source width");
+  assert.equal(mediaView.getUint32(20), asset.side, "media keeps the source height");
+  console.log(`pptx sha256: ${hash(runs[0].bytes)}`);
   assert.equal(Object.keys(entries).filter((name) => /^ppt\/slides\/slide\d+\.xml$/.test(name)).length, 2, "both slides are present");
   const lastPptxBytes = runs[1].bytes;
   const lastPptxPath = runs[1].path;
