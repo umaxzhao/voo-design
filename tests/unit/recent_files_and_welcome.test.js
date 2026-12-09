@@ -47,6 +47,13 @@ describe("Recent Files Management & Welcome Dashboard State", () => {
     mockStorage.clear();
   });
 
+  it("drops a corrupt recent-files record so a new document can still be saved", () => {
+    mockStorage.setItem("voo_design_recent_files", "{not json");
+    const added = addRecentFile({ name: "Fresh.voo", isDraft: true });
+    expect(added?.name).toBe("Fresh.voo");
+    expect(getRecentFiles().map((item) => item.name)).toEqual(["Fresh.voo"]);
+  });
+
   it("adds and retrieves recent files correctly", () => {
     const item1 = addRecentFile({
       name: "Poster.voo",

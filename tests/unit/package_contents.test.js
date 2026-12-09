@@ -18,6 +18,7 @@ async function fixture({ omit, extra, runtimeDependencies, missingEmbeddedNotice
   const app = path.join(root, 'app');
   const files = [
     'electron/main.cjs', 'electron/preload.cjs', 'dist/index.html',
+    'src/canvas/collab/room.js',
     'dist/canvaskit.js', 'dist/canvaskit.wasm', 'dist/EULA.md',
     'dist/LICENSE', 'dist/THIRD_PARTY_NOTICES.json', 'dist/NOTICE', 'NOTICE',
     'dist/ort/ort-wasm-simd-threaded.jsep.wasm', 'dist/ort/ort-wasm-simd-threaded.jsep.mjs',
@@ -94,7 +95,7 @@ describe('shipped package inspection', () => {
     const app = await fixture(options);
     expect(() => verifyPackage(app)).toThrow('Expected exactly one native canvas engine WASM');
   });
-  it.each(['dist/ort/ort-wasm-simd-threaded.jsep.wasm', 'dist/ort/ort-wasm-simd-threaded.jsep.mjs', 'dist/fonts/inter.woff2', 'dist/EULA.md', 'dist/NOTICE', 'NOTICE'])(
+  it.each(['dist/ort/ort-wasm-simd-threaded.jsep.wasm', 'dist/ort/ort-wasm-simd-threaded.jsep.mjs', 'dist/fonts/inter.woff2', 'dist/EULA.md', 'dist/NOTICE', 'NOTICE', 'src/canvas/collab/room.js'])(
     'rejects removal of required asset %s', async omit => {
       const app = await fixture({ omit });
       expect(() => verifyPackage(app)).toThrow('Missing runtime asset');

@@ -53,7 +53,7 @@ export function useEditorMobilePanels({
         stopPinchInertia();
         panGestureRef.current = null;
         if (freeStageRef.current) {
-          freeStageRef.current.style.cursor = spaceRef.current ? "grab" : "default";
+          freeStageRef.current.style.cursor = "default";
         }
         return;
       }

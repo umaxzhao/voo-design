@@ -71,6 +71,9 @@ export const EDITOR_ZOOM_INSET = 20 + 36 + 8;
 
 const STAGE_EDGE = 16;
 
+/** Stage edge + collapsed rail + gap, used on both sides in the rail band. */
+export const COMPACT_RAIL_INSET = 8 + 44 + 12;
+
 /** Matches the sm rail width: below this Layers stretches across the stage. */
 const SCENE_RAIL_MIN_WIDTH = 640;
 
@@ -92,15 +95,28 @@ export function editorPanelLayout({
   swapped = false,
   panelWide,
   reserveBothPanels = false,
+  compactRail = false,
 }) {
   const width = Number(stageWidth) || 0;
-  const wide =
-    panelWide ??
-    width - EDITOR_PANEL_INSET * 2 - ADD_CANVAS_ALLOWANCE >= MIN_WIDE_ARTBOARD;
   const vertical = {
     top: EDITOR_TOOLBAR_INSET + EDITOR_PAGE_HEADER_INSET,
     bottom: EDITOR_ZOOM_INSET,
   };
+  // Both panels are slim rails at the stage edges: nothing to reserve for a
+  // full inspector, so the artboard keeps the middle of the stage.
+  if (compactRail) {
+    return {
+      wide: false,
+      insets: {
+        left: COMPACT_RAIL_INSET,
+        right: COMPACT_RAIL_INSET,
+        ...vertical,
+      },
+    };
+  }
+  const wide =
+    panelWide ??
+    width - EDITOR_PANEL_INSET * 2 - ADD_CANVAS_ALLOWANCE >= MIN_WIDE_ARTBOARD;
   if (wide || reserveBothPanels) {
     return {
       wide,
@@ -136,8 +152,11 @@ export function editorPanelVisibility({
   editorWidth,
   propertiesOpen,
   historyOpen,
+  compactRail = false,
 }) {
-  const singlePanelColumn = !multi && !wide;
+  // In the 641–1023px rail band both panels sit at the stage edges as slim
+  // bars, so they never compete for the same column.
+  const singlePanelColumn = !multi && !wide && !compactRail;
   const layersPanelShown =
     (wideLayersRail &&
       editorWidth >= (sceneInspector ? SCENE_RAIL_MIN_WIDTH : 600)) ||
@@ -181,6 +200,7 @@ export function editorPageFitInsets({
   stageWidth,
   swapped = false,
   panelWide,
+  compactRail = false,
   layersPanelShown = false,
   propertiesOpen = false,
   historyOpen = false,
@@ -191,6 +211,7 @@ export function editorPageFitInsets({
     stageWidth,
     swapped,
     panelWide,
+    compactRail,
     reserveBothPanels: shouldReserveBothPanelInsets({
       layersPanelShown,
       propertiesOpen,

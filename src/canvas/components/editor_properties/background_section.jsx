@@ -14,7 +14,8 @@ const BG_SWATCHES = [
   "#737373",
   "#525252",
   "#262626",
-  "#000000",
+  // A hair off pure black so the black panels still separate from the page.
+  "#1a1a1a",
 ];
 
 /** Checkerboard fill that marks the transparent swatch. */

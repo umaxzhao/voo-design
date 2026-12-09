@@ -271,6 +271,7 @@ export interface SceneSnapshot {
     revision: number;
     backgroundColor: string;
     gridMode?: "dots" | "lines" | "none";
+    transparencyGrid?: boolean;
     selectedIds?: ReadonlySet<string>;
     elements: readonly SceneElement[];
 }

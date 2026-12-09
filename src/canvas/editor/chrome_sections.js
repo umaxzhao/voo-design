@@ -1,4 +1,5 @@
 import { docToScreenRect } from "./chrome_coords.js";
+import { roundRectPath } from "./render_basic_shapes.js";
 
 const SECTION_COLOR = "rgba(178, 255, 214, 0.58)";
 const SECTION_LABEL_BG = "rgba(22, 22, 22, 0.88)";
@@ -13,10 +14,20 @@ export function drawSections(ctx, nodes, viewport) {
   ctx.textBaseline = "middle";
   for (const section of sections) {
     const rect = docToScreenRect(section, viewport);
+    const radius = Math.max(0, Number(section.cornerRadius) || 0) * viewport.zoom;
     ctx.strokeStyle = SECTION_COLOR;
     ctx.lineWidth = 1;
     ctx.setLineDash([5, 4]);
-    ctx.strokeRect(rect.x + 0.5, rect.y + 0.5, Math.max(0, rect.width - 1), Math.max(0, rect.height - 1));
+    ctx.beginPath();
+    roundRectPath(
+      ctx,
+      rect.x + 0.5,
+      rect.y + 0.5,
+      Math.max(0, rect.width - 1),
+      Math.max(0, rect.height - 1),
+      radius,
+    );
+    ctx.stroke();
     ctx.setLineDash([]);
 
     const title = section.name?.trim();

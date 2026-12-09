@@ -243,7 +243,7 @@ export function createTransformPointerGestures(ctx) {
             id: selected.id,
             index: endpointIndex,
           });
-          stage.style.cursor = "move";
+          stage.style.cursor = "default";
           return;
         }
       }

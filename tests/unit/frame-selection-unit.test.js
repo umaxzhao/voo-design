@@ -92,22 +92,28 @@ describe("Frame selection boundaries", () => {
 
 describe("Level-by-level canvas selection", () => {
   const page = { ...frame, id: "page" };
-  const section = { ...frame, id: "section", parentId: "page" };
+  const section = { ...frame, id: "section", parentId: "page", isSection: true, containerType: "section" };
   const card = { ...frame, id: "card", parentId: "section" };
   const title = { ...first, id: "title", parentId: "card" };
   const other = { ...frame, id: "other", parentId: "page", x: 500 };
   const doc = { nodes: [page, section, card, title, other] };
 
-  it("selects the visible child before any containing frame", () => {
-    expect(canvasClickTarget(doc, title).id).toBe("title");
-    expect(canvasClickTarget(doc, card).id).toBe("card");
-    expect(canvasClickTarget(doc, section).id).toBe("section");
-    expect(canvasClickTarget(doc, other).id).toBe("other");
-  });
-
-  it("keeps the selected group unit while its members are also listed", () => {
+  it("selects the outermost frame, drills through Sections and keeps a selected group unit", () => {
+    expect(canvasClickTarget(doc, title, {}).id).toBe("page");
+    expect(canvasClickTarget(doc, title, { selectedIds: ["page"] }).id).toBe("page");
+    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("card");
+    expect(canvasClickTarget(doc, other, { selectedIds: ["section"] }).id).toBe("other");
+    expect(canvasClickTarget(doc, title, { selectedIds: [title.id] }).id).toBe("title");
     expect(canvasClickTarget(doc, title, { selectedIds: [title.id], selectedGroupId: card.id }).id).toBe(card.id);
     expect(canvasClickTarget(doc, title, { selectedIds: [card.id, title.id] }).id).toBe(card.id);
+  });
+
+  it("skips a Section and selects the Frame underneath it directly", () => {
+    // Section is organizational: clicking its contents never stops on it.
+    expect(canvasClickTarget(doc, title, { selectedIds: ["section"] }).id).toBe("card");
+    expect(canvasClickTarget(doc, title, {}).id).toBe("page");
+    const noPage = { nodes: [section, card, title] };
+    expect(canvasClickTarget(noPage, title, {}).id).toBe("card");
   });
 
   it("moves one level closer on each double-click, then edits the leaf", () => {

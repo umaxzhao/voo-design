@@ -64,6 +64,8 @@ export default function DesignBotDock({
   agentGenerating = false,
   onOpenPanel,
   onBotClick = undefined,
+  /** Phones hide the top toolbar, so the comments entry lives in this dock. */
+  commentsEnabled = false,
 }) {
   const { t } = useI18n();
   const [dockBots, toggleDockBot] = useDockDesignBots();

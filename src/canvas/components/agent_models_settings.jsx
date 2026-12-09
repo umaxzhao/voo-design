@@ -466,19 +466,6 @@ export default function AgentModelsSettings({ onOpenProviders }) {
       title={t("settings.assistant.modelsTitle")}
       hint={t("settings.assistant.modelsHint")}
     >
-      {configuredProviders.length === 0 ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-white/[0.04] px-3 py-2.5 text-xs text-neutral-400">
-          <span>{t("settings.assistant.noProviders")}</span>
-          <button
-            type="button"
-            onClick={onOpenProviders}
-            className="rounded-lg bg-white/[0.1] px-2.5 py-1 text-[11px] font-medium text-neutral-100 outline-none transition-colors hover:bg-white/[0.16] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          >
-            {t("settings.assistant.configureProviders")}
-          </button>
-        </div>
-      ) : null}
-
       <AgentPrimaryModelPicker
         configuredProviders={configuredProviders}
         catalog={catalog}
@@ -534,7 +521,4 @@ export default function AgentModelsSettings({ onOpenProviders }) {
   );
 }
 
-AgentModelsSettings.propTypes = {
-  /** Switches the drawer to the AI Providers tab. */
-  onOpenProviders: PropTypes.func,
-};
+AgentModelsSettings.propTypes = {};

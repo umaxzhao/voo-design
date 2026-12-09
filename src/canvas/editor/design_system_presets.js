@@ -61,6 +61,8 @@ export function presetToDocumentSystem(system) {
     coverImage: system.coverImage,
     ...(system.previews ? { previews: system.previews } : {}),
     cardUrl: system.cardUrl ?? null,
+    designMdUrl: system.designMdUrl ?? system.cardUrl ?? null,
+    referenceUrl: system.referenceUrl ?? null,
     sourceName: system.sourceName,
     sourceUrl: system.sourceUrl,
     designTokens,

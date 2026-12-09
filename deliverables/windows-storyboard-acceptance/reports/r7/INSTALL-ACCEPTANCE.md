@@ -9,8 +9,8 @@ Main installed app: PID 21460, `C:\Program Files\VOO Design` - **not closed, not
 | Field | Value |
 |---|---|
 | Path | `C:\Data\voo_r7\release\VOO-Design-1.0.0-beta.16-win-x64-setup.exe` |
-| Size | 146,212,680 B |
-| SHA-256 | `CCBF969E66E9A0D7FF2428885AE616856387A7C6E9ABC79D4E08F56781A7FD81` |
+| Size | 146,212,929 B |
+| SHA-256 | `7B7E5DF27CF55359CA91FBBCD98588E3AE7F552EF8F182BBA121D9325EA48DE2` |
 | Target | NSIS x64, unsigned |
 
 ## Isolated install

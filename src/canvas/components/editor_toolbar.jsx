@@ -1,5 +1,7 @@
 import { EDITOR_BETA_ENABLED } from "../editor-beta-features.js";
 import PropTypes from "prop-types";
+import { NODE_KIND } from "../editor/scene_doc_factory.js";
+import { isShapeFillPaintTarget } from "../editor/editor_paint_target.js";
 import {
   IconEraser,
   IconHand,
@@ -15,10 +17,66 @@ import EditorObject3dMenu from "./editor_object3d_menu.jsx";
 import EditorPenMenu from "./editor_pen_menu.jsx";
 import EditorEraserMenu from "./editor_eraser_menu.jsx";
 import EditorFillMenu from "./editor_fill_menu.jsx";
+import { CommentLauncherHost } from "./comment_launcher_host.jsx";
 import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_SHORTCUTS } from "../editor/editor_shortcuts.js";
 import { useI18n } from "../use_i18n.js";
 import EditorTooltip from "./editor_tooltip.jsx";
+
+/**
+ * Pixel tools. They edit an existing image and do nothing on an empty
+ * canvas, so the toolbar only shows them while an image (including a paint
+ * layer) is selected. The brush stays out of this set: a stroke creates
+ * its own layer.
+ */
+export const IMAGE_EDITING_TOOLS = new Set([
+  TOOL.MARQUEE,
+  TOOL.LASSO,
+  TOOL.WAND,
+  TOOL.REGION,
+  TOOL.AI_SELECT,
+  TOOL.SELECT_REGION,
+  TOOL.CROP,
+  TOOL.ERASER,
+  TOOL.HEALING,
+  TOOL.BLUR,
+  TOOL.SHARPEN,
+  TOOL.SMUDGE,
+  TOOL.DODGE,
+  TOOL.BURN,
+  TOOL.SPONGE,
+]);
+
+export const RETOUCH_BRUSH_MODES = new Set([
+  "smudge",
+  "blur",
+  "sharpen",
+  "dodge",
+  "burn",
+  "sponge",
+]);
+
+function selectedObjects(selectedNode, selectedNodes) {
+  return [
+    ...(Array.isArray(selectedNodes) ? selectedNodes : []),
+    ...(selectedNode ? [selectedNode] : []),
+  ];
+}
+
+/** A real picture layer: marquee, crop and repair edit its pixels. */
+export function imageEditingAvailable(selectedNode, selectedNodes) {
+  return selectedObjects(selectedNode, selectedNodes).some(
+    (node) => node?.kind === NODE_KIND.IMAGE,
+  );
+}
+
+/**
+ * A vector the pixel tools can paint. A picture is just the top fill of a
+ * rectangle, so marquee, eraser, crop and repair apply to one as to an image.
+ */
+export function shapePaintEditingAvailable(selectedNode, selectedNodes) {
+  return selectedObjects(selectedNode, selectedNodes).some(isShapeFillPaintTarget);
+}
 
 /** Shared by every mode's top toolbar so the active tool reads the same. */
 export const toolButtonClass = (active) =>
@@ -49,6 +107,9 @@ export default function EditorToolbar({
    * data across the switch.
    */
   variant = "design",
+  /** The live selection. Image tools appear only when one of these is a picture. */
+  selectedNode = null,
+  selectedNodes = null,
   /** Inserts a 3D object ("box" | "sphere" | "plane") into the frame. */
   onAddObject3d = null,
   /** Cuts the background out of the selected layer (Eraser menu). */
@@ -56,9 +117,16 @@ export default function EditorToolbar({
   removeBackgroundBusy = false,
   /** Opens the native Swift Hunyuan3D Image-to-3D modal. */
   onImageTo3d = null,
+  /** Shape menu: place a picture or video as its own image object. */
+  onPlaceMedia = null,
+  /** False when the comments entry is hosted by the mobile tools row. */
+  commentsEnabled = true,
 }) {
   const { t } = useI18n();
   const motionVariant = variant === "motion";
+  const imageEditing = imageEditingAvailable(selectedNode, selectedNodes);
+  const pixelPaint =
+    imageEditing || shapePaintEditingAvailable(selectedNode, selectedNodes);
 
   const renderTool = (entry) => {
     const isActive = tool === entry.id;
@@ -94,7 +162,7 @@ export default function EditorToolbar({
       <div className="flex items-center gap-0.5 rounded-2xl bg-black/90 px-1 pt-1 pb-1.5 shadow-pop backdrop-blur-md font-mono max-w-full overflow-x-auto no-scrollbar">
         {/* 1. 选择工具（select）：统一入口 —— 光标选择 + 透视 / 扭曲 / 操控变形（下拉菜单） */}
         <div className="relative flex items-center">
-          <EditorSelectMenu tool={tool} onTool={onTool} />
+          <EditorSelectMenu tool={tool} onTool={onTool} imageEditing={pixelPaint} cropAvailable={imageEditing} />
         </div>
 
         {/* 2. 抓手工具（H）：拖动画布，快速平移视图 */}
@@ -112,49 +180,49 @@ export default function EditorToolbar({
               <EditorFrameMenu tool={tool} onTool={onTool} />
             </div>
 
-            {/* 2. 选区工具组 (框选 / 椭圆 / 多边形 / 套索 / 魔棒 / 对象选择) */}
-            <div
-              className="relative flex items-center"
-            >
-              <EditorMarqueeMenu
-                tool={tool}
-                onTool={onTool}
-                marqueeMode={marqueeMode}
-                onMarqueeMode={onMarqueeMode}
-                regionMode={regionMode}
-                onRegionMode={onRegionMode}
-              />
-            </div>
+            {/* Pixel selection only edits a picture, so it stays hidden until one is selected. */}
+            {pixelPaint ? (
+              <div className="relative flex items-center">
+                <EditorMarqueeMenu
+                  tool={tool}
+                  onTool={onTool}
+                  marqueeMode={marqueeMode}
+                  onMarqueeMode={onMarqueeMode}
+                  regionMode={regionMode}
+                  onRegionMode={onRegionMode}
+                />
+              </div>
+            ) : null}
 
-            {/* 4. 画笔工具 */}
-            <div
-              className="relative flex items-center"
-            >
+            {/* The brush always stays: a stroke on empty canvas creates a paint layer. */}
+            <div className="relative flex items-center">
               <EditorBrushMenu
                 tool={tool}
                 onTool={onTool}
                 brushMode={brushMode}
                 onBrushMode={onBrushMode}
+                imageEditing={pixelPaint}
               />
             </div>
 
-            {/* 5. 橡皮擦工具 */}
-            {onRemoveBackground ? (
-              <div className="relative flex items-center">
-                <EditorEraserMenu
-                  tool={tool}
-                  onTool={onTool}
-                  onRemoveBackground={onRemoveBackground}
-                  removeBackgroundBusy={removeBackgroundBusy}
-                />
-              </div>
-            ) : (
-              renderTool({
-                id: TOOL.ERASER,
-                icon: <IconEraser size={16} />,
-                label: t("editor.tool.eraser"),
-              })
-            )}
+            {pixelPaint ? (
+              imageEditing && onRemoveBackground ? (
+                <div className="relative flex items-center">
+                  <EditorEraserMenu
+                    tool={tool}
+                    onTool={onTool}
+                    onRemoveBackground={onRemoveBackground}
+                    removeBackgroundBusy={removeBackgroundBusy}
+                  />
+                </div>
+              ) : (
+                renderTool({
+                  id: TOOL.ERASER,
+                  icon: <IconEraser size={16} />,
+                  label: t("editor.tool.eraser"),
+                })
+              )
+            ) : null}
 
             <div className="mx-0.5 h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
           </>
@@ -170,44 +238,37 @@ export default function EditorToolbar({
         <div className="mx-0.5 h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
 
         {/* 7. 钢笔 & 形状工具组 (shown in every variant) */}
-        <div
-          className="relative flex items-center"
-        >
+        <div className="relative flex items-center">
           <EditorPenMenu tool={tool} onTool={onTool} />
         </div>
-        <div
-          className="relative flex items-center"
-        >
-          <ShapeToolsMenu tool={tool} onTool={onTool} />
+        <div className="relative flex items-center">
+          <ShapeToolsMenu tool={tool} onTool={onTool} onPlaceMedia={onPlaceMedia} />
         </div>
 
         {!motionVariant ? (
           <>
             <div className="mx-0.5 h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
 
-            {/* 8. 填充 & 渐变工具组 (Fill & Gradient) */}
-            <div
-              className="relative flex items-center"
-            >
+            <div className="relative flex items-center">
               <EditorFillMenu tool={tool} onTool={onTool} />
             </div>
 
-            {/* 9. 经典修复工具组 (AI修补 / 污点修复 / 修补工具 / 仿制图章) */}
-            <div
-              className="relative flex items-center"
-            >
-              <EditorHealingMenu
-                tool={tool}
-                onTool={onTool}
-                healingMode={healingMode}
-                onHealingMode={onHealingMode}
-              />
-            </div>
+            {pixelPaint ? (
+              <div className="relative flex items-center">
+                <EditorHealingMenu
+                  tool={tool}
+                  onTool={onTool}
+                  healingMode={healingMode}
+                  onHealingMode={onHealingMode}
+                />
+              </div>
+            ) : null}
           </>
         ) : null}
         {EDITOR_BETA_ENABLED && onAddObject3d ? (
           <EditorObject3dMenu onAdd={onAddObject3d} />
         ) : null}
+        <CommentLauncherHost enabled={commentsEnabled} />
       </div>
     </div>
   );
@@ -225,10 +286,14 @@ EditorToolbar.propTypes = {
   brushMode: PropTypes.string,
   onBrushMode: PropTypes.func,
   variant: PropTypes.oneOf(["design", "motion"]),
+  selectedNode: PropTypes.object,
+  selectedNodes: PropTypes.array,
   onAddObject3d: PropTypes.func,
   onRemoveBackground: PropTypes.func,
   removeBackgroundBusy: PropTypes.bool,
   onImageTo3d: PropTypes.func,
+  onPlaceMedia: PropTypes.func,
+  commentsEnabled: PropTypes.bool,
 };
 
 export { EditorActions } from "./editor_actions.jsx";

@@ -55,6 +55,7 @@ export default {
   "agent.skills.preset.choreograph": "Coordinate multi-element motion choreography: entrance order, stagger & spatial continuity",
   "agent.skills.preset.charts": "Custom legible SVG charts and responsive data visualizations with crisp axes & labels",
   "agent.skills.preset.buildDesign": "Reproduce visual references and Figma specs faithfully with structured tokens & alignment",
+  "agent.skills.preset.vooDesign": "VOO Design v4.6: one art direction, layered collage, and frame-safe auto layout",
   "agent.skills.add": "Add Skill",
   "agent.skills.importMd": "Import .md",
   "agent.skills.name": "Skill name",

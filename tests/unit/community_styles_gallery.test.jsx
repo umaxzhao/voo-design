@@ -16,7 +16,7 @@ import {
 } from "../../src/canvas/components/welcome_dashboard/generation_intent.js";
 
 describe("CommunityStylesGallery & Stringers prompt integration", () => {
-  it("renders the vertical phone-stage gallery with mode filter and 629 styles count", () => {
+  it("renders the category gallery with mode filter and the full styles count", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');

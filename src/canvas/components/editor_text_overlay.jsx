@@ -2,7 +2,7 @@ import { useI18n } from "../use_i18n.js";
 import { isFigmaFontAvailable } from "../figma/figma-text.js";
 import PropTypes from "prop-types";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LINE_HEIGHT_RATIO } from "../editor/scene_model_core.js";
+import { textLineHeight } from "../editor/text_metrics.js";
 import { createUnmountGuard } from "./agent-panel/unmount_guard.js";
 
 /**
@@ -63,7 +63,13 @@ export default function EditorTextOverlay({
   }, []);
 
   const fontSize = node.fontSize * viewport.zoom;
-  const lineHeight = node.lineHeight ?? LINE_HEIGHT_RATIO;
+  // textLineHeight() resolves both ratio and pixel line heights the same way
+  // the canvas renderer does; CSS must receive the absolute, zoomed value.
+  const lineHeight = textLineHeight(node) * viewport.zoom;
+  const textTransform = node.textCase === "upper" ? "uppercase"
+    : node.textCase === "lower" ? "lowercase"
+    : node.textCase === "title" ? "capitalize"
+    : "none";
   const rotation = node.rotation ?? 0;
   const shear = node.shear ?? 0;
   const fixedBox = (node.boxWidth ?? 0) > 0;
@@ -137,7 +143,7 @@ export default function EditorTextOverlay({
           // committed canvas render measures the same wrap, and the box starts
           // no shorter than that last measured height.
           height: "auto",
-          minHeight: Math.max(node.height * viewport.zoom, fontSize * lineHeight),
+          minHeight: Math.max(node.height * viewport.zoom, lineHeight),
           margin: 0,
           padding: 0,
           border: 0,
@@ -153,7 +159,7 @@ export default function EditorTextOverlay({
           fontWeight: node.fontWeight ?? "normal",
           fontStyle: node.italic ? "italic" : "normal",
           textAlign: node.align ?? "left",
-          textTransform: node.textTransform || "none",
+          textTransform,
           textDecoration:
             [
               node.underline ? "underline" : "",
@@ -162,7 +168,7 @@ export default function EditorTextOverlay({
               .filter(Boolean)
               .join(" ") || "none",
           letterSpacing: (node.letterSpacing ?? 0) * viewport.zoom,
-          lineHeight,
+          lineHeight: `${lineHeight}px`,
           caretColor: node.fill,
           // A drop shadow is part of the layer's silhouette; leaving it out
           // makes the text look like it jumps up when editing starts.

@@ -25,7 +25,7 @@ import {
   lockedStampPixel,
   resolvePaintTarget,
 } from "./editor_paint_target.js";
-import { createEmptyPaintLayer } from "./editor_paint_layer.js";
+import { createEmptyPaintLayer, materialiseShapeFill } from "./editor_paint_layer.js";
 import { createPaintPersistence } from "./editor_paint_persist.js";
 import { createPaintStroke } from "./editor_paint_stroke.js";
 
@@ -60,8 +60,13 @@ export function createPaintTools({
   }
 
   function paintCanvasOf(node) {
-    if (!node || node.kind !== NODE_KIND.IMAGE) return null;
-    const entry = paintCanvases.get(node.id);
+    if (!node) return null;
+    const shapeEntry = paintCanvases.get(node.id);
+    if (shapeEntry?.shapeFill) {
+      return shapeEntry.imageId === (node.imageId ?? null) ? shapeEntry.canvas : null;
+    }
+    if (node.kind !== NODE_KIND.IMAGE) return null;
+    const entry = shapeEntry;
     if (entry && entry.imageId === (node.imageId ?? null)) return entry.canvas;
     const bitmap = cache.get(node);
     if (!bitmap) return null;
@@ -108,6 +113,7 @@ export function createPaintTools({
     setDraftRender,
     requestRender,
     paintCanvases,
+    cache,
     paintCanvasOf,
     releaseBitmap,
     markPaintDirty: persistence.markPaintDirty,
@@ -155,6 +161,11 @@ export function createPaintTools({
       isPaintOpaqueAt: stroke.isPaintOpaqueAt,
       createEmptyPaintLayer: (name = null) =>
         createEmptyPaintLayer(layerContext, name),
+      ensurePictureFill: (nodeId) => {
+        const node = findNode(getDoc(), nodeId);
+        if (!node) return null;
+        return materialiseShapeFill({ ...layerContext, cache }, node) ?? node;
+      },
       getPaintEdit: stroke.getPaintEdit,
     },
   };

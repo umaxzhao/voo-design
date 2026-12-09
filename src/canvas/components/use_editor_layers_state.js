@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { getCollapsedCanvasPageIds } from "./editor_canvas_selection.js";
 import { getTreeSelectionSignature } from "./editor_canvas_tree_nav.js";
 import { starterEffect, starterAdjustment } from "../editor/adjustment_catalog.js";
@@ -20,6 +20,14 @@ export default function useEditorLayersState(model) {
   } = model;
   const listRef = useRef(null);
   const [renamingId, setRenamingId] = useState(null);
+  useEffect(() => {
+    const onRename = (event) => {
+      const id = event.detail?.id;
+      if (id && objects.some((object) => object.id === id)) setRenamingId(id);
+    };
+    window.addEventListener("voo:rename-layer", onRename);
+    return () => window.removeEventListener("voo:rename-layer", onRename);
+  }, [objects]);
   const effectiveActiveCanvasId = activeCanvasId || "default";
   const [collapsedGroupIdsByCanvas, setCollapsedGroupIdsByCanvas] = useState(() => new Map());
   const collapsedIds = collapsedGroupIdsByCanvas.get(effectiveActiveCanvasId) ?? new Set();

@@ -1,6 +1,7 @@
 /** Paint target resolution and pixel blending rules. */
 
 import { NODE_KIND } from "./scene_model.js";
+import { isFrameSelectionBoundary, isSectionNode } from "./frame-selection-unit.js";
 import { softBrushAlpha, softBrushStampSpacing } from "./scene_renderer.js";
 
 export const RETOUCH_MODES = new Set([
@@ -13,23 +14,40 @@ export const RETOUCH_MODES = new Set([
 ]);
 
 /**
- * The brush's target when no explicit node was given (pure, unit-testable):
- * the selected image layer — a paint layer or a plain picture alike — or the
- * topmost paint layer id as the fallback, or null when there is none.
- *
- * Painting on the selected layer is what keeps the brush from spawning a
- * fresh layer above the layer the user is looking at (Photoshop's raster
- * model: the brush works on whatever layer is selected).
+ * A vector the brush can paint into. The stroke becomes that shape's fill
+ * (a solid colour turns into a picture fill clipped by the shape) instead of
+ * a new layer. Open paths have no fill to paint, and sections stay containers.
  */
+export function isShapeFillPaintTarget(node) {
+  if (!node || node.locked || node.lockImagePixels || isSectionNode(node)) return false;
+  if (node.kind === NODE_KIND.RECT || node.kind === NODE_KIND.ELLIPSE) return true;
+  if (node.kind === NODE_KIND.PATH) return Boolean(node.closed || node.poly);
+  return isFrameSelectionBoundary(node);
+}
+
+/**
+ * The brush's target when no explicit node was given (pure, unit-testable):
+ * the selected picture, or the selected shape whose fill can take the stroke,
+ * or the topmost paint layer id as the fallback, or null when there is none.
+ *
+ * Painting on the selected object is what keeps the brush from spawning a
+ * fresh layer above the one the user is looking at.
+ */
+/** A picture layer, or a shape whose fill the brush can paint and the eraser can clear. */
+export function isPixelPaintTarget(node) {
+  return Boolean(
+    node &&
+      !node.locked &&
+      !node.lockImagePixels &&
+      (node.kind === NODE_KIND.IMAGE || isShapeFillPaintTarget(node)),
+  );
+}
+
 export function resolvePaintTarget(primary, fallbackPaintLayerId) {
-  if (
-    primary &&
-    primary.kind === NODE_KIND.IMAGE &&
-    !primary.locked &&
-    !primary.lockImagePixels
-  ) {
+  if (primary?.kind === NODE_KIND.IMAGE && !primary.locked && !primary.lockImagePixels) {
     return primary.id;
   }
+  if (isShapeFillPaintTarget(primary)) return primary.id;
   return fallbackPaintLayerId ?? null;
 }
 

@@ -664,6 +664,15 @@ export default {
   "editor.exportWebp": "WebP",
   "editor.exportPsd": "PSD (layered)",
   "editor.exportPdf": "PDF (raster)",
+  "editor.exportPdfVector": "PDF (vector)",
+  "editor.exportVectorFallback": "Selection export falls back to the raster PDF.",
+  "editor.exportFontsHint": "Fonts: import a local TTF/TTC per family. Missing families fall back and are listed after export.",
+  "editor.exportFontsNone": "No text layers in this document.",
+  "editor.exportFontMissing": "not imported",
+  "editor.exportFontRestricted": "embedding not allowed",
+  "editor.exportFontCff": "CFF outlines unsupported",
+  "editor.exportFontBitmap": "bitmap font unsupported",
+  "editor.exportVectorReport": "Vector PDF: {kb} KB, {text} text and {images} image layers, missing glyphs {missing}, issues {issues}.",
   "editor.exportFigma": "Figma (.fig)",
   "editor.exportSvg": "SVG",
   "editor.exportRange.pageFrame": "Page / Entire frame",
@@ -1164,6 +1173,10 @@ export default {
   "editor.magneticLasso.frequency": "Frequency",
   "editor.magneticLasso.needImage":
     "Choose an image before using Magnetic Lasso.",
+  "editor.healing.needImage":
+    "Healing needs picture pixels. Select an image layer, or paint a picture fill on the shape first.",
+  "editor.pixel.needPicture":
+    "This tool needs picture pixels. Select an image layer, or paint a picture fill on the shape first.",
   "editor.magneticLasso.nonlinear":
     "Bake perspective or warp changes before using Magnetic Lasso.",
   "editor.magneticLasso.readFailed":
@@ -1322,6 +1335,7 @@ export default {
   "editor.menu.selectAll": "Select all",
   "editor.menu.canvasMenu": "Context menu",
   "editor.menu.importMedia": "Import media…",
+  "lazy.loadFailed": "This panel could not load. Check your connection and try again.",
   "editor.tool.brush": "Brush",
   "editor.tool.eraser": "Eraser",
   "editor.tool.healing": "Healing",
@@ -1347,6 +1361,7 @@ export default {
   "editor.tool.polygon": "Polygon",
   "editor.tool.star": "Star",
   "editor.tool.arrow": "Arrow",
+  "editor.tool.placeMedia": "Image / video",
   "editor.tool.pen": "Pen",
   "editor.tool.curvaturePen": "Curvature Pen",
   "editor.tool.freePen": "Freeform Pen",

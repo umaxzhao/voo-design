@@ -2,23 +2,6 @@ import { TOOL } from "./tool_ids.js";
 
 export const MARQUEE_TOOL_ITEMS = Object.freeze([
   Object.freeze({
-    id: "region",
-    toolId: TOOL.REGION,
-    interaction: "objectSelection",
-    icon: "objectSelection",
-    labelKey: "editor.tool.region",
-    isAi: true,
-    shortcut: "M",
-  }),
-  Object.freeze({
-    id: "lasso",
-    toolId: TOOL.LASSO,
-    interaction: "maskLasso",
-    icon: "selectionFree",
-    labelKey: "editor.selection.lasso",
-    shortcut: "L",
-  }),
-  Object.freeze({
     id: "rect",
     toolId: TOOL.MARQUEE,
     interaction: "pixelMarquee",
@@ -58,21 +41,46 @@ export const MARQUEE_TOOL_ITEMS = Object.freeze([
     labelKey: "editor.selection.wand",
     shortcut: "W",
   }),
+  Object.freeze({
+    id: "lasso",
+    toolId: TOOL.LASSO,
+    interaction: "maskLasso",
+    icon: "selectionFree",
+    labelKey: "editor.selection.lasso",
+    shortcut: "L",
+  }),
+  Object.freeze({
+    id: "region",
+    toolId: TOOL.REGION,
+    interaction: "objectSelection",
+    icon: "objectSelection",
+    labelKey: "editor.tool.region",
+    isAi: true,
+  }),
 ]);
 
 export const MARQUEE_MODE_IDS = Object.freeze(
   MARQUEE_TOOL_ITEMS.map((item) => item.id),
 );
 
-export const MARQUEE_FAMILY_ITEMS = Object.freeze(
-  MARQUEE_TOOL_ITEMS.filter((item) => ["region", "wand", "rect", "ellipse"].includes(item.id)),
-);
+function marqueeItems(ids) {
+  return Object.freeze(ids.map((id) => MARQUEE_TOOL_ITEMS.find((item) => item.id === id)));
+}
 
-export const LASSO_FAMILY_ITEMS = Object.freeze(
-  MARQUEE_TOOL_ITEMS.filter(
-    (item) => item.id === "lasso" || item.id === "poly" || item.id === "magnetic",
-  ),
-);
+/** Rectangular marquee first. Object select (AI) stays last. */
+export const SELECTION_MENU_IDS = Object.freeze([
+  "rect",
+  "ellipse",
+  "lasso",
+  "poly",
+  "magnetic",
+  "wand",
+  "region",
+]);
+
+export const MARQUEE_FAMILY_ITEMS = marqueeItems(["rect", "ellipse", "wand", "region"]);
+
+export const LASSO_FAMILY_ITEMS = marqueeItems(["lasso", "poly", "magnetic"]);
 
 export function marqueeItemForMode(mode) {
   return MARQUEE_TOOL_ITEMS.find((item) => item.id === mode) ?? null;
@@ -360,9 +368,21 @@ export const TOOL_FAMILIES = {
         labelKey: "editor.tool.arrow",
         shortcut: "⇧L",
       },
+      {
+        id: "place-media",
+        action: "placeMedia",
+        icon: "image",
+        labelKey: "editor.tool.placeMedia",
+      },
     ],
-    isActiveItem: (item, { tool }) => tool === item.id,
-    applyItem: (item, { onTool }) => onTool(item.id),
+    isActiveItem: (item, { tool }) => !item.action && tool === item.id,
+    applyItem: (item, { onTool, onPlaceMedia }) => {
+      if (item.action === "placeMedia") {
+        onPlaceMedia?.();
+        return;
+      }
+      onTool(item.id);
+    },
   },
 
   fill: {

@@ -49,13 +49,13 @@ describe('one CSS pixel selection frame', () => {
   };
   drawSelection(ctx, { x: 10, y: 20, width: 100, height: 60 },
    { zoom: 1, panX: 0, panY: 0 }, true);
-  expect(strokes[0]).toEqual({ rect: [10.5, 20.5, 100, 60], width: 1 });
+  expect(strokes[0]).toEqual({ rect: [10.5, 20.5, 99, 59], width: 1 });
   // Four corners sit on the stroked centreline; edge midpoints are gone.
   expect(fills.map((rect) => [rect[0] + 3, rect[1] + 3])).toEqual([
    [10.5, 20.5],
-   [110.5, 20.5],
-   [110.5, 80.5],
-   [10.5, 80.5],
+   [109.5, 20.5],
+   [109.5, 79.5],
+   [10.5, 79.5],
   ]);
   // An inside stroke is drawn half its width in from the box, so the
   // corner squares follow that line instead of the geometric edge.
@@ -75,6 +75,13 @@ describe('one CSS pixel selection frame', () => {
    expect(strokes[index + 1]).toEqual({ rect, width: 2 });
    expect(rect.slice(2).map(size => size * dpr)).toEqual([6 * dpr, 6 * dpr]);
   }
+  // Each 6px square is centred on the stroked corner, not offset by a pixel.
+  expect(fills.map((rect) => [rect[0] + 3, rect[1] + 3])).toEqual([
+   [10.5, 20.5],
+   [109.5, 20.5],
+   [109.5, 79.5],
+   [10.5, 79.5],
+  ]);
  });
 });
 

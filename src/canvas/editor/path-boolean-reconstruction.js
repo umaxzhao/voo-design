@@ -138,12 +138,14 @@ function computeMultiContourBounds(anchors, strokeWidth = 0) {
     maxY = Math.max(maxY, b.y + b.height);
   }
 
-  const pad = strokeWidth / 2;
+  // Match penAnchorsBounds: the box is the geometry. A stroke pad here
+  // shifts every reconstructed anchor off the handle the pen overlay draws.
+  void strokeWidth;
   return {
-    x: minX - pad,
-    y: minY - pad,
-    width: Math.max(1, maxX - minX + strokeWidth),
-    height: Math.max(1, maxY - minY + strokeWidth),
+    x: minX,
+    y: minY,
+    width: Math.max(1e-6, maxX - minX),
+    height: Math.max(1e-6, maxY - minY),
   };
 }
 

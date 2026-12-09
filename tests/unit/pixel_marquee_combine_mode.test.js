@@ -83,6 +83,28 @@ describe("pixel marquee start honours the toolbar combine mode", () => {
     }
   });
 
+  it("Shift adds to the existing selection and does not force a square", () => {
+    const { gestures, getGesture, api } = makeHarness({ mode: "replace" });
+    api.combinePixelSelection = vi.fn();
+    gestures.startPixelMarquee(at(10, 10, { shiftKey: true }));
+    expect(getGesture().kind).toBe("pixelMarquee");
+    expect(getGesture().mode).toBe("union");
+    expect(getGesture().baseSelection).toBe(EXISTING);
+    gestures.dragPixelMarquee(at(40, 20, { shiftKey: true }));
+    const selection = api.combinePixelSelection.mock.calls.at(-1)[1];
+    expect(selection.bounds.width).not.toBe(selection.bounds.height);
+  });
+
+  it("Shift pressed after the drag starts constrains the added rectangle", () => {
+    const { gestures, api } = makeHarness({ mode: "replace" });
+    api.combinePixelSelection = vi.fn();
+    gestures.startPixelMarquee(at(10, 10, { shiftKey: true }));
+    gestures.dragPixelMarquee(at(40, 20, { shiftKey: false }));
+    gestures.dragPixelMarquee(at(40, 20, { shiftKey: true }));
+    const selection = api.combinePixelSelection.mock.calls.at(-1)[1];
+    expect(selection.bounds.width).toBe(selection.bounds.height);
+  });
+
   it("Alt in replace mode still subtracts (modifier path unchanged)", () => {
     const { gestures, getGesture } = makeHarness({ mode: "replace" });
     gestures.startPixelMarquee(at(28, 8, { altKey: true }));

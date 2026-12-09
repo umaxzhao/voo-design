@@ -17,7 +17,7 @@ export function createAiRepairTool({
 
   async function inpaintAiRepairStroke(nodeId, docPoints, diameter = 24) {
     const node = findNode(getDoc(), nodeId);
-    if (!node || node.kind !== NODE_KIND.IMAGE || node.locked || node.lockImagePixels) return false;
+    if (!node || node.locked || node.lockImagePixels) return false;
     const bitmap = cache.get(node);
     if (!bitmap) return false;
     const controller = begin();
