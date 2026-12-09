@@ -4,6 +4,7 @@ import { captureError, formatReport } from "./error_collector.js";
 import VooBrandLogo from "../canvas/components/voo_brand_logo.jsx";
 import { Button } from "../canvas/components/ui/button.jsx";
 import styles from "./app-error-boundary.module.css";
+import { formatBoundaryDetails } from "./error_details.js";
 
 /**
  * Top-level React error boundary with zh/en copy and sanitized diagnostics.
@@ -11,7 +12,7 @@ import styles from "./app-error-boundary.module.css";
 export class AppErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null, showDetails: false, copied: false };
+    this.state = { hasError: false, error: null, details: "", showDetails: false, copied: false };
   }
 
   static getDerivedStateFromError(error) {
@@ -19,6 +20,7 @@ export class AppErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, errorInfo) {
+    this.setState({ details: formatBoundaryDetails(error, errorInfo) });
     captureError({
       error,
       message: error?.message || "react-boundary",
@@ -31,7 +33,7 @@ export class AppErrorBoundary extends React.Component {
     const report = formatReport({
       app: { name: "VOO Create" },
       error: this.state.error,
-      message: this.state.error?.message || "",
+      message: this.state.details || this.state.error?.message || "",
       source: "react-boundary",
     });
     try {
@@ -44,7 +46,7 @@ export class AppErrorBoundary extends React.Component {
 
   render() {
     if (!this.state.hasError) return this.props.children;
-    const detail = this.state.error?.message || t("app.error.unknown");
+    const detail = this.state.details || this.state.error?.message || t("app.error.unknown");
     return (
       <main className={styles.screen}>
         <section role="alert" aria-labelledby="app-error-title" className={styles.content}>
