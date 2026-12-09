@@ -111,3 +111,19 @@ jobs:
       - name: Remove deployment key
         if: always()
         run: rm -f ~/.ssh/la2_deploy_key
+
+  online-smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Alt Group drag against the deployed editor
+        env:
+          VOO_SMOKE_URL: https://voo.run/editor/
+        run: npm run smoke:online
