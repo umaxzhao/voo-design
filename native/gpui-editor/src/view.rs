@@ -158,6 +158,55 @@ struct Drag {
     moved: bool,
 }
 
+/// Per-category paint cost accumulated across benchmark frames.
+#[derive(Default)]
+struct PaintProfile {
+    frames: u64,
+    text_ns: u64,
+    path_ns: u64,
+    shape_ns: u64,
+    image_ns: u64,
+    other_ns: u64,
+    /// Whole per-node iteration, including bounds and clip lookup.
+    loop_ns: u64,
+    /// Painted frames, for the per-frame averages.
+    paint_frames: u64,
+}
+
+impl PaintProfile {
+    fn record(&mut self, kind: &str, nanos: u64) {
+        self.frames += 1;
+        match kind {
+            "text" => self.text_ns += nanos,
+            "path" => self.path_ns += nanos,
+            "image" => self.image_ns += nanos,
+            "ellipse" | "rect" => self.shape_ns += nanos,
+            _ => self.other_ns += nanos,
+        }
+    }
+
+    fn to_json(&self) -> serde_json::Value {
+        let ms = |nanos: u64| nanos as f64 / 1_000_000.0;
+        let frames = self.paint_frames.max(1);
+        serde_json::json!({
+            "nodes": self.frames,
+            "paintFrames": self.paint_frames,
+            "textMs": ms(self.text_ns),
+            "textMsPerFrame": ms(self.text_ns) / frames as f64,
+            "pathMs": ms(self.path_ns),
+            "pathMsPerFrame": ms(self.path_ns) / frames as f64,
+            "shapeMs": ms(self.shape_ns),
+            "shapeMsPerFrame": ms(self.shape_ns) / frames as f64,
+            "imageMs": ms(self.image_ns),
+            "imageMsPerFrame": ms(self.image_ns) / frames as f64,
+            "otherMs": ms(self.other_ns),
+            "otherMsPerFrame": ms(self.other_ns) / frames as f64,
+            "loopMs": ms(self.loop_ns),
+            "loopMsPerFrame": ms(self.loop_ns) / frames as f64,
+        })
+    }
+}
+
 /// Real-window frame timing: the first third settles, then the camera pans
 /// and zooms. Intervals are draw-callback gaps, not presented GPU frames.
 struct WindowBench {
@@ -167,6 +216,7 @@ struct WindowBench {
     started: std::time::Instant,
     first_frame_ms: Option<f64>,
     intervals: Vec<(String, f64)>,
+    profile: PaintProfile,
 }
 
 /// Phase of one benchmark frame: settle, pan or zoom.
@@ -1238,7 +1288,7 @@ impl EditorView {
         let now = std::time::Instant::now();
         self.window_bench = Some(WindowBench {
             output, total: frames.max(3), last: now, started,
-            first_frame_ms: None, intervals: Vec::new(),
+            first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
         });
     }
 
@@ -1265,6 +1315,11 @@ impl EditorView {
                 "settle": bench_summary(&bench.intervals, "settle"),
                 "pan": bench_summary(&bench.intervals, "pan"),
                 "zoom": bench_summary(&bench.intervals, "zoom"),
+                "paint": bench.profile.to_json(),
+                "shapeCache": {
+                    "hits": self.shape_cache.hits.get(),
+                    "misses": self.shape_cache.misses.get(),
+                },
                 "intervals": bench.intervals,
             });
             if let Ok(text) = serde_json::to_string_pretty(&report) {
@@ -2478,8 +2533,9 @@ impl EditorView {
         if content.is_empty() { return; }
         let font_size = node.extra.get("fontSize").and_then(|value| value.as_f64()).unwrap_or(16.0) as f32 * self.zoom;
         if font_size <= 0.0 { return; }
-        let family = node.extra.get("fontFamily").and_then(|value| value.as_str())
-            .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let family_key = node.extra.get("fontFamily").and_then(|value| value.as_str())
+            .unwrap_or(".SystemUIFont");
+        let family = family_key.to_owned();
         let mut selected_font = font(SharedString::from(family));
         selected_font.weight = FontWeight(font_weight(node));
         if node.extra.get("italic").and_then(|value| value.as_bool()) == Some(true) {
@@ -2816,6 +2872,9 @@ impl EditorView {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        if let Some(bench) = self.window_bench.as_mut() {
+            bench.profile.paint_frames += 1;
+        }
         self.maybe_autosave();
         if self.needs_text_measure {
             self.measure_text_nodes(window);
@@ -2928,6 +2987,8 @@ impl EditorView {
             let node_bounds = self.node_bounds(node, bounds);
             if node_bounds.size.width <= px(0.0) || node_bounds.size.height <= px(0.0) { continue; }
             let clip = clip_bounds(node, paint_document, bounds, self);
+            let paint_started = self.window_bench.is_some().then(std::time::Instant::now);
+            let loop_started = paint_started;
             match node.kind.as_str() {
                 "text" => {
                     let paint = |window: &mut Window, cx: &mut App| self.paint_text(node, node_bounds, window, cx);
@@ -2986,6 +3047,12 @@ impl EditorView {
                     if let Some(clip) = clip { window.with_content_mask(Some(ContentMask { bounds: clip }), paint); }
                     else { paint(window); }
                 }
+            }
+            if let (Some(started), Some(bench)) = (paint_started, self.window_bench.as_mut()) {
+                bench.profile.record(node.kind.as_str(), started.elapsed().as_nanos() as u64);
+            }
+            if let (Some(started), Some(bench)) = (loop_started, self.window_bench.as_mut()) {
+                bench.profile.loop_ns += started.elapsed().as_nanos() as u64;
             }
         }
         }
