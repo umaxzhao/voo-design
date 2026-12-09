@@ -38,6 +38,8 @@ When a browser canvas is served from a custom dev origin, allow that origin on t
 
 ## Acceptance
 
+`node tests/e2e/mcp_gateway.e2e.mjs` starts the bridge, serves the editor, opens it in headless Chromium with Playwright and runs the acceptance client through the in-app manager. It passed locally on macOS (exit 0) and runs in the Ubuntu checks job of the release workflow.
+
 On 2026-12-09 an HTTP MCP client ran against the in-app manager with a live canvas connected. Port 8787 was occupied, which the manager reported as `EADDRINUSE`; after changing to 8791 the first acceptance run hit a transient canvas reconnect (6 checks failed) and an immediate rerun passed all 11 checks: `initialize`, `tools/list`, `inspect_layer_tree` (empty canvas), `create_shape` (`MCP Acceptance Rect`), `inspect_layer_tree` (totalCount 1, contains the new layer), `undo`, and `inspect_layer_tree` (totalCount 0). The same checks had passed earlier against the standalone gateway: `initialize`, `tools/list`, `inspect_layer_tree` (empty canvas), `create_shape` (`MCP Acceptance Rect`), `inspect_layer_tree` (totalCount 1, contains the new layer), `undo`, and `inspect_layer_tree` (totalCount 0). Two concurrent read calls kept their request ids, an unknown tool returned an MCP error while a following `ping` succeeded, requests without or with a wrong bearer token returned `401`, and `DELETE /mcp` returned `200`. The gateway listed 79 canvas tools; `tools/list` alone is not evidence that the canvas can be operated, the create/undo round trip above is.
 
 ## Connect a provider
