@@ -4,7 +4,11 @@ import { getConnectedVooEngineEndpoint } from "../../../shared/voo_engine_client
 const EMPTY = Object.freeze({ known: false, running: null, queued: [], memory: null });
 
 /** Polls the local engine's GPU queue while a generation is active. */
-export function useGpuQueue({ active, pollMs = 2000, endpoint } = {}) {
+// Short queue waits (a second or two) must not slip between polls, so the
+// chip samples faster than the engine's own queue changes.
+export const DEFAULT_GPU_QUEUE_POLL_MS = 750;
+
+export function useGpuQueue({ active, pollMs = DEFAULT_GPU_QUEUE_POLL_MS, endpoint } = {}) {
   const [state, setState] = useState(EMPTY);
   useEffect(() => {
     if (!active) {

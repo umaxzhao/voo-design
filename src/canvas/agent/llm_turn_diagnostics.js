@@ -36,6 +36,15 @@ export function classifyLlmTurn(entry = {}) {
   if (entry.aborted) return "aborted";
   if (entry.httpStatus) return "http_error";
   if (entry.parseError) return "parse_error";
+  // Text without a finish reason and without any tool call means the stream
+  // ended mid-turn: the reply may be truncated and nothing was committed.
+  if (
+    (entry.textChars ?? 0) > 0 &&
+    !(entry.toolCallCount > 0) &&
+    (entry.finishReason === null || entry.finishReason === undefined)
+  ) {
+    return "incomplete_stream";
+  }
   if ((entry.textChars ?? 0) > 0 || (entry.toolCallCount ?? 0) > 0) return "ok";
   const promptTokens = Number(entry.promptTokens);
   const contextLimit = Number(entry.contextLimit);

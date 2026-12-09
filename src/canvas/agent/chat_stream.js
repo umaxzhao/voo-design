@@ -340,7 +340,12 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       details: record,
     });
   }
-  if (record.outcome === "empty_output" && attempt === 1 && isLoopbackBaseUrl(endpointBase)) {
+  const retryable =
+    record.outcome === "empty_output" ||
+    // A text-only stream that never finished is a truncated authoring reply:
+    // retry once so the model can emit the tool call that commits the design.
+    (record.outcome === "incomplete_stream" && Array.isArray(tools) && tools.length > 0);
+  if (retryable && attempt === 1 && isLoopbackBaseUrl(endpointBase)) {
     return streamChatTurnAttempt({ config, messages, tools, signal, onText, attempt: 2 });
   }
   return { text, toolCalls: toolCalls.filter(Boolean) };

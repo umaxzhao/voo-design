@@ -11,8 +11,10 @@ const sse = (obj) => `data: ${JSON.stringify(obj)}\n\n`;
 
 describe("LLM turn diagnostics", () => {
   it("classifies ok, empty, overflow, http and parse failures", () => {
-    expect(classifyLlmTurn({ textChars: 10 })).toBe("ok");
+    expect(classifyLlmTurn({ textChars: 10, finishReason: "stop" })).toBe("ok");
     expect(classifyLlmTurn({ textChars: 0, toolCallCount: 1 })).toBe("ok");
+    expect(classifyLlmTurn({ textChars: 10, toolCallCount: 0, finishReason: null })).toBe("incomplete_stream");
+    expect(classifyLlmTurn({ textChars: 10, toolCallCount: 1, finishReason: null })).toBe("ok");
     expect(classifyLlmTurn({ textChars: 0, finishReason: "stop" })).toBe("empty_output");
     expect(classifyLlmTurn({ textChars: 0, finishReason: "length" })).toBe("context_overflow");
     expect(classifyLlmTurn({ textChars: 0, promptTokens: 33000, contextLimit: 32768 })).toBe("context_overflow");
@@ -71,6 +73,27 @@ describe("streamChatTurn empty-output handling", () => {
     const out = await streamChatTurn({ config, messages: [], tools: [] });
     expect(out.text).toBe("hello");
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a truncated text-only authoring turn once", async () => {
+    const fetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response(sse({ choices: [{ delta: { content: "half a design" }, finish_reason: null }] })))
+      .mockResolvedValueOnce(new Response(sse({ choices: [{ delta: { content: "done" }, finish_reason: "stop" }] })));
+    vi.stubGlobal("fetch", fetch);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const out = await streamChatTurn({ config, messages: [], tools: [{ name: "build_layout" }] });
+    expect(out.text).toBe("done");
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not retry a truncated chat reply without tools", async () => {
+    const fetch = vi.fn(async () => new Response(sse({ choices: [{ delta: { content: "hi" }, finish_reason: null }] })));
+    vi.stubGlobal("fetch", fetch);
+    vi.spyOn(console, "info").mockImplementation(() => {});
+    const out = await streamChatTurn({ config, messages: [], tools: [] });
+    expect(out.text).toBe("hi");
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it("aborts a stalled local stream with a clear error instead of hanging", async () => {

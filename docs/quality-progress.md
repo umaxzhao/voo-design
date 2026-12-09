@@ -1,5 +1,14 @@
 # 项目检查总进度
 
+## 2026-12-09 r5：队列采样与截断回复重试
+
+- **chip 采样**：轮询从 2s 降到 750ms（`DEFAULT_GPU_QUEUE_POLL_MS`）。在 r5 隔离实例 busy 的 10 秒窗口内实测 13 次 `/queue` 请求（1.30/s，之前约 0.5/s），短排队不再容易漏采。
+- **328 秒无节点问题已复现**：r4 实例第二次图片任务 337s、节点 114→114，`agent_llm_turn` 记录 `durationMs=325426, textChars=186745, toolCallCount=0, finishReason=null`。根因是模型流式输出大量纯文本、无工具调用且无结束原因，完成事件没有可提交的画布内容。
+- **修复**：`classifyLlmTurn` 新增 `incomplete_stream`（有文本、无工具调用、无 finishReason）；`streamChatTurn` 在带工具的本机回合对该结果重试一次。25 项相关单测通过（chat_stream、llm_turn_diagnostics、gpu_queue_label）。
+- **r5 复跑**同一图片提示两次：47s（+9 节点）与 62s（+42 节点），均正常提交，未再复现。因为是间歇性问题，复现证据以 r4 那次为准，修复目前为单测覆盖。
+- **r5 安装包**：`C:\Data\voo_release\VOO-Create-beta16-win-x64-setup-r5.exe`，SHA256 `eed59b55461cf434b88207820a18fb4dd22117e9ab664253be3566806ff56210`。
+- 主应用（PID 21460）与主引擎未动，未卸载模型、未删旧文件。
+
 ## 2026-12-09 Windows 发布候选 r4 隔离验收
 
 - **安装包**：`C:\Data\voo_release\VOO-Create-beta16-win-x64-setup-r4.exe`，SHA256 `35f65fd2c94feeb547b59d736ab81438069f28c71ed24d19b3d9050d24c99cc0`。由含 `e60edbfc` 的源码构建，`local_engine_server.js` 与工作区 MD5 一致（`337974bc…`）。
