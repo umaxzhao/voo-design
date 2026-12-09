@@ -21,6 +21,7 @@ import { releaseMovieUrls, releaseShotAssetUrls } from "../storyboard/storyboard
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
+import { applyStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
 import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_audio.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
@@ -457,6 +458,62 @@ function EditorContextualTaskBar({
     const raw = triggerRect.left + triggerRect.width / 2 - popRect.left;
     setAiCaretLeft(Math.max(24, Math.min(popRect.width - 24, raw)));
   }, [aiInputOpen, effectiveAiMode, hasSelection, selectionKey, type]);
+  useEffect(() => {
+    if (!active || typeof window === "undefined") return undefined;
+    const read = () => ({
+      shots: (storyboardRef.current ?? []).map((shot, index) => ({
+        index,
+        id: shot.id,
+        state: shot.state,
+        duration: shot.duration,
+        inPoint: shot.inPoint,
+        outPoint: shot.outPoint,
+        fit: shot.fit,
+        transitionIn: shot.transitionIn,
+        transitionDuration: shot.transitionDuration,
+        captionText: shot.captionText,
+        subtitleIn: shot.subtitleIn,
+        subtitleOut: shot.subtitleOut,
+        volume: shot.volume,
+        muted: shot.muted,
+        fadeIn: shot.fadeIn,
+        fadeOut: shot.fadeOut,
+        hasVideo: Boolean(shot.videoAsset?.url),
+        assetHash: shot.assetHash ?? shot.videoAsset?.assetHash ?? null,
+      })),
+      srt: buildStoryboardSrt(storyboardRef.current ?? [], {
+        fps: engine?.getDocument?.()?.timeline?.fps ?? 30,
+      }),
+      canUndo: storyboardPastRef.current.length > 0,
+      canRedo: storyboardFutureRef.current.length > 0,
+    });
+    const bridge = {
+      read,
+      edit(operation) {
+        const invalid = validateStoryboardOperation(operation);
+        if (invalid) throw Object.assign(new Error(invalid), { code: invalid });
+        if (operation.op === "read") return read();
+        if (operation.op === "undo") {
+          undoStoryboard();
+          return read();
+        }
+        if (operation.op === "redo") {
+          redoStoryboard();
+          return read();
+        }
+        if (!storyboardRef.current?.length) {
+          throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
+        }
+        commitStoryboard((shots) => applyStoryboardOperation(shots, operation));
+        return read();
+      },
+    };
+    window.__vooStoryboard = bridge;
+    return () => {
+      if (window.__vooStoryboard === bridge) delete window.__vooStoryboard;
+    };
+  }, [engine, active]);
+
   if (!active) return null;
   const action = (id, icon, onClick, extra = {}) => <Action key={id} id={id} label={label(id)} icon={icon} onClick={onClick} {...extra} />;
   const dispatch = (prompt, context, intentOverride = null, attachments = null) => {
@@ -1322,6 +1379,7 @@ function EditorContextualTaskBar({
       setStoryboardBusy(false);
     }
   };
+
   const timelineAction = node?.id && type !== "multi" ? (
     <>
       <Divider />

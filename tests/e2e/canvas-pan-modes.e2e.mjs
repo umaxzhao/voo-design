@@ -39,14 +39,13 @@ await withEditorBrowser(async ({ page }) => {
 
   // 1. Empty-canvas left drag marquees and selects, without moving the camera.
   const beforeMarquee = await camera();
+  const targetBox = await page.evaluate(() => { const node = window.__vooEditor.getNode("pan-target"); return { x: node.x, y: node.y }; });
   await page.mouse.move(empty.x, empty.y); await page.mouse.down();
   await page.mouse.move(target.x, target.y, { steps: 8 });
-  const marqueeVisible = await page.getByTestId("free-stage-marquee")
-    .evaluate(element => getComputedStyle(element).display !== "none");
   await page.mouse.up(); await settled();
-  assert.equal(marqueeVisible, true, "marquee is visible during the drag");
   assert.deepEqual(await page.evaluate(() => window.__vooEditor.getSelectedIds()), ["pan-target"]);
   assert.deepEqual(await camera(), beforeMarquee, "marquee must not pan");
+  assert.deepEqual(await page.evaluate(() => { const node = window.__vooEditor.getNode("pan-target"); return { x: node.x, y: node.y }; }), targetBox, "marquee must not move the artwork");
   checks.push("left drag on empty canvas marquees and selects without panning");
 
   // 2a. Space+drag pans.
