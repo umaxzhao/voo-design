@@ -52,6 +52,8 @@ pub struct EditorView {
     text_draft: String,
     text_caret: usize,
     text_anchor: usize,
+    /// Column kept while moving between lines with up/down.
+    text_preferred_x: Option<f32>,
     marked_range: Option<std::ops::Range<usize>>,
     entity: gpui::WeakEntity<EditorView>,
     editing_field: Option<Field>,
@@ -187,6 +189,7 @@ impl EditorView {
             text_draft: String::new(),
             text_caret: 0,
             text_anchor: 0,
+            text_preferred_x: None,
             marked_range: None,
             entity: cx.weak_entity(),
             editing_field: None,
@@ -440,6 +443,7 @@ impl EditorView {
         self.text_draft.replace_range(start..end, insert);
         self.text_caret = start + insert.len();
         self.text_anchor = self.text_caret;
+        self.text_preferred_x = None;
     }
 
     /// Byte offset in the draft under a screen point, using the same shaped
@@ -609,6 +613,7 @@ impl EditorView {
         self.text_draft = node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned();
         self.text_caret = self.text_draft.len();
         self.text_anchor = self.text_caret;
+        self.text_preferred_x = None;
         self.editing_text = Some(id);
         cx.notify();
     }
@@ -1215,6 +1220,7 @@ impl EditorView {
                 if inside {
                     if let Some(index) = self.text_index_at(event.position, node_bounds, node, window) {
                         self.text_caret = index;
+                        self.text_preferred_x = None;
                         if !event.modifiers.shift { self.text_anchor = index; }
                         self.drag = Some(Drag {
                             mode: DragMode::TextSelect,
@@ -1517,7 +1523,7 @@ impl EditorView {
         cx.notify();
     }
 
-    fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
         if self.recovery.is_some() {
             match event.keystroke.key.as_str() {
@@ -1606,10 +1612,45 @@ impl EditorView {
                 "home" => {
                     self.text_caret = 0;
                     if !shift { self.text_anchor = self.text_caret; }
+                    self.text_preferred_x = None;
                 }
                 "end" => {
                     self.text_caret = self.text_draft.len();
                     if !shift { self.text_anchor = self.text_caret; }
+                    self.text_preferred_x = None;
+                }
+                "up" | "down" => {
+                    let up = event.keystroke.key == "up";
+                    let draft = self.text_draft.clone();
+                    let (family, size, fill) = self.editing_text.as_ref()
+                        .and_then(|id| self.history.document().nodes.iter().find(|node| &node.id == id))
+                        .map(|node| (
+                            node.extra.get("fontFamily").and_then(Value::as_str)
+                                .unwrap_or(".SystemUIFont").to_owned(),
+                            node.extra.get("fontSize").and_then(Value::as_f64)
+                                .unwrap_or(16.0) as f32 * self.zoom,
+                            node.fill.clone().unwrap_or_else(|| "#191919".into()),
+                        ))
+                        .unwrap_or_else(|| (".SystemUIFont".into(), 16.0, "#191919".into()));
+                    let caret_font = font(SharedString::from(family));
+                    let caret_color = color(&fill);
+                    let (index, x) = move_caret_line(&draft, self.text_caret, up, self.text_preferred_x, |prefix| {
+                        if prefix.is_empty() { return 0.0; }
+                        let run = TextRun {
+                            len: prefix.len(),
+                            font: caret_font.clone(),
+                            color: caret_color.into(),
+                            background_color: None,
+                            underline: None,
+                            strikethrough: None,
+                        };
+                        f32::from(window.text_system().shape_line(
+                            SharedString::from(prefix.to_owned()), px(size),
+                            std::slice::from_ref(&run), None).width)
+                    });
+                    self.text_caret = index;
+                    self.text_preferred_x = Some(x);
+                    if !shift { self.text_anchor = index; }
                 }
                 "backspace" => {
                     let range = if selection.0 != selection.1 {
@@ -3546,6 +3587,55 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
     ))
 }
 
+/// Byte ranges of each line: (start, end) without the newline.
+fn line_ranges(text: &str) -> Vec<(usize, usize)> {
+    let mut ranges = Vec::new();
+    let mut start = 0;
+    for (index, character) in text.char_indices() {
+        if character == '\n' {
+            ranges.push((start, index));
+            start = index + 1;
+        }
+    }
+    ranges.push((start, text.len()));
+    ranges
+}
+
+/// Move the caret one line up or down, keeping the horizontal position when
+/// possible. Returns the new byte offset and the column to keep for the next
+/// move. `measure` is the shaped width of a line prefix.
+fn move_caret_line(text: &str, caret: usize, up: bool, preferred_x: Option<f32>, measure: impl Fn(&str) -> f32) -> (usize, f32) {
+    let ranges = line_ranges(text);
+    let current = ranges.iter().position(|(start, end)| caret >= *start && caret <= *end).unwrap_or(0);
+    let prefix_width = |line: (usize, usize), offset: usize| {
+        measure(&text[line.0..(line.0 + offset).min(line.1)])
+    };
+    let x = preferred_x.unwrap_or_else(|| prefix_width(ranges[current], caret - ranges[current].0));
+    let target = if up {
+        current.checked_sub(1)
+    } else if current + 1 < ranges.len() {
+        Some(current + 1)
+    } else {
+        None
+    };
+    let Some(target) = target else { return (caret, x) };
+    let range = ranges[target];
+    let mut best = range.0;
+    let mut best_distance = f32::INFINITY;
+    let mut offset = 0;
+    loop {
+        let width = prefix_width(range, offset);
+        let distance = (width - x).abs();
+        if distance < best_distance {
+            best_distance = distance;
+            best = range.0 + offset;
+        }
+        if range.0 + offset >= range.1 { break; }
+        offset += text[range.0 + offset..].chars().next().map(char::len_utf8).unwrap_or(1);
+    }
+    (best, x)
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -5382,6 +5472,30 @@ mod tests {
         assert_eq!(offsets[2], (0.0, 5.0));
         assert_eq!(offsets[4], (5.0, 5.0));
         assert_eq!(outline_offsets(0.0)[0], (0.0, 0.0));
+    }
+
+    #[test]
+    fn vertical_caret_moves_keep_the_column_and_respect_boundaries() {
+        let measure = |prefix: &str| prefix.chars().count() as f32 * 10.0;
+        // caret after 'a' on the first line moves to the same column below
+        let (index, x) = move_caret_line("ab\ncdef\n", 1, false, None, measure);
+        assert_eq!((index, x), (4, 10.0));
+        // the preferred column survives a short line and moves back up
+        let (index, x) = move_caret_line("ab\nc\nxyzw", 1, false, Some(10.0), measure);
+        assert_eq!((index, x), (4, 10.0));
+        let (index, _) = move_caret_line("ab\nc\nxyzw", 4, true, Some(10.0), measure);
+        assert_eq!(index, 1);
+        // CJK and emoji stay on character boundaries
+        // "中文" is six bytes: a caret after the first character keeps x=10,
+        // which lands after 'a' on the next line (offset 1 from its start).
+        let (index, _) = move_caret_line("中文\nabcd", 3, false, None, measure);
+        assert_eq!(index, 8);
+        assert!("中文\nabcd".is_char_boundary(index));
+        let (index, _) = move_caret_line("🎨x\nabc", "🎨".len(), false, None, measure);
+        assert_eq!(index, 7);
+        // already on the first/last line: nothing changes
+        assert_eq!(move_caret_line("ab\ncd", 0, true, None, measure).0, 0);
+        assert_eq!(move_caret_line("ab\ncd", 5, false, None, measure).0, 5);
     }
 
     #[test]
