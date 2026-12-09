@@ -66,26 +66,33 @@ function sha256(file) {
   return createHash("sha256").update(fs.readFileSync(file)).digest("hex");
 }
 
-function resolveAppimagetool(root) {
-  const candidates = [
-    process.env.APPIMAGETOOL,
-    path.join(root, ".cache", "appimagetool.AppImage"),
-  ].filter(Boolean);
-  const found = candidates.find((candidate) => fs.existsSync(candidate));
-  if (found) return found;
-  const target = candidates[candidates.length - 1];
-  fs.mkdirSync(path.dirname(target), { recursive: true });
-  console.log(`patch-appimage: downloading appimagetool to ${target}`);
-  run("curl", ["-sfL", "-o", target, TOOL_URL]);
-  fs.chmodSync(target, 0o755);
-  if (process.env.APPIMAGETOOL_SHA256) {
-    const actual = sha256(target);
-    if (actual !== process.env.APPIMAGETOOL_SHA256) {
-      fs.rmSync(target, { force: true });
-      fail(`appimagetool sha256 ${actual} does not match APPIMAGETOOL_SHA256`);
-    }
+function verifyTool(tool) {
+  if (!process.env.APPIMAGETOOL_SHA256) return;
+  const actual = sha256(tool);
+  if (actual !== process.env.APPIMAGETOOL_SHA256) {
+    fail(`appimagetool sha256 ${actual} does not match APPIMAGETOOL_SHA256`);
   }
-  return target;
+}
+
+function resolveAppimagetool(root) {
+  if (process.env.APPIMAGETOOL) {
+    if (!fs.existsSync(process.env.APPIMAGETOOL)) {
+      fail(`APPIMAGETOOL does not exist: ${process.env.APPIMAGETOOL}`);
+    }
+    verifyTool(process.env.APPIMAGETOOL);
+    return process.env.APPIMAGETOOL;
+  }
+  const cached = path.join(root, ".cache", "appimagetool.AppImage");
+  if (fs.existsSync(cached)) {
+    verifyTool(cached);
+    return cached;
+  }
+  fs.mkdirSync(path.dirname(cached), { recursive: true });
+  console.log(`patch-appimage: downloading appimagetool to ${cached}`);
+  run("curl", ["-sfL", "-o", cached, TOOL_URL]);
+  fs.chmodSync(cached, 0o755);
+  verifyTool(cached);
+  return cached;
 }
 
 function extract(appImage, directory) {

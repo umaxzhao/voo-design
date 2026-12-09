@@ -7,6 +7,7 @@
 - [architecture.md](architecture.md): stack, document model, rendering, Electron layer
 - [engineering-workflow.md](engineering-workflow.md): module ownership, acceptance rows, affected checks and evidence limits
 - [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md): expected macOS/Linux differences (font metrics, rasterization) and how to tell them from defects
+- [linux-release-acceptance.md](linux-release-acceptance.md): Linux build, packaging checks, AppImage patch, install and functional acceptance
 
 ## Agents and MCP
 - [agents.md](agents.md): design agent, canvas tools, local CLI agents (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness)
