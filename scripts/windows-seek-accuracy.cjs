@@ -24,7 +24,7 @@ const BASE = "http://192.168.3.153:8765";
       const video = await loadVideo(`${base}/${file}`);
       const refs = new Map();
       for (const time of [0.5, 1.0]) {
-        const image = await loadImage(`${base}/ref_${file.replace(/\.[^.]+$/, "")}_${time}.png`);
+        const image = await loadImage(`${base}/ref_${file.replace(/\.[^.]+$/, "")}_${time.toFixed(1)}.png`);
         const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 180;
         const ctx = canvas.getContext("2d", { willReadFrequently: true });
         ctx.drawImage(image, 0, 0, 320, 180);
