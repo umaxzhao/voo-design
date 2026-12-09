@@ -7,6 +7,7 @@ export default {
   "storyboard.approve": "确认并生成视频",
   "storyboard.renderMp4": "渲染 MP4",
   "storyboard.downloadMovie": "下载",
+  "storyboard.downloadSrt": "字幕 SRT",
   "storyboard.progressShots": "镜头 {current}/{total}",
   "storyboard.progressFrames": "{frame}/{total} 帧",
   "storyboard.eta": "剩余约 {seconds} 秒",

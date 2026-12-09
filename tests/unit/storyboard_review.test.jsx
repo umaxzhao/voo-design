@@ -23,7 +23,7 @@ describe("storyboard review", () => {
         onRedo={() => {}}
         canUndo
         canRedo
-        movie={{ url: "blob:final", filename: "storyboard-abc-20261208-1200.mp4", width: 320, height: 180, duration: 1 }}
+        movie={{ url: "blob:final", filename: "storyboard-abc-20261208-1200.mp4", srtUrl: "blob:srt", srtFilename: "storyboard-abc-20261208-1200.srt", width: 320, height: 180, duration: 1 }}
         renderProgress={{ fraction: 0.42, shotIndex: 1, shotCount: 2, frame: 12, totalFrames: 30, etaMs: 4200 }}
         onCancelRender={() => {}}
         output={{ aspect: "9:16", quality: "1080p" }}
@@ -49,6 +49,8 @@ describe("storyboard review", () => {
     expect(html).toContain('data-testid="storyboard-movie-preview"');
     expect(html).toContain('data-testid="storyboard-movie-download"');
     expect(html).toContain("storyboard-abc-20261208-1200.mp4");
+    expect(html).toContain('data-testid="storyboard-srt-download"');
+    expect(html).toContain("storyboard-abc-20261208-1200.srt");
     expect(html).toContain('data-testid="storyboard-render-progress"');
     expect(html).toContain('data-testid="storyboard-cancel-render"');
     expect(html).toContain("42%");

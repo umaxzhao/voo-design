@@ -19,6 +19,7 @@ import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "
 import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, persistStoryboardVideo, restoreStoryboardMovie, restoreStoryboardProject, saveStoryboardProject, shouldRestoreMovie, storyboardSignature } from "../storyboard/storyboard_project_store.js";
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
+import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -291,7 +292,12 @@ function EditorContextualTaskBar({
         if (shouldRestoreMovie(movie, shots, movieOutput)) {
           setOutputPreset(movieOutput);
           dropMovie();
-          setRenderedMovie(movie);
+          setRenderedMovie({
+            ...movie,
+            srtUrl: movie.srt
+              ? URL.createObjectURL(new Blob([movie.srt], { type: "application/x-subrip" }))
+              : null,
+          });
         } else {
           if (movie.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
           await clearStoryboardMovie(storyboardProjectId);
@@ -462,6 +468,7 @@ function EditorContextualTaskBar({
   const dropMovie = () => {
     const movie = renderedMovieRef.current;
     if (movie?.url?.startsWith("blob:")) URL.revokeObjectURL(movie.url);
+    if (movie?.srtUrl?.startsWith("blob:")) URL.revokeObjectURL(movie.srtUrl);
     renderedMovieRef.current = null;
     setRenderedMovie(null);
   };
@@ -1226,8 +1233,12 @@ function EditorContextualTaskBar({
         .replace("T", "-")
         .slice(0, 15);
       const filename = `storyboard-${String(storyboardProjectId).slice(0, 8)}-${timestamp}.mp4`;
+      const srt = buildStoryboardSrt(storyboard, { fps: result.fps });
+      const srtFilename = filename.replace(/\.mp4$/i, ".srt");
       const metadata = {
         filename,
+        srtFilename,
+        srt,
         duration: result.duration,
         width: result.width,
         height: result.height,
@@ -1241,7 +1252,10 @@ function EditorContextualTaskBar({
       };
       dropMovie();
       const url = URL.createObjectURL(result.blob);
-      setRenderedMovie({ ...metadata, url, blob: result.blob });
+      const srtUrl = srt
+        ? URL.createObjectURL(new Blob([srt], { type: "application/x-subrip" }))
+        : null;
+      setRenderedMovie({ ...metadata, url, srtUrl, blob: result.blob });
       await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
     } catch (error) {

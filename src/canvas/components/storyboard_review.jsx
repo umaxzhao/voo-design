@@ -385,6 +385,16 @@ export default function StoryboardReview({
             >
               {t("storyboard.downloadMovie")}
             </a>
+            {movie.srtUrl ? (
+              <a
+                href={movie.srtUrl}
+                download={movie.srtFilename}
+                data-testid="storyboard-srt-download"
+                className="shrink-0 rounded-md bg-white/[0.08] px-1.5 py-0.5 text-neutral-200 hover:bg-white/[0.16] hover:text-white"
+              >
+                {t("storyboard.downloadSrt")}
+              </a>
+            ) : null}
           </div>
         </div>
       ) : null}

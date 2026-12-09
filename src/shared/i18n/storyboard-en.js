@@ -7,6 +7,7 @@ export default {
   "storyboard.approve": "Approve & generate video",
   "storyboard.renderMp4": "Render MP4",
   "storyboard.downloadMovie": "Download",
+  "storyboard.downloadSrt": "SRT",
   "storyboard.progressShots": "Shot {current}/{total}",
   "storyboard.progressFrames": "{frame}/{total} frames",
   "storyboard.eta": "~{seconds}s left",
