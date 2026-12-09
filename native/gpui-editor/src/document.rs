@@ -393,6 +393,39 @@ impl Document {
         Ok(true)
     }
 
+    /// Every variant axis of a component group and its values.
+    pub fn variant_axes(&self, component: &str) -> Vec<(String, Vec<String>)> {
+        let mut axes: Vec<(String, Vec<String>)> = Vec::new();
+        for (_, name) in self.variant_group(component) {
+            let Some(parsed) = parse_variant_name(&name) else { continue };
+            for (key, value) in parsed {
+                match axes.iter_mut().find(|(existing, _)| *existing == key) {
+                    Some((_, values)) => {
+                        if !values.contains(&value) { values.push(value); }
+                    }
+                    None => axes.push((key, vec![value])),
+                }
+            }
+        }
+        axes
+    }
+
+    /// Variant properties currently displayed by an instance.
+    pub fn instance_variant_properties(&self, instance: &str) -> Vec<(String, String)> {
+        let Some(node) = self.nodes.iter().find(|node| node.id == instance) else { return Vec::new() };
+        let Some(source) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else { return Vec::new() };
+        self.variant_name(source).and_then(parse_variant_name).unwrap_or_default()
+    }
+
+    /// The value an axis cycles to from `current`.
+    pub fn next_variant_value(&self, component: &str, axis: &str, current: Option<&str>) -> Option<String> {
+        let (_, values) = self.variant_axes(component).into_iter().find(|(key, _)| key == axis)?;
+        let index = current.and_then(|current| values.iter().position(|value| value == current))
+            .map(|index| (index + 1) % values.len())
+            .unwrap_or(0);
+        values.get(index).cloned()
+    }
+
     /// The display name of a component's variant, when it has one.
     pub fn variant_name(&self, component: &str) -> Option<&str> {
         self.extra.get("components")?.get(component)?.get("variantName")?.as_str()
@@ -3322,6 +3355,23 @@ mod tests {
             while history.undo() {}
             assert_eq!(serde_json::to_string(history.document()).unwrap(), initial, "seed {seed}");
         }
+    }
+
+    #[test]
+    fn variant_axes_collect_values_and_cycle() {
+        let mut document = Document::new(800.0, 600.0);
+        document.extra.insert("components".into(), serde_json::json!({
+            "comp-a": { "canvasId": "comp-a", "variantGroupId": "group", "variantName": "State=Default, Size=Small" },
+            "comp-b": { "canvasId": "comp-b", "variantGroupId": "group", "variantName": "State=Hover, Size=Large" }
+        }));
+        assert_eq!(document.variant_axes("comp-a"), vec![
+            ("State".to_string(), vec!["Default".to_string(), "Hover".to_string()]),
+            ("Size".to_string(), vec!["Small".to_string(), "Large".to_string()]),
+        ]);
+        assert_eq!(document.next_variant_value("comp-a", "State", Some("Default")), Some("Hover".into()));
+        assert_eq!(document.next_variant_value("comp-a", "State", Some("Hover")), Some("Default".into()));
+        assert_eq!(document.next_variant_value("comp-a", "State", None), Some("Default".into()));
+        assert_eq!(document.next_variant_value("comp-a", "Missing", None), None);
     }
 
     #[test]
