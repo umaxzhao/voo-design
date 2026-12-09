@@ -16,6 +16,7 @@ use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -740,8 +741,9 @@ impl EditorView {
     /// cannot paint. The texture is cached by document content.
     fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
         let scale = window.scale_factor().clamp(1.0, 2.0);
-        // The revision is O(1); the scale is folded in so a zoom rebuilds.
-        let key = document.revision() ^ u64::from(scale.to_bits());
+        // Keyed by rendered content (not the global revision), so selection or
+        // caret changes never re-render the page while real edits do.
+        let key = content_signature(document) ^ u64::from(scale.to_bits());
         let mut cache = self.raster_cache.borrow_mut();
         if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
             let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
@@ -4358,6 +4360,27 @@ pub(crate) fn filter_shortcuts(query: &str) -> Vec<&'static Shortcut> {
     }).collect()
 }
 
+/// Hash of everything the raster preview depends on: page size, background
+/// and nodes. Revisions and selection state are intentionally excluded.
+fn content_signature(document: &Document) -> u64 {
+    struct HashWriter<'a>(&'a mut std::collections::hash_map::DefaultHasher);
+    impl Write for HashWriter<'_> {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.write(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
+    }
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    document.width.to_bits().hash(&mut hasher);
+    document.height.to_bits().hash(&mut hasher);
+    document.background_color.hash(&mut hasher);
+    if serde_json::to_writer(HashWriter(&mut hasher), &document.nodes).is_err() {
+        return 0;
+    }
+    hasher.finish()
+}
+
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
     let (dx, dy) = (f32::from(a.x - b.x), f32::from(a.y - b.y));
     dx * dx + dy * dy <= 100.0
@@ -6336,6 +6359,26 @@ mod tests {
         assert!(svg.contains(">HELLO</text>"), "{svg}");
         assert!(svg.contains(">WORLD</text>"), "{svg}");
         assert!(!svg.contains("hello"), "{svg}");
+    }
+
+    #[test]
+    fn content_signatures_ignore_revisions_but_track_edits() {
+        let mut document = Document::new(200.0, 100.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let first = content_signature(&document);
+        // A revision bump alone (selection, caret, undo bookkeeping) is not content.
+        document.touch();
+        assert_eq!(content_signature(&document), first);
+        // A real edit changes it.
+        document.set_fill(&id, "#ff0000").unwrap();
+        assert_ne!(content_signature(&document), first);
+        // Background and page size are content too.
+        let before = content_signature(&document);
+        document.background_color = "#000000".into();
+        assert_ne!(content_signature(&document), before);
+        let before = content_signature(&document);
+        document.width = 300.0;
+        assert_ne!(content_signature(&document), before);
     }
 
     #[test]

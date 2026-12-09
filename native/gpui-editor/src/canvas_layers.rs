@@ -286,24 +286,32 @@ impl CanvasLayers {
                 self.add_node(layer, child, (node.x, node.y), height, children, state);
             }
         }
-        self.add_stroke_ring(layer, node, width, height, state.zoom);
+        self.add_stroke_ring(parent, layer, node, x, y, width, height, parent_height, state.zoom);
     }
 
-    /// CALayer borders sit inside the bounds, so outside and centered strokes
-    /// are drawn on an expanded sibling ring instead.
-    fn add_stroke_ring(&self, layer: Id, node: &Node, width: f32, height: f32, zoom: f32) {
+    /// CALayer borders sit inside the bounds. An inside stroke stays on the node
+    /// (clipped like its content), while centered and outside rings are siblings
+    /// so a clipping frame cannot cut them off.
+    #[allow(clippy::too_many_arguments)]
+    fn add_stroke_ring(&self, parent: Id, layer: Id, node: &Node, x: f32, y: f32, width: f32, height: f32, parent_height: f32, zoom: f32) {
         let Some((stroke_color, stroke_width)) = crate::view::path_stroke(node, zoom) else { return };
         if stroke_width <= 0.0 {
             return;
         }
-        let expand = stroke_expansion(crate::view::stroke_position(node), stroke_width);
+        let position = crate::view::stroke_position(node);
+        let (ring_x, ring_y, ring_width, ring_height) =
+            stroke_ring_box(x, y, width, height, position, stroke_width);
         let ring = new_layer();
-        set_frame(ring, top_left_frame(-expand, -expand,
-            width + expand * 2.0, height + expand * 2.0, height));
         set_border(ring, f64::from(stroke_width), (
             f64::from(stroke_color.r), f64::from(stroke_color.g),
             f64::from(stroke_color.b), f64::from(stroke_color.a)));
-        add_sublayer(layer, ring);
+        if position == "inside" {
+            set_frame(ring, top_left_frame(0.0, 0.0, width, height, height));
+            add_sublayer(layer, ring);
+        } else {
+            set_frame(ring, top_left_frame(ring_x, ring_y, ring_width, ring_height, parent_height));
+            add_sublayer(parent, ring);
+        }
     }
 
     fn paint_contents(&mut self, layer: Id, node: &Node, state: &CanvasState) {
@@ -727,6 +735,12 @@ impl CanvasLayers {
     }
 }
 
+
+/// Box of a stroke ring in its parent's top-left coordinates.
+fn stroke_ring_box(x: f32, y: f32, width: f32, height: f32, position: &str, stroke_width: f32) -> (f32, f32, f32, f32) {
+    let expand = stroke_expansion(position, stroke_width);
+    (x - expand, y - expand, width + expand * 2.0, height + expand * 2.0)
+}
 
 /// How far a stroke ring grows for a stroke position.
 fn stroke_expansion(position: &str, width: f32) -> f32 {
@@ -1262,6 +1276,9 @@ mod tests {
         assert_eq!(stroke_expansion("center", 6.0), 3.0);
         assert_eq!(stroke_expansion("outside", 6.0), 6.0);
         assert_eq!(stroke_expansion("unknown", 6.0), 0.0);
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "inside", 6.0), (10.0, 20.0, 100.0, 50.0));
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "center", 6.0), (7.0, 17.0, 106.0, 56.0));
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "outside", 6.0), (4.0, 14.0, 112.0, 62.0));
     }
 
     /// Blend modes Core Animation has no compositing filter for.
