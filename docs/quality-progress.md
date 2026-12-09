@@ -1391,8 +1391,37 @@ Mac Intel/Apple Silicon 已签名、公证；Windows 未签名。
    把整页合成图裁到混合层边界并放在该层 z 序，其余图层保持原生。该区域内的下层会被图片覆盖，但外观正确。
 3. 维持整页回退（当前）。
 
-回归测试：`presentation_pptx` 固定 blend-mode 的回退原因与逐页提示；`presentation-export-full-matrix`
-记录 22 页中 3 页回退（均为 blend-mode）且无挂起。
+回归测试：`presentation_pptx` 固定 blend-mode 的回退原因与逐页提示，以及方案 2 的裁切/背景条件；
+`presentation-export-full-matrix` 在方案 2 落地后记录：22 页回退 **3 → 0**，混合区域与整页渲染参考的像素差 **0**
+（6000 像素比较，最大通道差 0），PPTX **166,528 → 173,993 bytes**（+4.5%），四路导出均无长任务、无挂起。
+
+### 草案：前缀渲染 API（方案 1，未实现）
+
+接口签名（建议）：
+
+```js
+// src/canvas/editor/editor_engine.js
+exportPngCanvasAsync(scale, resolveCanvas, {
+  time = 0,
+  // Keep only these nodes; every ancestor needed for clipping is implied.
+  visibleNodeIds = null,
+  // Stop after this painted node, preserving everything below it.
+  paintThroughNodeId = null,
+}) -> Promise<HTMLCanvasElement | null>
+```
+
+调用点：
+
+- `src/canvas/presentation/presentation-pptx.js` 的 `pageParts`：当存在多个混合叶子、混合层不是最上层，或方案 2 的背景条件不满足时，渲染到最后一个混合叶子的前缀，作为一张图片插入，其后图层继续原生导出。
+- `src/canvas/components/presentation/presentation_runtime.js`：暴露 `renderPresentationPrefix(page, lastNodeId)`，复用现有的 detached engine 与 `exportPngCanvasAsync`。
+
+测试计划：
+
+1. 单测：前缀节点集合、祖先裁切、组透明度、混合层上下文本、重复渲染字节一致。
+2. e2e：22 页项目中多混合层与非最上层混合，断言回退页数为 0；混合区域像素与整页渲染参考的差异为 0。
+3. 性能：长任务、外部 backing store、取消延迟。
+
+风险：前缀必须包含所有低于该层的节点，否则混合结果错误；契约需要由调用方保证并在测试中固定。
 
 PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：PPTX 的备注已随保存/导出往返保留，PDF 每页只是
 整页图片，不携带备注。`.voo` 往返仍保留 7 页（所有者 + 6 页）、分组、文本、图片、备注与演示归属。

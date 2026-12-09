@@ -166,6 +166,7 @@ export function useMobileCanvasGestures(onUndo, onPinch, onRedo) {
   const onPointerUpCapture = useCallback((event) => {
     const gesture = gestureRef.current;
     const candidate = gesture.candidate;
+    const wasPinching = Boolean(gesture.pinch);
     if (gesture.pinch || gesture.points.size > 1) {
       event.preventDefault();
       event.stopPropagation();
@@ -194,18 +195,22 @@ export function useMobileCanvasGestures(onUndo, onPinch, onRedo) {
       } else {
         gesture.pinch = null;
       }
+      if (wasPinching) onPinchRef.current?.({ isEnd: true });
       return;
     }
     gesture.points.delete(event.pointerId);
     gesture.candidate = null;
     gesture.pinch = null;
+    if (wasPinching) onPinchRef.current?.({ isEnd: true });
   }, []);
 
   const onPointerCancelCapture = useCallback((event) => {
     if ((event.nativeEvent ?? event) === canvasCancellationRef.current) return;
+    const wasPinching = Boolean(gestureRef.current.pinch);
     gestureRef.current.points.clear();
     gestureRef.current.candidate = null;
     gestureRef.current.pinch = null;
+    if (wasPinching) onPinchRef.current?.({ isEnd: true, cancelled: true });
   }, []);
 
   return {

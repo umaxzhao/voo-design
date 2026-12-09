@@ -642,7 +642,8 @@ export function pictureXml(id, node, relationshipId, scale, sourceRect = null) {
       ? solidFill(node.fill, node.opacity ?? 1)
       : "";
   const strokeXml = lineXml(node, scale, false);
-  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? "Image")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relationshipId}">${alpha}</a:blip>${cropXml}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${transform(node, scale)}${geometryXml}${fillXml}${strokeXml}</p:spPr></p:pic>`;
+  const shadowXml = effectListXml(node.shadow ?? node.effects?.shadow, scale);
+  return `<p:pic><p:nvPicPr><p:cNvPr id="${id}" name="${xmlText(node.name ?? "Image")}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="${relationshipId}">${alpha}</a:blip>${cropXml}<a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>${transform(node, scale)}${geometryXml}${fillXml}${strokeXml}${shadowXml}</p:spPr></p:pic>`;
 }
 
 export function slideXml(shapes, background) {

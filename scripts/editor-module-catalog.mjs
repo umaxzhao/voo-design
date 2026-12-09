@@ -107,7 +107,7 @@ export const EDITOR_MODULES = [
       "tests/unit/wasm_engine.test.js", "tests/unit/viewport_culling.test.js",
       "tests/unit/skia-rect-scene-cache.test.js",
       "src/canvas/editor/stage_picture_cache.js", "tests/unit/raster_tiles.test.js", "tests/e2e/canvas-camera-parity.mjs",
-      "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs",
+      "tests/e2e/canvas-fps-gate.mjs", "tests/unit/canvas-fps-gate.test.js", "tests/e2e/canvas-pan-modes.e2e.mjs", "tests/e2e/canvas-touch-inertia.e2e.mjs",
       "tests/e2e/editor-camera-driver.mjs", "tests/e2e/canvas-drag-camera.e2e.mjs", "tests/e2e/online-alt-group.smoke.mjs", "tests/e2e/online-editor-smoke.mjs", "tests/e2e/canvas-touch-pan.e2e.mjs", "tests/e2e/canvas-large-document.e2e.mjs", "tests/e2e/canvas-handle-boundary.e2e.mjs",
       "src/canvas/editor/workspace-free-artwork.js", "src/canvas/editor/workspace-artwork-picture.js",
       "src/canvas/editor/hit-region-path.js",
@@ -137,7 +137,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
-      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-large-document", "canvas-handle-boundary",
+      "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
       "editor-motion-timeline", "four-corner-handles",
     ],
     remaining: [
@@ -286,7 +286,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
-      "tests/unit/text-spacing-probe.test.js",
+      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs",
     ],
     related: [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
@@ -297,7 +297,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries",
+      "agent-paint-text", "text-creation-boundaries", "text-ime-composition",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",
