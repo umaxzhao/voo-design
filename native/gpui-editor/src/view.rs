@@ -94,6 +94,7 @@ pub struct EditorView {
     layer_focus: bool,
     /// Context menu position in canvas-local screen pixels.
     context_menu: Option<(f32, f32)>,
+    context_menu_index: usize,
     search_editing: bool,
     palette_open: bool,
     palette_query: String,
@@ -242,6 +243,7 @@ impl EditorView {
             collapsed_layers: HashSet::new(),
             layer_focus: false,
             context_menu: None,
+            context_menu_index: 0,
             search_editing: false,
             palette_open: false,
             palette_query: String::new(),
@@ -1058,6 +1060,7 @@ impl EditorView {
         }
         self.focus_handle.focus(window);
         self.context_menu = Some(position);
+        self.context_menu_index = 0;
         cx.notify();
     }
 
@@ -1068,6 +1071,11 @@ impl EditorView {
             f32::from(self.pan.y) + (y + height / 2.0) * self.zoom,
         )).unwrap_or((20.0, 20.0));
         self.open_context_menu(position, window, cx);
+    }
+
+    fn selected_instance(&self) -> bool {
+        self.selected.len() == 1 && self.history.document().nodes.iter()
+            .any(|node| Some(&node.id) == self.selected.first() && node.kind == "canvasInstance")
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -1814,6 +1822,40 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if self.context_menu.is_some() {
+            let items = context_menu_items(self.selected.len(), self.selected_instance());
+            match event.keystroke.key.as_str() {
+                "escape" => {
+                    self.context_menu = None;
+                    self.context_menu_index = 0;
+                    self.focus_handle.focus(window);
+                }
+                "up" => {
+                    if let Some(index) = menu_next_index(&items, Some(self.context_menu_index), -1) {
+                        self.context_menu_index = index;
+                    }
+                }
+                "down" => {
+                    if let Some(index) = menu_next_index(&items, Some(self.context_menu_index), 1) {
+                        self.context_menu_index = index;
+                    }
+                }
+                "home" => {
+                    if let Some(index) = menu_edge_index(&items, false) { self.context_menu_index = index; }
+                }
+                "end" => {
+                    if let Some(index) = menu_edge_index(&items, true) { self.context_menu_index = index; }
+                }
+                "enter" | "return" => {
+                    if let Some((action, true)) = items.get(self.context_menu_index) {
+                        self.run_menu_action(*action, cx);
+                    }
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if self.recovery.is_some() {
             match event.keystroke.key.as_str() {
                 "r" => self.recover_draft(cx),
@@ -3271,8 +3313,7 @@ impl Render for EditorView {
         let context_menu_rows: Vec<Div> = match self.context_menu {
             Some((x, y)) => {
                 let count = self.selected.len();
-                let instance = self.selected.len() == 1 && self.history.document().nodes.iter()
-                    .any(|node| Some(&node.id) == self.selected.first() && node.kind == "canvasInstance");
+                let instance = self.selected_instance();
                 let mut menu = div()
                     .absolute()
                     .left(px(x))
@@ -3286,10 +3327,15 @@ impl Render for EditorView {
                     .flex_col()
                     .text_xs()
                     .text_color(rgb(0xd8d8d8));
-                for (action, enabled) in context_menu_items(count, instance) {
+                let items = context_menu_items(count, instance);
+                let highlighted = items.get(self.context_menu_index)
+                    .and_then(|(action, enabled)| enabled.then_some(*action));
+                for (action, enabled) in items {
                     let (english, chinese) = menu_labels(action);
                     let entry = div().px(px(10.0)).py(px(3.0))
                         .text_color(rgb(if enabled { 0xd8d8d8 } else { 0x5a5a5a }))
+                        .when(enabled && highlighted == Some(action),
+                            |this| this.bg(rgb(SELECTED_ROW)).text_color(rgb(MINT)))
                         .child(format!("{chinese} · {english}"));
                     menu = menu.child(if enabled {
                         entry.cursor_pointer().on_mouse_down(MouseButton::Left,
@@ -4284,6 +4330,29 @@ enum MenuAction {
     Detach,
     Duplicate,
     Delete,
+}
+
+/// Next enabled entry, wrapping around.
+fn menu_next_index(items: &[(MenuAction, bool)], current: Option<usize>, delta: isize) -> Option<usize> {
+    let count = items.len() as isize;
+    if count == 0 { return None; }
+    let start = current.map(|index| index as isize)
+        .unwrap_or(if delta > 0 { count - 1 } else { 0 });
+    let mut index = start;
+    for _ in 0..count {
+        index = (index + delta).rem_euclid(count);
+        if items[index as usize].1 { return Some(index as usize); }
+    }
+    None
+}
+
+/// First (or last) enabled entry for Home/End.
+fn menu_edge_index(items: &[(MenuAction, bool)], last: bool) -> Option<usize> {
+    if last {
+        items.iter().rposition(|(_, enabled)| *enabled)
+    } else {
+        items.iter().position(|(_, enabled)| *enabled)
+    }
 }
 
 fn menu_labels(action: MenuAction) -> (&'static str, &'static str) {
@@ -7250,6 +7319,32 @@ mod tests {
             let (english, chinese) = menu_labels(action);
             assert!(!english.is_empty() && !chinese.is_empty());
         }
+    }
+
+    #[test]
+    fn menu_navigation_skips_disabled_entries_and_wraps() {
+        let items = context_menu_items(1, false);
+        // Down from Create component (the last enabled) wraps to the first.
+        let last_enabled = menu_edge_index(&items, true).unwrap();
+        assert_eq!(menu_next_index(&items, Some(last_enabled), 1), Some(0));
+        // Up from the first wraps back.
+        assert_eq!(menu_next_index(&items, Some(0), -1), Some(last_enabled));
+        // Disabled entries are never returned.
+        for index in 0..items.len() {
+            if let Some(next) = menu_next_index(&items, Some(index), 1) {
+                assert!(items[next].1);
+            }
+        }
+        // No current index starts at the corresponding end.
+        assert_eq!(menu_next_index(&items, None, 1), Some(0));
+        assert_eq!(menu_next_index(&items, None, -1), Some(last_enabled));
+        // Home/End.
+        assert_eq!(menu_edge_index(&items, false), Some(0));
+        assert_eq!(menu_edge_index(&items, true), Some(last_enabled));
+        // An empty selection has no enabled entry at all.
+        let empty = context_menu_items(0, false);
+        assert_eq!(menu_next_index(&empty, None, 1), None);
+        assert_eq!(menu_edge_index(&empty, false), None);
     }
 
     #[test]
