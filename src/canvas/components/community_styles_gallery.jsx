@@ -90,7 +90,13 @@ function ReferenceSet({ style, all = false }) {
               <span>{t("welcome.community.imageFailed")}</span>
               <button
                 type="button"
-                onClick={() => setAttempt((value) => value + 1)}
+                onClick={(event) => {
+                  // The alert can sit inside the card button; keep the retry
+                  // from also opening the style dialog.
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setAttempt((value) => value + 1);
+                }}
                 className={`rounded-md border border-white/15 px-2 py-1 text-[11px] text-neutral-200 ${FOCUS_RING} transition-colors hover:bg-white/10`}
               >
                 {t("welcome.community.retry")}
