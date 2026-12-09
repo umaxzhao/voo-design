@@ -5,7 +5,7 @@
   "files": [
     {
       "path": "docs/windows-mcp-gateway-acceptance.md",
-      "sha256": "4ae012d5cb31e0a734be69d41c94b4dfdda38185ecdc85c21ea285e46dd7a906"
+      "sha256": "efc75e7696fa66a9199ad20900fe4a278394034136167304e26a9cee8b41765e"
     },
     {
       "path": "tests/e2e/verify-mcp-audit-export.mjs",

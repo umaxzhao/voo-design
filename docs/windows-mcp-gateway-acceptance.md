@@ -99,15 +99,17 @@ Also check:
 
 Record the app version, Windows version, port, and the observed counts/errors in the release notes. Do not mark the check passed if the canvas was disconnected or the test was skipped.
 
-## Windows audit run (script level, 2026-12-09)
+## Windows audit run (2026-12-09)
 
 Host `UMAX` (192.168.3.16), Node v24.22.3, connected through `/tmp/ubot-win/winrun.sh`.
+
+### Script-level evidence (passed)
 
 Synced and hash-verified:
 
 - `tests/e2e/verify-mcp-audit-export.mjs`: `78DBFE356A63730543B66C689F8922B815366C35E421D5BD73620A4D0C91E2D8`
-- `docs/windows-mcp-gateway-bundle/MANIFEST.json`: `BD239E7C38D3ADEE3666D7DAD4083E14FDF32C112D4568C46E7200C94EDA8D8D`
 - Audit fixture `C:\tmp\voo-mcp-audit\win-audit-export.json`: `C58839DE35D2F3F5397DC83B87D4D9914EBB49063B54A50D620193E1180EADEE`. It was produced by the production `exportAudit()` from a real manager state, not hand-written.
+- Bundle hashes: `docs/windows-mcp-gateway-bundle/MANIFEST.json`.
 
 Positive result:
 
@@ -130,6 +132,12 @@ MCP audit export rejected (5 problem(s)):
 EXIT=1
 ```
 
+This is script-level evidence only; it is not an application UI pass.
+
+### App UI environment (missing, not passed)
+
 Missing UI environment: `%APPDATA%` has no VOO application data and the synced source checkout does not contain `electron/mcp_gateway_manager.js`, so the in-app Settings export button could not be clicked on Windows. This record does not claim a Windows UI export pass.
+
+### r7 / in-app export handoff to Skill III
 
 Remaining for Skill III: install/sync the full app package on Windows, run r7 and click the in-app `Export audit`, verify that file with the same command, and record the Windows installer `Get-FileHash` SHA-256.
