@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -45,6 +45,25 @@ describe("cn-* brief is fully resolved", () => {
       const system = CN_DESIGN_SYSTEMS[style.id];
       const brief = buildDesignSystemBrief(system, { locale: "zh" });
       expect(brief, style.id).not.toMatch(/undefined/);
+    }
+  });
+});
+
+describe("cn-* style mode follows the canvas", () => {
+  it("marks a dark canvas as dark, whatever its first hex digit is", () => {
+    const luminance = (hex) => {
+      const n = parseInt(hex.slice(1), 16);
+      const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+        const s = v / 255;
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    for (const style of CN_STYLES) {
+      const md = readFileSync(resolve(PUBLIC, "community/design-md", style.slug, "DESIGN.md"), "utf8");
+      const canvas = md.match(/^\s+canvas:\s*"(#[0-9A-Fa-f]{6})"/m)?.[1];
+      expect(canvas, `${style.id} declares canvas`).toBeTruthy();
+      expect(style.mode, `${style.id} mode`).toBe(luminance(canvas) < 0.25 ? "dark" : "light");
     }
   });
 });

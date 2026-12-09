@@ -78,6 +78,17 @@ function fontLine(md) {
   return match ? (match[1] ?? "PingFang SC") : "PingFang SC";
 }
 
+/** Relative luminance of a hex colour, so a dark canvas is detected whatever its first digit is. */
+function isDarkColor(hex) {
+  if (typeof hex !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25;
+}
+
 const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
   .map((d) => d.name)
@@ -94,7 +105,7 @@ for (const slug of dirs) {
   // description, e.g. "双十一大促 · 活动营销" -> "双十一大促".
   const shortZh = (description.split("。")[0] ?? nameZh).split(" · ")[0].trim();
   const tagline = (description.split("。")[0] ?? description).trim();
-  const mode = /深色|dark/i.test(description) || colors(fm).canvas?.toUpperCase().startsWith("#0") ? "dark" : "light";
+  const mode = /深色|dark/i.test(description) || isDarkColor(colors(fm).canvas) ? "dark" : "light";
   entries.push({
     id: `cn-${slug.replace(/^cn-/, "")}`,
     slug,

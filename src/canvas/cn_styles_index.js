@@ -251,7 +251,7 @@ export const CN_STYLES = Object.freeze([
     "tagline": "健身打卡 · 运动健康",
     "taglineZh": "健身打卡 · 运动健康",
     "fits": "健身打卡 · 运动健康",
-    "mode": "light",
+    "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
     ],
@@ -341,7 +341,7 @@ export const CN_STYLES = Object.freeze([
     "tagline": "直播带货 · 电商娱乐",
     "taglineZh": "直播带货 · 电商娱乐",
     "fits": "直播带货 · 电商娱乐",
-    "mode": "light",
+    "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
     ],
