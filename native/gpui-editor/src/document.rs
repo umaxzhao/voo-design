@@ -545,13 +545,22 @@ impl Document {
         Ok(node)
     }
 
-    /// Per-layer overrides stored on an instance.
+    /// Per-layer overrides stored on an instance. Nested instances live inside
+    /// component definitions, so both the page and the components are searched.
     pub fn instance_overrides(&self, id: &str) -> Map<String, Value> {
-        self.instance_node(id).ok()
-            .and_then(|node| node.extra.get("instance"))
-            .and_then(|instance| instance.get("overrides"))
+        let from_instance = |instance: &Value| instance.get("overrides")
             .and_then(|overrides| overrides.get("nodes"))
-            .and_then(Value::as_object).cloned()
+            .and_then(Value::as_object).cloned().unwrap_or_default();
+        if let Some(node) = self.nodes.iter().find(|node| node.id == id) {
+            return from_instance(node.extra.get("instance").unwrap_or(&Value::Null));
+        }
+        self.extra.get("components").and_then(Value::as_object)
+            .and_then(|components| components.values().find_map(|component| {
+                component.get("nodes").and_then(Value::as_array)?.iter()
+                    .find(|node| node.get("id").and_then(Value::as_str) == Some(id))
+                    .and_then(|node| node.get("instance"))
+            }))
+            .map(from_instance)
             .unwrap_or_default()
     }
 
@@ -703,7 +712,7 @@ impl Document {
             return Err("only instances can be detached".into());
         }
         let instance = self.nodes[index].clone();
-        let resolved = self.expand_nodes(&[instance], &mut Vec::new());
+        let resolved = self.resolve(&[instance]);
         if resolved.len() == 1 && resolved[0].kind == "canvasInstance" {
             return Err("the instance source is not available".into());
         }
@@ -722,39 +731,67 @@ impl Document {
     /// instance box). Unresolvable or cyclic instances stay as they are.
     pub fn expanded(&self) -> Document {
         let mut document = self.clone();
-        document.nodes = self.expand_nodes(&self.nodes, &mut Vec::new());
+        document.nodes = self.resolve(&self.nodes);
         document
     }
 
-    fn expand_nodes(&self, nodes: &[Node], path: &mut Vec<String>) -> Vec<Node> {
+    /// Expand instances and apply their overrides, deepest first so an outer
+    /// explicit override lands last and wins:
+    /// outer defaults < inner defaults < inner explicit < outer explicit.
+    fn resolve(&self, nodes: &[Node]) -> Vec<Node> {
+        let mut lineage: HashMap<String, Vec<String>> = HashMap::new();
+        // (depth, instance id, layer id, patch)
+        let mut pending: Vec<(usize, String, String, Value)> = Vec::new();
+        let mut cache = HashMap::new();
+        let mut resolved = self.expand_nodes(nodes, &mut Vec::new(), &mut cache, 0,
+            &mut lineage, &mut pending);
+        pending.sort_by(|left, right| right.0.cmp(&left.0));
+        for (_, instance, layer, patch) in pending {
+            for (id, chain) in &lineage {
+                if !chain.contains(&instance) || !chain.contains(&layer) { continue; }
+                if let Some(node) = resolved.iter_mut().find(|node| &node.id == id) {
+                    apply_patch(node, &patch);
+                }
+            }
+        }
+        resolved
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_nodes(&self,
+        nodes: &[Node],
+        stack: &mut Vec<String>,
+        cache: &mut HashMap<String, Option<(f32, f32, Vec<Node>)>>,
+        depth: usize,
+        lineage: &mut HashMap<String, Vec<String>>,
+        pending: &mut Vec<(usize, String, String, Value)>,
+    ) -> Vec<Node> {
         let mut out = Vec::with_capacity(nodes.len());
         for node in nodes {
-            if node.kind != "canvasInstance" || !node.visible {
-                out.push(node.clone());
-                continue;
-            }
-            let Some(source_id) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else {
+            let source_id = if node.kind == "canvasInstance" && node.visible {
+                node.extra.get("sourceCanvasId").and_then(Value::as_str)
+                    .filter(|source| !stack.iter().any(|seen| seen == source))
+            } else {
+                None
+            };
+            let Some(source_id) = source_id else {
+                lineage.insert(node.id.clone(), vec![node.id.clone()]);
                 out.push(node.clone());
                 continue;
             };
-            if path.iter().any(|seen| seen == source_id) {
-                out.push(node.clone());
-                continue;
-            }
-            let Some((source_width, source_height, source_nodes)) = self.component(source_id) else {
+            let entry = cache.entry(source_id.to_owned())
+                .or_insert_with(|| self.component(source_id)).clone();
+            let Some((source_width, source_height, source_nodes)) = entry else {
+                lineage.insert(node.id.clone(), vec![node.id.clone()]);
                 out.push(node.clone());
                 continue;
             };
-            let overrides = node.extra.get("instance")
-                .and_then(|instance| instance.get("overrides"))
-                .and_then(|overrides| overrides.get("nodes"))
-                .and_then(Value::as_object);
-            let overridden: Vec<Node> = source_nodes.iter()
-                .map(|source| apply_instance_override(source, overrides.and_then(|map| map.get(&source.id))))
-                .collect();
-            path.push(source_id.to_owned());
-            let resolved = self.expand_nodes(&overridden, path);
-            path.pop();
+            for (layer, patch) in self.instance_overrides(&node.id) {
+                pending.push((depth, node.id.clone(), layer, patch));
+            }
+            stack.push(source_id.to_owned());
+            let resolved = self.expand_nodes(&source_nodes, stack, cache, depth + 1, lineage, pending);
+            stack.pop();
 
             let (scale_x, scale_y, left, top) = instance_fit(node, source_width, source_height);
             let (origin_x, origin_y) = (node.x + left, node.y + top);
@@ -762,6 +799,7 @@ impl Document {
                 .map(|source| (source.id.clone(), new_id(&source.kind)))
                 .collect();
             for source in resolved {
+                let chain = lineage.get(&source.id).cloned().unwrap_or_default();
                 let mut copy = source.clone();
                 copy.id = id_map[&source.id].clone();
                 copy.x = origin_x + source.x * scale_x;
@@ -779,6 +817,10 @@ impl Document {
                         copy.extra.insert(key.into(), Value::String(target));
                     }
                 }
+                // Every clone remembers the instance chain that produced it.
+                let mut chain_with_instance = chain;
+                chain_with_instance.insert(0, node.id.clone());
+                lineage.insert(copy.id.clone(), chain_with_instance);
                 out.push(copy);
             }
         }
@@ -2194,6 +2236,19 @@ fn layout_lines(children: &[LayoutChild], horizontal: bool, inner_main: f32, gap
 fn line_crosses(children: &[LayoutChild], lines: &[Vec<usize>], horizontal: bool) -> Vec<f32> {
     lines.iter().map(|line| line.iter()
         .map(|&index| children[index].cross_extent(horizontal)).fold(0.0, f32::max)).collect()
+}
+
+/// Merge an override object into a node's fields in place.
+fn apply_patch(node: &mut Node, patch: &Value) {
+    let Some(patch) = patch.as_object() else { return };
+    let Ok(mut value) = serde_json::to_value(&*node) else { return };
+    let Some(target) = value.as_object_mut() else { return };
+    for (key, entry) in patch {
+        target.insert(key.clone(), entry.clone());
+    }
+    if let Ok(updated) = serde_json::from_value::<Node>(value) {
+        *node = updated;
+    }
 }
 
 /// Merge an instance override object into a source layer, keeping every
@@ -3654,6 +3709,47 @@ mod tests {
         assert!(document.swap_instance_source_mapped(&instance, "missing").is_err());
         assert_eq!(serde_json::to_string(&document).unwrap(), before);
         let _ = first;
+    }
+
+    #[test]
+    fn nested_instance_overrides_resolve_outer_last() {
+        let mut document = Document::new(400.0, 300.0);
+        let text = document.add(Node::text(0.0, 0.0, "base"));
+        let inner = document.create_component(&HashSet::from([text.clone()])).unwrap().unwrap();
+        let mut patch = Map::new();
+        patch.insert("text".into(), Value::String("inner".into()));
+        document.set_instance_override(&inner, &text, patch).unwrap();
+        let frame = document.add(Node::frame(0.0, 0.0, 50.0, 50.0));
+        let outer = document.create_component(&HashSet::from([inner.clone(), frame]))
+            .unwrap().unwrap();
+        let mut patch = Map::new();
+        patch.insert("text".into(), Value::String("outer".into()));
+        document.set_instance_override(&outer, &inner, patch).unwrap();
+
+        let texts = |document: &Document| -> Vec<String> {
+            document.expanded().nodes.iter().filter(|node| node.kind == "text")
+                .map(|node| node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned())
+                .collect()
+        };
+        // Outer explicit override wins over the inner one.
+        assert_eq!(texts(&document), vec!["outer".to_string()]);
+        // Without it the inner override applies.
+        document.clear_instance_overrides(&outer).unwrap();
+        assert_eq!(texts(&document), vec!["inner".to_string()]);
+        // A component that contains itself terminates.
+        let source = document.nodes.iter().find(|node| node.id == outer).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        if let Some(components) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            let mut component = components[&source].clone();
+            if let Some(nodes) = component.get_mut("nodes").and_then(Value::as_array_mut) {
+                nodes.push(serde_json::json!({
+                    "id": "loop", "kind": "canvasInstance", "x": 0, "y": 0,
+                    "width": 10, "height": 10, "sourceCanvasId": source
+                }));
+            }
+            components.insert(source, component);
+        }
+        let _ = document.expanded();
     }
 
     #[test]
