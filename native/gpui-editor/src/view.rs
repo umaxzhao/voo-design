@@ -70,6 +70,10 @@ pub struct EditorView {
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
     save_conflict: Option<PathBuf>,
+    /// Source file whose autosaved draft can be recovered.
+    recovery: Option<PathBuf>,
+    last_draft_revision: Option<u64>,
+    last_draft_at: std::time::Instant,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -199,6 +203,9 @@ impl EditorView {
             layer_scroll: 0.0,
             disk_fingerprint: None,
             save_conflict: None,
+            recovery: None,
+            last_draft_revision: None,
+            last_draft_at: std::time::Instant::now(),
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -275,6 +282,13 @@ impl EditorView {
                 self.needs_text_measure = true;
                 self.status = format!("Opened {}", path.display());
                 self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                self.last_draft_revision = None;
+                if crate::voo::draft_is_newer(&path) {
+                    self.recovery = Some(path.clone());
+                    self.status = "Autosaved draft is newer · R recover · D discard".into();
+                } else {
+                    crate::voo::clear_draft(&path);
+                }
                 self.recents.record(&path);
             }
             Err(error) => self.status = error,
@@ -298,6 +312,8 @@ impl EditorView {
                 self.path = Some(path.clone());
                 self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
                 self.save_conflict = None;
+                self.last_draft_revision = None;
+                crate::voo::clear_draft(&path);
                 self.status = format!("Saved {}", path.display());
                 self.recents.record(&path);
             }
@@ -764,6 +780,44 @@ impl EditorView {
             }));
         } else {
             self.playback_task = None;
+        }
+        cx.notify();
+    }
+
+    /// Write a crash-recovery draft at most every few seconds, and only when
+    /// the document actually changed.
+    fn maybe_autosave(&mut self) {
+        let Some(path) = self.path.clone() else { return };
+        let revision = self.history.document().revision();
+        if self.last_draft_revision == Some(revision)
+            || self.last_draft_at.elapsed() < std::time::Duration::from_secs(5)
+        {
+            return;
+        }
+        if crate::voo::write_draft(&path, self.history.document(), &self.assets).is_ok() {
+            self.last_draft_revision = Some(revision);
+            self.last_draft_at = std::time::Instant::now();
+        }
+    }
+
+    fn recover_draft(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.recovery.clone() else { return };
+        match crate::voo::read_draft(&path) {
+            Ok(Some(draft)) => {
+                self.selected.clear();
+                self.history = History::new(draft.document);
+                self.assets = draft.assets;
+                self.images = decode_images(&self.assets);
+                self.path = Some(path.clone());
+                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                self.fitted = false;
+                self.needs_text_measure = true;
+                self.recovery = None;
+                self.last_draft_revision = None;
+                self.status = format!("Recovered autosave for {}", path.display());
+            }
+            Ok(None) => { self.recovery = None; }
+            Err(error) => self.status = error,
         }
         cx.notify();
     }
@@ -1465,6 +1519,19 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if self.recovery.is_some() {
+            match event.keystroke.key.as_str() {
+                "r" => self.recover_draft(cx),
+                "d" => {
+                    if let Some(path) = self.recovery.take() { crate::voo::clear_draft(&path); }
+                    self.status = "Discarded the autosaved draft".into();
+                    cx.notify();
+                }
+                "escape" => self.recovery = None,
+                _ => {}
+            }
+            return;
+        }
         if self.save_conflict.is_some() {
             match event.keystroke.key.as_str() {
                 "r" => {
@@ -2108,6 +2175,7 @@ impl EditorView {
     }
 
     fn paint(&mut self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+        self.maybe_autosave();
         if self.needs_text_measure {
             self.measure_text_nodes(window);
             self.needs_text_measure = false;

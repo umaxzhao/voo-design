@@ -47,6 +47,40 @@ struct IndexEntryRef<'a> {
     mime: &'a str,
 }
 
+/// Sidecar autosave next to the document.
+pub fn draft_path(source: &Path) -> PathBuf {
+    let mut name = source.file_name().map(|name| name.to_os_string()).unwrap_or_default();
+    name.push(".autosave");
+    source.with_file_name(name)
+}
+
+pub fn write_draft(source: &Path, document: &Document, assets: &[Asset]) -> Result<(), String> {
+    Project { path: draft_path(source), document: document.clone(), assets: assets.to_vec() }.save()
+}
+
+pub fn read_draft(source: &Path) -> Result<Option<Project>, String> {
+    let path = draft_path(source);
+    if !path.exists() {
+        return Ok(None);
+    }
+    Project::open(&path).map(Some).map_err(|error| format!("draft: {error}"))
+}
+
+/// Whether a draft exists and is newer than the document it belongs to.
+pub fn draft_is_newer(source: &Path) -> bool {
+    let draft = fs::metadata(draft_path(source)).and_then(|meta| meta.modified());
+    let original = fs::metadata(source).and_then(|meta| meta.modified());
+    match (draft, original) {
+        (Ok(draft), Ok(original)) => draft > original,
+        (Ok(_), Err(_)) => true,
+        _ => false,
+    }
+}
+
+pub fn clear_draft(source: &Path) {
+    let _ = fs::remove_file(draft_path(source));
+}
+
 /// Content fingerprint of a file on disk, used to detect external edits.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FileFingerprint {
@@ -340,6 +374,31 @@ mod tests {
         local.save().unwrap();
         assert_ne!(fs::read(&path).unwrap(), b"external");
         let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn drafts_round_trip_and_track_newer_content() {
+        let source_project = Project::open(example("form-poster.voo")).unwrap();
+        let directory = std::env::temp_dir().join(format!("voo-draft-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&directory);
+        fs::create_dir_all(&directory).unwrap();
+        let source = directory.join("doc.voo");
+        fs::write(&source, b"original").unwrap();
+        // Age the source so the draft is unambiguously newer.
+        let file = fs::File::options().write(true).open(&source).unwrap();
+        file.set_times(fs::FileTimes::new().set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))).unwrap();
+        drop(file);
+
+        assert!(!draft_is_newer(&source));
+        assert!(read_draft(&source).unwrap().is_none());
+        write_draft(&source, &source_project.document, &source_project.assets).unwrap();
+        assert!(draft_is_newer(&source));
+        let recovered = read_draft(&source).unwrap().unwrap();
+        assert_eq!(recovered.document.nodes.len(), source_project.document.nodes.len());
+        clear_draft(&source);
+        assert!(!draft_path(&source).exists());
+        assert!(!draft_is_newer(&source));
+        let _ = fs::remove_dir_all(&directory);
     }
 
     #[test]
