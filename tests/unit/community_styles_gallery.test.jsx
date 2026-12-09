@@ -7,7 +7,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
-import { nextCardIndex } from "../../src/canvas/components/community_styles_gallery.jsx";
+import { nextCardIndex, retryUrl } from "../../src/canvas/components/community_styles_gallery.jsx";
 import {
   buildGenerationIntent,
   designSystemOptions,
@@ -36,6 +36,12 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
 
     const sbHtml = renderToStaticMarkup(<CommunityStylesGallery searchQuery="弥散冰玻" />);
     expect(sbHtml).toContain('data-testid="community-style-card-sb-aurora"');
+  });
+
+  it("builds a cache-busted retry URL without breaking existing queries", () => {
+    expect(retryUrl("community/a.png", 0)).toBe("community/a.png");
+    expect(retryUrl("community/a.png", 2)).toBe("community/a.png?retry=2");
+    expect(retryUrl("assets/a.webp?v=abc", 1)).toBe("assets/a.webp?v=abc&retry=1");
   });
 
   it("moves card focus with arrow keys and stops at the edges", () => {
@@ -68,6 +74,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('enterKeyHint="search"');
     expect(html).toContain("h-11");
     expect(html).toContain("focus-visible:ring-2");
+    expect(html).toContain("hover:ring-1");
   });
 
   it("shows the empty hint when the search has no match", () => {

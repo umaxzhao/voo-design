@@ -18,6 +18,12 @@ function displayName(style, locale) {
   return locale === "zh" && style.nameZh ? style.nameZh : style.name;
 }
 
+/** Cache-busted retry URL that keeps an existing query string intact. */
+export function retryUrl(src, attempt) {
+  if (!attempt || !src) return src;
+  return `${src}${src.includes("?") ? "&" : "?"}retry=${attempt}`;
+}
+
 /** The card an arrow key moves focus to, or the same index at an edge. */
 export function nextCardIndex(index, key, columns, total) {
   const delta = key === "ArrowRight" ? 1 : key === "ArrowLeft" ? -1 : key === "ArrowDown" ? columns : key === "ArrowUp" ? -columns : 0;
@@ -58,12 +64,13 @@ function ReferenceSet({ style, all = false }) {
   const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
   const current = Math.min(activeShot, shots.length - 1);
   const visible = all ? [shots[current]] : shots;
+  if (!visible.length || !visible[0]) return null;
   return (
     <div data-testid="community-style-stage" className="flex flex-col gap-2">
       {visible.map((shot) => (
         <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
           <img
-            src={attempt && failedSrc === shot.src ? `${shot.src}?retry=${attempt}` : shot.src}
+            src={retryUrl(shot.src, failedSrc === shot.src ? attempt : 0)}
             alt={all ? shot.label : ""}
             loading="lazy"
             decoding="async"

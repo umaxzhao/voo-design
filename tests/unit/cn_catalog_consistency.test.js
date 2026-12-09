@@ -57,6 +57,21 @@ describe("cn style catalog consistency", () => {
     }
   });
 
+  it("matches Chinese substrings and ids case-insensitively", () => {
+    const systems = Object.values(CN_DESIGN_SYSTEMS);
+    expect(filterDesignSystems(systems, { query: "电竞" }).some((system) => system.id === "cn-esports")).toBe(true);
+    expect(filterDesignSystems(systems, { query: "CN-ESPORTS" }).some((system) => system.id === "cn-esports")).toBe(true);
+  });
+
+  it("filters the whole catalog in a few milliseconds per query", () => {
+    const systems = Object.values(CATALOG_DESIGN_SYSTEMS);
+    expect(systems.length).toBeGreaterThan(600);
+    const started = performance.now();
+    for (let i = 0; i < 100; i++) filterDesignSystems(systems, { query: "520" });
+    const perCall = (performance.now() - started) / 100;
+    expect(perCall).toBeLessThan(10);
+  });
+
   it("maps every referenced reference image to exactly one style", () => {
     const owners = new Map();
     for (const style of CN_STYLES) {
