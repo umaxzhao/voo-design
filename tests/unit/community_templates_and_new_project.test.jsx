@@ -279,8 +279,9 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(aside[0]).toContain("max-h-[34dvh]");
     expect(aside[0]).toMatch(/(?:sm|lg):max-h-none/);
 
-    // Main: may shrink in the column layout so its own overflow-y-auto scrolls.
-    const main = /<main\b[^>]*>/.exec(html);
+    // Workspace: may shrink in the column layout so its own overflow-y-auto
+    // scrolls. It is a section because the app root owns the main landmark.
+    const main = /<section\b[^>]*welcome-main[^>]*>/.exec(html);
     if (!main) throw new Error("welcome main column is missing");
     expect(main[0]).toContain("min-h-0");
     expect(main[0]).toContain("overflow-y-auto");
