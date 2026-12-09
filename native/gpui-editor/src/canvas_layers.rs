@@ -294,6 +294,24 @@ impl CanvasLayers {
                 self.add_node(layer, child, (node.x, node.y), height, children, state);
             }
         }
+        self.add_stroke_ring(layer, node, width, height, state.zoom);
+    }
+
+    /// CALayer borders sit inside the bounds, so outside and centered strokes
+    /// are drawn on an expanded sibling ring instead.
+    fn add_stroke_ring(&self, layer: Id, node: &Node, width: f32, height: f32, zoom: f32) {
+        let Some((stroke_color, stroke_width)) = crate::view::path_stroke(node, zoom) else { return };
+        if stroke_width <= 0.0 {
+            return;
+        }
+        let expand = stroke_expansion(crate::view::stroke_position(node), stroke_width);
+        let ring = new_layer();
+        set_frame(ring, top_left_frame(-expand, -expand,
+            width + expand * 2.0, height + expand * 2.0, height));
+        set_border(ring, f64::from(stroke_width), (
+            f64::from(stroke_color.r), f64::from(stroke_color.g),
+            f64::from(stroke_color.b), f64::from(stroke_color.a)));
+        add_sublayer(layer, ring);
     }
 
     fn paint_contents(&mut self, layer: Id, node: &Node, state: &CanvasState) {
@@ -323,7 +341,6 @@ impl CanvasLayers {
                         }
                     }
                 }
-                apply_effect_stroke(layer, node, state.zoom);
             }
             "ellipse" | "path" => {
                 if let Some(image) = self.shape_bitmap(node, scale) {
@@ -353,15 +370,7 @@ impl CanvasLayers {
                         .and_then(Value::as_f64).unwrap_or(1.0) as f32;
                     set_background_color(layer, css_color(fill, fill_opacity.clamp(0.0, 1.0)));
                 }
-                if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
-                    let stroke_width = node.extra.get("strokeWidth")
-                        .and_then(Value::as_f64).unwrap_or(1.0) as f32 * state.zoom;
-                    if stroke_width > 0.0 {
-                        set_border(layer, f64::from(stroke_width), css_color(stroke, 1.0));
-                    }
-                } else {
-                    apply_effect_stroke(layer, node, state.zoom);
-                }
+
             }
         }
     }
@@ -696,19 +705,13 @@ impl CanvasLayers {
     }
 }
 
-/// Border for a PSD stroke effect when the node has no stroke of its own.
-fn apply_effect_stroke(layer: Id, node: &Node, zoom: f32) {
-    if node.extra.get("stroke").and_then(Value::as_str).is_some() {
-        return;
-    }
-    let Some(effect) = node.extra.get("effects").and_then(|effects| effects.get("stroke"))
-        .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true)) else {
-        return;
-    };
-    let width = effect.get("width").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
-    let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
-    if width > 0.0 {
-        set_border(layer, f64::from(width), css_color(color_value, 1.0));
+
+/// How far a stroke ring grows for a stroke position.
+fn stroke_expansion(position: &str, width: f32) -> f32 {
+    match position {
+        "outside" => width,
+        "center" => width / 2.0,
+        _ => 0.0,
     }
 }
 
@@ -1281,6 +1284,14 @@ mod tests {
             (0.0, gpui::rgba(0xff0000ff)), (1.0, gpui::rgba(0x0000ffff)), 1.0).expect("gradient rasterizes");
         assert_eq!((image.width(), image.height()), (40, 20));
         assert!(opaque_pixels(&image) > 100);
+    }
+
+    #[test]
+    fn stroke_rings_expand_by_position() {
+        assert_eq!(stroke_expansion("inside", 6.0), 0.0);
+        assert_eq!(stroke_expansion("center", 6.0), 3.0);
+        assert_eq!(stroke_expansion("outside", 6.0), 6.0);
+        assert_eq!(stroke_expansion("unknown", 6.0), 0.0);
     }
 
     #[test]

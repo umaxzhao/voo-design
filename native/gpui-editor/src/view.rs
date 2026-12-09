@@ -3483,7 +3483,7 @@ fn fallback_text_width(line: &str, font_size: f32) -> f32 {
 /// expressible with GPUI glyph painting and is left to the layer canvas.
 /// Where a stroke sits relative to the shape: the PSD effect can say inside,
 /// outside or center; a node stroke is centered like SVG.
-fn stroke_position(node: &Node) -> &str {
+pub(crate) fn stroke_position(node: &Node) -> &str {
     if node.extra.get("stroke").and_then(Value::as_str).is_some() {
         return "center";
     }
@@ -3493,7 +3493,7 @@ fn stroke_position(node: &Node) -> &str {
 }
 
 /// Stroke paint of a shape: the node's own stroke wins over the PSD effect.
-fn path_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
+pub(crate) fn path_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
         let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
         return (width > 0.0).then(|| (
