@@ -10,8 +10,8 @@ b13d0c50490fc988d3f681be1301e21e3cbb3ea4f38f755c4fcedee201787ff5  ./record-statu
 0b545e28f1fe2988ad8767df29399bceb3d505480472542b58cb2ea19031e6c5  ./report.example.json
 d90161e1bd0cec60dd59e116b56bfe38f7b4d2b82718ce36a0a6909cdb397017  ./reports/blocked-mcp-gateway.json
 b43d905f409c18a4786cc117ea8c6ed6a87d7484cdcb6ffa44eda7f41392c6e9  ./reports/r7/ACCEPTANCE.md
-53da2228a815aa0ff8ef6795c2953db61c3550d10e3a9ce4812bdd04e2962c09  ./reports/r7/INSTALL-ACCEPTANCE.md
-77058a123e684a92c2956f2a7a5112570a3d747a565178c52bd4a4c71495ec0f  ./reports/r7/SUMMARY.md
+620a653e7e7334bb858c96cc28b922106463d08b03ad2d425e55b142bf0fc0e3  ./reports/r7/INSTALL-ACCEPTANCE.md
+71bfc69ea9c8b0dde342e93ef985a3ba830600fa0d739db8152ff73ea4bc9101  ./reports/r7/SUMMARY.md
 7be56e298fab52925e04529c02a6a29a66f44e007aca53ebd900463a7614964e  ./reports/r7/VERIFICATION.md
 b93dbb9428cfcb59bf7c122ef51e124cf839fe74bb861e2a34e7dd578436cbb0  ./reports/r7/accept-console.log
 5d39fefab17a3a475b76ce8d709397e67515223eeac858b650a09ef8ba71eaaa  ./reports/r7/status.json

@@ -47,7 +47,8 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
       content: '{"ok":true}',
     });
     expect(saved).toBe("/Users/test/Desktop/doc.json");
-    expect(invoke).toHaveBeenCalledWith("write_file_text", {
+    const writeCall = invoke.mock.calls.find(([cmd]) => cmd === "write_file_text");
+    expect(writeCall?.[1]).toEqual({
       filePath: "/Users/test/Desktop/doc.json",
       content: '{"ok":true}',
     });
@@ -77,20 +78,24 @@ describe("Tauri Desktop Bridge file dialog & binary I/O contract", () => {
     installTauriDesktopBridge();
     expect(await globalThis.window.vooDesktop.takePendingVooFiles()).toEqual(paths);
     expect(invoke).toHaveBeenCalledTimes(1);
-    expect(invoke).toHaveBeenCalledWith("take_pending_voo_files", {});
+    expect(invoke.mock.calls[0].slice(0, 2)).toEqual(["take_pending_voo_files", {}]);
   });
 
   it("serializes Uint8Array bytes cleanly in writeFileBytes", async () => {
     const invoke = globalThis.window.__TAURI_INTERNALS__.invoke;
-    invoke.mockResolvedValueOnce(true);
+    invoke.mockResolvedValueOnce(7);
+    invoke.mockResolvedValueOnce(4);
+    invoke.mockResolvedValueOnce({ ok: true, bytes: 4 });
 
     installTauriDesktopBridge();
 
     const bytes = new Uint8Array([1, 2, 3, 4]);
-    await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes);
-    expect(invoke).toHaveBeenCalledWith("write_file_bytes", {
-      filePath: "/Users/test/a.voo",
-      bytes: [1, 2, 3, 4],
-    });
+    const result = await globalThis.window.electronAPI.writeFileBytes("/Users/test/a.voo", bytes);
+    expect(result).toEqual({ ok: true, bytes: 4 });
+    expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual(["write_start", "write_chunk", "write_finish"]);
+    expect(invoke.mock.calls[0][1]).toEqual({ filePath: "/Users/test/a.voo" });
+    expect(Array.from(invoke.mock.calls[1][1])).toEqual([1, 2, 3, 4]);
+    expect(invoke.mock.calls[1][2]).toEqual({ headers: { "x-write-id": "7" } });
+    expect(invoke.mock.calls[2][1]).toEqual({ id: 7 });
   });
 });
