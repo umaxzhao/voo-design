@@ -101,7 +101,7 @@ today; entries marked (approx) are known approximations.
 
 | Feature | GPUI canvas | macOS CALayer | SVG/PNG export |
 | --- | --- | --- | --- |
-| Solid fill, opacity | yes | yes | yes |
+| Solid fill, opacity | yes (images via cached alpha) | yes | yes |
 | Gradient fill | quads only | yes | yes |
 | Corner radius | images (banded approx) | yes | yes |
 | Stroke (node/PSD) | quads, paths, images | yes | yes (centered positions) |

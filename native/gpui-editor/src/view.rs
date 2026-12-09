@@ -73,7 +73,7 @@ pub struct EditorView {
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
-    crop_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
+    image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -197,7 +197,7 @@ impl EditorView {
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
             expanded_cache: crate::document::RevisionCache::default(),
-            crop_cache: RefCell::new(HashMap::new()),
+            image_cache: RefCell::new(HashMap::new()),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -732,35 +732,6 @@ impl EditorView {
             self.playback_task = None;
         }
         cx.notify();
-    }
-
-    /// Sub-image of an asset for an image crop. Keyed by asset and crop so a
-    /// paint does not re-copy pixels every frame.
-    fn cropped_image(&self, asset_id: &str, image: &Arc<RenderImage>, crop: (f32, f32, f32, f32)) -> Option<Arc<RenderImage>> {
-        let key = format!("{asset_id}:{:.1},{:.1},{:.1},{:.1}", crop.0, crop.1, crop.2, crop.3);
-        if let Some(cached) = self.crop_cache.borrow().get(&key) {
-            return Some(cached.clone());
-        }
-        let size = image.size(0);
-        let (width, height) = (size.width.0, size.height.0);
-        if width <= 0 || height <= 0 {
-            return None;
-        }
-        let left = (crop.0.round() as i32).clamp(0, width - 1);
-        let top = (crop.1.round() as i32).clamp(0, height - 1);
-        let crop_width = (crop.2.round() as i32).clamp(1, width - left);
-        let crop_height = (crop.3.round() as i32).clamp(1, height - top);
-        let source = image.as_bytes(0)?;
-        let mut pixels = Vec::with_capacity((crop_width * crop_height * 4) as usize);
-        for row in 0..crop_height {
-            let start = (((top + row) * width + left) * 4) as usize;
-            let end = start + (crop_width * 4) as usize;
-            pixels.extend_from_slice(source.get(start..end)?);
-        }
-        let buffer = image::RgbaImage::from_raw(crop_width as u32, crop_height as u32, pixels)?;
-        let cropped = Arc::new(RenderImage::new([Frame::new(buffer)]));
-        self.crop_cache.borrow_mut().insert(key, cropped.clone());
-        Some(cropped)
     }
 
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
@@ -2197,9 +2168,10 @@ impl EditorView {
                 "image" => {
                     let asset_id = node.extra.get("imageId").and_then(|value| value.as_str());
                     let Some(image) = asset_id.and_then(|id| self.images.get(id)).cloned() else { continue };
-                    let image = match (asset_id, node.image_crop()) {
-                        (Some(id), Some(crop)) => self.cropped_image(id, &image, crop).unwrap_or(image),
-                        _ => image,
+                    let image = match asset_id {
+                        Some(id) => styled_image(&self.image_cache, id, &image, node.image_crop(), node.opacity)
+                            .unwrap_or(image),
+                        None => image,
                     };
                     let radius = f32::from(node_corner_radii(node, self.zoom).top_left);
                     let paint = |window: &mut Window| {
@@ -3468,6 +3440,54 @@ fn corner_inset(radius: f32, dy: f32) -> f32 {
     let radius = radius.max(0.0);
     let dy = dy.clamp(0.0, radius);
     radius - (radius * radius - (radius - dy).powi(2)).max(0.0).sqrt()
+}
+
+/// Sub-image for a crop and/or opacity, cached by all three inputs. The
+/// decoded buffer is BGRA, so the alpha channel is byte 3.
+fn styled_image(
+    cache: &RefCell<HashMap<String, Arc<RenderImage>>>,
+    asset_id: &str,
+    image: &Arc<RenderImage>,
+    crop: Option<(f32, f32, f32, f32)>,
+    opacity: f32,
+) -> Option<Arc<RenderImage>> {
+    let opacity = opacity.clamp(0.0, 1.0);
+    if crop.is_none() && opacity >= 0.999 {
+        return Some(image.clone());
+    }
+    let key = format!("{asset_id}:{crop:?}:{opacity:.2}");
+    if let Some(cached) = cache.borrow().get(&key) {
+        return Some(cached.clone());
+    }
+    let size = image.size(0);
+    let (width, height) = (size.width.0, size.height.0);
+    if width <= 0 || height <= 0 {
+        return None;
+    }
+    let (left, top, crop_width, crop_height) = match crop {
+        Some((x, y, w, h)) => {
+            let left = (x.round() as i32).clamp(0, width - 1);
+            let top = (y.round() as i32).clamp(0, height - 1);
+            (left, top, (w.round() as i32).clamp(1, width - left), (h.round() as i32).clamp(1, height - top))
+        }
+        None => (0, 0, width, height),
+    };
+    let source = image.as_bytes(0)?;
+    let mut pixels = Vec::with_capacity((crop_width * crop_height * 4) as usize);
+    for row in 0..crop_height {
+        let start = (((top + row) * width + left) * 4) as usize;
+        let end = start + (crop_width * 4) as usize;
+        pixels.extend_from_slice(source.get(start..end)?);
+    }
+    if opacity < 0.999 {
+        for pixel in pixels.chunks_exact_mut(4) {
+            pixel[3] = (f32::from(pixel[3]) * opacity).round() as u8;
+        }
+    }
+    let buffer = image::RgbaImage::from_raw(crop_width as u32, crop_height as u32, pixels)?;
+    let result = Arc::new(RenderImage::new([Frame::new(buffer)]));
+    cache.borrow_mut().insert(key, result.clone());
+    Some(result)
 }
 
 /// Paint an image clipped to a rounded rect. GPUI masks are rectangular, so
@@ -5113,6 +5133,26 @@ mod tests {
         assert_eq!(svg.matches("<g").count(), svg.matches("</g>").count(), "{svg}");
         let options = resvg::usvg::Options::default();
         assert!(resvg::usvg::Tree::from_str(&svg, &options).is_ok(), "invalid SVG:\n{svg}");
+    }
+
+    #[test]
+    fn styled_images_apply_crop_and_opacity_and_cache_the_result() {
+        let cache: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
+        let pixels = image::RgbaImage::from_pixel(4, 2, image::Rgba([10, 20, 30, 255]));
+        let source = Arc::new(RenderImage::new([Frame::new(pixels)]));
+        let faded = styled_image(&cache, "asset", &source, None, 0.5).unwrap();
+        let bytes = faded.as_bytes(0).unwrap();
+        assert_eq!(bytes[3], 128);
+        assert_eq!((faded.size(0).width.0, faded.size(0).height.0), (4, 2));
+        // Same inputs hit the cache, different inputs miss it.
+        let again = styled_image(&cache, "asset", &source, None, 0.5).unwrap();
+        assert!(Arc::ptr_eq(&faded, &again));
+        let cropped = styled_image(&cache, "asset", &source, Some((1.0, 0.0, 2.0, 2.0)), 1.0).unwrap();
+        assert_eq!((cropped.size(0).width.0, cropped.size(0).height.0), (2, 2));
+        assert!(!Arc::ptr_eq(&faded, &cropped));
+        // Full opacity without a crop reuses the decoded image.
+        let full = styled_image(&cache, "asset", &source, None, 1.0).unwrap();
+        assert!(Arc::ptr_eq(&full, &source));
     }
 
     #[test]
