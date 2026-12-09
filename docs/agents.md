@@ -27,6 +27,8 @@ kept in sync with undo/redo:
 | `place_image` | Places an image on the canvas. |
 | `place_model3d` | Places a 3D model (GLB/GLTF) layer on the canvas. |
 | `edit_model3d` | Edits a 3D layer's rotation, camera, material, colour, exposure, environment, wireframe or scale; can write one Motion keyframe instead. |
+| `storyboard_edit` | Edits the open Storyboard: split, trim, reorder, ripple delete, transition, subtitle window, audio level/mute/fades, caption, undo/redo or read the current shots and SRT. |
+| `clip_edit` | Alias of `storyboard_edit` for clip-level Storyboard edits. |
 | `capture_canvas` | Captures the current canvas. |
 | `new_document` | Creates a new blank design document. |
 | `resize_document` | Sets the active document width and height in pixels through the shared constraint-aware engine operation. |

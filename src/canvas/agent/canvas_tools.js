@@ -42,6 +42,7 @@ import { HANDOFF_TOOL_SCHEMAS, HANDOFF_TOOL_EXECUTORS } from "./canvas_tools_han
 import { ASSET_TOOL_SCHEMAS, ASSET_TOOL_EXECUTORS } from "./canvas_tools_assets.js";
 import { COMMENT_TOOL_SCHEMAS, COMMENT_TOOL_EXECUTORS } from "./canvas_tools_comments.js";
 import { MODEL3D_TOOL_SCHEMAS, MODEL3D_TOOL_EXECUTORS } from "./canvas_tools_model3d.js";
+import { STORYBOARD_TOOL_SCHEMAS, STORYBOARD_TOOL_EXECUTORS } from "./canvas_tools_storyboard.js";
 
 import { BUILD_LAYOUT_SCHEMA, buildLayoutForAgent } from "./canvas_tools_build_layout.js";
 import { STREAM_LAYOUT_SCHEMA, streamLayout } from "./canvas_tools_stream_layout.js";
@@ -405,6 +406,7 @@ export const CANVAS_TOOL_SCHEMAS = Object.freeze([
   ...ASSET_TOOL_SCHEMAS,
   ...COMMENT_TOOL_SCHEMAS,
   ...MODEL3D_TOOL_SCHEMAS,
+  ...STORYBOARD_TOOL_SCHEMAS,
   LINT_TOOL_SCHEMA,
 ]);
 
@@ -1118,6 +1120,7 @@ export const EXECUTORS = Object.freeze({
   ...ASSET_TOOL_EXECUTORS,
   ...COMMENT_TOOL_EXECUTORS,
   ...MODEL3D_TOOL_EXECUTORS,
+  ...STORYBOARD_TOOL_EXECUTORS,
   lint_design: lintDesignTool,
   create_path: (args) => createPath(args),
   create_frame: (args) => LAYOUT_TOOL_EXECUTORS.create_frame(args),
@@ -1166,6 +1169,8 @@ const TOOL_CANVAS_STATUS_KEY = Object.freeze({
   place_image: "agent.canvas.placingImage",
   place_model3d: "agent.canvas.placingModel3d",
   edit_model3d: "agent.canvas.editingModel3d",
+  storyboard_edit: "agent.canvas.editingStoryboard",
+  clip_edit: "agent.canvas.editingStoryboard",
   generate_image: "agent.canvas.generatingImage",
   generate_image_web: "agent.canvas.generatingImage",
   generate_vector: "agent.canvas.drawingPath",
