@@ -10,6 +10,7 @@
  * shared JavaScript manager; Rust only owns the child process.
  */
 
+import fs from "node:fs";
 import readline from "node:readline";
 import { createMcpGatewayManager } from "../electron/mcp_gateway_manager.js";
 
@@ -18,8 +19,12 @@ if (!stateFile) {
   console.error("usage: tauri-mcp-gateway.mjs <state-file>");
   process.exit(2);
 }
+const envPort = Number(process.env.VOO_MCP_HTTP_PORT);
+process.stderr.write(`[gateway-sidecar] state=${stateFile} exists=${fs.existsSync(stateFile)} envPort=${Number.isInteger(envPort) ? envPort : ""}\n`);
 
 const manager = createMcpGatewayManager({ stateFile });
+if (Number.isInteger(envPort) && envPort > 0) await manager.setPort(envPort);
+process.stderr.write(`[gateway-sidecar] resolvedPort=${manager.status().port} tokenMasked=${manager.status().tokenMasked}\n`);
 void manager.init();
 let closed = false;
 

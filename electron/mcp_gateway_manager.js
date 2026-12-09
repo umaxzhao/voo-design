@@ -92,6 +92,7 @@ export function createMcpGatewayManager({
   let state = readState(stateFile);
   let runtime = null;
   let startedAt = null;
+  let starting = null;
   let canvasConnected = null;
   let lastCanvasCheckAt = null;
   let requestId = 0;
@@ -158,24 +159,38 @@ export function createMcpGatewayManager({
 
   async function start() {
     if (runtime) return status();
-    try {
-      runtime = await startServer({
-        port: state.port,
-        host,
-        token: state.token,
-        getToken: () => state.token,
-        getScope: () => state.scope,
-        onToolCall: (entry) => recordAudit(entry),
-      });
-      startedAt = new Date(now()).toISOString();
-      canvasConnected = null;
-      lastCanvasCheckAt = null;
-    } catch (error) {
-      runtime = null;
-      const code = error?.code || "mcpGateway.startFailed";
-      recordError(code, error?.message || String(error));
-    }
-    return status();
+    if (starting) return starting;
+    starting = (async () => {
+      for (let attempt = 0; attempt < 20; attempt += 1) {
+        try {
+          runtime = await startServer({
+            port: state.port,
+            host,
+            token: state.token,
+            getToken: () => state.token,
+            getScope: () => state.scope,
+            onToolCall: (entry) => recordAudit(entry),
+          });
+          startedAt = new Date(now()).toISOString();
+          canvasConnected = null;
+          lastCanvasCheckAt = null;
+          return status();
+        } catch (error) {
+          runtime = null;
+          // Isolated candidates must not fight a gateway from another identifier.
+          if (error?.code === "EADDRINUSE" && state.port < 65535) {
+            state.port += 1;
+            persist();
+            continue;
+          }
+          recordError(error?.code || "mcpGateway.startFailed", error?.message || String(error));
+          return status();
+        }
+      }
+      recordError("EADDRINUSE", `No free port found starting at ${state.port}`);
+      return status();
+    })();
+    try { return await starting; } finally { starting = null; }
   }
 
   async function stop() {

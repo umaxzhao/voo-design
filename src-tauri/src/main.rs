@@ -48,7 +48,27 @@ struct GatewayProcess {
 
 const GATEWAY_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
+fn gateway_debug_path() -> PathBuf {
+    std::env::var_os("VOO_MCP_GATEWAY_DEBUG_LOG")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("voo-mcp-gateway-startup.log"))
+}
+
+fn gateway_debug(message: &str) {
+    let path = gateway_debug_path();
+    if let Some(parent) = path.parent() {
+        let _ = fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let marker = std::env::current_exe().map(|exe| exe.display().to_string()).unwrap_or_default();
+        let _ = writeln!(file, "[{}] [diag2 {marker}] {message}", std::process::id());
+    }
+}
+
 fn relay_gateway_request(process: &mut GatewayProcess, op: String, arg: Option<Value>) -> Result<Value, String> {
+    if let Ok(Some(_)) = process.child.try_wait() {
+        return Err("MCP gateway exited".to_string());
+    }
     process.next_id += 1;
     let id = process.next_id;
     writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
@@ -98,10 +118,11 @@ impl ManagedGateway {
     }
 }
 
-fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
+fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) -> Result<(), String> {
     use tauri::path::BaseDirectory;
+    gateway_debug("start_mcp_gateway");
     let packaged = app.path().resolve("mcp/tauri-mcp-gateway.mjs", BaseDirectory::Resource).ok();
-    let script = packaged.filter(|path| path.is_file());
+    let script = packaged.clone().filter(|path| path.is_file());
     #[cfg(debug_assertions)]
     let script = script.or_else(|| {
         let resource = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/mcp/tauri-mcp-gateway.mjs");
@@ -111,32 +132,55 @@ fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
         let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/tauri-mcp-gateway.mjs");
         source.is_file().then_some(source)
     });
-    let Some(script) = script else { return };
-    let Some(node) = find_binary("node") else { return };
-    let Ok(state_dir) = app.path().app_data_dir() else { return };
+    let Some(script) = script else {
+        gateway_debug(&format!("sidecar script missing packaged={packaged:?}"));
+        return Err("MCP gateway sidecar script not found".to_string());
+    };
+    let Some(node) = find_binary("node") else {
+        gateway_debug("node runtime not found");
+        return Err("Node runtime not found".to_string());
+    };
+    let Ok(state_dir) = app.path().app_data_dir() else {
+        gateway_debug("app_data_dir unavailable");
+        return Err("MCP gateway app data directory unavailable".to_string());
+    };
     let _ = fs::create_dir_all(&state_dir);
+    gateway_debug(&format!("start node={node:?} script={script:?} app_data_dir={state_dir:?}"));
     let state_file = state_dir.join("mcp-gateway.json");
     let mut command = Command::new(node);
     if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
         command.env("PATH", search_path);
     }
-    let log_path = state_dir.join("mcp-gateway-sidecar.log");
+    let log_path = gateway_debug_path().with_file_name("sidecar.log");
+    gateway_debug(&format!("sidecar stderr={log_path:?}"));
     let stderr = fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(&log_path)
         .map(Stdio::from)
         .unwrap_or_else(|_| Stdio::null());
-    let Ok(mut child) = command
+    let mut child = match command
         .arg(script)
         .arg(state_file)
+        .env("VOO_MCP_HTTP_PORT", "8791")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(stderr)
         .spawn()
-    else { return };
-    let Some(stdin) = child.stdin.take() else { return };
-    let Some(stdout) = child.stdout.take() else { return };
+    {
+        Ok(child) => child,
+        Err(error) => {
+            gateway_debug(&format!("sidecar spawn failed: {error}"));
+            return Err(format!("MCP gateway sidecar failed to start: {error}"));
+        }
+    };
+    gateway_debug(&format!("sidecar spawned pid={}", child.id()));
+    let Some(stdin) = child.stdin.take() else {
+        return Err("MCP gateway sidecar has no stdin".to_string());
+    };
+    let Some(stdout) = child.stdout.take() else {
+        return Err("MCP gateway sidecar has no stdout".to_string());
+    };
     let (sender, replies) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let mut reader = std::io::BufReader::new(stdout);
@@ -153,9 +197,9 @@ fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
             }
         }
     });
-    if let Ok(mut guard) = state.process.lock() {
-        *guard = Some(GatewayProcess { child, stdin, replies, next_id: 0 });
-    }
+    let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+    *guard = Some(GatewayProcess { child, stdin, replies, next_id: 0 });
+    Ok(())
 }
 
 #[tauri::command]
@@ -174,24 +218,44 @@ async fn mcp_gateway_request(app: tauri::AppHandle, op: String, arg: Option<Valu
             let _ = writeln!(log, "request op={op} pid={}", std::process::id());
         }
         let state = app.state::<ManagedGateway>();
-        // Recover from a timed-out sidecar by starting a fresh one.
-        if state.process.lock().map(|guard| guard.is_none()).unwrap_or(false) {
-            start_mcp_gateway(&app, &state);
-        }
-        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
-        let outcome = match guard.as_mut() {
-            Some(process) => relay_gateway_request(process, op, arg),
-            None => Err("MCP gateway is not running".to_string()),
-        };
-        // A timed-out or dead sidecar is dropped so later calls are not queued
-        // behind a stuck request.
-        if outcome.is_err() {
-            if let Some(mut process) = guard.take() {
-                let _ = process.child.kill();
-                let _ = process.child.wait();
+        // Drop a dead sidecar, then start a fresh one if needed.
+        {
+            let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+            if guard.as_mut().is_some_and(|process| matches!(process.child.try_wait(), Ok(Some(_)))) {
+                let _ = guard.take();
             }
         }
-        outcome
+        if state.process.lock().map(|guard| guard.is_none()).unwrap_or(false) {
+            start_mcp_gateway(&app, &state)?;
+        }
+        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+        let mut retried = false;
+        loop {
+            if guard.is_none() {
+                drop(guard);
+                start_mcp_gateway(&app, &state);
+                guard = state.process.lock().map_err(|error| error.to_string())?;
+            }
+            let outcome = match guard.as_mut() {
+                Some(process) => relay_gateway_request(process, op.clone(), arg.clone()),
+                None => Err("MCP gateway is not running".to_string()),
+            };
+            match outcome {
+                Ok(value) => return Ok(value),
+                Err(error) => {
+                    if let Some(mut process) = guard.take() {
+                        let _ = process.child.kill();
+                        let _ = process.child.wait();
+                    }
+                    let retryable = error.contains("pipe") || error.contains("os error 232") || error.contains("MCP gateway exited");
+                    if (!retried && retryable) {
+                        retried = true;
+                        continue;
+                    }
+                    return Err(error);
+                }
+            }
+        }
     })
     .await
     .map_err(|error| error.to_string())?
@@ -732,7 +796,9 @@ fn main() {
         .setup(|app| {
             start_desktop_mcp_bridge(app.handle());
             if let Some(gateway) = app.try_state::<ManagedGateway>() {
-                start_mcp_gateway(app.handle(), &gateway);
+                if let Err(error) = start_mcp_gateway(app.handle(), &gateway) {
+                    gateway_debug(&format!("gateway start failed: {error}"));
+                }
             }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
