@@ -290,6 +290,10 @@ pub struct Document {
     pub is_canvas_root: bool,
     #[serde(flatten)]
     pub extra: Map<String, Value>,
+    /// Monotonic change counter for derived caches. Never serialized: a loaded
+    /// document receives a fresh value when it enters a History.
+    #[serde(skip)]
+    revision: u64,
 }
 
 impl Document {
@@ -301,7 +305,18 @@ impl Document {
             background_color: DEFAULT_BACKGROUND.into(),
             is_canvas_root: true,
             extra: Map::new(),
+            revision: next_revision(),
         }
+    }
+
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Mark a change so revision-keyed caches invalidate. Values come from one
+    /// process-wide counter, so they never repeat across documents.
+    pub fn touch(&mut self) {
+        self.revision = next_revision();
     }
 
     pub fn add(&mut self, node: Node) -> String {
@@ -1834,17 +1849,22 @@ pub struct History {
 }
 
 impl History {
-    pub fn new(document: Document) -> Self {
+    pub fn new(mut document: Document) -> Self {
+        document.touch();
         Self { document, undo: Vec::new(), redo: Vec::new() }
     }
 
     pub fn document(&self) -> &Document { &self.document }
-    pub fn document_mut(&mut self) -> &mut Document { &mut self.document }
+    pub fn document_mut(&mut self) -> &mut Document {
+        self.document.touch();
+        &mut self.document
+    }
 
     pub fn commit(&mut self, edit: impl FnOnce(&mut Document) -> Result<(), String>) -> Result<(), String> {
         let previous = self.document.clone();
         edit(&mut self.document)?;
         self.document.reflow();
+        self.document.touch();
         self.undo.push(previous);
         self.redo.clear();
         Ok(())
@@ -1853,20 +1873,25 @@ impl History {
     /// Commit a document snapshot captured before a live pointer gesture.
     pub fn commit_snapshot(&mut self, previous: Document) {
         self.document.reflow();
+        self.document.touch();
         self.undo.push(previous);
         self.redo.clear();
     }
 
     pub fn undo(&mut self) -> bool {
         if let Some(previous) = self.undo.pop() {
-            self.redo.push(std::mem::replace(&mut self.document, previous));
+            let mut restored = previous;
+            restored.touch();
+            self.redo.push(std::mem::replace(&mut self.document, restored));
             true
         } else { false }
     }
 
     pub fn redo(&mut self) -> bool {
         if let Some(next) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.document, next));
+            let mut restored = next;
+            restored.touch();
+            self.undo.push(std::mem::replace(&mut self.document, restored));
             true
         } else { false }
     }
@@ -2249,6 +2274,34 @@ fn write_anchors(node: &mut Node, anchors: &[PenAnchor]) {
     node.height = bottom.max(1.0);
     node.extra.insert("baseWidth".into(), Value::from(node.width));
     node.extra.insert("baseHeight".into(), Value::from(node.height));
+}
+
+static NEXT_REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+fn next_revision() -> u64 {
+    NEXT_REVISION.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// One-entry cache invalidated by a document revision.
+pub struct RevisionCache<T> {
+    entry: std::cell::RefCell<Option<(u64, T)>>,
+}
+
+impl<T> Default for RevisionCache<T> {
+    fn default() -> Self {
+        Self { entry: std::cell::RefCell::new(None) }
+    }
+}
+
+impl<T: Clone> RevisionCache<T> {
+    /// The value cached for `revision`, rebuilt when the revision changed.
+    pub fn get_or_insert(&self, revision: u64, build: impl FnOnce() -> T) -> T {
+        let mut entry = self.entry.borrow_mut();
+        if entry.as_ref().map(|(cached, _)| *cached) != Some(revision) {
+            *entry = Some((revision, build()));
+        }
+        entry.as_ref().map(|(_, value)| value.clone()).expect("inserted above")
+    }
 }
 
 #[cfg(test)]
@@ -3139,6 +3192,48 @@ mod tests {
         }
         assert!(!cancelled.undo());
         assert_eq!(cancelled.document().nodes[0].extra["text"], before);
+    }
+
+    #[test]
+    fn revisions_are_monotonic_and_not_serialized() {
+        let mut document = Document::new(800.0, 600.0);
+        let first = document.revision();
+        document.touch();
+        assert!(document.revision() > first);
+        let mut history = History::new(document);
+        let opened = history.document().revision();
+        let id = history.document_mut().add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let during = history.document().revision();
+        assert!(during > opened);
+        history.commit(|document| document.move_nodes(&HashSet::from([id]), 5.0, 0.0)).unwrap();
+        let committed = history.document().revision();
+        assert!(committed > during);
+        assert!(history.undo());
+        let undone = history.document().revision();
+        assert!(undone > committed, "undo must not reuse an old revision");
+        assert!(history.redo());
+        assert!(history.document().revision() > undone);
+        // The revision is runtime state, not part of the saved document.
+        let json = serde_json::to_value(history.document()).unwrap();
+        assert!(json.get("revision").is_none());
+        let restored: Document = serde_json::from_value(json).unwrap();
+        assert_eq!(restored.revision(), 0);
+    }
+
+    #[test]
+    fn revision_cache_rebuilds_only_when_the_revision_changes() {
+        let cache: RevisionCache<u32> = RevisionCache::default();
+        let builds = std::cell::Cell::new(0u32);
+        let build = |revision: u64| cache.get_or_insert(revision, || {
+            builds.set(builds.get() + 1);
+            builds.get()
+        });
+        assert_eq!(build(1), 1);
+        assert_eq!(build(1), 1);
+        assert_eq!(builds.get(), 1);
+        assert_eq!(build(2), 2);
+        assert_eq!(builds.get(), 2);
+        assert_eq!(build(1), 3, "an older revision is a miss, never a stale hit");
     }
 
     #[test]

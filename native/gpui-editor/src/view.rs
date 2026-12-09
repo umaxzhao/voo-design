@@ -14,10 +14,7 @@ use gpui::{
 use image::Frame;
 use serde_json::{Map, Value};
 use std::cell::RefCell;
-use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
-use std::hash::{Hash, Hasher};
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -73,8 +70,8 @@ pub struct EditorView {
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
-    /// Instance-expanded document, keyed by content (shared, not re-cloned).
-    expanded_cache: RefCell<Option<(u64, std::rc::Rc<Document>)>>,
+    /// Instance-expanded document, keyed by document revision.
+    expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     crop_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     playing: bool,
     playhead: f32,
@@ -197,7 +194,7 @@ impl EditorView {
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
-            expanded_cache: RefCell::new(None),
+            expanded_cache: crate::document::RevisionCache::default(),
             crop_cache: RefCell::new(HashMap::new()),
             playing: false,
             playhead: 0.0,
@@ -663,14 +660,9 @@ impl EditorView {
 
     /// Expand instances once per document content instead of every frame.
     fn expanded_document(&self, document: &Document) -> std::rc::Rc<Document> {
-        let Some(key) = document_signature(document, 7) else {
-            return std::rc::Rc::new(document.expanded());
-        };
-        let mut cache = self.expanded_cache.borrow_mut();
-        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
-            *cache = Some((key, std::rc::Rc::new(document.expanded())));
-        }
-        cache.as_ref().map(|(_, expanded)| expanded.clone()).unwrap()
+        self.expanded_cache.get_or_insert(document.revision(), || {
+            std::rc::Rc::new(document.expanded())
+        })
     }
 
     /// Composite documents that need blend modes, masks or clips into one
@@ -678,7 +670,8 @@ impl EditorView {
     /// cannot paint. The texture is cached by document content.
     fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
         let scale = window.scale_factor().clamp(1.0, 2.0);
-        let Some(key) = document_signature(document, u64::from(scale.to_bits())) else { return false };
+        // The revision is O(1); the scale is folded in so a zoom rebuilds.
+        let key = document.revision() ^ u64::from(scale.to_bits());
         let mut cache = self.raster_cache.borrow_mut();
         if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
             let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
@@ -3694,20 +3687,6 @@ fn svg_pen_path(node: &Node) -> Option<String> {
 
 /// Serialize the document to standalone SVG. Coordinates are absolute, so the
 /// flat order maps directly to paint order; frame clipping is not emitted yet.
-fn document_signature(document: &Document, salt: u64) -> Option<u64> {
-    struct HashWriter<'a>(&'a mut DefaultHasher);
-    impl Write for HashWriter<'_> {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            self.0.write(buffer);
-            Ok(buffer.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
-    }
-    let mut hasher = DefaultHasher::new();
-    salt.hash(&mut hasher);
-    serde_json::to_writer(HashWriter(&mut hasher), document).ok()?;
-    Some(hasher.finish())
-}
 
 /// Color-matrix filter for an adjustment layer's enabled scalar adjustments.
 fn adjustment_filter(node: &Node) -> Option<String> {
@@ -4683,17 +4662,6 @@ mod tests {
         assert!(svg.contains("filter=\"url(#fx-"));
         assert!(svg.contains("text-decoration=\"underline\""));
         assert!(svg.contains("stroke=\"#ff0000\" stroke-width=\"2\""));
-    }
-
-    #[test]
-    fn document_signatures_track_content_and_salt() {
-        let mut document = Document::new(100.0, 50.0);
-        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
-        let first = document_signature(&document, 1).unwrap();
-        assert_eq!(document_signature(&document, 1).unwrap(), first);
-        assert_ne!(document_signature(&document, 2).unwrap(), first);
-        document.set_fill(&id, "#ff0000").unwrap();
-        assert_ne!(document_signature(&document, 1).unwrap(), first);
     }
 
     #[test]

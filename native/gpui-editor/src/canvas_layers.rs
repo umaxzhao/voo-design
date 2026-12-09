@@ -37,7 +37,6 @@ use serde_json::Value;
 use std::collections::hash_map::DefaultHasher;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::io::Write;
 
 type Id = *mut Object;
 
@@ -688,18 +687,8 @@ fn content_signature(bounds: Bounds<Pixels>, state: &CanvasState) -> u64 {
         asset.id.hash(&mut hasher);
         asset.bytes.len().hash(&mut hasher);
     }
-    // Hash the document without building an intermediate string.
-    struct HashWriter<'a>(&'a mut DefaultHasher);
-    impl Write for HashWriter<'_> {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            self.0.write(buffer);
-            Ok(buffer.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
-    }
-    if serde_json::to_writer(HashWriter(&mut hasher), state.content).is_err() {
-        return 0;
-    }
+    // O(1): the revision changes on every document edit.
+    state.content.revision().hash(&mut hasher);
     hasher.finish()
 }
 
