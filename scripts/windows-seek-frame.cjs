@@ -8,7 +8,8 @@ const BASE = "http://192.168.3.153:8765";
   const report = await page.evaluate(async ({ base }) => {
     // The frame number is drawn as a white marker bar whose x position encodes
     // the frame (n mod 30), so a seek can be classified by reading the bar.
-    const video = await new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.preload = "auto"; v.src = `${base}/number_gop.mp4`; v.onloadedmetadata = () => resolve(v); v.onerror = () => reject(new Error("load failed")); });
+    const video = await new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.preload = "auto"; v.src = `${base}/number_gop.mp4`; v.onloadeddata = () => resolve(v); v.onerror = () => reject(new Error(`load failed ${v.error?.code}`)); setTimeout(() => resolve(v), 5000); });
+    const state = () => ({ readyState: video.readyState, currentTime: video.currentTime, duration: video.duration, seekable: video.seekable.length ? [video.seekable.start(0), video.seekable.end(0)] : [], error: video.error?.code ?? null });
     const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 180;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     const readBar = () => {
@@ -26,12 +27,13 @@ const BASE = "http://192.168.3.153:8765";
       setTimeout(finish, 1500);
     });
     const samples = [];
+    const initial = state();
     for (const target of [0.5, 1.0, 2.0, 3.0, 4.0]) {
       await seek(target);
       ctx.drawImage(video, 0, 0, 320, 180);
-      samples.push({ target, lit: readBar(), currentTime: video.currentTime });
+      samples.push({ target, lit: readBar(), ...state() });
     }
-    return { duration: video.duration, size: [video.videoWidth, video.videoHeight], samples };
+    return { duration: video.duration, size: [video.videoWidth, video.videoHeight], initial, final: state(), samples };
   }, { base: BASE });
   fs.writeFileSync("C:/Data/contention/compat/seek-frame.json", JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
