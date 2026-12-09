@@ -12,7 +12,9 @@ import OnboardingArt from "./onboarding/onboarding_art.jsx";
 import AgentCardGrid from "./onboarding/agent_card_grid.jsx";
 import CustomProviderInline from "./onboarding/custom_provider_inline.jsx";
 import StepModeSelect from "./onboarding/step_mode_select.jsx";
-import StepLightweightConfig from "./onboarding/step_lightweight_config.jsx";
+import StepLightweightConfig, {
+  lightweightNeedsExtension,
+} from "./onboarding/step_lightweight_config.jsx";
 import StepLocalModeConfig from "./onboarding/step_local_mode_config.jsx";
 import { applyAccountCloudDefaults } from "./onboarding/account_defaults.js";
 import {
@@ -20,7 +22,6 @@ import {
   LIGHTWEIGHT_WEB_PLATFORM_KEY,
   ONBOARDING_MODE,
   ONBOARDING_MODE_KEY,
-  getOnboardingMode,
   hasLightweightVooCloud,
 } from "./onboarding/onboarding_state.js";
 import { useAgentDetection } from "./onboarding/use_agent_detection.js";
@@ -45,10 +46,15 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const dialog = useRef(null);
   const title = useRef(null);
   const contentRef = useRef(null);
-  const [mode, setMode] = useState(getOnboardingMode);
+  // First run recommends the zero-config browser path (Gemini) until the user
+  // has saved a different mode.
+  const [mode, setMode] = useState(
+    () => getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.LIGHTWEIGHT,
+  );
   const [lightweightPlatform, setLightweightPlatform] = useState(
     () => getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
   );
+  const [extensionConnected, setExtensionConnected] = useState(false);
   const [provider, setProvider] = useState("");
   const [stepIndex, setStepIndex] = useState(0);
   const [customModel, setCustomModel] = useState("");
@@ -86,7 +92,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const { t, locale } = useI18n();
   useEffect(() => {
     if (open) {
-      setMode(getOnboardingMode());
+      setMode(getSetting(ONBOARDING_MODE_KEY) || ONBOARDING_MODE.LIGHTWEIGHT);
       setLightweightPlatform(
         getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY) || LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
       );
@@ -124,6 +130,10 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
   const selectCustomModel = (id) => { setCustomModel(id); setSetting(AGENT_SETTING.MODEL, id); };
   if (!open) return null;
   const name = steps[stepIndex] ?? steps[0];
+  const needsExtension =
+    mode === ONBOARDING_MODE.LIGHTWEIGHT &&
+    lightweightNeedsExtension(lightweightPlatform);
+  const nextBlocked = name === "provider" && needsExtension && !extensionConnected;
   return (
     <dialog ref={dialog} aria-labelledby="first-run-title" aria-describedby="first-run-description"
       onCancel={(event) => { event.preventDefault(); dismiss(); }}
@@ -170,6 +180,7 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                 {mode === ONBOARDING_MODE.LIGHTWEIGHT ? (
                   <StepLightweightConfig
                     platform={lightweightPlatform}
+                    onExtensionStateChange={setExtensionConnected}
                     onSelectPlatform={(nextPlatform) => {
                       setLightweightPlatform(nextPlatform);
                       setSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY, nextPlatform);
@@ -277,7 +288,12 @@ export default function FirstRunOnboarding({ open, reopened = false, onClose, on
                 </button>
               ) : null}
               <button type="button" data-testid="first-run-next"
-                onClick={() => (stepIndex < steps.length - 1 ? setStepIndex(stepIndex + 1) : complete())}
+                disabled={nextBlocked}
+                onClick={() => {
+                  if (nextBlocked) return;
+                  if (stepIndex < steps.length - 1) setStepIndex(stepIndex + 1);
+                  else complete();
+                }}
                 className={`rounded-lg bg-white px-5 py-2 text-xs font-medium text-black hover:bg-neutral-200 active:scale-[0.98] transition-all disabled:opacity-40 disabled:pointer-events-none ${focusClass}`}>
                 {stepIndex < steps.length - 1 ? t("firstRun.next") : t("firstRun.finish")}
               </button>

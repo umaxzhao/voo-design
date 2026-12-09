@@ -33,6 +33,7 @@ export default {
   "onboardingGuide.lightweight.extConnected": "Connected",
   "onboardingGuide.lightweight.extNotDetected": "Unzip & load unpacked in chrome://extensions",
   "onboardingGuide.lightweight.extDownload": "Download",
+  "onboardingGuide.lightweight.extRecheck": "Re-check",
 
   "onboardingGuide.agentMode.mediaSummary": "Cloud image, video & 3D models",
   "onboardingGuide.agentMode.mediaHint": "Switch providers anytime in Settings",

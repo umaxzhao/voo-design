@@ -4,6 +4,7 @@ import { loadLocale } from "../../src/shared/i18n.js";
 import { getSetting, setSetting } from "../../src/shared/settings.js";
 import StepModeSelect from "../../src/canvas/components/onboarding/step_mode_select.jsx";
 import StepLightweightConfig, {
+  lightweightNeedsExtension,
   toggleLightweightPlatform,
 } from "../../src/canvas/components/onboarding/step_lightweight_config.jsx";
 import StepLocalModeConfig from "../../src/canvas/components/onboarding/step_local_mode_config.jsx";
@@ -50,6 +51,20 @@ describe("3-mode onboarding setup", () => {
     expect(geminiHtml).toContain("Gemini网页版");
     expect(geminiHtml).toContain("ChatGPT网页版");
     expect(geminiHtml).toContain("voo-chrome-extension.zip");
+    expect(geminiHtml).toContain("onboarding-recheck-chrome-ext");
+    expect(geminiHtml.indexOf("onboarding-browser-platform-group")).toBeLessThan(
+      geminiHtml.indexOf("onboarding-fallback-platform-group"),
+    );
+    expect(geminiHtml.indexOf("onboarding-lightweight-platform-gemini")).toBeLessThan(
+      geminiHtml.indexOf("onboarding-lightweight-platform-chatgpt"),
+    );
+    expect(geminiHtml.indexOf("onboarding-lightweight-platform-voo-cloud")).toBeLessThan(
+      geminiHtml.indexOf("onboarding-lightweight-platform-none"),
+    );
+    expect(lightweightNeedsExtension(LIGHTWEIGHT_WEB_PLATFORM.GEMINI)).toBe(true);
+    expect(lightweightNeedsExtension(LIGHTWEIGHT_WEB_PLATFORM.CHATGPT)).toBe(true);
+    expect(lightweightNeedsExtension(LIGHTWEIGHT_WEB_PLATFORM.NONE)).toBe(false);
+    expect(lightweightNeedsExtension(LIGHTWEIGHT_WEB_PLATFORM.VOO_CLOUD)).toBe(false);
 
     const both = toggleLightweightPlatform(
       LIGHTWEIGHT_WEB_PLATFORM.GEMINI,
@@ -74,8 +89,11 @@ describe("3-mode onboarding setup", () => {
     expect(vooCloudHtml.indexOf("onboarding-voo-cloud-login")).toBeGreaterThan(
       vooCloudHtml.indexOf("onboarding-lightweight-platform-voo-cloud"),
     );
+    expect(vooCloudHtml.indexOf("onboarding-voo-cloud-login")).toBeGreaterThan(
+      vooCloudHtml.indexOf("onboarding-lightweight-platform-chatgpt"),
+    );
     expect(vooCloudHtml.indexOf("onboarding-voo-cloud-login")).toBeLessThan(
-      vooCloudHtml.indexOf("onboarding-lightweight-platform-gemini"),
+      vooCloudHtml.indexOf("onboarding-lightweight-platform-none"),
     );
     expect(vooCloudHtml).not.toContain("onboarding-chrome-extension-card");
   });

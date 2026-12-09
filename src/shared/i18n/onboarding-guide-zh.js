@@ -33,6 +33,7 @@ export default {
   "onboardingGuide.lightweight.extConnected": "已连接",
   "onboardingGuide.lightweight.extNotDetected": "下载解压后在chrome://extensions加载",
   "onboardingGuide.lightweight.extDownload": "下载扩展",
+  "onboardingGuide.lightweight.extRecheck": "重新检测",
 
   "onboardingGuide.agentMode.mediaSummary": "线上图片、视频与3D生成模型",
   "onboardingGuide.agentMode.mediaHint": "支持在设置中按需切换各供应商",
