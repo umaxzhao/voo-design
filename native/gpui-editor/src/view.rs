@@ -104,6 +104,7 @@ pub struct EditorView {
     search_editing: bool,
     palette_open: bool,
     palette_query: String,
+    palette_index: usize,
     /// Fingerprint of the open file when it was read or written.
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
@@ -257,6 +258,7 @@ impl EditorView {
             search_editing: false,
             palette_open: false,
             palette_query: String::new(),
+            palette_index: 0,
             disk_fingerprint: None,
             save_conflict: None,
             recovery: None,
@@ -1237,6 +1239,22 @@ impl EditorView {
         }
     }
 
+    /// Run the entry at `index` of the filtered shortcut list, if it maps to
+    /// a command. Closes the panel and returns focus either way.
+    fn run_palette_entry(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let filtered = filter_shortcuts(&self.palette_query);
+        let command = filtered.get(index).and_then(|shortcut| shortcut_command(shortcut));
+        self.palette_open = false;
+        self.focus_handle.focus(window);
+        match command {
+            Some(command) => self.execute_command(command, cx),
+            None => {
+                self.status = "This shortcut has no command in the native editor".into();
+                cx.notify();
+            }
+        }
+    }
+
     fn execute_command(&mut self, command: Command, cx: &mut Context<Self>) {
         match command {
             Command::Save => self.save(cx),
@@ -1263,6 +1281,8 @@ impl EditorView {
             Command::Palette => {
                 self.palette_open = true;
                 self.palette_query.clear();
+                self.palette_index = 0;
+                self.palette_index = 0;
                 cx.notify();
             }
             Command::AddRect => self.add_rect(cx),
@@ -1970,9 +1990,22 @@ impl EditorView {
         if self.palette_open {
             match event.keystroke.key.as_str() {
                 "escape" => self.palette_open = false,
-                "backspace" => { self.palette_query.pop(); }
+                "up" => self.palette_index = self.palette_index.saturating_sub(1),
+                "down" => {
+                    let count = filter_shortcuts(&self.palette_query).len();
+                    if self.palette_index + 1 < count { self.palette_index += 1; }
+                }
+                "enter" | "return" => {
+                    self.run_palette_entry(self.palette_index, window, cx);
+                    return;
+                }
+                "backspace" => {
+                    self.palette_query.pop();
+                    self.palette_index = 0;
+                }
                 key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
                     self.palette_query.push_str(key);
+                    self.palette_index = 0;
                 }
                 _ => {}
             }
@@ -2130,6 +2163,8 @@ impl EditorView {
             "?" if !modifiers.control && !modifiers.platform => {
                 self.palette_open = true;
                 self.palette_query.clear();
+                self.palette_index = 0;
+                self.palette_index = 0;
                 cx.notify();
             }
             "delete" | "backspace" if !self.selected_anchors.is_empty() && self.path_target().is_some() => {
@@ -3204,14 +3239,21 @@ impl Render for EditorView {
                 div().px(px(10.0)).py(px(6.0)).text_xs().text_color(rgb(0x989898))
                     .child(format!("SHORTCUTS  {}{}", self.palette_query, "▎")),
             ];
-            for shortcut in filter_shortcuts(&self.palette_query).into_iter().take(24) {
-                rows.push(
-                    div().px(px(10.0)).py(px(2.0)).flex().items_center()
-                        .justify_between().text_xs()
-                        .child(div().text_color(rgb(0xc8c8c8))
-                            .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
-                        .child(div().text_color(rgb(MINT)).child(shortcut.keys)),
-                );
+            for (index, shortcut) in filter_shortcuts(&self.palette_query).into_iter().take(24).enumerate() {
+                let command = shortcut_command(shortcut);
+                let highlighted = index == self.palette_index;
+                let entry = div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                    .justify_between().text_xs()
+                    .when(highlighted, |this| this.bg(rgb(SELECTED_ROW)))
+                    .child(div().text_color(rgb(if command.is_some() { 0xc8c8c8 } else { 0x6a6a6a }))
+                        .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
+                    .child(div().text_color(rgb(if command.is_some() { MINT } else { 0x5a5a5a })).child(shortcut.keys));
+                rows.push(if command.is_some() {
+                    entry.cursor_pointer().on_mouse_down(MouseButton::Left,
+                        cx.listener(move |view, _, window, cx| view.run_palette_entry(index, window, cx)))
+                } else {
+                    entry
+                });
             }
             rows
         } else {
@@ -5163,6 +5205,13 @@ pub(crate) fn command_for(key: &str, modifiers: &gpui::Modifiers) -> Option<Comm
             && binding.shift == modifiers.shift
             && binding.alt == modifiers.alt
     }).map(|binding| binding.command)
+}
+
+/// The command a documented shortcut maps to, if the binding table has one.
+fn shortcut_command(shortcut: &Shortcut) -> Option<Command> {
+    BINDINGS.iter()
+        .find(|binding| binding_display(binding).eq_ignore_ascii_case(shortcut.keys))
+        .map(|binding| binding.command)
 }
 
 /// Case-insensitive match over the key string and both labels.
@@ -7656,6 +7705,20 @@ mod tests {
         // The middle of an edge row does not scroll.
         assert_eq!(auto_scroll_speed(0.6, true, false), None);
         assert_eq!(auto_scroll_speed(0.4, false, true), None);
+    }
+
+    #[test]
+    fn palette_entries_map_to_their_commands() {
+        let find = |keys: &str| SHORTCUTS.iter().find(|shortcut| shortcut.keys == keys).unwrap();
+        assert_eq!(shortcut_command(find("Cmd+S")), Some(Command::Save));
+        assert_eq!(shortcut_command(find("Cmd+Shift+E")), Some(Command::ExportPng));
+        assert_eq!(shortcut_command(find("Cmd+G")), Some(Command::Group));
+        assert_eq!(shortcut_command(find("Cmd+F")), Some(Command::Search));
+        assert_eq!(shortcut_command(find("R")), Some(Command::AddRect));
+        assert_eq!(shortcut_command(find("Space")), Some(Command::TogglePlayback));
+        // Documented but not table-driven (contextual or punctuation).
+        assert_eq!(shortcut_command(find("Cmd+]")), None);
+        assert_eq!(shortcut_command(find("?")), None);
     }
 
     #[test]
