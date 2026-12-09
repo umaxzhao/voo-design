@@ -12,9 +12,16 @@ const BASE = "http://192.168.3.153:8765";
     const state = () => ({ readyState: video.readyState, currentTime: video.currentTime, duration: video.duration, seekable: video.seekable.length ? [video.seekable.start(0), video.seekable.end(0)] : [], error: video.error?.code ?? null });
     const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 180;
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    const readFrameNumber = () => {
-      const data = ctx.getImageData(160, 90, 1, 1).data;
-      return data[0] + data[1] * 256 + data[2] * 65536;
+    const readFrameNumber = (expected) => {
+      const [r, g, b] = ctx.getImageData(160, 90, 1, 1).data;
+      let best = expected;
+      let bestDistance = Infinity;
+      for (let candidate = Math.max(0, expected - 5); candidate <= expected + 5; candidate += 1) {
+        const er = candidate % 256, eg = Math.floor(candidate / 256) % 256, eb = Math.floor(candidate / 65536) % 256;
+        const distance = (r - er) ** 2 + (g - eg) ** 2 + (b - eb) ** 2;
+        if (distance < bestDistance) { bestDistance = distance; best = candidate; }
+      }
+      return { best, rgb: [r, g, b], distance: bestDistance };
     };
     const seek = (time) => new Promise((resolve) => {
       const target = Math.min(video.duration - 0.001, Math.max(0, time));
@@ -30,8 +37,8 @@ const BASE = "http://192.168.3.153:8765";
       await seek(target);
       ctx.drawImage(video, 0, 0, 320, 180);
       const expected = Math.round(target * 30);
-      const decoded = readFrameNumber();
-      samples.push({ target, expected, decoded, offsetFrames: decoded - expected, offsetSeconds: (decoded - expected) / 30, ...state() });
+      const decoded = readFrameNumber(expected);
+      samples.push({ target, expected, decoded: decoded.best, rgb: decoded.rgb, distance: decoded.distance, offsetFrames: decoded.best - expected, offsetSeconds: (decoded.best - expected) / 30, ...state() });
     }
     return { duration: video.duration, size: [video.videoWidth, video.videoHeight], initial, final: state(), samples };
   }, { base: BASE });
