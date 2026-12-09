@@ -1785,6 +1785,8 @@ impl EditorView {
             (0, 0)
         };
         let selection_color: Hsla = rgba(0x3366ff66).into();
+        // IME composition text gets its own tint so the marked range is visible.
+        let marked_color: Hsla = rgba(0xff993366).into();
         // A fixed text box wraps like the canvas renderer; point text does not.
         // While editing, keep one source line per line so caret offsets stay exact.
         let wrap_width = if editing { 0.0 } else {
@@ -1874,16 +1876,24 @@ impl EditorView {
             };
 
             if runs.is_empty() {
-                let line_runs: Vec<TextRun> = match selected {
-                    Some((start, end)) => {
-                        let mut line_runs = Vec::new();
-                        if start > 0 { line_runs.push(base_run(start, None)); }
-                        line_runs.push(base_run(end - start, Some(selection_color)));
-                        if end < line_text.len() { line_runs.push(base_run(line_text.len() - end, None)); }
-                        line_runs
-                    }
-                    None => vec![base_run(line_text.len(), None)],
-                };
+                let mut edges = vec![0usize, line_text.len()];
+                if let Some((start, end)) = selected {
+                    for edge in [start, end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
+                }
+                if let Some(range) = self.marked_range.as_ref() {
+                    for edge in [range.start, range.end] { if edge > 0 && edge < line_text.len() { edges.push(edge); } }
+                }
+                edges.sort_unstable();
+                edges.dedup();
+                let line_runs: Vec<TextRun> = edges.windows(2).map(|pair| {
+                    let source = line_start + pair[0];
+                    let marked = self.marked_range.as_ref()
+                        .map(|range| source >= range.start && source < range.end).unwrap_or(false);
+                    let selected_here = selected
+                        .map(|(start, end)| source >= start && source < end).unwrap_or(false);
+                    base_run(pair[1] - pair[0],
+                        if marked { Some(marked_color) } else if selected_here { Some(selection_color) } else { None })
+                }).collect();
                 let line = window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size), &line_runs, None);
                 let x = match align {
@@ -1916,7 +1926,7 @@ impl EditorView {
                     }
                 }
                 let _ = line.paint(origin, line_height, window, cx);
-                if editing && self.text_caret >= line_start && self.text_caret <= line_end {
+                if editing && caret_line(&lines, self.text_caret) == Some(index) {
                     let prefix = content.get(line_start..self.text_caret).unwrap_or("");
                     let run = TextRun {
                         len: prefix.len(),
@@ -2044,7 +2054,7 @@ impl EditorView {
                 let _ = line.paint(point(pen, origin.y + px(common - baseline)), line_height_line, window, cx);
                 pen += line.width;
             }
-            if editing && self.text_caret >= line_start && self.text_caret <= line_end {
+            if editing && caret_line(&lines, self.text_caret) == Some(index) {
                 let prefix = content.get(line_start..self.text_caret).unwrap_or("");
                 let run = TextRun {
                     len: prefix.len(),
@@ -3500,6 +3510,10 @@ fn anchor_snap_targets(path: &Node, document: &Document, bounds: Bounds<Pixels>,
         ys.extend([top, top + height / 2.0, top + height]);
     }
     (xs, ys)
+}
+
+fn caret_line(lines: &[(String, usize)], caret: usize) -> Option<usize> {
+    lines.iter().position(|(line, start)| caret >= *start && caret <= start + line.len())
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -5013,6 +5027,21 @@ mod tests {
         let (value, guide) = snap_axis(48.0, &[], 8.0, 0.0, 0.0);
         assert_eq!(value, 48.0);
         assert_eq!(guide, None);
+    }
+
+    #[test]
+    fn caret_line_resolves_line_breaks_to_the_earlier_line() {
+        let lines = vec![("ab".to_string(), 0usize), ("cd".to_string(), 3usize), ("".to_string(), 6usize)];
+        assert_eq!(caret_line(&lines, 0), Some(0));
+        assert_eq!(caret_line(&lines, 2), Some(0));
+        // Offset 2 is the newline (end of line 0), 3 starts line 1.
+        assert_eq!(caret_line(&lines, 2), Some(0));
+        assert_eq!(caret_line(&lines, 3), Some(1));
+        assert_eq!(caret_line(&lines, 4), Some(1));
+        assert_eq!(caret_line(&lines, 5), Some(1));
+        // Offset 6 starts the trailing empty line.
+        assert_eq!(caret_line(&lines, 6), Some(2));
+        assert_eq!(caret_line(&lines, 99), None);
     }
 
     #[test]
