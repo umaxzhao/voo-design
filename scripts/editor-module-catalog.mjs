@@ -82,14 +82,14 @@ export const EDITOR_MODULES = [
     title: "Presentation decks and slide export",
     paths: [
       "src/canvas/presentation/*", "src/canvas/components/presentation/*",
-      "tests/e2e/presentation-export.e2e.mjs", "tests/unit/presentation_*.test.js",
+      "tests/e2e/presentation-export*.e2e.mjs", "tests/unit/presentation_*.test.js",
       "tests/unit/design_store.test.js",
     ],
     related: ["documents", "inspector"],
     features: [
       "presentation.metadata-roundtrip", "presentation.pptx-export", "presentation.export-timeout", "presentation.raster-fallback-report",
     ],
-    suites: ["presentation-export"],
+    suites: ["presentation-export", "presentation-export-recovery"],
     remaining: [
       "Editable group and text PPTX fidelity on the presentation feature branch is not certified here; this checkout asserts slide structure, media, notes and raster-fallback reporting.",
     ],
