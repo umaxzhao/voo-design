@@ -284,6 +284,7 @@ export function renderEngineLayerPass({
   bypassAdjustments,
   docVersion,
   renderVersion,
+  spatialIndex = null,
 }) {
   const ctx = targetCanvas.getContext("2d");
   if (!ctx) throw new Error("Mixed layer canvas requires a 2D context");
@@ -296,6 +297,7 @@ export function renderEngineLayerPass({
     doc: pass.doc,
     artworkOnly: true,
     cullOffscreen: true,
+    spatialIndex,
     viewport,
     dpr,
     pageBackground: false,
