@@ -185,6 +185,16 @@ describe("unified list edge states", () => {
     expect(packIndex).toBeGreaterThan(customIndex);
   });
 
+  it("filters pack and custom entries consistently by name", () => {
+    const entries = classifyAgentSkills([{ id: "custom-1", name: "Other Skill", content: "x" }]);
+    const pack = entries.find((entry) => entry.id === appllama.id);
+    const custom = entries.find((entry) => entry.id === "custom-1");
+    expect(skillMatchesQuery("appllama", pack.name)).toBe(true);
+    expect(skillMatchesQuery("appllama", custom.name)).toBe(false);
+    expect(skillMatchesQuery("other", custom.name)).toBe(true);
+    expect(skillMatchesQuery("other", pack.name)).toBe(false);
+  });
+
   it("keeps a pending pack matched by search", () => {
     const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
     const pack = classifyAgentSkills([], pending).find((entry) => entry.id === appllama.id);
@@ -249,6 +259,8 @@ describe("unified list i18n coverage", () => {
       "agent.skills.copying",
       "agent.skills.copyFailed",
       "agent.skills.clearSearch",
+      "agent.skills.confirmRemove",
+      "agent.skills.cancelRemove",
     ];
     for (const key of keys) {
       expect(en[key], key).toBeTruthy();

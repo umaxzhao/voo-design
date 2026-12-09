@@ -130,6 +130,52 @@ function SkillSourceBadge({ source }) {
   );
 }
 
+function SkillRemoveButton({ id, label, onRemove }) {
+  const { t } = useI18n();
+  const [confirming, setConfirming] = useState(false);
+  useEffect(() => {
+    if (!confirming) return undefined;
+    const timer = setTimeout(() => setConfirming(false), 4000);
+    return () => clearTimeout(timer);
+  }, [confirming]);
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        data-testid={`agent-skill-remove-${id}`}
+        aria-label={`${t("agent.mcp.remove")} ${label}`}
+        className={LINK_BUTTON_CLASS}
+        onClick={() => setConfirming(true)}
+      >
+        {t("agent.mcp.remove")}
+      </button>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        data-testid={`agent-skill-remove-confirm-${id}`}
+        className="rounded-md bg-rose-500/15 px-1 py-1 text-xs text-rose-300 outline-none hover:bg-rose-500/25 focus-visible:ring-1 focus-visible:ring-rose-300/40"
+        onClick={() => {
+          setConfirming(false);
+          onRemove();
+        }}
+      >
+        {t("agent.skills.confirmRemove")}
+      </button>
+      <button
+        type="button"
+        data-testid={`agent-skill-remove-cancel-${id}`}
+        className={LINK_BUTTON_CLASS}
+        onClick={() => setConfirming(false)}
+      >
+        {t("agent.skills.cancelRemove")}
+      </button>
+    </>
+  );
+}
+
 const LINK_BUTTON_CLASS =
   "self-start rounded-md px-1 py-1 text-xs text-neutral-200 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 const SECONDARY_BTN_CLASS =
@@ -287,8 +333,12 @@ export default function AgentSkillsSettings() {
 
   const handleRemove = (id) => {
     const removed = skills.find((item) => item.id === id);
-    save(skills.filter((item) => item.id !== id));
-    if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
+    try {
+      save(skills.filter((item) => item.id !== id));
+      if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
+    } catch {
+      setError(true);
+    }
   };
 
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
@@ -473,13 +523,11 @@ export default function AgentSkillsSettings() {
                   onChange={(checked) => handleToggle(skill.id, checked)}
                   label={skill.name}
                 />
-                <button
-                  type="button"
-                  className={LINK_BUTTON_CLASS}
-                  onClick={() => handleRemove(skill.id)}
-                >
-                  {t("agent.mcp.remove")}
-                </button>
+                <SkillRemoveButton
+                  id={skill.id}
+                  label={skill.name}
+                  onRemove={() => handleRemove(skill.id)}
+                />
               </div>
             </div>
           ))}
@@ -522,14 +570,11 @@ export default function AgentSkillsSettings() {
                       onChange={(checked) => handleToggle(installedSkill.id, checked)}
                       label={pack.name}
                     />
-                    <button
-                      type="button"
-                      data-testid={`agent-skill-external-remove-${pack.id}`}
-                      className={LINK_BUTTON_CLASS}
-                      onClick={() => handleRemove(installedSkill.id)}
-                    >
-                      {t("agent.mcp.remove")}
-                    </button>
+                    <SkillRemoveButton
+                      id={pack.id}
+                      label={pack.name}
+                      onRemove={() => handleRemove(installedSkill.id)}
+                    />
                   </>
                 ) : packState.status === "pending" ? (
                   <>

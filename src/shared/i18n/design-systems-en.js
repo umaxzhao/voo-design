@@ -28,6 +28,8 @@ export default {
   "agent.skills.copying": "Copying...",
   "agent.skills.copyFailed": "Copy failed. Select the command and copy it manually.",
   "agent.skills.clearSearch": "Clear search",
+  "agent.skills.confirmRemove": "Confirm remove",
+  "agent.skills.cancelRemove": "Cancel",
   "agent.skills.preset.frontendDesign": "Anthropic editorial UI direction, crisp typography, distinctive craft",
   "agent.skills.preset.emilDesignEng": "Design engineering craft: optical alignment, nested radii, tactile UI",
   "agent.skills.preset.vercelGuidelines": "Vercel web UI standards: tabular type, contrast, keyboard & motion",
