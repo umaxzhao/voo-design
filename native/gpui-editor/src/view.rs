@@ -73,6 +73,8 @@ pub struct EditorView {
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
     raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    /// Instance-expanded document, keyed by content (shared, not re-cloned).
+    expanded_cache: RefCell<Option<(u64, std::rc::Rc<Document>)>>,
     crop_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     playing: bool,
     playhead: f32,
@@ -195,6 +197,7 @@ impl EditorView {
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
+            expanded_cache: RefCell::new(None),
             crop_cache: RefCell::new(HashMap::new()),
             playing: false,
             playhead: 0.0,
@@ -656,6 +659,18 @@ impl EditorView {
             Err(error) => format!("{}: {error}", path.display()),
         };
         cx.notify();
+    }
+
+    /// Expand instances once per document content instead of every frame.
+    fn expanded_document(&self, document: &Document) -> std::rc::Rc<Document> {
+        let Some(key) = document_signature(document, 7) else {
+            return std::rc::Rc::new(document.expanded());
+        };
+        let mut cache = self.expanded_cache.borrow_mut();
+        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
+            *cache = Some((key, std::rc::Rc::new(document.expanded())));
+        }
+        cache.as_ref().map(|(_, expanded)| expanded.clone()).unwrap()
     }
 
     /// Composite documents that need blend modes, masks or clips into one
@@ -2106,8 +2121,8 @@ impl EditorView {
         }
         // Instances are painted as their resolved component layers; the real
         // document keeps the instance node so it stays one selectable unit.
-        let expanded = document.has_instances().then(|| document.expanded());
-        let paint_document = expanded.as_ref().unwrap_or(document);
+        let expanded = document.has_instances().then(|| self.expanded_document(document));
+        let paint_document: &Document = expanded.as_deref().unwrap_or(document);
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
