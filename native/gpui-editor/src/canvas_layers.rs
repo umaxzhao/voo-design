@@ -22,7 +22,7 @@ use core_foundation::boolean::CFBoolean;
 use core_foundation::string::CFString;
 use core_graphics::color::CGColor;
 use core_graphics::color_space::CGColorSpace;
-use core_graphics::context::{CGContext, CGLineJoin, CGTextDrawingMode};
+use core_graphics::context::{CGBlendMode, CGContext, CGLineJoin, CGTextDrawingMode};
 use core_graphics::data_provider::CGDataProvider;
 use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 use core_graphics::gradient::{CGGradient, CGGradientDrawingOptions};
@@ -287,6 +287,62 @@ impl CanvasLayers {
             }
         }
         self.add_stroke_ring(parent, layer, node, x, y, width, height, parent_height, state.zoom);
+        let bitmap_scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
+        if let Some(inner) = self.inner_effect_layer(node, state.zoom, bitmap_scale) {
+            add_sublayer(layer, inner);
+        }
+    }
+
+    /// Inner shadow/glow as a shadow-coloured layer masked by the inverted
+    /// node shape: only the region inside the node but outside the offset
+    /// shape is painted. The blur is not applied (documented approximation).
+    fn inner_effect_layer(&mut self, node: &Node, zoom: f32, scale: f32) -> Option<Id> {
+        let effects = node.extra.get("effects");
+        let effect = ["innerShadow", "innerGlow"].iter().find_map(|key| {
+            effects.and_then(|effects| effects.get(key))
+                .filter(|effect| effect.get("enabled").and_then(Value::as_bool) == Some(true))
+        })?;
+        let width = node.width.max(1.0);
+        let height = node.height.max(1.0);
+        let offset_x = effect.get("offsetX").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+        let offset_y = effect.get("offsetY").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+        let opacity = effect.get("opacity").and_then(Value::as_f64)
+            .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+        let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
+        let mask = self.inner_mask_bitmap(node, offset_x, offset_y, scale)?;
+        let shadow = new_layer();
+        set_background_color(shadow, css_color(color_value, opacity));
+        let mask_layer = new_layer();
+        set_frame(mask_layer, top_left_frame(0.0, 0.0, width, height, height));
+        set_contents(mask_layer, &mask);
+        set_contents_gravity(mask_layer, "resize");
+        set_mask(shadow, mask_layer);
+        Some(shadow)
+    }
+
+    /// White bitmap with the (offset) node shape cleared out.
+    fn inner_mask_bitmap(&mut self, node: &Node, offset_x: f32, offset_y: f32, scale: f32) -> Option<CGImage> {
+        let width = node.width.max(1.0);
+        let height = node.height.max(1.0);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        offset_x.to_bits().hash(&mut hasher);
+        offset_y.to_bits().hash(&mut hasher);
+        let key = bitmap_key(node) ^ std::hash::Hasher::finish(&hasher);
+        self.bitmap_for_key(&format!("inner-{}", node.id), key, width, height, scale, |ctx| {
+            ctx.set_rgb_fill_color(1.0, 1.0, 1.0, 1.0);
+            ctx.fill_rect(rect(0.0, 0.0, f64::from(width), f64::from(height)));
+            ctx.set_blend_mode(CGBlendMode::Clear);
+            ctx.save();
+            ctx.translate(f64::from(offset_x), f64::from(offset_y));
+            match node.kind.as_str() {
+                "ellipse" => ctx.fill_ellipse_in_rect(rect(0.0, 0.0, f64::from(width), f64::from(height))),
+                _ if node.extra.contains_key("svgPath") => { draw_svg_path(ctx, node); ctx.fill_path(); }
+                "path" => { draw_pen_path(ctx, node); ctx.fill_path(); }
+                _ => ctx.fill_rect(rect(0.0, 0.0, f64::from(width), f64::from(height))),
+            }
+            ctx.restore();
+            ctx.set_blend_mode(CGBlendMode::Normal);
+        })
     }
 
     /// CALayer borders sit inside the bounds. An inside stroke stays on the node
@@ -1322,6 +1378,24 @@ mod tests {
         // The cache is keyed by the selection too.
         let again = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("cached selected");
         assert_eq!(bitmap_pixels(&selected), bitmap_pixels(&again));
+    }
+
+    #[test]
+    fn inner_masks_clear_the_shape_and_keep_the_rest() {
+        let mut layers = CanvasLayers::new();
+        let node = Node::ellipse(0.0, 0.0, 40.0, 20.0);
+        let mask = layers.inner_mask_bitmap(&node, 0.0, 0.0, 1.0).expect("mask rasterizes");
+        let pixels = bitmap_pixels(&mask);
+        let width = mask.width() as usize;
+        let alpha = |x: usize, y: usize| pixels[(y * width + x) * 4 + 3];
+        // Centre is inside the ellipse and was cleared.
+        assert_eq!(alpha(20, 10), 0);
+        // The corner stays opaque white.
+        assert_eq!(alpha(0, 0), 255);
+        // Offsetting the shape shifts the cleared region.
+        let shifted = layers.inner_mask_bitmap(&node, 5.0, 0.0, 1.0).expect("shifted mask");
+        let shifted_pixels = bitmap_pixels(&shifted);
+        assert_ne!(shifted_pixels, pixels);
     }
 
     #[test]

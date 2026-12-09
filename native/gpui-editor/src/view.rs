@@ -3573,6 +3573,7 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     if stroke.is_some() && !inside {
         paint_shape_stroke(window, node, bounds, zoom);
     }
+    paint_inner_effects(window, node, bounds);
 }
 
 /// Paint a shape's stroke as a border ring. Covers both the node stroke and
@@ -4379,6 +4380,78 @@ fn content_signature(document: &Document) -> u64 {
         return 0;
     }
     hasher.finish()
+}
+
+/// One edge band of the inner shadow/glow approximation.
+#[derive(Debug, PartialEq)]
+struct InnerBand {
+    bounds: Bounds<Pixels>,
+    angle: f32,
+}
+
+/// Four edge bands whose thickness is the blur plus the offset towards that
+/// edge. GPUI has no inner shadow primitive, so a fading gradient band along
+/// each edge is the closest approximation.
+fn inner_effect_bands(bounds: Bounds<Pixels>, offset_x: f32, offset_y: f32, blur: f32) -> Vec<InnerBand> {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let blur = blur.max(0.0);
+    // The near edge thickens with the offset, the far one thins.
+    let thickness = |offset: f32, limit: f32| (blur + offset).clamp(0.0, limit);
+    let top = thickness(offset_y, height);
+    let bottom = thickness(-offset_y, height);
+    let left = thickness(offset_x, width);
+    let right = thickness(-offset_x, width);
+    let mut bands = Vec::new();
+    if top > 0.0 {
+        bands.push(InnerBand { bounds: Bounds::new(bounds.origin, size(bounds.size.width, px(top))), angle: 180.0 });
+    }
+    if bottom > 0.0 {
+        bands.push(InnerBand {
+            bounds: Bounds::new(point(bounds.origin.x, bounds.origin.y + bounds.size.height - px(bottom)),
+                size(bounds.size.width, px(bottom))),
+            angle: 0.0,
+        });
+    }
+    if left > 0.0 {
+        bands.push(InnerBand { bounds: Bounds::new(bounds.origin, size(px(left), bounds.size.height)), angle: 90.0 });
+    }
+    if right > 0.0 {
+        bands.push(InnerBand {
+            bounds: Bounds::new(point(bounds.origin.x + bounds.size.width - px(right), bounds.origin.y),
+                size(px(right), bounds.size.height)),
+            angle: 270.0,
+        });
+    }
+    bands
+}
+
+/// Paint the inner effect bands over a node.
+fn paint_inner_effects(window: &mut Window, node: &Node, bounds: Bounds<Pixels>) {
+    let effects = node.extra.get("effects");
+    for key in ["innerShadow", "innerGlow", "satin"] {
+        let Some(effect) = effects.and_then(|effects| effects.get(key))
+            .filter(|effect| effect.get("enabled").and_then(Value::as_bool) == Some(true)) else { continue };
+        let (offset_x, offset_y) = if key == "innerGlow" {
+            (0.0, 0.0)
+        } else {
+            (effect.get("offsetX").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+             effect.get("offsetY").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+        };
+        let blur = effect.get("blur").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let opacity = effect.get("opacity").and_then(Value::as_f64)
+            .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+        let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
+        let tint = with_opacity(color(color_value), node.opacity * opacity);
+        for band in inner_effect_bands(bounds, offset_x, offset_y, blur) {
+            let background = linear_gradient(
+                band.angle,
+                linear_color_stop(gpui::Hsla::from(tint), 0.0),
+                linear_color_stop(gpui::Hsla::from(with_opacity(tint, 0.0)), 1.0),
+            );
+            window.paint_quad(fill(band.bounds, background));
+        }
+    }
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -6531,6 +6604,29 @@ mod tests {
         assert!(offsets.iter().any(|value| *value > 1.0), "{offsets:?}");
         let png = document_to_png(&document, &[], 1.0).unwrap();
         assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn inner_effect_bands_follow_blur_and_offset() {
+        let bounds = Bounds::new(point(px(10.0), px(20.0)), size(px(100.0), px(60.0)));
+        let centered = inner_effect_bands(bounds, 0.0, 0.0, 8.0);
+        assert_eq!(centered.len(), 4);
+        assert!(centered.iter().all(|band| f32::from(band.bounds.size.height) == 8.0
+            || f32::from(band.bounds.size.width) == 8.0));
+        // An offset towards the bottom-right widens the top and left bands.
+        let offset = inner_effect_bands(bounds, 5.0, 4.0, 8.0);
+        let top = offset.iter().find(|band| band.angle == 180.0).unwrap();
+        assert_eq!(f32::from(top.bounds.size.height), 12.0);
+        let left = offset.iter().find(|band| band.angle == 90.0).unwrap();
+        assert_eq!(f32::from(left.bounds.size.width), 13.0);
+        let right = offset.iter().find(|band| band.angle == 270.0).unwrap();
+        assert_eq!(f32::from(right.bounds.size.width), 3.0);
+        // The bands sit on the matching edges.
+        assert_eq!(top.bounds.origin, bounds.origin);
+        let bottom = offset.iter().find(|band| band.angle == 0.0).unwrap();
+        assert_eq!(f32::from(bottom.bounds.origin.y) + f32::from(bottom.bounds.size.height), 80.0);
+        // Zero blur and offset produce nothing.
+        assert!(inner_effect_bands(bounds, 0.0, 0.0, 0.0).is_empty());
     }
 
     #[test]
