@@ -269,6 +269,43 @@ function findInstalledWanVideoModelDir(modelsRoot) {
   return null;
 }
 
+/**
+ * Whether the installed video backend can actually run a job.
+ * An unsupported backend must fail before a job is queued.
+ */
+export function resolveVideoBackend(env = process.env, storageConfig = {}) {
+  const modelsRoot = storageConfig.modelsRoot || "";
+  const h3Binary = findH3NcnnBinary(env, storageConfig.h3NcnnBinaryPath, modelsRoot);
+  const h3ModelDir = findInstalledH3ModelDir(modelsRoot);
+  if (h3Binary && h3ModelDir) {
+    return { supported: true, runtime: "h3-ncnn-vulkan", binary: h3Binary, modelDir: h3ModelDir };
+  }
+  const wanModelDir = findInstalledWanVideoModelDir(modelsRoot);
+  if (wanModelDir) {
+    return {
+      supported: false,
+      runtime: "wan",
+      modelDir: wanModelDir,
+      code: "localEngine.videoRuntimeUnsupported",
+      message: `Wan video weights are installed (${path.basename(wanModelDir)}), but this video adapter only runs MiniMax H3 (h3-ncnn-vulkan). Install the H3 runtime and weights, or serve Wan from sd-server and set VOO_VIDEO_SERVER_ENDPOINT.`,
+    };
+  }
+  if (!h3Binary) {
+    return {
+      supported: false,
+      runtime: null,
+      code: "localEngine.runtimeNotInstalled",
+      message: "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
+    };
+  }
+  return {
+    supported: false,
+    runtime: null,
+    code: "localEngine.modelNotInstalled",
+    message: "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
+  };
+}
+
 function roundToMultipleOf32(value, fallback) {
   const n = Number(value);
   if (!Number.isFinite(n) || n <= 0) return fallback;
@@ -2163,35 +2200,16 @@ export function createLocalEngineServer({
     }
 
     if (job.capability === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
-      const h3Binary = findH3NcnnBinary(
-        env,
-        storageConfig.h3NcnnBinaryPath,
-        storageConfig.modelsRoot,
-      );
-      const h3ModelDir = findInstalledH3ModelDir(storageConfig.modelsRoot);
-      if (!h3Binary || !h3ModelDir) {
-        const wanModelDir = findInstalledWanVideoModelDir(storageConfig.modelsRoot);
+      const backend = resolveVideoBackend(env, storageConfig);
+      if (!backend.supported) {
         job.status = "failed";
         job.phase = "failed";
-        job.error = wanModelDir
-          ? {
-              code: "localEngine.videoRuntimeUnsupported",
-              message: `Wan video weights are installed (${path.basename(wanModelDir)}), but this video adapter only runs MiniMax H3 (h3-ncnn-vulkan). Install the H3 runtime and weights, or serve Wan from sd-server and set VOO_VIDEO_SERVER_ENDPOINT.`,
-            }
-          : !h3Binary
-            ? {
-                code: "localEngine.runtimeNotInstalled",
-                message:
-                  "h3-ncnn-vulkan runtime is not installed. Call POST /runtimes/h3-ncnn-vulkan/install to provision it automatically.",
-              }
-            : {
-                code: "localEngine.modelNotInstalled",
-                message:
-                  "MiniMax H3 ncnn weights are not installed in VOO Local Engine. Install minimax-h3-pruned-q4 in Local Models.",
-              };
+        job.error = { code: backend.code, message: backend.message };
         job.completedAt = Date.now();
         return;
       }
+      const h3Binary = backend.binary;
+      const h3ModelDir = backend.modelDir;
 
       await touchLoadedModel({
         modelId: job.model || "minimax-h3-pruned-q4",
@@ -3169,6 +3187,13 @@ export function createLocalEngineServer({
           sendJson(res, 400, { ok: false, error: "capability_required" });
           return;
         }
+        if (body.capability === VOO_LOCAL_CAPABILITY_ID.VIDEO) {
+          const backend = resolveVideoBackend(env, storageConfig);
+          if (!backend.supported) {
+            sendJson(res, 409, { ok: false, code: backend.code, error: backend.message });
+            return;
+          }
+        }
         const job = enqueueJob({
           capability: body.capability,
           model: body.model ?? null,
@@ -3254,6 +3279,11 @@ export function createLocalEngineServer({
           return;
         }
         const body = await readJsonBody(req);
+        const backend = resolveVideoBackend(env, storageConfig);
+        if (!backend.supported) {
+          sendJson(res, 409, { ok: false, code: backend.code, error: backend.message });
+          return;
+        }
         const job = enqueueJob({
           capability: VOO_LOCAL_CAPABILITY_ID.VIDEO,
           model: body?.model ?? "minimax-h3-pruned-q4",

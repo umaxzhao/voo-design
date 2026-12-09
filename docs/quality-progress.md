@@ -3,7 +3,8 @@
 ## 2026-12-09 Windows Wan 视频适配与队列 chip 实机证据
 
 - **视频模型**：已安装 `video/wan22-ti2v-5b-q2`（Wan2.2-TI2V-5B-Q2_K.gguf、wan2.2_vae、umt5 encoder）。sd-server 能加载并识别为 Wan 2.2 TI2V；但 sd-cli 的经典工作流拒绝该模型（`this model requires a video or dedicated DGL workflow`，带 init image 也一样），sd-server 的 `/sdcpp/v1/vid_gen` 请求 300 秒内无响应。因此**两个短镜头与 MP4 未生成、未验收**，不记为通过。
-- **适配层修复**：VIDEO 任务在 H3 运行时/权重缺失但检测到 Wan 权重时，返回 `localEngine.videoRuntimeUnsupported` 并说明可选解决方式（安装 H3 运行时，或由 sd-server 提供 Wan 并设置 `VOO_VIDEO_SERVER_ENDPOINT`），不再报误导性的 h3 运行时缺失。已在独立引擎实例（1235、真实模型目录）实测该错误。
+- **适配层修复**：VIDEO 任务在 H3 运行时/权重缺失但检测到 Wan 权重时，返回 `localEngine.videoRuntimeUnsupported` 并说明可选解决方式（安装 H3 运行时，或由 sd-server 提供 Wan 并设置 `VOO_VIDEO_SERVER_ENDPOINT`），不再报误导性的 h3 运行时缺失。
+- **入队前预检**：`/jobs`（capability=video）与 `/sdcpp/v1/vid_gen` 在入队前解析视频后端，不支持时立即返回 HTTP 409（约 30ms），不再返回 202 后异步失败、空响应或挂着。已在独立引擎实例（1235、真实模型目录）实测：两个入口均为 409 + `videoRuntimeUnsupported`，`/queue` 保持 activeJob 空、queued=0；同实例 `/queue` 的 `memory` 字段也正常（显存字段由隔离引擎验证，主引擎未重启）。
 - **队列 chip**：在安装版中先用一条长 chat 占住 GPU 租约，再发起 Agent 生成，chip 实际渲染为「生成中 (排队 1)」（DOM 文本与截图），同一时刻 `/queue` 为 running=chat、queued=1，显存 22,647 MiB 已用 / 1,679 空闲；取消后 chip 消失、显存回落到 1,755 MiB，随后重试生成成功。证据见 Windows `C:\Data\accept\queue_chip_queued_real.png`、`queue_after_cancel.png`、`queue_retry_done.png`。
 - **显存提示**：chip 的「显存不足/显存偏低」后缀此前已用真实 `/queue` 负载在安装版验证；当前 1234 引擎仍是旧代码，尚未提供 `memory` 字段，重启后才能看到真实显存压力提示（重启会卸载模型，未擅自执行）。
 - **未验证**：Wan 的真实出片、MP4 时长/帧率/画面差异，以及真实 OOM 后的端到端恢复。
