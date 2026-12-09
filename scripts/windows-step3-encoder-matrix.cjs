@@ -26,7 +26,7 @@ const OUT = "C:/Data/contention/step3";
       if (!probe.supported) return { supported: false };
       const chunks = [];
       const errors = [];
-      const encoder = new VideoEncoder({ output: (chunk) => { const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); chunks.push({ type: chunk.type, timestamp: chunk.timestamp, duration: chunk.duration, data }); }, error: (error) => errors.push(String(error)) });
+      const encoder = new VideoEncoder({ output: (chunk, meta) => { const data = new Uint8Array(chunk.byteLength); chunk.copyTo(data); chunks.push({ type: chunk.type, timestamp: chunk.timestamp, duration: chunk.duration, data, meta }); }, error: (error) => errors.push(String(error)) });
       encoder.configure({ codec, width: 1280, height: 720, bitrate: 8_000_000, framerate: 24, ...config });
       for (let index = 0; index < total; index += 1) {
         paint(index);
@@ -38,11 +38,11 @@ const OUT = "C:/Data/contention/step3";
       const hashes = await Promise.all(chunks.map((chunk) => digest(chunk.data)));
       return { supported: true, errors, hash: await digest(new TextEncoder().encode(hashes.join("|"))), count: chunks.length, hashes, chunks };
     };
-    const mux = async (chunks) => {
+    const mux = async (chunks, firstMeta) => {
       const target = new ArrayBufferTarget();
       const muxer = new Muxer({ target, video: { codec: "avc", width: 1280, height: 720 }, fastStart: "in-memory" });
       for (const chunk of chunks) {
-        muxer.addVideoChunk(new EncodedVideoChunk({ type: chunk.type, timestamp: chunk.timestamp, duration: chunk.duration, data: chunk.data }), null);
+        muxer.addVideoChunk(new EncodedVideoChunk({ type: chunk.type, timestamp: chunk.timestamp, duration: chunk.duration, data: chunk.data }), chunk.meta ?? firstMeta);
       }
       muxer.finalize();
       return digest(target.buffer);
@@ -66,8 +66,9 @@ const OUT = "C:/Data/contention/step3";
       firstChunks ??= a.chunks;
       table[name] = { supported: true, reproducible: a.hash === b.hash, chunks: a.count, chunkHashes: a.hashes.slice(0, 6) };
     }
-    const muxA = await mux(firstChunks);
-    const muxB = await mux(firstChunks);
+    const firstMeta = firstChunks.find((chunk) => chunk.meta)?.meta ?? null;
+    const muxA = await mux(firstChunks, firstMeta);
+    const muxB = await mux(firstChunks, firstMeta);
     return { table, mux: { sameChunks: muxA === muxB, hashes: [muxA, muxB] } };
   });
   fs.writeFileSync(`${OUT}/summary.json`, JSON.stringify(result, null, 2));
