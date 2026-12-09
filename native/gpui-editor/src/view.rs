@@ -5933,6 +5933,27 @@ fn svg_node_effects(node: &Node) -> Option<String> {
         layers.push("satinA");
         layers.push("satinB");
     }
+    if let Some(texture) = enabled(effects.and_then(|effects| effects.get("texture"))) {
+        // Approximation: procedural grain, not Photoshop's exact noise.
+        let size = unit(texture, "size").clamp(1.0, 12.0) as f32;
+        let density = unit(texture, "density").clamp(0.0, 1.0);
+        let seed = unit(texture, "seed");
+        let opacity = unit(texture, "opacity").clamp(0.0, 1.0);
+        // Rounded so the exported attribute is stable.
+        let frequency = (0.9 / size.max(1.0) * 100.0).round() / 100.0;
+        let octaves = (1.0 + density * 3.0).round() as u32;
+        let tint = color(&text(texture, "color"));
+        primitives.push_str(&format!(
+            "      <feTurbulence type=\"fractalNoise\" baseFrequency=\"{frequency}\" numOctaves=\"{octaves}\" seed=\"{seed}\" stitchTiles=\"stitch\" result=\"tex-noise\"/>\n"));
+        primitives.push_str(&format!(
+            "      <feColorMatrix in=\"tex-noise\" type=\"matrix\" values=\"0 0 0 0 {r}  0 0 0 0 {g}  0 0 0 0 {b}  1 0 0 0 0\" result=\"tex-tint\"/>\n",
+            r = tint.r, g = tint.g, b = tint.b));
+        primitives.push_str(
+            "      <feComposite in=\"tex-tint\" in2=\"SourceAlpha\" operator=\"in\" result=\"tex-mask\"/>\n");
+        primitives.push_str(&format!(
+            "      <feComponentTransfer in=\"tex-mask\" result=\"tex\"><feFuncA type=\"linear\" slope=\"{opacity}\"/></feComponentTransfer>\n"));
+        layers.push("tex");
+    }
     if layers.is_empty() { return None; }
     primitives.push_str("      <feMerge>\n");
     for layer in &layers {
@@ -8223,6 +8244,44 @@ mod tests {
         }
         // The set is deterministic.
         assert_eq!(culled, culled_nodes(&document, small, |_| 0.0));
+    }
+
+    #[test]
+    fn texture_exports_as_seamless_tinted_grain() {
+        let mut document = Document::new(80.0, 80.0);
+        let mut node = Node::rect(0.0, 0.0, 80.0, 80.0);
+        node.fill = Some("#808080".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "texture": { "enabled": true, "color": "#ff0000", "opacity": 0.5,
+                "density": 0.5, "size": 3, "seed": 7 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("feTurbulence type=\"fractalNoise\""));
+        assert!(svg.contains("baseFrequency=\"0.3\""), "{svg}");
+        assert!(svg.contains("seed=\"7\""));
+        assert!(svg.contains("stitchTiles=\"stitch\""));
+        assert!(svg.contains("numOctaves=\"3\""));
+        assert!(svg.contains("feFuncA type=\"linear\" slope=\"0.5\""));
+        // Grain is tinted with the texture colour, then clipped to the shape.
+        assert!(svg.contains("0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0"));
+
+        // Pixels differ from a flat fill and are not uniform.
+        let plain_png = document_to_png(&{
+            let mut plain = Document::new(80.0, 80.0);
+            let mut node = Node::rect(0.0, 0.0, 80.0, 80.0);
+            node.fill = Some("#808080".into());
+            plain.add(node);
+            plain
+        }, &[], 1.0).unwrap();
+        let textured_png = document_to_png(&document, &[], 1.0).unwrap();
+        let plain = image::load_from_memory(&plain_png).unwrap().to_rgba8();
+        let textured = image::load_from_memory(&textured_png).unwrap().to_rgba8();
+        assert_ne!(plain.get_pixel(40, 40), textured.get_pixel(40, 40));
+        let values: Vec<i32> = (0..80).map(|x| textured.get_pixel(x, 40).0[0] as i32).collect();
+        let mean = values.iter().sum::<i32>() as f64 / values.len() as f64;
+        let variance = values.iter().map(|value| (*value as f64 - mean).powi(2)).sum::<f64>() / values.len() as f64;
+        assert!(variance > 1.0, "textured row is not flat: {variance}");
     }
 
     #[test]

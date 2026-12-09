@@ -16,7 +16,7 @@ Batch 6: D2 is partly fixed. Export: inner shadow, inner glow, gradient overlay
 and satin as SVG filter primitives / clipped overlays. Live canvas: GPUI paints
 inner effects as fading edge bands (geometric approximation, no blur) and the
 macOS layer paints a hard-edged inverted-mask inner shadow/glow (blur not
-applied). Texture is still unsupported (grain cannot be matched).
+applied). Texture is now approximated in the export with feTurbulence (seeded, stitched) tinted and clipped to the shape; it is not Photoshop-identical and is not drawn on the live canvases.
 
 Batch 5: C3 is fixed (PSD groups restore their nesting) and C2 is partly
 fixed: EngineData supplies font size, leading, tracking, justification and
