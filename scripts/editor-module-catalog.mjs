@@ -52,7 +52,7 @@ export const EDITOR_MODULES = [
       "tests/e2e/external-image-history-checks.mjs", "tests/unit/scene-model-lint.test.js", "src/canvas/editor/editor_engine.js",
       "src/canvas/editor/editor_engine_assembly.js", "src/canvas/store/project_io.js",
       "src/canvas/components/editor_media_import.js", "src/canvas/components/editor_hooks/use_editor_media_import.js",
-      "src/canvas/editor/video-layer-runtime.js", "src/canvas/editor/scene_model3d.js", "src/canvas/editor/glb_preview.js", "src/canvas/editor/model3d-layer-runtime.js", "src/canvas/editor/render_model3d_node.js", "src/canvas/editor/environment_image.js", "tests/unit/glb_pbr_parse.test.js", "tests/unit/hdr_image.test.js", "tests/e2e/video-file-import.e2e.mjs", "tests/unit/video-import-ownership.test.js", "tests/unit/qa_visual.test.jsx", "tests/unit/model3d_insertion.test.js", "tests/unit/canvas_model3d_tool.test.js",
+      "src/canvas/editor/video-layer-runtime.js", "src/canvas/editor/scene_model3d.js", "src/canvas/editor/glb_preview.js", "src/canvas/editor/model3d-layer-runtime.js", "src/canvas/editor/render_model3d_node.js", "src/canvas/editor/environment_image.js", "src/canvas/editor/material_graph.js", "tests/unit/material_graph.test.js", "tests/unit/glb_pbr_parse.test.js", "tests/unit/hdr_image.test.js", "tests/e2e/video-file-import.e2e.mjs", "tests/unit/video-import-ownership.test.js", "tests/unit/qa_visual.test.jsx", "tests/unit/model3d_insertion.test.js", "tests/unit/canvas_model3d_tool.test.js",
       "src/canvas/components/editor_import_files.js", "src/canvas/media_export.js", "src/shared/media-export.js",
       "src/canvas/editor/editor_html_project.js", "src/canvas/editor/editor_html_clipboard.js",
       "src/canvas/editor/editor_html_export.js",

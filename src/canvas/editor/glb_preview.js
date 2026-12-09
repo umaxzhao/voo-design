@@ -6,6 +6,8 @@
  * directly onto editor canvas layers and interactive orbit previews.
  */
 
+import { compileMaterialGraph } from "./material_graph.js";
+
 const COMPONENT_SIZE = {
   5120: 1, // BYTE
   5121: 1, // UNSIGNED_BYTE
@@ -446,8 +448,7 @@ vec3 readEnv(vec3 dir, float lod) {
   return sampleValue.rgb;
 }
 void main() {
-  vec4 base = uBaseColorFactor;
-  if (uHasBaseColorMap > 0.5) base *= texture(uBaseColorMap, vUV);
+  vec4 base = /*MATERIAL_BASE*/;
   if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
   float metal = uMetallicFactor;
   float rough = uRoughnessFactor;
@@ -503,8 +504,30 @@ void main() {
 }`;
 
 let sharedGl = null;
-let sharedProgram = null;
 let sharedCanvas = null;
+const sharedPrograms = new Map();
+
+/** Diagnostic: compiled material shader programs kept for reuse. */
+export function materialProgramCacheSize() {
+  return sharedPrograms.size;
+}
+const DEFAULT_BASE =
+  "uBaseColorFactor * (uHasBaseColorMap > 0.5 ? texture(uBaseColorMap, vUV) : vec4(1.0))";
+
+export function fragmentSourceFor(graph) {
+  const compiled = compileMaterialGraph(graph);
+  let source = FRAG_SRC.replace(
+    "vec4 base = /*MATERIAL_BASE*/;",
+    `vec4 base = ${compiled.expression ?? DEFAULT_BASE};`,
+  );
+  if (compiled.declarations.length) {
+    source = source.replace(
+      "out vec4 fragColor;",
+      `${compiled.declarations.join("\n")}\nout vec4 fragColor;`,
+    );
+  }
+  return source;
+}
 const meshBuffers = new WeakMap();
 let cachedMeshCount = 0;
 
@@ -557,22 +580,27 @@ export function releaseGlbMeshBuffers(mesh) {
   cachedMeshCount = Math.max(0, cachedMeshCount - 1);
 }
 
-function ensureSharedWebGL() {
+function ensureSharedWebGL(fragmentSource = FRAG_SRC) {
   if (typeof document === "undefined") return null;
-  if (sharedGl && !sharedGl.isContextLost()) {
-    return { gl: sharedGl, program: sharedProgram, canvas: sharedCanvas };
+  if (!sharedGl || sharedGl.isContextLost()) {
+    const canvas = document.createElement("canvas");
+    canvas.width = 512;
+    canvas.height = 512;
+    const gl = canvas.getContext("webgl2", {
+      alpha: true,
+      antialias: true,
+      premultipliedAlpha: false,
+      preserveDrawingBuffer: true,
+    });
+    if (!gl) return null;
+    sharedGl = gl;
+    sharedCanvas = canvas;
+    sharedPrograms.clear();
   }
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
-  const gl = canvas.getContext("webgl2", {
-    alpha: true,
-    antialias: true,
-    premultipliedAlpha: false,
-    preserveDrawingBuffer: true,
-  });
-  if (!gl) return null;
+  const cached = sharedPrograms.get(fragmentSource);
+  if (cached) return { gl: sharedGl, program: cached, canvas: sharedCanvas };
 
+  const gl = sharedGl;
   const compile = (type, src) => {
     const shader = gl.createShader(type);
     gl.shaderSource(shader, src);
@@ -584,7 +612,7 @@ function ensureSharedWebGL() {
     return shader;
   };
   const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
-  const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+  const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
   if (!vs || !fs) return null;
   const program = gl.createProgram();
   gl.attachShader(program, vs);
@@ -596,10 +624,8 @@ function ensureSharedWebGL() {
     gl.deleteProgram(program);
     return null;
   }
-  sharedGl = gl;
-  sharedProgram = program;
-  sharedCanvas = canvas;
-  return { gl, program, canvas };
+  sharedPrograms.set(fragmentSource, program);
+  return { gl, program, canvas: sharedCanvas };
 }
 
 function renderCanvas2DFallback(mesh, targetCanvas, opts) {
@@ -738,7 +764,7 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
   if (targetCanvas.width !== width) targetCanvas.width = width;
   if (targetCanvas.height !== height) targetCanvas.height = height;
 
-  const glState = ensureSharedWebGL();
+  const glState = ensureSharedWebGL(fragmentSourceFor(modelOptions.materialGraph));
   if (!glState) {
     return renderCanvas2DFallback(mesh, targetCanvas, modelOptions);
   }
@@ -813,6 +839,11 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
   gl.uniform1f(gl.getUniformLocation(program, "uHasEnvMap"), envTexture ? 1 : 0);
   gl.uniform1f(gl.getUniformLocation(program, "uEnvHdr"), modelOptions.environmentSource?.hdr ? 1 : 0);
   gl.uniform1f(gl.getUniformLocation(program, "uEnvIntensity"), modelOptions.environmentIntensity ?? 1);
+  const graphUniforms = compileMaterialGraph(modelOptions.materialGraph).colorUniforms;
+  for (const uniform of graphUniforms) {
+    const location = gl.getUniformLocation(program, uniform.name);
+    if (location) gl.uniform4fv(location, [...hexToRgb(uniform.value), 1]);
+  }
 
   const groups = mesh.groups?.length
     ? mesh.groups

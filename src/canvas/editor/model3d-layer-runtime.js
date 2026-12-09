@@ -31,6 +31,7 @@ function renderSignature(node) {
     m.environment ?? "studio",
     m.environmentAssetId ?? null,
     m.environmentIntensity ?? 1,
+    JSON.stringify(m.materialGraph ?? null),
     Boolean(m.wireframe),
   ]);
 }

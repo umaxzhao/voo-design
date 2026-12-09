@@ -157,6 +157,11 @@ export const MODEL3D_TOOL_SCHEMAS = Object.freeze([
           environment: { type: "string", enum: ["studio", "neutral"] },
           wireframe: { type: "boolean" },
           scale: { type: "number" },
+          materialGraph: {
+            type: "object",
+            description:
+              "Full material graph { nodes: [{ id, type, value?, op?, inputs? }], output }. Types: color, texture, metalness, roughness, exposure, environment, math (add|multiply|mix|clamp).",
+          },
           keyframe: {
             type: "object",
             description: "Optional Motion keyframe instead of a base-model edit.",
@@ -323,6 +328,7 @@ export async function editModel3d(args = {}) {
   for (const key of ["color", "metalness", "roughness", "exposure", "environment", "wireframe", "scale"]) {
     if (args[key] !== undefined) model[key] = args[key];
   }
+  if (args.materialGraph !== undefined) model.materialGraph = args.materialGraph;
   const normalized = normalizeModel3dNode({ ...node, model }).model;
   editor.updateNode(node.id, { model: normalized });
   editor.commitEditorDocument?.({ message: "AI: Edit 3D model" });

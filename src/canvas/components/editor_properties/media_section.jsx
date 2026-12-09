@@ -22,6 +22,7 @@ import { CollapsibleSection, fieldClass } from "./property_section.jsx";
 import CustomSelect from "../custom_select.jsx";
 import MotionKeyframeButton from "./motion_keyframe_button.jsx";
 import { putImage } from "../../store/db.js";
+import MaterialGraphEditor from "./material_graph_editor.jsx";
 
 const NUMBER_FIELDS = {
   video: [
@@ -562,6 +563,12 @@ export default function MediaSection({
               </button>
             ) : null}
           </div>
+          <MaterialGraphEditor
+            graph={model.materialGraph}
+            onChange={(next) =>
+              editAndCommit({ model: { ...model, materialGraph: next } })
+            }
+          />
         </div>
       )}
     </CollapsibleSection>
