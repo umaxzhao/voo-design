@@ -36,6 +36,13 @@ describe("cn-* styles are wired into the catalog", () => {
       expect(style.nameZh, style.id).toMatch(/[\u4e00-\u9fff]/);
     }
   });
+
+  it("takes fits from the spec's use-case section instead of repeating the tagline", () => {
+    for (const style of CN_STYLES) {
+      expect(style.fits, style.id).toBeTruthy();
+      expect(style.fits, style.id).not.toBe(style.tagline);
+    }
+  });
 });
 
 describe("cn-* brief is fully resolved", () => {

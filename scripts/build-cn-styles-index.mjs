@@ -91,6 +91,14 @@ function roleColors(own) {
   return out;
 }
 
+/** First prose line of a `## ...` section, e.g. the use-case list in `## 适用场景`. */
+function sectionLine(md, title) {
+  const block = md.match(new RegExp(`^## ${title}\\n([\\s\\S]*?)(?=^## |\\z)`, "m"));
+  if (!block) return "";
+  const line = block[1].split("\n").map((l) => l.trim()).find((l) => l && !l.startsWith("-") && !l.startsWith("|"));
+  return (line ?? "").replace(/[。.]$/, "").trim();
+}
+
 function fontLine(md) {
   const match = md.match(/^- 字体[^\n]*|^\s*display:\s*"([^"]+)"/m);
   return match ? (match[1] ?? "PingFang SC") : "PingFang SC";
@@ -118,6 +126,9 @@ for (const slug of dirs) {
   // description, e.g. "双十一大促 · 活动营销" -> "双十一大促".
   const shortZh = (description.split("。")[0] ?? nameZh).split(" · ")[0].trim();
   const tagline = (description.split("。")[0] ?? description).trim();
+  // The brief repeats both fields, so `fits` must be the spec's own use-case
+  // list, not the tagline again.
+  const fits = sectionLine(md, "适用场景") || tagline;
   const mode = /深色|dark/i.test(description) || isDarkColor(colors(fm).canvas) ? "dark" : "light";
   entries.push({
     id: `cn-${slug.replace(/^cn-/, "")}`,
@@ -126,7 +137,7 @@ for (const slug of dirs) {
     nameZh: shortZh,
     tagline,
     taglineZh: tagline,
-    fits: tagline,
+    fits,
     mode,
     appTypes: ["cn-lifestyle"],
     coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))

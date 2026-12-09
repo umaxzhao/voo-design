@@ -10,7 +10,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "520 告白",
     "tagline": "520 告白 · 社交互动",
     "taglineZh": "520 告白 · 社交互动",
-    "fits": "520 告白 · 社交互动",
+    "fits": "告白卡、情侣纪念、520 活动、花店与甜品店、社交分享",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -40,7 +40,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "618 狂欢",
     "tagline": "618 狂欢 · 活动营销",
     "taglineZh": "618 狂欢 · 活动营销",
-    "fits": "618 狂欢 · 活动营销",
+    "fits": "年中大促、美妆、服饰、零食、礼物清单、清单类活动页",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -70,7 +70,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "周年纪念",
     "tagline": "周年纪念 · 用户回顾",
     "taglineZh": "周年纪念 · 用户回顾",
-    "fits": "周年纪念 · 用户回顾",
+    "fits": "品牌周年、用户一周年回顾、年度成长报告、纪念活动、感谢页",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -100,7 +100,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "盲盒抽抽",
     "tagline": "盲盒抽抽 · 活动营销",
     "taglineZh": "盲盒抽抽 · 活动营销",
-    "fits": "盲盒抽抽 · 活动营销",
+    "fits": "盲盒、抽奖、随机福利、潮玩社区、新品预告、抽卡类活动",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -130,7 +130,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "打卡挑战",
     "tagline": "打卡挑战 · 活动营销",
     "taglineZh": "打卡挑战 · 活动营销",
-    "fits": "打卡挑战 · 活动营销",
+    "fits": "打卡、习惯养成、运动挑战、阅读计划、学习计划、减脂与早起",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -160,7 +160,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "双十一大促",
     "tagline": "双十一大促 · 活动营销",
     "taglineZh": "双十一大促 · 活动营销",
-    "fits": "双十一大促 · 活动营销",
+    "fits": "电商大促、节日活动页、优惠券、限时抢购、会员日",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -190,7 +190,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "端午龙舟",
     "tagline": "端午龙舟 · 节日活动",
     "taglineZh": "端午龙舟 · 节日活动",
-    "fits": "端午龙舟 · 节日活动",
+    "fits": "端午活动、粽子商城、非遗文化页、社区节日话题、礼品预订",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -220,7 +220,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "电竞开黑",
     "tagline": "电竞开黑 · 游戏娱乐",
     "taglineZh": "电竞开黑 · 游戏娱乐",
-    "fits": "电竞开黑 · 游戏娱乐",
+    "fits": "电竞战队页、开黑组队、赛事直播、游戏社区、排行榜",
     "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
@@ -250,7 +250,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "健身打卡",
     "tagline": "健身打卡 · 运动健康",
     "taglineZh": "健身打卡 · 运动健康",
-    "fits": "健身打卡 · 运动健康",
+    "fits": "健身打卡、跑步记录、瑜伽课程、运动社区、健康数据",
     "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
@@ -280,7 +280,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "限时秒杀",
     "tagline": "限时秒杀 · 活动营销",
     "taglineZh": "限时秒杀 · 活动营销",
-    "fits": "限时秒杀 · 活动营销",
+    "fits": "秒杀、闪购、限时优惠、限量发售、开售提醒",
     "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
@@ -310,7 +310,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "外卖点餐",
     "tagline": "外卖点餐 · 本地生活",
     "taglineZh": "外卖点餐 · 本地生活",
-    "fits": "外卖点餐 · 本地生活",
+    "fits": "外卖点餐、本地生活、餐厅菜单、生鲜配送、团购",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -340,7 +340,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "直播带货",
     "tagline": "直播带货 · 电商娱乐",
     "taglineZh": "直播带货 · 电商娱乐",
-    "fits": "直播带货 · 电商娱乐",
+    "fits": "直播带货、限时抢购、品牌直播间、电商促销、内容电商",
     "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
@@ -370,7 +370,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "五一出行",
     "tagline": "五一出行 · 旅行生活",
     "taglineZh": "五一出行 · 旅行生活",
-    "fits": "五一出行 · 旅行生活",
+    "fits": "出行攻略、车票机票、酒店预订、城市漫游、假期活动",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -400,7 +400,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "会员中心",
     "tagline": "会员中心 · 权益服务",
     "taglineZh": "会员中心 · 权益服务",
-    "fits": "会员中心 · 权益服务",
+    "fits": "会员中心、权益页、积分商城、订阅管理、品牌关怀",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -430,7 +430,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "中秋团圆",
     "tagline": "中秋团圆 · 节日活动",
     "taglineZh": "中秋团圆 · 节日活动",
-    "fits": "中秋团圆 · 节日活动",
+    "fits": "中秋礼盒、节日活动页、伴手礼商城、家庭相册、会员关怀",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -460,7 +460,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "音乐节",
     "tagline": "音乐节 · 娱乐活动",
     "taglineZh": "音乐节 · 娱乐活动",
-    "fits": "音乐节 · 娱乐活动",
+    "fits": "音乐节海报、演出票务、乐队主页、livehouse 活动、潮流品牌快闪",
     "mode": "dark",
     "appTypes": [
       "cn-lifestyle"
@@ -490,7 +490,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "宠物生活",
     "tagline": "宠物生活 · 生活方式",
     "taglineZh": "宠物生活 · 生活方式",
-    "fits": "宠物生活 · 生活方式",
+    "fits": "宠物档案、喂养记录、宠物社区、医院预约、领养页",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -520,7 +520,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "打车出行",
     "tagline": "打车出行 · 城市服务",
     "taglineZh": "打车出行 · 城市服务",
-    "fits": "打车出行 · 城市服务",
+    "fits": "打车、租车、公交地铁、骑行、城市导航、行程分享",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -550,7 +550,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "开学季",
     "tagline": "开学季 · 活动营销",
     "taglineZh": "开学季 · 活动营销",
-    "fits": "开学季 · 活动营销",
+    "fits": "开学、新学期、学习工具、校园活动、清单与待办、课表",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -580,7 +580,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "春节红包",
     "tagline": "春节红包 · 节日活动",
     "taglineZh": "春节红包 · 节日活动",
-    "fits": "春节红包 · 节日活动",
+    "fits": "春节、元宵、年货节、红包活动、节日礼盒、拜年活动页",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -610,7 +610,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "学习专注",
     "tagline": "学习专注 · 效率工具",
     "taglineZh": "学习专注 · 效率工具",
-    "fits": "学习专注 · 效率工具",
+    "fits": "学习计时、待办清单、专注 App、考研打卡、读书笔记",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
@@ -640,7 +640,7 @@ export const CN_STYLES = Object.freeze([
     "nameZh": "钱包账单",
     "tagline": "钱包账单 · 金融工具",
     "taglineZh": "钱包账单 · 金融工具",
-    "fits": "钱包账单 · 金融工具",
+    "fits": "钱包、账单、记账、转账、理财概览",
     "mode": "light",
     "appTypes": [
       "cn-lifestyle"
