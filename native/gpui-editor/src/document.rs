@@ -1195,11 +1195,18 @@ impl Document {
         }
     }
 
-    /// Move a subtree relative to a target: before it, after its subtree, or
-    /// into it as a child. Refuses moves into the node's own subtree.
-    pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
-        if root == target { return Ok(false); }
-        let block = self.subtree_ids(&HashSet::from([root.to_owned()]));
+    /// Sentinel returned by no-op edit closures so History records nothing.
+    pub const NO_CHANGE: &'static str = "no change";
+
+    /// Move subtrees relative to a target: before it, after its subtree, or
+    /// into it as children. Returns false when the target is already inside
+    /// the moved set and errors when it would create a cycle.
+    pub fn move_subtrees(&mut self, roots: &HashSet<String>, target: &str, position: DropPosition) -> Result<bool, String> {
+        let roots: HashSet<String> = roots.iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == *id))
+            .cloned().collect();
+        if roots.is_empty() || roots.contains(target) { return Ok(false); }
+        let block = self.subtree_ids(&roots);
         if block.contains(target) {
             return Err("cannot move a node into its own subtree".into());
         }
@@ -1215,7 +1222,7 @@ impl Document {
             if block.contains(&node.id) { block_nodes.push(node); } else { rest.push(node); }
         }
         for node in &mut block_nodes {
-            if node.id == root { node.parent_id = parent.clone(); }
+            if roots.contains(&node.id) { node.parent_id = parent.clone(); }
         }
         let insert_at = match position {
             DropPosition::Before => rest.iter().position(|node| node.id == target),
@@ -1225,6 +1232,11 @@ impl Document {
         rest.splice(insert_at..insert_at, block_nodes);
         self.nodes = rest;
         Ok(true)
+    }
+
+    /// Move one subtree relative to a target (see move_subtrees).
+    pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
+        self.move_subtrees(&HashSet::from([root.to_owned()]), target, position)
     }
 
     /// Keep only the selected ids that have no ancestor among the selected ids.
@@ -3560,6 +3572,32 @@ mod tests {
             document.align_nodes(&HashSet::from([a.clone(), b.clone()]), edge).unwrap();
         }
         assert!(document.align_nodes(&HashSet::from([a, b]), "diagonal").is_err());
+    }
+
+    #[test]
+    fn multi_root_drops_keep_order_and_reject_cycles() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let c = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        // Move a and b into the frame: relative order is kept.
+        document.move_subtrees(&HashSet::from([a.clone(), b.clone()]), &frame, DropPosition::Into).unwrap();
+        assert!(document.validate().is_ok());
+        let order: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        let position = |id: &str| order.iter().position(|entry| entry == id).unwrap();
+        assert!(position(&a) < position(&b));
+        assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().parent_id.as_deref(), Some(frame.as_str()));
+        // The target may not sit inside the moved subtree (a is in the frame).
+        assert!(document.move_subtrees(&HashSet::from([frame.clone()]), &a, DropPosition::Before).is_err());
+        assert!(document.validate().is_ok());
+        // Dropping after a target keeps the block order too.
+        document.move_subtrees(&HashSet::from([a.clone(), b.clone()]), &c, DropPosition::After).unwrap();
+        let order: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        let position = |id: &str| order.iter().position(|entry| entry == id).unwrap();
+        assert!(position(&c) < position(&a) && position(&a) < position(&b));
+        // Dropping onto a moved node is a no-op.
+        assert!(!document.move_subtrees(&HashSet::from([a.clone()]), &a, DropPosition::Before).unwrap());
     }
 
     #[test]

@@ -3273,12 +3273,23 @@ impl Render for EditorView {
                                 .filter(|(id, _)| id == &target)
                                 .map(|(_, position)| position)
                                 .unwrap_or(DropPosition::Before);
-                            if view.history
-                                .commit(|document| document.move_subtree(&source, &target, position).map(|_| ()))
-                                .is_ok()
-                            {
-                                cx.notify();
+                            // A multi-selection drags as one block in document order.
+                            let roots: HashSet<String> = if view.selected.contains(&source) {
+                                view.selected.iter().cloned().collect()
+                            } else {
+                                HashSet::from([source.clone()])
+                            };
+                            match view.history.commit(|document| {
+                                document.move_subtrees(&roots, &target, position)
+                                    .and_then(|moved| if moved { Ok(()) } else { Err(Document::NO_CHANGE.into()) })
+                            }) {
+                                Ok(()) => view.status = "Layers moved".into(),
+                                Err(error) if error == Document::NO_CHANGE => {
+                                    view.status = "Layer already in place".into();
+                                }
+                                Err(error) => view.status = error,
                             }
+                            cx.notify();
                         }))
                         .child(label),
                 )
