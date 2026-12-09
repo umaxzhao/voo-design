@@ -326,7 +326,12 @@ function pageReason(page, size) {
     doc.height <= 0
   )
     return "invalid-scene-size";
-  if (doc.width !== size.width || doc.height !== size.height)
+  // The deck is described in design pixels while `size` is already in EMU,
+  // so compare after scaling. Comparing raw values rasterises every page.
+  if (
+    Math.abs(doc.width * size.scale - size.width) > 1 ||
+    Math.abs(doc.height * size.scale - size.height) > 1
+  )
     return "page-size-mismatch";
   if (
     doc.crop ||
