@@ -21,7 +21,7 @@ import { releaseMovieUrls, releaseShotAssetUrls } from "../storyboard/storyboard
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
-import { applyStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
+import { applyStoryboardOperation, canRunStoryboardOperation, validateStoryboardOperation } from "../storyboard/storyboard_operations.js";
 import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_audio.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
@@ -536,7 +536,7 @@ function EditorContextualTaskBar({
           };
           })();
         }
-        if (operation.op !== "add" && !storyboardRef.current?.length) {
+        if (!canRunStoryboardOperation(storyboardRef.current, operation)) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
         }
         commitStoryboard((shots) => applyStoryboardOperation(shots, operation));

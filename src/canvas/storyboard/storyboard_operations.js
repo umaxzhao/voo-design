@@ -46,6 +46,12 @@ export function validateStoryboardOperation(operation) {
   return null;
 }
 
+/** The first shot may be added to an empty board; every other op needs shots. */
+export function canRunStoryboardOperation(shots, operation) {
+  if (operation?.op === "read" || operation?.op === "add") return true;
+  return (shots ?? []).length > 0;
+}
+
 /** Apply one operation without touching React state or history. */
 export function applyStoryboardOperation(shots, operation) {
   if (validateStoryboardOperation(operation)) return shots;
