@@ -16,6 +16,68 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use view::EditorView;
 
+fn parse_number(value: &str, label: &str) -> Result<f32, String> {
+    let number: f32 = value.trim().parse().map_err(|_| format!("{label} must be a number, got {value:?}"))?;
+    if !number.is_finite() {
+        return Err(format!("{label} must be finite"));
+    }
+    Ok(number)
+}
+
+fn parse_index(value: &str, label: &str) -> Result<usize, String> {
+    value.trim().parse().map_err(|_| format!("{label} must be an anchor index, got {value:?}"))
+}
+
+/// Apply one pen action to a path layer.
+fn apply_pen_action(document: &mut document::Document, id: &str, action: &str) -> Result<(), String> {
+    let (name, argument) = match action.split_once('=') {
+        Some((name, argument)) => (name, Some(argument)),
+        None => (action, None),
+    };
+    let argument = || argument.ok_or_else(|| format!("{name} needs a value"));
+    match name {
+        "add" => {
+            let parts: Vec<&str> = argument()?.split(',').collect();
+            let (x, y) = match parts.as_slice() {
+                [x, y] => (parse_number(x, "x")?, parse_number(y, "y")?),
+                _ => return Err("add=x,y".into()),
+            };
+            document.pen_add_anchor(id, x, y).map(|_| ())
+        }
+        "move" => {
+            let parts: Vec<&str> = argument()?.split(',').collect();
+            let (index, dx, dy) = match parts.as_slice() {
+                [index, dx, dy] => (parse_index(index, "move")?, parse_number(dx, "dx")?, parse_number(dy, "dy")?),
+                _ => return Err("move=index,dx,dy".into()),
+            };
+            document.pen_move_anchor(id, index, dx, dy)
+        }
+        "handle" => {
+            let parts: Vec<&str> = argument()?.split(',').collect();
+            let (index, outgoing, dx, dy) = match parts.as_slice() {
+                [index, side, dx, dy, ..] => {
+                    let outgoing = match *side {
+                        "out" => true,
+                        "in" => false,
+                        other => return Err(format!("handle side must be in or out, got {other:?}")),
+                    };
+                    (parse_index(index, "handle")?, outgoing, parse_number(dx, "dx")?, parse_number(dy, "dy")?)
+                }
+                _ => return Err("handle=index,in|out,dx,dy[,free]".into()),
+            };
+            let mirror = parts.get(4).map(|flag| *flag != "free").unwrap_or(true);
+            document.pen_set_handle(id, index, outgoing, dx, dy, mirror)
+        }
+        "remove" => {
+            let index = parse_index(argument()?, "remove")?;
+            document.pen_remove_anchor(id, index)
+        }
+        "close" => document.pen_set_closed(id, true),
+        "open" => document.pen_set_closed(id, false),
+        other => Err(format!("unknown pen action {other}")),
+    }
+}
+
 /// Layer ids matching a `key=value` filter. Unknown keys are an error.
 fn select_layers(document: &document::Document, filter: &str) -> Result<Vec<String>, String> {
     let (key, value) = filter.split_once('=').ok_or("filter is key=value")?;
@@ -165,6 +227,43 @@ fn main() -> ExitCode {
             project.document.reflow();
             project.path = std::path::PathBuf::from(output);
             project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--pen") {
+        let (Some(input), Some(output), Some(targets)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --pen <in.voo> <out.voo> <id[,id...]> action ...");
+            eprintln!("actions: add=x,y move=index,dx,dy handle=index,in|out,dx,dy[,free] remove=index close open");
+            return ExitCode::FAILURE;
+        };
+        let ids: Vec<String> = targets.split(',').map(str::to_owned).collect();
+        let actions: Vec<String> = args[5..].to_vec();
+        let run = || -> Result<(), String> {
+            if actions.is_empty() { return Err("no pen actions given".into()); }
+            let project = voo::Project::open(input)?;
+            let assets = project.assets;
+            let mut history = document::History::new(project.document);
+            for id in &ids {
+                let node = history.document().nodes.iter().find(|node| &node.id == id)
+                    .ok_or_else(|| format!("missing layer {id}"))?;
+                if node.kind != "path" {
+                    return Err(format!("{id} is not a path"));
+                }
+            }
+            // One command is one commit, hence one undo step in the editor.
+            history.commit(|document| {
+                for id in &ids {
+                    for action in &actions {
+                        apply_pen_action(document, id, action)?;
+                    }
+                }
+                Ok(())
+            })?;
+            voo::Project { path: std::path::PathBuf::from(output),
+                document: history.document().clone(), assets }.save()
         };
         return match run() {
             Ok(()) => ExitCode::SUCCESS,
