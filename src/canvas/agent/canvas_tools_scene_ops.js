@@ -12,6 +12,7 @@ import {
   withoutConstraints,
 } from "../editor/scene_constraints.js";
 import { BOOLEAN_OPERATIONS } from "../editor/scene_model_node_builders.js";
+import { normalizeExportDataUrl } from "../editor/export_data_url.js";
 
 function requireEditor() {
   const editor = typeof window !== "undefined" ? window.__vooEditor : null;
@@ -128,13 +129,15 @@ async function exportLayers(args) {
   const ids = selectionIdsOf(editor, args.layerIds ?? null);
   const options = {};
   if (Number.isFinite(Number(args.scale))) options.scale = Number(args.scale);
-  const dataUrl =
+  const raw =
     ids.length === 1
       ? editor.exportNodePng?.(ids[0], options) ??
         (await editor.exportSelectionPngAsync?.(ids, options))
       : args.async === true
         ? await editor.exportSelectionPngAsync?.(ids, options)
         : editor.exportSelectionPng?.(ids, options);
+  // Engines may return the PNG as a string or as { dataUrl } / { url }.
+  const dataUrl = normalizeExportDataUrl(raw);
   if (!dataUrl) nodeNotFound("Selected layers have no renderable raster to export.");
   const match = /^data:(image\/[a-z+]+);base64,/.exec(dataUrl);
   const base64 = dataUrl.slice(match?.[0].length ?? 0);
