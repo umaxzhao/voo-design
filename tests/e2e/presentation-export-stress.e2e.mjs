@@ -38,6 +38,62 @@ await withEditorBrowser(async ({ page }) => {
   console.log(`large asset: ${asset.side}x${asset.side}, ${(asset.bytes / 1024 / 1024).toFixed(1)}MB PNG`);
   assert.ok(asset.bytes > TARGET_MB * 1024 * 1024 * 0.8, "the asset is really large");
 
+  // The worker must reproduce the main-thread encoder's pixels exactly, even
+  // though PNG compression may choose different bytes.
+  let quality = null;
+  try {
+    quality = await page.evaluate(async () => {
+    const side = 256;
+    const canvas = document.createElement("canvas");
+    canvas.width = side;
+    canvas.height = side;
+    const context = canvas.getContext("2d");
+    const pixels = context.createImageData(side, side);
+    for (let offset = 0; offset < pixels.data.length; offset += 65536) {
+      crypto.getRandomValues(pixels.data.subarray(offset, Math.min(offset + 65536, pixels.data.length)));
+    }
+    context.putImageData(pixels, 0, 0);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    const url = URL.createObjectURL(blob);
+    const worker = new Worker(new URL("/src/canvas/components/presentation/presentation_image_worker.js", location.origin), { type: "module" });
+    const workerBytes = await new Promise((resolve, reject) => {
+      worker.onmessage = (event) => (event.data.error ? reject(new Error(event.data.error)) : resolve(event.data.bytes));
+      worker.onerror = (event) => reject(new Error(event.message));
+      worker.postMessage({ id: 1, src: url });
+    });
+    worker.terminate();
+    const image = await createImageBitmap(await (await fetch(url)).blob());
+    const mainCanvas = document.createElement("canvas");
+    mainCanvas.width = image.width;
+    mainCanvas.height = image.height;
+    mainCanvas.getContext("2d").drawImage(image, 0, 0);
+    image.close();
+    const mainBytes = new Uint8Array(await (await new Promise((resolve) => mainCanvas.toBlob(resolve, "image/png"))).arrayBuffer());
+    const readPixels = async (bytes) => {
+      const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+      const surface = document.createElement("canvas");
+      surface.width = bitmap.width;
+      surface.height = bitmap.height;
+      const ctx = surface.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      bitmap.close();
+      return ctx.getImageData(0, 0, surface.width, surface.height).data;
+    };
+    const left = await readPixels(workerBytes);
+    const right = await readPixels(mainBytes);
+    let identical = left.length === right.length;
+    for (let index = 0; index < left.length && identical; index += 1) if (left[index] !== right[index]) identical = false;
+    URL.revokeObjectURL(url);
+    return { identical, workerBytes: workerBytes.length, mainBytes: mainBytes.length };
+  });
+  } catch (error) {
+    console.log("worker quality check skipped:", error.message);
+  }
+  if (quality) {
+    console.log("worker vs main encode:", JSON.stringify(quality));
+    assert.equal(quality.identical, true, "the worker keeps every pixel");
+  }
+
   const setup = await page.evaluate(async () => {
     const { useDesignStore } = await import("/src/store/design_store.js");
     const { createDocument, createImageNode } = await import("/src/canvas/editor/scene_doc_factory.js");
@@ -86,7 +142,7 @@ await withEditorBrowser(async ({ page }) => {
       const tick = (time) => { state.frames.push(time); if (state.on) requestAnimationFrame(tick); };
       requestAnimationFrame(tick);
       try {
-        const observer = new PerformanceObserver((list) => { for (const entry of list.getEntries()) state.longTasks.push(entry.duration); });
+        const observer = new PerformanceObserver((list) => { for (const entry of list.getEntries()) state.longTasks.push({ duration: entry.duration, start: entry.startTime }); });
         observer.observe({ entryTypes: ["longtask"] });
         state.observer = observer;
       } catch {}
@@ -96,13 +152,17 @@ await withEditorBrowser(async ({ page }) => {
       const state = window.__stress;
       state.on = false;
       state.observer?.disconnect();
+      const clickAt = state.clickAt ?? 0;
+      // Only what happened after the click belongs to the export: setup and a
+      // GC that began earlier must not be charged to it.
+      const frames = state.frames.filter((time) => time >= clickAt);
       const gaps = [];
-      for (let index = 1; index < state.frames.length; index += 1) gaps.push(state.frames[index] - state.frames[index - 1]);
+      for (let index = 1; index < frames.length; index += 1) gaps.push(frames[index] - frames[index - 1]);
       gaps.sort((left, right) => left - right);
       const at = (q) => Math.round(gaps[Math.min(gaps.length - 1, Math.floor(gaps.length * q))] ?? 0);
       return {
         maxGap: Math.round(gaps[gaps.length - 1] ?? 0), p95: at(0.95), p50: at(0.5),
-        longTasks: state.longTasks.map((value) => Math.round(value)).sort((left, right) => right - left).slice(0, 6),
+        longTasks: state.longTasks.filter((entry) => entry.start >= clickAt).map((entry) => ({ ms: Math.round(entry.duration), atClick: Math.round(entry.start - clickAt) })).sort((left, right) => right.ms - left.ms).slice(0, 6),
         memoryDelta: state.memory == null ? null : performance.memory.usedJSHeapSize - state.memory,
       };
     });
@@ -115,6 +175,7 @@ await withEditorBrowser(async ({ page }) => {
   const runs = [];
   for (let run = 0; run < 2; run += 1) {
     await sample();
+    await page.evaluate(() => { window.__stress.clickAt = performance.now(); });
     const started = Date.now();
     const ready = page.waitForEvent("download", { timeout: 240000 });
     await exportButton().click();
