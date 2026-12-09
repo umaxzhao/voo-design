@@ -16,6 +16,58 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use view::EditorView;
 
+/// Layer ids matching a `key=value` filter. Unknown keys are an error.
+fn select_layers(document: &document::Document, filter: &str) -> Result<Vec<String>, String> {
+    let (key, value) = filter.split_once('=').ok_or("filter is key=value")?;
+    let value = value.trim();
+    if !matches!(key, "kind" | "name" | "fill" | "visible" | "parent") {
+        return Err(format!("unknown filter {key}"));
+    }
+    let lower = value.to_lowercase();
+    Ok(document.nodes.iter().filter(|node| match key {
+        "kind" => node.kind == value,
+        "name" => node.extra.get("name").and_then(serde_json::Value::as_str)
+            .map(|name| name.to_lowercase().contains(&lower)).unwrap_or(false),
+        "fill" => node.fill.as_deref() == Some(value),
+        "visible" => node.visible == (value == "true"),
+        _ => node.parent_id.as_deref() == if value == "none" { None } else { Some(value) },
+    }).map(|node| node.id.clone()).collect())
+}
+
+/// Apply one arrange action to the selection.
+fn apply_arrange_action(document: &mut document::Document,
+    ids: &std::collections::HashSet<String>, action: &str) -> Result<(), String>
+{
+    match action.split_once('=') {
+        Some(("align", edge)) => return document.align_nodes(ids, edge),
+        Some(("distribute", "h")) => return document.distribute_nodes(ids, true),
+        Some(("distribute", "v")) => return document.distribute_nodes(ids, false),
+        Some((key, _)) => return Err(format!("unknown arrange action {key}")),
+        None => {}
+    }
+    match action {
+        "front" | "back" => {
+            let forward = action == "front";
+            let mut roots: Vec<String> = document.selection_roots(ids).into_iter().collect();
+            roots.sort();
+            for root in roots {
+                while document.reorder(&root, forward)? {}
+            }
+            Ok(())
+        }
+        "group" => document.group(ids).map(|_| ()),
+        "ungroup" => {
+            let mut roots: Vec<String> = document.selection_roots(ids).into_iter().collect();
+            roots.sort();
+            for root in roots {
+                document.ungroup(&root)?;
+            }
+            Ok(())
+        }
+        other => Err(format!("unknown arrange action {other}")),
+    }
+}
+
 /// Apply one `key=value` text property, validating keys and values.
 fn apply_text_property(document: &mut document::Document, id: &str, key: &str, value: &str) -> Result<(), String> {
     let number = || value.parse::<f32>().map_err(|_| format!("{key} must be a number, got {value:?}"));
@@ -113,6 +165,42 @@ fn main() -> ExitCode {
             project.document.reflow();
             project.path = std::path::PathBuf::from(output);
             project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--arrange") {
+        let (Some(input), Some(output), Some(filter)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --arrange <in.voo> <out.voo> <filter> [action ...]");
+            eprintln!("filters: kind= rect|text|group|image|canvasInstance, name=contains, fill=#hex, visible=true|false, parent=<id|none>");
+            eprintln!("actions: align=left|center|right|top|middle|bottom, distribute=h|v, front, back, group, ungroup");
+            return ExitCode::FAILURE;
+        };
+        let run = || -> Result<(), String> {
+            let project = voo::Project::open(input)?;
+            let assets = project.assets;
+            // One command is one commit, so it would be one undo step in the editor.
+            let mut history = document::History::new(project.document);
+            let selection: std::collections::HashSet<String> =
+                select_layers(history.document(), filter)?.into_iter().collect();
+            if selection.is_empty() {
+                return Err(format!("no layer matches {filter}"));
+            }
+            let mut ordered: Vec<&String> = selection.iter().collect();
+            ordered.sort();
+            eprintln!("selected {} layer(s): {}", ordered.len(),
+                ordered.iter().map(|id| id.as_str()).collect::<Vec<_>>().join(", "));
+            let actions: Vec<String> = args[5..].to_vec();
+            history.commit(|document| {
+                for action in &actions {
+                    apply_arrange_action(document, &selection, action)?;
+                }
+                Ok(())
+            })?;
+            voo::Project { path: std::path::PathBuf::from(output),
+                document: history.document().clone(), assets }.save()
         };
         return match run() {
             Ok(()) => ExitCode::SUCCESS,
