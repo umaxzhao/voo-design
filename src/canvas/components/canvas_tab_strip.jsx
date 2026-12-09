@@ -52,7 +52,7 @@ export default function CanvasTabStrip({
       {canScrollLeft ? scrollButton(-1) : null}
       <div
         ref={scrollRef}
-        role="tablist"
+        role="group"
         aria-label={t("canvasTabs.label")}
         className="relative flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto no-scrollbar"
       >
@@ -72,8 +72,7 @@ export default function CanvasTabStrip({
             >
               <button
                 type="button"
-                role="tab"
-                aria-selected={active && !welcomeOpen}
+                aria-pressed={active && !welcomeOpen}
                 onClick={() => onSwitch(document.id)}
                 className="h-full min-w-0 max-w-[160px] flex-1 truncate pl-3 text-left outline-none cursor-pointer font-medium"
                 title={label}

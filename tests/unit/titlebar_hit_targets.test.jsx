@@ -38,7 +38,7 @@ describe("title bar hit targets", () => {
   });
 
   it("makes the tab label button fill the full tab height", () => {
-    const tag = openingTag(renderToStaticMarkup(<CanvasTabBar />), 'role="tab"');
+    const tag = openingTag(renderToStaticMarkup(<CanvasTabBar />), 'aria-pressed');
     expect(tag).toContain("h-full");
   });
 

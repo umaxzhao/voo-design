@@ -27,7 +27,8 @@ describe("title bar tabs at startup", () => {
     useDesignStore.setState(useDesignStore.getInitialState(), true);
     useDesignStore.getState().newVooProject();
     const html = renderToStaticMarkup(<CanvasTabBar />);
-    expect(html.match(/role="tab"/g)).toHaveLength(1);
+    expect(html.match(/aria-pressed="true"/g)).toHaveLength(1);
+    expect(html).not.toContain('role="tab"');
     expect(html).toContain("Design 1");
     expect(html).not.toContain("Untitled");
     expect(html).toContain("canvasTabs.new");
