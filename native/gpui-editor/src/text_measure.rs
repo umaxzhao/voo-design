@@ -19,29 +19,41 @@ impl TextMeasurer {
         Self { database, faces: RefCell::new(HashMap::new()) }
     }
 
+    fn face_id(&self, family: &str, weight: u16, italic: bool) -> Option<fontdb::ID> {
+        let names: Vec<String> = family_names(family);
+        let key = (names.join(", "), weight, italic);
+        let mut faces = self.faces.borrow_mut();
+        *faces.entry(key).or_insert_with(|| {
+            let mut families: Vec<fontdb::Family<'_>> =
+                names.iter().map(|name| fontdb_family(name)).collect();
+            // Inter and other app-bundled faces may not be system fonts.
+            families.push(fontdb::Family::SansSerif);
+            let query = fontdb::Query {
+                families: &families,
+                weight: fontdb::Weight(weight),
+                stretch: fontdb::Stretch::Normal,
+                style: if italic { fontdb::Style::Italic } else { fontdb::Style::Normal },
+            };
+            self.database.query(&query)
+        })
+    }
+
+    /// (ascent, descent) of the resolved face in pixels.
+    pub fn metrics(&self, family: &str, size: f32, weight: u16, italic: bool) -> Option<(f32, f32)> {
+        let id = self.face_id(family, weight, italic)?;
+        self.database.with_face_data(id, |data, face_index| {
+            let face = rustybuzz::Face::from_slice(data, face_index)?;
+            let scale = size / face.units_per_em().max(1) as f32;
+            Some((face.ascender() as f32 * scale, -face.descender() as f32 * scale))
+        }).flatten()
+    }
+
     /// Width of `text` in the given style, or None when no face resolves.
     pub fn measure(&self, text: &str, family: &str, size: f32, weight: u16, italic: bool) -> Option<f32> {
         if text.is_empty() {
             return Some(0.0);
         }
-        let names: Vec<String> = family_names(family);
-        let id = {
-            let key = (names.join(", "), weight, italic);
-            let mut faces = self.faces.borrow_mut();
-            *faces.entry(key).or_insert_with(|| {
-                let mut families: Vec<fontdb::Family<'_>> =
-                    names.iter().map(|name| fontdb_family(name)).collect();
-                // Inter and other app-bundled faces may not be system fonts.
-                families.push(fontdb::Family::SansSerif);
-                let query = fontdb::Query {
-                    families: &families,
-                    weight: fontdb::Weight(weight),
-                    stretch: fontdb::Stretch::Normal,
-                    style: if italic { fontdb::Style::Italic } else { fontdb::Style::Normal },
-                };
-                self.database.query(&query)
-            })
-        }?;
+        let id = self.face_id(family, weight, italic)?;
         self.database.with_face_data(id, |data, face_index| {
             let face = rustybuzz::Face::from_slice(data, face_index)?;
             let mut buffer = rustybuzz::UnicodeBuffer::new();
@@ -90,5 +102,7 @@ mod tests {
         // Unknown families still resolve through fontdb's fallback.
         assert!(measurer.measure("x", "Definitely Missing Font", 20.0, 400, false).unwrap() > 0.0);
         assert_eq!(family_names("'Inter', sans-serif"), vec!["Inter", "sans-serif"]);
+        let (ascent, descent) = measurer.metrics("Helvetica", 20.0, 400, false).unwrap();
+        assert!(ascent > 0.0 && descent > 0.0, "{ascent} {descent}");
     }
 }

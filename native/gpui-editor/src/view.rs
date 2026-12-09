@@ -2076,20 +2076,24 @@ impl EditorView {
                 f32::from(line_height),
                 node.extra.get("letterSpacing").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom,
                 f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            for (character, _, x, y, _) in glyphs {
+            for (character, offset, x, y, _) in glyphs {
                 let text: String = character.to_string();
+                // Per-run font, size and colour use the same resolver as the
+                // horizontal path (emoji fallback included).
+                let (glyph_font, glyph_size, glyph_color, _, _) =
+                    inline_style(node, &runs, offset, font_size);
                 let run = TextRun {
                     len: text.len(),
-                    font: selected_font.clone(),
-                    color: text_color,
+                    font: glyph_font,
+                    color: glyph_color.into(),
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
                 let line = window.text_system().shape_line(
-                    SharedString::from(text), px(font_size), std::slice::from_ref(&run), None);
+                    SharedString::from(text), px(glyph_size), std::slice::from_ref(&run), None);
                 // GPUI cannot rotate glyphs: Latin stays upright here.
-                let _ = line.paint(point(px(x), px(y)), line_height, window, cx);
+                let _ = line.paint(point(px(x), px(y)), px(glyph_size * 1.25), window, cx);
             }
             return;
         }
@@ -4405,6 +4409,44 @@ fn estimated_text_width(text: &str, font_size: f32) -> f32 {
     }).sum::<f32>() * font_size
 }
 
+/// Resolved inline style at a byte offset: (font, size, colour, underline,
+/// strikethrough). Fonts fall back to the node's and include emoji families
+/// when the text needs them.
+fn inline_style(node: &Node, runs: &[crate::document::TextRun], offset: usize, fallback_size: f32)
+    -> (gpui::Font, f32, Rgba, bool, bool)
+{
+    let style = runs.iter().find(|run| offset >= run.start && offset < run.end).map(|run| &run.style);
+    let value = |key: &str| style.and_then(|style| style.get(key));
+    let family = value("fontFamily").and_then(Value::as_str)
+        .or_else(|| node.extra.get("fontFamily").and_then(Value::as_str))
+        .unwrap_or(".SystemUIFont").to_owned();
+    let family = if node.extra.get("text").and_then(Value::as_str)
+        .map(|text| text.chars().any(is_emoji)).unwrap_or(false)
+    {
+        format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+    } else {
+        family
+    };
+    let mut font = gpui::font(SharedString::from(family));
+    font.weight = FontWeight(font_weight_value(value("fontWeight"), 400.0));
+    if value("italic").and_then(Value::as_bool)
+        .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false))
+    {
+        font.style = gpui::FontStyle::Italic;
+    }
+    let size = value("fontSize").and_then(Value::as_f64)
+        .map(|size| size as f32).unwrap_or(fallback_size);
+    let color_value = value("fill").and_then(Value::as_str)
+        .or_else(|| node.fill.as_deref()).unwrap_or("#191919");
+    (
+        font,
+        size,
+        color(color_value),
+        value("underline").and_then(Value::as_bool).unwrap_or(false),
+        value("strikethrough").and_then(Value::as_bool).unwrap_or(false),
+    )
+}
+
 fn is_cjk(character: char) -> bool {
     matches!(character as u32,
         0x2E80..=0x9FFF | 0xF900..=0xFAFF | 0x20000..=0x2FA1F | 0xFF00..=0xFFEF)
@@ -5012,6 +5054,13 @@ pub(crate) fn document_to_svg_with(
                     }
                 };
                 let line_height = text_line_height(node);
+                let paragraph_spacing = node.extra.get("paragraphSpacing")
+                    .and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as f32;
+                // Real ascent/descent when a measurer is available, so the
+                // baseline matches the canvas half-leading formula.
+                let metrics = measurer.and_then(|measurer| measurer.metrics(
+                    &family, font_size, weight as u16,
+                    node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false)));
                 let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left");
                 let (x, anchor) = match align {
                     "center" => (node.x + node.width / 2.0, "middle"),
@@ -5062,9 +5111,14 @@ pub(crate) fn document_to_svg_with(
                     continue;
                 }
                 let mut line_start = 0;
+                let mut line_top = 0.0;
                 for (index, line) in content.split('\n').enumerate() {
                     let line_end = line_start + line.len();
-                    let baseline = node.y + index as f32 * line_height + font_size * 0.8;
+                    if index > 0 { line_top += line_height + paragraph_spacing; }
+                    let baseline = node.y + line_top + match metrics {
+                        Some((ascent, descent)) => (line_height - ascent - descent) / 2.0 + ascent,
+                        None => font_size * 0.8,
+                    };
                     if runs.is_empty() {
                         out.push_str(&format!(
                             "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",

@@ -805,6 +805,12 @@ fn ci_filter(mode: &str) -> Option<&'static str> {
         "luminosity" => "luminosityBlendMode",
         "linear-dodge" => "additionBlendMode",
         "subtract" => "subtractBlendMode",
+        "linear-burn" => "linearBurnBlendMode",
+        "vivid-light" => "vividLightBlendMode",
+        "linear-light" => "linearLightBlendMode",
+        "pin-light" => "pinLightBlendMode",
+        "hard-mix" => "hardMixBlendMode",
+        "divide" => "divideBlendMode",
         _ => return None,
     })
 }
@@ -1223,6 +1229,24 @@ mod tests {
         assert_eq!(stroke_expansion("center", 6.0), 3.0);
         assert_eq!(stroke_expansion("outside", 6.0), 6.0);
         assert_eq!(stroke_expansion("unknown", 6.0), 0.0);
+    }
+
+    /// Blend modes Core Animation has no compositing filter for.
+    const UNSUPPORTED_LAYER_BLEND_MODES: &[&str] = &["dissolve"];
+
+    #[test]
+    fn every_document_blend_mode_maps_to_a_filter() {
+        for mode in crate::document::BLEND_MODES {
+            if matches!(*mode, "normal" | "source-over") {
+                assert_eq!(ci_filter(mode), None);
+                continue;
+            }
+            if UNSUPPORTED_LAYER_BLEND_MODES.contains(mode) {
+                assert_eq!(ci_filter(mode), None, "{mode}");
+                continue;
+            }
+            assert!(ci_filter(mode).is_some(), "unmapped blend mode {mode}");
+        }
     }
 
     #[test]

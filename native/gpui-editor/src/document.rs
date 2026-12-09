@@ -10,7 +10,7 @@ pub const DEFAULT_BLEND_MODE: &str = "source-over";
 /// Blend modes the JS editor understands. The first sixteen map onto canvas
 /// composite operations; the rest are PSD modes the JS renderer composites
 /// per pixel (see `blend_math.js`).
-pub const BLEND_MODES: &[&str] = &[
+pub(crate) const BLEND_MODES: &[&str] = &[
     "source-over", "multiply", "screen", "overlay", "darken", "lighten",
     "color-dodge", "color-burn", "hard-light", "soft-light", "difference",
     "exclusion", "hue", "saturation", "color", "luminosity",
