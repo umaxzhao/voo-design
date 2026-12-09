@@ -16,6 +16,75 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use view::EditorView;
 
+/// Apply one image property with full validation.
+fn apply_image_property(document: &mut document::Document, assets: &[voo::Asset],
+    id: &str, key: &str, value: &str) -> Result<(), String>
+{
+    let node_index = document.nodes.iter().position(|node| node.id == id)
+        .ok_or_else(|| format!("missing layer {id}"))?;
+    match key {
+        "asset" => {
+            if !assets.iter().any(|asset| asset.id == value) {
+                return Err(format!("unknown asset {value}"));
+            }
+            document.nodes[node_index].extra.insert("imageId".into(), serde_json::Value::String(value.to_owned()));
+            Ok(())
+        }
+        "crop" => {
+            let parts: Vec<&str> = value.split(',').collect();
+            let (x, y, width, height) = match parts.as_slice() {
+                [x, y, width, height] => (parse_number(x, "crop x")?, parse_number(y, "crop y")?,
+                    parse_number(width, "crop width")?, parse_number(height, "crop height")?),
+                _ => return Err("crop=x,y,width,height".into()),
+            };
+            if x < 0.0 || y < 0.0 || width <= 0.0 || height <= 0.0 {
+                return Err("crop needs x,y >= 0 and a positive size".into());
+            }
+            // The crop is in source pixels: check it against the real bitmap.
+            let asset_id = document.nodes[node_index].extra.get("imageId").and_then(serde_json::Value::as_str)
+                .ok_or("image layer has no asset")?;
+            let asset = assets.iter().find(|asset| asset.id == asset_id)
+                .ok_or_else(|| format!("unknown asset {asset_id}"))?;
+            let reader = image::ImageReader::new(std::io::Cursor::new(&asset.bytes))
+                .with_guessed_format().map_err(|error| error.to_string())?;
+            let (natural_width, natural_height) = reader.into_dimensions().map_err(|error| error.to_string())?;
+            if x + width > natural_width as f32 + 0.5 || y + height > natural_height as f32 + 0.5 {
+                return Err(format!("crop exceeds the {natural_width}x{natural_height} image"));
+            }
+            document.nodes[node_index].extra.insert("crop".into(), serde_json::json!({
+                "x": x, "y": y, "width": width, "height": height
+            }));
+            Ok(())
+        }
+        "cornerRadius" => {
+            let radius = parse_number(value, "cornerRadius")?;
+            if radius < 0.0 { return Err("cornerRadius must be >= 0".into()); }
+            document.nodes[node_index].extra.insert("cornerRadius".into(), serde_json::Value::from(radius));
+            Ok(())
+        }
+        "stroke" => {
+            let hex = value.trim().trim_start_matches('#');
+            if !matches!(hex.len(), 3 | 6 | 8) || !hex.chars().all(|character| character.is_ascii_hexdigit()) {
+                return Err(format!("stroke must be a hex colour, got {value:?}"));
+            }
+            document.nodes[node_index].extra.insert("stroke".into(), serde_json::Value::String(format!("#{hex}")));
+            Ok(())
+        }
+        "strokeWidth" => {
+            let width = parse_number(value, "strokeWidth")?;
+            if width < 0.0 { return Err("strokeWidth must be >= 0".into()); }
+            document.nodes[node_index].extra.insert("strokeWidth".into(), serde_json::Value::from(width));
+            Ok(())
+        }
+        "opacity" => {
+            let opacity = parse_number(value, "opacity")?;
+            if !(0.0..=1.0).contains(&opacity) { return Err("opacity must be 0..1".into()); }
+            document.set_opacity(id, opacity)
+        }
+        other => Err(format!("unknown image property {other}")),
+    }
+}
+
 fn parse_number(value: &str, label: &str) -> Result<f32, String> {
     let number: f32 = value.trim().parse().map_err(|_| format!("{label} must be a number, got {value:?}"))?;
     if !number.is_finite() {
@@ -227,6 +296,46 @@ fn main() -> ExitCode {
             project.document.reflow();
             project.path = std::path::PathBuf::from(output);
             project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--image") {
+        let (Some(input), Some(output), Some(targets)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --image <in.voo> <out.voo> <id[,id...]> key=value ...");
+            eprintln!("keys: asset=<asset id> crop=x,y,w,h cornerRadius=<n> stroke=<#hex> strokeWidth=<n> opacity=<0..1>");
+            return ExitCode::FAILURE;
+        };
+        let ids: Vec<String> = targets.split(',').map(str::to_owned).collect();
+        let properties: Vec<(String, String)> = args[5..].iter()
+            .filter_map(|pair| pair.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
+            .collect();
+        let run = || -> Result<(), String> {
+            if properties.len() != args.len().saturating_sub(5) {
+                return Err("image properties are key=value".into());
+            }
+            let project = voo::Project::open(input)?;
+            let assets = project.assets;
+            let mut history = document::History::new(project.document);
+            for id in &ids {
+                let node = history.document().nodes.iter().find(|node| &node.id == id)
+                    .ok_or_else(|| format!("missing layer {id}"))?;
+                if node.kind != "image" {
+                    return Err(format!("{id} is not an image layer"));
+                }
+            }
+            history.commit(|document| {
+                for id in &ids {
+                    for (key, value) in &properties {
+                        apply_image_property(document, &assets, id, key, value)?;
+                    }
+                }
+                Ok(())
+            })?;
+            voo::Project { path: std::path::PathBuf::from(output),
+                document: history.document().clone(), assets }.save()
         };
         return match run() {
             Ok(()) => ExitCode::SUCCESS,
