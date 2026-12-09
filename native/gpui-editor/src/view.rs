@@ -1022,6 +1022,38 @@ impl EditorView {
                 self.palette_query.clear();
                 cx.notify();
             }
+            Command::AddRect => self.add_rect(cx),
+            Command::AddFrame => self.add_frame(cx),
+            Command::AddEllipse => self.add_ellipse(cx),
+            Command::AddText => self.add_text(cx),
+            Command::TogglePen => {
+                self.pen_mode = !self.pen_mode;
+                self.pen_target = None;
+                self.selected_anchors.clear();
+                cx.notify();
+            }
+            Command::TogglePlayback => self.toggle_playback(cx),
+            Command::ZoomFit => {
+                if let Some(origin) = self.stage_origin {
+                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+                    cx.notify();
+                }
+            }
+            Command::Zoom100 => {
+                self.zoom = 1.0;
+                cx.notify();
+            }
+            Command::ZoomSelection => self.zoom_to_selection(cx),
+            Command::SnapLess => {
+                self.snap_tolerance = (self.snap_tolerance - 2.0).max(2.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
+            }
+            Command::SnapMore => {
+                self.snap_tolerance = (self.snap_tolerance + 2.0).min(24.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
+            }
         }
     }
 
@@ -1798,22 +1830,11 @@ impl EditorView {
             return;
         }
         match event.keystroke.key.as_str() {
-            "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
             "?" if !modifiers.control && !modifiers.platform => {
                 self.palette_open = true;
                 self.palette_query.clear();
                 cx.notify();
             }
-            "p" if !modifiers.control && !modifiers.platform => {
-                self.pen_mode = !self.pen_mode;
-                self.pen_target = None;
-                self.selected_anchors.clear();
-                cx.notify();
-            }
-            "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
-            "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
-            "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
-            "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
             "delete" | "backspace" if !self.selected_anchors.is_empty() && self.path_target().is_some() => {
                 let target = self.path_target().unwrap();
                 let mut indices: Vec<usize> = self.selected_anchors.iter().copied().collect();
@@ -1864,24 +1885,7 @@ impl EditorView {
             "[" | "{" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(false, modifiers.shift, cx)
             }
-            "[" if !modifiers.control && !modifiers.platform => {
-                self.snap_tolerance = (self.snap_tolerance - 2.0).max(2.0);
-                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
-                cx.notify();
-            }
-            "]" if !modifiers.control && !modifiers.platform => {
-                self.snap_tolerance = (self.snap_tolerance + 2.0).min(24.0);
-                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
-                cx.notify();
-            }
-            "1" if !modifiers.control && !modifiers.platform => { self.zoom = 1.0; cx.notify(); }
-            "2" if !modifiers.control && !modifiers.platform => self.zoom_to_selection(cx),
-            "0" if !modifiers.control && !modifiers.platform => {
-                if let Some(origin) = self.stage_origin {
-                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
-                    cx.notify();
-                }
-            }
+
             _ => {}
         }
     }
@@ -4214,14 +4218,21 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
     Shortcut { keys: "Alt+U/S/I/X", label_en: "Boolean ops", label_zh: "布尔运算" },
     Shortcut { keys: "Cmd+Alt+K", label_en: "Create component", label_zh: "创建组件" },
     Shortcut { keys: "Cmd+Alt+D", label_en: "Detach instance", label_zh: "脱离实例" },
-    Shortcut { keys: "R/F/E/T/P", label_en: "Rectangle / Frame / Ellipse / Text / Pen", label_zh: "矩形/画板/椭圆/文字/钢笔" },
+    Shortcut { keys: "R", label_en: "Rectangle", label_zh: "矩形" },
+    Shortcut { keys: "F", label_en: "Frame", label_zh: "画板" },
+    Shortcut { keys: "E", label_en: "Ellipse", label_zh: "椭圆" },
+    Shortcut { keys: "T", label_en: "Text", label_zh: "文字" },
+    Shortcut { keys: "P", label_en: "Pen tool", label_zh: "钢笔" },
     Shortcut { keys: "Enter", label_en: "Edit text or finish path", label_zh: "编辑文字/结束路径" },
     Shortcut { keys: "C", label_en: "Close or reopen path", label_zh: "闭合或重开路径" },
     Shortcut { keys: "Delete", label_en: "Delete selection", label_zh: "删除" },
     Shortcut { keys: "Arrows", label_en: "Nudge (Shift 10px)", label_zh: "微移（Shift 10 像素）" },
     Shortcut { keys: "Space", label_en: "Play or pause video", label_zh: "播放/暂停视频" },
-    Shortcut { keys: "0/1/2", label_en: "Fit / 100% / Zoom selection", label_zh: "适应/100%/缩放到选区" },
-    Shortcut { keys: "[/]", label_en: "Snap tolerance", label_zh: "吸附容差" },
+    Shortcut { keys: "0", label_en: "Fit page", label_zh: "适应页面" },
+    Shortcut { keys: "1", label_en: "Zoom 100%", label_zh: "缩放 100%" },
+    Shortcut { keys: "2", label_en: "Zoom to selection", label_zh: "缩放到选区" },
+    Shortcut { keys: "[", label_en: "Smaller snap tolerance", label_zh: "减小吸附容差" },
+    Shortcut { keys: "]", label_en: "Larger snap tolerance", label_zh: "增大吸附容差" },
     Shortcut { keys: "Esc", label_en: "Cancel current mode", label_zh: "取消当前模式" },
 ];
 
@@ -4244,6 +4255,17 @@ pub(crate) enum Command {
     Ungroup,
     Search,
     Palette,
+    AddRect,
+    AddFrame,
+    AddEllipse,
+    AddText,
+    TogglePen,
+    TogglePlayback,
+    ZoomFit,
+    Zoom100,
+    ZoomSelection,
+    SnapLess,
+    SnapMore,
 }
 
 /// A key plus modifiers that resolves to a command. This is the single source
@@ -4273,15 +4295,32 @@ pub(crate) const BINDINGS: &[Binding] = &[
     Binding { key: "g", platform: true, shift: true, alt: false, command: Command::Ungroup },
     Binding { key: "f", platform: true, shift: false, alt: false, command: Command::Search },
     Binding { key: "/", platform: true, shift: false, alt: false, command: Command::Palette },
+    Binding { key: "r", platform: false, shift: false, alt: false, command: Command::AddRect },
+    Binding { key: "f", platform: false, shift: false, alt: false, command: Command::AddFrame },
+    Binding { key: "e", platform: false, shift: false, alt: false, command: Command::AddEllipse },
+    Binding { key: "t", platform: false, shift: false, alt: false, command: Command::AddText },
+    Binding { key: "p", platform: false, shift: false, alt: false, command: Command::TogglePen },
+    Binding { key: "space", platform: false, shift: false, alt: false, command: Command::TogglePlayback },
+    Binding { key: "0", platform: false, shift: false, alt: false, command: Command::ZoomFit },
+    Binding { key: "1", platform: false, shift: false, alt: false, command: Command::Zoom100 },
+    Binding { key: "2", platform: false, shift: false, alt: false, command: Command::ZoomSelection },
+    Binding { key: "[", platform: false, shift: false, alt: false, command: Command::SnapLess },
+    Binding { key: "]", platform: false, shift: false, alt: false, command: Command::SnapMore },
 ];
 
 /// Human readable key string for a binding, used by the panel.
 pub(crate) fn binding_display(binding: &Binding) -> String {
+    // Single characters are shown upper case; named keys keep their spelling.
+    let key = if binding.key.chars().count() == 1 {
+        binding.key.to_uppercase()
+    } else {
+        binding.key.to_owned()
+    };
     format!("{}{}{}{}",
         if binding.platform { "Cmd+" } else { "" },
         if binding.shift { "Shift+" } else { "" },
         if binding.alt { "Alt+" } else { "" },
-        binding.key.to_uppercase())
+        key)
 }
 
 /// Resolve a key press against the shared table. Shifted letters arrive
@@ -6216,7 +6255,7 @@ mod tests {
         // Every binding is also listed in the documented panel table.
         for binding in BINDINGS {
             let display = binding_display(binding);
-            assert!(SHORTCUTS.iter().any(|shortcut| shortcut.keys == display), "{display}");
+            assert!(SHORTCUTS.iter().any(|shortcut| shortcut.keys.eq_ignore_ascii_case(&display)), "{display}");
         }
     }
 
