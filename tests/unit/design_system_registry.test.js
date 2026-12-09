@@ -55,8 +55,8 @@ describe("design system registry", () => {
     expect(GETDESIGN_MD_CATEGORIES).toHaveLength(6);
     expect(Object.keys(STRINGERS_DESIGN_SYSTEMS)).toHaveLength(301);
     expect(Object.keys(SCREENBENCH_DESIGN_SYSTEMS)).toHaveLength(28);
-    // 301 Stringers styles + 28 ScreenBench styles + 300 Stringers brands.
-    expect(COMMUNITY_STYLE_PRESETS).toHaveLength(629);
+    // 301 Stringers styles + 28 ScreenBench styles + 300 Stringers brands + 22 cn styles.
+    expect(COMMUNITY_STYLE_PRESETS).toHaveLength(651);
     expect(COMMUNITY_STYLE_PRESETS.map((system) => system.id)).toEqual(Object.keys(CATALOG_DESIGN_SYSTEMS));
     expect(STRINGERS_APP_TYPES).toHaveLength(6);
     for (const preset of presets) {

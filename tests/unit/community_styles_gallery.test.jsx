@@ -17,7 +17,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-styles-gallery"');
     expect(html).toContain('data-testid="community-style-stage"');
-    expect(html).toContain("629 / 629");
+    expect(html).toContain("651 / 651");
     expect(html).toContain('data-testid="community-style-card-native"');
     expect(html).toContain('data-testid="community-style-mode-light"');
     expect(html).toContain('data-testid="community-style-mode-dark"');

@@ -1,3 +1,4 @@
+import { CN_STYLES } from "./cn_styles_index.js";
 import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
@@ -173,11 +174,32 @@ function brandWithReferences(style) {
 export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(STRINGERS_BRANDS.map(brandWithReferences), "Stringers"),
 );
+
+/** A cn-* style carries its own reference set: mobile, web, and the thumbnail cover. */
+function cnWithReferences(style) {
+  const mobile = `community/brand-references/${style.slug}-cn-mobile.png`;
+  const web = `community/brand-references/${style.slug}-cn-web.png`;
+  const thumb = `community/brand-references/thumbs/${style.slug}.png`;
+  return {
+    ...style,
+    coverImage: thumb,
+    previews: [
+      { label: "Mobile", src: mobile },
+      { label: "Web", src: web },
+    ],
+  };
+}
+
+/** Original VOO styles for Chinese products (cn-* DESIGN.md + GPT Image references). */
+export const CN_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(CN_STYLES.map(cnWithReferences), "VOO"),
+);
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
   ...STRINGERS_BRAND_DESIGN_SYSTEMS,
+  ...CN_DESIGN_SYSTEMS,
 });
 
 export const DESIGN_SYSTEMS = Object.freeze({

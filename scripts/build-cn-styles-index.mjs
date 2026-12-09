@@ -1,0 +1,138 @@
+#!/usr/bin/env node
+/**
+ * Builds the index entries for the cn-* community styles from their DESIGN.md
+ * frontmatter, and writes src/canvas/cn_styles_index.js.
+ *
+ * Each style gets the same shape the Stringers brand index uses: id, name, a
+ * short tagline, fits, mode, palette, font, and the spec URL. Reference images
+ * come from brand_reference_sets.js, so the thumbnail and full set stay in
+ * one place. Run after scripts/generate-cn-style-refs.py.
+ */
+
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const DESIGN_DIR = resolve(ROOT, "public/community/design-md");
+const OUT = resolve(ROOT, "src/canvas/cn_styles_index.js");
+
+function frontmatter(md) {
+  const match = md.match(/^---\n([\s\S]*?)\n---/);
+  return match ? match[1] : "";
+}
+
+function field(fm, key) {
+  const match = fm.match(new RegExp(`^${key}:\\s*"?(.*?)"?$`, "m"));
+  return match ? match[1].trim() : "";
+}
+
+function colors(fm) {
+  const out = {};
+  const block = fm.match(/^colors:\n((?:  .*\n?)*)/m);
+  if (!block) return out;
+  for (const line of block[1].split("\n")) {
+    const m = line.match(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/);
+    if (m) out[m[1]] = m[2];
+  }
+  return out;
+}
+
+/**
+ * Map a style's own colour names onto the standard roles designSystemColors()
+ * reads (paper, white, soft, ink, secondary, brand, line). Without this every
+ * role is undefined, and the generated prompt says "undefined". The mapping
+ * follows the spec's colour token table, so the spec stays the only source.
+ */
+const ROLE_MAP = {
+  canvas: "paper",
+  surface: "white",
+  raised: "soft",
+  ink: "ink",
+  "ink-2": "secondary",
+  hairline: "line",
+};
+
+function roleColors(own) {
+  const out = {};
+  for (const [name, hex] of Object.entries(own)) {
+    if (ROLE_MAP[name]) out[ROLE_MAP[name]] = hex;
+  }
+  // The first accent colour that is not a neutral role is the primary action.
+  const accent = Object.entries(own).find(([name]) => !ROLE_MAP[name])?.[1];
+  out.brand = out.brand ?? accent ?? own.ink ?? "#000000";
+  out.brandHover = out.brand;
+  out.brandInk = "#FFFFFF";
+  out.paper = out.paper ?? own.canvas ?? "#FFFFFF";
+  out.white = out.white ?? own.surface ?? "#FFFFFF";
+  out.soft = out.soft ?? own.raised ?? out.paper;
+  out.ink = out.ink ?? own.ink ?? "#000000";
+  out.secondary = out.secondary ?? own["ink-2"] ?? out.ink;
+  // Prefer the explicit hairline from the spec; never borrow the secondary text colour.
+  out.line = own.hairline ?? out.line ?? out.soft;
+  return out;
+}
+
+function fontLine(md) {
+  const match = md.match(/^- 字体[^\n]*|^\s*display:\s*"([^"]+)"/m);
+  return match ? (match[1] ?? "PingFang SC") : "PingFang SC";
+}
+
+/** Relative luminance of a hex colour, so a dark canvas is detected whatever its first digit is. */
+function isDarkColor(hex) {
+  if (typeof hex !== "string" || !/^#[0-9A-Fa-f]{6}$/.test(hex)) return false;
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
+    const s = v / 255;
+    return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25;
+}
+
+const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
+  .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
+  .map((d) => d.name)
+  .sort();
+
+const entries = [];
+for (const slug of dirs) {
+  const md = readFileSync(resolve(DESIGN_DIR, slug, "DESIGN.md"), "utf8");
+  const fm = frontmatter(md);
+  const description = field(fm, "description");
+  const headingMatch = md.match(/^# (.+?) · 设计规范/m);
+  const nameZh = headingMatch ? headingMatch[1] : slug;
+  // The style's display name is the part before the first full stop of the
+  // description, e.g. "双十一大促 · 活动营销" -> "双十一大促".
+  const shortZh = (description.split("。")[0] ?? nameZh).split(" · ")[0].trim();
+  const tagline = (description.split("。")[0] ?? description).trim();
+  const mode = /深色|dark/i.test(description) || isDarkColor(colors(fm).canvas) ? "dark" : "light";
+  entries.push({
+    id: `cn-${slug.replace(/^cn-/, "")}`,
+    slug,
+    name: shortZh,
+    nameZh: shortZh,
+    tagline,
+    taglineZh: tagline,
+    fits: tagline,
+    mode,
+    appTypes: ["cn-lifestyle"],
+    coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
+      ? `community/brand-references/thumbs/${slug}.png`
+      : `community/brand-references/${slug}-cn-mobile.png`,
+    cardUrl: `community/design-md/${slug}/DESIGN.md`,
+    designMdUrl: `community/design-md/${slug}/DESIGN.md`,
+    sourceName: "VOO 原创",
+    sourceUrl: `community/design-md/${slug}/DESIGN.md`,
+    colors: roleColors(colors(fm)),
+    font: fontLine(md),
+  });
+}
+
+const output = `/**
+ * Generated by scripts/build-cn-styles-index.mjs from public/community/design-md/cn-*.
+ * Original VOO styles for Chinese products. Do not edit by hand.
+ */
+export const CN_STYLES = Object.freeze(${JSON.stringify(entries, null, 2)});
+`;
+writeFileSync(OUT, output, "utf8");
+console.log(`wrote ${entries.length} cn-* styles to ${OUT}`);
