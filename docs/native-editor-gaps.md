@@ -12,6 +12,9 @@ keyed by a render content signature) and C4 is fixed (SVG masks import as
 luminance/alpha mask containers; mask and clip on one element nest mask then
 clip). Mask content that is text or images is still skipped.
 
+Batch 4: C5 is fixed (group transforms bake into path geometry and text/image
+nodes keep rotation, skew and mirror extras; skew is stored, not yet rendered).
+
 Batch 2: A9 is fixed (case applies per run segment) and A7 is fixed (the
 CoreText bitmap draws the selection and IME marked range with exact line
 offsets, cached per range). A1 and A2 are blocked by GPUI's public API (no

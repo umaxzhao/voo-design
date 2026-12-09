@@ -61,6 +61,46 @@ fn walk(group: &usvg::Group, document: &mut Document, assets: &mut Vec<Asset>) {
 /// Convert usvg text chunks into editable text nodes. The first span of a
 /// chunk provides the style; mixed-style chunks keep their full text but one
 /// style. Positions are baselines, converted to the node's top-left box.
+/// Rotation, skew and mirror of a matrix, kept on nodes whose geometry is not
+/// baked (paths are transformed point by point instead).
+#[derive(Debug, PartialEq)]
+struct TransformParts {
+    rotation: f32,
+    skew: f32,
+    mirrored: bool,
+}
+
+fn transform_parts(transform: Transform) -> TransformParts {
+    let (a, b, c, d) = (transform.sx, transform.ky, transform.kx, transform.sy);
+    let scale_x = (a * a + b * b).sqrt();
+    if scale_x < 1e-6 {
+        return TransformParts { rotation: 0.0, skew: 0.0, mirrored: a * d - b * c < 0.0 };
+    }
+    let (cos, sin) = (a / scale_x, b / scale_x);
+    let rotation = sin.atan2(cos).to_degrees();
+    // Remove the rotation: what remains is a shear plus a y scale.
+    let shear = c * cos + d * sin;
+    let scale_y = (-c * sin + d * cos).abs().max(1e-6);
+    TransformParts {
+        rotation,
+        skew: (shear / scale_y).atan().to_degrees(),
+        mirrored: a * d - b * c < 0.0,
+    }
+}
+
+fn apply_transform_parts(node: &mut Node, transform: &Transform) {
+    let parts = transform_parts(*transform);
+    if parts.rotation.abs() > 0.01 {
+        node.extra.insert("rotation".into(), Value::from(parts.rotation));
+    }
+    if parts.skew.abs() > 0.01 {
+        node.extra.insert("skew".into(), Value::from(parts.skew));
+    }
+    if parts.mirrored {
+        node.extra.insert("flipH".into(), Value::Bool(true));
+    }
+}
+
 fn add_text(text: &usvg::Text, document: &mut Document) {
     let transform = text.abs_transform();
     for chunk in text.chunks() {
@@ -88,6 +128,7 @@ fn add_text(text: &usvg::Text, document: &mut Document) {
         let mut node = Node::rect(x, baseline_y - font_size * 0.8, width, font_size * 1.25);
         node.kind = "text".into();
         node.fill = Some(color);
+        apply_transform_parts(&mut node, &transform);
         node.extra.insert("text".into(), Value::String(content.to_owned()));
         node.extra.insert("fontSize".into(), Value::from(font_size));
         if let Some(span) = span {
@@ -185,6 +226,7 @@ fn add_image(image: &usvg::Image, document: &mut Document, assets: &mut Vec<Asse
     node.kind = "image".into();
     node.fill = None;
     node.extra.insert("imageId".into(), Value::String(asset_id));
+    apply_transform_parts(&mut node, &image.abs_transform());
     document.add(node);
 }
 
@@ -364,6 +406,26 @@ mod tests {
         assert_eq!(mask.clip_to(), Some(clip.id.as_str()), "mask is clipped after masking");
         assert!(document.nodes.iter().any(|node| node.kind != "group"
             && node.clip_to() == Some(mask.id.as_str())));
+    }
+
+    #[test]
+    fn transform_parts_decompose_rotation_skew_and_mirror() {
+        let identity = transform_parts(Transform::identity());
+        assert_eq!(identity, TransformParts { rotation: 0.0, skew: 0.0, mirrored: false });
+        let translated = transform_parts(Transform::from_translate(10.0, 20.0));
+        assert_eq!(translated.rotation, 0.0);
+        let rotated = transform_parts(Transform::from_rotate(30.0));
+        assert!((rotated.rotation - 30.0).abs() < 0.01, "{rotated:?}");
+        assert!(!rotated.mirrored);
+        // Nested rotations add up.
+        let nested = Transform::from_rotate(20.0).pre_concat(Transform::from_rotate(15.0));
+        assert!((transform_parts(nested).rotation - 35.0).abs() < 0.01);
+        // Skew is reported, never dropped.
+        let skewed = Transform { sx: 1.0, ky: 0.0, kx: 0.35, sy: 1.0, tx: 0.0, ty: 0.0 };
+        assert!(transform_parts(skewed).skew.abs() > 10.0);
+        // A horizontal mirror is detected.
+        let mirrored = Transform::from_scale(-1.0, 1.0);
+        assert!(transform_parts(mirrored).mirrored);
     }
 
     #[test]
