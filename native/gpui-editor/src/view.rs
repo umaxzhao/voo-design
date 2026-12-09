@@ -3924,6 +3924,26 @@ fn svg_node_effects(node: &Node) -> Option<String> {
     Some(format!("    <filter id=\"fx-{}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n{primitives}    </filter>\n", node.id))
 }
 
+/// The node's silhouette as an SVG element without paint attributes.
+fn svg_shape_markup(node: &Node) -> Option<String> {
+    match node.kind.as_str() {
+        "ellipse" => Some(format!(
+            "<ellipse cx=\"{}\" cy=\"{}\" rx=\"{}\" ry=\"{}\"",
+            node.x + node.width / 2.0, node.y + node.height / 2.0,
+            node.width / 2.0, node.height / 2.0)),
+        "path" => {
+            let data = node.extra.get("svgPath").and_then(Value::as_array)
+                .map(|segments| svg_commands(segments))
+                .or_else(|| svg_pen_path(node))?;
+            Some(format!("<path d=\"{}\"", data.trim_end()))
+        }
+        "rect" | "group" => Some(format!(
+            "<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"",
+            node.x, node.y, node.width, node.height)),
+        _ => None,
+    }
+}
+
 fn svg_commands(segments: &[Value]) -> String {
     let mut out = String::new();
     for segment in segments {
@@ -4083,6 +4103,23 @@ pub(crate) fn document_to_svg_with(
         out.push_str("  </defs>\n");
     }
     let mut crop_defs = String::new();
+    // Inside/outside strokes paint a clipped or masked doubled stroke.
+    for node in &document.nodes {
+        let effect_stroke = node.extra.get("stroke").and_then(Value::as_str).is_none()
+            && node.extra.get("effects").and_then(|effects| effects.get("stroke"))
+                .filter(|stroke| stroke.get("enabled").and_then(Value::as_bool) == Some(true))
+                .is_some();
+        if !effect_stroke { continue; }
+        let Some(shape) = svg_shape_markup(node) else { continue };
+        match stroke_position(node) {
+            "inside" => crop_defs.push_str(&format!(
+                "    <clipPath id=\"self-{}\">{shape}/></clipPath>\n", node.id)),
+            "outside" => crop_defs.push_str(&format!(
+                "    <mask id=\"outside-{}\" maskUnits=\"userSpaceOnUse\" x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\"><rect x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\" fill=\"white\"/>{shape} fill=\"black\"/></mask>\n",
+                node.id)),
+            _ => {}
+        }
+    }
     for node in &document.nodes {
         if node.kind != "image" { continue; }
         let radii = node_corner_radii(node, 1.0);
@@ -4219,10 +4256,29 @@ pub(crate) fn document_to_svg_with(
                     .unwrap_or("inside"),
             )),
         };
-        let stroke_attrs = match &stroke_info {
+        let mut stroke_attrs = match &stroke_info {
             Some((color, width, _)) => format!(" stroke=\"{}\" stroke-width=\"{}\"" , svg_escape(color), width),
             None => String::new(),
         };
+        // A centered SVG stroke cannot express inside/outside, so those are
+        // painted as a doubled stroke clipped to (or masked away from) the shape.
+        let stroke_overlay = match &stroke_info {
+            Some((color, width, position)) if *position != "center" => {
+                svg_shape_markup(node).map(|shape| {
+                    let wrapper = if *position == "inside" {
+                        format!("  <g clip-path=\"url(#self-{})\">\n", node.id)
+                    } else {
+                        format!("  <g mask=\"url(#outside-{})\">\n", node.id)
+                    };
+                    format!("{wrapper}    {shape} fill=\"none\" stroke=\"{}\" stroke-width=\"{}\"{transform}/>\n  </g>\n",
+                        svg_escape(color), width * 2.0)
+                }).unwrap_or_default()
+            }
+            _ => String::new(),
+        };
+        if !stroke_overlay.is_empty() {
+            stroke_attrs = String::new();
+        }
         match node.kind.as_str() {
             "image" => {
                 let radii = node_corner_radii(node, 1.0);
@@ -4452,6 +4508,7 @@ pub(crate) fn document_to_svg_with(
                     node.x, node.y, node.width, node.height, svg_escape(fill)));
             }
         }
+        out.push_str(&stroke_overlay);
         for _ in 0..wrappers {
             out.push_str("  </g>\n");
         }
@@ -4947,7 +5004,9 @@ mod tests {
         }));
         document.add(node.clone());
         let svg = document_to_svg(&document, &[]);
-        assert!(svg.contains("stroke=\"#0000ff\" stroke-width=\"5\""), "{svg}");
+        // Inside strokes export as a doubled stroke clipped to the shape.
+        assert!(svg.contains("stroke=\"#0000ff\" stroke-width=\"10\""), "{svg}");
+        assert!(svg.contains("<clipPath id=\"self-"));
         // A node stroke takes precedence, so the effect never strokes twice.
         node.fill = Some("#123456".into());
         node.extra.insert("stroke".into(), Value::String("#ff0000".into()));
@@ -5286,6 +5345,28 @@ mod tests {
         // A different opacity is a different entry, so undo repaints at once.
         let opaque = styled_image(&cache, "a", source, None, 1.0).unwrap();
         assert!(Arc::ptr_eq(&opaque, source));
+    }
+
+    #[test]
+    fn inside_and_outside_strokes_export_exact_geometry() {
+        let mut document = Document::new(200.0, 200.0);
+        let mut inside = Node::rect(20.0, 20.0, 60.0, 60.0);
+        inside.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#0000ff", "width": 4, "position": "inside" }
+        }));
+        document.add(inside);
+        let mut outside = Node::rect(100.0, 20.0, 60.0, 60.0);
+        outside.extra.insert("effects".into(), serde_json::json!({
+            "stroke": { "enabled": true, "color": "#00ff00", "width": 4, "position": "outside" }
+        }));
+        document.add(outside);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("<clipPath id=\"self-"), "{svg}");
+        assert!(svg.contains("<mask id=\"outside-"));
+        // The doubled stroke is clipped, the main element carries no stroke.
+        assert!(svg.contains("stroke-width=\"8\""));
+        assert_eq!(svg.matches("stroke-width=\"8\"").count(), 2);
+        assert_eq!(svg.matches("stroke-width=\"4\"").count(), 0);
     }
 
     #[test]
