@@ -52,7 +52,7 @@ async function aiRequest(tag) {
     if (await onboarding.count()) await onboarding.getByRole("button").first().click().catch(() => {});
   }
   if (!(await page.locator('[data-testid="design-editor"]').count())) {
-    await page.getByRole("button", { name: "落地页6.voo", exact: true }).first().click();
+    await page.locator('input[type=file]').first().setInputFiles("C:\\Data\\VOO-reference-study-20261206\\qa-artifacts\\voo-bot-12-shots-1207\\VOO Create - 12 Shot Launch - Motion.voo");
     await page.locator('[data-testid="design-editor"]').waitFor({ timeout: 90000 });
   }
   await page.waitForFunction(() => Boolean(window.__vooEditor), null, { timeout: 30000 });
