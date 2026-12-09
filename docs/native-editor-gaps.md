@@ -7,9 +7,10 @@ Batch 1 (text + compositing consistency) is done: A3, A4, A5 and B1 are fixed
 on main; the rows stay for their acceptance criteria.
 
 Batch 3: B4 is fixed (inside rings stay on the node, centered/outside rings
-are siblings of the clipping frame) and B6 is fixed (the raster fallback is
-keyed by a render content signature, so selection or caret changes do not
-re-render).
+are siblings of the clipping frame), B6 is fixed (the raster fallback is
+keyed by a render content signature) and C4 is fixed (SVG masks import as
+luminance/alpha mask containers; mask and clip on one element nest mask then
+clip). Mask content that is text or images is still skipped.
 
 Batch 2: A9 is fixed (case applies per run segment) and A7 is fixed (the
 CoreText bitmap draws the selection and IME marked range with exact line

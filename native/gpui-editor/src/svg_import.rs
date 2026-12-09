@@ -28,11 +28,22 @@ fn walk(group: &usvg::Group, document: &mut Document, assets: &mut Vec<Asset>) {
     for node in group.children() {
         match node {
             UsvgNode::Group(child) => {
+                let base = child.abs_transform();
                 let clip = child.clip_path()
-                    .map(|clip| add_clip_container(child.abs_transform(), clip, document));
+                    .map(|clip| add_mask_container(base, clip.root(), None, document));
+                let mask = child.mask()
+                    .map(|mask| add_mask_container(base, mask.root(), Some(mask.kind()), document));
+                // SVG applies the mask first and the clip after it, so the mask
+                // container is itself clipped by the clip container.
+                if let (Some(mask_id), Some(clip_id)) = (&mask, &clip) {
+                    if let Some(container) = document.nodes.iter_mut().find(|node| node.id == *mask_id) {
+                        container.extra.insert("clipTo".into(), Value::String(clip_id.clone()));
+                    }
+                }
+                let container = mask.or(clip);
                 let start = document.nodes.len();
                 walk(child, document, assets);
-                if let Some(container) = clip {
+                if let Some(container) = container {
                     for node in &mut document.nodes[start..] {
                         if node.parent_id.is_none() && !node.is_mask() && node.clip_to().is_none() {
                             node.extra.insert("clipTo".into(), Value::String(container.clone()));
@@ -103,16 +114,24 @@ fn family_name(font: &usvg::Font) -> Option<String> {
     }))
 }
 
-/// Import a clip path as an invisible container that `clipTo` references.
-fn add_clip_container(base: Transform, clip: &usvg::ClipPath, document: &mut Document) -> String {
+/// Import a clip path or mask as an invisible container that `clipTo`
+/// references. A mask keeps its luminance/alpha kind.
+fn add_mask_container(base: Transform, content: &usvg::Group, mask_type: Option<usvg::MaskType>, document: &mut Document) -> String {
     let mut container = Node::frame(0.0, 0.0, 1.0, 1.0);
     container.kind = "group".into();
     container.is_frame = false;
     container.fill = None;
     container.extra.remove("clipContent");
     container.extra.insert("isMask".into(), Value::Bool(true));
+    if let Some(mask_type) = mask_type {
+        let kind = match mask_type {
+            usvg::MaskType::Luminance => "luminance",
+            usvg::MaskType::Alpha => "alpha",
+        };
+        container.extra.insert("maskType".into(), Value::String(kind.into()));
+    }
     let id = document.add(container);
-    walk_clip(clip.root(), base, document, &id);
+    walk_clip(content, base, document, &id);
 
     let children: Vec<(f32, f32, f32, f32)> = document.nodes.iter()
         .filter(|node| node.parent_id.as_deref() == Some(id.as_str()))
@@ -316,12 +335,35 @@ mod tests {
         assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("linear-gradient(")));
         assert!(paths.iter().any(|node| node.fill.as_deref().unwrap_or("").starts_with("#")));
         // The <g clip-path> group is imported as an invisible mask container.
-        let container = document.nodes.iter().find(|node| node.is_mask()).expect("mask container");
-        assert!(document.nodes.iter().any(|node| node.clip_to() == Some(container.id.as_str())));
-        assert!(document.hit_test(container.x + 1.0, container.y + 1.0)
+        let containers: Vec<&Node> = document.nodes.iter().filter(|node| node.is_mask()).collect();
+        assert_eq!(containers.len(), 2, "clip and mask containers");
+        assert!(containers.iter().any(|node| node.mask_type() == "luminance"));
+        // The fixture masks the rect and clips the group, on different elements.
+        let mask = containers.iter().find(|node| node.mask_type() == "luminance").unwrap();
+        assert!(document.nodes.iter().any(|node| node.clip_to() == Some(mask.id.as_str())));
+        assert!(document.hit_test(mask.x + 1.0, mask.y + 1.0)
             .map(|node| !node.is_mask()).unwrap_or(true));
         let svg = crate::view::document_to_svg(&document, &[]);
         assert!(svg.contains("clipmask-"), "container clip was not exported");
+    }
+
+    #[test]
+    fn mask_and_clip_on_the_same_element_nest_mask_then_clip() {
+        let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">
+            <defs>
+                <clipPath id="c"><rect x="10" y="10" width="80" height="80"/></clipPath>
+                <mask id="m"><rect width="100" height="100" fill="white"/></mask>
+            </defs>
+            <g clip-path="url(#c)" mask="url(#m)"><rect x="20" y="20" width="40" height="40" fill="#112233"/></g>
+        </svg>"##;
+        let (document, _) = import_svg(svg).unwrap();
+        let containers: Vec<&Node> = document.nodes.iter().filter(|node| node.is_mask()).collect();
+        assert_eq!(containers.len(), 2);
+        let mask = containers.iter().find(|node| node.mask_type() == "luminance").unwrap();
+        let clip = containers.iter().find(|node| node.mask_type() != "luminance").unwrap();
+        assert_eq!(mask.clip_to(), Some(clip.id.as_str()), "mask is clipped after masking");
+        assert!(document.nodes.iter().any(|node| node.kind != "group"
+            && node.clip_to() == Some(mask.id.as_str())));
     }
 
     #[test]
