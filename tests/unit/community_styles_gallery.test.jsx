@@ -48,6 +48,18 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(nextCardIndex(0, "Tab", 4, 24)).toBe(0);
   });
 
+  it("handles empty, single and filtered card lists", () => {
+    expect(nextCardIndex(0, "ArrowDown", 4, 0)).toBe(0);
+    expect(nextCardIndex(0, "ArrowRight", 4, 1)).toBe(0);
+    expect(nextCardIndex(1, "ArrowDown", 4, 2)).toBe(1);
+    expect(nextCardIndex(2, "ArrowDown", 3, 8)).toBe(5);
+    expect(nextCardIndex(5, "ArrowUp", 3, 8)).toBe(2);
+    expect(nextCardIndex(6, "ArrowRight", 3, 8)).toBe(7);
+    expect(nextCardIndex(7, "ArrowDown", 3, 8)).toBe(7);
+    expect(nextCardIndex(0, "ArrowUp", 4, 24)).toBe(0);
+    expect(nextCardIndex(5, "ArrowRight", 2, 6)).toBe(5);
+  });
+
   it("renders a keyboard-usable, touch-sized search field", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="" />);
     expect(html).toContain('data-testid="community-style-search"');
