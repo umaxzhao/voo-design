@@ -1842,6 +1842,9 @@ impl Clipboard {
     }
 }
 
+/// Undo entries kept; older snapshots are dropped to bound memory.
+pub const HISTORY_LIMIT: usize = 200;
+
 pub struct History {
     document: Document,
     undo: Vec<Document>,
@@ -1866,6 +1869,9 @@ impl History {
         self.document.reflow();
         self.document.touch();
         self.undo.push(previous);
+        if self.undo.len() > HISTORY_LIMIT {
+            self.undo.remove(0);
+        }
         self.redo.clear();
         Ok(())
     }
@@ -1875,6 +1881,9 @@ impl History {
         self.document.reflow();
         self.document.touch();
         self.undo.push(previous);
+        if self.undo.len() > HISTORY_LIMIT {
+            self.undo.remove(0);
+        }
         self.redo.clear();
     }
 
@@ -3234,6 +3243,21 @@ mod tests {
         assert_eq!(build(2), 2);
         assert_eq!(builds.get(), 2);
         assert_eq!(build(1), 3, "an older revision is a miss, never a stale hit");
+    }
+
+    #[test]
+    fn history_drops_the_oldest_entries_past_its_limit() {
+        let mut document = Document::new(800.0, 600.0);
+        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let mut history = History::new(document);
+        for _ in 0..(HISTORY_LIMIT + 20) {
+            history.commit(|document| document.move_nodes(&HashSet::from([id.clone()]), 1.0, 0.0)).unwrap();
+        }
+        let mut undos = 0;
+        while history.undo() {
+            undos += 1;
+        }
+        assert_eq!(undos, HISTORY_LIMIT);
     }
 
     #[test]

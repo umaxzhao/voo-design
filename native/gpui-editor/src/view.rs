@@ -5156,6 +5156,25 @@ mod tests {
     }
 
     #[test]
+    fn styled_images_scale_a_real_decoded_png_once() {
+        let mut encoded = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(3, 2, image::Rgba([200, 100, 50, 255])))
+            .write_to(&mut encoded, image::ImageFormat::Png).unwrap();
+        let assets = [Asset { id: "a".into(), mime: "image/png".into(), bytes: encoded.into_inner() }];
+        let images = decode_images(&assets);
+        let source = images.get("a").unwrap();
+        let cache: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
+        let half = styled_image(&cache, "a", source, None, 0.5).unwrap();
+        assert_eq!(half.as_bytes(0).unwrap()[3], 128);
+        // The cached bitmap is reused, not rebuilt every frame.
+        let same = styled_image(&cache, "a", source, None, 0.5).unwrap();
+        assert!(Arc::ptr_eq(&half, &same));
+        // A different opacity is a different entry, so undo repaints at once.
+        let opaque = styled_image(&cache, "a", source, None, 1.0).unwrap();
+        assert!(Arc::ptr_eq(&opaque, source));
+    }
+
+    #[test]
     fn marquee_bounds_normalizes_corner_order() {
         let bounds = marquee_bounds(point(px(90.0), px(70.0)), point(px(10.0), px(20.0)));
         assert_eq!(f32::from(bounds.origin.x), 10.0);
