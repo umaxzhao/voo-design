@@ -3260,6 +3260,70 @@ mod tests {
         assert_eq!(undos, HISTORY_LIMIT);
     }
 
+    /// Deterministic LCG so a failing sequence is reproducible.
+    struct Rng(u64);
+
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0
+        }
+
+        fn pick(&mut self, count: usize) -> usize {
+            (self.next() >> 33) as usize % count.max(1)
+        }
+    }
+
+    #[test]
+    fn random_edit_sequences_keep_the_document_valid() {
+        for seed in [7u64, 42, 1234] {
+            let mut history = History::new(Document::new(800.0, 600.0));
+            let initial = serde_json::to_string(history.document()).unwrap();
+            history.commit(|document| {
+                for index in 0..10 {
+                    let mut node = Node::rect(index as f32 * 30.0, index as f32 * 20.0, 40.0, 30.0);
+                    if index % 3 == 0 { node = Node::frame(node.x, node.y, 120.0, 90.0); }
+                    document.add(node);
+                }
+                Ok(())
+            }).unwrap();
+
+            let mut rng = Rng(seed);
+            // Stay below HISTORY_LIMIT so every step is still undoable.
+            for step in 0..150 {
+                let ids: Vec<String> = history.document().nodes.iter().map(|node| node.id.clone()).collect();
+                if ids.is_empty() { break; }
+                let id = ids[rng.pick(ids.len())].clone();
+                let other = ids[rng.pick(ids.len())].clone();
+                let operation = rng.pick(10);
+                let before = serde_json::to_string(history.document()).unwrap();
+                // Some operations are legitimately invalid for the picked ids.
+                let result = history.commit(|document| match operation {
+                    0 => document.move_nodes(&HashSet::from([id.clone()]), 3.0, -2.0),
+                    1 => document.resize_subtree(&id, 10.0, 10.0, 40.0, 30.0),
+                    2 => document.rotate_node(&id, 15.0),
+                    3 => document.reorder(&id, true).map(|_| ()),
+                    4 => document.group(&HashSet::from([id.clone(), other.clone()])).map(|_| ()),
+                    5 => document.duplicate_subtrees(&HashSet::from([id.clone()])).map(|_| ()),
+                    6 => document.remove_subtrees(&HashSet::from([id.clone()])),
+                    7 => document.align_nodes(&HashSet::from([id.clone(), other.clone()]), "left"),
+                    8 => document.distribute_nodes(&HashSet::from([id.clone(), other.clone()]), true),
+                    _ => document.move_subtree(&id, &other, DropPosition::Into).map(|_| ()),
+                });
+                let after = serde_json::to_string(history.document()).unwrap();
+                if result.is_err() && before != after {
+                    panic!("orphan mutation at seed {seed} step {step} operation {operation}: {result:?}");
+                }
+                history.document().validate()
+                    .unwrap_or_else(|error| panic!("seed {seed} step {step}: {error}"));
+            }
+
+            // Every step is undoable back to the document we started from.
+            while history.undo() {}
+            assert_eq!(serde_json::to_string(history.document()).unwrap(), initial, "seed {seed}");
+        }
+    }
+
     #[test]
     fn serde_preserves_unknown_document_and_node_fields() {
         let input = serde_json::json!({
