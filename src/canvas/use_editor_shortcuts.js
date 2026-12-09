@@ -30,7 +30,7 @@ function handlePanelTab(event, context) {
   if (event.key !== "Tab" || event.isComposing) return false;
   if (
     event.target.closest?.(
-      "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer]",
+      "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer], [data-testid='editor-layers-panel'], [data-testid='editor-properties-panel']",
     )
   )
     return false;
