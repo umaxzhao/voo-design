@@ -47,3 +47,31 @@ within one platform (two runs give identical hashes).
 **Out of scope.** FPS numbers under software rendering (SwiftShader) are an
 environment boundary of their own and are recorded separately under
 `docs/performance/`.
+
+## GUI startup and screen capture in WSL
+
+**Measured** (2026-12-10, WSL2, AppImage `VOO Create_1.0.0-beta.16_amd64.AppImage`):
+
+| Check | Result |
+| --- | --- |
+| Window creation on WSLg (`DISPLAY=:0`) | passes: process alive, `xdotool` finds window `VOO Create`, geometry 1440x900 |
+| Window creation under Xvfb | passes: same window, screenshot captured (1778 colors, mean 0.065) |
+| Screenshot on WSLg via `import -window` | fails: `unable to read X window image: Resource temporarily unavailable`; window position reported as negative offsets |
+| AppImage without FUSE | runs: no `fusermount` in WSL, the runtime falls back to self-extraction |
+| Package contents | desktop file, `.DirIcon`/PNG, `usr/bin/voo-design-tauri`, MCP resources at `usr/lib/VOO Create/mcp` |
+| `ldd` of the bundled binary | no missing shared libraries |
+
+The WSLg capture failure is a property of the headless WSLg compositor, not of
+the app: the same window is captured normally under Xvfb. Gdk "no seat"
+warnings in a headless session are expected.
+
+## Not yet measured
+
+Recorded so they are not mistaken for verified behavior:
+
+- native open/save dialogs and file drag-and-drop on Linux
+- window controls, title bar and maximize state under a real window manager
+- IME input, HiDPI scaling, tray icon
+- hardware GPU rendering and real (non-software) FPS
+- AppImage installation via a desktop environment (desktop entry, icon cache)
+
