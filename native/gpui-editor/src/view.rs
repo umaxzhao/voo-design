@@ -2011,15 +2011,13 @@ impl EditorView {
                 if let Some((stroke_color, width)) = stroke {
                     // GPUI cannot outline glyphs, so the outline is approximated
                     // by painting the line in eight directions around it.
-                    let run = plain_run(stroke_color.into());
+                    let run = plain_run(with_opacity(stroke_color, node.opacity).into());
                     let stroke_line = window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
                         std::slice::from_ref(&run), None);
-                    let radius = width / 2.0;
-                    for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
-                        (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
-                        let _ = stroke_line.paint(
-                            point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                    for (sx, sy) in outline_offsets(width) {
+                            let _ = stroke_line.paint(
+                            point(origin.x + px(sx), origin.y + px(sy)),
                             line_height, window, cx);
                     }
                 }
@@ -2130,15 +2128,13 @@ impl EditorView {
                     point(origin.x + px(dx), origin.y + px(dy)), line_height_line, window, cx);
             }
             if let Some((stroke_color, width)) = stroke {
-                let run = plain_run(stroke_color.into());
+                let run = plain_run(with_opacity(stroke_color, node.opacity).into());
                 let stroke_line = window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
                     std::slice::from_ref(&run), None);
-                let radius = width / 2.0;
-                for (sx, sy) in [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (0.0, -1.0),
-                    (1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+                for (sx, sy) in outline_offsets(width) {
                     let _ = stroke_line.paint(
-                        point(origin.x + px(sx * radius), origin.y + px(sy * radius)),
+                        point(origin.x + px(sx), origin.y + px(sy)),
                         line_height_line, window, cx);
                 }
             }
@@ -3523,6 +3519,16 @@ fn text_shadow(node: &Node, zoom: f32) -> Option<(f32, f32, Rgba, f32)> {
 }
 
 /// Text outline: the node's own stroke wins over the PSD stroke effect.
+/// Offsets of the outline approximation. `stroke-width` is the full
+/// centered width (SVG and CoreText agree), so the ring smears at half of it.
+fn outline_offsets(width: f32) -> [(f32, f32); 8] {
+    let radius = width.max(0.0) / 2.0;
+    [
+        (radius, 0.0), (-radius, 0.0), (0.0, radius), (0.0, -radius),
+        (radius, radius), (radius, -radius), (-radius, radius), (-radius, -radius),
+    ]
+}
+
 pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
     if let Some(stroke) = node.extra.get("stroke").and_then(Value::as_str) {
         let width = node.extra.get("strokeWidth").and_then(Value::as_f64).unwrap_or(1.0) as f32;
@@ -5367,6 +5373,15 @@ mod tests {
         assert!(svg.contains("stroke-width=\"8\""));
         assert_eq!(svg.matches("stroke-width=\"8\"").count(), 2);
         assert_eq!(svg.matches("stroke-width=\"4\"").count(), 0);
+    }
+
+    #[test]
+    fn outline_offsets_use_half_the_centered_width() {
+        let offsets = outline_offsets(10.0);
+        assert_eq!(offsets[0], (5.0, 0.0));
+        assert_eq!(offsets[2], (0.0, 5.0));
+        assert_eq!(offsets[4], (5.0, 5.0));
+        assert_eq!(outline_offsets(0.0)[0], (0.0, 0.0));
     }
 
     #[test]
