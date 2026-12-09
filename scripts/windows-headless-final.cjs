@@ -138,11 +138,15 @@ async function aiRequest(tag = "qwen") {
       timer = setTimeout(done, 1200);
     });
     const queue = [];
+    const progress = [];
     const started = performance.now();
     const result = await assembleStoryboardMp4({
       shots, width: 1280, height: 720, fps: 24, videoCodec, encodedCache: new Map(),
       isPaused: () => window.__paused === true,
-      onProgress: (_fraction, detail) => { if (Number.isFinite(detail?.encodeQueueSize)) queue.push(detail.encodeQueueSize); },
+      onProgress: (_fraction, detail) => {
+        if (Number.isFinite(detail?.encodeQueueSize)) queue.push(detail.encodeQueueSize);
+        progress.push({ at: performance.now(), frame: detail?.frame ?? null, queue: detail?.encodeQueueSize ?? null });
+      },
       drawFrame: async (ctx, shot, localFrame, _g, info) => {
         const video = shot.id === shots[0].id ? videos.a : videos.b;
         await seek(video, (shot.inPoint ?? 0) + localFrame / info.fps);
@@ -156,16 +160,16 @@ async function aiRequest(tag = "qwen") {
     });
     const bytes = new Uint8Array(await result.blob.arrayBuffer());
     let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return { ms: performance.now() - started, frames: result.frames, duration: result.duration, videoCodec, base64: btoa(binary), bytes: bytes.length, srt: buildStoryboardSrt(shots, { fps: 24 }), queue };
+    return { ms: performance.now() - started, frames: result.frames, duration: result.duration, videoCodec, base64: btoa(binary), bytes: bytes.length, srt: buildStoryboardSrt(shots, { fps: 24 }), queue, progress, pauseWindow: window.__pauseWindow };
   }, { videoCodec });
 
-  await page.evaluate(() => { window.__paused = false; });
+  await page.evaluate(() => { window.__paused = false; window.__pauseWindow = null; });
   const pausedPromise = encode();
   await sleep(1000);
   const pausedAt = Date.now();
-  await page.evaluate(() => { window.__paused = true; });
+  await page.evaluate(() => { window.__paused = true; window.__pauseWindow = { start: performance.now(), end: null }; });
   await sleep(2500);
-  await page.evaluate(() => { window.__paused = false; });
+  await page.evaluate(() => { window.__paused = false; window.__pauseWindow.end = performance.now(); });
   const pausedForMs = Date.now() - pausedAt;
   const paused = await pausedPromise;
   const clean = await encode();
@@ -186,6 +190,12 @@ async function aiRequest(tag = "qwen") {
     deltaMs: paused.ms - clean.ms,
     hashEqual: sha(Buffer.from(paused.base64, "base64")) === sha(Buffer.from(clean.base64, "base64")),
     queue: percentiles(paused.queue, [50, 95, 99]),
+    framesDuringPause: (() => {
+      const window = paused.pauseWindow;
+      if (!window?.end) return null;
+      const frames = paused.progress.filter((entry) => entry.at >= window.start && entry.at <= window.end).map((entry) => entry.frame).filter((value) => value !== null);
+      return { samples: frames.length, min: frames.length ? Math.min(...frames) : null, max: frames.length ? Math.max(...frames) : null, advanced: frames.length ? Math.max(...frames) - Math.min(...frames) : null };
+    })(),
   };
   report.h264 = {
     firstMs: paused.ms,

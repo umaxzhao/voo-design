@@ -239,7 +239,7 @@ export async function assembleStoryboardMp4({
   let doneFrames = 0;
   let reused = 0;
   const startedAt = Date.now();
-  const report = (item, frameInShot = 0) => {
+  const report = (item, frameInShot = 0, encoder = null) => {
     const fraction = Math.min(1, (doneFrames + frameInShot) / totalFrames);
     const elapsedMs = Date.now() - startedAt;
     onProgress?.(fraction, {
@@ -252,6 +252,7 @@ export async function assembleStoryboardMp4({
           : shots[item?.shotIndex]?.id ?? null,
       frame: doneFrames + frameInShot,
       totalFrames,
+      encodeQueueSize: encoder?.encodeQueueSize ?? null,
       elapsedMs,
       etaMs: fraction > 0 ? Math.round((elapsedMs * (1 - fraction)) / fraction) : null,
     });
@@ -337,7 +338,7 @@ export async function assembleStoryboardMp4({
       if (encoder.encodeQueueSize > 8) await waitForQueue(encoder);
       if (local % 4 === 3) await yieldToMain();
       if (local % 2 === 0 || local === item.frameCount - 1) {
-        report(item, local + 1);
+        report(item, local + 1, encoder);
       }
       if (encoderError) {
         ok = false;
