@@ -486,8 +486,20 @@ export function useEditorCanvasGestures({
       }
       const cancelled = event.type === "pointercancel";
       if (!gesture.moved) {
-        // A plain click on a frame title selects that frame, as Figma does.
-        if (!cancelled) handleFocusCanvas(gesture.nodeId);
+        // A plain click on a Frame surface selects the node under the pointer;
+        // only a click on genuinely empty canvas falls back to the background.
+        if (!cancelled) {
+          const engine = enginesRef.current.get(gesture.nodeId)?.engine;
+          const docPoint = engine?.toDocPoint?.(event.clientX, event.clientY);
+          const hit = docPoint ? engine?.nodeAtPoint?.(docPoint) : null;
+          if (hit && engine) {
+            const target = canvasClickTarget(engine.getDocument(), hit) ?? hit;
+            if (typeof engine.selectExactly === "function") engine.selectExactly([target.id]);
+            else engine.select?.(target.id);
+          } else {
+            handleFocusCanvas(gesture.nodeId);
+          }
+        }
         return;
       }
       if (cancelled) {
@@ -508,6 +520,7 @@ export function useEditorCanvasGestures({
     },
     [
       cameraZoom,
+      enginesRef,
       handleFocusCanvas,
       layoutById,
       moveEditorArtboard,
