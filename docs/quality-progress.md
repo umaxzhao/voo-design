@@ -1,5 +1,13 @@
 # 项目检查总进度
 
+## 2026-12-09 Windows 发布候选 r4 隔离验收
+
+- **安装包**：`C:\Data\voo_release\VOO-Create-beta16-win-x64-setup-r4.exe`，SHA256 `35f65fd2c94feeb547b59d736ab81438069f28c71ed24d19b3d9050d24c99cc0`。由含 `e60edbfc` 的源码构建，`local_engine_server.js` 与工作区 MD5 一致（`337974bc…`）。
+- **隔离引擎**（1235、真实模型目录）：视频 `/jobs` 与 `/sdcpp/v1/vid_gen` 均为 HTTP 409（约 30ms）+ `videoRuntimeUnsupported`，`/queue` 的 activeJob 为空、queued=0；`/queue.memory` 正常返回实时显存。
+- **隔离应用实例**（9225、独立 WebView2 目录，DPR 1.5）：文字生成在 11s 时取消（chip「等待中 → 生成中」）；重试完成（44s，6 节点，显存峰值 22,979 MiB / 1,347 空闲）；图片生成完成（60s，43 节点）。该窗口 2 条 `agent_llm_turn` 全部 ok，错误行 0。
+- 主引擎 1234 未重启，未卸载或删除任何模型与旧文件。
+- **交叉会话事项（不掩盖）**：`node scripts/editor-checks.mjs --check` 因并行 UI 会话新增的 `mcp_gateway` 浏览器套件尚未在模块目录中分类而失败。该问题不属于本任务，已交由对应 UI 会话处理，本会话未修改其改动。
+
 ## 2026-12-09 Windows Wan 视频适配与队列 chip 实机证据
 
 - **视频模型**：已安装 `video/wan22-ti2v-5b-q2`（Wan2.2-TI2V-5B-Q2_K.gguf、wan2.2_vae、umt5 encoder）。sd-server 能加载并识别为 Wan 2.2 TI2V；但 sd-cli 的经典工作流拒绝该模型（`this model requires a video or dedicated DGL workflow`，带 init image 也一样），sd-server 的 `/sdcpp/v1/vid_gen` 请求 300 秒内无响应。因此**两个短镜头与 MP4 未生成、未验收**，不记为通过。
