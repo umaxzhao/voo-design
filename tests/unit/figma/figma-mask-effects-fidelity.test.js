@@ -83,6 +83,36 @@ describe("Figma mask and effect fidelity", () => {
     expect(node.strokes[1].strokeOpacity).toBe(0.5);
   });
 
+  it("keeps a dashed frame stroke on its background layer", () => {
+    const nodes = baseNodes();
+    nodes[2] = { ...nodes[2], strokePaints: [solid(0, 0, 0)], strokeWeight: 2, dashPattern: [10, 5] };
+    const page = figmaMessageToPages(message(nodes)).pages[0];
+    const background = page.nodes.find((item) => item.name === "Frame Background");
+    expect(background).toBeTruthy();
+    expect(background.strokeDash).toEqual([10, 5]);
+    expect(background.strokeWidth).toBe(2);
+  });
+
+  it("keeps independent corner radii and every stroke alignment", () => {
+    const nodes = baseNodes();
+    nodes.push(
+      { guid: guid(3), type: "RECTANGLE", name: "Corners", parentIndex: { guid: guid(2), position: "!" },
+        transform: identity, size: { x: 40, y: 40 }, fillPaints: [solid(1, 1, 1)],
+        rectangleTopLeftCornerRadius: 10, rectangleTopRightCornerRadius: 20,
+        rectangleBottomRightCornerRadius: 30, rectangleBottomLeftCornerRadius: 40 },
+      { guid: guid(4), type: "RECTANGLE", name: "Outside", parentIndex: { guid: guid(2), position: '"' },
+        transform: identity, size: { x: 20, y: 20 }, fillPaints: [solid(0, 0, 0)],
+        strokePaints: [solid(0, 0, 0)], strokeWeight: 2, strokeAlign: "OUTSIDE" },
+      { guid: guid(5), type: "RECTANGLE", name: "Centre", parentIndex: { guid: guid(2), position: "#" },
+        transform: identity, size: { x: 20, y: 20 }, fillPaints: [solid(0, 0, 0)],
+        strokePaints: [solid(0, 0, 0)], strokeWeight: 2, strokeAlign: "CENTER" },
+    );
+    const page = figmaMessageToPages(message(nodes)).pages[0];
+    expect(page.nodes.find((item) => item.name === "Corners").cornerRadius).toEqual({ tl: 10, tr: 20, br: 30, bl: 40 });
+    expect(page.nodes.find((item) => item.name === "Outside").strokeAlign).toBe("outside");
+    expect(page.nodes.find((item) => item.name === "Centre").strokeAlign).toBe("center");
+  });
+
   it("normalises shadow arrays and paints outline masks as a stroke", () => {
     const effects = normalizeEffects({
       shadow: { enabled: true, blur: 4, color: "#000000" },
