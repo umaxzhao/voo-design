@@ -12,6 +12,10 @@ keyed by a render content signature) and C4 is fixed (SVG masks import as
 luminance/alpha mask containers; mask and clip on one element nest mask then
 clip). Mask content that is text or images is still skipped.
 
+Batch 5: C3 is fixed (PSD groups restore their nesting) and C2 is partly
+fixed: EngineData supplies font size, leading, tracking, justification and
+paragraph spacing; font family and per-span colours still fall back.
+
 Batch 4: C5 is fixed (group transforms bake into path geometry and text/image
 nodes keep rotation, skew and mirror extras; skew is stored, not yet rendered).
 

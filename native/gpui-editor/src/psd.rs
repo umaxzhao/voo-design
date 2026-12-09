@@ -79,6 +79,10 @@ struct LayerRecord {
     text: Option<String>,
     effects: Option<Value>,
     unsupported_effects: Vec<String>,
+    /// Section divider: 1/2 open or closed folder start, 3 bounding end.
+    section: Option<u32>,
+    /// Raw type-engine data of a text layer.
+    engine: Option<Vec<u8>>,
 }
 
 pub fn import_psd(bytes: &[u8]) -> Result<(Document, Vec<Asset>), String> {
@@ -147,10 +151,38 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<(Vec<(Node, Opti
     }
     let _ = layer_info_end;
 
-    let mut layers = Vec::new();
+    let mut layers: Vec<(Node, Option<(String, i32, i32, i32, i32)>)> = Vec::new();
+    // Group start markers close a group opened by its bounding divider; the
+    // record order is bottom-first, so a group node is emitted before its children.
+    let mut group_stack: Vec<String> = Vec::new();
     for record in records {
         for effect in &record.unsupported_effects {
             warnings.push(format!("{}: unsupported effect {effect}", record.name));
+        }
+        match record.section {
+            Some(1) | Some(2) => {
+                if let Some(group_id) = group_stack.pop() {
+                    if let Some(node) = layers.iter_mut().find(|(node, _)| node.id == group_id).map(|(node, _)| node) {
+                        if !record.name.is_empty() {
+                            node.extra.insert("name".into(), Value::String(record.name.clone()));
+                        }
+                    }
+                }
+                continue;
+            }
+            Some(3) => {
+                let mut group = Node::frame(0.0, 0.0, 1.0, 1.0);
+                group.kind = "group".into();
+                group.is_frame = false;
+                group.fill = None;
+                group.extra.remove("clipContent");
+                group.parent_id = group_stack.last().cloned();
+                let id = group.id.clone();
+                layers.push((group, None));
+                group_stack.push(id);
+                continue;
+            }
+            _ => {}
         }
         if record.hidden {
             continue;
@@ -205,6 +237,28 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<(Vec<(Node, Opti
             }
             node.extra.insert("fontSize".into(), Value::from(font_size));
             node.extra.insert("textSource".into(), Value::String("psd".into()));
+            if let Some(engine) = record.engine.as_deref() {
+                // Only fields that are actually present are applied; everything
+                // else keeps the pixel-derived fallback above.
+                if let Some(size) = engine_number(engine, "FontSize") {
+                    node.extra.insert("fontSize".into(), Value::from(size as f32));
+                }
+                if let Some(leading) = engine_number(engine, "Leading") {
+                    let size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+                    node.extra.insert("lineHeight".into(), Value::from(if size > 0.0 { leading as f32 / size } else { 1.25 }));
+                }
+                if let Some(tracking) = engine_number(engine, "Tracking") {
+                    let size = node.extra.get("fontSize").and_then(Value::as_f64).unwrap_or(16.0) as f32;
+                    node.extra.insert("letterSpacing".into(), Value::from(tracking as f32 / 1000.0 * size));
+                }
+                if let Some(justification) = engine_number(engine, "Justification") {
+                    let align = match justification as i64 { 1 => "right", 2 => "center", _ => "left" };
+                    node.extra.insert("align".into(), Value::String(align.into()));
+                }
+                if let Some(spacing) = engine_number(engine, "ParagraphSpacing") {
+                    node.extra.insert("paragraphSpacing".into(), Value::from(spacing as f32));
+                }
+            }
             layers.push((node, None));
             continue;
         }
@@ -214,6 +268,7 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<(Vec<(Node, Opti
 
         let mut node = Node::rect(record.left as f32, record.top as f32, width as f32, height as f32);
         node.kind = "image".into();
+        node.parent_id = group_stack.last().cloned();
         node.fill = None;
         node.opacity = record.opacity as f32 / 255.0;
         if let Some(effects) = record.effects.as_ref().filter(|effects| {
@@ -242,6 +297,30 @@ fn read_layers(bytes: &[u8], assets: &mut Vec<Asset>) -> Result<(Vec<(Node, Opti
             Some((mask_id, left, top, mask_width, mask_height))
         });
         layers.push((node, mask));
+    }
+    // Tighten every group to its direct children.
+    let sizes: Vec<(String, Option<String>, f32, f32, f32, f32)> = layers.iter()
+        .map(|(node, _)| (node.id.clone(), node.parent_id.clone(), node.x, node.y, node.width, node.height))
+        .collect();
+    let groups: Vec<String> = layers.iter()
+        .filter(|(node, _)| node.kind == "group" && !node.is_frame)
+        .map(|(node, _)| node.id.clone()).collect();
+    for group in groups {
+        let children: Vec<(f32, f32, f32, f32)> = sizes.iter()
+            .filter(|(_, parent, ..)| parent.as_deref() == Some(group.as_str()))
+            .map(|(_, _, x, y, width, height)| (*x, *y, *width, *height))
+            .collect();
+        if children.is_empty() { continue; }
+        let left = children.iter().map(|child| child.0).fold(f32::INFINITY, f32::min);
+        let top = children.iter().map(|child| child.1).fold(f32::INFINITY, f32::min);
+        let right = children.iter().map(|child| child.0 + child.2).fold(f32::NEG_INFINITY, f32::max);
+        let bottom = children.iter().map(|child| child.1 + child.3).fold(f32::NEG_INFINITY, f32::max);
+        if let Some((node, _)) = layers.iter_mut().find(|(node, _)| node.id == group) {
+            node.x = left;
+            node.y = top;
+            node.width = (right - left).max(1.0);
+            node.height = (bottom - top).max(1.0);
+        }
     }
     // Layer records are already stored bottom-first, matching paint order.
     Ok((layers, warnings))
@@ -295,6 +374,8 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
     let mut text = None;
     let mut effects = None;
     let mut unsupported_effects = Vec::new();
+    let mut engine = None;
+    let mut section = None;
     // Remaining additional-layer-info blocks: 'luni' for the unicode name,
     // 'TySh' for the editable text contents and 'lfx2' for layer effects.
     while reader.offset + 12 <= extra_end {
@@ -309,7 +390,13 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
                 }
             }
             b"TySh" => {
-                text = tysh_text(reader.take(length)?);
+                let data = reader.take(length)?;
+                text = tysh_text(data);
+                engine = tysh_engine_data(data).map(<[u8]>::to_vec);
+            }
+            b"lsct" => {
+                let data = reader.take(length)?;
+                section = data.get(0..4).map(|bytes| u32::from_be_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]));
             }
             b"lfx2" => {
                 match parse_lfx2(reader.take(length)?) {
@@ -337,6 +424,8 @@ fn read_layer_record(reader: &mut Reader) -> Result<LayerRecord, String> {
         text,
         effects,
         unsupported_effects,
+        section,
+        engine,
     })
 }
 
@@ -598,6 +687,29 @@ fn blend_from_psd(mode: &str) -> &'static str {
     }
 }
 
+/// Raw type-engine data ('EngineData' key followed by a 'tdta' payload).
+fn tysh_engine_data(data: &[u8]) -> Option<&[u8]> {
+    let key = b"EngineData";
+    let index = data.windows(key.len()).position(|window| window == key)?;
+    let mut offset = index + key.len();
+    if data.get(offset..offset + 4) != Some(b"tdta") {
+        return None;
+    }
+    offset += 4;
+    let length = u32::from_be_bytes(data.get(offset..offset + 4)?.try_into().ok()?) as usize;
+    data.get(offset + 4..offset + 4 + length)
+}
+
+/// First numeric token after `/key ` in engine data.
+fn engine_number(engine: &[u8], key: &str) -> Option<f64> {
+    let needle = format!("/{key} ");
+    let index = engine.windows(needle.len()).position(|window| window == needle.as_bytes())?;
+    let rest = &engine[index + needle.len()..];
+    let token: String = rest.iter().take_while(|byte| !matches!(byte, b'\n' | b' ' | b'\r'))
+        .map(|byte| *byte as char).collect();
+    token.parse().ok()
+}
+
 fn average_color(rgba: &[u8]) -> String {
     let mut sums = [0.0f64; 3];
     let mut weight = 0.0f64;
@@ -836,7 +948,7 @@ mod tests {
         assert_eq!(caption.kind, "text");
         assert_eq!(caption.extra["text"], "Poster 1");
         assert_eq!(caption.extra["textSource"], "psd");
-        assert!(document.nodes.iter().all(|node| node.kind == "image" || node.kind == "text"));
+        assert!(document.nodes.iter().all(|node| matches!(node.kind.as_str(), "image" | "text" | "group")));
         let masked = document.nodes.iter()
             .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Masked")).unwrap();
         assert!(masked.mask_id().is_some());
@@ -888,6 +1000,30 @@ mod tests {
         let outside = &layer("OutsideStroke").extra["effects"]["stroke"];
         assert_eq!(outside["position"], "outside");
         assert_eq!(outside["color"], "#00a000");
+    }
+
+    #[test]
+    fn group_markers_restore_nesting_and_engine_data_styles() {
+        let bytes = fixture("poster-1.psd");
+        let (document, _) = import_psd(&bytes).unwrap();
+        let group = document.nodes.iter()
+            .find(|node| node.kind == "group" && node.extra.get("name").and_then(Value::as_str) == Some("Artwork"))
+            .expect("Artwork group");
+        let accent = document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Accent")).unwrap();
+        assert_eq!(accent.parent_id.as_deref(), Some(group.id.as_str()));
+        assert!(group.width >= accent.width && group.height >= accent.height);
+        let caption = document.nodes.iter()
+            .find(|node| node.extra.get("name").and_then(Value::as_str) == Some("Caption")).unwrap();
+        assert_eq!(caption.parent_id, None);
+
+        // EngineData supplies the real text style when present.
+        let engine = tysh_engine_data(&bytes).expect("engine data");
+        assert!(engine.len() > 10);
+        let size = engine_number(engine, "FontSize").expect("font size");
+        assert!((size - 14.0).abs() < 0.01, "{size}");
+        assert_eq!(caption.extra["fontSize"], 14.0);
+        assert!(engine_number(engine, "MissingKey").is_none());
     }
 
     #[test]
