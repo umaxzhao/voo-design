@@ -125,6 +125,7 @@ pub struct EditorView {
     shape_cache: ShapeCache,
     clip_cache: ClipCache,
     line_cache: LineCache,
+    tree_rows_cache: TreeRowsCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -275,6 +276,7 @@ impl EditorView {
             shape_cache: ShapeCache::default(),
             clip_cache: ClipCache::default(),
             line_cache: LineCache::default(),
+            tree_rows_cache: TreeRowsCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -556,6 +558,21 @@ impl EditorView {
         if self.history.commit(|document| document.pen_set_closed(&target, !closed)).is_ok() {
             cx.notify();
         }
+    }
+
+    /// Visible layer rows, cached until the document, folding or query change.
+    fn tree_rows(&self) -> std::rc::Rc<Vec<LayerRowData>> {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.history.document().revision().hash(&mut hasher);
+        let mut collapsed: Vec<&String> = self.collapsed_layers.iter().collect();
+        collapsed.sort();
+        collapsed.hash(&mut hasher);
+        self.layer_query.trim().to_lowercase().hash(&mut hasher);
+        let key = std::hash::Hasher::finish(&hasher);
+        let document = self.history.document();
+        let collapsed = &self.collapsed_layers;
+        let query = &self.layer_query;
+        self.tree_rows_cache.get(key, || layer_tree_rows(document, collapsed, query))
     }
 
     fn path_target(&self) -> Option<String> {
@@ -1151,7 +1168,7 @@ impl EditorView {
     /// row now under it instead of jumping to a different layer.
     fn shift_drag_target(&mut self, scroll_delta: f32) {
         let Some((hovered, relative)) = self.drag_anchor.clone() else { return };
-        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let rows = self.tree_rows();
         let Some(index) = rows.iter().position(|row| row.id == hovered) else { return };
         let shift = (scroll_delta / 30.0).round() as isize;
         if shift == 0 { return; }
@@ -1193,7 +1210,7 @@ impl EditorView {
     }
 
     fn navigate_layers(&mut self, delta: isize, cx: &mut Context<Self>) {
-        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let rows = self.tree_rows();
         let selected = self.selected.first().cloned().unwrap_or_default();
         let Some(index) = next_layer_index(&rows, &selected, delta) else { return };
         let Some(row) = rows.get(index) else { return };
@@ -1205,7 +1222,7 @@ impl EditorView {
     /// Left/right on the focused layer: collapse/expand or walk the tree.
     fn toggle_layer_focus(&mut self, expand: bool, cx: &mut Context<Self>) {
         let Some(id) = self.selected.first().cloned() else { return };
-        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let rows = self.tree_rows();
         let Some(index) = rows.iter().position(|row| row.id == id) else { return };
         let (has_children, expanded, depth) = (rows[index].has_children, rows[index].expanded, rows[index].depth);
         if expand {
@@ -1222,7 +1239,7 @@ impl EditorView {
             self.selected = vec![parent];
         }
         // Collapsing must not hide the focused row.
-        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let rows = self.tree_rows();
         if !rows.iter().any(|row| row.id == self.selected[0]) {
             self.selected = vec![id];
         }
@@ -3248,7 +3265,7 @@ impl Render for EditorView {
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let row_height = 30.0;
-        let tree_rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let tree_rows = self.tree_rows();
         let total_rows = tree_rows.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
@@ -3291,7 +3308,7 @@ impl Render for EditorView {
             Vec::new()
         };
         let mut rows = Vec::new();
-        for (row_index, tree_row) in tree_rows.into_iter().enumerate() {
+        for (row_index, tree_row) in tree_rows.iter().enumerate() {
             // Only the visible window is turned into elements.
             if row_index < window_start || row_index >= window_end {
                 continue;
@@ -3423,8 +3440,7 @@ impl Render for EditorView {
                             let blocked = view.history.document().subtree_ids(&roots).contains(&move_id);
                             view.drop_intent = Some((move_id.clone(), position, !blocked));
                             view.drag_anchor = Some((move_id.clone(), relative));
-                            let rows = layer_tree_rows(view.history.document(),
-                                &view.collapsed_layers, &view.layer_query);
+                            let rows = view.tree_rows();
                             let index = rows.iter().position(|row| row.id == move_id).unwrap_or(0);
                             let (window_start, window_end, _, _) = visible_row_window(
                                 rows.len(), view.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
@@ -5068,6 +5084,30 @@ struct ShapeCache {
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
+
+/// One-entry cache for the flattened layer tree. Keyed by document revision,
+/// collapsed set and query: selection, hover and focus never invalidate it.
+#[derive(Default)]
+struct TreeRowsCache {
+    entry: RefCell<Option<(u64, std::rc::Rc<Vec<LayerRowData>>)>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl TreeRowsCache {
+    fn get(&self, key: u64, build: impl FnOnce() -> Vec<LayerRowData>) -> std::rc::Rc<Vec<LayerRowData>> {
+        if let Some((cached, rows)) = self.entry.borrow().as_ref() {
+            if *cached == key {
+                self.hits.set(self.hits.get() + 1);
+                return rows.clone();
+            }
+        }
+        self.misses.set(self.misses.get() + 1);
+        let rows = std::rc::Rc::new(build());
+        *self.entry.borrow_mut() = Some((key, rows.clone()));
+        rows
+    }
+}
 const LINE_CACHE_LIMIT: usize = 128;
 
 /// Wrapped line splits keyed by content and layout. Selection and caret are
@@ -7931,6 +7971,21 @@ mod tests {
         assert_eq!(cache.entries.borrow().len(), LINE_CACHE_LIMIT);
         cache.get_or_insert(1, build("e"));
         assert_eq!(cache.entries.borrow().get(&1).unwrap()[0].0, "e");
+    }
+
+    #[test]
+    fn tree_rows_cache_reuses_one_entry_until_the_key_changes() {
+        let cache = TreeRowsCache::default();
+        let builds = std::cell::Cell::new(0);
+        let build = || { builds.set(builds.get() + 1); Vec::new() };
+        let first = cache.get(1, build);
+        let second = cache.get(1, build);
+        assert_eq!(builds.get(), 1);
+        assert!(std::rc::Rc::ptr_eq(&first, &second));
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        cache.get(2, build);
+        assert_eq!(builds.get(), 2);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 2));
     }
 
     #[test]
