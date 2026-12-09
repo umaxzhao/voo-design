@@ -1235,6 +1235,7 @@ impl Document {
     }
 
     /// Move one subtree relative to a target (see move_subtrees).
+    #[allow(dead_code)] // kept as the single-root convenience API
     pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
         self.move_subtrees(&HashSet::from([root.to_owned()]), target, position)
     }

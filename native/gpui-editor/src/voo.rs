@@ -55,6 +55,7 @@ pub fn draft_path(source: &Path) -> PathBuf {
     source.with_file_name(name)
 }
 
+#[allow(dead_code)] // the editor writes through write_draft_with
 pub fn write_draft(source: &Path, document: &Document, assets: &[Asset]) -> Result<(), String> {
     let mut buffer = HeaderBuffer::default();
     write_draft_with(source, document, assets, &mut buffer)
@@ -128,10 +129,12 @@ impl HeaderBuffer {
     }
 
     /// How many times a header was serialized into this buffer.
+    #[allow(dead_code)]
     pub fn encodes(&self) -> usize {
         self.encodes
     }
 
+    #[allow(dead_code)]
     pub fn capacity(&self) -> usize {
         self.bytes.capacity()
     }

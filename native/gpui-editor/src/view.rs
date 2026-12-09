@@ -16,7 +16,6 @@ use serde_json::{Map, Value};
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
-use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -2066,7 +2065,7 @@ impl EditorView {
             cx.notify();
             return;
         }
-        if let Some(id) = self.editing_name.clone() {
+        if self.editing_name.is_some() {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_name = None,
                 "enter" | "return" => self.commit_name(cx),
@@ -4737,13 +4736,6 @@ fn auto_scroll_speed(relative: f32, at_top: bool, at_bottom: bool) -> Option<(bo
     }
 }
 
-/// Indentation the dropped block will have: nesting adds one level.
-fn drop_depth(row_depth: usize, position: DropPosition) -> usize {
-    match position {
-        DropPosition::Into => row_depth + 1,
-        _ => row_depth,
-    }
-}
 
 /// Drop intent from the pointer's height in the row and whether the target
 /// can contain children.
@@ -5895,7 +5887,7 @@ fn svg_node_effects(node: &Node) -> Option<String> {
     }
     // Inner effects: shape alpha minus the offset/blurred alpha, tinted and
     // composited over the graphic.
-    let mut inner_pass = |primitives: &mut String, name: &str, color_value: &str, opacity: f32,
+    let inner_pass = |primitives: &mut String, name: &str, color_value: &str, opacity: f32,
                           dx: f64, dy: f64, blur: f64, spread: f64| {
         primitives.push_str(&format!(
             "      <feOffset dx=\"{dx}\" dy=\"{dy}\" in=\"SourceAlpha\" result=\"{name}-off\"/>\n"));
@@ -7980,14 +7972,6 @@ mod tests {
         assert_eq!(drop_position(0.5, false), After);
         assert_eq!(drop_position(-1.0, true), Before);
         assert_eq!(drop_position(2.0, true), After);
-    }
-
-    #[test]
-    fn drop_depth_matches_the_final_nesting() {
-        assert_eq!(drop_depth(2, DropPosition::Before), 2);
-        assert_eq!(drop_depth(2, DropPosition::After), 2);
-        assert_eq!(drop_depth(2, DropPosition::Into), 3);
-        assert_eq!(drop_depth(0, DropPosition::Into), 1);
     }
 
     #[test]
