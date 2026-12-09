@@ -343,7 +343,9 @@ export function createPointerMoveDispatcher({
       case "move": {
         const point = api.toDocPoint(event.clientX, event.clientY);
         captureMoveRollback(api, gesture);
-        if (api.isSelected(gesture.id)) {
+        // A selected Group owns its members even though isSelected() only
+        // sees the member ids stored on the selection.
+        if (api.isSelected(gesture.id) || api.getSelectedGroup?.()?.id === gesture.id) {
           const total = constrainAxisDelta(
             point.x - gesture.start.x,
             point.y - gesture.start.y,
