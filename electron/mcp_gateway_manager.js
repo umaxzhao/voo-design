@@ -112,7 +112,13 @@ export function createMcpGatewayManager({
   async function start() {
     if (runtime) return status();
     try {
-      runtime = await startServer({ port: state.port, host, token: state.token, getScope: () => state.scope });
+      runtime = await startServer({
+        port: state.port,
+        host,
+        token: state.token,
+        getToken: () => state.token,
+        getScope: () => state.scope,
+      });
       startedAt = new Date(now()).toISOString();
       canvasConnected = null;
       lastCanvasCheckAt = null;
@@ -166,12 +172,10 @@ export function createMcpGatewayManager({
   }
 
   async function rotateToken() {
+    // The running gateway reads the token per request, so no restart is
+    // needed and in-flight calls keep their original authorization.
     state.token = newToken();
     persist();
-    if (runtime) {
-      await stop();
-      if (state.enabled) await start();
-    }
     return status();
   }
 

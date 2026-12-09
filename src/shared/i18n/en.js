@@ -61,6 +61,7 @@ export default {
   "mcpGateway.copy": "Copy",
   "mcpGateway.copied": "Copied",
   "mcpGateway.rotate": "Regenerate",
+  "mcpGateway.tokenRotateHint": "After regenerating, the old token stops working immediately and the new one works without restarting the gateway; the access scope is unchanged.",
   "mcpGateway.guide": "Connection guide",
   "mcpGateway.guideChatgpt": "ChatGPT: add a remote MCP server in the client settings that support MCP/Connectors, enter the local address and use Bearer token auth.",
   "mcpGateway.guideGemini": "Gemini: add a server in a client that supports MCP extensions, enter the local address and the Bearer token.",

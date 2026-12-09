@@ -6,7 +6,7 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
 - MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `92e81139dcb93da6bc179e11b96c49de497b90d64d8be9adf90a1a9bf6c9e494`).
+- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `aacd4f2be9114743cb6238e706ca0c05cbe980855d0aebc2d1c3964740696dbc`).
 - Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `2ca474d78b5cd4edfcfd07c8c82be6304ea47013bb87f4c04d3bd8529c54b3ab` (clean checkout `e88ff3b5` with `npm ci`; `npm run dist` and `verify:package` passed with 2022 archive entries; not a Windows installer).
 - For the Windows installer, record the artifact name and run:
 
@@ -33,7 +33,7 @@ Do not substitute the Linux hash for the Windows installer hash.
 3. With the default read-only scope, a `create_shape` or `undo` call is rejected with a clear read-only error and the canvas does not change; `inspect_layer_tree` still works.
 4. Enable `允许写操作`, confirm create/undo now work, then switch back to read-only and confirm they are rejected again.
 5. Enable the gateway: status becomes running; `检查画布` reports connected when an editor project is open.
-6. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`.
+6. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`, the new token works immediately without restarting the gateway, an in-flight call keeps running, and the scope is unchanged.
 7. Change the port, confirm the URL follows it.
 8. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
 

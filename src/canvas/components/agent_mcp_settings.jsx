@@ -217,6 +217,7 @@ export default function AgentMcpSettings() {
               </button>
             </div>
           </SettingsField>
+          <p className="text-xs text-neutral-500">{t("mcpGateway.tokenRotateHint")}</p>
           <div className="flex flex-col gap-1 text-xs text-neutral-400">
             <p className="font-medium text-neutral-300">{t("mcpGateway.guide")}</p>
             <p>{t("mcpGateway.guideChatgpt")}</p>

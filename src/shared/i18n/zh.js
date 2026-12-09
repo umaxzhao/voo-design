@@ -61,6 +61,7 @@ export default {
   "mcpGateway.copy": "复制",
   "mcpGateway.copied": "已复制",
   "mcpGateway.rotate": "重新生成",
+  "mcpGateway.tokenRotateHint": "重新生成后旧令牌立即失效，新令牌无需重启网关即可使用；权限范围保持不变。",
   "mcpGateway.guide": "连接说明",
   "mcpGateway.guideChatgpt": "ChatGPT：在支持 MCP/Connector 的客户端设置中新增远程 MCP，填入本地地址并选择 Bearer 令牌鉴权。",
   "mcpGateway.guideGemini": "Gemini：在支持 MCP 扩展的客户端中新增服务器，填入本地地址和 Bearer 令牌。",

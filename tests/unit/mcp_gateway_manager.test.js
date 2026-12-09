@@ -100,6 +100,24 @@ describe("MCP gateway manager", () => {
     expect(status.recentErrors[0].code).toBe("mcpGateway.invalidScope");
   });
 
+  it("rotates the token in place without restarting and keeps scope", async () => {
+    const file = stateFile();
+    const runtime = fakeRuntime(8787);
+    const startServer = vi.fn(async () => runtime);
+    const manager = createMcpGatewayManager({ stateFile: file, startServer });
+    await manager.setEnabled(true);
+    await manager.setScope("write");
+    const before = manager.status().token;
+    const after = await manager.rotateToken();
+    expect(after.token).not.toBe(before);
+    expect(after.scope).toBe("write");
+    expect(after.running).toBe(true);
+    expect(startServer).toHaveBeenCalledTimes(1);
+    expect(runtime.close).not.toHaveBeenCalled();
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).token).toBe(after.token);
+    expect(createMcpGatewayManager({ stateFile: file }).status().token).toBe(after.token);
+  });
+
   it("never stores the bearer token in recorded errors", async () => {
     const file = stateFile();
     let token = "";

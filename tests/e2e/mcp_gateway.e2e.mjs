@@ -203,6 +203,18 @@ try {
   // No retry: the first round must pass on its own.
   if (run.code !== 0) throw new Error(`MCP acceptance failed with exit ${run.code}`);
 
+  const acceptedToken = status.token;
+  status = await manager.rotateToken();
+  if (status.token === acceptedToken) throw new Error("Token did not rotate");
+  if (status.scope !== "write") throw new Error("Token rotation changed the scope");
+  const pingStatus = async (token) => (await fetch(status.url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "ping", method: "ping" }),
+  })).status;
+  if (await pingStatus(acceptedToken) !== 401) throw new Error("Old token still accepted after rotation");
+  if (await pingStatus(status.token) !== 200) throw new Error("New token rejected without a gateway restart");
+
   await manager.setScope("read");
   const deniedAfter = await callTool(status.url, status.token, "create_shape", { kind: "rect", x: 1, y: 1, width: 5, height: 5 });
   if (!deniedAfter?.isError || !/read-only/i.test(resultText(deniedAfter))) {

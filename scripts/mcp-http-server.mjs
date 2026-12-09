@@ -26,7 +26,7 @@ export const MCP_HTTP_PATH = "/mcp";
 const DEFAULT_TIMEOUT_MS = 150_000;
 
 export function createMcpHttpServer({
-  token, callTool, listTools, path = MCP_HTTP_PATH, timeoutMs = DEFAULT_TIMEOUT_MS,
+  token, getToken, callTool, listTools, path = MCP_HTTP_PATH, timeoutMs = DEFAULT_TIMEOUT_MS,
   getScope = () => "read",
 } = {}) {
   const input = new PassThrough();
@@ -102,7 +102,10 @@ export function createMcpHttpServer({
     if (req.method === "OPTIONS") return { status: 204, headers: cors, body: "" };
     const provided = (req.headers.authorization || "").replace(/^Bearer\s+/i, "") ||
       req.headers["x-voo-mcp-token"] || url.searchParams.get("token") || "";
-    if (!token || provided !== token) return json(401, { error: "unauthorized" });
+    // Checked once per request: rotating the token must not revoke a call that
+    // was already authenticated and is still running.
+    const expectedToken = getToken ? getToken() : token;
+    if (!expectedToken || provided !== expectedToken) return json(401, { error: "unauthorized" });
     if (req.method === "GET") return json(405, { error: "sse_not_supported" });
     if (req.method === "DELETE") return { status: 200, headers: cors, body: "" };
     if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
@@ -159,10 +162,11 @@ export async function startMcpHttpServer({
   port = Number(process.env.VOO_MCP_HTTP_PORT || 8787),
   host = process.env.VOO_MCP_HTTP_HOST || "127.0.0.1",
   token = process.env.VOO_MCP_HTTP_TOKEN,
+  getToken,
   getScope = () => (process.env.VOO_MCP_HTTP_SCOPE === "write" ? "write" : "read"),
 } = {}) {
   const effectiveToken = token || randomBytes(24).toString("hex");
-  const gateway = createMcpHttpServer({ token: effectiveToken, getScope });
+  const gateway = createMcpHttpServer({ token: effectiveToken, getToken, getScope });
   await new Promise((resolve, reject) => {
     gateway.server.once("error", reject);
     gateway.server.listen(port, host, resolve);

@@ -1,16 +1,17 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMcpHttpServer, startMcpHttpServer } from "../../scripts/mcp-http-server.mjs";
 
 const TOKEN = "test-token";
 const TOOLS = [{ name: "echo", description: "Echo the arguments", inputSchema: { type: "object" } }];
 const openGateways = [];
 
-async function startGateway({ token = TOKEN, callTool, listTools, getScope } = {}) {
+async function startGateway({ token = TOKEN, callTool, listTools, getScope, getToken } = {}) {
   const gateway = createMcpHttpServer({
     token,
     callTool: callTool ?? (async (name, args) => ({ name, args })),
     listTools: listTools ?? (async () => TOOLS),
     ...(getScope ? { getScope } : {}),
+    ...(getToken ? { getToken } : {}),
   });
   await new Promise((resolve) => gateway.server.listen(0, "127.0.0.1", resolve));
   const { port } = gateway.server.address();
@@ -83,6 +84,29 @@ describe("MCP HTTP gateway", () => {
     const response = await (await post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_shape", arguments: {} } }, { authorization: `Bearer ${TOKEN}` })).json();
     expect(response.result.isError).toBeUndefined();
     expect(calls).toEqual(["create_shape"]);
+  });
+
+  it("rotates the token in place and lets an in-flight call finish", async () => {
+    let current = "old-token";
+    let release;
+    let started = false;
+    const pending = new Promise((resolve) => { release = resolve; });
+    const { post } = await startGateway({
+      getToken: () => current,
+      getScope: () => "write",
+      callTool: async () => { started = true; return pending; },
+      listTools: async () => [{ name: "inspect_layer_tree" }],
+    });
+    const oldHeaders = { authorization: "Bearer old-token" };
+    const inFlight = post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect_layer_tree", arguments: {} } }, oldHeaders);
+    await vi.waitFor(() => expect(started).toBe(true));
+    current = "new-token";
+    release({ ok: true });
+    const finished = await (await inFlight).json();
+    expect(finished.result.isError).toBeUndefined();
+    expect(finished.result.content[0].text).toBe('{"ok":true}');
+    expect((await post({ jsonrpc: "2.0", id: 2, method: "ping" }, oldHeaders)).status).toBe(401);
+    expect((await post({ jsonrpc: "2.0", id: 3, method: "ping" }, { authorization: "Bearer new-token" })).status).toBe(200);
   });
 
   it("rejects requests without the bearer token", async () => {
