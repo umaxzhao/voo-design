@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -51,6 +51,13 @@ describe("cn-* styles are wired into the catalog", () => {
       expect(style.appTypes, style.id).toHaveLength(1);
       expect(families.has(style.appTypes[0]), `${style.id} -> ${style.appTypes[0]}`).toBe(true);
     }
+  });
+
+  it("has one DESIGN.md directory per indexed style and no orphans", () => {
+    const dirs = readdirSync(resolve(PUBLIC, "community/design-md"))
+      .filter((name) => name.startsWith("cn-"))
+      .sort();
+    expect(dirs).toEqual(CN_STYLES.map((style) => style.slug).sort());
   });
 });
 
