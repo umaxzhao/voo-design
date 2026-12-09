@@ -133,14 +133,24 @@ function SkillSourceBadge({ source }) {
 function SkillRemoveButton({ id, label, onRemove }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
+  const removeRef = useRef(null);
+  const confirmRef = useRef(null);
+  const wasConfirming = useRef(false);
   useEffect(() => {
     if (!confirming) return undefined;
     const timer = setTimeout(() => setConfirming(false), 4000);
     return () => clearTimeout(timer);
   }, [confirming]);
+  // Move focus into the confirmation and back to the trigger on cancel.
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+    else if (wasConfirming.current) removeRef.current?.focus();
+    wasConfirming.current = confirming;
+  }, [confirming]);
   if (!confirming) {
     return (
       <button
+        ref={removeRef}
         type="button"
         data-testid={`agent-skill-remove-${id}`}
         aria-label={`${t("agent.mcp.remove")} ${label}`}
@@ -152,8 +162,18 @@ function SkillRemoveButton({ id, label, onRemove }) {
     );
   }
   return (
-    <>
+    <span
+      className="inline-flex items-center gap-1"
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          setConfirming(false);
+        }
+      }}
+    >
       <button
+        ref={confirmRef}
         type="button"
         data-testid={`agent-skill-remove-confirm-${id}`}
         className="rounded-md bg-rose-500/15 px-1 py-1 text-xs text-rose-300 outline-none hover:bg-rose-500/25 focus-visible:ring-1 focus-visible:ring-rose-300/40"
@@ -172,7 +192,7 @@ function SkillRemoveButton({ id, label, onRemove }) {
       >
         {t("agent.skills.cancelRemove")}
       </button>
-    </>
+    </span>
   );
 }
 
