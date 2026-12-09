@@ -504,7 +504,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                     aria-label={title}
                     onClick={() => setActiveStyle(style)}
                     onKeyDown={handleCardKeyDown}
-                    className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                    className="block w-full rounded-2xl text-left outline-none transition-shadow hover:ring-1 hover:ring-white/15 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
                   </button>
