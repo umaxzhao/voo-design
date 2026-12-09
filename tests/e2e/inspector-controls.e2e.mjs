@@ -107,11 +107,15 @@ await withEditorBrowser(async ({ page, tool, errors }) => {
   assert.notEqual(blurred, "#ff0000");
   await tool("undo");
   assert.equal(await sample(149, 150), blurred);
+  // Opacity lives in the filter's edit popover, opened from the entry label.
+  await host.getByTestId("live-filter-entry-blur").getByRole("button", { name: "Blur", exact: true }).click();
   const opacity = host.getByRole("spinbutton", {name:"Opacity",exact:true});
   await opacity.fill("0"); await opacity.press("Enter");
   assert.equal(await sample(149, 150), "#ff0000");
   await opacity.fill("100"); await opacity.press("Enter");
   assert.equal(await sample(149, 150), blurred);
+  // Close the edit popover before reaching the row's remove control.
+  await page.keyboard.press("Escape"); await page.waitForTimeout(150);
   await host.getByTestId("live-filter-remove-blur").click();
   assert.equal(await sample(149, 150), "#ff0000");
   checks.push("Live Filter toggle/opacity/remove changes pixels and one undo restores the filtered image");
