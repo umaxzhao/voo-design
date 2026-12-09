@@ -193,7 +193,7 @@ export const EDITOR_MODULES = [
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "src/shared/settings.js",
-      "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs",
+      "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs", "tests/e2e/layer-canvas-hover.e2e.mjs",
       "tests/e2e/duplicate-frame-drag-checks.mjs", "tests/e2e/multiframe-drag-checks.mjs", "tests/unit/frame_fit_to_content.test.js",
       "tests/unit/reparent-moved-roots.test.js", "src/canvas/editor/chrome_sections.js", "tests/unit/nested-group-commands.test.js",
       "src/canvas/editor/editor_engine.js", "src/canvas/editor/scene_model_groups.js",
@@ -207,7 +207,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-layers-composition", "image-layer-window", "frame-alt-duplicate", "frame-reparent-contracts", "nested-placement",
-      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture",
+      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover",
     ],
     remaining: [
       "Browser File drops are injected DataTransfer events, not Finder/Explorer drag certification.",

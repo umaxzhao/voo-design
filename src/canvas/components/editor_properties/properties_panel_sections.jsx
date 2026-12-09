@@ -303,7 +303,7 @@ export default function PropertiesPanelSections({
           />
         </DocumentColoursContext.Provider>
       ) : null}
-      {show("variables") ? (
+      {eligible.variables ? (
         <ColorVariablesSection
           object={object}
           documentId={colorVariableActions.documentId}
@@ -314,6 +314,7 @@ export default function PropertiesPanelSections({
           variablesV2={colorVariableActions.variablesV2 ?? null}
           variableActions={colorVariableActions.variableActions ?? null}
           revealed={revealed("variables")}
+          onReveal={() => reveal("variables")}
         />
       ) : null}
       {show("styles") ? (

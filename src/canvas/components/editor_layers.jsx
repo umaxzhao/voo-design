@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import EditorLayersResize from "./editor_layers_resize.jsx";
 import EditorLayersHeader from "./editor_layers_header.jsx";
 import EditorLayersAssets from "./editor_layers_assets.jsx";
@@ -152,6 +152,29 @@ export default function EditorLayers({
   };
   const model = useEditorLayersController(props);
   const panelRef = useRef(null);
+
+  // Canvas -> layers: mirror the engine's hovered node onto its row without
+  // re-rendering the tree. The engine exposes the id and notifies on render.
+  useEffect(() => {
+    const engine = assetEngine;
+    if (!engine?.subscribeRender) return undefined;
+    let highlighted = null;
+    const paint = () => {
+      const id = engine.getHoveredNodeId?.() ?? null;
+      if (id === highlighted) return;
+      const rows = panelRef.current?.querySelectorAll("[data-layer-row-id]") ?? [];
+      for (const row of rows) {
+        row.style.boxShadow =
+          row.getAttribute("data-layer-row-id") === id
+            ? "inset 0 0 0 1px rgba(167,255,212,0.35)"
+            : "";
+      }
+      highlighted = id;
+    };
+    const unsubscribe = engine.subscribeRender(paint);
+    paint();
+    return () => unsubscribe?.();
+  }, [assetEngine]);
   const sideClass = swapSide ? "right-4" : "left-4";
   const {
     t,
@@ -161,6 +184,14 @@ export default function EditorLayers({
     ref={panelRef}
     data-testid="editor-layers-panel"
     aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
+    onPointerOver={(event) => {
+      const row = event.target.closest?.("[data-layer-row-id]");
+      if (row) assetEngine?.setHoveredNode?.(row.getAttribute("data-layer-row-id"));
+    }}
+    onPointerOut={(event) => {
+      const row = event.target.closest?.("[data-layer-row-id]");
+      if (row && !row.contains(event.relatedTarget)) assetEngine?.setHoveredNode?.(null);
+    }}
     className={`editor-layers-resizable absolute ${sideClass} top-1/2 z-30 flex ${LAYERS_PANEL_MAX_HEIGHT_CLASS} max-sm:inset-x-3 max-sm:w-auto sm:w-64 -translate-y-1/2 flex-col rounded-3xl bg-black/95 p-3 shadow-panel backdrop-blur-md font-mono text-neutral-200 transition-[top,max-height,transform] duration-200 ease-out`}
     style={bottomInset > 0 ? {
       top: `calc(50% - ${bottomInset / 2}px)`,

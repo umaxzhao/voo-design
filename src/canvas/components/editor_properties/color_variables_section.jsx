@@ -37,6 +37,8 @@ export default function ColorVariablesSection({
   variableActions = null,
   /** Show the section while the layer is unbound (set by the panel's add menu). */
   revealed = false,
+  /** Reveals the section for an unbound layer without restoring the old add menu. */
+  onReveal = null,
 }) {
   const { t } = useI18n();
   const [managerOpen, setManagerOpen] = useState(false);
@@ -126,8 +128,27 @@ export default function ColorVariablesSection({
     if (nameInputRef.current) nameInputRef.current.value = activeName;
   }, [documentId, activeId, activeName]);
 
-  // An unbound layer has no variables section until the add menu reveals it.
-  if (!active && !revealed) return null;
+  // Unbound layers get one compact entry; the full section stays collapsed
+  // until the user asks for it.
+  if (!active && !revealed) {
+    return (
+      <div className="flex items-center justify-between gap-2 py-1" data-testid="editor-variables-entry">
+        <span className="text-[10px] font-mono uppercase tracking-tight text-neutral-400">
+          {t("editor.variables.title")}
+        </span>
+        <button
+          type="button"
+          data-testid="editor-variables-add"
+          onClick={() => onReveal?.()}
+          aria-label={t("editor.variables.panel.manage")}
+          title={t("editor.variables.panel.manage")}
+          className="flex h-5 w-5 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/10 hover:text-white"
+        >
+          ＋
+        </button>
+      </div>
+    );
+  }
 
   return (
     <>
@@ -296,4 +317,5 @@ ColorVariablesSection.propTypes = {
   }),
   variableActions: PropTypes.object,
   revealed: PropTypes.bool,
+  onReveal: PropTypes.func,
 };

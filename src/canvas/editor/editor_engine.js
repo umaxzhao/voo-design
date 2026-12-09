@@ -966,6 +966,7 @@ export function createEditor({
       hoveredNodeId = id;
       requestRender();
     },
+    getHoveredNodeId: () => hoveredNodeId,
 
     // Node reads
     getEffectiveNode,
