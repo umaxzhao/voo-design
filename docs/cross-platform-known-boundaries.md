@@ -73,29 +73,34 @@ warnings in a headless session are expected.
 | Item | Result |
 | --- | --- |
 | Desktop entry | present; `Exec=voo-design-tauri %F`, `Icon=voo-design-tauri`, `MimeType=application/x-voo`, `StartupWMClass=voo-design-tauri`, `Type=Application` |
-| `Categories` | empty. Tauri 2.13 generates the AppImage desktop file after copying custom files and does not accept `desktopTemplate` for AppImage, so this cannot be set from `tauri.conf.json`; it would need a post-bundle step |
+| `Categories` | empty in the Tauri-generated file. `desktopTemplate` is rejected for AppImage (schema), and `appimage.files` is copied before the desktop file is written. Verified workaround: extract the AppImage, patch `Categories=Graphics;2DGraphics;` (and the comment), repack with `appimagetool`; the repacked AppImage keeps the MIME XML and starts. Needs a post-bundle step to be automated |
 | Icons | `voo-design-tauri.png` at the AppDir root and `usr/share/icons/hicolor/512x512/apps/voo-design-tauri.png` |
 | MIME definition | `usr/share/mime/packages/application-x-voo.xml` is shipped from `src-tauri/linux/application-x-voo.xml` via `bundle.linux.appimage.files` (also configured for deb/rpm); it declares the `*.voo` glob and the `VOOBIN01` magic |
 | FUSE | absent in WSL; the AppImage runtime self-extracts and the app starts (window 1440x900 verified) |
 | File open from the shell | fixed: `.voo` arguments are queued in Rust on every platform and drained by the WebView frontend. Verified with a current-tree AppImage: `VOO Create /path/form-poster.voo` and `gio open form-poster.voo` both enter the editor (OCR: "FORM / DESIGN CULTURE", "Less noise. More form."; mean 0.38 vs 0.065 for the welcome screen) |
-| `xdg-open` dispatch | exits 3 and falls back to a browser in this headless WSL session (no desktop session). `gio open` works once the default handler is set (`gio mime application/x-voo voo-design-tauri.desktop`) |
+| `xdg-open` dispatch | works once `application/x-voo` has a registered default (`gio mime application/x-voo voo-design-tauri.desktop`) and `XDG_CURRENT_DESKTOP` is set: exit 0, document opened (mean 0.38, poster OCR). Without a default handler it exits 3 and falls back to a browser. `gio open` is the simpler, recommended path |
 | deb / rpm structure | built with `tauri build --bundles appimage,deb,rpm`: both contain `usr/bin/voo-design-tauri`, the MCP resources, the desktop file, and `usr/share/mime/packages/application-x-voo.xml`. Not installed |
+| Web drag and drop | `video-file-import.e2e.mjs` drops real `DragEvent`/`DataTransfer` files on the artboard and passes on Linux (mixed extension-only drop and unsupported formats too) |
+| Chinese text input | `keyboard.insertText("中文海报测试")` in a text node, node value read back exactly; passes on Linux |
+| Chinese file name | `/tmp/中文海报.voo` opened through the AppImage command line; poster rendered (mean 0.38016, poster OCR) |
+| Export matrix | `presentation-export-full-matrix.e2e.mjs` on Linux: 22 pages, PPTX 166232 B / 22 slides / 22 notes / 4 media / 3 reported fallbacks, PDF 179971 B / 22 pages, SVG 916 B, PNG 9292 B, no hang |
 
 ## Follow-ups for the unverified items
 
-- `Categories`: patch the generated AppImage desktop file in a post-bundle step, or publish a deb/rpm, where `desktopTemplate` is supported; otherwise request AppImage template support upstream.
+- `Categories`: automate the verified extract/patch/appimagetool repack, or publish a deb/rpm, where `desktopTemplate` is supported; otherwise request AppImage template support upstream.
 - WSLg screenshots: capture under Xvfb (works today), or use a Wayland screencopy tool; `import` cannot read the WSLg window.
 - Native file dialog: needs a desktop session or AT-SPI (install `at-spi2-core` and drive it with `pyatspi`/`dogtail`); the app has no global Open shortcut.
-- Drag and drop: needs a real file manager or an Xdnd source; `xdotool` cannot inject a file drop.
+- Drag and drop: the web layer is verified; OS-level drops still need a real file manager or an Xdnd source (`xdotool` cannot inject a file drop).
 - File open on Linux: fixed for the WebView path; re-check with the native editor bundled (arguments are forwarded to it as well).
 
 ## Not yet measured
 
 Recorded so they are not mistaken for verified behavior:
 
-- native open/save dialogs and file drag-and-drop on Linux
+- native open/save dialogs on Linux
+- OS-level file drag-and-drop (the web-level drop path is verified)
 - window controls, title bar and maximize state under a real window manager
-- IME input, tray icon
+- IME input (a committed Chinese string is verified; the IME composition UI is not), tray icon
 - hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
