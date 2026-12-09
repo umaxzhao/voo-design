@@ -152,6 +152,7 @@ export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(
 const BRAND_REFERENCE_SETS = Object.freeze({
   figma: {
     coverImage: "community/brand-references/figma-desktop.png",
+    cardPreview: "community/brand-references/previews/figma-desktop-640.png",
     previews: [
       { label: "Desktop", src: "community/brand-references/figma-desktop.png" },
       { label: "Phones", src: "community/brand-references/figma-mobile.png" },
@@ -160,6 +161,7 @@ const BRAND_REFERENCE_SETS = Object.freeze({
   },
   linear: {
     coverImage: "community/brand-references/linear-desktop.png",
+    cardPreview: "community/brand-references/previews/linear-desktop-640.png",
     previews: [
       { label: "Desktop", src: "community/brand-references/linear-desktop.png" },
       { label: "Phones", src: "community/brand-references/linear-mobile.png" },
@@ -170,7 +172,7 @@ const BRAND_REFERENCE_SETS = Object.freeze({
 
 function brandWithReferences(style) {
   const extra = BRAND_REFERENCE_SETS[style.slug];
-  return extra ? { ...style, coverImage: extra.coverImage, previews: extra.previews } : style;
+  return extra ? { ...style, coverImage: extra.coverImage, cardPreview: extra.cardPreview, previews: extra.previews } : style;
 }
 
 export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
