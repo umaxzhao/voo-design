@@ -248,6 +248,12 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
     try {
       parsedError = errorDetail ? JSON.parse(errorDetail) : null;
     } catch {}
+    // Carry the server's wait hint so the panel can say how long to back off.
+    const retrySeconds = Number(response.headers?.get?.("retry-after"));
+    const retryAfterMs =
+      Number.isFinite(retrySeconds) && retrySeconds > 0
+        ? retrySeconds * 1000
+        : undefined;
     if (
       response.status === 402 ||
       parsedError?.error === "insufficientCredits" ||
@@ -262,6 +268,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
         required: Number.isFinite(Number(parsedError?.required))
           ? Number(parsedError.required)
           : undefined,
+        retryAfterMs,
       });
     }
     const message = errorDetail
@@ -272,6 +279,7 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
       code: CHAT_ERROR.HTTP,
       status: response.status,
       details: errorDetail,
+      retryAfterMs,
     });
   }
   let text = "";
@@ -293,6 +301,13 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
   try {
     for await (const event of readSseJson(response.body, combinedSignal, armIdle)) {
       signal?.throwIfAborted();
+      // The proxy reports a dropped stream in-band. Treating it as a normal
+      // end would silently keep truncated text.
+      if (event.error) {
+        throw Object.assign(new Error(String(event.error)), {
+          code: "streamInterrupted",
+        });
+      }
       const choice = event.choices?.[0];
       if (choice?.finish_reason) finishReason = choice.finish_reason;
       if (event.usage) usage = event.usage;
@@ -321,7 +336,13 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
         details: { idleTimeoutMs, finishReason },
       });
     }
-    throw error;
+    if (signal?.aborted) throw error;
+    if (error?.code === "streamInterrupted") throw error;
+    // A dropped connection is a stable condition, not a raw socket message.
+    throw Object.assign(new Error("networkInterrupted"), {
+      code: "networkInterrupted",
+      cause: error,
+    });
   } finally {
     if (idleTimer) clearTimeout(idleTimer);
   }
