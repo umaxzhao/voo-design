@@ -42,8 +42,45 @@ impl ManagedEngine {
 struct GatewayProcess {
     child: Child,
     stdin: std::process::ChildStdin,
-    stdout: std::io::BufReader<std::process::ChildStdout>,
+    replies: std::sync::mpsc::Receiver<Value>,
     next_id: u64,
+}
+
+const GATEWAY_REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+fn relay_gateway_request(process: &mut GatewayProcess, op: String, arg: Option<Value>) -> Result<Value, String> {
+    process.next_id += 1;
+    let id = process.next_id;
+    writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
+    process.stdin.flush().map_err(|error| error.to_string())?;
+    let deadline = std::time::Instant::now() + GATEWAY_REQUEST_TIMEOUT;
+    loop {
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            let _ = process.child.kill();
+            let _ = process.child.wait();
+            return Err("MCP gateway timed out".to_string());
+        }
+        match process.replies.recv_timeout(remaining) {
+            Ok(value) => {
+                if value.get("id").and_then(Value::as_u64) != Some(id) {
+                    continue;
+                }
+                if value.get("ok").and_then(Value::as_bool) == Some(true) {
+                    return Ok(value.get("value").cloned().unwrap_or(Value::Null));
+                }
+                return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                let _ = process.child.kill();
+                let _ = process.child.wait();
+                return Err("MCP gateway timed out".to_string());
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("MCP gateway exited".to_string());
+            }
+        }
+    }
 }
 
 struct ManagedGateway {
@@ -83,18 +120,41 @@ fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
     if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
         command.env("PATH", search_path);
     }
+    let log_path = state_dir.join("mcp-gateway-sidecar.log");
+    let stderr = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+        .map(Stdio::from)
+        .unwrap_or_else(|_| Stdio::null());
     let Ok(mut child) = command
         .arg(script)
         .arg(state_file)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(stderr)
         .spawn()
     else { return };
     let Some(stdin) = child.stdin.take() else { return };
     let Some(stdout) = child.stdout.take() else { return };
+    let (sender, replies) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(stdout);
+        loop {
+            let mut line = String::new();
+            match std::io::BufRead::read_line(&mut reader, &mut line) {
+                Ok(0) | Err(_) => break,
+                Ok(_) => match serde_json::from_str::<Value>(line.trim()) {
+                    Ok(value) => {
+                        if sender.send(value).is_err() { break; }
+                    }
+                    Err(_) => continue,
+                },
+            }
+        }
+    });
     if let Ok(mut guard) = state.process.lock() {
-        *guard = Some(GatewayProcess { child, stdin, stdout: std::io::BufReader::new(stdout), next_id: 0 });
+        *guard = Some(GatewayProcess { child, stdin, replies, next_id: 0 });
     }
 }
 
@@ -104,30 +164,24 @@ async fn mcp_gateway_request(app: tauri::AppHandle, op: String, arg: Option<Valu
     // grace), so keep it off the webview IPC/main thread.
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<ManagedGateway>();
-        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
-        let process = guard.as_mut().ok_or("MCP gateway is not running")?;
-        process.next_id += 1;
-        let id = process.next_id;
-        writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
-        process.stdin.flush().map_err(|error| error.to_string())?;
-        loop {
-            let mut line = String::new();
-            let read = std::io::BufRead::read_line(&mut process.stdout, &mut line).map_err(|error| error.to_string())?;
-            if read == 0 {
-                return Err("MCP gateway exited".to_string());
-            }
-            let value: Value = match serde_json::from_str(line.trim()) {
-                Ok(value) => value,
-                Err(_) => continue,
-            };
-            if value.get("id").and_then(Value::as_u64) != Some(id) {
-                continue;
-            }
-            if value.get("ok").and_then(Value::as_bool) == Some(true) {
-                return Ok(value.get("value").cloned().unwrap_or(Value::Null));
-            }
-            return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
+        // Recover from a timed-out sidecar by starting a fresh one.
+        if state.process.lock().map(|guard| guard.is_none()).unwrap_or(false) {
+            start_mcp_gateway(&app, &state);
         }
+        let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+        let outcome = match guard.as_mut() {
+            Some(process) => relay_gateway_request(process, op, arg),
+            None => Err("MCP gateway is not running".to_string()),
+        };
+        // A timed-out or dead sidecar is dropped so later calls are not queued
+        // behind a stuck request.
+        if outcome.is_err() {
+            if let Some(mut process) = guard.take() {
+                let _ = process.child.kill();
+                let _ = process.child.wait();
+            }
+        }
+        outcome
     })
     .await
     .map_err(|error| error.to_string())?
