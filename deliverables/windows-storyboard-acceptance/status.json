@@ -1,11 +1,15 @@
 {
-  "status": "pending_windows",
-  "updatedAt": null,
+  "status": "failed_windows",
+  "updatedAt": "2026-12-09T08:06:58.993Z",
   "windowsSession": null,
-  "report": null,
+  "report": "/Volumes/TD/Projects/voo_design/deliverables/windows-storyboard-acceptance/reports/blocked-mcp-gateway.json",
   "model": null,
   "chosenTools": [],
-  "artifacts": { "mp4": false, "srt": false },
-  "reason": "Run after r6 on Windows with a real Qwen/Test Model.",
-  "notes": "Never substitute a manual tool plan for a failed model run."
+  "artifacts": {
+    "mp4": false,
+    "srt": false
+  },
+  "reason": "modelChose is empty (the model did not choose a Storyboard tool); the model never chose an export operation; callOrder is empty; callOrder does not end with export; artifacts.mp4Path is missing on disk; artifacts.srt is empty",
+  "notes": "Never substitute a manual tool plan for a failed model run.",
+  "callOrder": []
 }

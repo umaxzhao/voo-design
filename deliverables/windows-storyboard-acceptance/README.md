@@ -59,7 +59,18 @@ and token/key redaction against fake local servers.
 ## Package and status
 
 ```powershell
-node .\package-check.mjs
+# Hard gate: verifies the manifest, and the newest reports/*.json when present.
+node .\package-check.mjs --allow-structural-only
+```
+
+`package-check.mjs` writes `ACCEPTANCE.md` (short owner-readable summary) and
+`status.json` (`passed_windows` / `failed_windows`). It exits non-zero for a
+missing or incomplete report. Keep `reports\storyboard-agent.json` next to its
+`.mp4` and `.srt`.
+
+Individual checks remain available:
+
+```powershell
 node .\verify-acceptance-report.mjs .\reports\storyboard-agent.json --allow-structural-only
 node .\record-status.mjs .\reports\storyboard-agent.json
 ```

@@ -85,4 +85,58 @@ describe("Windows acceptance verifier", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("hard-gates a real report through package-check and writes the summary", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-package-"));
+    try {
+      const packageRoot = path.resolve("deliverables/windows-storyboard-acceptance");
+      const copy = path.join(dir, "package");
+      fs.cpSync(packageRoot, copy, { recursive: true });
+      const mp4 = Buffer.alloc(240);
+      mp4.writeUInt32BE(20, 0);
+      mp4.write("ftypisom", 4);
+      mp4.write("moov", 40);
+      mp4.write("mdat", 60);
+      mp4.write("avc1", 80);
+      mp4.write("mp4a", 100);
+      const reports = path.join(copy, "reports");
+      fs.mkdirSync(reports, { recursive: true });
+      const mp4Path = path.join(reports, "movie.mp4");
+      fs.writeFileSync(mp4Path, mp4);
+      const srt = "1\n00:00:00,000 --> 00:00:01,000\n中文字幕\n";
+      const srtPath = path.join(reports, "movie.srt");
+      fs.writeFileSync(srtPath, srt);
+      const report = {
+        model: "fake",
+        instruction: "把第二镜头缩短、加叠化和中文字幕并导出",
+        modelChose: [{ name: "storyboard_edit", args: { op: "export" } }],
+        callOrder: [{ name: "storyboard_edit", args: { op: "export" } }],
+        artifacts: {
+          mp4: true,
+          mp4Path,
+          mp4Sha256: createHash("sha256").update(mp4).digest("hex"),
+          srt,
+          srtPath,
+          partial: false,
+        },
+        passed: true,
+      };
+      const reportPath = path.join(reports, "storyboard-agent.json");
+      fs.writeFileSync(reportPath, JSON.stringify(report));
+      const check = () =>
+        spawnSync(process.execPath, [path.join(copy, "package-check.mjs"), "--allow-structural-only"], { encoding: "utf8" });
+      const passed = check();
+      expect(passed.status).toBe(0);
+      expect(fs.readFileSync(path.join(copy, "ACCEPTANCE.md"), "utf8")).toContain("PASSED");
+      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("passed_windows");
+
+      fs.writeFileSync(reportPath, JSON.stringify({ ...report, callOrder: [{ name: "storyboard_edit", args: { op: "trim" } }] }));
+      const failed = check();
+      expect(failed.status).toBe(1);
+      expect(fs.readFileSync(path.join(copy, "ACCEPTANCE.md"), "utf8")).toContain("FAILED");
+      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("failed_windows");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
