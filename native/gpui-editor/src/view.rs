@@ -3597,6 +3597,8 @@ impl Render for EditorView {
             if selected.len() == 1 && selected[0] == node.id {
                 for (layer_id, layer_label, overridden) in self.history.document().component_layers(&node.id) {
                     let instance_id = node.id.clone();
+                    let reset_layer = layer_id.clone();
+                    let reset_instance = node.id.clone();
                     let active = self.override_target.as_ref()
                         .map(|(instance, layer)| instance == &instance_id && layer == &layer_id)
                         .unwrap_or(false);
@@ -3615,7 +3617,27 @@ impl Render for EditorView {
                                 view.override_target = Some((instance_id.clone(), layer_id.clone()));
                                 cx.notify();
                             }))
-                            .child(if overridden { format!("• {layer_label}") } else { layer_label }),
+                            .child(if overridden { format!("• {layer_label}") } else { layer_label })
+                            .when(overridden, |this| this.child(
+                                div().px(px(6.0)).cursor_pointer().text_color(rgb(0xaaaaaa))
+                                    .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                        let layer = reset_layer.clone();
+                                        let instance = reset_instance.clone();
+                                        let result = view.history.commit(|document| {
+                                            document.clear_instance_layer_override(&instance, &layer)
+                                                .and_then(|removed| if removed { Ok(()) } else { Err(Document::NO_CHANGE.into()) })
+                                        });
+                                        if result.is_ok() {
+                                            if view.override_target.as_ref()
+                                                .is_some_and(|(target, layer_id)| target == &instance && layer_id == &layer)
+                                            {
+                                                view.override_target = None;
+                                            }
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("\u{27f2}")
+                            )),
                     );
                 }
             }

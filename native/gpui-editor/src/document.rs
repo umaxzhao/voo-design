@@ -593,6 +593,24 @@ impl Document {
         Ok(())
     }
 
+    /// Remove one layer's overrides. Returns whether anything was removed.
+    pub fn clear_instance_layer_override(&mut self, id: &str, layer: &str) -> Result<bool, String> {
+        self.instance_node(id)?;
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut removed = false;
+        if let Some(overrides) = node.extra.get_mut("instance")
+            .and_then(Value::as_object_mut)
+            .and_then(|instance| instance.get_mut("overrides"))
+            .and_then(Value::as_object_mut)
+            .and_then(|overrides| overrides.get_mut("nodes"))
+            .and_then(Value::as_object_mut)
+        {
+            removed = overrides.remove(layer).is_some();
+        }
+        Ok(removed)
+    }
+
     pub fn clear_instance_overrides(&mut self, id: &str) -> Result<(), String> {
         self.instance_node(id)?;
         let node = self.nodes.iter_mut().find(|node| node.id == id)
@@ -3750,6 +3768,26 @@ mod tests {
             components.insert(source, component);
         }
         let _ = document.expanded();
+    }
+
+    #[test]
+    fn clearing_one_layer_override_keeps_the_others() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let b = document.add(Node::rect(0.0, 30.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone(), b.clone()])).unwrap().unwrap();
+        for layer in [&a, &b] {
+            let mut patch = Map::new();
+            patch.insert("fill".into(), Value::String("#ff0000".into()));
+            document.set_instance_override(&instance, layer, patch).unwrap();
+        }
+        assert_eq!(document.instance_override_count(&instance), 2);
+        assert!(document.clear_instance_layer_override(&instance, &a).unwrap());
+        assert_eq!(document.instance_override_count(&instance), 1);
+        assert!(document.instance_overrides(&instance).contains_key(&b));
+        // Nothing to remove: no change reported.
+        assert!(!document.clear_instance_layer_override(&instance, &a).unwrap());
+        assert!(document.clear_instance_layer_override("missing", &a).is_err());
     }
 
     #[test]
