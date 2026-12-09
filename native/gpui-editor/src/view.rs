@@ -994,6 +994,37 @@ impl EditorView {
         }
     }
 
+    fn execute_command(&mut self, command: Command, cx: &mut Context<Self>) {
+        match command {
+            Command::Save => self.save(cx),
+            Command::Open => self.open_dialog(cx),
+            Command::ExportSvg => self.export_svg(cx),
+            Command::ExportPng => self.export_png(cx),
+            Command::Undo => self.undo(cx),
+            Command::Redo => self.redo(cx),
+            Command::SelectAll => {
+                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
+                cx.notify();
+            }
+            Command::Duplicate => self.duplicate_selected(cx),
+            Command::Detach => self.detach_selected(cx),
+            Command::Copy => self.copy_selected(false, cx),
+            Command::Cut => self.copy_selected(true, cx),
+            Command::Paste => self.paste(cx),
+            Command::Group => self.group_selected(cx),
+            Command::Ungroup => self.ungroup_selected(cx),
+            Command::Search => {
+                self.focus_search();
+                cx.notify();
+            }
+            Command::Palette => {
+                self.palette_open = true;
+                self.palette_query.clear();
+                cx.notify();
+            }
+        }
+    }
+
     fn create_component(&mut self, cx: &mut Context<Self>) {
         if self.selected.is_empty() { return; }
         let ids = self.selected.iter().cloned().collect();
@@ -1762,14 +1793,13 @@ impl EditorView {
             if self.editing_text.is_some() { cx.notify(); }
             return;
         }
+        if let Some(command) = command_for(event.keystroke.key.as_str(), &modifiers) {
+            self.execute_command(command, cx);
+            return;
+        }
         match event.keystroke.key.as_str() {
             "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
             "?" if !modifiers.control && !modifiers.platform => {
-                self.palette_open = true;
-                self.palette_query.clear();
-                cx.notify();
-            }
-            "/" if modifiers.control || modifiers.platform => {
                 self.palette_open = true;
                 self.palette_query.clear();
                 cx.notify();
@@ -1784,17 +1814,6 @@ impl EditorView {
             "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
             "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
-            "f" if modifiers.control || modifiers.platform => {
-                self.focus_search();
-                cx.notify();
-            }
-            "s" if modifiers.control || modifiers.platform => self.save(cx),
-            "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
-            "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
-            "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
-            "z" if modifiers.control || modifiers.platform => {
-                if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
-            }
             "delete" | "backspace" if !self.selected_anchors.is_empty() && self.path_target().is_some() => {
                 let target = self.path_target().unwrap();
                 let mut indices: Vec<usize> = self.selected_anchors.iter().copied().collect();
@@ -1839,19 +1858,6 @@ impl EditorView {
             "x" if modifiers.alt => self.boolean_selected("exclude", cx),
             "," if modifiers.alt => self.rotate_selected(-15.0, cx),
             "." if modifiers.alt => self.rotate_selected(15.0, cx),
-            "a" if modifiers.control || modifiers.platform => {
-                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
-                cx.notify();
-            }
-            "k" if (modifiers.control || modifiers.platform) && modifiers.alt => self.create_component(cx),
-            "d" if (modifiers.control || modifiers.platform) && modifiers.alt => self.detach_selected(cx),
-            "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
-            "c" if modifiers.control || modifiers.platform => self.copy_selected(false, cx),
-            "x" if modifiers.control || modifiers.platform => self.copy_selected(true, cx),
-            "v" if modifiers.control || modifiers.platform => self.paste(cx),
-            "g" | "G" if modifiers.control || modifiers.platform => {
-                if modifiers.shift { self.ungroup_selected(cx) } else { self.group_selected(cx) }
-            }
             "]" | "}" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(true, modifiers.shift, cx)
             }
@@ -4219,6 +4225,77 @@ pub(crate) const SHORTCUTS: &[Shortcut] = &[
     Shortcut { keys: "Esc", label_en: "Cancel current mode", label_zh: "取消当前模式" },
 ];
 
+/// Commands resolved from the shared binding table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Command {
+    Save,
+    Open,
+    ExportSvg,
+    ExportPng,
+    Undo,
+    Redo,
+    SelectAll,
+    Duplicate,
+    Detach,
+    Copy,
+    Cut,
+    Paste,
+    Group,
+    Ungroup,
+    Search,
+    Palette,
+}
+
+/// A key plus modifiers that resolves to a command. This is the single source
+/// for both dispatch and the documented key string.
+pub(crate) struct Binding {
+    pub key: &'static str,
+    pub platform: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub command: Command,
+}
+
+pub(crate) const BINDINGS: &[Binding] = &[
+    Binding { key: "s", platform: true, shift: false, alt: false, command: Command::Save },
+    Binding { key: "o", platform: true, shift: false, alt: false, command: Command::Open },
+    Binding { key: "e", platform: true, shift: false, alt: false, command: Command::ExportSvg },
+    Binding { key: "e", platform: true, shift: true, alt: false, command: Command::ExportPng },
+    Binding { key: "z", platform: true, shift: false, alt: false, command: Command::Undo },
+    Binding { key: "z", platform: true, shift: true, alt: false, command: Command::Redo },
+    Binding { key: "a", platform: true, shift: false, alt: false, command: Command::SelectAll },
+    Binding { key: "d", platform: true, shift: false, alt: false, command: Command::Duplicate },
+    Binding { key: "d", platform: true, shift: false, alt: true, command: Command::Detach },
+    Binding { key: "c", platform: true, shift: false, alt: false, command: Command::Copy },
+    Binding { key: "x", platform: true, shift: false, alt: false, command: Command::Cut },
+    Binding { key: "v", platform: true, shift: false, alt: false, command: Command::Paste },
+    Binding { key: "g", platform: true, shift: false, alt: false, command: Command::Group },
+    Binding { key: "g", platform: true, shift: true, alt: false, command: Command::Ungroup },
+    Binding { key: "f", platform: true, shift: false, alt: false, command: Command::Search },
+    Binding { key: "/", platform: true, shift: false, alt: false, command: Command::Palette },
+];
+
+/// Human readable key string for a binding, used by the panel.
+pub(crate) fn binding_display(binding: &Binding) -> String {
+    format!("{}{}{}{}",
+        if binding.platform { "Cmd+" } else { "" },
+        if binding.shift { "Shift+" } else { "" },
+        if binding.alt { "Alt+" } else { "" },
+        binding.key.to_uppercase())
+}
+
+/// Resolve a key press against the shared table. Shifted letters arrive
+/// lowercase here, so the key is compared as given.
+pub(crate) fn command_for(key: &str, modifiers: &gpui::Modifiers) -> Option<Command> {
+    let platform = modifiers.platform || modifiers.control;
+    BINDINGS.iter().find(|binding| {
+        binding.key == key
+            && binding.platform == platform
+            && binding.shift == modifiers.shift
+            && binding.alt == modifiers.alt
+    }).map(|binding| binding.command)
+}
+
 /// Case-insensitive match over the key string and both labels.
 pub(crate) fn filter_shortcuts(query: &str) -> Vec<&'static Shortcut> {
     let query = query.trim().to_lowercase();
@@ -6114,6 +6191,33 @@ mod tests {
         assert!(SHORTCUTS.iter().all(|shortcut| {
             !shortcut.keys.is_empty() && !shortcut.label_en.is_empty() && !shortcut.label_zh.is_empty()
         }));
+    }
+
+    #[test]
+    fn binding_table_resolves_every_documented_command() {
+        let modifiers = |platform: bool, shift: bool, alt: bool| gpui::Modifiers {
+            control: false, platform, shift, alt, ..gpui::Modifiers::default()
+        };
+        for binding in BINDINGS {
+            let resolved = command_for(binding.key, &modifiers(binding.platform, binding.shift, binding.alt));
+            assert_eq!(resolved, Some(binding.command), "{}", binding_display(binding));
+        }
+        // No two bindings resolve the same press.
+        for (index, left) in BINDINGS.iter().enumerate() {
+            for right in &BINDINGS[index + 1..] {
+                assert!(!(left.key == right.key && left.platform == right.platform
+                    && left.shift == right.shift && left.alt == right.alt));
+            }
+        }
+        assert_eq!(command_for("s", &modifiers(false, false, false)), None);
+        assert_eq!(command_for("e", &modifiers(true, true, false)), Some(Command::ExportPng));
+        assert_eq!(command_for("d", &modifiers(true, false, true)), Some(Command::Detach));
+        assert_eq!(command_for("g", &modifiers(true, true, false)), Some(Command::Ungroup));
+        // Every binding is also listed in the documented panel table.
+        for binding in BINDINGS {
+            let display = binding_display(binding);
+            assert!(SHORTCUTS.iter().any(|shortcut| shortcut.keys == display), "{display}");
+        }
     }
 
     #[test]
