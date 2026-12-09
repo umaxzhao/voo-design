@@ -211,6 +211,7 @@ export function emitChildren(children, originX, originY, parentId, out, ctx, emi
         activeMask.maskBase = true;
         // NodeChange.maskType is the MaskType enum: ALPHA, OUTLINE, LUMINANCE.
         if (child.raw.maskType === "LUMINANCE") activeMask.maskType = "luminance";
+        else if (child.raw.maskType === "OUTLINE") activeMask.maskType = "outline";
         note(ctx, "mask-applied");
       }
       continue;

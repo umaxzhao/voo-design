@@ -237,16 +237,21 @@ export function normalizeGradientOverlay(value) {
 }
 
 /**
- * A node's effect set: `{ shadow, glow, innerShadow, innerGlow, satin, bevel,
- * fill, gradientOverlay, stroke }`, or null when nothing is enabled. Each
- * effect is an object or null, mirroring how text shadow stores a single
- * effect — a serialised node stays small when effects are off.
+ * A node's effect set: `{ shadow, shadows, glow, innerShadow, innerShadows,
+ * innerGlow, satin, bevel, fill, gradientOverlay, stroke }`, or null when
+ * nothing is enabled. Each effect is an object or null; `shadows` and
+ * `innerShadows` keep every shadow a layer had, while the singular fields hold
+ * the first one for the single-effect UI.
  */
 export function normalizeEffects(value) {
   if (!value || typeof value !== "object") return null;
   const shadow = normalizeDropShadow(value.shadow);
+  const shadows = (Array.isArray(value.shadows) ? value.shadows : [])
+    .map(normalizeDropShadow).filter(Boolean);
   const glow = normalizeOuterGlow(value.glow);
   const innerShadow = normalizeInnerShadow(value.innerShadow);
+  const innerShadows = (Array.isArray(value.innerShadows) ? value.innerShadows : [])
+    .map(normalizeInnerShadow).filter(Boolean);
   const innerGlow = normalizeInnerGlow(value.innerGlow);
   const satin = normalizeSatin(value.satin);
   const bevel = normalizeBevel(value.bevel);
@@ -255,11 +260,13 @@ export function normalizeEffects(value) {
   const fill = normalizeFill(value.fill);
   const gradientOverlay = normalizeGradientOverlay(value.gradientOverlay);
   const stroke = normalizeStroke(value.stroke);
-  if (!shadow && !glow && !innerShadow && !innerGlow && !satin && !bevel && !glass && !texture && !fill && !gradientOverlay && !stroke) return null;
+  if (!shadow && !shadows.length && !glow && !innerShadow && !innerShadows.length && !innerGlow && !satin && !bevel && !glass && !texture && !fill && !gradientOverlay && !stroke) return null;
   const effects = {};
   if (shadow) effects.shadow = shadow;
+  if (shadows.length) effects.shadows = shadows;
   if (glow) effects.glow = glow;
   if (innerShadow) effects.innerShadow = innerShadow;
+  if (innerShadows.length) effects.innerShadows = innerShadows;
   if (innerGlow) effects.innerGlow = innerGlow;
   if (satin) effects.satin = satin;
   if (bevel) effects.bevel = bevel;

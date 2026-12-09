@@ -61,9 +61,14 @@ export function drawNode(
       Boolean(gpu?.fullResolution), Boolean(bypassAdjustments));
   }
   const effects = node.effects;
-  const hasShadow = Boolean(effects?.shadow?.enabled);
+  // Every shadow is painted; the singular fields stay for older documents.
+  const dropShadows = (effects?.shadows?.length ? effects.shadows
+    : (effects?.shadow ? [effects.shadow] : [])).filter(Boolean);
+  const innerShadows = (effects?.innerShadows?.length ? effects.innerShadows
+    : (effects?.innerShadow ? [effects.innerShadow] : [])).filter(Boolean);
+  const hasShadow = dropShadows.some((shadow) => shadow.enabled);
   const hasGlow = Boolean(effects?.glow?.enabled);
-  const hasInnerShadow = Boolean(effects?.innerShadow?.enabled);
+  const hasInnerShadow = innerShadows.some((shadow) => shadow.enabled);
   const hasInnerGlow = Boolean(effects?.innerGlow?.enabled);
   const hasSatin = Boolean(effects?.satin?.enabled);
   const hasGradientOverlay = Boolean(effects?.gradientOverlay?.enabled);
@@ -290,8 +295,10 @@ export function drawNode(
       knockout.rect(node.x, node.y, node.width, node.height);
       ctx.clip(knockout, "evenodd");
     }
-    if (hasShadow && effects.shadow) {
-      paintShadowBehind(ctx, node, effects.shadow, paintBody);
+    if (hasShadow) {
+      for (const shadow of dropShadows) {
+        if (shadow.enabled) paintShadowBehind(ctx, node, shadow, paintBody);
+      }
     }
     if (hasGlow && effects.glow) {
       paintShadowBehind(ctx, node, effects.glow, paintBody);
@@ -307,11 +314,13 @@ export function drawNode(
     paintBody();
   }
 
-  if (hasInnerShadow && effects.innerShadow) {
+  if (hasInnerShadow) {
     // The inner shadow and inner glow sit under the colour overlay in
     // Photoshop's layer-style stack (bevel, stroke, inner shadow, inner
-    // glow, satin, colour overlay, …).
-    drawInnerShadowOverlay(ctx, node, effects.innerShadow, paintBody);
+    // glow, satin, colour overlay, …). Every inner shadow is drawn.
+    for (const inner of innerShadows) {
+      if (inner.enabled) drawInnerShadowOverlay(ctx, node, inner, paintBody);
+    }
   }
   if (hasInnerGlow && effects.innerGlow) {
     drawInnerGlowOverlay(ctx, node, effects.innerGlow, paintBody);

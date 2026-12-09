@@ -100,6 +100,9 @@ export function nodeScreenEffectPad(node) {
     }
   } else if (effects) {
     if (effects.shadow?.enabled) pad = Math.max(pad, shadowReach(effects.shadow));
+    for (const shadow of Array.isArray(effects.shadows) ? effects.shadows : []) {
+      if (shadow?.enabled) pad = Math.max(pad, shadowReach(shadow));
+    }
     if (effects.glow?.enabled) pad = Math.max(pad, shadowReach(effects.glow));
   }
   return pad;
