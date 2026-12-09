@@ -11,11 +11,16 @@ function layerHtml(layer, assets) {
   if (layer.type === "text") {
     return `<div style="${boxStyle(layer)}color:${layer.style.fill};font-size:${layer.style.fontSize}px;font-weight:${layer.style.fontWeight};line-height:1.2">${escapeHtml(layer.text)}</div>`;
   }
-  if (layer.type === "shape" && layer.kind === "rect") {
-    return `<div style="${boxStyle(layer)}background:${layer.fill};border:${layer.strokeWidth}px solid ${layer.stroke}"></div>`;
-  }
-  if (layer.type === "shape" && layer.kind === "ellipse") {
-    return `<div style="${boxStyle(layer)}background:${layer.fill};border:${layer.strokeWidth}px solid ${layer.stroke};border-radius:50%"></div>`;
+  if (layer.type === "shape") {
+    const paint = `fill="${layer.fill}" stroke="${layer.stroke}" stroke-width="${layer.strokeWidth}"`;
+    if (layer.kind === "ellipse") {
+      return `<svg style="${boxStyle(layer)}" viewBox="0 0 ${layer.width} ${layer.height}"><ellipse cx="${layer.width / 2}" cy="${layer.height / 2}" rx="${layer.width / 2}" ry="${layer.height / 2}" ${paint} /></svg>`;
+    }
+    if (layer.kind === "path" && Array.isArray(layer.points) && layer.points.length) {
+      const points = layer.points.map((point) => `${Number(point.x ?? point[0] ?? 0)},${Number(point.y ?? point[1] ?? 0)}`).join(" ");
+      return `<svg style="${boxStyle(layer)}" viewBox="0 0 ${layer.width} ${layer.height}"><polygon points="${points}" ${paint} /></svg>`;
+    }
+    return `<svg style="${boxStyle(layer)}" viewBox="0 0 ${layer.width} ${layer.height}"><rect width="${layer.width}" height="${layer.height}" ${paint} /></svg>`;
   }
   if (layer.type === "svg") {
     return `<div style="${boxStyle(layer)}">${layer.svg}</div>`;
