@@ -378,7 +378,7 @@ export function attachPointerHandlers({
 
     const finished = gesture;
     gesture = null;
-    stage.style.cursor = spaceDown ? "grab" : "default";
+    stage.style.cursor = "default";
 
     finishGesture(event, finished);
   };

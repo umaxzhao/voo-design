@@ -7,6 +7,7 @@ import PropTypes from "prop-types";
 import { useI18n } from "../../use_i18n.js";
 import PropertiesPanelHeader from "./properties_panel_header.jsx";
 import { DOCKED_PANEL_MAX_HEIGHT_CLASS } from "../editor_panel_clearance.js";
+import { useRailA11y } from "../editor_hooks/use_rail_a11y.js";
 
 export default function PropertiesPanelShell({
   showHeader = true,
@@ -20,6 +21,7 @@ export default function PropertiesPanelShell({
   children = null,
 }) {
   const { t } = useI18n();
+  const rail = useRailA11y(testId ? `${testId}-content` : undefined);
   const sideClass = swapSide ? "left-4" : "right-4";
   // The canvas-local timeline owns the reserved bottom area: keep the
   // horizontal placement and centre within the height that is left.
@@ -39,6 +41,9 @@ export default function PropertiesPanelShell({
   return (
     <aside
       data-testid={testId}
+      tabIndex={0}
+      {...rail.railProps}
+      data-rail-label={ariaLabel ?? t("editor.properties")}
       aria-label={ariaLabel ?? t("editor.properties")}
       className={panelClass}
       style={panelStyle}
@@ -51,7 +56,7 @@ export default function PropertiesPanelShell({
         t={t}
         />
       ) : null}
-      <div className={contentClass}>{children}</div>
+      <div id={testId ? `${testId}-content` : undefined} className={contentClass}>{children}</div>
     </aside>
   );
 }

@@ -210,12 +210,14 @@ export function penAnchorsBounds(anchors, strokeWidth = 1) {
     maxY = Math.max(maxY, ey.max);
   }
 
-  const pad = strokeWidth / 2;
+  // The box is the curve's own extent. Padding by the stroke shifted every
+  // anchor half a stroke away from the handle the pen overlay draws.
+  void strokeWidth;
   return {
-    x: minX - pad,
-    y: minY - pad,
-    width: Math.max(1, maxX - minX + strokeWidth),
-    height: Math.max(1, maxY - minY + strokeWidth),
+    x: minX,
+    y: minY,
+    width: Math.max(1e-6, maxX - minX),
+    height: Math.max(1e-6, maxY - minY),
   };
 }
 

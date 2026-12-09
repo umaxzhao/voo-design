@@ -35,7 +35,14 @@ function run(program, args, signal) {
 // Both export and live refinement open the original editor in their own WebKit
 // data store. No user profile, node_modules or development server is required
 // when the detail view is launched from a packaged App.
-export async function withCanvasWebKit({temp, signal, token, detail = false, handleRequest}) {
+export async function withCanvasWebKit(options) {
+  // Keep the original API name for the macOS exporter; other desktop platforms
+  // use the same pages and request protocol through the Chromium host.
+  if (process.platform !== "darwin") {
+    const { withCanvasChromium } = await import("./gpui-canvas-chromium.mjs");
+    return withCanvasChromium(options);
+  }
+  const {temp, signal, token, detail = false, handleRequest} = options;
   const root = fileURLToPath(new URL("../", import.meta.url));
   const host = (detail && process.env.VOO_GPUI_DETAIL_HOST) || join(temp, "export-webkit");
   if (!detail || !process.env.VOO_GPUI_DETAIL_HOST) {

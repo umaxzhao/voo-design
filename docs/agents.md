@@ -72,11 +72,12 @@ kept in sync with undo/redo:
 | `create_instance` | Creates a component instance. |
 | `set_instance_property` | Sets one typed component property on an instance. |
 | `set_instance_override` | Overrides instance layer or record properties. |
+| `set_instance_property` | Sets one typed component property on an instance (`Label` text, boolean visibility, instance id); bound layers update and the layout reflows. |
 | `reset_instance_overrides` | Clears instance overrides. |
 | `swap_instance` | Changes an instance source component. |
 | `create_component_variant` | Creates a sibling component variant. |
 | `create_component_variants_batch` | Creates sibling variants from property sets in one undoable transaction. |
-| `update_component_layers` | Patches layers inside a main component or variant that is not on the page. |
+| `update_component_layers` | Patches layers inside a main component, including a variant that is not on the page. |
 | `create_component_variant_matrix` | Creates and persists a Cartesian variant matrix from axes. |
 | `list_component_variants` | Lists variants in a component group. |
 | `list_instance_variant_properties` | Lists current and available variant properties for an instance. |

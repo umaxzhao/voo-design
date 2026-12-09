@@ -542,6 +542,38 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
     });
 }
 
+fn native_editor_binary(app: &tauri::AppHandle) -> Option<PathBuf> {
+    let filename = if cfg!(target_os = "windows") { "voo-gpui-editor.exe" } else { "voo-gpui-editor" };
+    let current = env::current_exe().ok();
+    let parent = current.as_ref().and_then(|path| path.parent()).map(Path::to_path_buf);
+    let repo = env::current_dir().ok();
+    let candidates = [
+        env::var_os("VOO_NATIVE_EDITOR").map(PathBuf::from),
+        app.path().resource_dir().ok().map(|dir| dir.join("native-editor").join(filename)),
+        parent.as_ref().map(|dir| dir.join("native-editor").join(filename)),
+        parent.as_ref().map(|dir| dir.join(filename)),
+        repo.as_ref().map(|dir| dir.join("release/native-editor").join(filename)),
+    ];
+    candidates.into_iter().flatten().find(|path| path.is_file())
+}
+
+fn launch_native_editor(app: &tauri::AppHandle) -> Result<Child, String> {
+    let binary = native_editor_binary(app).ok_or_else(|| "native editor binary not found".to_string())?;
+    let mut command = Command::new(&binary);
+    for argument in env::args_os().skip(1) {
+        let path = PathBuf::from(&argument);
+        if path.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("voo")) {
+            command.arg(argument);
+        }
+    }
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("{}: {error}", binary.display()))
+}
+
 fn main() {
     tauri::Builder::default()
         .manage(PendingVooFiles::default())
@@ -549,6 +581,29 @@ fn main() {
             child: Mutex::new(None),
         })
         .setup(|app| {
+            let legacy = env::var("VOO_LEGACY_EDITOR").ok().as_deref() == Some("1");
+            if !legacy {
+                match launch_native_editor(app.handle()) {
+                    Ok(mut child) => {
+                        if let Some(window) = app.get_webview_window("main") {
+                            let _ = window.hide();
+                        }
+                        let handle = app.handle().clone();
+                        std::thread::spawn(move || {
+                            let _ = child.wait();
+                            handle.exit(0);
+                        });
+                        return Ok(());
+                    }
+                    Err(error) => {
+                        eprintln!("Native editor unavailable; using legacy WebView editor: {error}");
+                    }
+                }
+            }
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.set_focus();
+            }
             start_desktop_mcp_bridge(app.handle());
             let handle = app.handle().clone();
             std::thread::spawn(move || {

@@ -38,6 +38,45 @@ describe("snap hysteresis and segment guides", () => {
     expect(guide.startX).toBeDefined();
     expect(guide.endX).toBeDefined();
     expect(guide.startX).toBeLessThan(guide.endX);
+    // Exactly the union of the two boxes, never an overshooting tail.
+    expect(guide.startX).toBe(100);
+    expect(guide.endX).toBe(360);
+  });
+
+  it("spans every object aligned on the same guide, never past them", () => {
+    const aligned = {
+      width: 1000,
+      height: 800,
+      nodes: [
+        { id: "a", visible: true, x: 100, y: 100, width: 50, height: 50 },
+        { id: "b", visible: true, x: 100, y: 300, width: 50, height: 50 },
+      ],
+    };
+    const snap = snapNodeBounds({
+      doc: aligned,
+      activeId: "drag",
+      rect: { x: 100, y: 200, width: 50, height: 50 },
+      zoom: 1,
+      options: {},
+    });
+    const guide = snap.guides.find((g) => g.type === "v" && g.pos === 100);
+    expect(guide).toBeTruthy();
+    expect(guide.startY).toBe(100);
+    expect(guide.endY).toBe(350);
+  });
+
+  it("bounds a canvas-edge guide to the page, not the viewport", () => {
+    const snap = snapNodeBounds({
+      doc,
+      activeId: "drag",
+      rect: { x: 2, y: 400, width: 50, height: 50 },
+      zoom: 1,
+      options: {},
+    });
+    const guide = snap.guides.find((g) => g.type === "v" && g.pos === 0);
+    expect(guide).toBeTruthy();
+    expect(guide.startY).toBe(0);
+    expect(guide.endY).toBe(800);
   });
 
   it("does not acquire just outside the acquire threshold", () => {
@@ -100,5 +139,7 @@ describe("snap hysteresis and segment guides", () => {
       ["move", 100.5, 50],
       ["line", 100.5, 150],
     ]);
+    // Alignment guides are purple where Figma uses red, not the selection mint.
+    expect(ctx.strokeStyle).toBe("#E5B2FF");
   });
 });

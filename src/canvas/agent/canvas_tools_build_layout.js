@@ -4,13 +4,14 @@ import { createShape, TOOL_ERROR } from "./canvas_tools.js";
 import { createFrame } from "./canvas_tools_layout.js";
 import { createPath } from "./canvas_tools_geometry.js";
 import { normalizeAutoLayout } from "../editor/scene_auto_layout.js";
+import { normalizeEffects } from "../editor/scene_model_text_effects.js";
 import { parseSvgPath } from "../editor/editor_svg_parse.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
 import { ICONS } from "./html_pipeline/lucide.js";
 import { parseSvgToNodes } from "./svg_to_nodes.js";
 import { fromNodeLocal } from "../editor/scene_geometry.js";
 
-const strings = ["name", "fill", "stroke", "text", "fontFamily", "color", "d", "id", "backgroundColor"];
+const strings = ["name", "fill", "stroke", "strokeAlign", "text", "fontFamily", "color", "d", "id", "backgroundColor"];
 const numbers = ["x", "y", "width", "height", "strokeWidth", "cornerRadius", "opacity", "fontSize", "lineHeight", "letterSpacing"];
 const DISTRIBUTIONS = ["start", "center", "end", "space-between", "space-around", "space-evenly"];
 const nodeProperties = {
@@ -28,6 +29,9 @@ const nodeProperties = {
   shadow: { type: "object", properties: {
     enabled: { type: "boolean" }, color: { type: "string" },
     blur: { type: "number" }, offsetX: { type: "number" }, offsetY: { type: "number" }, opacity: { type: "number" },
+  }, additionalProperties: false },
+  propertyRefs: { type: "object", description: "Binds this layer to a component property. text names a text property, visible a boolean, instance an instance swap.", properties: {
+    text: { type: "string" }, visible: { type: "string" }, instance: { type: "string" },
   }, additionalProperties: false },
   autoLayout: { type: "object", properties: {
     layout: { type: "string", enum: ["none", "horizontal", "vertical"] },
@@ -52,7 +56,7 @@ export const BUILD_LAYOUT_SCHEMA = {
   type: "function",
   function: {
     name: "build_layout",
-    description: "Create a complete tree of up to 200 editable layers in one undoable batch. Supported types: frame, rect, ellipse, text, line, path (path requires SVG d data) and icon (Lucide icon name). For one poster, screen or composed page, make one top-level frame and put its artwork, vector paths, icons and text in that frame's children so the result moves as one composition; use type=text for editable copy. CONTAINERS ARE FRAMES, NEVER ROUNDED RECTS: build every card, panel, button, nav row, badge, list row and section band as type=frame (fill, cornerRadius and stroke live on the frame) and nest its text, icons and controls as children — never layer text or icons on top of a sibling rect. Nest sections inside the screen frame too, so the tree mirrors the real DOM and each component moves, clips and resizes as one unit. Prefer frame autoLayout (direction, gap, padding, alignItems) with child layoutWidth/layoutHeight fill or hug for those containers. Text defaults to auto sizing from its content; set textSizing:'fixed' only when a text layer should wrap to its width. Text lineHeight supports font-size multiplier (e.g. 1.5) or pixel values (e.g. 24). Use separate top-level nodes only when they should be independent. All x/y coordinates are absolute canvas coordinates, including children (parentId establishes ownership, not a coordinate offset). Frame autoLayout supports direction, wrapping, item/cross gaps, per-side padding, alignment, distribution, fixed/hug sizing and min/max. Child layoutWidth/layoutHeight accept fixed, hug or fill; layoutPosition accepts flow or absolute. Text is measured after its typography is applied. Lines run from (x,y) to (x+width,y+height). After creating a composition, call capture_canvas and inspect_layout before finishing. Returns {created:[{id,name,type}],count}. You may batch multiple tool calls in one step.",
+    description: "Create a complete tree of up to 200 editable layers in one undoable batch. Supported types: frame, rect, ellipse, text, line, path (path requires SVG d data) and icon (Lucide icon name). For one poster, screen or composed page, make one top-level frame and put its artwork, vector paths, icons and text in that frame's children so the result moves as one composition; use type=text for editable copy. CONTAINERS ARE FRAMES, NEVER ROUNDED RECTS: build every card, panel, button, nav row, badge, list row and section band as type=frame (fill, cornerRadius and stroke live on the frame) and nest its text, icons and controls as children — never layer text or icons on top of a sibling rect. Nest sections inside the screen frame too, so the tree mirrors the real DOM and each component moves, clips and resizes as one unit. Prefer frame autoLayout (direction, gap, padding, alignItems) with child layoutWidth/layoutHeight fill or hug for those containers. Text defaults to auto sizing from its content; set textSizing:'fixed' only when a text layer should wrap to its width. Text lineHeight supports font-size multiplier (e.g. 1.5) or pixel values (e.g. 24). Use separate top-level nodes only when they should be independent. All x/y coordinates are absolute canvas coordinates, including children (parentId establishes ownership, not a coordinate offset). Frame autoLayout supports direction, wrapping, item/cross gaps, per-side padding, alignment, distribution, fixed/hug sizing and min/max. Child layoutWidth/layoutHeight accept fixed, hug or fill; layoutPosition accepts flow or absolute. A frame, rect, ellipse, text or icon may carry shadow:{enabled,color,blur,offsetX,offsetY,opacity}; opacity is 0–100. It is stored on the layer effect stack and renders as a drop shadow. Text is measured after its typography is applied. Lines run from (x,y) to (x+width,y+height). After creating a composition, call capture_canvas and inspect_layout before finishing. Returns {created:[{id,name,type}],count}. You may batch multiple tool calls in one step.",
     parameters: {
       type: "object",
       properties: { parentId: { type: "string" }, nodes: { type: "array", minItems: 1, maxItems: 200, items: { $ref: "#/$defs/node" } } },
@@ -196,7 +200,7 @@ export function createLayoutNode(editor, node, parentId) {
     type, children, autoLayout, color, d, textSizing,
     key, htmlKey, htmlSource, parentKey, imagePrompt,
     layoutPosition, layoutWidth, layoutHeight, fillOpacity, strokeOpacity,
-    layout: nodeLayout, id: nodeId, backgroundColor, icon: nodeIcon,
+    layout: nodeLayout, id: nodeId, backgroundColor, icon: nodeIcon, propertyRefs,
     ...style
   } = node;
   if (backgroundColor !== undefined && style.fill === undefined) {
@@ -220,7 +224,7 @@ export function createLayoutNode(editor, node, parentId) {
     style.fill && style.stroke ? style.fill : "none",
   ) : "";
   const result = type === "frame" ? createFrame({ ...style, ...frameLayout }, editor)
-    : type === "path" ? createPath({ ...style, d }, editor)
+    : type === "path" ? createPath({ ...style, d, x: undefined, y: undefined }, editor)
     : type === "line" ? createPath({ ...style, fill: "none", d: `M 0 0 L ${node.width} ${node.height}` }, editor)
     : type === "icon" ? createPath({
         ...style,
@@ -240,6 +244,21 @@ export function createLayoutNode(editor, node, parentId) {
   }
   if (type === "frame" && layout !== "none") {
     patch.autoLayout = normalizeAutoLayout({ ...autoLayout, direction: layout });
+  }
+  if (propertyRefs && typeof propertyRefs === "object") patch.propertyRefs = propertyRefs;
+  // A path's d is absolute. addPenNode already places the node on the
+  // curve's own bounds; writing the requested box back scales every anchor.
+  if (type === "path" || type === "icon" || type === "line") {
+    delete patch.x;
+    delete patch.y;
+    delete patch.width;
+    delete patch.height;
+  }
+  if (style.strokeAlign !== undefined) patch.strokeAlign = style.strokeAlign;
+  if (style.shadow !== undefined) {
+    const effects = normalizeEffects({ shadow: { ...style.shadow, enabled: style.shadow.enabled !== false } });
+    if (effects?.shadow) patch.effects = { ...(patch.effects ?? {}), shadow: effects.shadow };
+    delete patch.shadow;
   }
   if (type === "text") {
     const importedBoxWidth = Number(style.boxWidth);

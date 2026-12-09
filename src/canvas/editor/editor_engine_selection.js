@@ -29,7 +29,7 @@ export function createEngineSelectionController({
   let selectionMode = "replace";
   let selectionTransform = null;
   let polygonDraft = null;
-  let marqueeMode = "region";
+  let marqueeMode = "rect";
   let marqueeRatio = null;
 
   let antsOffset = 0;

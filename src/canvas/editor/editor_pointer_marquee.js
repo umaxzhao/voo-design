@@ -12,6 +12,7 @@ import {
 import { contourBounds } from "./mask_contour.js";
 import { NODE_KIND, nodeRect } from "./scene_model.js";
 import { toNodeLocal } from "./scene_geometry.js";
+import { isPixelPaintTarget } from "./editor_paint_target.js";
 import { commitEditorAction } from "../undo-action-contracts.js";
 
 export function createMarqueePointerGestures({
@@ -32,16 +33,33 @@ export function createMarqueePointerGestures({
   /**
    * How a new selection combines with the one already on screen.
    *
-   * Photoshop modifier semantics (applied at drag/click start):
+   * Photoshop modifier semantics, sampled when the drag or click starts:
    *   Shift        → union      (add to selection)
    *   Alt/Option   → subtract   (remove from selection)
    *   Shift + Alt  → intersect  (keep only the overlap)
+   *
+   * A key pressed after the drag has started does not change that operation.
+   * It changes the shape instead: Shift constrains a square or circle, Alt
+   * draws from the centre. With no selection yet, Shift and Alt are shape
+   * keys from the start, because there is nothing to add to or cut from.
    */
   const selectionModeOf = (event) => {
     if (event.shiftKey && event.altKey) return "intersect";
     if (event.shiftKey) return "union";
     if (event.altKey) return "subtract";
     return api.getSelectionMode?.() ?? "replace";
+  };
+
+  const shapeModifiers = (gesture, event) => {
+    if (gesture.shiftAtStart && !event.shiftKey) gesture.shiftReleased = true;
+    if (gesture.altAtStart && !event.altKey) gesture.altReleased = true;
+    const constrain =
+      event.shiftKey &&
+      (!gesture.hadSelection || !gesture.shiftAtStart || gesture.shiftReleased);
+    const fromCenter =
+      event.altKey &&
+      (!gesture.hadSelection || !gesture.altAtStart || gesture.altReleased);
+    return { constrain, fromCenter };
   };
 
   function startPixelMarquee(event) {
@@ -63,13 +81,11 @@ export function createMarqueePointerGestures({
       return;
     }
     const selected = api.getSelected?.();
+    // A plain shape is a valid host: the marquee is geometric, so drawing it
+    // must not mutate the shape by adding an empty picture fill.
     const host =
+      (isPixelPaintTarget(selected) ? selected : null) ??
       imageAt(api.getDocument(), rawPoint) ??
-      (selected?.kind === NODE_KIND.IMAGE &&
-      !selected.locked &&
-      !selected.lockImagePixels
-        ? selected
-        : null) ??
       api
         .getDocument()
         ?.nodes?.slice()
@@ -88,8 +104,16 @@ export function createMarqueePointerGestures({
     const point = clampToImage(rawPoint, host);
     const hostId = host.id;
     const previousSelection = api.getPixelSelection?.() ?? null;
-    const baseSelection =
-      selectionModeOf(event) === "replace" ? null : previousSelection;
+    const hadSelection = Boolean(previousSelection?.contours?.length);
+    const mode = selectionModeOf(event);
+    const baseSelection = mode === "replace" ? null : previousSelection;
+    const modifierState = {
+      hadSelection,
+      shiftAtStart: Boolean(event.shiftKey),
+      altAtStart: Boolean(event.altKey),
+      shiftReleased: false,
+      altReleased: false,
+    };
     setGesture(
       api.getMarqueeMode?.() === "lasso"
         ? {
@@ -97,20 +121,22 @@ export function createMarqueePointerGestures({
             hostId,
             bounds: nodeRect(host),
             points: [[point.x, point.y]],
-            mode: selectionModeOf(event),
+            mode,
             baseSelection,
             previousSelection,
             moved: false,
+            ...modifierState,
           }
         : {
             kind: "pixelMarquee",
             start: point,
             hostId,
             bounds: nodeRect(host),
-            mode: selectionModeOf(event),
+            mode,
             baseSelection,
             previousSelection,
             moved: false,
+            ...modifierState,
           },
     );
     if (getGesture().mode === "replace") api.clearPixelSelection();
@@ -156,7 +182,12 @@ export function createMarqueePointerGestures({
 
   function startWandSelect(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
-    const host = imageAt(api.getDocument(), point);
+    // A vector is a fill stack too: sample it like a picture. When it has no
+    // bitmap of its own, fall back to the rendered page composite below.
+    const host =
+      imageAt(api.getDocument(), point) ??
+      api.nodeAtPoint?.(point) ??
+      null;
     if (!host) {
       api.clearPixelSelection();
       return;
@@ -164,7 +195,7 @@ export function createMarqueePointerGestures({
     let bitmap = api.getNodeBitmap?.(host);
     let local = toNodeLocal(host, point);
     let sampleNode = host;
-    const composite = api.getWandComposite?.();
+    const composite = api.getWandComposite?.(!bitmap);
     if (composite) {
       bitmap = composite.bitmap;
       sampleNode = composite.node;
@@ -271,15 +302,14 @@ export function createMarqueePointerGestures({
         gesture.bounds.y + gesture.bounds.height - gesture.start.y,
       );
     }
-    const shiftOnly = event.shiftKey && !event.altKey;
-    const altOnly = event.altKey && !event.shiftKey;
-    if (shiftOnly) {
+    const { constrain, fromCenter } = shapeModifiers(gesture, event);
+    if (constrain) {
       const side = Math.max(Math.abs(width), Math.abs(height));
       width = Math.sign(width || 1) * side;
       height = Math.sign(height || 1) * side;
     }
-    const anchorX = altOnly ? gesture.start.x - width : gesture.start.x;
-    const anchorY = altOnly ? gesture.start.y - height : gesture.start.y;
+    const anchorX = fromCenter ? gesture.start.x - width : gesture.start.x;
+    const anchorY = fromCenter ? gesture.start.y - height : gesture.start.y;
     const rect = { x: anchorX, y: anchorY, width, height };
     const contours =
       api.getMarqueeMode?.() === "ellipse"
@@ -303,13 +333,13 @@ export function createMarqueePointerGestures({
   function startLassoDrag(event) {
     const point = api.toDocPoint(event.clientX, event.clientY);
     const selected = api.getSelected();
-    let hit =
-      selected?.kind === NODE_KIND.IMAGE
-        ? selected
-        : imageAt(api.getDocument(), point);
+    // The freehand mask lasso edits an object's matte, so it takes any layer
+    // with a matte, not only pictures, and needs no picture fill to exist.
+    let hit = isPixelPaintTarget(selected)
+      ? selected
+      : imageAt(api.getDocument(), point);
     if (!hit) {
-      const anyNode = api.nodeAtPoint(point);
-      if (anyNode?.kind === NODE_KIND.IMAGE) hit = anyNode;
+      hit = api.nodeAtPoint?.(point) ?? null;
     }
     if (!hit) return;
     api.startLasso(hit.id, point);

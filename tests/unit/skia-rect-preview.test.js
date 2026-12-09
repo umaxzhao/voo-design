@@ -32,7 +32,9 @@ it("replays unchanged painter runs and invalidates insertions and multi-object c
       }
     },
     painter: {
-      drawElement: vi.fn()
+      drawElement: vi.fn(),
+      drawTransparencyGrid: vi.fn(),
+      drawCanvasBackground: vi.fn()
     },
     acquireSurface: () => ({
       getCanvas: () => canvas,
@@ -56,7 +58,9 @@ it("replays unchanged painter runs and invalidates insertions and multi-object c
       nodes
     }],
     snapshot: {
-      backgroundColor: "#525252"
+      backgroundColor: "#525252",
+      gridMode: "dots",
+      transparencyGrid: true
     },
     viewport: {
       x: 10,
@@ -88,6 +92,8 @@ it("replays unchanged painter runs and invalidates insertions and multi-object c
   })).toBe(true);
   expect(pictures).toHaveLength(2);
   expect(canvas.drawPicture).toHaveBeenCalledTimes(2);
+  expect(instance.painter.drawTransparencyGrid).toHaveBeenCalledWith(canvas, frame.viewport);
+  expect(instance.painter.drawCanvasBackground).toHaveBeenCalledWith(canvas, frame.viewport, "dots", null);
   expect(instance.painter.drawElement.mock.lastCall[1].bounds.x).toBe(148);
   expect(preview.draw(instance, {
     ...frame,

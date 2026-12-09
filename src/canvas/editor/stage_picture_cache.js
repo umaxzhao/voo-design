@@ -5,10 +5,13 @@ import { RasterTiles, changedRectBounds, drawTiles, scheduleTileRefinement, canc
 import { effectivePage } from './scene_model.js';
 import { drawPlainRects, isPlainRectList } from './render_plain_rects.js';
 import { dirtyRectsToDevice, shouldUseDirtyRect } from './dirty_rect.js';
+import { clippingResources, sameClippingResources } from './clipping-chain-cache.js';
+import { changedRootRun, sameRootRunViewport } from './root-run-preview.js';
 
 const caches = new WeakMap();
 const tileCaches = new WeakMap();
 const MARGIN = 160;
+const ROOT_RUN_MAX_BYTES = 48 * 1024 * 1024;
 
 // Identity includes all page metadata, not just nodes: page/crop/background edits
 // must never reuse pixels from the previous page. Size and DPR bound allocation.
@@ -34,8 +37,10 @@ export function pictureCovers(transform, width, height, margin = MARGIN) {
 
 function storeCache(ctx, next) {
   const previous = caches.get(ctx);
-  const retained = new Set([next?.picture?.canvas, next?.split?.below.canvas, next?.split?.above.canvas]);
-  for (const canvas of [previous?.picture?.canvas, previous?.split?.below.canvas, previous?.split?.above.canvas]) {
+  const retained = new Set([next?.picture?.canvas, next?.split?.below.canvas, next?.split?.above.canvas,
+    next?.rootRun?.below?.canvas, next?.rootRun?.above?.canvas, next?.rootRun?.moving?.canvas]);
+  for (const canvas of [previous?.picture?.canvas, previous?.split?.below.canvas, previous?.split?.above.canvas,
+    previous?.rootRun?.below?.canvas, previous?.rootRun?.above?.canvas, previous?.rootRun?.moving?.canvas]) {
     if (canvas && !retained.has(canvas)) canvas.width = canvas.height = 0;
   }
   if (next) caches.set(ctx, next);
@@ -76,12 +81,67 @@ function surface(ctx, options, paint, nodes = options.doc.nodes, background = tr
   return { canvas, viewport: { ...options.viewport }, margin, dpr };
 }
 
+function rootRunKey(options, width, height) {
+  // Content revisions change on every preview edit. Node identities guard the
+  // reused runs instead; font/render revisions and page metadata stay in the key.
+  const renderRevision = String(options.docVersion).split(':').slice(1).join(':');
+  return pictureKey({ ...options, stageWidth: width, stageHeight: height,
+    docVersion: `${textMetricsRevision()}:${renderRevision}` });
+}
+
+function drawRootRunStage(ctx, options, paint, width, height) {
+  const nodes = options.doc.nodes;
+  const resources = clippingResources(nodes, options.bitmapOf, options.maskOf);
+  const key = rootRunKey(options, width, height);
+  const previous = caches.get(ctx)?.rootRun;
+  const compatible = previous && samePictureKey(previous.key, key) &&
+    sameRootRunViewport(previous.viewport, options.viewport) &&
+    sameClippingResources(previous.resources, resources);
+  const run = compatible ? changedRootRun(previous.nodes, nodes) : null;
+  if (run) {
+    const reuse = previous.run?.start === run.start && previous.run?.end === run.end && previous.below && previous.above;
+    const below = reuse ? previous.below : surface(ctx, options, paint, nodes.slice(0, run.start), false, 0);
+    const above = reuse ? previous.above : surface(ctx, options, paint, nodes.slice(run.end), false, 0);
+    const moving = surface(ctx, options, paint, nodes.slice(run.start, run.end), false, 0);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    // All surfaces share the destination's physical pixel grid. Identity blits
+    // avoid introducing a second resampling pass at fractional DPR.
+    ctx.drawImage(below.canvas, 0, 0);
+    ctx.drawImage(moving.canvas, 0, 0);
+    ctx.drawImage(above.canvas, 0, 0);
+    ctx.restore();
+    storeCache(ctx, { rootRun: { key, nodes, resources, viewport: { ...options.viewport }, run, below, above, moving } });
+    return;
+  }
+
+  // Establish a full authoritative baseline. The next immutable single-run
+  // edit can then split it; unrelated edits continue through this same path.
+  paint(ctx, options);
+  storeCache(ctx, { rootRun: { key, nodes, resources, viewport: { ...options.viewport }, run: null,
+    below: null, above: null, moving: null } });
+}
+
 export function drawCachedStage(ctx, options, paint) {
   // UI compositing cost exists for every document, including mixed media that
   // cannot use tiles. Dropping its cache must not cancel the gesture tier.
   interactionBackdrop.update(ctx, options.cameraMoving || options.previewMotion);
   if (!options.cameraMoving) releaseTileLayer(ctx);
   if (options.previewMotion) cancelStagePictureRefinement(ctx);
+  const rootRunWidth = options.stageWidth ?? ctx.canvas.width / options.dpr;
+  const rootRunHeight = options.stageHeight ?? ctx.canvas.height / options.dpr;
+  const rootRunEligible = options.rootRunPreview !== false && options.artworkOnly && !options.overlaysOnly &&
+    options.cullOffscreen && options.pageBackground === false && !options.paintNodeIds &&
+    !options.layerCache && !options.fullResolution && !options.cameraMoving && options.doc.isCanvasRoot &&
+    !options.hiddenNodeId && !options.penDraft && !options.penEdit && !options.selectionTransformBox &&
+    ctx.canvas.width === Math.ceil(rootRunWidth * options.dpr) &&
+    ctx.canvas.height === Math.ceil(rootRunHeight * options.dpr) &&
+    rootRunWidth * rootRunHeight * options.dpr ** 2 * 4 * 3 <= ROOT_RUN_MAX_BYTES;
+  if (rootRunEligible) {
+    drawRootRunStage(ctx, options, paint, rootRunWidth, rootRunHeight);
+    return;
+  }
   // Exports, mixed layers and paint tools keep the authoritative renderer.
   const eligible = options.cullOffscreen && options.pageBackground !== false &&
     isTileDocument(options.doc.nodes) && !options.hiddenNodeId &&

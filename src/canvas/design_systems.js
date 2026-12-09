@@ -43,8 +43,12 @@ function defineSystem(
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
-    ...(options.previews ? { previews: options.previews } : {}),
+    ...(Array.isArray(options.previews)
+      ? { previews: Object.freeze(options.previews.map((shot) => Object.freeze({ ...shot }))) }
+      : {}),
     cardUrl: options.cardUrl ?? null,
+    designMdUrl: options.designMdUrl ?? options.cardUrl ?? null,
+    referenceUrl: options.referenceUrl ?? null,
     sourceName: options.sourceName ?? null,
     sourceUrl: options.sourceUrl ?? null,
     // Extra art-direction lines appended to the generated brief, per locale.
@@ -115,8 +119,10 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           mode: style.mode,
           appTypes: style.appTypes,
           coverImage: style.coverImage,
-          previews: style.previews,
+          ...(Array.isArray(style.previews) ? { previews: style.previews } : {}),
           cardUrl: style.cardUrl,
+          designMdUrl: style.designMdUrl ?? style.cardUrl ?? null,
+          referenceUrl: style.referenceUrl ?? null,
           sourceName: style.sourceName || defaultSourceName,
           sourceUrl: style.sourceUrl,
           brief: {
@@ -155,6 +161,7 @@ export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_DESIGN_SYSTEMS,
   ...STRINGERS_BRAND_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
+  ...STRINGERS_BRAND_DESIGN_SYSTEMS,
 });
 
 export const DESIGN_SYSTEMS = Object.freeze({

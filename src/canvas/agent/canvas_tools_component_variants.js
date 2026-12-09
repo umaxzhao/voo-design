@@ -80,6 +80,52 @@ export function createComponentVariantsBatch(args = {}) {
   return { ok: true, sourceComponentId, variantGroupId: result.groupId, results: result.results };
 }
 
+/**
+ * Patches layers inside one main component's own document. Variant copies live in
+ * `document.components`, so page-level mutate tools cannot reach them.
+ * @param {{componentId: string, patches: Array<{layerId: string, patch: object}>}} args
+ */
+export function updateComponentLayers(args = {}) {
+  const editor = requireEditor();
+  const componentId = requireId(args.componentId, "componentId");
+  const source = requireComponent(editor, componentId);
+  const patches = Array.isArray(args.patches) ? args.patches : [];
+  const definitions = args.componentPropertyDefinitions;
+  if (patches.length === 0 && (definitions === undefined || typeof definitions !== "object" || Array.isArray(definitions))) {
+    invalidArgs('Invalid argument "patches": expected a non-empty array');
+  }
+  const nodes = (source.nodes ?? []).map(node => ({ ...node }));
+  const updated = [];
+  for (const entry of args.patches) {
+    const layerId = requireId(entry?.layerId, "layerId");
+    if (!entry.patch || typeof entry.patch !== "object" || Array.isArray(entry.patch)) {
+      invalidArgs(`Invalid argument "patch" for ${layerId}: expected an object`);
+    }
+    let index = nodes.findIndex(node => node.id === layerId);
+    if (index < 0) index = nodes.findIndex(node => node.name === layerId);
+    if (index < 0) {
+      const names = nodes.map(node => `${node.name ?? ""}#${node.id}`).join(", ");
+      invalidArgs(`Layer ${layerId} is not in component ${componentId} (${names})`);
+    }
+    nodes[index] = { ...nodes[index], ...entry.patch };
+    updated.push(layerId);
+  }
+  const host = getDocument(editor);
+  const nextComponent = {
+    ...source,
+    nodes,
+    ...(definitions && typeof definitions === "object" && !Array.isArray(definitions)
+      ? { componentPropertyDefinitions: definitions }
+      : {}),
+  };
+  const components = { ...(host.components ?? {}), [componentId]: nextComponent };
+  const next = host.canvasId === componentId
+    ? { ...host, ...nextComponent, components }
+    : { ...host, components };
+  commitDocument(editor, next, "AI: Update component layers");
+  return { ok: true, componentId, updated };
+}
+
 export function listInstanceVariantProperties(args = {}) {
   const editor = requireEditor();
   const instanceId = requireId(args.instanceId, "instanceId");

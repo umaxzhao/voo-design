@@ -42,7 +42,7 @@ export default function EditorPenMenu({ tool, onTool }) {
       <EditorTooltip title={currentLabel} shortcut="P" side="top">
         <button
           type="button"
-          onClick={() => onTool(TOOL.PEN)}
+          onClick={() => onTool(isActive ? tool : TOOL.PEN)}
           aria-label={currentLabel}
           aria-pressed={isActive}
           className={toolButtonClass(isActive)}

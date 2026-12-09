@@ -11,6 +11,7 @@ import {
 import { useI18n } from "../use_i18n.js";
 import { getSetting } from "../../shared/settings.js";
 import { useEditorSetting, VERSION_HISTORY_SETTING } from "../use_editor_setting.js";
+import { useRailA11y } from "./editor_hooks/use_rail_a11y.js";
 import { isMacPlatform } from "../use_window_controls.js";
 import {
   listVersions,
@@ -51,6 +52,7 @@ export default function EditorHistoryPanel({
   onRestoreSnapshot = null,
 }) {
   const { t } = useI18n();
+  const rail = useRailA11y("editor-history-actions editor-history-versions");
   const isMac = isMacPlatform();
   const sideClass = swapSide ? "left-4" : "right-4";
 
@@ -111,6 +113,9 @@ export default function EditorHistoryPanel({
   return (
     <aside
       data-testid="editor-history-panel"
+      tabIndex={0}
+      {...rail.railProps}
+      data-rail-label={t("editor.history")}
       className={`absolute ${sideClass} top-1/2 z-30 flex max-h-[75%] w-64 -translate-y-1/2 flex-col rounded-3xl bg-black/95 p-3 shadow-panel backdrop-blur-md font-mono text-neutral-200`}
     >
       {/* Header */}
@@ -205,7 +210,7 @@ export default function EditorHistoryPanel({
           </div>
 
           {/* Full History Steps List (Newest at the top) */}
-          <div className="flex-1 overflow-y-auto overflow-x-hidden ui-scroll flex flex-col gap-1 pr-0.5 max-h-[380px]">
+          <div id="editor-history-actions" className="flex-1 overflow-y-auto overflow-x-hidden ui-scroll flex flex-col gap-1 pr-0.5 max-h-[380px]">
             {entries.length === 0 ? (
               <div className="py-6 text-center text-[11px] text-neutral-500">
                 {t("editor.noHistory")}
@@ -300,7 +305,7 @@ export default function EditorHistoryPanel({
           )}
 
           {/* List of saved versions */}
-          <div className="flex-1 overflow-y-auto ui-scroll flex flex-col gap-1 pr-0.5 max-h-[320px]">
+          <div id="editor-history-versions" className="flex-1 overflow-y-auto ui-scroll flex flex-col gap-1 pr-0.5 max-h-[320px]">
             {versions.length === 0 ? (
               <div className="py-6 text-center text-[11px] text-neutral-500">
                 {t("editor.history.noVersions")}

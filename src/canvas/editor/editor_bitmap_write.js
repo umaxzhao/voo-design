@@ -18,6 +18,7 @@ import {
 import { putImage } from "../store/db.js";
 import * as ops from "./doc_ops.js";
 import { commitEditorDocument } from "../undo-action-contracts.js";
+import { shapeFillPatch } from "./editor_paint_layer.js";
 
 export function createBitmapWriter({
   getDoc,
@@ -56,7 +57,7 @@ export function createBitmapWriter({
     return trackTransform(
       (async () => {
         const node = findNode(getDoc(), nodeId);
-        if (!node || node.kind !== NODE_KIND.IMAGE) return false;
+        if (!node || node.locked || node.lockImagePixels) return false;
         if (shouldApply && !shouldApply()) return false;
         if (transformsInFlight.has(nodeId)) return false;
 
@@ -98,10 +99,11 @@ export function createBitmapWriter({
             maskId !== undefined
               ? maskId
               : (findNode(getDoc(), nodeId)?.maskId ?? null);
+          const picturePatch = node.kind === NODE_KIND.IMAGE
+            ? { imageId, maskId: targetMaskId, reducedPreview: false }
+            : shapeFillPatch(imageId, current.fills, current);
           const updated = ops.updateNode(getDoc(), nodeId, {
-            imageId,
-            maskId: targetMaskId,
-            reducedPreview: false,
+            ...picturePatch,
             ...(patch || {}),
           });
           const next = resetCrop

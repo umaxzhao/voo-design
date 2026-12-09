@@ -9,6 +9,7 @@ import EditorLayersPopovers from "./editor_layers_popovers.jsx";
 import EditorLayerContextMenu from "./editor_layer_context_menu.jsx";
 import useEditorLayersController from "./use_editor_layers_controller.js";
 import { editorLayersPropTypes } from "./editor_layers_contract.js";
+import { useRailA11y } from "./editor_hooks/use_rail_a11y.js";
 import { LAYERS_PANEL_MAX_HEIGHT_CLASS } from "./editor_panel_clearance.js";
 export { handleLayerRenameKeyDown } from "./editor_layer_rename.js";
 /**
@@ -157,9 +158,13 @@ export default function EditorLayers({
     t,
     panelTab
   } = model;
+  const rail = useRailA11y("editor-layers-list");
   return <aside
     ref={panelRef}
+    tabIndex={0}
+    {...rail.railProps}
     data-testid="editor-layers-panel"
+    data-rail-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     aria-label={t(panelTab === "assets" ? "editor.assets" : "editor.layers")}
     className={`editor-layers-resizable absolute ${sideClass} top-1/2 z-30 flex ${LAYERS_PANEL_MAX_HEIGHT_CLASS} max-sm:inset-x-3 max-sm:w-auto sm:w-64 -translate-y-1/2 flex-col rounded-3xl bg-black/95 p-3 shadow-panel backdrop-blur-md font-mono text-neutral-200 transition-[top,max-height,transform] duration-200 ease-out`}
     style={bottomInset > 0 ? {

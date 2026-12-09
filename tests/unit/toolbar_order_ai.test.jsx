@@ -23,8 +23,21 @@ import { TOOL_SHORTCUTS } from "../../src/canvas/editor/editor_shortcuts.js";
 const noop = () => {};
 const AI_PURPLE_CLASS = "text-[#E5B2FF]";
 
-/** i18n keys of the design-variant tool buttons, in their rendered order. */
+/** Design tools that stay up with nothing selected. */
 const DESIGN_TOOL_ORDER = [
+  "editor.tool.select",
+  "editor.tool.hand",
+  "editor.tool.frame",
+  "editor.tool.brush",
+  "editor.tool.text",
+  "editor.tool.pen",
+  "editor.tool.fill",
+];
+
+/** A vector is a fill stack too, so its row matches a picture's. */
+
+/** Pixel tools join the row once a picture is selected. */
+const IMAGE_TOOL_ORDER = [
   "editor.tool.select",
   "editor.tool.hand",
   "editor.tool.frame",
@@ -36,6 +49,8 @@ const DESIGN_TOOL_ORDER = [
   "editor.tool.fill",
   "editor.tool.aiRepair",
 ];
+
+const imageSelection = { selectedNode: { kind: "image" } };
 
 function renderToolbar(props = {}) {
   return renderToStaticMarkup(
@@ -65,9 +80,13 @@ function buttonMarkup(html, label) {
 }
 
 describe("top toolbar tool order", () => {
-  it("renders select, hand, frame, marquee, brush, eraser, text, pen, fill, AI repair", () => {
+  it("keeps the design row and hides pixel tools until an image is selected", () => {
     const html = renderToolbar();
-    expect(toolLabelsInOrder(html, DESIGN_TOOL_ORDER)).toEqual(DESIGN_TOOL_ORDER);
+    expect(toolLabelsInOrder(html, IMAGE_TOOL_ORDER)).toEqual(DESIGN_TOOL_ORDER);
+    expect(html).not.toContain('aria-label="editor.tool.marquee"');
+    expect(html).not.toContain('aria-label="editor.tool.eraser"');
+    expect(html).not.toContain('aria-label="editor.tool.aiRepair"');
+    expect(html).not.toContain('data-testid="editor-brush-menu-trigger"');
     expect(html).not.toContain('aria-label="editor.tool.dropper"');
     expect(TOOL_KEYS.KeyI).toBe(TOOL.DROPPER);
     expect(TOOL_SHORTCUTS[TOOL.DROPPER]).toBe("I");
@@ -75,6 +94,22 @@ describe("top toolbar tool order", () => {
     const selectStart = html.indexOf('aria-label="editor.tool.select"');
     const wrapper = html.slice(Math.max(0, selectStart - 220), selectStart);
     expect(wrapper).not.toContain("border-white/10");
+  });
+
+  it("shows marquee, eraser and repair when an image is selected", () => {
+    const html = renderToolbar(imageSelection);
+    expect(toolLabelsInOrder(html, IMAGE_TOOL_ORDER)).toEqual(IMAGE_TOOL_ORDER);
+    expect(html).toContain('data-testid="editor-brush-menu-trigger"');
+  });
+
+  it("treats a paint layer as an image", () => {
+    const paint = renderToolbar({ selectedNode: { kind: "image", paint: true } });
+    expect(toolLabelsInOrder(paint, IMAGE_TOOL_ORDER)).toEqual(IMAGE_TOOL_ORDER);
+  });
+
+  it("shows the same pixel tools on a rectangle as on a picture", () => {
+    const shape = renderToolbar({ selectedNode: { kind: "rect" } });
+    expect(toolLabelsInOrder(shape, IMAGE_TOOL_ORDER)).toEqual(IMAGE_TOOL_ORDER);
   });
 
   it("keeps Text and Pen right after Select in the motion variant", () => {
@@ -90,7 +125,7 @@ describe("top toolbar tool order", () => {
 
 describe("AI purple accent on the toolbar", () => {
   it("colours the AI repair icon with the agent-panel purple token", () => {
-    const html = renderToolbar({ healingMode: "aiRepair" });
+    const html = renderToolbar({ ...imageSelection, healingMode: "aiRepair" });
     expect(buttonMarkup(html, "editor.tool.aiRepair")).toContain(AI_PURPLE_CLASS);
   });
 
@@ -100,7 +135,7 @@ describe("AI purple accent on the toolbar", () => {
   });
 
   it("does not colour the repair icon when a non-AI repair tool is current", () => {
-    const html = renderToolbar({ healingMode: "spot" });
+    const html = renderToolbar({ ...imageSelection, healingMode: "spot" });
     expect(buttonMarkup(html, "editor.tool.spotHealing")).not.toContain(
       AI_PURPLE_CLASS,
     );

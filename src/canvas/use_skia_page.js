@@ -185,6 +185,7 @@ export function useWorkspaceSkia({
   const latestRef = useRef(null);
   latestRef.current = { docs, layouts, camera, revision, spatialIndex, resolveImageUrl, backgroundColor, liveEngine, livePageId };
   const scheduleRef = useRef(null);
+  const pointerRef = useRef(null);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -222,8 +223,13 @@ export function useWorkspaceSkia({
         const { panX = 0, panY = 0, zoom = 1 } = cam;
         const editor = liveStage.closest?.('[data-testid="design-editor"]');
         const themeBackground = editor && window.getComputedStyle?.(editor).backgroundColor;
-        const ground = latest.backgroundColor ??
-          (themeBackground && themeBackground !== "rgba(0, 0, 0, 0)" ? themeBackground : WORKSPACE_BACKGROUND);
+        // The properties swatch sets the workspace colour. Checkerboard is only
+        // the explicit Transparent swatch — a picked colour must stay solid.
+        const transparencyGrid = latest.backgroundColor === "transparent";
+        const ground = transparencyGrid
+          ? WORKSPACE_BACKGROUND
+          : (latest.backgroundColor ??
+            (themeBackground && themeBackground !== "rgba(0, 0, 0, 0)" ? themeBackground : WORKSPACE_BACKGROUND));
         // Drag previews replace the engine document without a React notification.
         // Read the same live document that paints selection chrome in this frame.
         const liveDoc = latest.liveEngine?.getDocument?.();
@@ -232,12 +238,20 @@ export function useWorkspaceSkia({
         const liveIndex = liveDoc && priorDoc?.nodes !== liveDoc.nodes ? null : latest.spatialIndex;
         const layoutSignature = JSON.stringify(latest.layouts instanceof Map ? [...latest.layouts] : latest.layouts);
         const hiddenNodeId = latest.liveEngine?.getEditingTextId?.() ?? null;
+        const pointer = pointerRef.current;
+        if (pointer) {
+          pointer.x = (pointer.qx * 2 - panX) / (zoom > 0 ? zoom : 1);
+          pointer.y = (pointer.qy * 2 - panY) / (zoom > 0 ? zoom : 1);
+        }
         const paintIdentity = { docs: liveDocs, layouts: layoutSignature, panX, panY, zoom,
-          width, height, dpr, backgroundColor: ground, revision: latest.revision,
+          width, height, dpr, backgroundColor: ground, transparencyGrid,
+          pointerX: pointer?.x ?? null, pointerY: pointer?.y ?? null,
+          revision: latest.revision,
           spatialIndex: liveIndex, resolveImageUrl: latest.resolveImageUrl, hiddenNodeId };
         if (sameWorkspacePaint(previousPaint, paintIdentity)) return;
         previousPaint = paintIdentity;
-        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, hiddenNodeId, viewport: {
+        void host.draw({ ...latest, docs: liveDocs, spatialIndex: liveIndex, backgroundColor: ground, transparencyGrid, hiddenNodeId,
+          pointerPos: pointer ? { x: pointer.x, y: pointer.y } : null, viewport: {
           x: panX, y: panY, panX, panY, zoom, width, height, devicePixelRatio: dpr,
         } }).catch(fail);
       } catch (error) {
@@ -248,6 +262,34 @@ export function useWorkspaceSkia({
       if (frame === null) frame = requestAnimationFrame(() => paint());
     };
     scheduleRef.current = schedule;
+    // The mint grid focus follows the cursor. Positions are quantized to 2px
+    // so the full scene is not redrawn for every subpixel move.
+    const onPointerMove = (event) => {
+      const liveStage = stageRef.current;
+      if (!liveStage) return;
+      const rect = liveStage.getBoundingClientRect();
+      const cam = useDesignStore.getState().editorCamera ?? {};
+      const zoom = cam.zoom > 0 ? cam.zoom : 1;
+      const screenX = event.clientX - rect.left;
+      const screenY = event.clientY - rect.top;
+      const qx = Math.round(screenX / 2);
+      const qy = Math.round(screenY / 2);
+      const prev = pointerRef.current;
+      if (prev && prev.qx === qx && prev.qy === qy) return;
+      pointerRef.current = {
+        qx, qy,
+        x: (qx * 2 - (cam.panX || 0)) / zoom,
+        y: (qy * 2 - (cam.panY || 0)) / zoom,
+      };
+      schedule();
+    };
+    const onPointerLeave = () => {
+      if (!pointerRef.current) return;
+      pointerRef.current = null;
+      schedule();
+    };
+    stage.addEventListener?.("pointermove", onPointerMove);
+    stage.addEventListener?.("pointerleave", onPointerLeave);
     // Camera changes already arrive coalesced to one per frame (camera_raf.js),
     // and the DOM overlay transform is applied in its own store subscriber in
     // the same tick. Paint synchronously here: deferring to another rAF would
@@ -286,6 +328,8 @@ export function useWorkspaceSkia({
       unsubscribe?.();
       unsubscribeEngine?.();
       observer?.disconnect();
+      stage.removeEventListener?.("pointermove", onPointerMove);
+      stage.removeEventListener?.("pointerleave", onPointerLeave);
       window.removeEventListener?.("resize", onWindowResize);
       window.removeEventListener?.(THEME_CHANGED_EVENT, schedule);
       dprQuery?.removeEventListener?.("change", onDprChange);

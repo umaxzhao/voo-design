@@ -22,11 +22,13 @@ function readRawList() {
     const raw = storage.getItem(RECENT_FILES_KEY);
     if (!raw) return [];
     const list = JSON.parse(raw);
-    return Array.isArray(list) ? list : [];
+    if (Array.isArray(list)) return list;
   } catch (err) {
     console.warn("[VOO] Failed to read recent files from storage:", err);
-    return [];
   }
+  // A corrupt entry blocks every later write, including new documents.
+  try { storage.removeItem(RECENT_FILES_KEY); } catch { /* storage may be locked */ }
+  return [];
 }
 
 function writeRawList(list) {

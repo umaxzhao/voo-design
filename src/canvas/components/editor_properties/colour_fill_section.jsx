@@ -75,7 +75,8 @@ export function FillSection({
         detach: bindings.onDetachStyle
       }].filter(item => item.name).map(item => <button key={item.id} type="button" onClick={item.detach} className="flex max-w-full items-center gap-1 rounded-full bg-white/[0.06] px-2 py-0.5 text-[9px] text-neutral-300" title={item.name}><span className="truncate">{item.name}</span><X size={10} strokeWidth={1.5} aria-hidden="true" /></button>)}
     </div> : null}
-    {visiblePaints.map(paint => {
+    {/* The stack paints bottom to top; the list reads top to bottom, like layers. */}
+    {visiblePaints.slice().reverse().map(paint => {
       const index = paints.indexOf(paint);
       return <FillPaintRow key={paint.id} object={{
         ...object,
@@ -84,7 +85,8 @@ export function FillSection({
         fillOpacity: paint.opacity,
         fillHidden: paint.visible === false,
         fillBlendMode: paint.blendMode,
-        imageId: paint.imageId ?? object.imageId,
+        imageId: paint.imageId ?? (object.kind === NODE_KIND.IMAGE ? object.imageId : null),
+        src: object.kind === NODE_KIND.IMAGE ? object.src : null,
         imageScaleMode: paint.imageScaleMode ?? object.imageScaleMode
       }} edit={patch => updatePaint(index, patch, false)} editAndCommit={(patch, options) => updatePaint(index, patch, true, options)} commitNow={commitNow} getBitmap={getBitmap} selectedPaints={selectedNodes.map(node => fillPaintsOf(node)[index])} onRemove={() => editAndCommit(fillStackPatch(paints.filter(item => item.id !== paint.id)))} />;
     })}

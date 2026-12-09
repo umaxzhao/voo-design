@@ -50,7 +50,13 @@ const PresentationExportDialog = lazy(() => import("./presentation/presentation_
 import PresentationSlide from "./presentation/presentation_slide.jsx";
 import { buildProjectVooFile } from "../store/project_io.js";
 import { encodeVooBinary } from "../store/voo_binary.js";
-import EditorToolbar, { EditorZoom } from "./editor_toolbar.jsx";
+import EditorToolbar, {
+  EditorZoom,
+  IMAGE_EDITING_TOOLS,
+  RETOUCH_BRUSH_MODES,
+  imageEditingAvailable,
+  shapePaintEditingAvailable,
+} from "./editor_toolbar.jsx";
 import EditorRulers from "./editor_rulers.jsx";
 import EditorComments from "./editor_comments.jsx";
 import { readDocumentGuides } from "../editor/rulers_geometry.js";
@@ -70,6 +76,7 @@ import { getMotionTimeline } from "../editor/scene-motion.js";
 import { useDirectImageTo3d } from "./use_direct_image_to_3d.js";
 import { DESIGN_SHORTCUT_GROUPS } from "../../shared/editor-shortcut-catalog.js";
 import useIsNarrow from "../use_is_narrow.js";
+import useIsCompactRail from "../use_is_compact_rail.js";
 import { useEditorWidth } from "./editor_hooks/use_editor_width.js";
 import "./editor_mobile_layout.css";
 import { getSetting, setSetting } from "../../shared/settings.js";
@@ -168,6 +175,7 @@ const GRID_SIZE_SETTING = "voo.editor.gridSize";
 export default function ImageEditor({ agentVisible = false, visible = true }) {
   const { t } = useI18n();
   const narrowViewport = useIsNarrow();
+  const compactRail = useIsCompactRail();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
 
   const nodeIds = useDesignStore((state) => state.editingNodeIds);
@@ -476,6 +484,20 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const workbench = getWorkbench(EDITOR_BETA_ENABLED ? canvasType : "design");
   const hasDoc = Boolean(doc);
   const tool = engine?.getTool() ?? TOOL.SELECT;
+  // Pixel tools leave the toolbar when the selection is not a picture, so
+  // they must not stay armed, and the brush returns to the mode that can
+  // create a layer.
+  useEffect(() => {
+    if (!engine) return;
+    const selected = engine.getSelected?.();
+    const selectedNodes = engine.getSelectedNodes?.();
+    const raster = imageEditingAvailable(selected, selectedNodes);
+    const shapePaint = shapePaintEditingAvailable(selected, selectedNodes);
+    if (!raster && !shapePaint && IMAGE_EDITING_TOOLS.has(tool)) engine.setTool(TOOL.SELECT);
+    if (!raster && !shapePaint && RETOUCH_BRUSH_MODES.has(engine.getBrushMode?.())) {
+      engine.setBrushMode("normal");
+    }
+  }, [engine, engineVersion, tool]);
   const color = engine?.getColor() ?? null;
   const zoom = engine?.getZoom() ?? 1;
   const grid = engine?.getGrid?.() ?? null;
@@ -688,6 +710,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     editorWidth,
     propertiesOpen,
     historyOpen: historyPanelOpen,
+    compactRail,
   });
   const layersPanelShown = layersPanelVisible && panelsVisible;
   /** What a page's fit keeps clear, read by the engine at fit time. */
@@ -697,6 +720,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         stageWidth,
         swapped: swapPanels,
         panelWide: panelLayout.wide,
+        compactRail,
         layersPanelShown,
         propertiesOpen,
         historyOpen: historyPanelOpen,
@@ -705,6 +729,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     [
       swapPanels,
       panelLayout.wide,
+      compactRail,
       layersPanelShown,
       propertiesOpen,
       historyPanelOpen,
@@ -1027,6 +1052,16 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         targetEngine = enginesRef.current.get(focusedId)?.engine ?? null;
       }
       if (!targetEngine) return;
+      const selected = targetEngine.getSelected?.();
+      const selectedNodes = targetEngine.getSelectedNodes?.();
+      const raster = imageEditingAvailable(selected, selectedNodes);
+      const shapePaint = shapePaintEditingAvailable(selected, selectedNodes);
+      // Pixel tools edit the object's top picture fill. A vector gets one
+      // when the stroke starts, so a selected rectangle keeps the tools.
+      // Crop is a page or picture operation: a vector has no pixels to crop.
+      if (IMAGE_EDITING_TOOLS.has(next) && !raster && !(shapePaint && next !== TOOL.CROP)) {
+        return;
+      }
       if (next === TOOL.SELECT_REGION && targetEngine.getPixelSelection?.()?.bounds) {
         if (targetEngine.beginSelectionTransform?.()) {
           return;
@@ -1299,6 +1334,10 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
     onZoomToFit: multi ? fitAll : undefined,
     onZoomToHundred: multi ? zoomSharedHundred : undefined,
     onToggleShortcuts: () => setShortcutsOpen((open) => !open),
+    onRenameSelection: () => {
+      const id = engine?.getSelected?.()?.id ?? engine?.getSelectedIds?.()?.[0];
+      if (id) window.dispatchEvent(new CustomEvent("voo:rename-layer", { detail: { id } }));
+    },
     onToggleRulers: toggleRulers,
     onToggleGuides: toggleGuides,
     onClearGuides: handleClearGuides,
@@ -1419,7 +1458,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       inert={visible ? undefined : ""}
       aria-hidden={!visible}
       style={{ backgroundColor: canvasBackgroundColor }}
-      className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
+      data-compact-rail={compactRail ? "true" : "false"}
+      className={`absolute bottom-0 left-0 right-0 top-0 z-50 flex flex-col overflow-hidden rounded-b-2xl ${isNarrow ? "editor-narrow" : ""} ${compactRail ? "editor-compact-rail" : ""} ${visible ? "" : "invisible pointer-events-none"}`}
       {...dropHandlers}
       onPointerDownCapture={(event) => {
         mobileCanvasGestures.onPointerDownCapture(event);
@@ -3102,6 +3142,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             variant={workbench.toolbar === "motion" ? "motion" : "design"}
             tool={tool}
             onTool={runTool}
+            onPlaceMedia={openMediaPicker}
+            commentsEnabled={!isNarrow}
             onRemoveBackground={() => void removeBackground()}
             removeBackgroundBusy={maskBusy}
             onImageTo3d={() => void runDirectImageTo3d()}
@@ -3196,6 +3238,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onMarqueeMode={(mode) => engine?.setMarqueeMode(mode)}
             onBrushMode={(mode) => engine?.setBrushMode(mode)}
             onHealingMode={(mode) => engine?.setHealingMode(mode)}
+            onPlaceMedia={openMediaPicker}
             onClose={() => setPieMenu(null)}
           />
         ) : null}

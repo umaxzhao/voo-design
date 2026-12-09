@@ -43,7 +43,7 @@ function PendingComments({ open, addMode, onOpen, onClose, onToggleAddMode, list
   return (
     <div data-testid="editor-comments" aria-busy={(open || addMode) && !failed} className="pointer-events-none absolute inset-0 select-none font-mono">
       {addMode ? <div className="pointer-events-auto absolute inset-0 z-20 cursor-wait" /> : null}
-      <EditorCommentsLauncher busy={addMode && !open && !failed} open={open} onOpen={onOpen} visible={launcherVisible} openCount={countOpen(list)}
+      <EditorCommentsLauncher busy={addMode && !open && !failed} open={open} onOpen={onOpen} onClose={onClose} visible={launcherVisible} openCount={countOpen(list)}
         unreadCount={unreadCommentCount(list, readCommentSeenAt())} t={t} />
       {open ? (
         <PropertiesPanelShell swapSide={swapSide} testId="editor-properties-panel" showHeader={false} ariaLabel={t("editor.comments.title")}>

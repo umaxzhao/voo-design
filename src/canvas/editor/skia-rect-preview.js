@@ -117,6 +117,10 @@ export function createSkiaRectPreview({
         canvas.scale(viewport.devicePixelRatio, viewport.devicePixelRatio);
         canvas.translate(viewport.x, viewport.y);
         canvas.scale(viewport.zoom, viewport.zoom);
+        // Keep the fast rect preview identical to SkiaRenderer.render: the
+        // workspace grid and transparency checkerboard sit below every node.
+        if (frame.snapshot.transparencyGrid) instance.painter.drawTransparencyGrid?.(canvas, viewport);
+        instance.painter.drawCanvasBackground?.(canvas, viewport, frame.snapshot.gridMode ?? "dots", null);
         if (!doc.isCanvasRoot) {
           instance.painter.drawElement(canvas, documentToScene({
             ...doc,

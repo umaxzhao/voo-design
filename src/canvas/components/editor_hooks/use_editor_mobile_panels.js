@@ -22,7 +22,7 @@ export function useEditorMobilePanels({
       if (isStart) {
         panGestureRef.current = null;
         if (freeStageRef.current) {
-          freeStageRef.current.style.cursor = spaceRef.current ? "grab" : "default";
+          freeStageRef.current.style.cursor = "default";
         }
         return;
       }

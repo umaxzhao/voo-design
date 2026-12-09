@@ -84,7 +84,7 @@ describe("mobile editor layout", () => {
     expect(app.default).toContain('data-mobile-bot-split={mobileBotSplit ? "true" : "false"}');
     expect(app.default).toContain('data-testid="mobile-split-handle"');
     expect(app.default).toContain('data-testid="mobile-tools-toggle"');
-    expect(app.default).toContain("<MobileEditSheet />");
+    expect(app.default).toContain("<MobileEditSheet onClose=");
     expect(app.default).toContain("<DesignBotDock");
     const properties = await import("../../src/canvas/components/editor_properties/index.jsx?raw");
     const layers = await import("../../src/canvas/components/editor_layers.jsx?raw");

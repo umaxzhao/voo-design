@@ -165,6 +165,8 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
   return (
     <dialog
       ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       aria-labelledby="style-dialog-title"
       data-testid="community-style-dialog"

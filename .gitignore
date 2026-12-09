@@ -20,6 +20,7 @@ analysis/
 
 /native/voo-engine/target/
 /native/gpui-canvas/target/
+/native/gpui-editor/target/
 build/connector
 
 # Local agent coordination and developer launch settings
@@ -36,6 +37,7 @@ default.profraw
 src-tauri/target/
 src-tauri/gen/
 src-tauri/resources/mcp/*.mjs
+src-tauri/resources/native-editor/
 
 # local build output and browser profiles
 native_studio/build/

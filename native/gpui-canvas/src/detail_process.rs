@@ -1,4 +1,4 @@
-//! Serial local WebKit rendering. Reading, decoding and disposal stay off the UI thread.
+//! Serial local browser rendering. Reading, decoding and disposal stay off the UI thread.
 use crate::detail_view::Viewport;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use gpui::RenderImage;

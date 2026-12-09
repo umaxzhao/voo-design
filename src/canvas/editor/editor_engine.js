@@ -915,6 +915,7 @@ export function createEditor({
         stage,
         nodeIds,
         doc: currentDoc,
+        spatialIndex: getSpatialIndex(currentDoc),
         viewport: surface.viewport ?? viewportTools.getViewport(),
         dpr: renderedDpr,
         videoFrameOf: videoLayers.frame,
