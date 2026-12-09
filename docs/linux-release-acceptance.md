@@ -113,6 +113,18 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
 - Chinese text input (committed string) and a Chinese file name.
 - Full unit suite: `npm test` (Linux baseline: 799 files / 6372 tests).
 
+## Measured GUI matrix (WSL, AppImage)
+
+| Scenario | Result |
+| --- | --- |
+| `GDK_SCALE=1`, 1440x900 | window and screenshot 1440x900; welcome text detected by OCR |
+| `GDK_SCALE=2`, 2880x1800 | window and screenshot 2880x1800 (native 2x, 3504 colors vs 2848 at 1x); the same core UI strings are detected, no clipping |
+| `GDK_SCALE=1 GDK_DPI_SCALE=1.5` | window 1440x900, layout intact, glyphs visibly blurry: GTK3 fractional scaling, not clipped content |
+| No arguments | welcome page; window title `VOO Create`; `WM_CLASS` `voo-design-tauri`/`Voo-design-tauri` (matches `StartupWMClass`) |
+| Window icon | `_NET_WM_ICON` is not set, but `WM_HINTS` carries an icon pixmap and mask; the desktop entry and the 512x512 hicolor icon are correct. Tauri's `WindowConfig` has no `icon` field, so the runtime decides: an upstream behavior, and desktop shells still use `StartupWMClass` plus the hicolor icon |
+| `LANG=zh_CN.UTF-8` | UI in Chinese (OCR: 搜索 文件 草稿 / 今天 想 设计 什么 ? / 最 近) |
+| Chinese file name under `zh_CN` | `/tmp/中文海报.voo` opens in the editor (poster rendered) |
+
 ## Evidence
 
 Keep the command output, the package paths, and screenshots (mean/color/OCR
