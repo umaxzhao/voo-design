@@ -167,7 +167,8 @@ try {
   await waitForHttp(`http://127.0.0.1:${vitePort}/`);
 
   browser = await chromium.launch({ headless: true });
-  const page = await browser.newPage();
+  const context = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
+  const page = await context.newPage();
   // Warm Vite's dependency optimization once, then reload so the acceptance
   // runs against a page that will not be reloaded mid-flight.
   let lastNavigation = Date.now();
@@ -177,7 +178,8 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   while (Date.now() - lastNavigation < 3000) await page.waitForTimeout(250);
 
-  manager = createMcpGatewayManager({ stateFile: path.join(tmp, "mcp-gateway.json") });
+  const stateFile = path.join(tmp, "mcp-gateway.json");
+  manager = createMcpGatewayManager({ stateFile });
   await manager.setPort(gatewayPort);
   let status = await manager.setEnabled(true);
   if (!status.running) throw new Error(`Gateway did not start: ${JSON.stringify(status.recentErrors)}`);
@@ -215,6 +217,68 @@ try {
   if (await pingStatus(acceptedToken) !== 401) throw new Error("Old token still accepted after rotation");
   if (await pingStatus(status.token) !== 200) throw new Error("New token rejected without a gateway restart");
 
+  // Real Settings UI: the browser build has no preload, so expose the same API
+  // surface backed by the running manager.
+  await page.exposeFunction("__vooMcpGateway", async (operation, value) => {
+    switch (operation) {
+      case "status": return manager.status();
+      case "setEnabled": return manager.setEnabled(value);
+      case "setPort": return manager.setPort(value);
+      case "setScope": return manager.setScope(value);
+      case "rotateToken": return manager.rotateToken();
+      case "checkCanvas": return manager.checkCanvas();
+      default: throw new Error(`Unknown MCP gateway operation: ${operation}`);
+    }
+  });
+  await page.evaluate(() => {
+    window.vooDesktop = {
+      ...(window.vooDesktop || {}),
+      mcpGateway: {
+        status: () => window.__vooMcpGateway("status"),
+        setEnabled: (enabled) => window.__vooMcpGateway("setEnabled", enabled),
+        setPort: (port) => window.__vooMcpGateway("setPort", port),
+        setScope: (scope) => window.__vooMcpGateway("setScope", scope),
+        rotateToken: () => window.__vooMcpGateway("rotateToken"),
+        checkCanvas: () => window.__vooMcpGateway("checkCanvas"),
+      },
+    };
+  });
+  await page.bringToFront();
+  await page.getByRole("button", { name: /Settings|设置/ }).first().click();
+  await page.getByText(/MCP/).first().click();
+  const gatewaySection = page.locator("[data-testid='mcp-gateway-settings']");
+  await gatewaySection.waitFor({ state: "visible", timeout: 15_000 });
+  if (!(await gatewaySection.getByText(/old token stops working|旧令牌立即失效/).isVisible())) {
+    throw new Error("Missing token rotation hint in Settings");
+  }
+  const tokenCode = gatewaySection.locator("code").nth(1);
+  if (!(await tokenCode.innerText()).includes("…")) throw new Error("Token is not masked by default");
+  await gatewaySection.getByText(/^(Show|显示)$/).click();
+  const revealedToken = await tokenCode.innerText();
+  if (revealedToken.includes("…")) throw new Error("Show did not reveal the token");
+  await gatewaySection.getByText(/^(Copy|复制)$/).nth(1).click();
+  const clipboard = await page.evaluate(() => navigator.clipboard.readText().catch(() => ""));
+  if (clipboard !== revealedToken && !(await gatewaySection.getByText(/Copied|已复制/).isVisible().catch(() => false))) {
+    throw new Error(`Copy did not copy the token (clipboard starts with ${clipboard.slice(0, 6)})`);
+  }
+  await gatewaySection.getByText(/^(Hide|隐藏)$/).click();
+  if (!(await tokenCode.innerText()).includes("…")) throw new Error("Hide did not mask the token");
+  const beforeUiRotation = manager.status();
+  await gatewaySection.getByText(/^(Regenerate|重新生成)$/).click();
+  let afterUiRotation = manager.status();
+  for (let attempt = 0; attempt < 100 && afterUiRotation.token === beforeUiRotation.token; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    afterUiRotation = manager.status();
+  }
+  if (afterUiRotation.token === beforeUiRotation.token) throw new Error("Settings Regenerate did not change the token");
+  if (afterUiRotation.scope !== "write") throw new Error("Settings rotation changed the scope");
+  if (!afterUiRotation.running || afterUiRotation.startedAt !== beforeUiRotation.startedAt) throw new Error("Settings rotation restarted the gateway");
+  if (await pingStatus(beforeUiRotation.token) !== 401) throw new Error("Old token still accepted after Settings rotation");
+  if (await pingStatus(afterUiRotation.token) !== 200) throw new Error("New token rejected after Settings rotation");
+  const reloaded = createMcpGatewayManager({ stateFile });
+  if (reloaded.status().token !== afterUiRotation.token || reloaded.status().scope !== "write") throw new Error("Rotation was not persisted");
+
+  status = afterUiRotation;
   await manager.setScope("read");
   const deniedAfter = await callTool(status.url, status.token, "create_shape", { kind: "rect", x: 1, y: 1, width: 5, height: 5 });
   if (!deniedAfter?.isError || !/read-only/i.test(resultText(deniedAfter))) {
