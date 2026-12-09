@@ -831,9 +831,66 @@ impl EditorView {
         cx.notify();
     }
 
+    /// Buffer the IME currently writes to: inspector field, layer search or
+    /// the canvas text draft, in that priority.
+    fn edit_target_buffer(&self) -> Option<&String> {
+        if self.editing_field.is_some() {
+            Some(&self.field_draft)
+        } else if self.search_editing {
+            Some(&self.layer_query)
+        } else if self.editing_text.is_some() {
+            Some(&self.text_draft)
+        } else {
+            None
+        }
+    }
+
+    fn edit_target_buffer_mut(&mut self) -> Option<&mut String> {
+        if self.editing_field.is_some() {
+            Some(&mut self.field_draft)
+        } else if self.search_editing {
+            Some(&mut self.layer_query)
+        } else if self.editing_text.is_some() {
+            Some(&mut self.text_draft)
+        } else {
+            None
+        }
+    }
+
+    fn edit_target_active(&self) -> bool {
+        self.editing_field.is_some() || self.search_editing || self.editing_text.is_some()
+    }
+
+    /// Ordered byte range of the selection, clamped to the active buffer.
+    fn edit_caret_range(&self, buffer: &str) -> (usize, usize) {
+        let clamp = |offset: usize| {
+            let mut offset = offset.min(buffer.len());
+            while offset > 0 && !buffer.is_char_boundary(offset) { offset -= 1; }
+            offset
+        };
+        let anchor = clamp(self.text_anchor);
+        let caret = clamp(self.text_caret);
+        (anchor.min(caret), anchor.max(caret))
+    }
+
+    /// The active buffer as an owned string (borrow-friendly in handlers).
+    fn field_or_text(&self) -> String {
+        self.edit_target_buffer().cloned().unwrap_or_default()
+    }
+
+    fn focus_search(&mut self) {
+        self.search_editing = true;
+        self.text_caret = self.layer_query.len();
+        self.text_anchor = self.text_caret;
+        self.marked_range = None;
+    }
+
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
         self.editing_field = Some(field);
         self.field_draft = value;
+        self.text_caret = self.field_draft.len();
+        self.text_anchor = self.text_caret;
+        self.marked_range = None;
         cx.notify();
     }
 
@@ -1552,6 +1609,8 @@ impl EditorView {
                 }
                 _ => {}
             }
+            self.text_caret = self.layer_query.len();
+            self.text_anchor = self.text_caret;
             self.layer_scroll = 0.0;
             cx.notify();
             return;
@@ -1595,6 +1654,8 @@ impl EditorView {
                 }
                 _ => {}
             }
+            self.text_caret = self.field_draft.len();
+            self.text_anchor = self.text_caret;
             cx.notify();
             return;
         }
@@ -1708,7 +1769,7 @@ impl EditorView {
             "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
             "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
             "f" if modifiers.control || modifiers.platform => {
-                self.search_editing = true;
+                self.focus_search();
                 cx.notify();
             }
             "s" if modifiers.control || modifiers.platform => self.save(cx),
@@ -2245,17 +2306,18 @@ impl EditorView {
         }
         window.paint_quad(fill(bounds, rgb(STAGE)));
         let document = self.history.document();
-        // Route IME and composition events into the text draft while editing.
-        if let Some(id) = self.editing_text.clone() {
-            if let Some(node) = document.nodes.iter().find(|node| node.id == id) {
-                if let Some(entity) = self.entity.upgrade() {
-                    let node_bounds = self.node_bounds(node, bounds);
-                    window.handle_input(
-                        &self.focus_handle,
-                        gpui::ElementInputHandler::new(node_bounds, entity),
-                        cx,
-                    );
-                }
+        // Route IME and composition events into the focused edit target.
+        if self.edit_target_active() {
+            if let Some(entity) = self.entity.upgrade() {
+                let node_bounds = self.editing_text.as_ref()
+                    .and_then(|id| document.nodes.iter().find(|node| &node.id == id))
+                    .map(|node| self.node_bounds(node, bounds))
+                    .unwrap_or(bounds);
+                window.handle_input(
+                    &self.focus_handle,
+                    gpui::ElementInputHandler::new(node_bounds, entity),
+                    cx,
+                );
             }
         }
         // Instances are painted as their resolved component layers; the real
@@ -2505,25 +2567,26 @@ fn offset_to_utf16(text: &str, offset: usize) -> usize {
 
 impl gpui::EntityInputHandler for EditorView {
     fn text_for_range(&mut self, range_utf16: std::ops::Range<usize>, actual_range: &mut Option<std::ops::Range<usize>>, _window: &mut Window, _cx: &mut Context<Self>) -> Option<String> {
-        let start = offset_from_utf16(&self.text_draft, range_utf16.start);
-        let end = offset_from_utf16(&self.text_draft, range_utf16.end);
-        actual_range.replace(
-            offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end));
-        self.text_draft.get(start..end).map(str::to_owned)
+        let buffer = self.edit_target_buffer()?.clone();
+        let start = offset_from_utf16(&buffer, range_utf16.start);
+        let end = offset_from_utf16(&buffer, range_utf16.end);
+        actual_range.replace(offset_to_utf16(&buffer, start)..offset_to_utf16(&buffer, end));
+        buffer.get(start..end).map(str::to_owned)
     }
 
     fn selected_text_range(&mut self, _ignore_disabled_input: bool, _window: &mut Window, _cx: &mut Context<Self>) -> Option<gpui::UTF16Selection> {
-        let start = self.text_anchor.min(self.text_caret);
-        let end = self.text_anchor.max(self.text_caret);
+        let buffer = self.edit_target_buffer()?.clone();
+        let (start, end) = self.edit_caret_range(&buffer);
         Some(gpui::UTF16Selection {
-            range: offset_to_utf16(&self.text_draft, start)..offset_to_utf16(&self.text_draft, end),
+            range: offset_to_utf16(&buffer, start)..offset_to_utf16(&buffer, end),
             reversed: self.text_caret < self.text_anchor,
         })
     }
 
     fn marked_text_range(&self, _window: &mut Window, _cx: &mut Context<Self>) -> Option<std::ops::Range<usize>> {
+        let buffer = self.edit_target_buffer()?;
         self.marked_range.as_ref().map(|range| {
-            offset_to_utf16(&self.text_draft, range.start)..offset_to_utf16(&self.text_draft, range.end)
+            offset_to_utf16(buffer, range.start)..offset_to_utf16(buffer, range.end)
         })
     }
 
@@ -2532,13 +2595,16 @@ impl gpui::EntityInputHandler for EditorView {
     }
 
     fn replace_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, _window: &mut Window, cx: &mut Context<Self>) {
+        let Some(buffer) = self.edit_target_buffer().cloned() else { return };
         let range = range_utf16.map(|range| {
-            offset_from_utf16(&self.text_draft, range.start)..offset_from_utf16(&self.text_draft, range.end)
+            offset_from_utf16(&buffer, range.start)..offset_from_utf16(&buffer, range.end)
         }).or_else(|| self.marked_range.clone())
-            .unwrap_or_else(|| self.text_anchor.min(self.text_caret)..self.text_anchor.max(self.text_caret));
-        let end = range.end.min(self.text_draft.len());
+            .unwrap_or_else(|| { let (start, end) = self.edit_caret_range(&buffer); start..end });
+        let end = range.end.min(buffer.len());
         let start = range.start.min(end);
-        self.text_draft.replace_range(start..end, new_text);
+        if let Some(target) = self.edit_target_buffer_mut() {
+            target.replace_range(start..end, new_text);
+        }
         self.text_caret = start + new_text.len();
         self.text_anchor = self.text_caret;
         self.marked_range = None;
@@ -2546,16 +2612,18 @@ impl gpui::EntityInputHandler for EditorView {
     }
 
     fn replace_and_mark_text_in_range(&mut self, range_utf16: Option<std::ops::Range<usize>>, new_text: &str, new_selected_range_utf16: Option<std::ops::Range<usize>>, window: &mut Window, cx: &mut Context<Self>) {
-        let start_of_composition = range_utf16.clone().map(|range| offset_from_utf16(&self.text_draft, range.start))
+        let Some(buffer) = self.edit_target_buffer().cloned() else { return };
+        let start_of_composition = range_utf16.clone()
+            .map(|range| offset_from_utf16(&buffer, range.start))
             .or_else(|| self.marked_range.as_ref().map(|range| range.start))
-            .unwrap_or_else(|| self.text_anchor.min(self.text_caret));
+            .unwrap_or_else(|| self.edit_caret_range(&buffer).0);
         self.replace_text_in_range(range_utf16, new_text, window, cx);
         if !new_text.is_empty() {
             self.marked_range = Some(start_of_composition..start_of_composition + new_text.len());
         }
         if let Some(selected) = new_selected_range_utf16 {
-            let start = offset_from_utf16(&self.text_draft, selected.start);
-            let end = offset_from_utf16(&self.text_draft, selected.end);
+            let start = offset_from_utf16(&self.field_or_text(), selected.start);
+            let end = offset_from_utf16(&self.field_or_text(), selected.end);
             let base = self.marked_range.as_ref().map(|range| range.start).unwrap_or(0);
             self.text_anchor = base + start;
             self.text_caret = base + end;
@@ -2971,7 +3039,7 @@ impl Render for EditorView {
                                 .text_xs().text_color(rgb(0x989898))
                                 .cursor_pointer()
                                 .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| {
-                                    view.search_editing = true;
+                                    view.focus_search();
                                     cx.notify();
                                 }))
                                 .child(if self.layer_query.is_empty() && !self.search_editing {
