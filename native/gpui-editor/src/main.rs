@@ -422,7 +422,7 @@ fn run_bench(input: &str, scale: f32, repeat: usize) -> Result<serde_json::Value
     let mut svg_chars = 0;
     for _ in 0..repeat.max(1) {
         let started = std::time::Instant::now();
-        let svg = view::document_to_svg_with(&document, &project.assets, Some(&measurer));
+        let svg = view::document_to_svg_with_text(&document, &project.assets, Some(&measurer), true);
         svg_chars = svg.len();
         svg_ms_runs.push(millis(started));
         let started = std::time::Instant::now();

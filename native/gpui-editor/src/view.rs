@@ -6353,6 +6353,18 @@ pub(crate) fn document_to_svg_with(
     assets: &[Asset],
     measurer: Option<&crate::text_measure::TextMeasurer>,
 ) -> String {
+    document_to_svg_with_text(document, assets, measurer, false)
+}
+
+/// `outline_text` turns simple text layers into glyph paths, so the rasterizer
+/// does not re-lay out every string through usvg. Complex text (inline runs,
+/// decorations, strokes) keeps the text element.
+pub(crate) fn document_to_svg_with_text(
+    document: &Document,
+    assets: &[Asset],
+    measurer: Option<&crate::text_measure::TextMeasurer>,
+    outline_text: bool,
+) -> String {
     let expanded = document.has_instances().then(|| document.expanded());
     let document = expanded.as_ref().unwrap_or(document);
     let mut out = format!(
@@ -6741,9 +6753,33 @@ pub(crate) fn document_to_svg_with(
                         None => font_size * 0.8,
                     };
                     if runs.is_empty() {
-                        out.push_str(&format!(
-                            "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
-                            svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line)));
+                        let outlined = if outline_text && stroke_attrs.is_empty() && decoration.is_empty() {
+                            measurer.and_then(|measurer| {
+                                let family = emoji_fallback_family(line, &family);
+                                let italic_flag = !italic.is_empty();
+                                // Shape once: the outline returns the advance too.
+                                let (markup, advance) = measurer.outline(line, &family, font_size,
+                                    weight as u16, italic_flag, 0.0, baseline)?;
+                                let shift = match anchor {
+                                    "middle" => x - advance / 2.0,
+                                    "end" => x - advance,
+                                    _ => x,
+                                };
+                                let markup = if shift == 0.0 { markup } else {
+                                    format!("<g transform=\"translate({shift:.2} 0)\">{markup}</g>")
+                                };
+                                Some((markup, advance))
+                            })
+                        } else {
+                            None
+                        };
+                        match outlined {
+                            Some((markup, _)) if !markup.is_empty() => out.push_str(&format!(
+                                "    <g fill=\"{}\">{}</g>\n", svg_escape(fill), markup)),
+                            _ => out.push_str(&format!(
+                                "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
+                                svg_escape(fill), svg_escape(&emoji_fallback_family(line, &family)), svg_escape(line))),
+                        }
                     } else {
                         // Inline runs become one text element each; resvg
                         // ignores style attributes on tspans. Positions are
@@ -6838,6 +6874,16 @@ pub(crate) fn document_to_svg_with(
             out.push_str("  </g>\n");
         }
     }
+    if outline_text {
+        if let Some(measurer) = measurer {
+            let defs = measurer.outline_defs();
+            if !defs.is_empty() {
+                out.push_str("  <defs>\n");
+                out.push_str(&defs);
+                out.push_str("  </defs>\n");
+            }
+        }
+    }
     out.push_str("</svg>\n");
     out
 }
@@ -6847,7 +6893,7 @@ pub(crate) fn document_to_svg_with(
 pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32) -> Result<Vec<u8>, String> {
     let scale = scale.clamp(0.1, 8.0);
     let measurer = crate::text_measure::TextMeasurer::new();
-    let svg = document_to_svg_with(document, assets, Some(&measurer));
+    let svg = document_to_svg_with_text(document, assets, Some(&measurer), true);
     let mut options = resvg::usvg::Options::default();
     *options.fontdb_mut() = measurer.database().clone();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
@@ -8568,6 +8614,75 @@ mod tests {
         // Inside the box the resize handles win.
         assert_eq!(rotation_zone(5.0, 5.0, 100.0, 40.0), None);
         assert_eq!(rotation_zone(50.0, -60.0, 100.0, 40.0), None);
+    }
+
+    #[test]
+    fn outlined_text_rasters_like_text_elements() {
+        let mut document = Document::new(420.0, 160.0);
+        let mut node = Node::text(20.0, 40.0, "Hello VOO 123");
+        node.extra.insert("fontSize".into(), serde_json::json!(28.0));
+        document.add(node);
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain = document_to_svg_with(&document, &[], Some(&measurer));
+        let outlined = document_to_svg_with_text(&document, &[], Some(&measurer), true);
+        assert!(outlined.contains("<path"), "{outlined}");
+        assert!(!outlined.contains("<text"), "{outlined}");
+        let render = |svg: &str| -> Vec<u8> {
+            let mut options = resvg::usvg::Options::default();
+            *options.fontdb_mut() = measurer.database().clone();
+            let tree = resvg::usvg::Tree::from_str(svg, &options).unwrap();
+            let mut pixmap = resvg::tiny_skia::Pixmap::new(420, 160).unwrap();
+            resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+            pixmap.data().to_vec()
+        };
+        let (a, b) = (render(&plain), render(&outlined));
+        let (mut total, mut differing) = (0usize, 0usize);
+        for (pa, pb) in a.chunks(4).zip(b.chunks(4)) {
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; }
+        }
+        assert!(total > 100, "text painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
+    }
+
+    #[test]
+    fn outlined_png_matches_text_rendering_on_an_example() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/examples/form-poster.voo");
+        let project = crate::voo::Project::open(path).unwrap();
+        let measurer = crate::text_measure::TextMeasurer::new();
+        let plain_svg = document_to_svg_with(&project.document, &project.assets, Some(&measurer));
+        let outlined_png = document_to_png(&project.document, &project.assets, 1.0).unwrap();
+        let mut options = resvg::usvg::Options::default();
+        *options.fontdb_mut() = measurer.database().clone();
+        let tree = resvg::usvg::Tree::from_str(&plain_svg, &options).unwrap();
+        let width = project.document.width.round().max(1.0) as u32;
+        let height = project.document.height.round().max(1.0) as u32;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height).unwrap();
+        resvg::render(&tree, resvg::tiny_skia::Transform::identity(), &mut pixmap.as_mut());
+        let outlined = image::load_from_memory(&outlined_png).unwrap().to_rgba8();
+        let (mut total, mut differing) = (0usize, 0usize);
+        let (mut a_bbox, mut b_bbox, mut d_bbox) = ([usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0], [usize::MAX, usize::MAX, 0, 0]);
+        fn grow(bbox: &mut [usize; 4], x: usize, y: usize) {
+            bbox[0] = bbox[0].min(x); bbox[1] = bbox[1].min(y); bbox[2] = bbox[2].max(x); bbox[3] = bbox[3].max(y);
+        }
+        let width = width as usize;
+        let data_a = pixmap.data();
+        let data_b = outlined.as_raw();
+        for i in 0..data_a.len() / 4 {
+            let (x, y) = (i % width, i / width);
+            let pa = &data_a[i * 4..i * 4 + 4];
+            let pb = &data_b[i * 4..i * 4 + 4];
+            if pa[3] != 0 || pb[3] != 0 { total += 1; }
+            if pa[3] != 0 { grow(&mut a_bbox, x, y); }
+            if pb[3] != 0 { grow(&mut b_bbox, x, y); }
+            let delta = pa.iter().zip(pb).map(|(x, y)| (*x as i32 - *y as i32).abs()).max().unwrap_or(0);
+            if delta > 8 { differing += 1; grow(&mut d_bbox, x, y); }
+        }
+        eprintln!("outlined text: {differing}/{total} pixels differ (diff bbox {d_bbox:?})");
+        assert!(total > 1000, "the example painted nothing");
+        assert!(differing * 100 < total * 2, "{differing}/{total} pixels differ");
     }
 
     #[test]
