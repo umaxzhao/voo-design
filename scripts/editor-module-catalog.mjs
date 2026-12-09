@@ -89,7 +89,7 @@ export const EDITOR_MODULES = [
     features: [
       "presentation.metadata-roundtrip", "presentation.pptx-export", "presentation.export-timeout", "presentation.raster-fallback-report",
     ],
-    suites: ["presentation-export", "presentation-export-recovery"],
+    suites: ["presentation-export", "presentation-export-recovery", "presentation-export-matrix"],
     remaining: [
       "Editable group and text PPTX fidelity on the presentation feature branch is not certified here; this checkout asserts slide structure, media, notes and raster-fallback reporting.",
     ],
