@@ -6,6 +6,7 @@
 - [contributing.md](contributing.md): workflow, design-token gate, how to add canvas tools
 - [architecture.md](architecture.md): stack, document model, rendering, Electron layer
 - [engineering-workflow.md](engineering-workflow.md): module ownership, acceptance rows, affected checks and evidence limits
+- [cross-platform-known-boundaries.md](cross-platform-known-boundaries.md): expected macOS/Linux differences (font metrics, rasterization) and how to tell them from defects
 
 ## Agents and MCP
 - [agents.md](agents.md): design agent, canvas tools, local CLI agents (Claude Code, Codex, OpenCode, Antigravity, DeepSeek Harness)
