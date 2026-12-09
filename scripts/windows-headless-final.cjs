@@ -57,7 +57,8 @@ async function aiRequest() {
   };
   const setup = await evaluateStable(async ({ urls }) => {
     const { assembleStoryboardMp4 } = await import("/src/canvas/storyboard/storyboard_assembly.js");
-    const { createShot, buildStoryboardSrt } = await import("/src/canvas/storyboard/storyboard_model.js");
+    const { createShot } = await import("/src/canvas/storyboard/storyboard_model.js");
+    const { buildStoryboardSrt } = await import("/src/canvas/storyboard/storyboard_srt.js");
     const { renderStoryboardAudio } = await import("/src/canvas/storyboard/storyboard_audio.js");
     const { drawCaption } = await import("/src/canvas/storyboard/storyboard_caption.js");
     window.__h = { assembleStoryboardMp4, createShot, buildStoryboardSrt, renderStoryboardAudio, drawCaption };
