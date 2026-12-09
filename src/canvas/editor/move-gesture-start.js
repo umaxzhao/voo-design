@@ -1,7 +1,7 @@
 import * as ops from "./doc_ops.js";
 import { toNodeLocal } from "./scene_geometry.js";
 import { isHiddenByGroup, isLockedByGroup } from "./scene_model.js";
-import { canvasClickTarget, isFrameSelectionBoundary } from "./frame-selection-unit.js";
+import { canvasClickTarget, frameSelectionUnit, isFrameSelectionBoundary } from "./frame-selection-unit.js";
 import { captureMoveGestureFrame, moveGestureIds } from "./move_gesture.js";
 import { beginAltDuplicate } from "./move-gesture-transaction.js";
 
@@ -45,6 +45,8 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
 
   if (!actualHit) return Boolean(forcedId);
   const doc = api.getDocument();
+  // The painted node under the pointer, before a selected ancestor takes the drag.
+  const directHit = actualHit;
   if (!forcedId && !deepSelect && !event.shiftKey) {
     const target = canvasClickTarget(doc, actualHit, {
       selectedIds: api.getSelectedIds?.() ?? [],
@@ -103,9 +105,10 @@ export function startNodeMoveGesture({ api, event, point, setGesture }) {
   const frame = captureMoveGestureFrame(docNow, setIds);
 
   if (frame.origins.length > 0) {
+    const directTarget = frameSelectionUnit(docNow, directHit);
     setGesture({
       kind: "move",
-      clickTargetId: null,
+      clickTargetId: directTarget && directTarget.id !== target.id ? directTarget.id : null,
       id: target.id,
       origins: frame.origins,
       start: point,

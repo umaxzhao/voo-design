@@ -105,6 +105,11 @@ describe("Level-by-level canvas selection", () => {
     expect(canvasClickTarget(doc, other).id).toBe("other");
   });
 
+  it("keeps the selected group unit while its members are also listed", () => {
+    expect(canvasClickTarget(doc, title, { selectedIds: [title.id], selectedGroupId: card.id }).id).toBe(card.id);
+    expect(canvasClickTarget(doc, title, { selectedIds: [card.id, title.id] }).id).toBe(card.id);
+  });
+
   it("moves one level closer on each double-click, then edits the leaf", () => {
     expect(canvasDrillTarget(doc, title, {}).node.id).toBe("page");
     expect(canvasDrillTarget(doc, title, { selectedIds: ["page"] })).toEqual({ action: "select", node: section });

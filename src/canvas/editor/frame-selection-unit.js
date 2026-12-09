@@ -44,8 +44,17 @@ function outermostOf(doc, node, chain) {
  * border, where hit testing returns the Frame itself. Double-click still
  * walks outward/inward through `canvasDrillTarget`.
  */
-export function canvasClickTarget(doc, node) {
+export function canvasClickTarget(doc, node, { selectedIds = [], selectedGroupId = null } = {}) {
   if (!node) return null;
+  const chain = ancestorChain(doc, node);
+  if (selectedGroupId && chain.some(item => item.id === selectedGroupId)) {
+    return chain.find(item => item.id === selectedGroupId);
+  }
+  const selected = new Set(selectedIds);
+  // Group selection also lists the members, so the shallowest selected
+  // ancestor is the unit the user is actually dragging.
+  const unit = chain.find((item) => selected.has(item.id));
+  if (unit) return unit;
   return frameSelectionUnit(doc, node);
 }
 
