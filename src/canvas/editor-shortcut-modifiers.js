@@ -5,6 +5,20 @@ import { alignNodes } from './editor/align_ops.js';
 /** Return true when this ordered shortcut stage owns the event. */
 export function handleModifierShortcut(event, context) {
   const { engine, toolRef, targetNodeIdRef, onSaveAs, onSave, onApply, onOpen, onDuplicateCanvas, onZoomToHundred, onTool, onNew, onZoomStep, onZoomToFit, onToggleAgent } = context;
+  // Shift+L locks/unlocks without a chord; the same case also works under
+  // Ctrl/Cmd+Shift+L in the modifier block below.
+  if (
+    event.shiftKey &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    event.code === "KeyL"
+  ) {
+    event.preventDefault();
+    const ids = engine.getSelectedIds?.() ?? (engine.getSelected?.() ? [engine.getSelected().id] : []);
+    for (const id of ids) engine.toggleLockNode?.(id);
+    return true;
+  }
   if (event.metaKey || event.ctrlKey) {
     switch (event.code) {
       case "KeyU":
