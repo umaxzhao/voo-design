@@ -877,6 +877,8 @@ impl EditorView {
     fn edit_target_buffer(&self) -> Option<&String> {
         if self.editing_field.is_some() {
             Some(&self.field_draft)
+        } else if self.editing_name.is_some() {
+            Some(&self.name_draft)
         } else if self.search_editing {
             Some(&self.layer_query)
         } else if self.palette_open {
@@ -891,6 +893,8 @@ impl EditorView {
     fn edit_target_buffer_mut(&mut self) -> Option<&mut String> {
         if self.editing_field.is_some() {
             Some(&mut self.field_draft)
+        } else if self.editing_name.is_some() {
+            Some(&mut self.name_draft)
         } else if self.search_editing {
             Some(&mut self.layer_query)
         } else if self.palette_open {
@@ -903,7 +907,8 @@ impl EditorView {
     }
 
     fn edit_target_active(&self) -> bool {
-        self.editing_field.is_some() || self.search_editing || self.palette_open || self.editing_text.is_some()
+        self.editing_field.is_some() || self.editing_name.is_some()
+            || self.search_editing || self.palette_open || self.editing_text.is_some()
     }
 
     /// Ordered byte range of the selection, clamped to the active buffer.
@@ -928,6 +933,25 @@ impl EditorView {
         self.text_caret = self.layer_query.len();
         self.text_anchor = self.text_caret;
         self.marked_range = None;
+    }
+
+    /// Commit a layer rename as exactly one undo step (or none when the
+    /// name is empty or unchanged).
+    fn commit_name(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.editing_name.clone() else { return };
+        let draft = self.name_draft.clone();
+        let outcome = rename_outcome(&self.history.document().nodes, &id, &draft);
+        if outcome != NameOutcome::Unchanged {
+            let name = draft.trim().to_owned();
+            let _ = self.history.commit(move |document| document.set_name(&id, &name));
+        }
+        self.status = match outcome {
+            NameOutcome::Unchanged => "Layer name unchanged".into(),
+            NameOutcome::Renamed => "Layer renamed".into(),
+            NameOutcome::Duplicate => "Layer renamed (duplicate name)".into(),
+        };
+        self.editing_name = None;
+        cx.notify();
     }
 
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
@@ -1434,6 +1458,9 @@ impl EditorView {
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
+        if self.editing_name.is_some() {
+            self.commit_name(cx);
+        }
         self.layer_focus = false;
         self.context_menu = None;
         let Some(origin) = self.stage_origin else { return };
@@ -1914,11 +1941,7 @@ impl EditorView {
         if let Some(id) = self.editing_name.clone() {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_name = None,
-                "enter" | "return" => {
-                    let draft = self.name_draft.clone();
-                    let _ = self.history.commit(move |document| document.set_name(&id, &draft));
-                    self.editing_name = None;
-                }
+                "enter" | "return" => self.commit_name(cx),
                 "backspace" => { self.name_draft.pop(); }
                 key if key.chars().count() == 1 && !modifiers.alt
                     && !modifiers.control && !modifiers.platform => self.name_draft.push_str(key),
@@ -3171,17 +3194,25 @@ impl Render for EditorView {
                         .pl(px(4.0 + depth as f32 * 12.0))
                         .pr(px(8.0))
                         .on_mouse_down(MouseButton::Right, cx.listener(move |view, _, window, cx| {
+                            if view.editing_name.is_some() { return; }
                             view.selected = vec![menu_row_id.clone()];
                             view.context_menu_at_selection(window, cx);
                         }))
                         .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            // Clicking another row commits the rename first.
+                            if view.editing_name.as_deref().map(|editing| editing != select_id).unwrap_or(false) {
+                                view.commit_name(cx);
+                            }
                             if event.click_count == 2 {
                                 view.editing_name = Some(select_id.clone());
                                 view.name_draft = view.history.document().nodes.iter()
                                     .find(|node| node.id == select_id)
                                     .and_then(|node| node.extra.get("name"))
                                     .and_then(Value::as_str).unwrap_or("").to_owned();
+                                view.text_caret = view.name_draft.len();
+                                view.text_anchor = view.text_caret;
+                                view.marked_range = None;
                                 cx.notify();
                                 return;
                             }
@@ -4352,6 +4383,30 @@ fn menu_edge_index(items: &[(MenuAction, bool)], last: bool) -> Option<usize> {
         items.iter().rposition(|(_, enabled)| *enabled)
     } else {
         items.iter().position(|(_, enabled)| *enabled)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NameOutcome {
+    Unchanged,
+    Renamed,
+    Duplicate,
+}
+
+/// What committing a rename would do. Empty and unchanged names are no-ops;
+/// a name shared with another layer is allowed but reported.
+fn rename_outcome(nodes: &[Node], id: &str, draft: &str) -> NameOutcome {
+    let draft = draft.trim();
+    if draft.is_empty() { return NameOutcome::Unchanged; }
+    let current = nodes.iter().find(|node| node.id == id)
+        .and_then(|node| node.extra.get("name")).and_then(Value::as_str).unwrap_or("");
+    if draft == current { return NameOutcome::Unchanged; }
+    if nodes.iter().any(|node| node.id != id
+        && node.extra.get("name").and_then(Value::as_str) == Some(draft))
+    {
+        NameOutcome::Duplicate
+    } else {
+        NameOutcome::Renamed
     }
 }
 
@@ -7345,6 +7400,21 @@ mod tests {
         let empty = context_menu_items(0, false);
         assert_eq!(menu_next_index(&empty, None, 1), None);
         assert_eq!(menu_edge_index(&empty, false), None);
+    }
+
+    #[test]
+    fn rename_outcomes_distinguish_empty_duplicate_and_changed() {
+        let mut document = Document::new(200.0, 100.0);
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_name(&a, "Card").unwrap();
+        document.set_name(&b, "Badge").unwrap();
+        let nodes = &document.nodes;
+        assert_eq!(rename_outcome(nodes, &a, "   "), NameOutcome::Unchanged);
+        assert_eq!(rename_outcome(nodes, &a, "Card"), NameOutcome::Unchanged);
+        assert_eq!(rename_outcome(nodes, &a, "Badge"), NameOutcome::Duplicate);
+        assert_eq!(rename_outcome(nodes, &a, "Hero"), NameOutcome::Renamed);
+        assert_eq!(rename_outcome(nodes, "missing", "Hero"), NameOutcome::Renamed);
     }
 
     #[test]
