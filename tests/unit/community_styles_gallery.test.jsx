@@ -56,6 +56,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="520" />);
     expect(html).toContain("cn-520-confession");
     expect(html).toContain("community/brand-references/previews/cn-520-confession-cn-mobile-640.png");
+    expect(html).toContain('aria-label="520 告白"');
   });
 
   it("injects the selected Stringers style DESIGN.md automatically when the user sends a short prompt", () => {

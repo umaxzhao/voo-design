@@ -40,7 +40,7 @@ function ReferenceSet({ style, all = false }) {
         <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
           <img
             src={attempt && failedSrc === shot.src ? `${shot.src}?retry=${attempt}` : shot.src}
-            alt=""
+            alt={all ? shot.label : ""}
             loading="lazy"
             decoding="async"
             onError={() => setFailedSrc(shot.src)}
@@ -154,6 +154,12 @@ function PhoneStage({ style, tall = false, shots = false }) {
 
 function StyleDialog({ style, locale, t, onClose, onUse }) {
   const dialogRef = useRef(null);
+  const returnFocusRef = useRef(typeof document !== "undefined" ? document.activeElement : null);
+  const closeDialog = () => {
+    const target = returnFocusRef.current;
+    onClose();
+    requestAnimationFrame(() => target?.focus?.());
+  };
   const [promptText, setPromptText] = useState("");
   const [loadingPrompt, setLoadingPrompt] = useState(Boolean(style?.cardUrl));
   const [copied, setCopied] = useState(false);
@@ -211,10 +217,19 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
       ref={dialogRef}
       role="dialog"
       aria-modal="true"
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onCancel={(event) => { event.preventDefault(); closeDialog(); }}
+      onKeyDown={(event) => {
+        if (event.key !== "Tab") return;
+        const nodes = [...event.currentTarget.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => !el.disabled && el.getClientRects().length);
+        if (!nodes.length) return;
+        const first = nodes[0];
+        const last = nodes[nodes.length - 1];
+        if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+        else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+      }}
       aria-labelledby="style-dialog-title"
       data-testid="community-style-dialog"
-      onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}
+      onClick={(event) => { if (event.target === event.currentTarget) closeDialog(); }}
       className="m-auto w-[calc(100%-2rem)] max-w-4xl max-h-[86vh] overflow-y-auto rounded-2xl bg-neutral-900 p-0 text-white shadow-panel backdrop:bg-black/75"
     >
       <div className="flex items-center justify-between px-5 py-4">
@@ -227,7 +242,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
         <button
           type="button"
           autoFocus
-          onClick={onClose}
+          onClick={closeDialog}
           aria-label={t("welcome.community.close")}
           className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white"
         >
@@ -457,6 +472,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                   <button
                     type="button"
                     data-testid={`community-style-card-${style.id}`}
+                    aria-label={title}
                     onClick={() => setActiveStyle(style)}
                     className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
