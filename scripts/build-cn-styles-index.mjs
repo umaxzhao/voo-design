@@ -173,6 +173,11 @@ for (const slug of dirs) {
     coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
       ? `community/brand-references/thumbs/${slug}.png`
       : `community/brand-references/${slug}-cn-mobile.png`,
+    // Gallery cards use a 640-wide variant when it exists; previews and the
+    // DESIGN.md references keep the full-size image.
+    ...(existsSync(resolve(ROOT, "public/community/brand-references/previews", `${slug}-cn-mobile-640.png`))
+      ? { cardPreview: `community/brand-references/previews/${slug}-cn-mobile-640.png` }
+      : {}),
     cardUrl: `community/design-md/${slug}/DESIGN.md`,
     designMdUrl: `community/design-md/${slug}/DESIGN.md`,
     sourceName: "VOO 原创",

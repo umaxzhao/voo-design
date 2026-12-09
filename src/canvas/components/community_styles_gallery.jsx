@@ -19,7 +19,9 @@ function displayName(style, locale) {
 
 /** Vertical phone mockup stage matching ScreenBench Studio's gallery framing (dark-adapted). */
 function ReferenceSet({ style, all = false }) {
-  const shots = all ? style.previews : style.previews.slice(0, 1);
+  // The card uses the light 640-wide variant when the index provides one;
+  // the detail view keeps every full-size preview.
+  const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
   return (
     <div data-testid="community-style-stage" className="flex flex-col gap-2">
       {shots.map((shot) => (

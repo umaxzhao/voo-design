@@ -40,7 +40,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
   it("shows cn-* Chinese styles with their reference preview", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="520" />);
     expect(html).toContain("cn-520-confession");
-    expect(html).toContain("community/brand-references/cn-520-confession-cn-mobile.png");
+    expect(html).toContain("community/brand-references/previews/cn-520-confession-cn-mobile-640.png");
   });
 
   it("injects the selected Stringers style DESIGN.md automatically when the user sends a short prompt", () => {

@@ -43,6 +43,7 @@ function defineSystem(
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
+    ...(options.cardPreview ? { cardPreview: options.cardPreview } : {}),
     ...(Array.isArray(options.previews)
       ? { previews: Object.freeze(options.previews.map((shot) => Object.freeze({ ...shot }))) }
       : {}),
@@ -119,6 +120,7 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           mode: style.mode,
           appTypes: style.appTypes,
           coverImage: style.coverImage,
+          ...(style.cardPreview ? { cardPreview: style.cardPreview } : {}),
           ...(Array.isArray(style.previews) ? { previews: style.previews } : {}),
           cardUrl: style.cardUrl,
           designMdUrl: style.designMdUrl ?? style.cardUrl ?? null,

@@ -45,6 +45,16 @@ describe("cn-* styles are wired into the catalog", () => {
     }
   });
 
+  it("uses the 640 card preview while the detail previews stay full size", () => {
+    for (const style of CN_STYLES) {
+      if (!style.cardPreview) continue;
+      expect(existsSync(resolve(PUBLIC, style.cardPreview)), style.id).toBe(true);
+      const system = CN_DESIGN_SYSTEMS[style.id];
+      expect(system.cardPreview, style.id).toBe(style.cardPreview);
+      expect(system.previews[0].src, style.id).toBe(`community/brand-references/${style.slug}-cn-mobile.png`);
+    }
+  });
+
   it("puts every style in one of the gallery's aesthetic families", () => {
     const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
     for (const style of CN_STYLES) {
