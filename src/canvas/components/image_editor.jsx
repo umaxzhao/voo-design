@@ -1911,6 +1911,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <CameraPositionedOverlay
             component={EditorRulers}
             layout={focusedLayout}
+            cameraActive={showRulers || documentGuides.length > 0}
             showRulers={showRulers}
             showGuides={showGuides}
             guides={documentGuides}
@@ -1929,6 +1930,11 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           <CameraPositionedOverlay
             component={EditorComments}
             layout={focusedLayout}
+            cameraActive={
+              (commentsOpen && panelsVisible) ||
+              commentMode ||
+              documentComments.length > 0
+            }
             open={commentsOpen && panelsVisible} launcherVisible={visible} swapSide={inspectorSwap}
             addMode={commentMode}
             comments={documentComments}
@@ -3432,9 +3438,17 @@ ImageEditor.propTypes = {
 };
 
 // Keep pan subscriptions local to overlays that need screen-space coordinates.
-function CameraPositionedOverlay({ component: Component, layout, ...props }) {
-  const camera = useDesignStore((state) => state.editorCamera);
-  return <Component {...props} zoom={camera?.zoom ?? 1}
-    offsetX={(layout?.x ?? 0) * (camera?.zoom ?? 1) + (camera?.panX ?? 0)}
-    offsetY={(layout?.y ?? 0) * (camera?.zoom ?? 1) + (camera?.panY ?? 0)} />;
+// An overlay with nothing camera-anchored on screen (hidden rulers, a closed
+// comment launcher) must not rebuild its subtree for every pan frame, so the
+// subscription is suspended until the camera actually matters to it.
+function CameraPositionedOverlay({ component: Component, layout, cameraActive = true, ...props }) {
+  const camera = useDesignStore((state) =>
+    cameraActive ? state.editorCamera : null,
+  );
+  const lastCamera = useRef(camera);
+  if (camera) lastCamera.current = camera;
+  const activeCamera = camera ?? lastCamera.current;
+  return <Component {...props} zoom={activeCamera?.zoom ?? 1}
+    offsetX={(layout?.x ?? 0) * (activeCamera?.zoom ?? 1) + (activeCamera?.panX ?? 0)}
+    offsetY={(layout?.y ?? 0) * (activeCamera?.zoom ?? 1) + (activeCamera?.panY ?? 0)} />;
 }
