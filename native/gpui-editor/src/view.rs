@@ -72,6 +72,7 @@ pub struct EditorView {
     layer_scroll: f32,
     layer_query: String,
     collapsed_layers: HashSet<String>,
+    layer_focus: bool,
     search_editing: bool,
     palette_open: bool,
     palette_query: String,
@@ -217,6 +218,7 @@ impl EditorView {
             layer_scroll: 0.0,
             layer_query: String::new(),
             collapsed_layers: HashSet::new(),
+            layer_focus: false,
             search_editing: false,
             palette_open: false,
             palette_query: String::new(),
@@ -1004,6 +1006,46 @@ impl EditorView {
         }
     }
 
+    /// Arrow-key navigation over the visible layer tree.
+    fn navigate_layers(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let selected = self.selected.first().cloned().unwrap_or_default();
+        let Some(index) = next_layer_index(&rows, &selected, delta) else { return };
+        let Some(row) = rows.get(index) else { return };
+        self.selected = vec![row.id.clone()];
+        self.layer_scroll = scroll_to_reveal(index, self.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+        cx.notify();
+    }
+
+    /// Left/right on the focused layer: collapse/expand or walk the tree.
+    fn toggle_layer_focus(&mut self, expand: bool, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let Some(index) = rows.iter().position(|row| row.id == id) else { return };
+        let (has_children, expanded, depth) = (rows[index].has_children, rows[index].expanded, rows[index].depth);
+        if expand {
+            if has_children && !expanded {
+                self.collapsed_layers.remove(&id);
+            } else if let Some(child) = rows.get(index + 1).filter(|child| child.depth > depth) {
+                self.selected = vec![child.id.clone()];
+            }
+        } else if has_children && expanded {
+            self.collapsed_layers.insert(id.clone());
+        } else if let Some(parent) = self.history.document().nodes.iter()
+            .find(|node| node.id == id).and_then(|node| node.parent_id.clone())
+        {
+            self.selected = vec![parent];
+        }
+        // Collapsing must not hide the focused row.
+        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        if !rows.iter().any(|row| row.id == self.selected[0]) {
+            self.selected = vec![id];
+        }
+        let index = rows.iter().position(|row| row.id == self.selected[0]).unwrap_or(index);
+        self.layer_scroll = scroll_to_reveal(index, self.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+        cx.notify();
+    }
+
     fn boolean_selected(&mut self, operation: &str, cx: &mut Context<Self>) {
         let ids = self.selected.iter().cloned().collect();
         let mut result = None;
@@ -1305,6 +1347,7 @@ impl EditorView {
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
+        self.layer_focus = false;
         let Some(origin) = self.stage_origin else { return };
         if self.pen_mode {
             self.start_pen_click(event.position, origin, cx);
@@ -1846,6 +1889,16 @@ impl EditorView {
             }
             if self.editing_text.is_some() { cx.notify(); }
             return;
+        }
+        if self.layer_focus && self.drag.is_none() {
+            match event.keystroke.key.as_str() {
+                "up" => { self.navigate_layers(-1, cx); return; }
+                "down" => { self.navigate_layers(1, cx); return; }
+                "left" => { self.toggle_layer_focus(false, cx); return; }
+                "right" => { self.toggle_layer_focus(true, cx); return; }
+                "escape" => { self.layer_focus = false; cx.notify(); return; }
+                _ => {}
+            }
         }
         if let Some(command) = command_for(event.keystroke.key.as_str(), &modifiers) {
             self.execute_command(command, cx);
@@ -2977,6 +3030,7 @@ impl Render for EditorView {
                                 view.selected = vec![select_id.clone()];
                             }
                             view.override_target = None;
+                            view.layer_focus = true;
                             cx.notify();
                         }))
                         .id(SharedString::from(format!("layer-{id}")))
@@ -3911,6 +3965,31 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
             .unwrap_or_else(|| color("#000000")),
         width * zoom,
     ))
+}
+
+/// Scroll offset that keeps row `index` inside the virtual window.
+fn scroll_to_reveal(index: usize, scroll: f32, row_height: f32, visible_rows: usize) -> f32 {
+    let top = index as f32 * row_height;
+    let bottom = top + row_height;
+    let viewport = row_height * visible_rows.max(1) as f32;
+    if top < scroll {
+        top
+    } else if bottom > scroll + viewport {
+        (bottom - viewport).max(0.0)
+    } else {
+        scroll
+    }
+}
+
+/// Next row index from the current selection, clamped to the list.
+fn next_layer_index(rows: &[LayerRowData], selected: &str, delta: isize) -> Option<usize> {
+    if rows.is_empty() { return None; }
+    let Some(current) = rows.iter().position(|row| row.id == selected) else {
+        // No selection yet: land on the first or last row.
+        return Some(if delta < 0 { rows.len() - 1 } else { 0 });
+    };
+    let next = (current as isize + delta).clamp(0, rows.len() as isize - 1);
+    Some(next as usize)
 }
 
 /// One visible layer row: id, nesting depth and whether it can expand.
@@ -6822,6 +6901,28 @@ mod tests {
         // Terminates and never lists a node twice; unreachable cycle members
         // are simply not shown.
         assert_eq!(ids.len(), unique.len());
+    }
+
+    #[test]
+    fn tree_navigation_scrolls_and_clamps() {
+        let rows: Vec<LayerRowData> = (0..5).map(|index| LayerRowData {
+            id: format!("row-{index}"), depth: 0, has_children: false, expanded: false,
+        }).collect();
+        assert_eq!(next_layer_index(&rows, "row-2", 1), Some(3));
+        assert_eq!(next_layer_index(&rows, "row-2", -1), Some(1));
+        assert_eq!(next_layer_index(&rows, "row-4", 1), Some(4));
+        assert_eq!(next_layer_index(&rows, "row-0", -1), Some(0));
+        // Unknown selection starts at an end.
+        assert_eq!(next_layer_index(&rows, "missing", 1), Some(0));
+        assert_eq!(next_layer_index(&rows, "missing", -1), Some(4));
+        assert_eq!(next_layer_index(&[], "x", 1), None);
+
+        // Inside the window: unchanged.
+        assert_eq!(scroll_to_reveal(2, 0.0, 30.0, 5), 0.0);
+        // Above the window: scroll up to the row.
+        assert_eq!(scroll_to_reveal(1, 120.0, 30.0, 5), 30.0);
+        // Below the window: scroll so the row is the last visible.
+        assert_eq!(scroll_to_reveal(10, 0.0, 30.0, 5), 30.0 * 6.0);
     }
 
     #[test]
