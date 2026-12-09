@@ -16,6 +16,47 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use view::EditorView;
 
+fn parse_flag(value: &str) -> Result<bool, String> {
+    match value {
+        "true" | "1" => Ok(true),
+        "false" | "0" => Ok(false),
+        other => Err(format!("expected true or false, got {other:?}")),
+    }
+}
+
+/// Apply one node property with validation.
+fn apply_node_property(document: &mut document::Document, id: &str, key: &str, value: &str) -> Result<(), String> {
+    let node = document.nodes.iter().find(|node| node.id == id)
+        .ok_or_else(|| format!("missing layer {id}"))?;
+    let (x, y, width, height) = (node.x, node.y, node.width, node.height);
+    match key {
+        "x" => document.move_nodes(&std::collections::HashSet::from([id.to_owned()]), parse_number(value, "x")? - x, 0.0),
+        "y" => document.move_nodes(&std::collections::HashSet::from([id.to_owned()]), 0.0, parse_number(value, "y")? - y),
+        "width" => {
+            let width_value = parse_number(value, "width")?;
+            if width_value < 1.0 { return Err("width must be at least 1".into()); }
+            document.resize_subtree(id, x, y, width_value, height)
+        }
+        "height" => {
+            let height_value = parse_number(value, "height")?;
+            if height_value < 1.0 { return Err("height must be at least 1".into()); }
+            document.resize_subtree(id, x, y, width, height_value)
+        }
+        "rotation" => document.set_rotation(id, parse_number(value, "rotation")?),
+        "visible" => document.set_visible(id, parse_flag(value)?),
+        "locked" => {
+            let locked = parse_flag(value)?;
+            let node = document.nodes.iter_mut().find(|node| node.id == id).unwrap();
+            node.extra.insert("locked".into(), serde_json::Value::Bool(locked));
+            Ok(())
+        }
+        "name" => document.set_name(id, value),
+        "blendMode" => document.set_blend_mode(id, value),
+        "opacity" => document.set_opacity(id, parse_number(value, "opacity")?),
+        other => Err(format!("unknown node property {other}")),
+    }
+}
+
 /// Apply one image property with full validation.
 fn apply_image_property(document: &mut document::Document, assets: &[voo::Asset],
     id: &str, key: &str, value: &str) -> Result<(), String>
@@ -296,6 +337,47 @@ fn main() -> ExitCode {
             project.document.reflow();
             project.path = std::path::PathBuf::from(output);
             project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--node") {
+        let (Some(input), Some(output), Some(targets)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --node <in.voo> <out.voo> <id[,id...]> key=value ...");
+            eprintln!("keys: x y width height rotation visible locked name blendMode opacity");
+            return ExitCode::FAILURE;
+        };
+        let ids: Vec<String> = targets.split(',').map(str::to_owned).collect();
+        let properties: Vec<(String, String)> = args[5..].iter()
+            .filter_map(|pair| pair.split_once('=').map(|(key, value)| (key.to_owned(), value.to_owned())))
+            .collect();
+        let run = || -> Result<(), String> {
+            if properties.len() != args.len().saturating_sub(5) {
+                return Err("node properties are key=value".into());
+            }
+            if properties.is_empty() {
+                return Err("no node properties given".into());
+            }
+            let project = voo::Project::open(input)?;
+            let assets = project.assets;
+            let mut history = document::History::new(project.document);
+            for id in &ids {
+                if !history.document().nodes.iter().any(|node| &node.id == id) {
+                    return Err(format!("missing layer {id}"));
+                }
+            }
+            history.commit(|document| {
+                for id in &ids {
+                    for (key, value) in &properties {
+                        apply_node_property(document, id, key, value)?;
+                    }
+                }
+                Ok(())
+            })?;
+            voo::Project { path: std::path::PathBuf::from(output),
+                document: history.document().clone(), assets }.save()
         };
         return match run() {
             Ok(()) => ExitCode::SUCCESS,
