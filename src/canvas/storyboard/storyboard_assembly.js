@@ -100,10 +100,52 @@ export function storyboardAudioTimeline(segments, shots, rate = 30) {
   return entries;
 }
 
-function waitForQueue(encoder) {  return new Promise((resolve) => {
+function waitForQueue(encoder) {
+  return new Promise((resolve) => {
     const wait = () =>
       encoder.encodeQueueSize <= 4 ? resolve() : setTimeout(wait, 4);
     wait();
+  });
+}
+
+/** Let input and canvas work run between encoded frames. */
+async function yieldToMain() {
+  if (typeof globalThis.scheduler?.yield === "function") {
+    await globalThis.scheduler.yield();
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/** Explicit pause point: the caller can freeze between frames and resume. */
+async function waitWhilePaused(isPaused, signal) {
+  if (typeof isPaused !== "function") return;
+  while (isPaused()) {
+    signal?.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+}
+
+/** A hidden tab pauses the export instead of competing for GPU/main-thread time. */
+async function waitUntilVisible(signal) {
+  if (typeof document === "undefined" || !document.hidden) return;
+  await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onVisible = () => {
+      if (document.hidden) return;
+      cleanup();
+      resolve();
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(signal?.reason ?? new Error("Aborted"));
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
   });
 }
 
@@ -121,6 +163,8 @@ export async function assembleStoryboardMp4({
   width,
   height,
   fps = 30,
+  videoCodec = "avc",
+  isPaused = null,
   drawFrame,
   renderAudio = null,
   retries = 2,
@@ -148,12 +192,29 @@ export async function assembleStoryboardMp4({
   const plan = planStoryboardSegments(shots, rate);
   const totalFrames = plan.totalFrames;
   const bitrate = sceneVideoBitrate(outWidth, outHeight, rate);
-  const codec = await pickAvcCodec({
-    width: outWidth,
-    height: outHeight,
-    bitrate,
-    framerate: rate,
-  });
+  let codec;
+  if (videoCodec === "vp9") {
+    const support = await VideoEncoder.isConfigSupported({
+      codec: "vp09.00.10.08",
+      width: outWidth,
+      height: outHeight,
+      bitrate,
+      framerate: rate,
+    }).catch(() => null);
+    if (!support?.supported) {
+      throw Object.assign(new Error("STORYBOARD_ASSEMBLY_UNSUPPORTED"), {
+        code: "STORYBOARD_ASSEMBLY_UNSUPPORTED",
+      });
+    }
+    codec = "vp09.00.10.08";
+  } else {
+    codec = await pickAvcCodec({
+      width: outWidth,
+      height: outHeight,
+      bitrate,
+      framerate: rate,
+    });
+  }
   if (!codec) {
     throw Object.assign(new Error("STORYBOARD_ASSEMBLY_UNSUPPORTED"), {
       code: "STORYBOARD_ASSEMBLY_UNSUPPORTED",
@@ -237,6 +298,8 @@ export async function assembleStoryboardMp4({
     let ok = true;
     for (let local = 0; local < item.frameCount; local += 1) {
       signal?.throwIfAborted();
+      await waitWhilePaused(isPaused, signal);
+      await waitUntilVisible(signal);
       let attempt = 0;
       while (true) {
         try {
@@ -272,6 +335,7 @@ export async function assembleStoryboardMp4({
       encoder.encode(frame, { keyFrame: local === 0 });
       frame.close();
       if (encoder.encodeQueueSize > 8) await waitForQueue(encoder);
+      if (local % 4 === 3) await yieldToMain();
       if (local % 2 === 0 || local === item.frameCount - 1) {
         report(item, local + 1);
       }
@@ -335,7 +399,7 @@ export async function assembleStoryboardMp4({
   const target = new ArrayBufferTarget();
   const muxer = new Muxer({
     target,
-    video: { codec: "avc", width: outWidth, height: outHeight },
+    video: { codec: videoCodec === "vp9" ? "vp9" : "avc", width: outWidth, height: outHeight },
     ...(audioBuffer
       ? {
           audio: {
@@ -393,5 +457,6 @@ export async function assembleStoryboardMp4({
     width: outWidth,
     height: outHeight,
     fps: rate,
+    videoCodec,
   };
 }

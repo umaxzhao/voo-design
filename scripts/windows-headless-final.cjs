@@ -17,7 +17,7 @@ function percentiles(values, ps) {
   return out;
 }
 
-async function aiRequest() {
+async function aiRequest(tag = "qwen") {
   const started = Date.now();
   const res = await fetch("http://127.0.0.1:1234/v1/chat/completions", {
     method: "POST",
@@ -25,7 +25,7 @@ async function aiRequest() {
     body: JSON.stringify({ model: "qwen4-35b-a3b-iq4xs", messages: [{ role: "user", content: "写一段 300 字的中文设计评论，讨论海报排版。" }], max_tokens: 300, temperature: 0.2 }),
   });
   const body = await res.text();
-  return { ok: res.ok, status: res.status, ms: Date.now() - started, chars: body.length };
+  return { tag, ok: res.ok, status: res.status, ms: Date.now() - started, chars: body.length };
 }
 
 (async () => {
@@ -109,8 +109,18 @@ async function aiRequest() {
     }
   });
 
-  const ai = aiRequest();
-  const encode = (withFreeze) => page.evaluate(async ({ withFreeze }) => {
+  const queueSamples = [];
+  const queuePoll = setInterval(async () => {
+    try {
+      const res = await fetch("http://127.0.0.1:1234/queue", { headers: { Authorization: `Bearer ${TOKEN}` } });
+      queueSamples.push({ at: Date.now(), status: res.status, body: (await res.text()).slice(0, 400) });
+    } catch (error) {
+      queueSamples.push({ at: Date.now(), error: String(error) });
+    }
+  }, 250);
+  const ai = Promise.all([aiRequest("qwen-a"), aiRequest("qwen-b")]);
+
+  const encode = ({ videoCodec = "avc" } = {}) => page.evaluate(async ({ videoCodec }) => {
     const { assembleStoryboardMp4, buildStoryboardSrt, renderStoryboardAudio, drawCaption } = window.__h;
     const videos = window.__h.videos;
     const shots = window.__h.shots;
@@ -127,9 +137,12 @@ async function aiRequest() {
       video.currentTime = target;
       timer = setTimeout(done, 1200);
     });
+    const queue = [];
     const started = performance.now();
     const result = await assembleStoryboardMp4({
-      shots, width: 1280, height: 720, fps: 24, encodedCache: new Map(),
+      shots, width: 1280, height: 720, fps: 24, videoCodec, encodedCache: new Map(),
+      isPaused: () => window.__paused === true,
+      onProgress: (_fraction, detail) => { if (Number.isFinite(detail?.encodeQueueSize)) queue.push(detail.encodeQueueSize); },
       drawFrame: async (ctx, shot, localFrame, _g, info) => {
         const video = shot.id === shots[0].id ? videos.a : videos.b;
         await seek(video, (shot.inPoint ?? 0) + localFrame / info.fps);
@@ -143,31 +156,57 @@ async function aiRequest() {
     });
     const bytes = new Uint8Array(await result.blob.arrayBuffer());
     let binary = ""; for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
-    return { ms: performance.now() - started, frames: result.frames, duration: result.duration, base64: btoa(binary), bytes: bytes.length, srt: buildStoryboardSrt(shots, { fps: 24 }) };
-  }, { withFreeze });
+    return { ms: performance.now() - started, frames: result.frames, duration: result.duration, videoCodec, base64: btoa(binary), bytes: bytes.length, srt: buildStoryboardSrt(shots, { fps: 24 }), queue };
+  }, { videoCodec });
 
-  const pausedPromise = encode(false);
-  const cleanPromise = (async () => {
-    await pausedPromise;
-    return await encode(false);
-  })();
-  await sleep(1500);
-  await cdp.send("Page.setWebLifecycleState", { state: "frozen" });
+  await page.evaluate(() => { window.__paused = false; });
+  const pausedPromise = encode();
+  await sleep(1000);
+  const pausedAt = Date.now();
+  await page.evaluate(() => { window.__paused = true; });
   await sleep(2500);
-  await cdp.send("Page.setWebLifecycleState", { state: "active" });
+  await page.evaluate(() => { window.__paused = false; });
+  const pausedForMs = Date.now() - pausedAt;
   const paused = await pausedPromise;
-  const clean = await cleanPromise;
+  const clean = await encode();
+  const vp9First = await encode({ videoCodec: "vp9" });
+  const vp9Second = await encode({ videoCodec: "vp9" });
   const aiResult = await ai;
-  report.ai = aiResult;
+  clearInterval(queuePoll);
   const metrics = await page.evaluate(() => { cancelAnimationFrame(window.__raf); return { frames: window.__frames, enc: window.__enc, memory: window.__memory }; });
   report.frame = percentiles(metrics.frames, [50, 95, 99]);
   report.encodeQueue = percentiles(metrics.enc, [50, 95, 99]);
   report.memory = percentiles(metrics.memory, [50, 95]);
-  report.paused = { ms: paused.ms, frames: paused.frames, duration: paused.duration, bytes: paused.bytes, sha256: sha(Buffer.from(paused.base64, "base64")), srt: paused.srt };
-  report.clean = { ms: clean.ms, frames: clean.frames, duration: clean.duration, bytes: clean.bytes, sha256: sha(Buffer.from(clean.base64, "base64")) };
-  report.exported = Boolean(report.paused.sha256);
-  fs.writeFileSync(`${OUT}/headless-final.mp4`, Buffer.from(paused.base64, "base64"));
-  fs.writeFileSync(`${OUT}/headless-final.srt`, paused.srt);
+  report.ai = aiResult;
+  report.gpuQueue = queueSamples;
+  report.pause = {
+    pausedForMs,
+    pausedExportMs: paused.ms,
+    cleanExportMs: clean.ms,
+    deltaMs: paused.ms - clean.ms,
+    hashEqual: sha(Buffer.from(paused.base64, "base64")) === sha(Buffer.from(clean.base64, "base64")),
+    queue: percentiles(paused.queue, [50, 95, 99]),
+  };
+  report.h264 = {
+    firstMs: paused.ms,
+    secondMs: clean.ms,
+    firstHash: sha(Buffer.from(paused.base64, "base64")),
+    secondHash: sha(Buffer.from(clean.base64, "base64")),
+    deterministic: sha(Buffer.from(paused.base64, "base64")) === sha(Buffer.from(clean.base64, "base64")),
+  };
+  report.vp9 = {
+    firstMs: vp9First.ms,
+    secondMs: vp9Second.ms,
+    firstHash: sha(Buffer.from(vp9First.base64, "base64")),
+    secondHash: sha(Buffer.from(vp9Second.base64, "base64")),
+    deterministic: sha(Buffer.from(vp9First.base64, "base64")) === sha(Buffer.from(vp9Second.base64, "base64")),
+    frames: vp9First.frames,
+    duration: vp9First.duration,
+    queue: percentiles(vp9First.queue, [50, 95, 99]),
+  };
+  report.exported = Boolean(report.vp9.firstHash);
+  fs.writeFileSync(`${OUT}/headless-final.mp4`, Buffer.from(vp9First.base64, "base64"));
+  fs.writeFileSync(`${OUT}/headless-final.srt`, vp9First.srt);
   fs.writeFileSync(`${OUT}/headless-report.json`, JSON.stringify(report, null, 2));
   console.log(JSON.stringify(report, null, 2));
   clipServer.close();
