@@ -139,6 +139,8 @@ pub struct EditorView {
     drag: Option<Drag>,
     /// Alt distance readouts for the current move drag.
     alt_measures: Vec<MeasureGuide>,
+    /// Windowed frame benchmark driven from render(), if enabled.
+    window_bench: Option<WindowBench>,
     /// macOS Core Animation overlay used when a document needs blend modes
     /// or masks that GPUI's primitives cannot express.
     #[cfg(target_os = "macos")]
@@ -154,6 +156,40 @@ struct Drag {
     spacings: Vec<SpacingGuide>,
     additive: bool,
     moved: bool,
+}
+
+/// Real-window frame timing: the first third settles, then the camera pans
+/// and zooms. Intervals are draw-callback gaps, not presented GPU frames.
+struct WindowBench {
+    output: PathBuf,
+    total: usize,
+    last: std::time::Instant,
+    started: std::time::Instant,
+    first_frame_ms: Option<f64>,
+    intervals: Vec<(String, f64)>,
+}
+
+/// Phase of one benchmark frame: settle, pan or zoom.
+fn bench_phase(index: usize, total: usize) -> &'static str {
+    if index < total / 3 { "settle" } else if index < total * 2 / 3 { "pan" } else { "zoom" }
+}
+
+/// Median and p95 of one phase, in milliseconds.
+fn bench_summary(intervals: &[(String, f64)], phase: &str) -> serde_json::Value {
+    let mut values: Vec<f64> = intervals.iter()
+        .filter(|(name, _)| name == phase).map(|(_, value)| *value).collect();
+    values.sort_by(f64::total_cmp);
+    let percentile = |p: f64| -> f64 {
+        if values.is_empty() { return 0.0; }
+        values[((values.len() - 1) as f64 * p).round() as usize]
+    };
+    serde_json::json!({
+        "frames": values.len(),
+        "medianMs": percentile(0.5),
+        "p95Ms": percentile(0.95),
+        "minMs": values.first().copied().unwrap_or(0.0),
+        "maxMs": values.last().copied().unwrap_or(0.0),
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -292,6 +328,7 @@ impl EditorView {
             fitted: false,
             drag: None,
             alt_measures: Vec::new(),
+            window_bench: None,
             #[cfg(target_os = "macos")]
             layer_canvas: crate::canvas_layers::CanvasLayers::new(),
         }
@@ -1192,6 +1229,62 @@ impl EditorView {
         self.auto_scroll_task = None;
         self.drag_anchor = None;
         self.alt_measures.clear();
+    }
+
+    /// Start the windowed frame benchmark; render() drives it and writes the
+    /// JSON report to `output` when done. `started` is the app launch instant,
+    /// so the first frame includes window creation.
+    pub fn start_window_bench(&mut self, output: PathBuf, frames: usize, started: std::time::Instant) {
+        let now = std::time::Instant::now();
+        self.window_bench = Some(WindowBench {
+            output, total: frames.max(3), last: now, started,
+            first_frame_ms: None, intervals: Vec::new(),
+        });
+    }
+
+    fn advance_window_bench(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = std::time::Instant::now();
+        let finished = {
+            let bench = self.window_bench.as_mut().expect("checked by caller");
+            let interval = now.duration_since(bench.last).as_secs_f64() * 1000.0;
+            bench.last = now;
+            if bench.first_frame_ms.is_none() {
+                bench.first_frame_ms = Some(now.duration_since(bench.started).as_secs_f64() * 1000.0);
+            }
+            let phase = bench_phase(bench.intervals.len(), bench.total);
+            bench.intervals.push((phase.to_owned(), interval));
+            bench.intervals.len() >= bench.total
+        };
+        if finished {
+            let bench = self.window_bench.take().expect("checked above");
+            let report = serde_json::json!({
+                "firstFrameMs": bench.first_frame_ms,
+                "nodes": self.history.document().nodes.len(),
+                "zoom": self.zoom,
+                "pan": [f32::from(self.pan.x), f32::from(self.pan.y)],
+                "settle": bench_summary(&bench.intervals, "settle"),
+                "pan": bench_summary(&bench.intervals, "pan"),
+                "zoom": bench_summary(&bench.intervals, "zoom"),
+                "intervals": bench.intervals,
+            });
+            if let Ok(text) = serde_json::to_string_pretty(&report) {
+                let _ = std::fs::write(&bench.output, text);
+            }
+            cx.quit();
+            return;
+        }
+        let index = self.window_bench.as_ref().map(|bench| bench.intervals.len()).unwrap_or(0);
+        let total = self.window_bench.as_ref().map(|bench| bench.total).unwrap_or(0);
+        match bench_phase(index, total) {
+            "pan" => self.pan = point(self.pan.x + px(6.0), self.pan.y + px(2.0)),
+            "zoom" => if let Some(origin) = self.stage_origin {
+                let center = point(origin.origin.x + origin.size.width / 2.0,
+                    origin.origin.y + origin.size.height / 2.0);
+                self.zoom_at(center, if index % 2 == 0 { 1.02 } else { 0.98 });
+            },
+            _ => {}
+        }
+        window.request_animation_frame();
     }
 
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
@@ -3150,6 +3243,9 @@ impl Render for EditorView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         if !self.focus_handle.is_focused(window) {
             self.focus_handle.focus(window);
+        }
+        if self.window_bench.is_some() {
+            self.advance_window_bench(window, cx);
         }
         let selected = self.selected.clone();
         let editing_field = self.editing_field;
@@ -8702,5 +8798,27 @@ mod tests {
         assert_eq!(selected, vec!["c".to_string()]);
         click_selection(&mut selected, None, false);
         assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn bench_phases_split_into_thirds() {
+        assert_eq!(bench_phase(0, 90), "settle");
+        assert_eq!(bench_phase(29, 90), "settle");
+        assert_eq!(bench_phase(30, 90), "pan");
+        assert_eq!(bench_phase(59, 90), "pan");
+        assert_eq!(bench_phase(60, 90), "zoom");
+        assert_eq!(bench_phase(89, 90), "zoom");
+    }
+
+    #[test]
+    fn bench_summary_reports_median_and_p95() {
+        let intervals: Vec<(String, f64)> = (0..100).map(|i| ("pan".to_string(), i as f64)).collect();
+        let summary = bench_summary(&intervals, "pan");
+        assert_eq!(summary["frames"], 100);
+        assert_eq!(summary["medianMs"], 50.0);
+        assert_eq!(summary["p95Ms"], 94.0);
+        assert_eq!(summary["minMs"], 0.0);
+        assert_eq!(summary["maxMs"], 99.0);
+        assert_eq!(bench_summary(&intervals, "zoom")["frames"], 0);
     }
 }

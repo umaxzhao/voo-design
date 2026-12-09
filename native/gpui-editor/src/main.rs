@@ -1117,6 +1117,54 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--bench-window") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --bench-window <input.voo|nodes:N> <output.json> [frames]");
+            return ExitCode::FAILURE;
+        };
+        let frames = args.get(4).and_then(|value| value.parse::<usize>().ok()).unwrap_or(180);
+        let path = match input.strip_prefix("nodes:") {
+            Some(count) => {
+                let count: usize = match count.parse() {
+                    Ok(count) if count > 0 => count,
+                    _ => { eprintln!("nodes count must be a positive number"); return ExitCode::FAILURE; }
+                };
+                let path = std::env::temp_dir().join(format!("voo-bench-window-{}.voo", std::process::id()));
+                let project = voo::Project { path: path.clone(),
+                    document: synthetic_document(count, true), assets: Vec::new() };
+                if let Err(error) = project.save() { eprintln!("{error}"); return ExitCode::FAILURE; }
+                path
+            }
+            None => PathBuf::from(input),
+        };
+        let output = PathBuf::from(output);
+        let app_started = std::time::Instant::now();
+        Application::new().run(move |cx: &mut App| {
+            let bounds = Bounds::centered(None, size(px(1400.0), px(900.0)), cx);
+            cx.open_window(
+                WindowOptions {
+                    window_bounds: Some(WindowBounds::Windowed(bounds)),
+                    titlebar: Some(TitlebarOptions {
+                        title: Some("VOO GPUI frame benchmark".into()),
+                        ..Default::default()
+                    }),
+                    ..Default::default()
+                },
+                move |window, cx| {
+                    let view = cx.new(|cx| {
+                        let mut view = EditorView::new(cx, Some(path.clone()));
+                        view.start_window_bench(output.clone(), frames, app_started);
+                        view
+                    });
+                    window.focus(&view.read(cx).focus_handle());
+                    view
+                },
+            )
+            .expect("create native editor window");
+            cx.activate(true);
+        });
+        return ExitCode::SUCCESS;
+    }
     let path = std::env::args_os().nth(1).map(PathBuf::from);
     Application::new().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);
