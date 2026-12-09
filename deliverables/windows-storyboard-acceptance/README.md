@@ -1,0 +1,70 @@
+# Windows Storyboard real-model acceptance package
+
+Self-contained handoff for a Windows session. The macOS session that built it
+has no provider and did not run PowerShell.
+
+## Contents
+
+```
+accept-storyboard.ps1                  one-click wrapper
+agent-storyboard-acceptance.mjs        MCP/model runner (no tool plan)
+protocol-test/protocol-check.mjs        fake-model protocol check (not real evidence)
+protocol-test/agent_storyboard_acceptance.vitest.test.js
+report.example.json                    redacted report shape
+MANIFEST.sha256                        file hashes
+HANDOFF.md                             Skill II handoff note
+```
+
+## Shortest run
+
+Set the gateway and model variables, open a Storyboard, then:
+
+```powershell
+.\accept-storyboard.ps1 "把第二镜头缩短、加叠化和中文字幕并导出"
+```
+
+With a report and timeout:
+
+```powershell
+.\accept-storyboard.ps1 "把第二镜头缩短、加叠化和中文字幕并导出" `
+  -ReportPath .\reports\storyboard-agent.json -TimeoutSec 600
+```
+
+Required variables:
+
+```powershell
+$env:VOO_MCP_HTTP_URL        = "http://127.0.0.1:8787/mcp"
+$env:VOO_MCP_HTTP_TOKEN      = "<gateway token>"
+$env:VOO_TEST_MODEL_BASE_URL = "http://<qwen-or-test-model>/v1"
+$env:VOO_TEST_MODEL          = "<model id>"
+$env:VOO_TEST_MODEL_API_KEY  = "<provider key>"
+```
+
+The wrapper checks this gateway, the model endpoint and **write** scope. Enable
+write scope in Settings -> MCP before running.
+
+## Protocol check (not real-model evidence)
+
+```powershell
+node .\protocol-test\protocol-check.mjs
+```
+
+It verifies JSON/`tool_calls`, multi-round error feedback, timeout, report output
+and token/key redaction against fake local servers.
+
+## Hash verification
+
+```powershell
+Get-Content .\MANIFEST.sha256 | ForEach-Object {
+  $hash, $file = $_ -split '  ', 2
+  if ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLower() -ne $hash) {
+    throw "Hash mismatch: $file"
+  }
+}
+```
+
+## Status
+
+- `pwsh` was not executed on the Mac; the wrapper is unverified until Windows.
+- Real Qwen/Test Model run is pending Windows.
+- Skill II should run this package only after r6 closes, and only on Windows.

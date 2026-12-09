@@ -1,0 +1,18 @@
+{
+  "model": "qwen-test",
+  "instruction": "把第二镜头缩短、加叠化和中文字幕并导出",
+  "toolsOffered": ["storyboard_edit", "clip_edit", "voo_status"],
+  "modelChose": [
+    { "name": "storyboard_edit", "args": { "op": "read" } },
+    { "name": "storyboard_edit", "args": { "op": "trim", "index": 1, "outPoint": 0.4 } },
+    { "name": "clip_edit", "args": { "op": "transition", "index": 1, "type": "dissolve", "duration": 0.2 } },
+    { "name": "storyboard_edit", "args": { "op": "caption", "index": 1, "text": "中文字幕" } },
+    { "name": "storyboard_edit", "args": { "op": "export" } }
+  ],
+  "passed": true,
+  "reason": "The model edited and exported the Storyboard.",
+  "transcript": [
+    { "type": "tool_call", "name": "storyboard_edit", "args": { "op": "read" } },
+    { "type": "tool_result", "name": "storyboard_edit", "isError": false, "text": "{\"shots\":[...],\"srt\":\"1\\n00:00:00,000 --> 00:00:01,000\\n中文字幕\\n\"}" }
+  ]
+}
