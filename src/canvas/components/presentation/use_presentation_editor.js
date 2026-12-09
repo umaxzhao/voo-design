@@ -19,24 +19,39 @@ const EXPORT_RENDER_TIMEOUT_MS = 60000;
 function createExportTrace(controller) {
   const started = performance.now();
   const elapsed = () => Math.round(performance.now() - started);
+  // The first timed-out stage names the real stall even when its abort also
+  // rejects the enclosing stage.
+  let timeoutFailure = null;
+  const cancelled = () => timeoutFailure ??
+    new DOMException("Presentation export cancelled", "AbortError");
   return {
     async run(name, task, timeoutMs = EXPORT_STAGE_TIMEOUT_MS) {
       console.info(`[presentation-export] +${elapsed()}ms ${name} start`);
       let timer;
+      let onAbort;
       try {
+        // Cancelling must settle the stage at once. Waiting for the underlying
+        // flush/render to notice the abort would keep the dialog busy until its
+        // timeout and then report a timeout for a deliberate cancel.
+        const abort = new Promise((_, reject) => {
+          onAbort = () => reject(cancelled());
+          if (controller.signal.aborted) onAbort();
+          else controller.signal.addEventListener("abort", onAbort, { once: true });
+        });
+        const timeout = new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            timeoutFailure = Object.assign(
+              new Error(`Presentation export timed out during ${name}`),
+              { stage: name, timedOut: true },
+            );
+            reject(timeoutFailure);
+            controller.abort();
+          }, timeoutMs);
+        });
         const value = await Promise.race([
           Promise.resolve().then(task),
-          new Promise((_, reject) => {
-            timer = setTimeout(() => {
-              controller.abort();
-              reject(
-                Object.assign(
-                  new Error(`Presentation export timed out during ${name}`),
-                  { stage: name, timedOut: true },
-                ),
-              );
-            }, timeoutMs);
-          }),
+          abort,
+          timeout,
         ]);
         console.info(`[presentation-export] +${elapsed()}ms ${name} done`);
         return value;
@@ -48,6 +63,8 @@ function createExportTrace(controller) {
         throw error;
       } finally {
         clearTimeout(timer);
+        if (onAbort)
+          controller.signal.removeEventListener("abort", onAbort);
       }
     },
   };

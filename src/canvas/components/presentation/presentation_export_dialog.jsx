@@ -166,7 +166,6 @@ export default function PresentationExportDialog({
           <button
             type="button"
             className={`${actionClass} bg-white/[0.06] text-neutral-200 hover:bg-white/[0.12]`}
-            disabled={busy}
             onClick={onClose}
           >
             {t("presentation.export.cancel")}
