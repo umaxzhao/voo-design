@@ -61,6 +61,9 @@ pub struct CanvasState<'a> {
     pub pan: (f32, f32),
     pub selection: &'a [String],
     pub editing_text: Option<&'a str>,
+    /// Text editing selection and IME marked range, in byte offsets.
+    pub text_selection: Option<(usize, usize)>,
+    pub text_marked: Option<std::ops::Range<usize>>,
     /// Marquee in screen coordinates relative to the canvas origin.
     pub marquee: Option<(f32, f32, f32, f32)>,
     /// (vertical, document-space position) snap guides.
@@ -307,7 +310,7 @@ impl CanvasLayers {
         let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
         match node.kind.as_str() {
             "text" => {
-                if let Some(image) = self.text_bitmap(node, scale) {
+                if let Some(image) = self.text_bitmap(node, scale, state.text_selection, state.text_marked.clone()) {
                     set_contents(layer, &image);
                     set_contents_gravity(layer, "resize");
                 }
@@ -447,7 +450,7 @@ impl CanvasLayers {
         Some(mask)
     }
 
-    fn text_bitmap(&mut self, node: &Node, scale: f32) -> Option<CGImage> {
+    fn text_bitmap(&mut self, node: &Node, scale: f32, selection: Option<(usize, usize)>, marked: Option<std::ops::Range<usize>>) -> Option<CGImage> {
         let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
         let runs = node.text_runs();
         // Inline runs use raw offsets, so a case transform would break them.
@@ -484,7 +487,14 @@ impl CanvasLayers {
         let vertical = node.extra.get("direction").and_then(Value::as_str) == Some("vertical");
         let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
         let rgba = with_opacity(color(node.fill.as_deref().unwrap_or("#191919")), fill_opacity.clamp(0.0, 1.0));
-        let key = bitmap_key(node);
+        let mut key = bitmap_key(node);
+        {
+            // Selection and composition state are part of the bitmap.
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            selection.hash(&mut hasher);
+            marked.hash(&mut hasher);
+            key ^= std::hash::Hasher::finish(&hasher);
+        }
         self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
             ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
             let stroke = text_stroke(node, 1.0).filter(|(_, width)| *width > 0.0);
@@ -524,6 +534,29 @@ impl CanvasLayers {
 
             for (index, (line, line_start)) in lines.iter().enumerate() {
                 let ct_line = ct_line_styled(node, line, *line_start, &runs, &font, font_size, rgba);
+                // Highlight bands use the exact CoreText offsets of each range.
+                for (range, tint) in [
+                    (selection.map(|(start, end)| (start, end)), (0.20, 0.40, 1.0, 0.35)),
+                    (marked.clone().map(|range| (range.start, range.end)), (1.0, 0.60, 0.20, 0.40)),
+                ] {
+                    let Some((start, end)) = range else { continue };
+                    let line_end = line_start + line.len();
+                    if start >= line_end || end <= *line_start { continue; }
+                    let local_start = start.max(*line_start) - line_start;
+                    let local_end = end.min(line_end) - line_start;
+                    let index_start = utf16_offset(line, local_start) as core_foundation::base::CFIndex;
+                    let index_end = utf16_offset(line, local_end) as core_foundation::base::CFIndex;
+                    let x_start = ct_line.get_string_offset_for_string_index(index_start);
+                    let x_end = ct_line.get_string_offset_for_string_index(index_end);
+                    ctx.set_rgb_fill_color(tint.0, tint.1, tint.2, tint.3);
+                    ctx.fill_rect(rect(
+                        f64::from(x_start),
+                        f64::from(index as f32 * line_height),
+                        f64::from(x_end - x_start),
+                        f64::from(line_height),
+                    ));
+                }
+                ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
                 let line_width = ct_line.get_typographic_bounds().width;
                 let x = match align.as_str() {
                     "center" => (f64::from(box_width) - line_width) / 2.0,
@@ -1180,7 +1213,7 @@ mod tests {
         node.extra.insert("textRuns".into(), serde_json::json!([
             { "start": 0, "end": 3, "fill": "#ff0000", "fontSize": 24 }
         ]));
-        let image = layers.text_bitmap(&node, 1.0).expect("vertical text rasterizes");
+        let image = layers.text_bitmap(&node, 1.0, None, None).expect("vertical text rasterizes");
         assert!(opaque_pixels(&image) > 5, "glyphs leave ink");
     }
 
@@ -1250,11 +1283,46 @@ mod tests {
     }
 
     #[test]
+    fn selection_and_marked_range_change_the_text_bitmap() {
+        let mut layers = CanvasLayers::new();
+        let mut node = Node::text(0.0, 0.0, "ab\ncd");
+        node.width = 120.0;
+        node.height = 80.0;
+        let plain = layers.text_bitmap(&node, 1.0, None, None).expect("plain text");
+        // A forward selection tints the first line.
+        let selected = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("selected text");
+        assert_ne!(bitmap_pixels(&plain), bitmap_pixels(&selected));
+        // Reversed selection covers the same bytes.
+        let reversed = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("reversed text");
+        assert_eq!(bitmap_pixels(&selected), bitmap_pixels(&reversed));
+        // A marked (composing) range is a different tint.
+        let marked = layers.text_bitmap(&node, 1.0, None, Some(0..2)).expect("marked text");
+        assert_ne!(bitmap_pixels(&plain), bitmap_pixels(&marked));
+        assert_ne!(bitmap_pixels(&selected), bitmap_pixels(&marked));
+        // Collapsed selection draws no band.
+        let collapsed = layers.text_bitmap(&node, 1.0, Some((2, 2)), None).expect("collapsed");
+        assert_eq!(bitmap_pixels(&plain), bitmap_pixels(&collapsed));
+        // The cache is keyed by the selection too.
+        let again = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("cached selected");
+        assert_eq!(bitmap_pixels(&selected), bitmap_pixels(&again));
+    }
+
+    #[test]
     fn blend_modes_map_to_core_animation_filters() {
         assert_eq!(ci_filter("multiply"), Some("multiplyBlendMode"));
         assert_eq!(ci_filter("soft-light"), Some("softLightBlendMode"));
         assert_eq!(ci_filter("source-over"), None);
         assert_eq!(ci_filter("hue"), Some("hueBlendMode"));
+    }
+
+    fn bitmap_pixels(image: &CGImage) -> Vec<u8> {
+        let width = image.width();
+        let height = image.height();
+        let space = CGColorSpace::create_device_rgb();
+        let mut context = CGContext::create_bitmap_context(None, width, height, 8, width * 4, &space,
+            K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST | K_CG_BITMAP_BYTE_ORDER_32_BIG);
+        context.draw_image(rect(0.0, 0.0, width as f64, height as f64), image);
+        context.data().to_vec()
     }
 
     fn opaque_pixels(image: &CGImage) -> usize {
@@ -1272,11 +1340,11 @@ mod tests {
     fn text_bitmaps_draw_glyphs() {
         let mut layers = CanvasLayers::new();
         let node = Node::text(0.0, 0.0, "Hello");
-        let image = layers.text_bitmap(&node, 1.0).expect("text rasterizes");
+        let image = layers.text_bitmap(&node, 1.0, None, None).expect("text rasterizes");
         assert_eq!((image.width(), image.height()), (240, 40));
         assert!(opaque_pixels(&image) > 20, "glyphs leave ink");
         // The same node reuses its cached bitmap.
-        let again = layers.text_bitmap(&node, 1.0).unwrap();
+        let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
     }
 

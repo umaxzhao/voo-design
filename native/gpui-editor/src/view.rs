@@ -2425,6 +2425,11 @@ impl EditorView {
                     pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
                     selection: &self.selected,
                     editing_text: self.editing_text.as_deref(),
+                    text_selection: self.editing_text.is_some().then(|| (
+                        self.text_anchor.min(self.text_caret),
+                        self.text_anchor.max(self.text_caret),
+                    )),
+                    text_marked: self.marked_range.clone(),
                     marquee,
                     guides: &guides,
                     scale_factor: window.scale_factor(),
