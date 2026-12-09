@@ -17,9 +17,40 @@ export function useEditorMobilePanels({
 }) {
   const [mobileLayersExpanded, setMobileLayersExpanded] = useState(false);
   const [mobilePropertiesExpanded, setMobilePropertiesExpanded] = useState(false);
+  const pinchMotionRef = useRef({ last: 0, vx: 0, vy: 0, frame: 0 });
+  const stopPinchInertia = useCallback(() => {
+    const motion = pinchMotionRef.current;
+    if (motion.frame) cancelAnimationFrame(motion.frame);
+    motion.frame = 0; motion.vx = 0; motion.vy = 0; motion.last = 0;
+  }, []);
+  const startPinchInertia = useCallback(() => {
+    const motion = pinchMotionRef.current;
+    let vx = Math.max(-2.5, Math.min(2.5, motion.vx));
+    let vy = Math.max(-2.5, Math.min(2.5, motion.vy));
+    if (Math.hypot(vx, vy) < 0.12) return;
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.min(48, Math.max(1, now - last));
+      last = now;
+      const decay = Math.exp(-dt / 140);
+      vx *= decay; vy *= decay;
+      setEditorCamera((previous) => ({
+        ...previous,
+        panX: (previous.panX || 0) + vx * dt,
+        panY: (previous.panY || 0) + vy * dt,
+      }));
+      motion.frame = Math.hypot(vx, vy) > 0.02 ? requestAnimationFrame(step) : 0;
+    };
+    motion.frame = requestAnimationFrame(step);
+  }, [setEditorCamera]);
   const applyMobilePinch = useCallback(
-    ({ isStart, factor, centerX, centerY, deltaX, deltaY }) => {
+    ({ isStart, isEnd, cancelled, factor, centerX, centerY, deltaX, deltaY }) => {
+      if (isEnd) {
+        if (!cancelled && multi) startPinchInertia(); else stopPinchInertia();
+        return;
+      }
       if (isStart) {
+        stopPinchInertia();
         panGestureRef.current = null;
         if (freeStageRef.current) {
           freeStageRef.current.style.cursor = spaceRef.current ? "grab" : "default";
@@ -32,6 +63,14 @@ export function useEditorMobilePanels({
       if (!stage) return;
       const bounds = stage.getBoundingClientRect();
       const point = { x: centerX - bounds.left, y: centerY - bounds.top };
+      const now = performance.now();
+      const motion = pinchMotionRef.current;
+      if (motion.last) {
+        const dt = Math.max(8, now - motion.last);
+        motion.vx = motion.vx * 0.7 + (deltaX / dt) * 0.3;
+        motion.vy = motion.vy * 0.7 + (deltaY / dt) * 0.3;
+      }
+      motion.last = now;
       if (multi) {
         setEditorCamera((previous) => {
           const zoomed = zoomCameraAt(previous, factor, point);
@@ -46,7 +85,7 @@ export function useEditorMobilePanels({
       engine?.zoomAt?.(factor, point);
       engine?.panBy?.(deltaX, deltaY);
     },
-    [engine, multi, setEditorCamera, freeStageRef, editorRootRef, panGestureRef, spaceRef],
+    [engine, multi, setEditorCamera, freeStageRef, editorRootRef, panGestureRef, spaceRef, startPinchInertia, stopPinchInertia],
   );
   const mobileCanvasGestures = useMobileCanvasGestures(undo, applyMobilePinch, redo);
   const mobilePanelDragRef = useRef(null);
