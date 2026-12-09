@@ -66,6 +66,8 @@ export default {
   "welcome.community.title": "社区",
   "welcome.community.searchPlaceholder": "搜索设计灵感",
   "welcome.community.searchStyles": "搜索设计风格",
+  "welcome.community.previewImage": "预览图片",
+  "welcome.workspace": "工作区",
   "welcome.community.clearSearch": "清除搜索",
   "welcome.community.all": "全部",
   "welcome.community.dashboard": "SaaS 看板",

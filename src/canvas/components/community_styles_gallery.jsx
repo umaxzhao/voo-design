@@ -96,7 +96,7 @@ function ReferenceSet({ style, all = false }) {
         </figure>
       ))}
       {all && shots.length > 1 && (
-        <div role="group" aria-label="Preview image" className="flex flex-wrap gap-1">
+        <div role="group" aria-label={t("welcome.community.previewImage")} className="flex flex-wrap gap-1">
           {shots.map((shot, index) => (
             <button
               key={shot.src}

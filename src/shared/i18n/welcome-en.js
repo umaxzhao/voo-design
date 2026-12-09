@@ -66,6 +66,8 @@ export default {
   "welcome.community.title": "Community",
   "welcome.community.searchPlaceholder": "Search templates",
   "welcome.community.searchStyles": "Search design styles",
+  "welcome.community.previewImage": "Preview image",
+  "welcome.workspace": "Workspace",
   "welcome.community.clearSearch": "Clear search",
   "welcome.community.all": "All",
   "welcome.community.dashboard": "SaaS Dashboard",
