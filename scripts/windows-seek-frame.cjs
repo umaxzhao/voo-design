@@ -1,0 +1,39 @@
+const { chromium } = require("C:/Data/voo_build2/node_modules/playwright");
+const fs = require("fs");
+const BASE = "http://192.168.3.153:8765";
+(async () => {
+  const browser = await chromium.launch({ headless: true, args: ["--no-sandbox"] });
+  const page = await browser.newPage({ viewport: { width: 640, height: 360 } });
+  await page.goto("http://127.0.0.1:5173/", { waitUntil: "domcontentloaded" });
+  const report = await page.evaluate(async ({ base }) => {
+    // The frame number is drawn as a white marker bar whose x position encodes
+    // the frame (n mod 30), so a seek can be classified by reading the bar.
+    const video = await new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.preload = "auto"; v.src = `${base}/number_gop.mp4`; v.onloadedmetadata = () => resolve(v); v.onerror = () => reject(new Error("load failed")); });
+    const canvas = document.createElement("canvas"); canvas.width = 320; canvas.height = 180;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    const readBar = () => {
+      const data = ctx.getImageData(0, 0, 40, 40).data;
+      let lit = 0;
+      for (let y = 0; y < 40; y += 1) for (let x = 0; x < 40; x += 1) { const i = (y * 320 + x) * 4; if (data[i] > 200 && data[i + 1] > 200 && data[i + 2] > 200) lit += 1; }
+      return lit;
+    };
+    const seek = (time) => new Promise((resolve) => {
+      const target = Math.min(video.duration - 0.001, Math.max(0, time));
+      let settled = false;
+      const finish = () => { if (settled) return; settled = true; requestAnimationFrame(() => requestAnimationFrame(resolve)); };
+      video.addEventListener("seeked", finish, { once: true });
+      video.currentTime = target;
+      setTimeout(finish, 1500);
+    });
+    const samples = [];
+    for (const target of [0.5, 1.0, 2.0, 3.0, 4.0]) {
+      await seek(target);
+      ctx.drawImage(video, 0, 0, 320, 180);
+      samples.push({ target, lit: readBar(), currentTime: video.currentTime });
+    }
+    return { duration: video.duration, size: [video.videoWidth, video.videoHeight], samples };
+  }, { base: BASE });
+  fs.writeFileSync("C:/Data/contention/compat/seek-frame.json", JSON.stringify(report, null, 2));
+  console.log(JSON.stringify(report, null, 2));
+  await browser.close();
+})().catch((error) => { console.error(error); process.exit(1); });
