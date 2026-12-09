@@ -164,6 +164,38 @@ export function deterministicExportEligible(doc, format) {
 
 const AVC_CODECS = Object.freeze(["avc1.42001f", "avc1.4d4028", "avc1.640033"]);
 
+/** Let input, resize and AI work run between heavy export frames. */
+async function yieldToMain() {
+  if (typeof globalThis.scheduler?.yield === "function") {
+    await globalThis.scheduler.yield();
+  } else {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+}
+
+/** Hidden tabs pause instead of competing with the foreground app. */
+async function waitUntilVisible(signal) {
+  if (typeof document === "undefined" || !document.hidden) return;
+  await new Promise((resolve, reject) => {
+    const cleanup = () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      signal?.removeEventListener("abort", onAbort);
+    };
+    const onVisible = () => {
+      if (document.hidden) return;
+      cleanup();
+      resolve();
+    };
+    const onAbort = () => {
+      cleanup();
+      reject(signal?.reason ?? new Error("Aborted"));
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    signal?.addEventListener("abort", onAbort, { once: true });
+    if (signal?.aborted) onAbort();
+  });
+}
+
 /** Decode the document's audible layers into one offline mix. */
 async function renderExportAudio(doc, duration, signal) {
   const layers = collectAudibleLayers(doc);
@@ -323,25 +355,48 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
     if (frame) context.drawImage(frame, 0, 0);
   };
   const totalFrames = Math.max(1, Math.round(duration * frameRate));
+  let maxRenderMs = 0;
+  let maxEncodeMs = 0;
   try {
     encoder.configure({ codec, width, height, bitrate, framerate: frameRate, latencyMode: "quality" });
     for (let index = 0; index < totalFrames; index += 1) {
       signal?.throwIfAborted();
+      await waitUntilVisible(signal);
       if (encoderError) throw encoderError;
+      const renderStart = performance.now();
       paint(renderFrame(index / frameRate));
+      const renderMs = performance.now() - renderStart;
       const frame = new VideoFrame(canvas, {
         timestamp: Math.round((index * 1e6) / frameRate),
         duration: Math.round(1e6 / frameRate),
       });
+      const encodeStart = performance.now();
       encoder.encode(frame, { keyFrame: index % Math.max(1, frameRate * 2) === 0 });
+      const encodeMs = performance.now() - encodeStart;
       frame.close();
+      maxRenderMs = Math.max(maxRenderMs, renderMs);
+      maxEncodeMs = Math.max(maxEncodeMs, encodeMs);
       if (encoder.encodeQueueSize > 8) {
         await new Promise((resolve) => {
           const wait = () => (encoder.encodeQueueSize <= 4 ? resolve() : setTimeout(wait, 4));
           wait();
         });
       }
-      if (index % 4 === 0) onProgress?.(index / totalFrames);
+      // One frame at full document size can exceed a long-task budget, so
+      // yield after every frame; the next paint gets input, resize and AI work
+      // a chance to run.
+      await yieldToMain();
+      if (index % 4 === 0) {
+        onProgress?.(index / totalFrames, {
+          frame: index,
+          totalFrames,
+          renderMs,
+          encodeMs,
+          maxRenderMs,
+          maxEncodeMs,
+          encodeQueueSize: encoder.encodeQueueSize,
+        });
+      }
     }
     await encoder.flush();
     if (encoderError) throw encoderError;
