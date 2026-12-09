@@ -113,17 +113,44 @@ await withEditorBrowser(async ({ page }) => {
   const chooseFormat = async (format) => {
     await overlay.getByRole("button", { name: format === "pdf" ? "PDF Document (.pdf)" : "PowerPoint (.pptx)", exact: true }).click();
   };
+  // Blob/ArrayBuffer backing store is not in performance.memory; CDP reports it.
+  const cdp = await page.context().newCDPSession(page);
+  const withExternalMemory = async (action) => {
+    let peakBackingBytes = 0;
+    const baseBackingBytes =
+      (await cdp.send("Runtime.getHeapUsage").catch(() => ({}))).backingStorageSize ?? 0;
+    let running = true;
+    const poll = (async () => {
+      while (running) {
+        try {
+          const usage = await cdp.send("Runtime.getHeapUsage");
+          peakBackingBytes = Math.max(peakBackingBytes, usage.backingStorageSize ?? 0);
+        } catch {}
+        await new Promise((resolve) => setTimeout(resolve, 50));
+      }
+    })();
+    const value = await action();
+    running = false;
+    await poll;
+    return { value, peakBackingBytes, baseBackingBytes, deltaBytes: Math.max(0, peakBackingBytes - baseBackingBytes) };
+  };
   const summary = {};
   await openPresentation();
   for (const [format, button] of [["pptx", "PowerPoint (.pptx)"], ["pdf", "PDF Document (.pdf)"]]) {
     await chooseFormat(format);
     await sample();
     const started = Date.now();
-    const ready = page.waitForEvent("download", { timeout: 180000 });
-    await overlay.getByRole("button", { name: /^Export (PPTX|PDF)$/ }).click();
-    const file = await ready;
-    await settled();
+    const external = await withExternalMemory(async () => {
+      const ready = page.waitForEvent("download", { timeout: 180000 });
+      await overlay.getByRole("button", { name: /^Export (PPTX|PDF)$/ }).click();
+      const file = await ready;
+      await settled();
+      return file;
+    });
+    const file = external.value;
     const metrics = await stop();
+    metrics.externalPeakBytes = external.peakBackingBytes;
+    metrics.externalDeltaBytes = external.deltaBytes;
     const bytes = await readFile(await file.path());
     summary[format] = { ms: Date.now() - started, bytes: bytes.length, ...metrics };
     if (format === "pptx") {
@@ -161,10 +188,15 @@ await withEditorBrowser(async ({ page }) => {
     await designDialog.getByRole("button", { name: label, exact: true }).click();
     await sample();
     const started = Date.now();
-    const ready = page.waitForEvent("download", { timeout: 60000 });
-    await designDialog.getByRole("button", { name: "Export", exact: true }).click();
-    const file = await ready;
+    const external = await withExternalMemory(async () => {
+      const ready = page.waitForEvent("download", { timeout: 60000 });
+      await designDialog.getByRole("button", { name: "Export", exact: true }).click();
+      return ready;
+    });
+    const file = external.value;
     const metrics = await stop();
+    metrics.externalPeakBytes = external.peakBackingBytes;
+    metrics.externalDeltaBytes = external.deltaBytes;
     const bytes = await readFile(await file.path());
     summary[format.toLowerCase()] = { ms: Date.now() - started, bytes: bytes.length, ...metrics };
     if (format === "SVG") {
