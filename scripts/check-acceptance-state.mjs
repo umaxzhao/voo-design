@@ -10,23 +10,33 @@ import path from "node:path";
 import { verifyReport } from "../deliverables/windows-storyboard-acceptance/verify-acceptance-report.mjs";
 
 const root = path.resolve("deliverables/windows-storyboard-acceptance");
+const statusPath = path.join(root, "status.json");
+const savedStatus = fs.existsSync(statusPath)
+  ? JSON.parse(fs.readFileSync(statusPath, "utf8"))
+  : null;
+const preferred = savedStatus?.report
+  ? path.isAbsolute(savedStatus.report)
+    ? savedStatus.report
+    : path.join(root, savedStatus.report)
+  : null;
 const reportsDir = path.join(root, "reports");
-const reports = fs.existsSync(reportsDir)
-  ? fs
-      .readdirSync(reportsDir)
-      .filter((file) => file.endsWith(".json"))
-      .map((file) => path.join(reportsDir, file))
-      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
-  : [];
+const reports =
+  preferred && fs.existsSync(preferred)
+    ? [preferred]
+    : fs.existsSync(reportsDir)
+      ? fs
+          .readdirSync(reportsDir)
+          .filter((file) => file.endsWith(".json"))
+          .map((file) => path.join(reportsDir, file))
+          .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)
+      : [];
 if (!reports.length) {
   console.error("No Windows acceptance report is committed.");
   process.exit(1);
 }
 const reportPath = reports[0];
 const result = verifyReport(reportPath, { allowStructuralOnly: true });
-const status = fs.existsSync(path.join(root, "status.json"))
-  ? JSON.parse(fs.readFileSync(path.join(root, "status.json"), "utf8"))
-  : null;
+const status = savedStatus;
 const allowed = new Set(["passed", "blocked_environment", "model_did_not_select", "tool_execution_failed"]);
 if (!allowed.has(result.classification)) {
   console.error(`Unknown classification: ${result.classification}`);

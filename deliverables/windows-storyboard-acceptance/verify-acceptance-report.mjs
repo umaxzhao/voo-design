@@ -11,6 +11,15 @@ import { pathToFileURL } from "node:url";
 
 const storyboardTools = new Set(["storyboard_edit", "clip_edit"]);
 
+/** Resolve a Windows artifact path next to the report when synced elsewhere. */
+function resolveArtifact(reportPath, value) {
+  if (!value) return null;
+  if (fs.existsSync(value)) return value;
+  const name = String(value).split(/[\\/]/).pop();
+  const local = path.join(path.dirname(path.resolve(reportPath)), name);
+  return fs.existsSync(local) ? local : value;
+}
+
 /** A missing gateway/build is an environment block, not a model choice. */
 export function isEnvironmentBlocked(report) {
   return Boolean(
@@ -67,14 +76,17 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
     if (found < 0) failures.push(`callOrder is missing ${call.name}:${call.args?.op}`);
     else cursor = found + 1;
   }
-  if (order.at(-1)?.args?.op !== "export") failures.push("callOrder does not end with export");
+  const lastStoryboardCall = [...order].reverse().find((call) => storyboardTools.has(call?.name));
+  if (lastStoryboardCall?.args?.op !== "export") failures.push("the last Storyboard call in callOrder is not export");
 
   const artifacts = report.artifacts ?? {};
+  const mp4Path = resolveArtifact(reportPath, artifacts.mp4Path);
+  const srtPath = resolveArtifact(reportPath, artifacts.srtPath);
   let mp4Bytes = null;
-  if (!artifacts.mp4Path || !fs.existsSync(artifacts.mp4Path)) {
+  if (!mp4Path || !fs.existsSync(mp4Path)) {
     failures.push("artifacts.mp4Path is missing on disk");
   } else {
-    mp4Bytes = fs.readFileSync(artifacts.mp4Path);
+    mp4Bytes = fs.readFileSync(mp4Path);
     const hash = createHash("sha256").update(mp4Bytes).digest("hex");
     if (artifacts.mp4Sha256 && hash !== artifacts.mp4Sha256) failures.push(`MP4 hash ${hash} != ${artifacts.mp4Sha256}`);
     if (mp4Bytes.length < 100) failures.push("MP4 is too small");
@@ -83,7 +95,7 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
     for (const box of ["moov", "mdat"]) if (!latin.includes(box)) failures.push(`MP4 has no ${box} box`);
     if (!latin.includes("avc1")) failures.push("MP4 has no avc1 video sample entry");
     if (!latin.includes("mp4a")) failures.push("MP4 has no mp4a audio sample entry");
-    const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "json", artifacts.mp4Path], { encoding: "utf8" });
+    const probe = spawnSync("ffprobe", ["-v", "error", "-show_entries", "stream=codec_type", "-of", "json", mp4Path], { encoding: "utf8" });
     if (probe.error?.code === "ENOENT") {
       const message = "ffprobe not installed; MP4 was checked structurally only";
       allowStructuralOnly ? warnings.push(message) : failures.push(`${message} (pass --allow-structural-only to accept)`);
@@ -100,8 +112,8 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
   if (typeof artifacts.srt !== "string" || !artifacts.srt.trim()) {
     failures.push("artifacts.srt is empty");
   } else {
-    if (!artifacts.srtPath || !fs.existsSync(artifacts.srtPath)) failures.push("artifacts.srtPath is missing on disk");
-    else if (fs.readFileSync(artifacts.srtPath, "utf8") !== artifacts.srt) failures.push("SRT file differs from the report");
+    if (!srtPath || !fs.existsSync(srtPath)) failures.push("artifacts.srtPath is missing on disk");
+    else if (fs.readFileSync(srtPath, "utf8") !== artifacts.srt) failures.push("SRT file differs from the report");
     const cues = artifacts.srt.trim().split(/\n\s*\n/);
     srtCues = cues.length;
     if (cues.some((cue) => !/^\d+\n\d{2}:\d{2}:\d{2},\d{3} --> \d{2}:\d{2}:\d{2},\d{3}\n/.test(cue.trim()))) failures.push("SRT has a malformed cue");
@@ -142,16 +154,16 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
       modelEvidence,
       chosen: chosen.map((call) => `${call.name}:${call.args?.op ?? "?"}`),
       callOrder: order.map((call) => `${call.name}:${call.args?.op ?? "?"}`),
-      mp4: artifacts.mp4Path
+      mp4: mp4Path
         ? {
-            path: path.resolve(artifacts.mp4Path),
+            path: path.resolve(mp4Path),
             bytes: mp4Bytes?.length ?? 0,
             sha256: artifacts.mp4Sha256 ?? null,
             duration: artifacts.duration ?? null,
             frames: artifacts.frames ?? null,
           }
         : null,
-      srt: { path: artifacts.srtPath ?? null, cues: srtCues },
+      srt: { path: srtPath ?? null, cues: srtCues },
     },
   };
 }

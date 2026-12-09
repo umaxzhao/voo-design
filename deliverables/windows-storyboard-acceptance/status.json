@@ -1,8 +1,8 @@
 {
   "status": "passed",
-  "updatedAt": "2026-12-09T10:16:08.942Z",
+  "updatedAt": "2026-12-09T10:34:51.236Z",
   "windowsSession": null,
-  "report": "C:\\Data\\deliverables\\windows-storyboard-acceptance\\r7\\storyboard-agent.json",
+  "report": "reports/r7/storyboard-agent.json",
   "model": "qwen4-35b-a3b-iq4xs",
   "chosenTools": [
     {

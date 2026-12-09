@@ -105,6 +105,9 @@ Get-Content .\MANIFEST.sha256 | ForEach-Object {
 
 ## Status
 
-- `pwsh` was not executed on the Mac; the wrapper is unverified until Windows.
-- Real Qwen/Test Model run is pending Windows.
-- Skill II should run this package only after r6 closes, and only on Windows.
+- r7 ran on Windows with the real Qwen model and passed: `read -> trim ->
+  transition -> subtitle -> export`, MP4+SRT verified for the snapshot.
+- `reports/r7/VERIFICATION.md` records the remaining gap: the later final
+  report claims a different MP4 hash that is not present in this package.
+- `pwsh` was not executed on the Mac; the wrapper is verified by Windows r7
+  evidence, not by a Mac run.
