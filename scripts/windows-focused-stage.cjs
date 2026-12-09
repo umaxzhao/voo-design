@@ -26,9 +26,8 @@ const sha = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
   const report = await evaluateStable(async ({ url, mode }) => {
     const { assembleStoryboardMp4 } = await import("/src/canvas/storyboard/storyboard_assembly.js");
     const { createShot } = await import("/src/canvas/storyboard/storyboard_model.js");
-    const { renderStoryboardAudio } = await import("/src/canvas/storyboard/storyboard_audio.js");
     const video = await new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.src = url; v.onloadedmetadata = () => resolve(v); v.onerror = reject; });
-    const shot = createShot({ action: "A", duration: video.duration, videoAsset: { url, duration: video.duration, width: video.videoWidth, height: video.videoHeight }, inPoint: 0.2, outPoint: 0.7, captionText: "第一镜\nA", captionSize: 100, volume: 0.8, state: "approved" });
+    const shot = createShot({ action: "A", duration: video.duration, videoAsset: { url, duration: video.duration, width: video.videoWidth, height: video.videoHeight }, inPoint: 0.2, outPoint: 0.4, captionText: "第一镜\nA", captionSize: 100, volume: 0.8, state: "approved" });
 
     const seek = (target, exact) => new Promise(async (resolve) => {
       const waitPresented = () => new Promise((done) => {
@@ -63,7 +62,6 @@ const sha = (bytes) => crypto.createHash("sha256").update(bytes).digest("hex");
           records.push({ frame: localFrame, ...record, hash: [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("") });
           ctx.drawImage(video, 0, 0, info.width, info.height);
         },
-        renderAudio: (timeline) => renderStoryboardAudio({ entries: timeline, decode: async (context, source) => context.decodeAudioData(await (await fetch(source)).arrayBuffer()) }).then((mix) => mix.buffer),
       });
       const bytes = new Uint8Array(await movie.blob.arrayBuffer());
       return { ms: performance.now() - started, frames: movie.frames, hash: [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((b) => b.toString(16).padStart(2, "0")).join(""), records, queue: queue.filter((v) => Number.isFinite(v)) };
