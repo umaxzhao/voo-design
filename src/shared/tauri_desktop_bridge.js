@@ -8,8 +8,8 @@
  * work identically to Electron.
  */
 
-function tauriInvoke(cmd, args = {}) {
-  return window.__TAURI_INTERNALS__.invoke(cmd, args);
+function tauriInvoke(cmd, args = {}, options) {
+  return window.__TAURI_INTERNALS__.invoke(cmd, args, options);
 }
 
 function detectPlatform() {
@@ -342,11 +342,25 @@ export function installTauriDesktopBridge() {
         const bytes = await tauriInvoke("read_file_bytes", { filePath });
         return new Uint8Array(bytes);
       },
-      writeFileBytes: (filePath, bytes) =>
-        tauriInvoke("write_file_bytes", {
-          filePath,
-          bytes: Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),
-        }),
+      writeFileBytes: async (filePath, bytes, options = {}) => {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const chunkSize = options.chunkSize ?? 256 * 1024;
+        const id = await tauriInvoke("write_start", { filePath: String(filePath) });
+        try {
+          for (let offset = 0; offset < data.length; offset += chunkSize) {
+            if (options.signal?.aborted) throw Object.assign(new Error("write cancelled"), { code: "cancelled" });
+            await tauriInvoke(
+              "write_chunk",
+              data.subarray(offset, offset + chunkSize),
+              { headers: { "x-write-id": String(id) } },
+            );
+          }
+          return await tauriInvoke("write_finish", { id });
+        } catch (error) {
+          await tauriInvoke("write_abort", { id }).catch(() => {});
+          throw error;
+        }
+      },
       onMenuAction: () => () => {},
     };
   }

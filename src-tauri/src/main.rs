@@ -118,6 +118,83 @@ impl ManagedGateway {
     }
 }
 
+struct WriteSession {
+    target: PathBuf,
+    temp: PathBuf,
+    file: fs::File,
+    written: u64,
+}
+
+#[derive(Default)]
+struct WriteSessions {
+    inner: Mutex<(u64, HashMap<u64, WriteSession>)>,
+}
+
+#[tauri::command]
+fn write_start(state: State<'_, WriteSessions>, file_path: String) -> Result<u64, String> {
+    let target = PathBuf::from(&file_path);
+    if let Some(parent) = target.parent() {
+        fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+    guard.0 += 1;
+    let id = guard.0;
+    let file_name = target.file_name().and_then(|name| name.to_str()).unwrap_or("file");
+    let temp = target.with_file_name(format!(".{file_name}.voo-part-{id}"));
+    let file = fs::File::create(&temp).map_err(|error| error.to_string())?;
+    guard.1.insert(id, WriteSession { target, temp, file, written: 0 });
+    Ok(id)
+}
+
+#[tauri::command]
+fn write_chunk(state: State<'_, WriteSessions>, request: tauri::ipc::Request<'_>) -> Result<u64, String> {
+    let id = request
+        .headers()
+        .get("x-write-id")
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .ok_or("MCP write: missing x-write-id header")?;
+    let bytes = match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => bytes.clone(),
+        _ => return Err("write_chunk expects a raw byte body".to_string()),
+    };
+    let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+    let session = guard.1.get_mut(&id).ok_or("unknown write session")?;
+    session.file.write_all(&bytes).map_err(|error| error.to_string())?;
+    session.written += bytes.len() as u64;
+    Ok(session.written)
+}
+
+#[tauri::command]
+fn write_finish(state: State<'_, WriteSessions>, id: u64) -> Result<Value, String> {
+    let (target, temp, written) = {
+        let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+        let mut session = guard.1.remove(&id).ok_or("unknown write session")?;
+        session.file.flush().map_err(|error| error.to_string())?;
+        drop(session.file);
+        (session.target, session.temp, session.written)
+    };
+    fs::rename(&temp, &target).map_err(|error| {
+        let _ = fs::remove_file(&temp);
+        error.to_string()
+    })?;
+    Ok(json!({ "ok": true, "bytes": written, "path": target }))
+}
+
+#[tauri::command]
+fn write_abort(state: State<'_, WriteSessions>, id: u64) -> Result<bool, String> {
+    let temp = {
+        let mut guard = state.inner.lock().map_err(|error| error.to_string())?;
+        guard.1.remove(&id).map(|session| session.temp)
+    };
+    if let Some(temp) = temp {
+        let _ = fs::remove_file(temp);
+        Ok(true)
+    } else {
+        Ok(false)
+    }
+}
+
 fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) -> Result<(), String> {
     use tauri::path::BaseDirectory;
     gateway_debug("start_mcp_gateway");
@@ -793,6 +870,7 @@ fn main() {
         .manage(ManagedGateway {
             process: Mutex::new(None),
         })
+        .manage(WriteSessions::default())
         .setup(|app| {
             start_desktop_mcp_bridge(app.handle());
             if let Some(gateway) = app.try_state::<ManagedGateway>() {
@@ -843,6 +921,10 @@ fn main() {
             local_engine_stop,
             mcp_gateway_ping,
             mcp_gateway_request,
+            write_start,
+            write_chunk,
+            write_finish,
+            write_abort,
             cli_check_status,
             cli_check_all,
             pick_directory,
