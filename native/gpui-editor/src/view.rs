@@ -9,7 +9,7 @@ use gpui::{
     App, Bounds, BorderStyle, ContentMask, Context, FocusHandle, FontWeight, Hsla, IntoElement,
     KeyDownEvent, MouseButton, MouseDownEvent, MouseMoveEvent, PathBuilder, Pixels, Point,
     Render, RenderImage, Rgba, ScrollWheelEvent, SharedString, TextRun, Window, canvas, div, fill,
-    font, linear_color_stop, linear_gradient, outline, point, px, rgb, rgba, size,
+    font, linear_color_stop, linear_gradient, outline, point, px, rgb, rgba, size, Div,
 };
 use image::Frame;
 use serde_json::{Map, Value};
@@ -2653,6 +2653,7 @@ impl Render for EditorView {
         let selected = self.selected.clone();
         let editing_field = self.editing_field;
         let field_draft = self.field_draft.clone();
+        let field_marked = self.marked_range.clone();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
             Some(vec![
@@ -3043,10 +3044,15 @@ impl Render for EditorView {
                                     cx.notify();
                                 }))
                                 .child(if self.layer_query.is_empty() && !self.search_editing {
-                                    "LAYERS".to_owned()
+                                    div().child("LAYERS")
                                 } else {
-                                    format!("SEARCH  {}{}", self.layer_query,
-                                        if self.search_editing { "▎" } else { "" })
+                                    div()
+                                        .flex()
+                                        .items_center()
+                                        .child("SEARCH  ")
+                                        .child(marked_text_element(&self.layer_query,
+                                            if self.search_editing { self.marked_range.as_ref() } else { None }))
+                                        .child(if self.search_editing { "▎" } else { "" })
                                 }))
                             .child(
                                 div()
@@ -3069,12 +3075,12 @@ impl Render for EditorView {
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
                                 .children(inspector.into_iter().map(|(field, label, value)| {
-                                    let shown = match field {
-                                        Some(field) if editing_field == Some(field) => format!("{label}  {field_draft}▎"),
-                                        _ if label.is_empty() => value.clone(),
-                                        _ => format!("{label}  {value}"),
-                                    };
-                                    let row = div().px(px(10.0)).py(px(2.0)).child(shown);
+                                    let editing = field.is_some() && editing_field == field;
+                                    let display = if editing { format!("{field_draft}▎") } else { value.clone() };
+                                    let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                                        .when(!label.is_empty(), |this| this.child(format!("{label}  ")))
+                                        .child(marked_text_element(&display,
+                                            if editing { field_marked.as_ref() } else { None }));
                                     match field {
                                         Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
                                             cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
@@ -3917,6 +3923,31 @@ fn visible_row_window(total: usize, scroll: f32, row_height: f32, max_visible: u
 
 fn caret_line(lines: &[(String, usize)], caret: usize) -> Option<usize> {
     lines.iter().position(|(line, start)| caret >= *start && caret <= start + line.len())
+}
+
+/// Split a buffer at the IME marked range: (before, marked, after).
+fn marked_parts<'a>(text: &'a str, marked: Option<&std::ops::Range<usize>>) -> (&'a str, &'a str, &'a str) {
+    match marked {
+        Some(range) if range.start <= range.end && range.end <= text.len()
+            && text.is_char_boundary(range.start) && text.is_char_boundary(range.end) =>
+        {
+            (&text[..range.start], &text[range.start..range.end], &text[range.end..])
+        }
+        _ => (text, "", ""),
+    }
+}
+
+/// Text with the composing part tinted, like the canvas marked range.
+fn marked_text_element(text: &str, marked: Option<&std::ops::Range<usize>>) -> Div {
+    let (before, composing, after) = marked_parts(text, marked);
+    div()
+        .flex()
+        .items_center()
+        .when(!before.is_empty(), |this| this.child(before.to_owned()))
+        .when(!composing.is_empty(), |this| {
+            this.child(div().bg(rgb(0x5a3a2a)).child(composing.to_owned()))
+        })
+        .when(!after.is_empty(), |this| this.child(after.to_owned()))
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -5626,6 +5657,17 @@ mod tests {
         assert!(layer_matches(&unnamed, "rect"));
         assert!(!layer_matches(&unnamed, "frame"));
         assert_eq!(layer_label(&unnamed), format!("rect · {}", &unnamed.id[..6.min(unnamed.id.len())]));
+    }
+
+    #[test]
+    fn marked_parts_split_on_character_boundaries() {
+        assert_eq!(marked_parts("hello", None), ("hello", "", ""));
+        assert_eq!(marked_parts("hello", Some(&(1..3))), ("h", "el", "lo"));
+        assert_eq!(marked_parts("中文", Some(&(0..3))), ("", "中", "文"));
+        // Out-of-range or non-boundary ranges fall back to plain text.
+        assert_eq!(marked_parts("中文", Some(&(1..3))), ("中文", "", ""));
+        assert_eq!(marked_parts("abc", Some(&(2..9))), ("abc", "", ""));
+        assert_eq!(marked_parts("abc", Some(&(3..1))), ("abc", "", ""));
     }
 
     #[test]
