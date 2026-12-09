@@ -163,6 +163,10 @@ await withEditorBrowser(async ({ page }) => {
       return {
         maxGap: Math.round(gaps[gaps.length - 1] ?? 0), p95: at(0.95), p50: at(0.5),
         longTasks: state.longTasks.filter((entry) => entry.start >= clickAt).map((entry) => ({ ms: Math.round(entry.duration), atClick: Math.round(entry.start - clickAt) })).sort((left, right) => right.ms - left.ms).slice(0, 6),
+        stages: performance.getEntriesByType("measure")
+          .filter((entry) => entry.name.startsWith("voo-export:") && entry.startTime >= clickAt)
+          .map((entry) => ({ name: entry.name.replace("voo-export:", ""), ms: Math.round(entry.duration), atClick: Math.round(entry.startTime - clickAt) }))
+          .sort((left, right) => left.atClick - right.atClick),
         memoryDelta: state.memory == null ? null : performance.memory.usedJSHeapSize - state.memory,
       };
     });

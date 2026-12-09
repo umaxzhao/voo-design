@@ -24,8 +24,21 @@ function createExportTrace(controller) {
   let timeoutFailure = null;
   const cancelled = () => timeoutFailure ??
     new DOMException("Presentation export cancelled", "AbortError");
+  // Keep the stage timeline in Performance entries so a probe can attribute
+  // stalls to a stage instead of guessing from console timestamps.
+  let stageCounter = 0;
+  try {
+    for (const entry of performance.getEntriesByType("measure"))
+      if (entry.name.startsWith("voo-export:")) performance.clearMeasures(entry.name);
+  } catch {}
+  const mark = (label) => {
+    try { performance.mark(label); } catch {}
+  };
   return {
     async run(name, task, timeoutMs = EXPORT_STAGE_TIMEOUT_MS) {
+      const startMark = `voo-export:${++stageCounter}:start`;
+      const endMark = `voo-export:${stageCounter}:end`;
+      mark(startMark);
       console.info(`[presentation-export] +${elapsed()}ms ${name} start`);
       let timer;
       let onAbort;
@@ -65,6 +78,8 @@ function createExportTrace(controller) {
         clearTimeout(timer);
         if (onAbort)
           controller.signal.removeEventListener("abort", onAbort);
+        mark(endMark);
+        try { performance.measure(`voo-export:${name}`, startMark, endMark); } catch {}
       }
     },
   };
