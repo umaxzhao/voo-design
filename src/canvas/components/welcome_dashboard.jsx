@@ -387,7 +387,7 @@ export default function WelcomeDashboard() {
               onSelectDesignStyle={(style) => {
                 handleSelectDesignSystem(style.id);
                 void saveDefaultDesignSystemId(style.id);
-                setActiveTab("home");
+                setActiveTab("recents");
               }}
             />
           </div>
