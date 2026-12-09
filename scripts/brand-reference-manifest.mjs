@@ -99,6 +99,8 @@ if (!ffmpegAvailable) console.warn("ffmpeg not found: writing the PNG cover only
 
 const entries = new Map();
 for (const name of readdirSync(REFERENCE_DIR)) {
+  // cn-* screens belong to the VOO Chinese styles (cn_styles_index), not to brands.
+  if (name.startsWith("cn-")) continue;
   const match = /^(.+)-(desktop|mobile)\.png$/.exec(name);
   if (!match) continue;
   const [, slug, kind] = match;

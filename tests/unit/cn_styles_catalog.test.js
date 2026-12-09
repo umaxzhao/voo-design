@@ -1,0 +1,66 @@
+import { existsSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { CN_DESIGN_SYSTEMS, CATALOG_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+
+const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), "../../public");
+
+describe("cn-* styles are wired into the catalog", () => {
+  it("registers every cn-* style in the community catalog", () => {
+    expect(CN_STYLES).toHaveLength(22);
+    expect(Object.keys(CN_DESIGN_SYSTEMS)).toHaveLength(22);
+    for (const style of CN_STYLES) {
+      expect(CATALOG_DESIGN_SYSTEMS[style.id], style.id).toBeDefined();
+    }
+  });
+
+  it("points every style at a DESIGN.md, a thumbnail cover, and two full reference images", () => {
+    for (const style of CN_STYLES) {
+      const system = CN_DESIGN_SYSTEMS[style.id];
+      expect(system.cardUrl, style.id).toBe(`community/design-md/${style.slug}/DESIGN.md`);
+      expect(existsSync(resolve(PUBLIC, system.cardUrl)), `${style.id} DESIGN.md`).toBe(true);
+      expect(existsSync(resolve(PUBLIC, system.coverImage)), `${style.id} thumbnail`).toBe(true);
+      const labels = system.previews.map((shot) => shot.label);
+      expect(labels, style.id).toEqual(["Mobile", "Web"]);
+      for (const shot of system.previews) {
+        expect(existsSync(resolve(PUBLIC, shot.src)), `${style.id} ${shot.label}`).toBe(true);
+      }
+    }
+  });
+
+  it("keeps the style names in Chinese and free of slug text", () => {
+    for (const style of CN_STYLES) {
+      expect(style.name, style.id).not.toMatch(/^cn-/);
+      expect(style.nameZh, style.id).toMatch(/[\u4e00-\u9fff]/);
+    }
+  });
+});
+
+describe("cn-* brief is fully resolved", () => {
+  it("never writes undefined into the prompt for any cn-* style", async () => {
+    const { buildDesignSystemBrief } = await import("../../src/canvas/design_systems.js");
+    for (const style of CN_STYLES) {
+      const system = CN_DESIGN_SYSTEMS[style.id];
+      const brief = buildDesignSystemBrief(system, { locale: "zh" });
+      expect(brief, style.id).not.toMatch(/undefined/);
+    }
+  });
+});
+
+describe("cn-* divider colour is its own hairline", () => {
+  it("uses the spec's hairline, never the secondary text colour", async () => {
+    const { readFileSync } = await import("node:fs");
+    for (const style of CN_STYLES) {
+      const system = CN_DESIGN_SYSTEMS[style.id];
+      const md = readFileSync(resolve(PUBLIC, "community/design-md", style.slug, "DESIGN.md"), "utf8");
+      const declared = md.match(/^\s+hairline:\s*"(#[0-9A-Fa-f]{6})"/m)?.[1];
+      expect(declared, `${style.id} declares hairline`).toBeTruthy();
+      expect(system.tokens.primitive.colors.line ?? system.tokens.primitive.colors.paper, style.id).toBeTruthy();
+      expect(style.colors.line, style.id).toBe(declared);
+      expect(style.colors.line.toLowerCase(), style.id).not.toBe(style.colors.secondary?.toLowerCase());
+    }
+  });
+});
+

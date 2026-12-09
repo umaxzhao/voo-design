@@ -48,14 +48,14 @@ function fakeEditor(doc = {}) {
 beforeEach(() => setSetting(CUSTOM_DESIGN_SYSTEMS_SETTING, null));
 
 describe("design system registry", () => {
-  it("lists getdesign.md DESIGN.md presets in Settings while preserving 329 Community Template styles", () => {
+  it("lists getdesign.md DESIGN.md presets in Settings while preserving 351 Community Template styles", () => {
     const presets = listDesignSystems().filter((system) => system.builtIn);
     expect(presets.map((system) => system.id)).toEqual(Object.keys(GETDESIGN_MD_DESIGN_SYSTEMS));
     expect(presets.length).toBeGreaterThanOrEqual(20);
     expect(GETDESIGN_MD_CATEGORIES).toHaveLength(6);
     expect(Object.keys(STRINGERS_DESIGN_SYSTEMS)).toHaveLength(301);
     expect(Object.keys(SCREENBENCH_DESIGN_SYSTEMS)).toHaveLength(28);
-    expect(COMMUNITY_STYLE_PRESETS).toHaveLength(329);
+    expect(COMMUNITY_STYLE_PRESETS).toHaveLength(351);
     expect(COMMUNITY_STYLE_PRESETS.map((system) => system.id)).toEqual(Object.keys(CATALOG_DESIGN_SYSTEMS));
     expect(STRINGERS_APP_TYPES).toHaveLength(6);
     for (const preset of presets) {
