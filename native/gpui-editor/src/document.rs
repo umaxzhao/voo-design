@@ -10,6 +10,9 @@ pub const DEFAULT_BLEND_MODE: &str = "source-over";
 /// Blend modes the JS editor understands. The first sixteen map onto canvas
 /// composite operations; the rest are PSD modes the JS renderer composites
 /// per pixel (see `blend_math.js`).
+/// Alignment edges accepted by `align_nodes`.
+pub const ALIGN_EDGES: &[&str] = &["left", "right", "top", "bottom", "center", "middle"];
+
 pub(crate) const BLEND_MODES: &[&str] = &[
     "source-over", "multiply", "screen", "overlay", "darken", "lighten",
     "color-dodge", "color-burn", "hard-light", "soft-light", "difference",
@@ -1607,7 +1610,7 @@ impl Document {
             };
             (id, shift)
         }).collect();
-        if shifts.values().any(|shift| !shift.0.is_finite() || !shift.1.is_finite()) {
+        if !ALIGN_EDGES.contains(&edge) {
             return Err(format!("unknown alignment {edge}"));
         }
         let parents: HashMap<String, Option<String>> = self.nodes.iter()
@@ -3546,6 +3549,17 @@ mod tests {
         // Far away nothing snaps.
         let snap = document.snap_move(&HashSet::from(["missing".to_string()]), 0.0, 0.0, 8.0);
         assert!(snap.spacings.is_empty());
+    }
+
+    #[test]
+    fn every_alignment_edge_is_accepted() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let b = document.add(Node::rect(100.0, 80.0, 30.0, 10.0));
+        for edge in ALIGN_EDGES {
+            document.align_nodes(&HashSet::from([a.clone(), b.clone()]), edge).unwrap();
+        }
+        assert!(document.align_nodes(&HashSet::from([a, b]), "diagonal").is_err());
     }
 
     #[test]

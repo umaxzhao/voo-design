@@ -664,8 +664,7 @@ impl EditorView {
         }
     }
 
-    fn align_selected(&mut self, key: &str, cx: &mut Context<Self>) {
-        let edge = match key { "l" => "left", "r" => "right", "t" => "top", "b" => "bottom", "c" => "center", "m" => "middle", _ => return };
+    fn align_selected(&mut self, edge: &str, cx: &mut Context<Self>) {
         let ids = self.selected.iter().cloned().collect();
         if self.history.commit(|document| document.align_nodes(&ids, edge)).is_ok() { cx.notify(); }
     }
@@ -1955,7 +1954,9 @@ impl EditorView {
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
             "c" if !modifiers.alt && !modifiers.control && !modifiers.platform => self.toggle_path_closed(cx),
             "r" if (modifiers.control || modifiers.platform) && modifiers.alt => self.reset_overrides(cx),
-            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
+            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => {
+                if let Some(edge) = align_edge(event.keystroke.key.as_str()) { self.align_selected(edge, cx); }
+            }
             "h" if modifiers.alt => self.distribute_selected(true, cx),
             "v" if modifiers.alt => self.distribute_selected(false, cx),
             "u" if modifiers.alt => self.boolean_selected("union", cx),
@@ -3310,6 +3311,28 @@ impl Render for EditorView {
                                 .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
+                                .child(if self.selected.len() >= 2 {
+                                    let mut buttons: Vec<Div> = ALIGN_BUTTONS.iter().map(|(glyph, edge, label)| {
+                                        let edge = *edge;
+                                        div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
+                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| view.align_selected(edge, cx)))
+                                            .child(format!("{glyph} {label}"))
+                                    }).collect();
+                                    if self.selected.len() >= 3 {
+                                        buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
+                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(true, cx)))
+                                            .child("\u{2261} H"));
+                                        buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
+                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(false, cx)))
+                                            .child("\u{2261} V"));
+                                    }
+                                    div().flex().flex_wrap().gap(px(4.0)).px(px(10.0)).py(px(4.0)).children(buttons)
+                                } else {
+                                    div()
+                                })
                                 .children(inspector.into_iter().map(|(field, label, value)| {
                                     let editing = field.is_some() && editing_field == field;
                                     let display = if editing { format!("{field_draft}▎") } else { value.clone() };
@@ -4092,6 +4115,29 @@ fn layer_tree_rows(document: &Document, collapsed: &HashSet<String>, query: &str
     }
     rows
 }
+
+/// Keyboard letter to alignment edge.
+fn align_edge(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "l" => "left",
+        "r" => "right",
+        "t" => "top",
+        "b" => "bottom",
+        "c" => "center",
+        "m" => "middle",
+        _ => return None,
+    })
+}
+
+/// Alignment buttons: (glyph, edge, short label).
+const ALIGN_BUTTONS: &[(&str, &str, &str)] = &[
+    ("\u{21e4}", "left", "L"),
+    ("\u{2194}", "center", "C"),
+    ("\u{21e5}", "right", "R"),
+    ("\u{21e1}", "top", "T"),
+    ("\u{2195}", "middle", "M"),
+    ("\u{21e3}", "bottom", "B"),
+];
 
 /// Display label of a layer row, also used by the search filter.
 fn layer_label(node: &Node) -> String {
@@ -6962,6 +7008,16 @@ mod tests {
         assert_eq!(scroll_to_reveal(1, 120.0, 30.0, 5), 30.0);
         // Below the window: scroll so the row is the last visible.
         assert_eq!(scroll_to_reveal(10, 0.0, 30.0, 5), 30.0 * 6.0);
+    }
+
+    #[test]
+    fn alignment_buttons_map_to_document_edges() {
+        assert_eq!(align_edge("l"), Some("left"));
+        assert_eq!(align_edge("m"), Some("middle"));
+        assert_eq!(align_edge("z"), None);
+        for (_, edge, _) in ALIGN_BUTTONS {
+            assert!(crate::document::ALIGN_EDGES.contains(edge), "{edge}");
+        }
     }
 
     #[test]
