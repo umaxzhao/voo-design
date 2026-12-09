@@ -808,9 +808,10 @@ impl EditorView {
     /// cannot paint. The texture is cached by document content.
     fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
         let scale = window.scale_factor().clamp(1.0, 2.0);
-        // Keyed by rendered content (not the global revision), so selection or
-        // caret changes never re-render the page while real edits do.
-        let key = content_signature(document) ^ u64::from(scale.to_bits());
+        // O(1) key: the document revision already tracks every edit (parents,
+        // masks, instances); assets and scale are folded in because they are
+        // outside the document. Selection and caret never change it.
+        let key = raster_key(document, &self.assets, scale);
         let mut cache = self.raster_cache.borrow_mut();
         if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
             let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
@@ -5061,6 +5062,19 @@ struct ShapeCache {
 
 const SHAPE_CACHE_LIMIT: usize = 512;
 
+/// Cache key of the raster preview: document revision plus the asset payloads
+/// and the scale, which the revision cannot see.
+fn raster_key(document: &Document, assets: &[Asset], scale: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    document.revision().hash(&mut hasher);
+    for asset in assets {
+        asset.id.hash(&mut hasher);
+        asset.bytes.len().hash(&mut hasher);
+    }
+    scale.to_bits().hash(&mut hasher);
+    std::hash::Hasher::finish(&hasher)
+}
+
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
 /// collapsed set and query: selection, hover and focus never invalidate it.
 #[derive(Default)]
@@ -5476,26 +5490,6 @@ pub(crate) fn filter_shortcuts(query: &str) -> Vec<&'static Shortcut> {
     }).collect()
 }
 
-/// Hash of everything the raster preview depends on: page size, background
-/// and nodes. Revisions and selection state are intentionally excluded.
-fn content_signature(document: &Document) -> u64 {
-    struct HashWriter<'a>(&'a mut std::collections::hash_map::DefaultHasher);
-    impl Write for HashWriter<'_> {
-        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
-            self.0.write(buffer);
-            Ok(buffer.len())
-        }
-        fn flush(&mut self) -> std::io::Result<()> { Ok(()) }
-    }
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    document.width.to_bits().hash(&mut hasher);
-    document.height.to_bits().hash(&mut hasher);
-    document.background_color.hash(&mut hasher);
-    if serde_json::to_writer(HashWriter(&mut hasher), &document.nodes).is_err() {
-        return 0;
-    }
-    hasher.finish()
-}
 
 /// One edge band of the inner shadow/glow approximation.
 #[derive(Debug, PartialEq)]
@@ -7649,26 +7643,6 @@ mod tests {
     }
 
     #[test]
-    fn content_signatures_ignore_revisions_but_track_edits() {
-        let mut document = Document::new(200.0, 100.0);
-        let id = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
-        let first = content_signature(&document);
-        // A revision bump alone (selection, caret, undo bookkeeping) is not content.
-        document.touch();
-        assert_eq!(content_signature(&document), first);
-        // A real edit changes it.
-        document.set_fill(&id, "#ff0000").unwrap();
-        assert_ne!(content_signature(&document), first);
-        // Background and page size are content too.
-        let before = content_signature(&document);
-        document.background_color = "#000000".into();
-        assert_ne!(content_signature(&document), before);
-        let before = content_signature(&document);
-        document.width = 300.0;
-        assert_ne!(content_signature(&document), before);
-    }
-
-    #[test]
     fn inner_shadow_and_glow_export_as_filter_primitives() {
         let mut document = Document::new(100.0, 100.0);
         let mut node = Node::rect(10.0, 10.0, 80.0, 80.0);
@@ -8088,6 +8062,23 @@ mod tests {
         assert_eq!(cjk.len(), 1);
         assert!(cjk[0].family.starts_with("Apple Color Emoji"));
         assert_eq!(cjk[0].size, 20.0);
+    }
+
+    #[test]
+    fn raster_keys_track_revisions_assets_and_scale() {
+        let document = Document::new(100.0, 50.0);
+        let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
+        let base = raster_key(&document, &assets, 2.0);
+        assert_eq!(base, raster_key(&document, &assets, 2.0));
+        // A document edit (any revision change) invalidates.
+        let mut edited = document.clone();
+        edited.touch();
+        assert_ne!(base, raster_key(&edited, &assets, 2.0));
+        // Asset payload changes are outside the document but invalidate.
+        let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
+        assert_ne!(base, raster_key(&document, &changed, 2.0));
+        // A different display scale invalidates.
+        assert_ne!(base, raster_key(&document, &assets, 1.0));
     }
 
     #[test]
