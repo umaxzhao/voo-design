@@ -67,6 +67,7 @@ pub struct EditorView {
     pen_target: Option<String>,
     selected_anchors: HashSet<usize>,
     drop_intent: Option<(String, DropPosition)>,
+    snap_tolerance: f32,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -189,6 +190,8 @@ impl EditorView {
             pen_target: None,
             selected_anchors: HashSet::new(),
             drop_intent: None,
+            snap_tolerance: std::env::var("VOO_SNAP_TOLERANCE").ok()
+                .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -1271,9 +1274,45 @@ impl EditorView {
             }
             DragMode::Anchor(index) => {
                 let Some(target) = self.pen_target.clone().or_else(|| self.selected.first().cloned()) else { return };
-                let dx = f32::from(delta.x) / self.zoom;
-                let dy = f32::from(delta.y) / self.zoom;
-                if self.history.document_mut().pen_move_anchor(&target, index, dx, dy).is_ok() {
+                let Some(origin) = self.stage_origin else { return };
+                let Some(node) = self.history.document().nodes.iter().find(|node| node.id == target).cloned() else { return };
+                let Some(anchor) = node.pen_anchors().get(index).cloned() else { return };
+                let bounds = Bounds::new(
+                    point(
+                        origin.origin.x + self.pan.x + px(node.x * self.zoom),
+                        origin.origin.y + self.pan.y + px(node.y * self.zoom),
+                    ),
+                    size(px(node.width * self.zoom), px(node.height * self.zoom)),
+                );
+                let current = Self::anchor_screen(&node, anchor.x, anchor.y, bounds, self.zoom);
+                let (mut dx, mut dy) = (f32::from(delta.x), f32::from(delta.y));
+                if !event.modifiers.alt {
+                    // Snap in screen space so rotation and zoom share one transform.
+                    let (targets_x, targets_y) = anchor_snap_targets(
+                        &node, self.history.document(), bounds, origin, self.pan, self.zoom);
+                    let grid_origin_x = f32::from(origin.origin.x + self.pan.x);
+                    let grid_origin_y = f32::from(origin.origin.y + self.pan.y);
+                    let (snapped_x, guide_x) = snap_axis(
+                        f32::from(current.x) + dx, &targets_x, self.snap_tolerance,
+                        grid_origin_x, 8.0 * self.zoom);
+                    let (snapped_y, guide_y) = snap_axis(
+                        f32::from(current.y) + dy, &targets_y, self.snap_tolerance,
+                        grid_origin_y, 8.0 * self.zoom);
+                    dx = snapped_x - f32::from(current.x);
+                    dy = snapped_y - f32::from(current.y);
+                    let mut guides = Vec::new();
+                    if let Some(line) = guide_x {
+                        guides.push(SnapGuide { vertical: true, position: (line - grid_origin_x) / self.zoom });
+                    }
+                    if let Some(line) = guide_y {
+                        guides.push(SnapGuide { vertical: false, position: (line - grid_origin_y) / self.zoom });
+                    }
+                    drag.guides = guides;
+                }
+                let (scale_x, _) = Self::pen_scale(&node);
+                let anchor_dx = dx / (scale_x * self.zoom).max(0.001);
+                let anchor_dy = dy / self.zoom.max(0.001);
+                if self.history.document_mut().pen_move_anchor(&target, index, anchor_dx, anchor_dy).is_ok() {
                     drag.moved = true;
                     cx.notify();
                 }
@@ -1554,6 +1593,16 @@ impl EditorView {
             }
             "[" | "{" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(false, modifiers.shift, cx)
+            }
+            "[" if !modifiers.control && !modifiers.platform => {
+                self.snap_tolerance = (self.snap_tolerance - 2.0).max(2.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
+            }
+            "]" if !modifiers.control && !modifiers.platform => {
+                self.snap_tolerance = (self.snap_tolerance + 2.0).min(24.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
             }
             "1" if !modifiers.control && !modifiers.platform => { self.zoom = 1.0; cx.notify(); }
             "2" if !modifiers.control && !modifiers.platform => self.zoom_to_selection(cx),
@@ -3327,6 +3376,53 @@ fn paint_rounded_image(window: &mut Window, bounds: Bounds<Pixels>, image: &Arc<
     }
 }
 
+/// Snap one axis to the closest target or grid line within tolerance.
+/// Returns the (possibly snapped) value and the line that was used.
+fn snap_axis(value: f32, targets: &[f32], tolerance: f32, grid_origin: f32, grid_step: f32) -> (f32, Option<f32>) {
+    let mut best: Option<(f32, f32)> = None;
+    for target in targets {
+        let distance = (target - value).abs();
+        if distance <= tolerance && best.is_none_or(|(best_distance, _)| distance < best_distance) {
+            best = Some((distance, *target));
+        }
+    }
+    if grid_step > 0.0 {
+        let grid = ((value - grid_origin) / grid_step).round() * grid_step + grid_origin;
+        let distance = (grid - value).abs();
+        if distance <= tolerance && best.is_none_or(|(best_distance, _)| distance < best_distance) {
+            best = Some((distance, grid));
+        }
+    }
+    match best {
+        Some((_, target)) => (target, Some(target)),
+        None => (value, None),
+    }
+}
+
+/// Screen-space snap lines while dragging an anchor: the path's other anchors
+/// plus every visible node's edges and centers.
+fn anchor_snap_targets(path: &Node, document: &Document, bounds: Bounds<Pixels>, origin: Bounds<Pixels>, pan: Point<Pixels>, zoom: f32) -> (Vec<f32>, Vec<f32>) {
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for anchor in path.pen_anchors() {
+        let position = EditorView::anchor_screen(path, anchor.x, anchor.y, bounds, zoom);
+        xs.push(f32::from(position.x));
+        ys.push(f32::from(position.y));
+    }
+    for node in &document.nodes {
+        if !node.visible || node.is_mask() {
+            continue;
+        }
+        let left = f32::from(origin.origin.x + pan.x) + node.x * zoom;
+        let top = f32::from(origin.origin.y + pan.y) + node.y * zoom;
+        let width = node.width * zoom;
+        let height = node.height * zoom;
+        xs.extend([left, left + width / 2.0, left + width]);
+        ys.extend([top, top + height / 2.0, top + height]);
+    }
+    (xs, ys)
+}
+
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
     let (dx, dy) = (f32::from(a.x - b.x), f32::from(a.y - b.y));
     dx * dx + dy * dy <= 100.0
@@ -4818,6 +4914,26 @@ mod tests {
         assert_eq!(corner_inset(0.0, 5.0), 0.0);
         // Beyond the radius the inset stays zero.
         assert_eq!(corner_inset(10.0, 20.0), 0.0);
+    }
+
+    #[test]
+    fn snapping_prefers_the_closest_target_then_the_grid() {
+        // A target 3px away wins over the grid line 5px away.
+        let (value, guide) = snap_axis(103.0, &[100.0], 8.0, 0.0, 10.0);
+        assert_eq!(value, 100.0);
+        assert_eq!(guide, Some(100.0));
+        // No target nearby: the grid snaps.
+        let (value, guide) = snap_axis(48.0, &[], 8.0, 0.0, 10.0);
+        assert_eq!(value, 50.0);
+        assert_eq!(guide, Some(50.0));
+        // Outside tolerance nothing changes.
+        let (value, guide) = snap_axis(64.0, &[100.0], 8.0, 0.0, 100.0);
+        assert_eq!(value, 64.0);
+        assert_eq!(guide, None);
+        // A zero grid step disables the grid.
+        let (value, guide) = snap_axis(48.0, &[], 8.0, 0.0, 0.0);
+        assert_eq!(value, 48.0);
+        assert_eq!(guide, None);
     }
 
     #[test]
