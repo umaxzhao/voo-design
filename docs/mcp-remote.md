@@ -33,6 +33,8 @@ Authorization: Bearer <token>
 Content-Type: application/json
 ```
 
+The catalog is audited as a whole: a pinned catalog hash plus an explicit read-only set force every new tool through a scope review, and the headless acceptance calls all 79 tools once in read-only mode. The current audit is 17 read-only and 62 write tools; `storyboard_edit` and `clip_edit` are write tools and are rejected in read-only mode.
+
 Tool definitions carry MCP annotations: `readOnlyHint` is true for inspection/export tools and false for write tools, with `destructiveHint` set accordingly. The gateway enforces the scope before forwarding `tools/call`, so a read-only token cannot mutate the canvas even if the client ignores the annotations.
 
 The gateway speaks JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`. Requests are answered with `application/json`; notifications return `202`. Server-initiated SSE streams are not needed by the canvas tools and return `405` on `GET /mcp`. `DELETE /mcp` closes the session, missing or wrong bearer tokens return `401`, and the server binds `127.0.0.1` unless `VOO_MCP_HTTP_HOST` is set.

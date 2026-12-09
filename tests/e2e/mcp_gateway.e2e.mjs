@@ -77,6 +77,38 @@ function resultText(result) {
   return result?.content?.find?.((item) => item.type === "text")?.text ?? "";
 }
 
+async function listTools(url, token) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: "matrix-list", method: "tools/list" }),
+  });
+  const body = await response.json();
+  return body?.result?.tools ?? [];
+}
+
+async function runScopeMatrix(url, token) {
+  const tools = await listTools(url, token);
+  const failures = [];
+  for (const tool of tools) {
+    const result = await callTool(url, token, tool.name, {});
+    const text = resultText(result);
+    if (tool.annotations?.readOnlyHint === false) {
+      if (!result?.isError || !/read-only/i.test(text)) failures.push({ name: tool.name, expected: "read-only", got: text.slice(0, 120) });
+    } else if (/read-only/i.test(text)) {
+      failures.push({ name: tool.name, expected: "allowed", got: text.slice(0, 120) });
+    }
+  }
+  const summary = {
+    total: tools.length,
+    read: tools.filter((tool) => tool.annotations?.readOnlyHint !== false).length,
+    write: tools.filter((tool) => tool.annotations?.readOnlyHint === false).length,
+    failures,
+  };
+  console.log(JSON.stringify({ scopeMatrix: summary }));
+  if (failures.length) throw new Error(`Scope matrix failures: ${JSON.stringify(failures.slice(0, 5))}`);
+}
+
 async function readTree(url, token, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no attempt";
@@ -153,6 +185,7 @@ try {
   status = await waitForCanvas(manager);
   if (status.scope !== "read") throw new Error(`Expected read-only default, got ${status.scope}`);
   const baseline = await readTree(status.url, status.token);
+  await runScopeMatrix(status.url, status.token);
   for (const [name, args] of [["create_shape", { kind: "rect", x: 10, y: 10, width: 20, height: 20 }], ["undo", {}]]) {
     const denied = await callTool(status.url, status.token, name, args);
     if (!denied?.isError || !/read-only/i.test(resultText(denied))) {

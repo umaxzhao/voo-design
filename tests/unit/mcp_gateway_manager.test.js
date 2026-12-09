@@ -57,14 +57,17 @@ describe("MCP gateway manager", () => {
     const file = stateFile();
     const first = createMcpGatewayManager({ stateFile: file, startServer: async ({ port }) => fakeRuntime(port) });
     await first.setEnabled(true);
+    await first.setScope("write");
     await first.dispose();
 
-    const startServer = vi.fn(async ({ port }) => fakeRuntime(port));
+    let getScope = null;
+    const startServer = vi.fn(async ({ port, getScope: scope }) => { getScope = scope; return fakeRuntime(port); });
     const second = createMcpGatewayManager({ stateFile: file, startServer });
     expect(second.status().running).toBe(false);
     const status = await second.init();
     expect(startServer).toHaveBeenCalledTimes(1);
-    expect(status).toMatchObject({ enabled: true, running: true, port: 8787 });
+    expect(status).toMatchObject({ enabled: true, running: true, port: 8787, scope: "write" });
+    expect(getScope()).toBe("write");
   });
 
   it("persists port, token and enabled state across managers", async () => {

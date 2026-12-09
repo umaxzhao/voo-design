@@ -6,8 +6,8 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
 - MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `e5cf95f24b88c058a33da7fd760f91f1d00f849b9fa2d28585efdcdeb4a150fc`).
-- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `9b7f3f10f6a85fbccc759a8334d94384225c913e113ad953bd13b40e19f08d43` (`npm run dist` on the main tree; `verify:package` passed with 2967 archive entries; not a Windows installer).
+- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `92e81139dcb93da6bc179e11b96c49de497b90d64d8be9adf90a1a9bf6c9e494`).
+- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `4573d554ca11562b005e3f67cb8ea04c7d6058fcad2622b22fed6e7931c98911` (`npm run dist` on the main tree; `verify:package` passed with 2967 archive entries; not a Windows installer).
 - For the Windows installer, record the artifact name and run:
 
 ```powershell
@@ -52,6 +52,8 @@ With an editor project open and the gateway enabled, run the checked-in client:
 ```powershell
 node tests/e2e/helpers/mcp_http_client.mjs http://127.0.0.1:8787/mcp <bearer-token>
 ```
+
+It also calls every tool from `tools/list` once in read-only mode: all 62 write tools (including `storyboard_edit` and `clip_edit`) must return the read-only error, the 17 read tools must not, and the canvas layer count must stay unchanged.
 
 It performs:
 
