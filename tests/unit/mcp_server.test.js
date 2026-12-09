@@ -67,6 +67,16 @@ describe("MCP stdio", () => {
     expect(autoLayoutTool.inputSchema.properties.config.properties.alignContent.enum).toContain("space-evenly");
   });
 
+  it("marks read-only and write tools for MCP clients", () => {
+    const byName = new Map(buildMcpTools().map((tool) => [tool.name, tool]));
+    for (const name of ["inspect_layer_tree", "capture_canvas", "voo_status"]) {
+      expect(byName.get(name).annotations).toMatchObject({ readOnlyHint: true });
+    }
+    for (const name of ["create_shape", "undo", "delete_layers"]) {
+      expect(byName.get(name).annotations).toMatchObject({ readOnlyHint: false, destructiveHint: true });
+    }
+  });
+
   it("initializes, lists safe tools, pings and ignores notifications", async () => {
     const s = stdio(async () => ({}));
     try {

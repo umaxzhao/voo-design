@@ -21,6 +21,7 @@ export const MCP_GATEWAY_IPC_CHANNEL = Object.freeze({
   SET_ENABLED: "mcpGateway:setEnabled",
   SET_PORT: "mcpGateway:setPort",
   ROTATE_TOKEN: "mcpGateway:rotateToken",
+  SET_SCOPE: "mcpGateway:setScope",
   CHECK_CANVAS: "mcpGateway:checkCanvas",
 });
 
@@ -33,8 +34,14 @@ function maskToken(token) {
   return `${token.slice(0, 4)}…${token.slice(-4)}`;
 }
 
+export const MCP_GATEWAY_SCOPES = Object.freeze(["read", "write"]);
+
+function normalizeScope(value) {
+  return MCP_GATEWAY_SCOPES.includes(value) ? value : "read";
+}
+
 function defaultState() {
-  return { enabled: false, port: MCP_GATEWAY_DEFAULT_PORT, token: newToken(), recentErrors: [] };
+  return { enabled: false, port: MCP_GATEWAY_DEFAULT_PORT, token: newToken(), scope: "read", recentErrors: [] };
 }
 
 function readState(file) {
@@ -45,6 +52,7 @@ function readState(file) {
       enabled: Boolean(parsed?.enabled),
       port: Number.isInteger(port) && port > 0 && port < 65536 ? port : MCP_GATEWAY_DEFAULT_PORT,
       token: typeof parsed?.token === "string" && parsed.token ? parsed.token : newToken(),
+      scope: normalizeScope(parsed?.scope),
       recentErrors: Array.isArray(parsed?.recentErrors) ? parsed.recentErrors.slice(0, MCP_GATEWAY_MAX_ERRORS) : [],
     };
   } catch {
@@ -94,6 +102,7 @@ export function createMcpGatewayManager({
     url: `http://${host}:${runtime?.server?.address?.()?.port ?? state.port}/mcp`,
     token: state.token,
     tokenMasked: maskToken(state.token),
+    scope: state.scope,
     canvasConnected,
     lastCanvasCheckAt,
     startedAt,
@@ -103,7 +112,7 @@ export function createMcpGatewayManager({
   async function start() {
     if (runtime) return status();
     try {
-      runtime = await startServer({ port: state.port, host, token: state.token });
+      runtime = await startServer({ port: state.port, host, token: state.token, getScope: () => state.scope });
       startedAt = new Date(now()).toISOString();
       canvasConnected = null;
       lastCanvasCheckAt = null;
@@ -143,6 +152,16 @@ export function createMcpGatewayManager({
       await stop();
       if (state.enabled) await start();
     }
+    return status();
+  }
+
+  async function setScope(scope) {
+    if (!MCP_GATEWAY_SCOPES.includes(scope)) {
+      recordError("mcpGateway.invalidScope", `Invalid scope: ${scope}`);
+      return status();
+    }
+    state.scope = scope;
+    persist();
     return status();
   }
 
@@ -189,7 +208,7 @@ export function createMcpGatewayManager({
     await stop();
   }
 
-  return { init, start, stop, setEnabled, setPort, rotateToken, checkCanvas, status, dispose };
+  return { init, start, stop, setEnabled, setPort, setScope, rotateToken, checkCanvas, status, dispose };
 }
 
 export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true } = {}) {
@@ -200,6 +219,7 @@ export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true 
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_ENABLED, (event, enabled) => isAuthorized(event) ? manager.setEnabled(enabled) : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_PORT, (event, port) => isAuthorized(event) ? manager.setPort(port) : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.ROTATE_TOKEN, (event) => isAuthorized(event) ? manager.rotateToken() : null);
+  ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_SCOPE, (event, scope) => isAuthorized(event) ? manager.setScope(scope) : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.CHECK_CANVAS, (event) => isAuthorized(event) ? manager.checkCanvas() : null);
   return manager;
 }

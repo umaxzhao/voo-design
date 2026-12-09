@@ -9,6 +9,7 @@ In the VOO desktop app, Settings → MCP → VOO MCP gateway controls the same s
 - Enable or disable the gateway, and see whether it is running.
 - Read the local address (`http://127.0.0.1:<port>/mcp`), change the port, and check whether a canvas is connected.
 - Show, copy, or regenerate the bearer token.
+- Switch the access scope. The default is read-only: write tools (`create_shape`, `mutate_*`, `delete_layers`, `undo`, …) are rejected with a clear read-only error. Write access must be enabled explicitly and can be switched back to read-only without restarting the gateway.
 - Review recent errors, including `EADDRINUSE` when the port is occupied.
 
 The gateway binds `127.0.0.1` by default, the token and recent errors are stored in `mcp-gateway.json` with mode `0600`, and the token is never written to logs. An enabled gateway is restarted when the app starts again.
@@ -31,6 +32,8 @@ Endpoint: `POST http://<host>:<port>/mcp`
 Authorization: Bearer <token>
 Content-Type: application/json
 ```
+
+Tool definitions carry MCP annotations: `readOnlyHint` is true for inspection/export tools and false for write tools, with `destructiveHint` set accordingly. The gateway enforces the scope before forwarding `tools/call`, so a read-only token cannot mutate the canvas even if the client ignores the annotations.
 
 The gateway speaks JSON-RPC 2.0: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list`, `resources/read`. Requests are answered with `application/json`; notifications return `202`. Server-initiated SSE streams are not needed by the canvas tools and return `405` on `GET /mcp`. `DELETE /mcp` closes the session, missing or wrong bearer tokens return `401`, and the server binds `127.0.0.1` unless `VOO_MCP_HTTP_HOST` is set.
 

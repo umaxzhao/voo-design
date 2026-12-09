@@ -5,11 +5,12 @@ const TOKEN = "test-token";
 const TOOLS = [{ name: "echo", description: "Echo the arguments", inputSchema: { type: "object" } }];
 const openGateways = [];
 
-async function startGateway({ token = TOKEN, callTool, listTools } = {}) {
+async function startGateway({ token = TOKEN, callTool, listTools, getScope } = {}) {
   const gateway = createMcpHttpServer({
     token,
     callTool: callTool ?? (async (name, args) => ({ name, args })),
     listTools: listTools ?? (async () => TOOLS),
+    ...(getScope ? { getScope } : {}),
   });
   await new Promise((resolve) => gateway.server.listen(0, "127.0.0.1", resolve));
   const { port } = gateway.server.address();
@@ -43,7 +44,7 @@ describe("MCP HTTP gateway", () => {
 
   it("lists tools and runs one through the injected canvas call", async () => {
     const calls = [];
-    const { post } = await startGateway({ callTool: async (name, args) => { calls.push([name, args]); return { ok: true, args }; } });
+    const { post } = await startGateway({ getScope: () => "write", callTool: async (name, args) => { calls.push([name, args]); return { ok: true, args }; } });
     const headers = { authorization: `Bearer ${TOKEN}` };
     const listed = await (await post({ jsonrpc: "2.0", id: 2, method: "tools/list" }, headers)).json();
     expect(listed.result.tools).toEqual(TOOLS);
@@ -51,6 +52,37 @@ describe("MCP HTTP gateway", () => {
     expect(calls).toEqual([["echo", { value: 7 }]]);
     expect(called.result.content[0].type).toBe("text");
     expect(JSON.parse(called.result.content[0].text)).toEqual({ ok: true, args: { value: 7 } });
+  });
+
+  it("rejects write tools in read-only scope and still allows reads", async () => {
+    const calls = [];
+    const { post } = await startGateway({
+      getScope: () => "read",
+      callTool: async (name) => { calls.push(name); return { name }; },
+      listTools: async () => [{ name: "inspect_layer_tree" }, { name: "create_shape" }, { name: "undo" }],
+    });
+    const headers = { authorization: `Bearer ${TOKEN}` };
+    const read = await (await post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect_layer_tree", arguments: {} } }, headers)).json();
+    expect(read.result.isError).toBeUndefined();
+    for (const [id, name] of [[2, "create_shape"], [3, "undo"]]) {
+      const denied = await (await post({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: {} } }, headers)).json();
+      expect(denied.result.isError).toBe(true);
+      expect(denied.result.content[0].text).toContain("read-only");
+      expect(denied.result.content[0].text).toContain(name);
+    }
+    expect(calls).toEqual(["inspect_layer_tree"]);
+  });
+
+  it("allows write tools in read/write scope", async () => {
+    const calls = [];
+    const { post } = await startGateway({
+      getScope: () => "write",
+      callTool: async (name) => { calls.push(name); return {}; },
+      listTools: async () => [{ name: "create_shape" }],
+    });
+    const response = await (await post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "create_shape", arguments: {} } }, { authorization: `Bearer ${TOKEN}` })).json();
+    expect(response.result.isError).toBeUndefined();
+    expect(calls).toEqual(["create_shape"]);
   });
 
   it("rejects requests without the bearer token", async () => {

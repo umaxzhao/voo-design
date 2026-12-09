@@ -78,6 +78,25 @@ describe("MCP gateway manager", () => {
     expect(second.status().tokenMasked).toBe(`${token.slice(0, 4)}…${token.slice(-4)}`);
   });
 
+  it("defaults to read scope and persists an explicit write scope", async () => {
+    const file = stateFile();
+    const first = createMcpGatewayManager({ stateFile: file });
+    expect(first.status().scope).toBe("read");
+    await first.setScope("write");
+    const second = createMcpGatewayManager({ stateFile: file });
+    expect(second.status().scope).toBe("write");
+    await second.setScope("read");
+    expect(createMcpGatewayManager({ stateFile: file }).status().scope).toBe("read");
+  });
+
+  it("rejects an unknown scope and records it without changing access", async () => {
+    const file = stateFile();
+    const manager = createMcpGatewayManager({ stateFile: file });
+    const status = await manager.setScope("admin");
+    expect(status.scope).toBe("read");
+    expect(status.recentErrors[0].code).toBe("mcpGateway.invalidScope");
+  });
+
   it("never stores the bearer token in recorded errors", async () => {
     const file = stateFile();
     let token = "";

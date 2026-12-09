@@ -63,7 +63,21 @@ async function waitForCanvas(manager, { stable = 3, timeoutMs = 60_000 } = {}) {
   throw new Error(`Canvas did not stay connected (streak ${streak})`);
 }
 
-async function probeCanvas(url, token, timeoutMs = 30_000) {
+async function callTool(url, token, name, args = {}) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+    body: JSON.stringify({ jsonrpc: "2.0", id: `scope-${name}`, method: "tools/call", params: { name, arguments: args } }),
+  });
+  const body = await response.json();
+  return body?.result;
+}
+
+function resultText(result) {
+  return result?.content?.find?.((item) => item.type === "text")?.text ?? "";
+}
+
+async function readTree(url, token, timeoutMs = 30_000) {
   const deadline = Date.now() + timeoutMs;
   let lastError = "no attempt";
   while (Date.now() < deadline) {
@@ -71,11 +85,11 @@ async function probeCanvas(url, token, timeoutMs = 30_000) {
       const response = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-        body: JSON.stringify({ jsonrpc: "2.0", id: "warmup", method: "tools/call", params: { name: "inspect_layer_tree", arguments: { depth: 1 } } }),
+        body: JSON.stringify({ jsonrpc: "2.0", id: "warmup", method: "tools/call", params: { name: "inspect_layer_tree", arguments: { depth: 2 } } }),
       });
       const body = await response.json();
       const text = body?.result?.content?.[0]?.text ?? "";
-      if (!body?.result?.isError && !/disconnected|No VOO canvas/i.test(text)) return;
+      if (!body?.result?.isError && !/disconnected|No VOO canvas/i.test(text)) return JSON.parse(text || "{}");
       lastError = text;
     } catch (error) {
       lastError = error?.message || String(error);
@@ -137,11 +151,32 @@ try {
   if (!status.running) throw new Error(`Gateway did not start: ${JSON.stringify(status.recentErrors)}`);
 
   status = await waitForCanvas(manager);
-  await probeCanvas(status.url, status.token);
+  if (status.scope !== "read") throw new Error(`Expected read-only default, got ${status.scope}`);
+  const baseline = await readTree(status.url, status.token);
+  for (const [name, args] of [["create_shape", { kind: "rect", x: 10, y: 10, width: 20, height: 20 }], ["undo", {}]]) {
+    const denied = await callTool(status.url, status.token, name, args);
+    if (!denied?.isError || !/read-only/i.test(resultText(denied))) {
+      throw new Error(`${name} was not rejected in read-only scope: ${resultText(denied)}`);
+    }
+  }
+  const unchanged = await readTree(status.url, status.token);
+  if (unchanged.totalCount !== baseline.totalCount) throw new Error("A denied write changed the canvas");
+
+  await manager.setScope("write");
+  status = await waitForCanvas(manager);
+  await readTree(status.url, status.token);
   const run = await runAcceptance(status.url, status.token);
   process.stdout.write(run.output);
   // No retry: the first round must pass on its own.
   if (run.code !== 0) throw new Error(`MCP acceptance failed with exit ${run.code}`);
+
+  await manager.setScope("read");
+  const deniedAfter = await callTool(status.url, status.token, "create_shape", { kind: "rect", x: 1, y: 1, width: 5, height: 5 });
+  if (!deniedAfter?.isError || !/read-only/i.test(resultText(deniedAfter))) {
+    throw new Error(`Write tool was not rejected after switching back to read-only: ${resultText(deniedAfter)}`);
+  }
+  const finalTree = await readTree(status.url, status.token);
+  if (finalTree.totalCount !== baseline.totalCount) throw new Error("Read-only mode left a changed canvas");
   failed = false;
   console.log("MCP gateway headless e2e passed");
 } finally {

@@ -176,6 +176,17 @@ export default function AgentMcpSettings() {
               {t("mcpGateway.checkCanvas")}
             </button>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs text-neutral-300">
+              {t("mcpGateway.scope")}: {gateway?.scope === "write" ? t("mcpGateway.scopeWrite") : t("mcpGateway.scopeRead")}
+            </span>
+            <button type="button" className={gatewayButtonClass} disabled={gatewayBusy} onClick={() => updateGateway(() => gatewayBridge.setScope(gateway?.scope === "write" ? "read" : "write"))}>
+              {gateway?.scope === "write" ? t("mcpGateway.disableWrite") : t("mcpGateway.enableWrite")}
+            </button>
+          </div>
+          {gateway?.scope === "write" && (
+            <p className="text-xs text-amber-300">{t("mcpGateway.writeWarning")}</p>
+          )}
           <SettingsField label={t("mcpGateway.address")}>
             <div className="flex items-center gap-2">
               <code className="min-w-0 flex-1 truncate text-xs text-neutral-300">{gateway?.url ?? ""}</code>

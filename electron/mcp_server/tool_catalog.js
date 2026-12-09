@@ -12,6 +12,23 @@ const EXCLUDED_TOOLS = new Set([
   "get_plan",
 ]);
 
+/** Tools that only read canvas state. Everything else is a write tool. */
+export const READ_ONLY_TOOLS = Object.freeze(new Set([
+  "describe_selection", "inspect_layer_tree", "find_layers", "list_styles", "list_variables",
+  "list_component_variants", "list_instance_variant_properties", "get_path_nodes", "inspect_layout",
+  "list_comments", "get_frame_slot", "capture_canvas", "export_layers", "export_code", "lint_design",
+  "find_empty_space",
+]));
+
+export function isReadOnlyTool(name) {
+  return name === "voo_status" || READ_ONLY_TOOLS.has(name);
+}
+
+function annotations(name) {
+  const readOnly = isReadOnlyTool(name);
+  return { readOnlyHint: readOnly, destructiveHint: !readOnly };
+}
+
 /**
  * Builds the MCP tools list from CANVAS_TOOL_SCHEMAS.
  * @returns {Array} MCP tool definitions {name, description, inputSchema}
@@ -28,6 +45,7 @@ export function buildMcpTools() {
           name: fn.name,
           description: fn.description || "",
           inputSchema: fn.parameters || { type: "object", properties: {} },
+          annotations: annotations(fn.name),
         });
       }
     }
@@ -41,6 +59,7 @@ export function buildMcpTools() {
       type: "object",
       properties: {},
     },
+    annotations: { readOnlyHint: true, destructiveHint: false },
   });
 
   return tools;

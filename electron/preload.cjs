@@ -78,6 +78,7 @@ contextBridge.exposeInMainWorld("vooDesktop", {
     setEnabled: (enabled) => ipcRenderer.invoke("mcpGateway:setEnabled", enabled),
     setPort: (port) => ipcRenderer.invoke("mcpGateway:setPort", port),
     rotateToken: () => ipcRenderer.invoke("mcpGateway:rotateToken"),
+    setScope: (scope) => ipcRenderer.invoke("mcpGateway:setScope", scope),
     checkCanvas: () => ipcRenderer.invoke("mcpGateway:checkCanvas"),
   },
   remoteServer: {

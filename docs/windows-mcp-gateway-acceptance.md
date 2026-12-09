@@ -6,7 +6,7 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 - Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
 - MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `43eaf11291b7555e214f0702ddf9cd14141df85dc059313fcf607f84c2002fa2`).
+- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `e5cf95f24b88c058a33da7fd760f91f1d00f849b9fa2d28585efdcdeb4a150fc`).
 - Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `9b7f3f10f6a85fbccc759a8334d94384225c913e113ad953bd13b40e19f08d43` (`npm run dist` on the main tree; `verify:package` passed with 2967 archive entries; not a Windows installer).
 - For the Windows installer, record the artifact name and run:
 
@@ -29,11 +29,13 @@ Do not substitute the Linux hash for the Windows installer hash.
 ## Settings
 
 1. Launch the app and open Settings → MCP.
-2. The VOO MCP gateway section shows the local address (`http://127.0.0.1:8787/mcp`), a masked token, `画布状态未知`, and no errors.
-3. Enable the gateway: status becomes running; `检查画布` reports connected when an editor project is open.
-4. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`.
-5. Change the port, confirm the URL follows it.
-6. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
+2. The VOO MCP gateway section shows the local address (`http://127.0.0.1:8787/mcp`), a masked token, `画布状态未知`, access `只读`, and no errors.
+3. With the default read-only scope, a `create_shape` or `undo` call is rejected with a clear read-only error and the canvas does not change; `inspect_layer_tree` still works.
+4. Enable `允许写操作`, confirm create/undo now work, then switch back to read-only and confirm they are rejected again.
+5. Enable the gateway: status becomes running; `检查画布` reports connected when an editor project is open.
+6. Show, copy, and regenerate the token. After regeneration, a client using the old token gets `401`.
+7. Change the port, confirm the URL follows it.
+8. Confirm `netstat -ano | findstr :<port>` shows `LISTENING` on `127.0.0.1`, not `0.0.0.0`.
 
 ## Failure and restart
 

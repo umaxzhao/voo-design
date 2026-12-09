@@ -20,11 +20,15 @@ import { randomBytes } from "node:crypto";
 import { PassThrough } from "node:stream";
 import { pathToFileURL } from "node:url";
 import { createMcpStdioServer } from "../electron/mcp_server/stdio_server.js";
+import { isReadOnlyTool } from "../electron/mcp_server/tool_catalog.js";
 
 export const MCP_HTTP_PATH = "/mcp";
 const DEFAULT_TIMEOUT_MS = 150_000;
 
-export function createMcpHttpServer({ token, callTool, listTools, path = MCP_HTTP_PATH, timeoutMs = DEFAULT_TIMEOUT_MS } = {}) {
+export function createMcpHttpServer({
+  token, callTool, listTools, path = MCP_HTTP_PATH, timeoutMs = DEFAULT_TIMEOUT_MS,
+  getScope = () => "read",
+} = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
   const protocol = createMcpStdioServer({ input, output, callTool, listTools, autoOpenCanvas: false });
@@ -78,6 +82,20 @@ export function createMcpHttpServer({ token, callTool, listTools, path = MCP_HTT
     body: body === null ? "" : JSON.stringify(body),
   });
 
+  const scopeDenied = (frame) => {
+    if (frame?.method !== "tools/call" || getScope() === "write") return null;
+    const name = frame?.params?.name;
+    if (typeof name !== "string" || isReadOnlyTool(name)) return null;
+    return {
+      jsonrpc: "2.0",
+      id: frame.id ?? null,
+      result: {
+        content: [{ type: "text", text: `MCP scope is read-only: "${name}" is a write tool. Enable write access in VOO Settings -> MCP.` }],
+        isError: true,
+      },
+    };
+  };
+
   async function handleRequest(req) {
     const url = new URL(req.url || "/", "http://localhost");
     if (url.pathname !== path) return json(404, { error: "not_found" });
@@ -100,6 +118,8 @@ export function createMcpHttpServer({ token, callTool, listTools, path = MCP_HTT
     const frames = Array.isArray(payload) ? payload : [payload];
     const replies = [];
     for (const frame of frames) {
+      const denied = scopeDenied(frame);
+      if (denied) { replies.push(denied); continue; }
       const reply = await request(frame);
       if (reply) replies.push(reply);
     }
@@ -139,9 +159,10 @@ export async function startMcpHttpServer({
   port = Number(process.env.VOO_MCP_HTTP_PORT || 8787),
   host = process.env.VOO_MCP_HTTP_HOST || "127.0.0.1",
   token = process.env.VOO_MCP_HTTP_TOKEN,
+  getScope = () => (process.env.VOO_MCP_HTTP_SCOPE === "write" ? "write" : "read"),
 } = {}) {
   const effectiveToken = token || randomBytes(24).toString("hex");
-  const gateway = createMcpHttpServer({ token: effectiveToken });
+  const gateway = createMcpHttpServer({ token: effectiveToken, getScope });
   await new Promise((resolve, reject) => {
     gateway.server.once("error", reject);
     gateway.server.listen(port, host, resolve);
