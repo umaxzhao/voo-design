@@ -14,7 +14,15 @@ export const DESKTOP_REQUIRED_MESSAGE =
 const PROVIDER_NAME = { chatgpt: "ChatGPT", gemini: "Gemini" };
 
 export function isEditableWebDesignPrompt(prompt) {
-  return /(?:可编辑.{0,8}(?:设计|图层|画布)|(?:生成|转成|转为|还原成)\s*成?\s*设计稿?(?:[。！!,.，\s]|$)|\beditable\s+(?:html|design|layers)\b|\b(?:return|output|generate|write)\b.{0,22}\bhtml\b)/i.test(prompt);
+  const text = String(prompt ?? "");
+  // Editable design/layers, an explicit design deliverable, or a request for
+  // SVG/HTML code all belong on the HTML import path rather than the bitmap one.
+  return (
+    /可编辑[\s\S]{0,40}(?:设计|图层|画布|界面|页面)/i.test(text) ||
+    /(?:生成|转成|转为|还原成|做成|重做|重绘|输出)\s*成?\s*(?:一个|一张)?\s*(?:可编辑的?)?\s*(?:设计稿?|html|svg|矢量(?:图|图标|图形)?)/i.test(text) ||
+    /设计稿?(?:[。！!,.，\s]|$)/i.test(text) ||
+    /\beditable\s+(?:html|design|layers|svg)\b|\b(?:return|output|generate|write)\b.{0,22}\b(?:html|svg)\b/i.test(text)
+  );
 }
 
 let hostedBridgeProbe;

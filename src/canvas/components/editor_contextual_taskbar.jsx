@@ -661,7 +661,8 @@ function EditorContextualTaskBar({
         setExtensionGuide({ open: true, platform });
         return;
       }
-      if (htmlJob && !images.length) throw Object.assign(new Error("noReference"), { code: "noReference" });
+      // A redesign needs the selected image; a fresh HTML/SVG design does not.
+      if (htmlJob && isWebRedesign && !images.length) throw Object.assign(new Error("noReference"), { code: "noReference" });
       const generate = (text, onProgress) => generateImageWeb({
         provider: platform,
         prompt: text,
@@ -674,7 +675,9 @@ function EditorContextualTaskBar({
         onProgress,
       });
       const result = await generate(
-        htmlJob ? [t("editor.taskbar.imageRedesignPrompt"), prompt].filter(Boolean).join("\n") : t("editor.taskbar.webImage.generateFromBrief", { prompt }),
+        htmlJob
+          ? [images.length ? t("editor.taskbar.imageRedesignPrompt") : "", prompt].filter(Boolean).join("\n")
+          : t("editor.taskbar.webImage.generateFromBrief", { prompt }),
         ({ stage }) => {
           if (stage === "login_required") {
             setWebGenStatus({ text: t("agent.error.loginRequired", { provider }) });
