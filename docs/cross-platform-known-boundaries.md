@@ -65,6 +65,18 @@ The WSLg capture failure is a property of the headless WSLg compositor, not of
 the app: the same window is captured normally under Xvfb. Gdk "no seat"
 warnings in a headless session are expected.
 
+## Linux AppImage packaging
+
+**Measured** (2026-12-10, AppImage built by `tauri build --bundles appimage`):
+
+| Item | Result |
+| --- | --- |
+| Desktop entry | present; `Exec=voo-design-tauri %F`, `Icon=voo-design-tauri`, `MimeType=application/x-voo`, `StartupWMClass=voo-design-tauri`, `Type=Application` |
+| `Categories` | empty. Tauri 2.13 generates the AppImage desktop file after copying custom files and does not accept `desktopTemplate` for AppImage, so this cannot be set from `tauri.conf.json`; it would need a post-bundle step |
+| Icons | `voo-design-tauri.png` at the AppDir root and `usr/share/icons/hicolor/512x512/apps/voo-design-tauri.png` |
+| MIME definition | `usr/share/mime/packages/application-x-voo.xml` is shipped from `src-tauri/linux/application-x-voo.xml` via `bundle.linux.appimage.files` (also configured for deb/rpm); it declares the `*.voo` glob and the `VOOBIN01` magic |
+| FUSE | absent in WSL; the AppImage runtime self-extracts and the app starts (window 1440x900 verified) |
+
 ## Not yet measured
 
 Recorded so they are not mistaken for verified behavior:
