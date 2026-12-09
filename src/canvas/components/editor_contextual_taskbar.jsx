@@ -56,6 +56,7 @@ export function defaultAiInputMode() {
 const AI_PROMPT_MODES = Object.freeze({
   "chatgpt-web": { triggerTestId: "editor-taskbar-chatgpt-web", placeholderKey: "editor.taskbar.chatgptWebPlaceholder" },
   "gemini-web": { triggerTestId: "editor-taskbar-gemini-web", placeholderKey: "editor.taskbar.geminiWebPlaceholder" },
+  "web-design": { triggerTestId: "editor-taskbar-ai-web-design", placeholderKey: "editor.taskbar.webDesignPlaceholder" },
   "image-redesign": { triggerTestId: "editor-taskbar-ai-redesign", placeholderKey: "editor.taskbar.imageRedesignPlaceholder", intent: "image-redesign", allowEmpty: true },
   "text-rewrite": { triggerTestId: "editor-taskbar-ai-rewrite", placeholderKey: "editor.taskbar.aiRewritePlaceholder", intent: "text-rewrite" },
   "text-translate": { triggerTestId: "editor-taskbar-ai-translate", placeholderKey: "editor.taskbar.aiTranslatePlaceholder", intent: "text-translate" },
@@ -473,7 +474,11 @@ function EditorContextualTaskBar({
   const webPlatforms = getSetting(LIGHTWEIGHT_WEB_PLATFORM_KEY);
   const isWebRedesign = effectiveAiMode === "image-redesign" && getSetting(ONBOARDING_MODE_KEY) === "lightweight" &&
     (webPlatforms === "gemini" || (Array.isArray(webPlatforms) && webPlatforms.includes("gemini")));
-  const isWebAiInput = effectiveAiMode === "chatgpt-web" || effectiveAiMode === "gemini-web" || isWebRedesign;
+  const isWebAiInput =
+    effectiveAiMode === "chatgpt-web" ||
+    effectiveAiMode === "gemini-web" ||
+    effectiveAiMode === "web-design" ||
+    isWebRedesign;
   const isStoryboardMode = effectiveAiMode === "selection-to-video" || effectiveAiMode === "video-edit";
   function cancelPendingShot() {
     pendingShotRef.current?.cancel?.();
@@ -644,9 +649,19 @@ function EditorContextualTaskBar({
   };
   const runWebAiPrompt = async (prompt) => {
     if (webGenRequest.current) return;
-    const platform = effectiveAiMode === "gemini-web" || isWebRedesign ? "gemini" : "chatgpt";
+    const platform =
+      effectiveAiMode === "gemini-web" ||
+      effectiveAiMode === "web-design" ||
+      isWebRedesign
+        ? "gemini"
+        : "chatgpt";
     const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
-    const htmlJob = (isWebRedesign || (type === "image" && isEditableWebDesignPrompt(prompt) && (platform === "gemini" || platform === "chatgpt")));
+    const htmlJob =
+      effectiveAiMode === "web-design" ||
+      isWebRedesign ||
+      (type === "image" &&
+        isEditableWebDesignPrompt(prompt) &&
+        (platform === "gemini" || platform === "chatgpt"));
     const activeDocumentId = useDesignStore.getState().activeDocumentId;
     const images = extractSelectedReferenceImages().map((entry) => entry.dataUrl);
     const controller = new AbortController();
@@ -783,6 +798,7 @@ function EditorContextualTaskBar({
     if (type === "image") {
       return [
         toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign")),
+        toolItem("ai-web-design", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.webDesign"), t("editor.taskbar.aiToolHints.webDesign"), () => openAiPromptMode("web-design")),
         toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
         ...(onRepaint ? [toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
           if (aiInputOpen && isRepaintInput) {
@@ -834,6 +850,7 @@ function EditorContextualTaskBar({
     if (type === "frame") {
       return [
         toolItem("ai-redesign", <IconSparkles size={14} strokeWidth={1.5} />, t("editor.taskbar.aiRedesign"), t("editor.taskbar.aiToolHints.redesign"), () => openAiPromptMode("frame-redesign")),
+        toolItem("ai-web-design", <Code2 size={14} strokeWidth={1.5} />, t("editor.taskbar.webDesign"), t("editor.taskbar.aiToolHints.webDesign"), () => openAiPromptMode("web-design")),
         toolItem("ai-layout", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.aiSmartLayout"), t("editor.taskbar.aiToolHints.layout"), () => {
           dispatch(t("editor.taskbar.aiSmartLayoutPrompt"), extractNodeContext(node), "frame-layout");
         }),
