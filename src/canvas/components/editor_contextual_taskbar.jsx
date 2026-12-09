@@ -1320,7 +1320,22 @@ function EditorContextualTaskBar({
             video.removeEventListener("seeked", done);
             resolve();
           };
-          video.addEventListener("seeked", done);
+          // `seeked` fires when the decoder has the frame, not necessarily when
+          // the compositor has presented it. Waiting one presented frame keeps
+          // repeated exports bit-identical instead of occasionally drawing the
+          // previous frame.
+          const onSeeked = () => {
+            if (typeof video.requestVideoFrameCallback === "function") {
+              video.requestVideoFrameCallback(() => done());
+              // `seeked` already means the frame at currentTime is decoded.
+              // The presentation callback is a refinement, not a requirement:
+              // a hidden/headless page may never present, so do not wait 500ms.
+              setTimeout(done, 50);
+            } else {
+              requestAnimationFrame(() => done());
+            }
+          };
+          video.addEventListener("seeked", onSeeked, { once: true });
           video.currentTime = target;
           setTimeout(done, 800);
         });
@@ -1402,7 +1417,11 @@ function EditorContextualTaskBar({
       await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
     } catch (error) {
-      if (!controller.signal.aborted) setStoryboardError(t("storyboard.error.render"));
+      if (!controller.signal.aborted) {
+        setStoryboardError(
+          t(error?.code === "STORYBOARD_NO_VISUAL" ? "storyboard.error.noVisual" : "storyboard.error.render"),
+        );
+      }
     } finally {
       for (const video of videos.values()) {
         video.pause();

@@ -136,6 +136,11 @@ export async function assembleStoryboardMp4({
       code: "STORYBOARD_DRAW_FRAME_REQUIRED",
     });
   }
+  if (!shots.some((shot) => shot?.videoAsset?.url)) {
+    throw Object.assign(new Error("STORYBOARD_NO_VISUAL"), {
+      code: "STORYBOARD_NO_VISUAL",
+    });
+  }
   if (typeof document === "undefined" || typeof VideoEncoder !== "function" || typeof VideoFrame !== "function") {
     throw Object.assign(new Error("STORYBOARD_ASSEMBLY_UNSUPPORTED"), {
       code: "STORYBOARD_ASSEMBLY_UNSUPPORTED",
