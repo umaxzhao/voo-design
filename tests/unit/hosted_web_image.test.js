@@ -67,6 +67,22 @@ describe("hosted web image extension", () => {
     expect(sibling.port.postMessage).not.toHaveBeenCalled();
   });
 
+  it("drops a late result from a cancelled job and keeps the new one", async () => {
+    const { connect, relay } = fixture();
+    const { port, call } = connect("editor-1");
+    expect(await call({ type: BG.ROUTE_PLATFORM_REQUEST, platform: "chatgpt", prompt: "old", jobId: "old" })).toEqual({ ok: true });
+    expect(await call({ type: BG.CANCEL_JOB, jobId: "old" })).toEqual({ ok: true });
+    expect(await call({ type: BG.ROUTE_PLATFORM_REQUEST, platform: "gemini", prompt: "new", jobId: "new" })).toEqual({ ok: true });
+
+    relay({ type: BG.PLATFORM_JOB_DONE, jobId: "old", ok: true, result: { images: [{ dataUrl: "data:image/png;base64,OLD" }] } }, { tab: { id: 42 }, frameId: 0 });
+    expect(port.postMessage).not.toHaveBeenCalled();
+
+    const progress = { type: EVENTS.RUN_PROGRESS, jobId: "new", stage: "generating" };
+    relay(progress, { tab: { id: 42 }, frameId: 0 });
+    expect(port.postMessage).toHaveBeenCalledTimes(1);
+    expect(port.postMessage.mock.calls[0][0].payload).toEqual(progress);
+  });
+
   it("returns an actionable error when the provider tab closes", async () => {
     const { connect, tabs } = fixture();
     const { call, port } = connect("editor-1");

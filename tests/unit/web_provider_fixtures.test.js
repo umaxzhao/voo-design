@@ -64,6 +64,56 @@ describe("Gemini response fixtures", () => {
     }
   });
 
+  it("prefers a fenced html block over earlier css and bare style blocks", async () => {
+    const html = "<!DOCTYPE html><html><body><main>final</main></body></html>";
+    installDocument([
+      geminiTurn([
+        codeBlock("```css\n.card { color: red }\n```"),
+        codeBlock("<style>.card { color: red }</style>"),
+        codeBlock(`\`\`\`html\n${html}\n\`\`\``),
+      ]),
+    ], { hostname: "gemini.google.com", pathname: "/app/1" });
+    let clock = 0;
+    const result = await collectGeneratedHtml(new GeminiAdapter(), {
+      baseline: new Map(), timeoutMs: 1000, settleMs: 0,
+      sleep: async () => { clock += 250; }, now: () => clock,
+    });
+    expect(result.html).toBe(html);
+  });
+
+  it("finds a code block nested in markdown", async () => {
+    const html = "<!DOCTYPE html><html><body><main>nested</main></body></html>";
+    installDocument([
+      geminiTurn([el("blockquote", {}, [el("ul", {}, [el("li", {}, [codeBlock(html)])])])]),
+    ], { hostname: "gemini.google.com", pathname: "/app/1" });
+    let clock = 0;
+    const result = await collectGeneratedHtml(new GeminiAdapter(), {
+      baseline: new Map(), timeoutMs: 1000, settleMs: 0,
+      sleep: async () => { clock += 250; }, now: () => clock,
+    });
+    expect(result.html).toBe(html);
+  });
+
+  it("keeps multiple generated images in document order", () => {
+    const first = bitmap("https://lh3.googleusercontent.com/gg-dl/first.png");
+    const second = bitmap("https://lh3.googleusercontent.com/gg-dl/second.png");
+    installDocument([
+      geminiTurn([el("generated-image", {}, [first]), el("generated-image", {}, [second])]),
+    ], { hostname: "gemini.google.com", pathname: "/app/1" });
+    expect(new GeminiAdapter().collectGeneratedPreviews()).toEqual([first, second]);
+  });
+
+  it("does not claim the other provider's turns", () => {
+    const geminiImage = bitmap("https://lh3.googleusercontent.com/gg-dl/gemini.png");
+    const chatgptImage = bitmap("https://files.oaiusercontent.com/chatgpt.png");
+    installDocument([
+      geminiTurn([el("generated-image", {}, [geminiImage])]),
+      chatgptTurn([el("div", { "data-testid": "generated-image-preview" }, [chatgptImage])]),
+    ], { hostname: "example.test", pathname: "/" });
+    expect(new GeminiAdapter().collectGeneratedPreviews()).toEqual([geminiImage]);
+    expect(new ChatGptAdapter().collectGeneratedPreviews()).toEqual([chatgptImage]);
+  });
+
   it("times out cleanly while the model is still busy", async () => {
     installDocument([geminiTurn([])], { hostname: "gemini.google.com", pathname: "/app/1" });
     const adapter = new GeminiAdapter();
