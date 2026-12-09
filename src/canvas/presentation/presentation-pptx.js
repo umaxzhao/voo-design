@@ -380,6 +380,18 @@ function clipLeaf(leaf, container, kept) {
   // trimming a rotated shape would need a new outline.
   const rotated = (leaf.rotation ?? 0) !== 0;
   const box = rotated ? rotatedBounds(leaf) : leaf;
+  // Auto-sized text and zero-area layers have no rectangle to intersect, but
+  // they still occupy a point. A clip that contains that point must keep the
+  // layer: dropping it would silently delete real text from the slide.
+  if (!(box.width > 0) || !(box.height > 0)) {
+    const inside =
+      box.x >= container.x &&
+      box.x <= container.x + container.width &&
+      box.y >= container.y &&
+      box.y <= container.y + container.height;
+    if (inside) kept.push(leaf);
+    return null;
+  }
   const left = Math.max(box.x, container.x);
   const top = Math.max(box.y, container.y);
   const right = Math.min(box.x + box.width, container.x + container.width);
