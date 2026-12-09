@@ -6,7 +6,6 @@ import { NODE_KIND } from "./scene_model.js";
 import { resolveCornerRadii } from "./scene_model_core.js";
 import {
   OPPOSITE_HANDLE,
-  CORNER_HANDLES,
   edgesOfHandle as sharedEdgesOfHandle,
   handleFromPoints as sharedHandleFromPoints,
   handlePoints as sharedHandlePoints,
@@ -32,7 +31,7 @@ export { OPPOSITE_HANDLE };
 export const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
 
 /** Selection chrome exposes only the four corners; numeric edge resizing remains available. */
-export const SELECTABLE_HANDLES = CORNER_HANDLES;
+export const SELECTABLE_HANDLES = ["nw", "ne", "se", "sw"];
 
 /** Smallest node a resize drag may produce, in document pixels. */
 export const MIN_NODE_SIZE = 8;
@@ -80,7 +79,7 @@ export function handleFromPoints(points, point, tolerance) {
 }
 
 /**
- * The four corner resize handles of a node in document space.
+ * The resize handles of a node in document space: four corners and four edges.
  *
  * drawSelection renders exactly these points and pointer hit-testing grabs
  * the same list, so the chrome can never draw a handle the pointer cannot
