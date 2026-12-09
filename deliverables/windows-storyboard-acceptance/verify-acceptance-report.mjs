@@ -23,11 +23,29 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
   }
 
   const chosen = Array.isArray(report.modelChose) ? report.modelChose : [];
-  if (!chosen.length) failures.push("modelChose is empty (the model did not choose a Storyboard tool)");
+  const modelEvidence =
+    typeof report.realModel?.probeResult === "string"
+      ? report.realModel.probeResult
+      : typeof report.modelEvidence === "string"
+        ? report.modelEvidence
+        : null;
+  const blockedEvidence =
+    Boolean(report.blockingReason) ||
+    /blocked|gateway_missing|environment/i.test(String(report.status ?? "")) ||
+    report.mcpGateway?.port8787Listening === false;
+  if (!chosen.length) {
+    failures.push(
+      blockedEvidence
+        ? "blocked: the environment did not provide the MCP gateway, so no tool could execute"
+        : "modelChose is empty (the model did not choose a Storyboard tool)",
+    );
+  }
   for (const call of chosen) {
     if (!storyboardTools.has(call?.name)) failures.push(`modelChose has a non-Storyboard tool: ${call?.name}`);
   }
-  if (!chosen.some((call) => call?.args?.op === "export")) failures.push("the model never chose an export operation");
+  if (!chosen.some((call) => call?.args?.op === "export")) {
+    failures.push(blockedEvidence ? "blocked: no export could run without the gateway" : "the model never chose an export operation");
+  }
 
   const order = Array.isArray(report.callOrder) ? report.callOrder : [];
   if (!order.length) failures.push("callOrder is empty");
@@ -94,11 +112,28 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
 
   return {
     ok: failures.length === 0,
+    classification:
+      failures.length === 0
+        ? "passed"
+        : blockedEvidence
+          ? "blocked_environment"
+          : !chosen.length
+            ? "model_did_not_select"
+            : "tool_execution_failed",
     failures,
     warnings,
     summary: {
       report: path.resolve(reportPath),
-      model: report.model ?? null,
+      model: report.model ?? report.realModel?.model ?? null,
+      classification:
+        failures.length === 0
+          ? "passed"
+          : blockedEvidence
+            ? "blocked_environment"
+            : !chosen.length
+              ? "model_did_not_select"
+              : "tool_execution_failed",
+      modelEvidence,
       chosen: chosen.map((call) => `${call.name}:${call.args?.op ?? "?"}`),
       callOrder: order.map((call) => `${call.name}:${call.args?.op ?? "?"}`),
       mp4: artifacts.mp4Path

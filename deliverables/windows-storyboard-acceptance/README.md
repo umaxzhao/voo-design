@@ -64,9 +64,12 @@ node .\package-check.mjs --allow-structural-only
 ```
 
 `package-check.mjs` writes `ACCEPTANCE.md` (short owner-readable summary) and
-`status.json` (`passed_windows` / `failed_windows`). It exits non-zero for a
-missing or incomplete report. Keep `reports\storyboard-agent.json` next to its
-`.mp4` and `.srt`.
+`status.json` with one of: `passed`, `blocked_environment`,
+`model_did_not_select`, `tool_execution_failed`. It exits non-zero unless the
+classification is `passed`. `blocked_environment` is not a model failure: the
+summary shows any real-model evidence already recorded (for example, Qwen
+autonomously choosing `storyboard_edit {op:read}` before the gateway was found
+missing). Keep `reports\storyboard-agent.json` next to its `.mp4` and `.srt`.
 
 Individual checks remain available:
 

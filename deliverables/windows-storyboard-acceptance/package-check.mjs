@@ -65,10 +65,13 @@ function writeSummary(result) {
     ? [
         "# Storyboard real-model acceptance",
         "",
-        `Status: **${result.ok ? "PASSED" : "FAILED"}**`,
+        `Status: **${result.summary.classification.toUpperCase()}**`,
         `Checked: ${new Date().toISOString()}`,
         `Report: \`${result.summary.report}\``,
         `Model: ${result.summary.model ?? "unknown"}`,
+        result.summary.modelEvidence
+          ? `Real model evidence: ${result.summary.modelEvidence}`
+          : "Real model evidence: none",
         `Model chose: ${result.summary.chosen.join(" -> ") || "nothing"}`,
         `Call order: ${result.summary.callOrder.join(" -> ") || "empty"}`,
         result.summary.mp4
@@ -98,10 +101,11 @@ function writeStatus(result) {
     `${JSON.stringify(
       {
         ...previous,
-        status: result.ok ? "passed_windows" : "failed_windows",
+        status: result.summary.classification,
         updatedAt: new Date().toISOString(),
         report: result.summary.report,
         model: result.summary.model,
+        modelEvidence: result.summary.modelEvidence,
         chosenTools: result.summary.chosen.map((entry) => {
           const [name, op] = entry.split(":");
           return { name, op };
@@ -111,7 +115,11 @@ function writeStatus(result) {
           return { name, op };
         }),
         artifacts: { mp4: Boolean(result.summary.mp4), srt: Boolean(result.summary.srt?.cues) },
-        reason: result.ok ? "Report verified." : result.failures.join("; "),
+        reason: result.ok
+          ? "Report verified."
+          : result.summary.classification === "blocked_environment" && result.summary.modelEvidence
+            ? `Blocked by the environment; the real model had already selected: ${result.summary.modelEvidence}`
+            : result.failures.join("; "),
       },
       null,
       2,

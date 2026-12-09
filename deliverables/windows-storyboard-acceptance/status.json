@@ -1,15 +1,16 @@
 {
-  "status": "failed_windows",
-  "updatedAt": "2026-12-09T08:06:58.993Z",
+  "status": "blocked_environment",
+  "updatedAt": "2026-12-09T08:27:49.908Z",
   "windowsSession": null,
   "report": "/Volumes/TD/Projects/voo_design/deliverables/windows-storyboard-acceptance/reports/blocked-mcp-gateway.json",
-  "model": null,
+  "model": "qwen4-35b-a3b-iq4xs",
   "chosenTools": [],
   "artifacts": {
     "mp4": false,
     "srt": false
   },
-  "reason": "modelChose is empty (the model did not choose a Storyboard tool); the model never chose an export operation; callOrder is empty; callOrder does not end with export; artifacts.mp4Path is missing on disk; artifacts.srt is empty",
+  "reason": "Blocked by the environment; the real model had already selected: The model autonomously returned tool_calls: storyboard_edit {\"op\":\"read\"} (finish_reason tool_calls, HTTP 200).",
   "notes": "Never substitute a manual tool plan for a failed model run.",
-  "callOrder": []
+  "callOrder": [],
+  "modelEvidence": "The model autonomously returned tool_calls: storyboard_edit {\"op\":\"read\"} (finish_reason tool_calls, HTTP 200)."
 }

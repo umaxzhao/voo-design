@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
+import { verifyReport } from "../../deliverables/windows-storyboard-acceptance/verify-acceptance-report.mjs";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -86,6 +87,36 @@ describe("Windows acceptance verifier", () => {
     }
   });
 
+  it("distinguishes an environment block from a model that did not select tools", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-classify-"));
+    try {
+      const blocked = path.join(dir, "blocked.json");
+      fs.writeFileSync(
+        blocked,
+        JSON.stringify({
+          status: "blocked_mcp_gateway_missing",
+          blockingReason: "The r6 build exposes no MCP gateway.",
+          realModel: {
+            model: "qwen4-35b-a3b-iq4xs",
+            probeResult: 'The model autonomously returned tool_calls: storyboard_edit {"op":"read"}.',
+          },
+          modelChose: [],
+          callOrder: [],
+          artifacts: {},
+        }),
+      );
+      const blockedResult = verifyReport(blocked, { allowStructuralOnly: true });
+      expect(blockedResult.classification).toBe("blocked_environment");
+      expect(blockedResult.summary.modelEvidence).toContain("storyboard_edit");
+
+      const noChoice = path.join(dir, "no-choice.json");
+      fs.writeFileSync(noChoice, JSON.stringify({ modelChose: [], callOrder: [], artifacts: {} }));
+      expect(verifyReport(noChoice, { allowStructuralOnly: true }).classification).toBe("model_did_not_select");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("hard-gates a real report through package-check and writes the summary", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-package-"));
     try {
@@ -124,17 +155,18 @@ describe("Windows acceptance verifier", () => {
       const reportPath = path.join(reports, "storyboard-agent.json");
       fs.writeFileSync(reportPath, JSON.stringify(report));
       const check = () =>
-        spawnSync(process.execPath, [path.join(copy, "package-check.mjs"), "--allow-structural-only"], { encoding: "utf8" });
+        spawnSync(process.execPath, [path.join(copy, "package-check.mjs"), "--allow-structural-only", "--report", path.join(reports, "storyboard-agent.json")], { encoding: "utf8" });
       const passed = check();
-      expect(passed.status).toBe(0);
+      expect(passed.status, passed.stderr || passed.stdout).toBe(0);
       expect(fs.readFileSync(path.join(copy, "ACCEPTANCE.md"), "utf8")).toContain("PASSED");
-      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("passed_windows");
+      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("passed");
 
       fs.writeFileSync(reportPath, JSON.stringify({ ...report, callOrder: [{ name: "storyboard_edit", args: { op: "trim" } }] }));
+      expect(JSON.parse(fs.readFileSync(reportPath, "utf8")).callOrder[0].args.op).toBe("trim");
       const failed = check();
-      expect(failed.status).toBe(1);
+      expect(failed.status, failed.stderr || failed.stdout).toBe(1);
       expect(fs.readFileSync(path.join(copy, "ACCEPTANCE.md"), "utf8")).toContain("FAILED");
-      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("failed_windows");
+      expect(JSON.parse(fs.readFileSync(path.join(copy, "status.json"), "utf8")).status).toBe("tool_execution_failed");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

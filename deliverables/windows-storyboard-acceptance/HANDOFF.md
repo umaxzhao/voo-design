@@ -30,12 +30,15 @@ Run after the current r6 work is closed.
 
 ## Pass criteria
 
-- The model itself chose `storyboard_edit` or `clip_edit`; no tool plan is
-  supplied by the package.
-- The recorded arguments match the brief (trim, dissolve, Chinese caption,
-  export).
-- The export completes.
-- A prose-only reply or unrelated tool calls are a failure.
+- Classification `passed` only when the model itself chose
+  `storyboard_edit` or `clip_edit`, the recorded arguments match the brief
+  (trim, dissolve, Chinese caption, export), and the export completes.
+- `blocked_environment` means the gateway/build was unavailable; it is not
+  evidence that the model would not choose the tool. The summary keeps any
+  recorded model choice, such as Qwen's autonomous `storyboard_edit {op:read}`.
+- `model_did_not_select` means the model returned no Storyboard tool choice.
+- `tool_execution_failed` means it chose tools but the run did not complete.
+- A prose-only reply or unrelated tool calls is a failure.
 
 ## Known limits
 
