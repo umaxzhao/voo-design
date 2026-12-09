@@ -32,6 +32,8 @@ const VOO = "C:/Data/VOO-reference-study-20261206/docs/examples/form-poster.voo"
   const ai = page.getByTestId("editor-taskbar-ai-tools");
   if (await ai.count()) await ai.click();
   await page.waitForTimeout(500);
+  const approve = page.locator('[data-testid^="storyboard-approve-shot-"]');
+  for (let index = 0; index < await approve.count(); index += 1) await approve.nth(index).click();
   const render = page.getByTestId("storyboard-render");
   await render.waitFor({ timeout: 15000 });
   await render.click();
