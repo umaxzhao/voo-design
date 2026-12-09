@@ -183,9 +183,7 @@
   }
 
   [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
-    [data-testid="design-bot-hero"],
-  [data-testid="editor-workspace-layout"][data-mobile-bot-split="true"]
-    [data-testid="design-bot-lineup"] {
+    [data-testid="design-bot-hero"] {
     display: none;
   }
 

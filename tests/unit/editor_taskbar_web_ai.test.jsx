@@ -53,17 +53,13 @@ describe("bottom AI taskbar ChatGPT & Gemini web extension buttons", () => {
     );
     const chatgptIdx = html.indexOf('data-testid="editor-taskbar-chatgpt-web"');
     const geminiIdx = html.indexOf('data-testid="editor-taskbar-gemini-web"');
-    const redesignIdx = html.indexOf('data-testid="editor-taskbar-ai-redesign"');
     const removeBgIdx = html.indexOf('data-testid="editor-taskbar-ai-remove-bg"');
+    const primaryIdx = html.indexOf('data-testid="editor-taskbar-image-primary"');
     expect(chatgptIdx).toBeGreaterThan(-1);
     expect(geminiIdx).toBeGreaterThan(chatgptIdx);
-    expect(redesignIdx).toBeGreaterThan(geminiIdx);
-    expect(removeBgIdx).toBeGreaterThan(redesignIdx);
-    const toolsIdx = html.indexOf('data-testid="editor-taskbar-ai-tools"');
-    expect(toolsIdx).toBeGreaterThan(geminiIdx);
-    expect(html.slice(toolsIdx, redesignIdx)).toContain("text-accent-purple");
-    expect(html.slice(toolsIdx, redesignIdx)).toContain("hover:text-white");
-    expect(html).toContain('data-testid="editor-taskbar-ai-tools-guide"');
+    expect(primaryIdx).toBeGreaterThan(geminiIdx);
+    expect(removeBgIdx).toBeGreaterThan(primaryIdx);
+    expect(html).not.toContain('data-testid="editor-taskbar-ai-tools-guide"');
   });
 
   it("renders ChatGPT, Gemini, and AI redesign tools for a selected frame with purple default and white hover", () => {

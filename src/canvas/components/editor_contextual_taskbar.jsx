@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Camera, Code2, Download, Film, Languages, LayoutTemplate, Palette, PenLine, Rotate3d, Sparkle, Timer, Volume2, VolumeX } from "lucide-react";
+import { Camera, Code2, Download, Expand, Film, Languages, LayoutTemplate, Paintbrush, Palette, PenLine, Rotate3d, Scissors, Sparkle, Timer, Volume2, VolumeX, ZoomIn } from "lucide-react";
 import { IconBend, IconBox3, IconCheck, IconClose, IconCopy, IconExpand, IconFlipH, IconFlipV, IconFolder, IconImage, IconImageUpscale, IconLayers, IconLock, IconMask, IconMore, IconAdjust, IconPaint, IconPlay, IconSparkles, IconSwap, IconTrash, IconUnlock, IconUnlink, IconWand, IconDiamond, IconEye, IconEyeOff, IconChevronUp, IconChevronDown, IconCrop, IconChevronLeft, IconChevronRight } from "../icons.jsx";
 import { isSectionNode } from "../editor/frame-selection-unit.js";
 import { exportModel3dNodeGlb, snapshotModel3dNodeToImage } from "../editor/model3d_export.js";
@@ -648,7 +648,7 @@ function EditorContextualTaskBar({
     if (webGenRequest.current) return;
     const platform = effectiveAiMode === "gemini-web" || isWebRedesign ? "gemini" : "chatgpt";
     const provider = platform === "gemini" ? "Gemini" : "ChatGPT";
-    const htmlJob = (isWebRedesign || (platform === "gemini" && type === "image" && isEditableWebDesignPrompt(prompt)));
+    const htmlJob = (isWebRedesign || (type === "image" && isEditableWebDesignPrompt(prompt) && (platform === "gemini" || platform === "chatgpt")));
     const activeDocumentId = useDesignStore.getState().activeDocumentId;
     const images = extractSelectedReferenceImages().map((entry) => entry.dataUrl);
     const controller = new AbortController();
@@ -782,8 +782,8 @@ function EditorContextualTaskBar({
     if (type === "image") {
       return [
         toolItem("ai-redesign", <LayoutTemplate size={14} strokeWidth={1.5} />, t("editor.taskbar.imageRedesign"), t("editor.taskbar.aiToolHints.imageRedesign"), () => openAiPromptMode("image-redesign")),
-        toolItem("ai-remove-bg", <IconMask size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
-        ...(onRepaint ? [toolItem("ai-repaint-btn", <IconPaint size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
+        toolItem("ai-remove-bg", <Scissors size={14} strokeWidth={1.5} />, label("matting"), t("editor.taskbar.aiToolHints.matting"), () => { void removeBackground?.(); }, { disabled: maskBusy || !removeBackground }),
+        ...(onRepaint ? [toolItem("ai-repaint-btn", <Paintbrush size={14} strokeWidth={1.5} />, label("repaint"), t("editor.taskbar.aiToolHints.repaint"), () => {
           if (aiInputOpen && isRepaintInput) {
             closeAiInput();
             return;
@@ -794,8 +794,8 @@ function EditorContextualTaskBar({
           setAdjustOpen(false);
           setImageTo3dOpen(false);
         }, { disabled: repaintBusy })] : []),
-        ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
-        ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
+        ...(onOutpaint ? [toolItem("ai-outpaint", <Expand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
+        ...(onUpscale ? [toolItem("ai-upscale", <ZoomIn size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
         ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
         ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
           setMoreOpen(false);
@@ -871,7 +871,35 @@ function EditorContextualTaskBar({
     }
     return [];
   };
-  const aiTools = aiToolItems();
+  const allAiTools = aiToolItems();
+  const imagePrimaryIds = new Set([
+    "ai-remove-bg",
+    "ai-repaint-btn",
+    "ai-outpaint",
+    "ai-upscale",
+  ]);
+  const primaryImageTools =
+    type === "image"
+      ? allAiTools.filter((item) => imagePrimaryIds.has(item.id))
+      : [];
+  const secondaryImageTools =
+    type === "image"
+      ? allAiTools.filter((item) => !imagePrimaryIds.has(item.id))
+      : [];
+  const aiTools = type === "image" ? secondaryImageTools : allAiTools;
+  const primaryImageActions = primaryImageTools.length ? (
+    <div
+      data-testid="editor-taskbar-image-primary"
+      className="flex items-center gap-0.5"
+    >
+      {primaryImageTools.map((item) =>
+        action(item.id, item.icon, item.onClick, {
+          label: item.label,
+          disabled: item.disabled,
+        }),
+      )}
+    </div>
+  ) : null;
   const ai = aiTools.length ? (
     <div data-testid="editor-taskbar-ai-group" className="flex items-center gap-0.5">
       <div className="relative">
@@ -1525,8 +1553,9 @@ function EditorContextualTaskBar({
               }
               event.target.value = "";
             }} />
-        {ai}
+        {primaryImageActions}
         {timelineAction}
+        {moreButton}
       </> : <>
       {ai}
       {timelineAction}
@@ -1613,6 +1642,17 @@ function EditorContextualTaskBar({
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         {type === "image" ? <>
+          {secondaryImageTools.map((item) => (
+            <MoreMenuItem
+              key={item.id}
+              {...item}
+              onClick={() => {
+                item.onClick();
+                setMoreOpen(false);
+              }}
+            />
+          ))}
+          {secondaryImageTools.length ? <div className="my-1 h-px bg-white/10" /> : null}
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
           <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
           <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />

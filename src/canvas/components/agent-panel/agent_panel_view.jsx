@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import PropTypes from "prop-types";
 import { ArrowUp, ChevronDown, History, PanelLeft, Plus } from "lucide-react";
-import { getDesignBotById, getDesignBotRole, getDesignBots } from "../../../shared/agent_persona.js";
+import { getDesignBotById, getDesignBotRole } from "../../../shared/agent_persona.js";
 import ToolCallCard from "../tool_call_card.jsx";
 import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
@@ -78,7 +78,6 @@ export default function AgentPanelView({
   }, [transcript.length, busy, streamingText, pipelineProgress?.stage, pipelineProgress?.status]);
   const gpuQueue = useGpuQueue({ active: busy });
   const resolvedBot = activeBot ?? getDesignBotById("general");
-  const stageBots = getDesignBots("stage");
   const suggestionKeys = resolvedBot.bot?.suggestionKeys ?? SUGGESTION_KEYS;
   return (
     <section
@@ -169,35 +168,6 @@ export default function AgentPanelView({
               <h3 className="max-w-[280px] text-[15px] leading-snug text-neutral-200">
                 {t(resolvedBot.bot.greetingKey)}
               </h3>
-              <div
-                role="radiogroup"
-                aria-label={t("agent.bot.rosterTitle")}
-                data-testid="design-bot-lineup"
-                className="mt-1 flex items-center justify-center gap-1.5"
-              >
-                {stageBots.map((bot) => {
-                  const selected = bot.id === resolvedBot.id;
-                  return (
-                    <button
-                      key={bot.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={selected}
-                      aria-label={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
-                      title={`${bot.bot.codename} · ${getDesignBotRole(bot, t)}`}
-                      data-testid={`design-bot-stage-${bot.id}`}
-                      onClick={() => handleSelectBot?.(bot.id)}
-                      className={`flex size-9 items-center justify-center rounded-xl transition-all ${
-                        selected
-                          ? "scale-110 bg-white/[0.12] ring-1 ring-white/25"
-                          : "opacity-65 hover:scale-105 hover:bg-white/[0.06] hover:opacity-100"
-                      }`}
-                    >
-                      <DesignBotAvatar bot={bot} size={selected ? 26 : 22} />
-                    </button>
-                  );
-                })}
-              </div>
             </div>
             {!activeContext && <ul className="flex flex-col gap-2">
               {suggestionKeys.map((key) => (
@@ -355,15 +325,24 @@ export default function AgentPanelView({
             onSelect={handleSelectModel} onClose={closeModelMenu}
             triggerRef={modelTriggerRef} composerRef={composerRef} />
         )}
-        <textarea
-          aria-label={t("agent.panel.placeholder")}
-          placeholder={t(activeContext ? "agent.panel.selectionPlaceholder" : "agent.panel.placeholder")}
-          value={input}
-          onChange={(event) => setInput(event.target.value)}
-          onKeyDown={onKeyDown}
-          rows={3}
-          className="w-full resize-none bg-transparent text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
-        />
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            data-testid="agent-composer-bot-avatar"
+            className="pointer-events-none absolute left-0 top-0.5 flex size-5 items-center justify-center"
+          >
+            <DesignBotAvatar bot={resolvedBot} size={18} />
+          </span>
+          <textarea
+            aria-label={t("agent.panel.placeholder")}
+            placeholder={t(activeContext ? "agent.panel.selectionPlaceholder" : "agent.panel.placeholder")}
+            value={input}
+            onChange={(event) => setInput(event.target.value)}
+            onKeyDown={onKeyDown}
+            rows={3}
+            className="w-full resize-none bg-transparent pl-7 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
+          />
+        </div>
         <div className="flex items-center gap-2 pt-2">
           {currentModel && (
             <button

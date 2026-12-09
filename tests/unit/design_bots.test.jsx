@@ -120,13 +120,14 @@ describe("VOO Design Bots", () => {
     expect(shapes.size).toBe(7);
   });
 
-  it("renders the hero Design Bot, 7-bot lineup, and reflects active bot switch in CanvasAgentPanel", () => {
+  it("renders the hero Design Bot and current-bot composer avatar in CanvasAgentPanel", () => {
     setActiveDesignBot("motion_designer");
     const html = renderToStaticMarkup(<CanvasAgentPanel onClose={() => {}} />);
     expect(html).toContain('data-testid="design-bot-trigger"');
     expect(html).toContain('data-testid="design-bot-hero"');
     expect(html).toContain('data-bot-id="motion_designer"');
-    expect(html).toContain('data-testid="design-bot-lineup"');
+    expect(html).not.toContain('data-testid="design-bot-lineup"');
+    expect(html).toContain('data-testid="agent-composer-bot-avatar"');
     expect(html).toContain("Pip");
     expect(html.match(/voo-ai-fab-icon/g)).toHaveLength(1);
   });
