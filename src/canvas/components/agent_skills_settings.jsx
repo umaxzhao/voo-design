@@ -524,7 +524,7 @@ export default function AgentSkillsSettings() {
                     }}
                     tabIndex={0}
                     data-testid={`agent-skill-command-${pack.id}`}
-                    className="min-w-0 flex-1 whitespace-pre-wrap break-all text-[11px] text-neutral-200 outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+                    className="min-w-0 flex-1 select-text whitespace-pre-wrap break-all text-[11px] text-neutral-200 outline-none focus-visible:ring-1 focus-visible:ring-white/30"
                   >
                     {pack.installCommand}
                   </code>
