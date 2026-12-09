@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
-import { CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
+import { CATALOG_DESIGN_SYSTEMS, CN_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
 
 const PUBLIC = resolve(__dirname, "../../public");
 const fileFor = (path) => resolve(PUBLIC, path);
@@ -29,6 +29,16 @@ describe("cn style catalog consistency", () => {
       const detailSources = (CN_DESIGN_SYSTEMS[style.id]?.previews ?? []).map((shot) => shot.src);
       expect(detailSources, style.slug).toContain(mobile);
       expect(detailSources, style.slug).toContain(web);
+    }
+  });
+
+  it("registers every style in the catalog with a complete detail reference set", () => {
+    for (const style of CN_STYLES) {
+      expect(CATALOG_DESIGN_SYSTEMS[style.id], style.id).toBeTruthy();
+      const previews = CN_DESIGN_SYSTEMS[style.id]?.previews ?? [];
+      expect(previews.length, style.slug).toBeGreaterThanOrEqual(2);
+      expect(new Set(previews.map((shot) => shot.label)).size, style.slug).toBe(previews.length);
+      expect(previews.every((shot) => existsSync(fileFor(shot.src))), style.slug).toBe(true);
     }
   });
 
