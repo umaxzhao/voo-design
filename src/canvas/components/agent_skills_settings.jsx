@@ -42,6 +42,7 @@ import {
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
+import { selectTextContent } from "./select_text_content.js";
 
 const PRESET_SKILL_ICONS = {
   anthropic: Sparkle,
@@ -158,6 +159,21 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
+  const commandRefs = useRef(new Map());
+
+  // Select the command after the error state has rendered, so a React re-render
+  // cannot clear the selection.
+  useEffect(() => {
+    if (!copyErrorPack) return;
+    selectTextContent(commandRefs.current.get(copyErrorPack));
+  }, [copyErrorPack]);
+
+  // The copy confirmation is transient.
+  useEffect(() => {
+    if (!copiedPack) return undefined;
+    const timer = setTimeout(() => setCopiedPack(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedPack]);
 
   const saveExternalPacks = (next) => {
     setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
@@ -181,21 +197,8 @@ export default function AgentSkillsSettings() {
       setCopiedPack(pack.id);
     } catch {
       setCopiedPack(null);
+      // The selection itself runs in the effect above, after this render.
       setCopyErrorPack(pack.id);
-      // Graceful degradation: select the command so it can be copied manually.
-      try {
-        const code = document
-          .querySelector(`[data-testid="agent-skill-copy-${pack.id}"]`)
-          ?.closest("div")
-          ?.querySelector("code");
-        if (code && window.getSelection) {
-          const range = document.createRange();
-          range.selectNodeContents(code);
-          const selection = window.getSelection();
-          selection.removeAllRanges();
-          selection.addRange(range);
-        }
-      } catch {}
     } finally {
       setCopyingPack(null);
     }
@@ -514,7 +517,17 @@ export default function AgentSkillsSettings() {
               <div className="flex flex-col gap-1.5 rounded-lg bg-black/30 px-2.5 py-2">
                 <div className="text-[11px] text-neutral-400">{t("agent.skills.installCommand")}</div>
                 <div className="flex items-center gap-2">
-                  <code className="min-w-0 flex-1 truncate text-[11px] text-neutral-200">{pack.installCommand}</code>
+                  <code
+                    ref={(element) => {
+                      if (element) commandRefs.current.set(pack.id, element);
+                      else commandRefs.current.delete(pack.id);
+                    }}
+                    tabIndex={0}
+                    data-testid={`agent-skill-command-${pack.id}`}
+                    className="min-w-0 flex-1 whitespace-pre-wrap break-all text-[11px] text-neutral-200 outline-none focus-visible:ring-1 focus-visible:ring-white/30"
+                  >
+                    {pack.installCommand}
+                  </code>
                   <button
                     type="button"
                     data-testid={`agent-skill-copy-${pack.id}`}
