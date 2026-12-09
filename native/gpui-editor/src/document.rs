@@ -3072,6 +3072,9 @@ mod tests {
         document.pen_remove_anchor(&id, 0).unwrap();
         assert_eq!(document.nodes.iter().find(|node| node.id == id).unwrap().pen_anchors().len(), 1);
         assert!(document.pen_remove_anchor(&id, 5).is_err());
+        document.pen_set_closed(&id, false).unwrap();
+        assert!(!document.nodes.iter().find(|node| node.id == id).unwrap()
+            .pen_anchors().last().unwrap().close);
         assert!(document.pen_add_anchor("missing", 0.0, 0.0).is_err());
     }
 

@@ -430,6 +430,17 @@ impl EditorView {
         Some(line_start + index_in_line)
     }
 
+    /// Close an open pen path or reopen a closed one.
+    fn toggle_path_closed(&mut self, cx: &mut Context<Self>) {
+        let Some(target) = self.path_target() else { return };
+        let closed = self.history.document().nodes.iter().find(|node| node.id == target)
+            .and_then(|node| node.pen_anchors().last().map(|anchor| anchor.close))
+            .unwrap_or(false);
+        if self.history.commit(|document| document.pen_set_closed(&target, !closed)).is_ok() {
+            cx.notify();
+        }
+    }
+
     fn path_target(&self) -> Option<String> {
         self.pen_target.clone().or_else(|| (self.selected.len() == 1).then(|| self.selected[0].clone()))
             .filter(|id| self.history.document().nodes.iter()
@@ -467,6 +478,15 @@ impl EditorView {
     }
 
     fn start_pen_click(&mut self, position: Point<Pixels>, origin: Bounds<Pixels>, cx: &mut Context<Self>) {
+        // A selected open path continues from its end instead of starting anew.
+        if self.pen_target.is_none() {
+            if let Some(existing) = self.path_target() {
+                let has_anchors = self.history.document().nodes.iter()
+                    .find(|node| node.id == existing)
+                    .map(|node| !node.pen_anchors().is_empty()).unwrap_or(false);
+                if has_anchors { self.pen_target = Some(existing); }
+            }
+        }
         let (x, y) = self.screen_to_document(position, origin);
         if let Some(target) = self.pen_target.clone() {
             let Some((node_x, node_y, anchors, bounds)) = self.history.document().nodes.iter()
@@ -1564,7 +1584,13 @@ impl EditorView {
                 cx.notify();
             }
             "enter" | "return" if self.editing_text.is_some() => self.commit_text_edit(cx),
+            "enter" | "return" if self.pen_mode => {
+                self.pen_target = None;
+                self.selected_anchors.clear();
+                cx.notify();
+            }
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
+            "c" if !modifiers.alt && !modifiers.control && !modifiers.platform => self.toggle_path_closed(cx),
             "r" if (modifiers.control || modifiers.platform) && modifiers.alt => self.reset_overrides(cx),
             "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
             "h" if modifiers.alt => self.distribute_selected(true, cx),
