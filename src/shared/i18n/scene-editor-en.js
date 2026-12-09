@@ -354,6 +354,8 @@ export default {
   "editor.media.roughness": "Roughness",
   "editor.media.exposure": "Exposure",
   "editor.media.environment": "Environment",
+  "editor.media.environmentMap": "Load an HDRI / equirectangular environment",
+  "editor.media.clearEnvironment": "Clear environment map",
   "editor.media.environmentStudio": "Studio",
   "editor.media.environmentNeutral": "Neutral",
   "editor.media.auto": "Auto",

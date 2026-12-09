@@ -2,7 +2,7 @@ import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { getImageBlob } from "../store/db.js";
-import { parseGlbMesh, renderGlbMeshToCanvas } from "../editor/glb_preview.js";
+import { parseGlbMesh, renderGlbMeshToCanvas, decodeGlbTextures } from "../editor/glb_preview.js";
 import { blobToBase64, saveHy3dGlb } from "../../shared/hy3d_swift_client.js";
 import { IconBox3, IconClose } from "../icons.jsx";
 import { useI18n } from "../use_i18n.js";
@@ -40,9 +40,11 @@ export default function Model3dPreviewModal({
     meshRef.current = null;
     void getImageBlob(target.assetId)
       .then((blob) => blob?.arrayBuffer())
-      .then((buf) => {
+      .then(async (buf) => {
         if (cancelled || !buf) return;
         const parsed = parseGlbMesh(buf);
+        await decodeGlbTextures(parsed);
+        if (cancelled) return;
         meshRef.current = parsed;
         setStats({ vertices: parsed.vertexCount, faces: parsed.faceCount });
         if (canvasRef.current) {

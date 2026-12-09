@@ -97,9 +97,14 @@ export function parseGlbMesh(buffer) {
 
   if (!json || !binBytes) throw new Error("GLB missing JSON or BIN chunk");
 
-  const rawPositions = [];
-  const rawIndices = [];
+  const positionParts = [];
+  const normalParts = [];
+  const uvParts = [];
+  const indexParts = [];
+  const groups = [];
   let vertexOffset = 0;
+  let indexOffset = 0;
+  let allHaveNormals = true;
 
   for (const mesh of json.meshes ?? []) {
     for (const prim of mesh.primitives ?? []) {
@@ -108,19 +113,39 @@ export function parseGlbMesh(buffer) {
       const pos = readAccessor(json, binBytes, posIdx);
       if (!pos || pos.length < 9) continue;
       const vertCount = Math.floor(pos.length / 3);
-      rawPositions.push(pos);
+      positionParts.push(pos);
 
-      if (prim.indices !== undefined) {
-        const idx = readAccessor(json, binBytes, prim.indices);
-        if (idx && idx.length >= 3) {
-          const shifted = new Uint32Array(idx.length);
-          for (let i = 0; i < idx.length; i += 1) shifted[i] = idx[i] + vertexOffset;
-          rawIndices.push(shifted);
-        }
+      if (prim.attributes?.NORMAL !== undefined) {
+        const normal = readAccessor(json, binBytes, prim.attributes.NORMAL);
+        if (normal && normal.length === pos.length) normalParts.push(normal);
+        else { normalParts.push(null); allHaveNormals = false; }
       } else {
-        const seq = new Uint32Array(vertCount);
-        for (let i = 0; i < vertCount; i += 1) seq[i] = vertexOffset + i;
-        rawIndices.push(seq);
+        normalParts.push(null);
+        allHaveNormals = false;
+      }
+      uvParts.push(
+        prim.attributes?.TEXCOORD_0 !== undefined
+          ? readAccessor(json, binBytes, prim.attributes.TEXCOORD_0)
+          : null,
+      );
+
+      let indices;
+      if (prim.indices !== undefined) {
+        indices = readAccessor(json, binBytes, prim.indices);
+      } else {
+        indices = new Uint32Array(vertCount);
+        for (let i = 0; i < vertCount; i += 1) indices[i] = i;
+      }
+      if (indices && indices.length >= 3) {
+        const shifted = new Uint32Array(indices.length);
+        for (let i = 0; i < indices.length; i += 1) shifted[i] = indices[i] + vertexOffset;
+        indexParts.push(shifted);
+        groups.push({
+          materialIndex: prim.material ?? 0,
+          indexOffset,
+          indexCount: shifted.length,
+        });
+        indexOffset += shifted.length;
       }
       vertexOffset += vertCount;
     }
@@ -130,21 +155,21 @@ export function parseGlbMesh(buffer) {
 
   const positions = new Float32Array(vertexOffset * 3);
   let posCursor = 0;
-  for (const part of rawPositions) {
+  for (const part of positionParts) {
     positions.set(part, posCursor);
     posCursor += part.length;
   }
 
   let totalIndices = 0;
-  for (const part of rawIndices) totalIndices += part.length;
+  for (const part of indexParts) totalIndices += part.length;
   const indices = new Uint32Array(totalIndices);
   let idxCursor = 0;
-  for (const part of rawIndices) {
+  for (const part of indexParts) {
     indices.set(part, idxCursor);
     idxCursor += part.length;
   }
 
-  // Normalize mesh to centered unit bounding sphere.
+  // Normalize the model to a centered unit bounding sphere.
   let minX = Infinity, minY = Infinity, minZ = Infinity;
   let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
   for (let i = 0; i < positions.length; i += 3) {
@@ -167,43 +192,126 @@ export function parseGlbMesh(buffer) {
     positions[i + 2] = (positions[i + 2] - cz) * invScale;
   }
 
-  // Compute smooth vertex normals for crisp clay/studio shading.
-  const normals = new Float32Array(positions.length);
-  const triCount = Math.floor(indices.length / 3);
-  for (let t = 0; t < triCount; t += 1) {
-    const i0 = indices[t * 3] * 3;
-    const i1 = indices[t * 3 + 1] * 3;
-    const i2 = indices[t * 3 + 2] * 3;
-    if (i0 + 2 >= positions.length || i1 + 2 >= positions.length || i2 + 2 >= positions.length) {
-      continue;
+  let normals;
+  if (allHaveNormals) {
+    normals = new Float32Array(vertexOffset * 3);
+    let cursor = 0;
+    for (const part of normalParts) {
+      normals.set(part, cursor);
+      cursor += part.length;
     }
-    const ax = positions[i1] - positions[i0];
-    const ay = positions[i1 + 1] - positions[i0 + 1];
-    const az = positions[i1 + 2] - positions[i0 + 2];
-    const bx = positions[i2] - positions[i0];
-    const by = positions[i2 + 1] - positions[i0 + 1];
-    const bz = positions[i2 + 2] - positions[i0 + 2];
-    const nx = ay * bz - az * by;
-    const ny = az * bx - ax * bz;
-    const nz = ax * by - ay * bx;
-    normals[i0] += nx; normals[i0 + 1] += ny; normals[i0 + 2] += nz;
-    normals[i1] += nx; normals[i1 + 1] += ny; normals[i1 + 2] += nz;
-    normals[i2] += nx; normals[i2 + 1] += ny; normals[i2 + 2] += nz;
+    for (let i = 0; i < normals.length; i += 3) {
+      const length = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
+      normals[i] /= length;
+      normals[i + 1] /= length;
+      normals[i + 2] /= length;
+    }
+  } else {
+    normals = new Float32Array(positions.length);
+    const triCount = Math.floor(indices.length / 3);
+    for (let t = 0; t < triCount; t += 1) {
+      const i0 = indices[t * 3] * 3;
+      const i1 = indices[t * 3 + 1] * 3;
+      const i2 = indices[t * 3 + 2] * 3;
+      if (i0 + 2 >= positions.length || i1 + 2 >= positions.length || i2 + 2 >= positions.length) continue;
+      const ax = positions[i1] - positions[i0];
+      const ay = positions[i1 + 1] - positions[i0 + 1];
+      const az = positions[i1 + 2] - positions[i0 + 2];
+      const bx = positions[i2] - positions[i0];
+      const by = positions[i2 + 1] - positions[i0 + 1];
+      const bz = positions[i2 + 2] - positions[i0 + 2];
+      const nx = ay * bz - az * by;
+      const ny = az * bx - ax * bz;
+      const nz = ax * by - ay * bx;
+      normals[i0] += nx; normals[i0 + 1] += ny; normals[i0 + 2] += nz;
+      normals[i1] += nx; normals[i1 + 1] += ny; normals[i1 + 2] += nz;
+      normals[i2] += nx; normals[i2 + 1] += ny; normals[i2 + 2] += nz;
+    }
+    for (let i = 0; i < normals.length; i += 3) {
+      const length = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
+      normals[i] /= length;
+      normals[i + 1] /= length;
+      normals[i + 2] /= length;
+    }
   }
-  for (let i = 0; i < normals.length; i += 3) {
-    const len = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
-    normals[i] /= len;
-    normals[i + 1] /= len;
-    normals[i + 2] /= len;
+
+  const uvs = new Float32Array(vertexOffset * 2);
+  let uvCursor = 0;
+  for (let part = 0; part < positionParts.length; part += 1) {
+    const count = positionParts[part].length / 3;
+    const source = uvParts[part];
+    if (source && source.length === count * 2) uvs.set(source, uvCursor * 2);
+    uvCursor += count;
   }
+
+  const images = (json.images ?? []).map((image) => {
+    if (image.bufferView === undefined) return null;
+    const imageView = json.bufferViews?.[image.bufferView];
+    if (!imageView) return null;
+    const start = (imageView.byteOffset ?? 0) + (image.byteOffset ?? 0);
+    const end = start + (imageView.byteLength ?? 0);
+    return {
+      mimeType: image.mimeType || "image/png",
+      bytes: binBytes.subarray(start, end),
+      bitmap: null,
+    };
+  });
+  const textures = (json.textures ?? []).map((texture) => ({
+    image: texture.source ?? -1,
+    sampler: texture.sampler ?? -1,
+  }));
+  const samplers = json.samplers ?? [];
+  const materials = (json.materials?.length ? json.materials : [{}]).map((_, index) =>
+    readMaterial(json, index),
+  );
 
   return {
     positions,
     normals,
+    uvs,
     indices,
     vertexCount: vertexOffset,
-    faceCount: triCount,
+    faceCount: Math.floor(indices.length / 3),
+    groups,
+    materials,
+    images,
+    textures,
+    samplers,
+    glTextures: new Map(),
   };
+}
+
+function readMaterial(json, index) {
+  const material = json.materials?.[index] ?? {};
+  const pbr = material.pbrMetallicRoughness ?? {};
+  return {
+    baseColorFactor: Array.isArray(pbr.baseColorFactor) ? pbr.baseColorFactor : [1, 1, 1, 1],
+    baseColorTexture: pbr.baseColorTexture?.index ?? null,
+    metallicFactor: Number.isFinite(pbr.metallicFactor) ? pbr.metallicFactor : 1,
+    roughnessFactor: Number.isFinite(pbr.roughnessFactor) ? pbr.roughnessFactor : 1,
+    metallicRoughnessTexture: pbr.metallicRoughnessTexture?.index ?? null,
+    normalTexture: material.normalTexture?.index ?? null,
+    alphaMode: ["OPAQUE", "MASK", "BLEND"].includes(material.alphaMode) ? material.alphaMode : "OPAQUE",
+    alphaCutoff: Number.isFinite(material.alphaCutoff) ? material.alphaCutoff : 0.5,
+    doubleSided: Boolean(material.doubleSided),
+  };
+}
+
+/** Decode embedded GLB images; safe to call more than once. */
+export async function decodeGlbTextures(mesh) {
+  if (!mesh?.images?.length || typeof createImageBitmap !== "function") return mesh;
+  await Promise.all(
+    mesh.images.map(async (image, index) => {
+      if (!image?.bytes || image.bitmap) return;
+      try {
+        const bitmap = await createImageBitmap(new Blob([image.bytes], { type: image.mimeType }));
+        mesh.images[index] = { ...image, bitmap };
+      } catch {
+        // A broken embedded image leaves the material factor-only.
+      }
+    }),
+  );
+  return mesh;
 }
 
 function hexToRgb(hex) {
@@ -287,14 +395,17 @@ const VERT_SRC = `#version 300 es
 precision highp float;
 in vec3 aPos;
 in vec3 aNorm;
+in vec2 aUV;
 uniform mat4 uModel;
 uniform mat4 uViewProj;
 out vec3 vNormal;
 out vec3 vWorldPos;
+out vec2 vUV;
 void main() {
   vec4 world = uModel * vec4(aPos, 1.0);
   vWorldPos = world.xyz;
   vNormal = normalize(mat3(uModel) * aNorm);
+  vUV = aUV;
   gl_Position = uViewProj * world;
 }`;
 
@@ -302,15 +413,60 @@ const FRAG_SRC = `#version 300 es
 precision highp float;
 in vec3 vNormal;
 in vec3 vWorldPos;
+in vec2 vUV;
 uniform vec3 uColor;
 uniform vec3 uCameraPos;
 uniform float uExposure;
-uniform float uRoughness;
-uniform float uMetalness;
 uniform float uEnvWarm;
+uniform vec4 uBaseColorFactor;
+uniform float uMetallicFactor;
+uniform float uRoughnessFactor;
+uniform float uAlphaCutoff;
+uniform float uAlphaBlend;
+uniform sampler2D uBaseColorMap;
+uniform sampler2D uMetallicRoughnessMap;
+uniform sampler2D uNormalMap;
+uniform float uHasBaseColorMap;
+uniform float uHasMetallicRoughnessMap;
+uniform float uHasNormalMap;
+uniform sampler2D uEnvMap;
+uniform float uHasEnvMap;
+uniform float uEnvHdr;
+uniform float uEnvIntensity;
 out vec4 fragColor;
+vec2 envUv(vec3 dir) {
+  return vec2(atan(dir.z, dir.x) / 6.28318530718 + 0.5, acos(clamp(dir.y, -1.0, 1.0)) / 3.14159265359);
+}
+vec3 readEnv(vec3 dir, float lod) {
+  vec4 sampleValue = textureLod(uEnvMap, envUv(dir), lod);
+  if (uEnvHdr > 0.5) {
+    float exponent = sampleValue.a * 255.0 - 128.0;
+    return sampleValue.rgb * exp2(exponent) / 255.0;
+  }
+  return sampleValue.rgb;
+}
 void main() {
+  vec4 base = uBaseColorFactor;
+  if (uHasBaseColorMap > 0.5) base *= texture(uBaseColorMap, vUV);
+  if (uAlphaCutoff > 0.0 && base.a < uAlphaCutoff) discard;
+  float metal = uMetallicFactor;
+  float rough = uRoughnessFactor;
+  if (uHasMetallicRoughnessMap > 0.5) {
+    vec4 mr = texture(uMetallicRoughnessMap, vUV);
+    rough *= mr.g;
+    metal *= mr.b;
+  }
   vec3 N = normalize(vNormal);
+  if (uHasNormalMap > 0.5) {
+    vec3 dp1 = dFdx(vWorldPos);
+    vec3 dp2 = dFdy(vWorldPos);
+    vec2 duv1 = dFdx(vUV);
+    vec2 duv2 = dFdy(vUV);
+    vec3 T = normalize(dp1 * duv2.y - dp2 * duv1.y);
+    vec3 B = normalize(-dp1 * duv2.x + dp2 * duv1.x);
+    vec3 nTex = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;
+    N = normalize(mat3(T, B, N) * nTex);
+  }
   vec3 V = normalize(uCameraPos - vWorldPos);
   if (!gl_FrontFacing) N = -N;
 
@@ -324,17 +480,26 @@ void main() {
   vec3 skyCol = mix(vec3(0.24, 0.26, 0.30), vec3(0.95, 0.94, 0.92), uEnvWarm);
   vec3 groundCol = vec3(0.14, 0.14, 0.16);
   vec3 ambient = mix(groundCol, skyCol, hemi) * 0.45;
+  vec3 envDiffuse = vec3(0.0);
+  vec3 envSpecular = vec3(0.0);
+  if (uHasEnvMap > 0.5) {
+    envDiffuse = readEnv(N, 6.0);
+    envSpecular = readEnv(reflect(-V, N), clamp(rough, 0.0, 1.0) * 6.0);
+    ambient = mix(ambient, envDiffuse * 0.65 * uEnvIntensity, 1.0);
+  }
 
   vec3 H = normalize(keyDir + V);
-  float shininess = mix(96.0, 8.0, clamp(uRoughness, 0.05, 1.0));
-  float spec = pow(max(dot(N, H), 0.0), shininess) * mix(0.22, 0.85, uMetalness);
+  float shininess = mix(96.0, 8.0, clamp(rough, 0.05, 1.0));
+  vec3 specCol = mix(vec3(1.0), base.rgb, metal);
+  float spec = pow(max(dot(N, H), 0.0), shininess) * mix(0.22, 0.85, metal);
   float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0) * max(dot(N, rimDir) * 0.5 + 0.5, 0.0) * 0.35;
 
-  vec3 lit = uColor * (ambient + keyDiff * 0.88 + fillDiff) + vec3(spec + rim);
+  vec3 lit = base.rgb * (ambient + keyDiff * 0.88 + fillDiff) + specCol * spec + vec3(rim) +
+    envSpecular * uEnvIntensity * mix(0.15, 1.0, metal);
   lit *= max(uExposure, 0.05);
   lit = lit / (lit + vec3(1.0));
   lit = pow(lit, vec3(1.0 / 2.2));
-  fragColor = vec4(lit, 1.0);
+  fragColor = vec4(lit, uAlphaBlend > 0.5 ? base.a : 1.0);
 }`;
 
 let sharedGl = null;
@@ -349,6 +514,7 @@ function buffersFor(gl, mesh) {
     cached.gl.deleteBuffer(cached.posBuf);
     cached.gl.deleteBuffer(cached.normBuf);
     cached.gl.deleteBuffer(cached.idxBuf);
+    if (cached.uvBuf) cached.gl.deleteBuffer(cached.uvBuf);
   }
   const posBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
@@ -359,7 +525,12 @@ function buffersFor(gl, mesh) {
   const idxBuf = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
-  const next = { gl, posBuf, normBuf, idxBuf };
+  const uvBuf = mesh.uvs?.length ? gl.createBuffer() : null;
+  if (uvBuf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, mesh.uvs, gl.STATIC_DRAW);
+  }
+  const next = { gl, posBuf, normBuf, idxBuf, uvBuf };
   meshBuffers.set(mesh, next);
   return next;
 }
@@ -371,6 +542,9 @@ export function releaseGlbMeshBuffers(mesh) {
   cached.gl.deleteBuffer(cached.posBuf);
   cached.gl.deleteBuffer(cached.normBuf);
   cached.gl.deleteBuffer(cached.idxBuf);
+  if (cached.uvBuf) cached.gl.deleteBuffer(cached.uvBuf);
+  for (const texture of mesh.glTextures?.values?.() ?? []) cached.gl.deleteTexture(texture);
+  mesh.glTextures?.clear?.();
   meshBuffers.delete(mesh);
 }
 
@@ -485,6 +659,58 @@ function renderCanvas2DFallback(mesh, targetCanvas, opts) {
   return true;
 }
 
+const environmentTextures = new WeakMap();
+
+function environmentTexture(gl, source) {
+  if (!source) return null;
+  const key = source.hdr ? source.data : source.bitmap;
+  if (!key) return null;
+  if (environmentTextures.has(key)) return environmentTextures.get(key);
+  const texture = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  if (source.hdr) {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, source.width, source.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data);
+  } else {
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source.bitmap);
+  }
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  environmentTextures.set(key, texture);
+  return texture;
+}
+
+function textureFor(gl, mesh, textureIndex, srgb) {
+  if (textureIndex == null || textureIndex < 0) return null;
+  const texture = mesh.textures?.[textureIndex];
+  const image = mesh.images?.[texture?.image ?? -1];
+  if (!image?.bitmap) return null;
+  mesh.glTextures ??= new Map();
+  const key = `${textureIndex}:${srgb ? "srgb" : "linear"}`;
+  if (mesh.glTextures.has(key)) return mesh.glTextures.get(key);
+  const sampler = mesh.samplers?.[texture.sampler ?? -1] ?? {};
+  const handle = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, handle);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(
+    gl.TEXTURE_2D,
+    0,
+    srgb ? gl.SRGB8_ALPHA8 : gl.RGBA8,
+    gl.RGBA,
+    gl.UNSIGNED_BYTE,
+    image.bitmap,
+  );
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, sampler.wrapS ?? gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, sampler.wrapT ?? gl.REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sampler.magFilter ?? gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sampler.minFilter ?? gl.LINEAR_MIPMAP_LINEAR);
+  gl.generateMipmap(gl.TEXTURE_2D);
+  mesh.glTextures.set(key, handle);
+  return handle;
+}
+
 /**
  * Renders a parsed GLB mesh onto `targetCanvas` using WebGL2 (with Canvas2D
  * fallback in headless environments).
@@ -511,7 +737,7 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(program);
 
-  const { posBuf, normBuf, idxBuf } = buffersFor(gl, mesh);
+  const { posBuf, normBuf, idxBuf, uvBuf } = buffersFor(gl, mesh);
   gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
   const posLoc = gl.getAttribLocation(program, "aPos");
   gl.enableVertexAttribArray(posLoc);
@@ -521,6 +747,16 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
   const normLoc = gl.getAttribLocation(program, "aNorm");
   gl.enableVertexAttribArray(normLoc);
   gl.vertexAttribPointer(normLoc, 3, gl.FLOAT, false, 0, 0);
+
+  const uvLoc = gl.getAttribLocation(program, "aUV");
+  if (uvBuf) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
+    gl.enableVertexAttribArray(uvLoc);
+    gl.vertexAttribPointer(uvLoc, 2, gl.FLOAT, false, 0, 0);
+  } else {
+    gl.disableVertexAttribArray(uvLoc);
+    gl.vertexAttrib2f(uvLoc, 0, 0);
+  }
 
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
 
@@ -548,22 +784,87 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
 
   gl.uniformMatrix4fv(gl.getUniformLocation(program, "uModel"), false, modelMat);
   gl.uniformMatrix4fv(gl.getUniformLocation(program, "uViewProj"), false, viewProj);
-  gl.uniform3fv(gl.getUniformLocation(program, "uColor"), hexToRgb(modelOptions.color));
   gl.uniform3fv(gl.getUniformLocation(program, "uCameraPos"), eye);
   gl.uniform1f(gl.getUniformLocation(program, "uExposure"), modelOptions.exposure ?? 1.0);
-  gl.uniform1f(gl.getUniformLocation(program, "uRoughness"), modelOptions.roughness ?? 0.68);
-  gl.uniform1f(gl.getUniformLocation(program, "uMetalness"), modelOptions.metalness ?? 0.12);
   gl.uniform1f(
     gl.getUniformLocation(program, "uEnvWarm"),
     modelOptions.environment === "neutral" ? 0.3 : 0.85,
   );
+  const envTexture = environmentTexture(gl, modelOptions.environmentSource);
+  gl.activeTexture(gl.TEXTURE3);
+  gl.bindTexture(gl.TEXTURE_2D, envTexture);
+  gl.uniform1i(gl.getUniformLocation(program, "uEnvMap"), 3);
+  gl.uniform1f(gl.getUniformLocation(program, "uHasEnvMap"), envTexture ? 1 : 0);
+  gl.uniform1f(gl.getUniformLocation(program, "uEnvHdr"), modelOptions.environmentSource?.hdr ? 1 : 0);
+  gl.uniform1f(gl.getUniformLocation(program, "uEnvIntensity"), modelOptions.environmentIntensity ?? 1);
 
-  gl.drawElements(
-    modelOptions.wireframe ? gl.LINES : gl.TRIANGLES,
-    mesh.indices.length,
-    gl.UNSIGNED_INT,
-    0,
-  );
+  const groups = mesh.groups?.length
+    ? mesh.groups
+    : [{ materialIndex: 0, indexOffset: 0, indexCount: mesh.indices.length }];
+  const overrideColor =
+    typeof modelOptions.color === "string" && modelOptions.color !== "#d4d4d8";
+  const overrideMetal =
+    Number.isFinite(modelOptions.metalness) && modelOptions.metalness !== 0.12;
+  const overrideRough =
+    Number.isFinite(modelOptions.roughness) && modelOptions.roughness !== 0.68;
+
+  for (const group of groups) {
+    const material = mesh.materials?.[group.materialIndex] ?? {};
+    const base = overrideColor
+      ? [...hexToRgb(modelOptions.color), 1]
+      : material.baseColorFactor ?? [1, 1, 1, 1];
+    gl.uniform4fv(gl.getUniformLocation(program, "uBaseColorFactor"), base);
+    gl.uniform3fv(gl.getUniformLocation(program, "uColor"), base.slice(0, 3));
+    gl.uniform1f(
+      gl.getUniformLocation(program, "uMetallicFactor"),
+      overrideMetal ? modelOptions.metalness : material.metallicFactor ?? 1,
+    );
+    gl.uniform1f(
+      gl.getUniformLocation(program, "uRoughnessFactor"),
+      overrideRough ? modelOptions.roughness : material.roughnessFactor ?? 1,
+    );
+    const blend = material.alphaMode === "BLEND";
+    gl.uniform1f(gl.getUniformLocation(program, "uAlphaBlend"), blend ? 1 : 0);
+    gl.uniform1f(
+      gl.getUniformLocation(program, "uAlphaCutoff"),
+      material.alphaMode === "MASK" ? material.alphaCutoff ?? 0.5 : 0,
+    );
+
+    const bindTexture = (unit, index, srgb, name, flag) => {
+      const handle = textureFor(gl, mesh, index, srgb);
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, handle);
+      gl.uniform1i(gl.getUniformLocation(program, name), unit);
+      gl.uniform1f(gl.getUniformLocation(program, flag), handle ? 1 : 0);
+    };
+    bindTexture(0, material.baseColorTexture, true, "uBaseColorMap", "uHasBaseColorMap");
+    bindTexture(1, material.metallicRoughnessTexture, false, "uMetallicRoughnessMap", "uHasMetallicRoughnessMap");
+    bindTexture(2, material.normalTexture, false, "uNormalMap", "uHasNormalMap");
+
+    if (blend) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+    } else {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+    }
+    if (material.doubleSided) {
+      gl.disable(gl.CULL_FACE);
+    } else {
+      gl.enable(gl.CULL_FACE);
+      gl.cullFace(gl.BACK);
+    }
+    gl.drawElements(
+      modelOptions.wireframe ? gl.LINES : gl.TRIANGLES,
+      group.indexCount,
+      gl.UNSIGNED_INT,
+      group.indexOffset * 4,
+    );
+  }
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  gl.disable(gl.CULL_FACE);
 
   const dstCtx = targetCanvas.getContext?.("2d");
   if (!dstCtx) return false;

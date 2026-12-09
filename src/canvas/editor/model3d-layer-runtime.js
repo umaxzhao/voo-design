@@ -1,5 +1,6 @@
 import { getImageBlob } from "../store/db.js";
-import { parseGlbMesh, releaseGlbMeshBuffers, renderGlbMeshToCanvas } from "./glb_preview.js";
+import { parseGlbMesh, releaseGlbMeshBuffers, renderGlbMeshToCanvas, decodeGlbTextures } from "./glb_preview.js";
+import { loadEnvironmentSource } from "./environment_image.js";
 
 const requestFrame =
   typeof requestAnimationFrame === "function"
@@ -28,6 +29,8 @@ function renderSignature(node) {
     m.roughness ?? 0.68,
     m.exposure ?? 1,
     m.environment ?? "studio",
+    m.environmentAssetId ?? null,
+    m.environmentIntensity ?? 1,
     Boolean(m.wireframe),
   ]);
 }
@@ -66,7 +69,10 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
     const targetW = Math.min(512, Math.max(128, Math.round(targetH * aspect)));
     entry.canvas.width = targetW;
     entry.canvas.height = targetH;
-    renderGlbMeshToCanvas(entry.mesh, entry.canvas, node.model ?? {});
+    renderGlbMeshToCanvas(entry.mesh, entry.canvas, {
+      ...(node.model ?? {}),
+      environmentSource: entry.environment ?? null,
+    });
     entry.ready = true;
   }
 
@@ -95,17 +101,31 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
       canvas: null,
       signature: "",
       ready: false,
+      environment: null,
+      environmentAssetId: null,
     };
     entries.set(node.id, entry);
 
     void loadBufferForNode(node)
-      .then((buffer) => {
+      .then(async (buffer) => {
         if (disposed || entries.get(node.id) !== entry) return;
         if (!buffer) {
           onError(node.id, new Error("3D model source is unavailable"));
           return;
         }
         entry.mesh = parseGlbMesh(buffer);
+        await decodeGlbTextures(entry.mesh);
+        if (node.model?.environmentAssetId) {
+          if (entry.environmentAssetId !== node.model.environmentAssetId) {
+            const blob = await getImageBlob(node.model.environmentAssetId).catch(() => null);
+            entry.environment = await loadEnvironmentSource(blob).catch(() => null);
+            entry.environmentAssetId = node.model.environmentAssetId;
+          }
+        } else {
+          entry.environment = null;
+          entry.environmentAssetId = null;
+        }
+        if (disposed || entries.get(node.id) !== entry) return;
         rerenderEntry(entry, node);
         onChange();
       })

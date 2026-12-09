@@ -350,6 +350,8 @@ export default {
   "editor.media.roughness": "粗糙度",
   "editor.media.exposure": "曝光",
   "editor.media.environment": "环境",
+  "editor.media.environmentMap": "加载 HDRI / 全景环境贴图",
+  "editor.media.clearEnvironment": "清除环境贴图",
   "editor.media.environmentStudio": "影棚",
   "editor.media.environmentNeutral": "中性",
   "editor.media.auto": "自动",

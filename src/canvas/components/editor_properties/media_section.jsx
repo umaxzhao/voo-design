@@ -21,6 +21,7 @@ import {
 import { CollapsibleSection, fieldClass } from "./property_section.jsx";
 import CustomSelect from "../custom_select.jsx";
 import MotionKeyframeButton from "./motion_keyframe_button.jsx";
+import { putImage } from "../../store/db.js";
 
 const NUMBER_FIELDS = {
   video: [
@@ -529,6 +530,37 @@ export default function MediaSection({
                 </option>
               </CustomSelect>
             </div>
+            <label
+              title={t("editor.media.environmentMap")}
+              className="relative flex h-7 shrink-0 cursor-pointer items-center rounded-lg bg-neutral-800 px-2 text-[10px] text-neutral-300 transition-colors hover:bg-neutral-700"
+            >
+              HDRI
+              <input
+                type="file"
+                accept=".hdr,image/png,image/jpeg,image/webp"
+                aria-label={t("editor.media.environmentMap")}
+                className="absolute inset-0 cursor-pointer opacity-0"
+                onChange={async (event) => {
+                  const file = event.currentTarget.files?.[0];
+                  event.currentTarget.value = "";
+                  if (!file) return;
+                  const assetId = `env-${crypto.randomUUID()}`;
+                  await putImage(assetId, file);
+                  editAndCommit({ model: { ...model, environmentAssetId: assetId } });
+                }}
+              />
+            </label>
+            {model.environmentAssetId ? (
+              <button
+                type="button"
+                aria-label={t("editor.media.clearEnvironment")}
+                title={t("editor.media.clearEnvironment")}
+                onClick={() => editAndCommit({ model: { ...model, environmentAssetId: null } })}
+                className="flex h-7 w-6 shrink-0 items-center justify-center rounded-lg bg-neutral-800 text-neutral-400 hover:bg-neutral-700 hover:text-white"
+              >
+                ×
+              </button>
+            ) : null}
           </div>
         </div>
       )}
