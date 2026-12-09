@@ -182,6 +182,20 @@ export default function AgentSkillsSettings() {
     } catch {
       setCopiedPack(null);
       setCopyErrorPack(pack.id);
+      // Graceful degradation: select the command so it can be copied manually.
+      try {
+        const code = document
+          .querySelector(`[data-testid="agent-skill-copy-${pack.id}"]`)
+          ?.closest("div")
+          ?.querySelector("code");
+        if (code && window.getSelection) {
+          const range = document.createRange();
+          range.selectNodeContents(code);
+          const selection = window.getSelection();
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      } catch {}
     } finally {
       setCopyingPack(null);
     }
@@ -291,13 +305,32 @@ export default function AgentSkillsSettings() {
 
   return (
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
-      <input
-        data-testid="agent-skills-search"
-        className={SETTINGS_INPUT_CLASS}
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder={t("agent.skills.searchPlaceholder")}
-      />
+      <div className="relative">
+        <input
+          data-testid="agent-skills-search"
+          className={SETTINGS_INPUT_CLASS}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              setQuery("");
+            }
+          }}
+          placeholder={t("agent.skills.searchPlaceholder")}
+        />
+        {query && (
+          <button
+            type="button"
+            data-testid="agent-skills-search-clear"
+            aria-label={t("agent.skills.clearSearch")}
+            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md px-1 text-sm text-neutral-400 outline-none hover:text-neutral-100 focus-visible:ring-1 focus-visible:ring-white/30"
+            onClick={() => setQuery("")}
+          >
+            ×
+          </button>
+        )}
+      </div>
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified">
       <div
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"

@@ -27,6 +27,7 @@ export default {
   "agent.skills.searchEmpty": "没有匹配的 Skill",
   "agent.skills.copying": "复制中…",
   "agent.skills.copyFailed": "复制失败，请手动选择命令复制。",
+  "agent.skills.clearSearch": "清空搜索",
   "agent.skills.preset.frontendDesign": "Anthropic 前端视觉与排版审美，拒绝千篇一律的模板感",
   "agent.skills.preset.emilDesignEng": "Emil 设计工程打磨：光学对齐、圆角嵌套与细腻微交互",
   "agent.skills.preset.vercelGuidelines": "Vercel Web 界面规范：排版、对比度、键盘交互与零抖动",

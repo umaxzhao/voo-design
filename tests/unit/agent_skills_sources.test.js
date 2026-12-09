@@ -7,6 +7,8 @@ import {
   setExternalSkillPackStatus,
   skillMatchesQuery,
 } from "../../src/shared/agent_skills.js";
+import en from "../../src/shared/i18n/design-systems-en.js";
+import zh from "../../src/shared/i18n/design-systems-zh.js";
 
 const appllama = EXTERNAL_SKILL_PACKAGES[0];
 
@@ -180,5 +182,32 @@ describe("unified list edge states", () => {
     expect(entry.name).toBe(longName);
     expect(skillMatchesQuery("AAAA", longName, longDesc)).toBe(true);
     expect(skillMatchesQuery("很长的说明", longName, longDesc)).toBe(true);
+  });
+});
+
+describe("unified list i18n coverage", () => {
+  it("has en and zh copy for every unified-list string", () => {
+    const keys = [
+      "agent.skills.source.builtin",
+      "agent.skills.source.installed",
+      "agent.skills.source.installable",
+      "agent.skills.install",
+      "agent.skills.installPending",
+      "agent.skills.installCommand",
+      "agent.skills.copyCommand",
+      "agent.skills.copied",
+      "agent.skills.cancelInstall",
+      "agent.skills.externalNoAuto",
+      "agent.skills.external.appllama",
+      "agent.skills.searchPlaceholder",
+      "agent.skills.searchEmpty",
+      "agent.skills.copying",
+      "agent.skills.copyFailed",
+      "agent.skills.clearSearch",
+    ];
+    for (const key of keys) {
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+    }
   });
 });
