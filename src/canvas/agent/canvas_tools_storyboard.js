@@ -8,7 +8,7 @@ import { validateStoryboardOperation } from "../storyboard/storyboard_operations
 const OPERATION_PROPERTIES = {
   op: {
     type: "string",
-    enum: ["read", "split", "trim", "move", "ripple_delete", "transition", "subtitle", "audio", "caption", "undo", "redo", "export"],
+    enum: ["read", "add", "split", "trim", "move", "ripple_delete", "transition", "subtitle", "audio", "caption", "undo", "redo", "export"],
   },
   index: { type: "integer", description: "Shot index (0-based)." },
   time: { type: "number", description: "Source time for split, in seconds." },
@@ -25,10 +25,13 @@ const OPERATION_PROPERTIES = {
   fadeIn: { type: "number" },
   fadeOut: { type: "number" },
   text: { type: "string" },
+  videoUrl: { type: "string", description: "For add: a playable video URL for the new shot." },
+  width: { type: "number" },
+  height: { type: "number" },
 };
 
 const DESCRIPTION =
-  "Edit the Storyboard that is currently open in the editor. Operations: read, split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo, export. Returns the current shots, SRT and history availability. Use this when the user asks to change shots, order, trims, transitions, subtitles or clip audio; all edits use the Storyboard's own undo history.";
+  "Edit the Storyboard that is currently open in the editor. Operations: read, add a shot (optionally with a video URL), split at a source time, trim in/out, move a shot, ripple delete, set a transition, set the subtitle window, set volume/mute/fades, change caption text, undo or redo, export. Returns the current shots, SRT and history availability. Use this when the user asks to change shots, order, trims, transitions, subtitles or clip audio; all edits use the Storyboard's own undo history.";
 
 function schema(name) {
   const alias = name === "clip_edit";
