@@ -33,6 +33,7 @@ import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
 import { bitmapToPngDataUrl } from "./hy3d_preferences.js";
 import { generateImageWeb, isEditableWebDesignPrompt, resolveWebImageBridge } from "../agent/web_image_gen.js";
 import { insertWebImageBatch } from "../agent/web_image_batch.js";
+import { buildWebDesignPrompt } from "../agent/web_design_prompt.js";
 import { getSetting } from "../../shared/settings.js";
 import { useActiveDesignBot, useDesignBotRoster } from "./agent-panel/use_active_design_bot.js";
 import { useDesignStore } from "../../store/design_store.js";
@@ -256,6 +257,7 @@ function EditorContextualTaskBar({
   const [webGenStatus, setWebGenStatus] = useState(null);
   const [aiCaretLeft, setAiCaretLeft] = useState(null);
   const webGenRequest = useRef(null);
+  const lastWebDesignRef = useRef({ documentId: null, html: "" });
   const webGenBusyRef = useRef(false);
   webGenBusyRef.current = webGenBusy;
   useEffect(() => () => webGenRequest.current?.abort(), [engine]);
@@ -663,6 +665,15 @@ function EditorContextualTaskBar({
         isEditableWebDesignPrompt(prompt) &&
         (platform === "gemini" || platform === "chatgpt"));
     const activeDocumentId = useDesignStore.getState().activeDocumentId;
+    const previousDesignHtml =
+      effectiveAiMode === "web-design" &&
+      lastWebDesignRef.current.documentId === activeDocumentId
+        ? lastWebDesignRef.current.html
+        : "";
+    const nextPrompt =
+      effectiveAiMode === "web-design"
+        ? buildWebDesignPrompt(prompt, previousDesignHtml)
+        : prompt;
     const images = extractSelectedReferenceImages().map((entry) => entry.dataUrl);
     const controller = new AbortController();
     const canCommit = () => !controller.signal.aborted && useDesignStore.getState().activeDocumentId === activeDocumentId;
@@ -691,8 +702,8 @@ function EditorContextualTaskBar({
       });
       const result = await generate(
         htmlJob
-          ? [images.length ? t("editor.taskbar.imageRedesignPrompt") : "", prompt].filter(Boolean).join("\n")
-          : t("editor.taskbar.webImage.generateFromBrief", { prompt }),
+          ? [images.length ? t("editor.taskbar.imageRedesignPrompt") : "", nextPrompt].filter(Boolean).join("\n")
+          : t("editor.taskbar.webImage.generateFromBrief", { prompt: nextPrompt }),
         ({ stage }) => {
           if (stage === "login_required") {
             setWebGenStatus({ text: t("agent.error.loginRequired", { provider }) });
@@ -707,6 +718,9 @@ function EditorContextualTaskBar({
       if (htmlJob) {
         const { importGeneratedDesign } = await import("./browser_drawer/generated_design_html.js");
         await importGeneratedDesign({ result, engine, node, title: t("editor.taskbar.webImage.designTitle"), canCommit });
+        if (effectiveAiMode === "web-design" && result.html) {
+          lastWebDesignRef.current = { documentId: activeDocumentId, html: result.html };
+        }
       } else {
         const urls = (result.images ?? []).map((image) => image.dataUrl).filter(Boolean);
         if (!urls.length) throw Object.assign(new Error(result.error || "noImages"), { code: result.code || "noImages" });
