@@ -42,8 +42,13 @@ const TIMEOUT_MS = 240_000;
     const timer = setTimeout(() => controller.abort(new Error(`step2 timeout after ${timeoutMs}ms`)), timeoutMs);
     const seek = (target) => new Promise(async (resolve) => {
       const waitPresented = () => new Promise((done) => {
-        if (typeof video.requestVideoFrameCallback === "function") video.requestVideoFrameCallback((_, meta) => done(meta.mediaTime));
-        else requestAnimationFrame(() => done(video.currentTime));
+        let settled = false;
+        const finish = (value) => { if (settled) return; settled = true; done(value); };
+        if (typeof video.requestVideoFrameCallback === "function") {
+          video.requestVideoFrameCallback((_, meta) => finish(meta.mediaTime));
+          // A hidden/headless page may never present a frame callback.
+          setTimeout(() => finish(video.currentTime), 500);
+        } else requestAnimationFrame(() => finish(video.currentTime));
       });
       video.currentTime = Math.min(video.duration - 0.001, Math.max(0, target));
       await new Promise((done) => { video.addEventListener("seeked", done, { once: true }); setTimeout(done, 1500); });
