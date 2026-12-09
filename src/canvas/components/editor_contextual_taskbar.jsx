@@ -1307,7 +1307,16 @@ function EditorContextualTaskBar({
         video.preload = "auto";
         video.src = shot.videoAsset.url;
         await new Promise((resolve, reject) => {
-          video.onloadeddata = resolve;
+          video.onloadeddata = () => {
+            if (video.videoWidth > 0 && video.videoHeight > 0) resolve();
+            else {
+              reject(
+                Object.assign(new Error("SHOT_VIDEO_UNSUPPORTED"), {
+                  code: "SHOT_VIDEO_UNSUPPORTED",
+                }),
+              );
+            }
+          };
           video.onerror = () => reject(new Error("shot video failed"));
         });
         videos.set(shot.id, video);
@@ -1402,7 +1411,15 @@ function EditorContextualTaskBar({
       await persistStoryboardMovie(storyboardProjectId, result.blob, metadata);
       if (result.failedShot) setStoryboardError(t("storyboard.error.render"));
     } catch (error) {
-      if (!controller.signal.aborted) setStoryboardError(t("storyboard.error.render"));
+      if (!controller.signal.aborted) {
+        const key =
+          error?.code === "STORYBOARD_NO_VISUAL"
+            ? "storyboard.error.noVisual"
+            : error?.code === "SHOT_VIDEO_UNSUPPORTED"
+              ? "storyboard.error.unsupportedVideo"
+              : "storyboard.error.render";
+        setStoryboardError(t(key));
+      }
     } finally {
       for (const video of videos.values()) {
         video.pause();
