@@ -94,6 +94,10 @@ const SHOT_DEFAULTS = Object.freeze({
   captionBackground: true,
   transitionIn: "none",
   transitionDuration: 0,
+  volume: 1,
+  muted: false,
+  fadeIn: 0,
+  fadeOut: 0,
 });
 
 const TEXT_FIELDS = ["action", "imagePrompt", "motionPrompt", "dialogue"];
@@ -171,6 +175,10 @@ export function normalizeShot(raw = {}) {
     captionBackground: source.captionBackground !== false,
     transitionIn: source.transitionIn === "dissolve" ? "dissolve" : "none",
     transitionDuration: Number.isFinite(source.transitionDuration) ? Math.max(0, source.transitionDuration) : 0,
+    volume: Number.isFinite(source.volume) ? Math.min(1, Math.max(0, source.volume)) : 1,
+    muted: source.muted === true,
+    fadeIn: Number.isFinite(source.fadeIn) ? Math.max(0, source.fadeIn) : 0,
+    fadeOut: Number.isFinite(source.fadeOut) ? Math.max(0, source.fadeOut) : 0,
   };
   for (const field of TEXT_FIELDS) {
     shot[field] = typeof source[field] === "string" ? source[field].trim() : "";

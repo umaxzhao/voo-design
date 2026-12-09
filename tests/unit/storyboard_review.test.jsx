@@ -46,6 +46,8 @@ describe("storyboard review", () => {
     expect(html).toContain("blob:clip");
     expect(html).toContain("shot-preview-caption-0");
     expect(html).toContain("storyboard.caption");
+    expect(html).toContain("Volume 1");
+    expect(html).toContain("Fade in 1");
     expect(html).toContain('data-testid="storyboard-movie-preview"');
     expect(html).toContain('data-testid="storyboard-movie-download"');
     expect(html).toContain("storyboard-abc-20261208-1200.mp4");

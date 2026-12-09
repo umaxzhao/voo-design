@@ -81,6 +81,14 @@ describe("storyboard shot model", () => {
     ).toBe(7);
   });
 
+  it("clamps per-shot audio controls", () => {
+    const shot = createShot({ volume: 2, muted: true, fadeIn: -1, fadeOut: 3 });
+    expect(shot.volume).toBe(1);
+    expect(shot.muted).toBe(true);
+    expect(shot.fadeIn).toBe(0);
+    expect(shot.fadeOut).toBe(3);
+  });
+
   it("replaces one shot without changing its row identity", () => {
     const shots = [createShot({ action: "old" })];
     const next = replaceShot(shots, shots[0].id, { ...shots[0], action: "new" });

@@ -20,6 +20,7 @@ import { clearStoryboardMovie, clearStoryboardProject, persistStoryboardMovie, p
 import { DEFAULT_VIDEO_OUTPUT, fitVideoRect, videoOutputDimensions } from "../storyboard/video_output_presets.js";
 import { drawCaption } from "../storyboard/storyboard_caption.js";
 import { buildStoryboardSrt } from "../storyboard/storyboard_srt.js";
+import { audioMixKey, renderStoryboardAudio } from "../storyboard/storyboard_audio.js";
 import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
@@ -227,6 +228,7 @@ function EditorContextualTaskBar({
   const storyboardRequestRef = useRef(null);
   const pendingShotRef = useRef(null);
   const encodedShotCacheRef = useRef(new Map());
+  const audioCacheRef = useRef(new Map());
   const storyboardPastRef = useRef([]);
   const storyboardFutureRef = useRef([]);
   const [model3dOrbitActive, setModel3dOrbitActive] = useState(false);
@@ -510,6 +512,7 @@ function EditorContextualTaskBar({
     cancelPendingShot();
     releaseStoryboardAssets();
     dropMovie();
+    audioCacheRef.current.clear();
     storyboardPastRef.current = [];
     storyboardFutureRef.current = [];
     setAiInputOpen(false);
@@ -1186,45 +1189,22 @@ function EditorContextualTaskBar({
           drawCaption(ctx, shot, info.width, info.height);
         },
         renderAudio: async (timelineEntries) => {
-          if (!timelineEntries?.length) return null;
-          const total = Math.max(
-            ...timelineEntries.map((entry) => entry.start + entry.duration),
-          );
-          const context = new OfflineAudioContext(2, Math.max(1, Math.ceil(total * 48000)), 48000);
-          const buffers = new Map();
-          for (const entry of timelineEntries) {
-            const source = entry.shot?.videoAsset?.url;
-            if (!source) continue;
-            if (!buffers.has(source)) {
-              try {
-                const bytes = await (await fetch(source)).arrayBuffer();
-                buffers.set(source, await context.decodeAudioData(bytes));
-              } catch {
-                buffers.set(source, null);
-              }
-            }
-            const buffer = buffers.get(source);
-            if (!buffer) continue;
-            const offset = (entry.shot.inPoint ?? 0) + entry.sourceStart;
-            const duration = Math.min(entry.duration, Math.max(0, buffer.duration - offset));
-            if (!(duration > 0)) continue;
-            const clip = context.createBufferSource();
-            clip.buffer = buffer;
-            const gain = context.createGain();
-            const volume = Math.min(1, Math.max(0, entry.shot.media?.volume ?? 1));
-            const fadeIn = Math.min(entry.fadeIn ?? 0, duration);
-            const fadeOut = Math.min(entry.fadeOut ?? 0, duration);
-            gain.gain.setValueAtTime(fadeIn > 0 ? 0 : volume, entry.start);
-            if (fadeIn > 0) gain.gain.linearRampToValueAtTime(volume, entry.start + fadeIn);
-            if (fadeOut > 0) {
-              gain.gain.setValueAtTime(volume, entry.start + duration - fadeOut);
-              gain.gain.linearRampToValueAtTime(0, entry.start + duration);
-            }
-            clip.connect(gain);
-            gain.connect(context.destination);
-            clip.start(entry.start, offset, duration);
+          const key = audioMixKey(timelineEntries);
+          const cached = audioCacheRef.current.get(key);
+          if (cached) return cached;
+          const { buffer } = await renderStoryboardAudio({
+            entries: timelineEntries,
+            decode: async (context, source) => {
+              const bytes = await (await fetch(source)).arrayBuffer();
+              return context.decodeAudioData(bytes);
+            },
+          });
+          if (!buffer) return null;
+          audioCacheRef.current.set(key, buffer);
+          if (audioCacheRef.current.size > 4) {
+            audioCacheRef.current.delete(audioCacheRef.current.keys().next().value);
           }
-          return context.startRendering();
+          return buffer;
         },
       });
       const timestamp = new Date()
@@ -1249,6 +1229,8 @@ function EditorContextualTaskBar({
         shotsSignature: storyboardSignature(storyboard, outputPreset),
         completed: result.completedShots.length,
         captions: storyboard.filter((shot) => shot.captionText?.trim()).length,
+        audioShots: storyboard.filter((shot) => !shot.muted && (shot.volume ?? 1) > 0).length,
+        mutedShots: storyboard.filter((shot) => shot.muted || (shot.volume ?? 1) <= 0).length,
       };
       dropMovie();
       const url = URL.createObjectURL(result.blob);

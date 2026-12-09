@@ -593,6 +593,51 @@ export default function StoryboardReview({
                 </div>
               );
             })() : null}
+            {shot.videoAsset ? (
+              <div className="flex flex-wrap items-center gap-1 text-[9px] text-neutral-500">
+                <span>{t("storyboard.audioVolume")}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="1"
+                  step="0.05"
+                  value={shot.volume ?? 1}
+                  aria-label={`Volume ${index + 1}`}
+                  onChange={(event) => onChange(index, { volume: Math.min(1, Math.max(0, event.currentTarget.valueAsNumber || 0)) })}
+                  className={`${FIELD} w-12 text-right`}
+                />
+                <label className="flex items-center gap-1">
+                  <input
+                    type="checkbox"
+                    checked={shot.muted === true}
+                    onChange={(event) => onChange(index, { muted: event.currentTarget.checked })}
+                    className="flat-check"
+                  />
+                  {t("storyboard.mute")}
+                </label>
+                <span>{t("storyboard.fade")}</span>
+                <input
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="0.1"
+                  value={shot.fadeIn ?? 0}
+                  aria-label={`Fade in ${index + 1}`}
+                  onChange={(event) => onChange(index, { fadeIn: Math.max(0, event.currentTarget.valueAsNumber || 0) })}
+                  className={`${FIELD} w-11 text-right`}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  max="60"
+                  step="0.1"
+                  value={shot.fadeOut ?? 0}
+                  aria-label={`Fade out ${index + 1}`}
+                  onChange={(event) => onChange(index, { fadeOut: Math.max(0, event.currentTarget.valueAsNumber || 0) })}
+                  className={`${FIELD} w-11 text-right`}
+                />
+              </div>
+            ) : null}
             {index > 0 ? (() => {
               const maxT = Math.max(
                 0.1,

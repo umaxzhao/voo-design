@@ -25,6 +25,10 @@ export function storyboardSignature(shots, output = null) {
       shot.fit ?? "cover",
       shot.transitionIn ?? "none",
       shot.transitionDuration ?? 0,
+      shot.volume ?? 1,
+      shot.muted === true,
+      shot.fadeIn ?? 0,
+      shot.fadeOut ?? 0,
       shotCaptionSignature(shot),
     ]),
   });
