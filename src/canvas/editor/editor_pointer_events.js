@@ -214,9 +214,15 @@ export function handleEditorDoubleClick(event, { api, nodeHandleUnder } = {}) {
   }
   const point = api.toDocPoint(event.clientX, event.clientY);
   const hit = api.nodeAtPoint(point);
-  // A directly editable leaf wins over group drilling: text edits in place and
-  // shapes enter anchor editing even when nested. Double-clicking a group's own
-  // surface still drills one level.
+  // With a Frame/Group already selected, double-click first drills into it;
+  // the leaf editor owns the next double-click.
+  const selected = api.getSelected?.() ?? api.getSelectedNodes?.()?.[0] ?? null;
+  const selectedIsContainer = Boolean(
+    selected && (isFrameSelectionBoundary(selected) || selected.kind === NODE_KIND.GROUP),
+  );
+  if (hit && selectedIsContainer && currentTool === TOOL.SELECT && drillOneLevel(api, hit)) return;
+  // With nothing selected, a directly editable leaf wins: text edits in place
+  // and shapes enter anchor editing even when nested.
   const editableHit = Boolean(
     hit &&
       (hit.kind === NODE_KIND.TEXT ||
