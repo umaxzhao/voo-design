@@ -45,6 +45,7 @@
     "smoke:online": "node tests/e2e/online-editor-smoke.mjs",
     "bench:wasm-engine": "node scripts/bench-wasm-engine.mjs",
     "verify:package": "node scripts/verify-package.mjs",
+    "patch:appimage": "node scripts/patch-appimage-desktop.mjs",
     "analyze:editor": "node scripts/analyze-editor-bundle.mjs",
     "release:build": "node scripts/build-desktop-release.mjs",
     "release:mac-signed": "node scripts/build-signed-mac.mjs",
