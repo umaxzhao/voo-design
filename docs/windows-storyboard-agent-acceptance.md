@@ -97,5 +97,6 @@ Cross-checks on the authoritative report:
 - MP4: 113 frames, 3.7667 s, `partial: false`, SHA-256 `0aa8c0ca…a317`.
 - SRT cue text equals the caption text (`这里是中文字幕`); cue duration 1.5 s equals `subtitleOut - subtitleIn`.
 - Warning only: `ffprobe` was not installed in the r7 SSH session, so the MP4 was checked structurally plus its SHA-256; no functional check failed.
+- State files agree: `status.json` is `passed` and points to r7 (not the blocked report), `ACCEPTANCE.md` says PASSED with the same chain, and the report/SRT checks above match. `reports/blocked-mcp-gateway.json` remains only as historical evidence.
 
 The `accept:state` guard (`scripts/check-acceptance-state.mjs`) scans the repository's non-recursive `reports/*.json` and compares it with the local `status.json`, so it cannot consume the Windows-path report from macOS. The equivalent state check was done on Windows: `status.json` is `PASSED` and the verifier accepted the report. The earlier local snapshot does not override any of these values.
