@@ -46,6 +46,11 @@ async function aiRequest(tag) {
   const cdp = await page.context().newCDPSession(page);
   await page.setViewportSize({ width: 1440, height: 900 }).catch(() => {});
 
+  const onboarding = page.getByTestId("onboarding-guide-modal");
+  if (await onboarding.count()) {
+    await page.keyboard.press("Escape").catch(() => {});
+    if (await onboarding.count()) await onboarding.getByRole("button").first().click().catch(() => {});
+  }
   if (!(await page.locator('[data-testid="design-editor"]').count())) {
     await page.getByText("Design13.voo", { exact: true }).first().click();
     await page.locator('[data-testid="design-editor"]').waitFor({ timeout: 30000 });
