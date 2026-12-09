@@ -47,6 +47,7 @@ export default {
   "welcome.nav.templates": "Templates",
   "welcome.community.categories": "Categories",
   "welcome.community.close": "Close",
+  "welcome.community.designSpec": "Design spec",
   "welcome.community.empty": "No templates found",
   "welcome.community.loading": "Loading Voo Run templates…",
   "welcome.community.loadFailed": "Online templates could not be loaded. Try again later.",

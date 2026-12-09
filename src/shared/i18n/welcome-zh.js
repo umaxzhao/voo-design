@@ -47,6 +47,7 @@ export default {
   "welcome.nav.templates": "模板",
   "welcome.community.categories": "分类",
   "welcome.community.close": "关闭",
+  "welcome.community.designSpec": "设计规范",
   "welcome.community.empty": "未找到模板",
   "welcome.community.loading": "正在加载 Voo Run 在线模板…",
   "welcome.community.loadFailed": "在线模板暂时无法加载，请稍后重试。",
