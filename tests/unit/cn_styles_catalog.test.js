@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { CN_DESIGN_SYSTEMS, CATALOG_DESIGN_SYSTEMS } from "../../src/canvas/design_systems.js";
 import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
 
 const PUBLIC = resolve(dirname(fileURLToPath(import.meta.url)), "../../public");
 
@@ -41,6 +42,14 @@ describe("cn-* styles are wired into the catalog", () => {
     for (const style of CN_STYLES) {
       expect(style.fits, style.id).toBeTruthy();
       expect(style.fits, style.id).not.toBe(style.tagline);
+    }
+  });
+
+  it("puts every style in one of the gallery's aesthetic families", () => {
+    const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
+    for (const style of CN_STYLES) {
+      expect(style.appTypes, style.id).toHaveLength(1);
+      expect(families.has(style.appTypes[0]), `${style.id} -> ${style.appTypes[0]}`).toBe(true);
     }
   });
 });

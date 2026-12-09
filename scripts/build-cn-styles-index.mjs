@@ -110,6 +110,36 @@ function isDarkColor(hex) {
   return relativeLuminance(hex) < 0.25;
 }
 
+/**
+ * The gallery filters on the six Stringers aesthetic families. Each cn style
+ * joins the family that matches its look so the existing chips find it;
+ * cn-lifestyle stays available as the Chinese-internet family keyword.
+ */
+const AESTHETIC_FAMILY = {
+  "cn-520-confession": "playful-illustrated",
+  "cn-618-party": "bold-graphic",
+  "cn-anniversary-memory": "editorial-print",
+  "cn-blind-box": "playful-illustrated",
+  "cn-checkin-challenge": "playful-illustrated",
+  "cn-double11-rush": "bold-graphic",
+  "cn-dragon-boat": "retro-tactile",
+  "cn-esports": "dark-instrument",
+  "cn-fitness-habit": "dark-instrument",
+  "cn-flash-sale": "bold-graphic",
+  "cn-food-delivery": "playful-illustrated",
+  "cn-live-commerce": "dark-instrument",
+  "cn-mayday-travel": "editorial-print",
+  "cn-membership": "minimal-modern",
+  "cn-mid-autumn": "editorial-print",
+  "cn-music-festival": "bold-graphic",
+  "cn-pet-care": "playful-illustrated",
+  "cn-ride-hailing": "minimal-modern",
+  "cn-school-season": "playful-illustrated",
+  "cn-spring-red-packet": "retro-tactile",
+  "cn-study-focus": "minimal-modern",
+  "cn-wallet-payment": "minimal-modern",
+};
+
 const dirs = readdirSync(DESIGN_DIR, { withFileTypes: true })
   .filter((d) => d.isDirectory() && d.name.startsWith("cn-"))
   .map((d) => d.name)
@@ -139,7 +169,7 @@ for (const slug of dirs) {
     taglineZh: tagline,
     fits,
     mode,
-    appTypes: ["cn-lifestyle"],
+    appTypes: [AESTHETIC_FAMILY[slug] ?? "cn-lifestyle"],
     coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
       ? `community/brand-references/thumbs/${slug}.png`
       : `community/brand-references/${slug}-cn-mobile.png`,
