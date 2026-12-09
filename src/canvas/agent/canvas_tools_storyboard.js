@@ -8,7 +8,7 @@ import { validateStoryboardOperation } from "../storyboard/storyboard_operations
 const OPERATION_PROPERTIES = {
   op: {
     type: "string",
-    enum: ["read", "split", "trim", "move", "ripple_delete", "transition", "subtitle", "audio", "caption", "undo", "redo"],
+    enum: ["read", "split", "trim", "move", "ripple_delete", "transition", "subtitle", "audio", "caption", "undo", "redo", "export"],
   },
   index: { type: "integer", description: "Shot index (0-based)." },
   time: { type: "number", description: "Source time for split, in seconds." },

@@ -501,6 +501,9 @@ function EditorContextualTaskBar({
           redoStoryboard();
           return read();
         }
+        if (operation.op === "export") {
+          return renderStoryboardMp4().then(() => ({ ...read(), exported: true }));
+        }
         if (!storyboardRef.current?.length) {
           throw Object.assign(new Error("STORYBOARD_EMPTY"), { code: "STORYBOARD_EMPTY" });
         }

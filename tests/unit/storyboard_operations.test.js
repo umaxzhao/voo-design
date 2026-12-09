@@ -12,6 +12,7 @@ describe("storyboard operations", () => {
     expect(validateStoryboardOperation({ op: "read" })).toBeNull();
     expect(validateStoryboardOperation({ op: "split", index: 0, time: 1 })).toBeNull();
     expect(validateStoryboardOperation({ op: "move", from: 0, to: 1 })).toBeNull();
+    expect(validateStoryboardOperation({ op: "export" })).toBeNull();
     expect(validateStoryboardOperation({ op: "nope" })).toBe("unsupportedOperation");
     expect(validateStoryboardOperation({ op: "split", index: -1, time: 1 })).toBe("invalidIndex");
     expect(validateStoryboardOperation({ op: "split", index: 0, time: 0 })).toBe("invalidTime");

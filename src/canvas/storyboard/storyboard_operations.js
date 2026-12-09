@@ -11,7 +11,7 @@ import {
 
 export const STORYBOARD_OPERATIONS = Object.freeze([
   "read", "split", "trim", "move", "ripple_delete", "transition",
-  "subtitle", "audio", "caption", "undo", "redo",
+  "subtitle", "audio", "caption", "undo", "redo", "export",
 ]);
 
 const isIndex = (value) => Number.isInteger(value) && value >= 0;
@@ -21,7 +21,7 @@ const isFiniteNumber = (value) => typeof value === "number" && Number.isFinite(v
 export function validateStoryboardOperation(operation) {
   if (!operation || typeof operation !== "object") return "operationRequired";
   if (!STORYBOARD_OPERATIONS.includes(operation.op)) return "unsupportedOperation";
-  const needsIndex = !["read", "undo", "redo", "move"].includes(operation.op);
+  const needsIndex = !["read", "undo", "redo", "move", "export"].includes(operation.op);
   if (needsIndex && !isIndex(operation.index)) return "invalidIndex";
   if (operation.op === "split" && !(isFiniteNumber(operation.time) && operation.time > 0)) return "invalidTime";
   if (operation.op === "trim") {
