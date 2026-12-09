@@ -43,14 +43,23 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
     });
     const memory = [];
     const longTasks = [];
-    const observer = new PerformanceObserver((list) => { for (const entry of list.getEntries()) longTasks.push(entry.duration); });
+    const phases = [];
+    const NativeVideoFrame = window.VideoFrame;
+    window.VideoFrame = new Proxy(NativeVideoFrame, { construct(target, args) { const at = performance.now(); const frame = new target(...args); phases.push({ phase: "videoFrame", at, dur: performance.now() - at }); return frame; } });
+    const nativeEncode = VideoEncoder.prototype.encode;
+    VideoEncoder.prototype.encode = function (...args) { const at = performance.now(); const out = nativeEncode.apply(this, args); phases.push({ phase: "encode", at, dur: performance.now() - at }); return out; };
+    const observer = new PerformanceObserver((list) => { for (const entry of list.getEntries()) longTasks.push({ at: entry.startTime, duration: entry.duration }); });
     observer.observe({ type: "longtask" });
     const started = performance.now();
     const movie = await assembleStoryboardMp4({
       shots, width: 1920, height: 1080, fps: 12,
       drawFrame: async (ctx, shot, localFrame, _g, info) => {
+        const seekAt = performance.now();
         await seek(videos.get(shot.id), (shot.inPoint ?? 0) + localFrame / info.fps);
+        phases.push({ phase: "seek", at: seekAt, dur: performance.now() - seekAt });
+        const drawAt = performance.now();
         ctx.drawImage(videos.get(shot.id), 0, 0, info.width, info.height);
+        phases.push({ phase: "draw", at: drawAt, dur: performance.now() - drawAt });
         if (performance.memory) memory.push(performance.memory.usedJSHeapSize);
       },
     });
@@ -59,7 +68,21 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
     return {
       totalMs: total, frames: movie.frames, duration: movie.duration, fps: 12, size: [1920, 1080],
       memoryMaxMb: memory.length ? Math.max(...memory) / 1048576 : null,
-      longTasks: { count: longTasks.length, max: longTasks.length ? Math.max(...longTasks) : 0, total: longTasks.reduce((sum, value) => sum + value, 0) },
+      longTasks: {
+        count: longTasks.length,
+        max: longTasks.length ? Math.max(...longTasks.map((entry) => entry.duration)) : 0,
+        total: longTasks.reduce((sum, entry) => sum + entry.duration, 0),
+        overlap: longTasks.slice(0, 5).map((task) => {
+          const overlapping = phases.filter((entry) => entry.at < task.at + task.duration && entry.at + entry.dur > task.at);
+          const byPhase = {};
+          for (const entry of overlapping) byPhase[entry.phase] = (byPhase[entry.phase] ?? 0) + entry.dur;
+          return { at: task.at, duration: task.duration, byPhase };
+        }),
+      },
+      phases: Object.fromEntries([...new Set(phases.map((entry) => entry.phase))].map((name) => {
+        const values = phases.filter((entry) => entry.phase === name).map((entry) => entry.dur);
+        return [name, { count: values.length, max: Math.max(...values), total: values.reduce((a, b) => a + b, 0) }];
+      })),
     };
   }, { urls });
   fs.mkdirSync("C:/Data/contention/profile", { recursive: true });
