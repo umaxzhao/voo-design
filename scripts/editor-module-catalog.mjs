@@ -71,7 +71,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-session", "version-history-setting", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
-      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export",
+      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export", "model3d-pbr",
     ],
     remaining: [
       "Interrupted native writes, signed installer recovery and every legacy document version are not certified by browser round trips.",

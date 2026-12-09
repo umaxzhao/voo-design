@@ -506,6 +506,13 @@ let sharedGl = null;
 let sharedProgram = null;
 let sharedCanvas = null;
 const meshBuffers = new WeakMap();
+let cachedMeshCount = 0;
+
+/** Diagnostic: how many GLB meshes currently hold GPU buffers. */
+export function glbBufferCacheSize() {
+  return cachedMeshCount;
+}
+const UPLOAD_TEXTURE_UNIT = 7;
 
 function buffersFor(gl, mesh) {
   const cached = meshBuffers.get(mesh);
@@ -531,6 +538,7 @@ function buffersFor(gl, mesh) {
     gl.bufferData(gl.ARRAY_BUFFER, mesh.uvs, gl.STATIC_DRAW);
   }
   const next = { gl, posBuf, normBuf, idxBuf, uvBuf };
+  if (!cached) cachedMeshCount += 1;
   meshBuffers.set(mesh, next);
   return next;
 }
@@ -546,6 +554,7 @@ export function releaseGlbMeshBuffers(mesh) {
   for (const texture of mesh.glTextures?.values?.() ?? []) cached.gl.deleteTexture(texture);
   mesh.glTextures?.clear?.();
   meshBuffers.delete(mesh);
+  cachedMeshCount = Math.max(0, cachedMeshCount - 1);
 }
 
 function ensureSharedWebGL() {
@@ -666,6 +675,8 @@ function environmentTexture(gl, source) {
   const key = source.hdr ? source.data : source.bitmap;
   if (!key) return null;
   if (environmentTextures.has(key)) return environmentTextures.get(key);
+  const previousUnit = gl.getParameter(gl.ACTIVE_TEXTURE);
+  gl.activeTexture(gl.TEXTURE0 + UPLOAD_TEXTURE_UNIT);
   const texture = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, texture);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -678,6 +689,7 @@ function environmentTexture(gl, source) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.activeTexture(previousUnit);
   environmentTextures.set(key, texture);
   return texture;
 }
@@ -691,6 +703,8 @@ function textureFor(gl, mesh, textureIndex, srgb) {
   const key = `${textureIndex}:${srgb ? "srgb" : "linear"}`;
   if (mesh.glTextures.has(key)) return mesh.glTextures.get(key);
   const sampler = mesh.samplers?.[texture.sampler ?? -1] ?? {};
+  const previousUnit = gl.getParameter(gl.ACTIVE_TEXTURE);
+  gl.activeTexture(gl.TEXTURE0 + UPLOAD_TEXTURE_UNIT);
   const handle = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, handle);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
@@ -707,6 +721,8 @@ function textureFor(gl, mesh, textureIndex, srgb) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sampler.magFilter ?? gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sampler.minFilter ?? gl.LINEAR_MIPMAP_LINEAR);
   gl.generateMipmap(gl.TEXTURE_2D);
+  // Uploading must not steal the unit a previous sampler is still bound to.
+  gl.activeTexture(previousUnit);
   mesh.glTextures.set(key, handle);
   return handle;
 }
