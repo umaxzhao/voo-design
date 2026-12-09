@@ -322,6 +322,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
   const [query, setQuery] = useState(searchQuery);
+  const searchInputRef = useRef(null);
 
   useEffect(() => {
     setQuery(searchQuery);
@@ -365,6 +366,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </svg>
         <input
           type="search"
+          ref={searchInputRef}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -382,7 +384,10 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         {query ? (
           <button
             type="button"
-            onClick={() => setQuery("")}
+            onClick={() => {
+              setQuery("");
+              searchInputRef.current?.focus();
+            }}
             aria-label={t("welcome.community.clearSearch")}
             className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-xl text-neutral-400 outline-none transition-colors hover:text-white focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/50"
           >
