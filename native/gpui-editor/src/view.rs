@@ -92,6 +92,8 @@ pub struct EditorView {
     layer_query: String,
     collapsed_layers: HashSet<String>,
     layer_focus: bool,
+    /// Context menu position in canvas-local screen pixels.
+    context_menu: Option<(f32, f32)>,
     search_editing: bool,
     palette_open: bool,
     palette_query: String,
@@ -239,6 +241,7 @@ impl EditorView {
             layer_query: String::new(),
             collapsed_layers: HashSet::new(),
             layer_focus: false,
+            context_menu: None,
             search_editing: false,
             palette_open: false,
             palette_query: String::new(),
@@ -1028,6 +1031,60 @@ impl EditorView {
     }
 
     /// Arrow-key navigation over the visible layer tree.
+    /// Right click selects what is under the pointer and opens the menu,
+    /// except while text, a field or a composition owns input.
+    fn on_right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(origin) = self.stage_origin {
+            let (x, y) = self.screen_to_document(event.position, origin);
+            if let Some(id) = self.history.document().hit_test(x, y).map(|node| node.id.clone()) {
+                if !self.selected.contains(&id) {
+                    self.selected = vec![id];
+                }
+            }
+            let position = (
+                f32::from(event.position.x - origin.origin.x),
+                f32::from(event.position.y - origin.origin.y),
+            );
+            self.open_context_menu(position, window, cx);
+        }
+    }
+
+    /// Opens the context menu unless text input, IME or a dialog owns input.
+    fn open_context_menu(&mut self, position: (f32, f32), window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing_text.is_some() || self.editing_field.is_some()
+            || self.search_editing || self.palette_open || self.marked_range.is_some()
+        {
+            return;
+        }
+        self.focus_handle.focus(window);
+        self.context_menu = Some(position);
+        cx.notify();
+    }
+
+    /// Menu position for a selection made in the layer panel.
+    fn context_menu_at_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let position = self.selection_bounds().map(|(x, y, width, height)| (
+            f32::from(self.pan.x) + (x + width / 2.0) * self.zoom,
+            f32::from(self.pan.y) + (y + height / 2.0) * self.zoom,
+        )).unwrap_or((20.0, 20.0));
+        self.open_context_menu(position, window, cx);
+    }
+
+    fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
+        self.context_menu = None;
+        match action {
+            MenuAction::BringToFront => self.reorder_selected(true, true, cx),
+            MenuAction::SendToBack => self.reorder_selected(false, true, cx),
+            MenuAction::Group => self.group_selected(cx),
+            MenuAction::Ungroup => self.ungroup_selected(cx),
+            MenuAction::CreateComponent => self.create_component(cx),
+            MenuAction::Detach => self.detach_selected(cx),
+            MenuAction::Duplicate => self.duplicate_selected(cx),
+            MenuAction::Delete => self.delete_selected(cx),
+        }
+        cx.notify();
+    }
+
     fn navigate_layers(&mut self, delta: isize, cx: &mut Context<Self>) {
         let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
         let selected = self.selected.first().cloned().unwrap_or_default();
@@ -1370,6 +1427,7 @@ impl EditorView {
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
         self.layer_focus = false;
+        self.context_menu = None;
         let Some(origin) = self.stage_origin else { return };
         if self.pen_mode {
             self.start_pen_click(event.position, origin, cx);
@@ -1958,7 +2016,8 @@ impl EditorView {
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
-                if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
+                if self.context_menu.is_some() { self.context_menu = None; }
+                else if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
                 else if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
                 else if self.override_target.is_some() { self.override_target = None; }
                 else { self.selected.clear(); }
@@ -3036,6 +3095,7 @@ impl Render for EditorView {
             let toggle_id = id.clone();
             let drop_id = id.clone();
             let drag_id = id.clone();
+            let menu_row_id = id.clone();
             let move_id = id.clone();
             let intent = self.drop_intent.as_ref()
                 .filter(|(target, _)| target == &id).map(|(_, position)| *position);
@@ -3068,6 +3128,10 @@ impl Render for EditorView {
                         .overflow_hidden()
                         .pl(px(4.0 + depth as f32 * 12.0))
                         .pr(px(8.0))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, _, window, cx| {
+                            view.selected = vec![menu_row_id.clone()];
+                            view.context_menu_at_selection(window, cx);
+                        }))
                         .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
                             if event.click_count == 2 {
@@ -3204,6 +3268,40 @@ impl Render for EditorView {
             }
         }
 
+        let context_menu_rows: Vec<Div> = match self.context_menu {
+            Some((x, y)) => {
+                let count = self.selected.len();
+                let instance = self.selected.len() == 1 && self.history.document().nodes.iter()
+                    .any(|node| Some(&node.id) == self.selected.first() && node.kind == "canvasInstance");
+                let mut menu = div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .w(px(190.0))
+                    .py(px(4.0))
+                    .bg(rgb(0x232527))
+                    .border_1()
+                    .border_color(rgb(0x3a3a3a))
+                    .flex()
+                    .flex_col()
+                    .text_xs()
+                    .text_color(rgb(0xd8d8d8));
+                for (action, enabled) in context_menu_items(count, instance) {
+                    let (english, chinese) = menu_labels(action);
+                    let entry = div().px(px(10.0)).py(px(3.0))
+                        .text_color(rgb(if enabled { 0xd8d8d8 } else { 0x5a5a5a }))
+                        .child(format!("{chinese} · {english}"));
+                    menu = menu.child(if enabled {
+                        entry.cursor_pointer().on_mouse_down(MouseButton::Left,
+                            cx.listener(move |view, _, _, cx| view.run_menu_action(action, cx)))
+                    } else {
+                        entry
+                    });
+                }
+                vec![menu]
+            }
+            None => Vec::new(),
+        };
         if !recent_rows.is_empty() {
             rows.push(div().h(px(24.0)).px(px(8.0)).flex().items_center()
                 .text_xs().text_color(rgb(0x989898)).child("RECENT"));
@@ -3269,12 +3367,14 @@ impl Render for EditorView {
                             .min_w(px(0.0))
                             .overflow_hidden()
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
                             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_down))
                             .on_mouse_move(cx.listener(Self::on_mouse_move))
                             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
                             .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                            .children(context_menu_rows)
                             .child(canvas(
                                 |_, _, _| {},
                                 { let view = cx.weak_entity(); move |bounds, _, window, cx| {
@@ -4172,6 +4272,45 @@ fn align_shortcut(edge: &str) -> &'static str {
         "bottom" => "Alt+B",
         _ => "",
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuAction {
+    BringToFront,
+    SendToBack,
+    Group,
+    Ungroup,
+    CreateComponent,
+    Detach,
+    Duplicate,
+    Delete,
+}
+
+fn menu_labels(action: MenuAction) -> (&'static str, &'static str) {
+    match action {
+        MenuAction::BringToFront => ("Bring to front", "置顶"),
+        MenuAction::SendToBack => ("Send to back", "置底"),
+        MenuAction::Group => ("Group", "编组"),
+        MenuAction::Ungroup => ("Ungroup", "解组"),
+        MenuAction::CreateComponent => ("Create component", "创建组件"),
+        MenuAction::Detach => ("Detach instance", "脱离实例"),
+        MenuAction::Duplicate => ("Duplicate", "复制"),
+        MenuAction::Delete => ("Delete", "删除"),
+    }
+}
+
+/// Menu entries with their enabled state for the current selection.
+fn context_menu_items(selected: usize, instance: bool) -> Vec<(MenuAction, bool)> {
+    vec![
+        (MenuAction::BringToFront, selected >= 1),
+        (MenuAction::SendToBack, selected >= 1),
+        (MenuAction::Group, selected >= 2),
+        (MenuAction::Ungroup, selected == 1),
+        (MenuAction::CreateComponent, selected >= 1),
+        (MenuAction::Detach, instance),
+        (MenuAction::Duplicate, selected >= 1),
+        (MenuAction::Delete, selected >= 1),
+    ]
 }
 
 fn align_edge(key: &str) -> Option<&'static str> {
@@ -7083,6 +7222,33 @@ mod tests {
             assert_ne!(align_label_zh(edge), "对齐", "{edge}");
             assert!(align_shortcut(edge).starts_with("Alt+"), "{edge}");
             assert_eq!(align_edge(&align_shortcut(edge)[4..].to_lowercase()), Some(*edge));
+        }
+    }
+
+    #[test]
+    fn context_menu_entries_follow_the_selection() {
+        let none = context_menu_items(0, false);
+        assert!(none.iter().all(|(_, enabled)| !enabled));
+        let single = context_menu_items(1, false);
+        let enabled = |items: &[(MenuAction, bool)], action: MenuAction| {
+            items.iter().find(|(item, _)| *item == action).unwrap().1
+        };
+        assert!(enabled(&single, MenuAction::BringToFront));
+        assert!(!enabled(&single, MenuAction::Group));
+        assert!(enabled(&single, MenuAction::Ungroup));
+        assert!(!enabled(&single, MenuAction::Detach));
+        let instance = context_menu_items(1, true);
+        assert!(enabled(&instance, MenuAction::Detach));
+        let many = context_menu_items(3, false);
+        assert!(enabled(&many, MenuAction::Group));
+        assert!(!enabled(&many, MenuAction::Ungroup));
+        // Every action has a label pair.
+        for action in [MenuAction::BringToFront, MenuAction::SendToBack, MenuAction::Group,
+            MenuAction::Ungroup, MenuAction::CreateComponent, MenuAction::Detach,
+            MenuAction::Duplicate, MenuAction::Delete]
+        {
+            let (english, chinese) = menu_labels(action);
+            assert!(!english.is_empty() && !chinese.is_empty());
         }
     }
 
