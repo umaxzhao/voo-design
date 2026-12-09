@@ -1,0 +1,31 @@
+{
+  "name": "VOO MCP gateway Windows acceptance bundle",
+  "generatedAt": "2026-12-09",
+  "source": "Run `git rev-parse HEAD` in the bundle checkout for the exact source commit.",
+  "files": [
+    {
+      "path": "docs/windows-mcp-gateway-acceptance.md",
+      "sha256": "e2d42a247c575301c7d0979b8df3df5f6e5c9fa2c1984f8242c07c66a0b71d7c"
+    },
+    {
+      "path": "tests/e2e/verify-mcp-audit-export.mjs",
+      "sha256": "78dbfe356a63730543b66c689f8922b815366c35e421d5bd73620a4d0c91e2d8"
+    },
+    {
+      "path": "tests/e2e/helpers/mcp_http_client.mjs",
+      "sha256": "672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d"
+    },
+    {
+      "path": "tests/e2e/mcp_gateway.e2e.mjs",
+      "sha256": "1c9dff47cf66b4b82a415bc1214661b57b85e9f3ae34de1a20adfa4355de4034"
+    }
+  ],
+  "referenceArtifacts": [
+    {
+      "name": "VOO-Design-1.0.0-beta.16-linux-arm64.AppImage",
+      "sha256": "4237153c4cca12d3816421b95f6a84c55ba049fa28d302801549976daab1602f",
+      "note": "Linux arm64 smoke artifact from clean checkout b4c31886 with npm ci; not a Windows installer."
+    }
+  ],
+  "windowsInstaller": "Not built in this session. Record the artifact name and its Get-FileHash SHA256 on Windows; never substitute the Linux hash."
+}

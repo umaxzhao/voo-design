@@ -4,17 +4,38 @@ Run this after a Windows candidate build. The gateway is local-only by default; 
 
 ## Acceptance bundle
 
-- Source: the commit containing this file (`git rev-parse HEAD` in the bundle checkout). Feature commits: `7a25aa57`, `b9b5a20f`.
-- MCP client: `tests/e2e/helpers/mcp_http_client.mjs` (SHA-256 `672d1641a5994747812dccbf74960bcf9eb44bee9aaac385d8ebe89a1bc7439d`).
-- Headless bridge/canvas runner: `tests/e2e/mcp_gateway.e2e.mjs` (SHA-256 `1c9dff47cf66b4b82a415bc1214661b57b85e9f3ae34de1a20adfa4355de4034`).
-- Linux arm64 AppImage smoke artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage`, SHA-256 `4237153c4cca12d3816421b95f6a84c55ba049fa28d302801549976daab1602f` (clean checkout `b4c31886` with `npm ci`; `npm run dist` and `verify:package` passed with 2023 archive entries; not a Windows installer).
-- For the Windows installer, record the artifact name and run:
+Hashes and file list: `docs/windows-mcp-gateway-bundle/MANIFEST.json`.
+
+- `tests/e2e/helpers/mcp_http_client.mjs`: real MCP client checks.
+- `tests/e2e/mcp_gateway.e2e.mjs`: headless bridge, canvas, Settings UI and scope matrix.
+- `tests/e2e/verify-mcp-audit-export.mjs`: audit export whitelist and privacy check.
+- This document.
+- Linux arm64 reference artifact: `VOO-Design-1.0.0-beta.16-linux-arm64.AppImage` (not a Windows installer; its hash is in the manifest).
+
+Verify each bundle file on Windows and compare it with the manifest:
+
+```powershell
+Get-FileHash .\tests\e2e\verify-mcp-audit-export.mjs -Algorithm SHA256
+```
+
+For the Windows installer, record the artifact name and run:
 
 ```powershell
 Get-FileHash .\VOO-Design-<version>-win-x64.exe -Algorithm SHA256
 ```
 
 Do not substitute the Linux hash for the Windows installer hash.
+
+## Shortest audit verification
+
+1. In Settings → MCP click `Export audit`; the hint must say the file has no arguments, document text or token.
+2. Run the verifier on the downloaded file:
+
+```powershell
+node tests/e2e/verify-mcp-audit-export.mjs .\voo-mcp-audit-<timestamp>.json
+```
+
+Expected: `MCP audit export verified: N entries, fields at,durationMs,errorCode,ok,scope,tool` and exit code 0. The verifier fails on any extra field, a token-like value, or a forbidden key such as `arguments`, `prompt`, `content` or `token`.
 
 ## Build and packaging
 
