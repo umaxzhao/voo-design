@@ -20,18 +20,20 @@ const rect = {
 const decode = async (blob) =>
   new TextDecoder().decode(new Uint8Array(await blob.arrayBuffer()));
 
-const build = (nodes, options = {}) =>
-  buildPresentationPptx(
+const build = (nodes, options = {}) => {
+  const { page = {}, ...rest } = options;
+  return buildPresentationPptx(
     {
       title: "deck",
       width: 393,
       height: 852,
       pages: [
-        { id: "p1", doc: { version: 2, width: 393, height: 852, nodes }, notes: "" },
+        { id: "p1", doc: { version: 2, width: 393, height: 852, nodes, ...page }, notes: "" },
       ],
     },
-    { renderPage: async () => ({ bytes: new Uint8Array([1]), width: 1, height: 1 }), ...options },
+    { renderPage: async () => ({ bytes: new Uint8Array([1]), width: 1, height: 1 }), ...rest },
   );
+};
 
 const TINY_PNG = Uint8Array.from(
   Buffer.from(
@@ -384,6 +386,37 @@ describe("presentation PPTX", () => {
     expect(warnings).toEqual([{ pageId: "p1", reason: "blend-mode" }]);
     // The whole page is one picture, so the native text is gone by design.
     expect(await decode(blob)).not.toContain("今日训练");
+  });
+
+  it("crops a single topmost blend leaf on an opaque page", async () => {
+    const blended = { ...rect, id: "r-blend", blendMode: "multiply" };
+    const { blob, warnings } = await build([text, blended], {
+      page: { backgroundColor: "#ffffff" },
+      renderPage: async () => ({ bytes: TINY_PNG, width: 393, height: 852, mimeType: "image/png" }),
+    });
+    expect(warnings).toEqual([]);
+    const xml = await decode(blob);
+    expect(xml).toContain("今日训练");
+    expect(xml).toMatch(/<a:srcRect[^>]*\/>/);
+  });
+
+  it("still rasterises when a layer paints above the blend", async () => {
+    const blended = { ...rect, id: "r-blend", blendMode: "multiply" };
+    const { warnings } = await build([blended, text], {
+      page: { backgroundColor: "#ffffff" },
+      renderPage: async () => ({ bytes: TINY_PNG, width: 393, height: 852, mimeType: "image/png" }),
+    });
+    expect(warnings).toEqual([{ pageId: "p1", reason: "blend-mode" }]);
+  });
+
+  it("keeps an image shadow instead of silently dropping it", async () => {
+    const image = { id: "img-shadow", kind: "image", imageId: "img1", x: 10, y: 10, width: 100, height: 80,
+      fill: "transparent", opacity: 1, rotation: 0,
+      shadow: { enabled: true, color: "#000000", opacity: 50, blur: 4, offsetX: 2, offsetY: 2 } };
+    const { blob } = await build([image], {
+      resolveImage: async () => ({ bytes: TINY_PNG, width: 1, height: 1, mimeType: "image/png" }),
+    });
+    expect(await decode(blob)).toContain("outerShdw");
   });
 
   it("falls back only for conic gradients", async () => {

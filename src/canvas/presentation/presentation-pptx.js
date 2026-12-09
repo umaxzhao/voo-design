@@ -580,6 +580,67 @@ function pageTree(doc) {
   return { items, leavesOf };
 }
 
+/**
+ * Option 2 for a blend mode page: when there is exactly one blend leaf, it is
+ * the topmost painted layer and the page background is opaque, the full-page
+ * composite can be placed as a picture cropped to that leaf's bounds. Every
+ * other layer stays native, and the picture's pixels are the same composite the
+ * whole-page fallback used.
+ */
+function pageHasOpaqueBackdrop(doc) {
+  const opaque = (color, alpha = 1) =>
+    typeof color === "string" &&
+    color !== "transparent" &&
+    alpha === 1 &&
+    Boolean(parseColor(color));
+  if (opaque(doc.backgroundColor)) return true;
+  // Opening a document promotes its page background onto the root Frame.
+  const frame = doc.nodes.find(
+    (node) => node.kind === "group" && (node.isFrame || node.frame),
+  );
+  return Boolean(frame && opaque(frame.fill, frame.fillOpacity ?? 1));
+}
+
+function blendRasterPlan(doc, tree = pageTree(doc)) {
+  if (tree.reason) return null;
+  if (!pageHasOpaqueBackdrop(doc)) return null;
+  const leaves = tree.leavesOf(tree.items);
+  const blends = leaves.filter(
+    (node) => node.blendMode && node.blendMode !== "source-over",
+  );
+  if (blends.length !== 1) return null;
+  const node = blends[0];
+  if (leaves[leaves.length - 1] !== node) return null;
+  if (node.x >= doc.width || node.y >= doc.height) return null;
+  if (node.x + node.width <= 0 || node.y + node.height <= 0) return null;
+  // Everything about the leaf except the blend must be exportable.
+  if (nodeReason({ ...node, blendMode: "source-over" })) return null;
+  return { node };
+}
+
+/** The picture frame and source crop for a blend region, clamped to the page. */
+function blendRegion(node, imageWidth, imageHeight) {
+  const left = Math.max(0, node.x);
+  const top = Math.max(0, node.y);
+  const right = Math.min(imageWidth, node.x + node.width);
+  const bottom = Math.min(imageHeight, node.y + node.height);
+  return {
+    frame: {
+      ...node,
+      x: left,
+      y: top,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top),
+    },
+    sourceRect: {
+      left: left / imageWidth,
+      top: top / imageHeight,
+      right: (imageWidth - right) / imageWidth,
+      bottom: (imageHeight - bottom) / imageHeight,
+    },
+  };
+}
+
 function pageReason(page, size) {
   const doc = page?.doc;
   if (!doc || !Array.isArray(doc.nodes)) return "missing-native-scene";
@@ -609,8 +670,10 @@ function pageReason(page, size) {
     return "complex-page-style";
   const tree = pageTree(doc);
   if (tree.reason) return tree.reason;
+  const plan = blendRasterPlan(doc, tree);
   for (const node of tree.leavesOf(tree.items)) {
     const reason = nodeReason(node);
+    if (reason === "blend-mode" && plan?.node === node) continue;
     if (reason) return reason;
   }
   return null;
@@ -658,6 +721,7 @@ async function editableShapes(
   media,
   entries,
   cache,
+  blendRaster = null,
 ) {
   const images = [];
   const tree = pageTree(page.doc);
@@ -666,6 +730,17 @@ async function editableShapes(
   const emitLeaf = async (node) => {
     const id = nextId;
     nextId += 1;
+    if (blendRaster && node.id === blendRaster.nodeId) {
+      const relationshipId = `rId${3 + images.length}`;
+      images.push([relationshipId, "image", `../media/${blendRaster.path}`]);
+      return pictureXml(
+        id,
+        blendRaster.frame,
+        relationshipId,
+        scale,
+        blendRaster.sourceRect,
+      );
+    }
     if (node.kind === "image") {
       if (typeof resolveImage !== "function")
         return { reason: "image-resolver-unavailable" };
@@ -711,6 +786,23 @@ async function editableShapes(
 
 async function pageParts(page, index, reason, options, state, size) {
   const { entries, media, cache, warnings } = state;
+  let blendRaster = null;
+  if (!reason) {
+    const plan = blendRasterPlan(page.doc);
+    if (plan) {
+      if (typeof options.renderPage !== "function") reason = "blend-mode";
+      else {
+        throwIfAborted(options.signal);
+        const image = validateImage(await options.renderPage(page));
+        throwIfAborted(options.signal);
+        const region = blendRegion(plan.node, image.width, image.height);
+        if (region.frame.width > 0 && region.frame.height > 0) {
+          const path = registerMedia(image, media, entries);
+          blendRaster = { nodeId: plan.node.id, path, ...region };
+        } else reason = "blend-mode";
+      }
+    }
+  }
   let built = reason
     ? null
     : await editableShapes(
@@ -721,6 +813,7 @@ async function pageParts(page, index, reason, options, state, size) {
         media,
         entries,
         cache,
+        blendRaster,
       );
   if (built?.reason) reason = built.reason;
   if (reason) {
