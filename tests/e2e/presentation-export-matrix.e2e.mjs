@@ -181,8 +181,10 @@ await withEditorBrowser(async ({ page }) => {
         }
         pageStats.push({ slide: index, texts: texts.length, shapes, pictures, groups, raster: isRaster });
       }
-      console.log("editability:", JSON.stringify(pageStats), "rasterRate", rasterized / 6);
       assert.equal(rasterized, 1, "only the special-effect page rasterises");
+      const mediaSizes = names.filter((name) => /^ppt\/media\//.test(name)).map((name) => ({ name, bytes: entries[name].length }));
+      console.log("media sizes:", JSON.stringify(mediaSizes), "pptx", baseline.bytes.length);
+      console.log("editability:", JSON.stringify(pageStats), "rasterRate", rasterized / 6);
       summary.pptx = { bytes: baseline.bytes.length, slideSize: `${slideSize[1]}x${slideSize[2]}`, slides: slides.length };
     } else {
       const text = baseline.bytes.toString("latin1");
