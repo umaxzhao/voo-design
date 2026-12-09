@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { CN_STYLES } from "../../src/canvas/cn_styles_index.js";
+import { STRINGERS_APP_TYPES } from "../../src/canvas/stringers_styles_index.js";
+
+const ROOT = resolve(__dirname, "../..");
+const spec = (slug) => readFileSync(resolve(ROOT, "public/community/design-md", slug, "DESIGN.md"), "utf8");
+const frontmatter = (md) => md.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
+const field = (fm, key) => fm.match(new RegExp(`^${key}:\\s*"?(.*?)"?$`, "m"))?.[1]?.trim() ?? "";
+const colour = (fm, key) => fm.match(new RegExp(`^\\s+${key}:\\s*"(#[0-9A-Fa-f]{6})"`, "m"))?.[1]?.toUpperCase() ?? "";
+const luminance = (hex) => {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i], 0);
+};
+
+describe("cn DESIGN.md and index agree", () => {
+  it("keeps the slug, heading and taglines in sync with the spec", () => {
+    for (const style of CN_STYLES) {
+      const md = spec(style.slug);
+      const fm = frontmatter(md);
+      expect(field(fm, "name"), style.slug).toBe(style.slug);
+      const heading = md.match(/^#\s+(.+?)\s+·\s+设计规范/m)?.[1];
+      expect(heading, style.slug).toBe(style.nameZh);
+      const description = field(fm, "description");
+      expect(description.startsWith(style.tagline), style.slug).toBe(true);
+    }
+  });
+
+  it("maps the spec colours onto the indexed roles", () => {
+    for (const style of CN_STYLES) {
+      const fm = frontmatter(spec(style.slug));
+      expect(style.colors.paper, style.slug).toBe(colour(fm, "canvas"));
+      expect(style.colors.ink, style.slug).toBe(colour(fm, "ink"));
+      expect(style.colors.line, style.slug).toBe(colour(fm, "hairline"));
+      const roleNames = new Set(["canvas", "surface", "raised", "ink", "ink-2", "hairline"]);
+      const accent = [...fm.matchAll(/^\s+([\w-]+):\s*"(#[0-9A-Fa-f]{6})"/gm)].find((m) => !roleNames.has(m[1]))?.[2]?.toUpperCase();
+      expect(style.colors.brand, style.slug).toBe(accent);
+      expect(style.mode, style.slug).toBe(luminance(style.colors.paper) > 0.5 ? "light" : "dark");
+    }
+  });
+
+  it("uses a declared gallery family for every style", () => {
+    const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
+    for (const style of CN_STYLES) expect(families, style.slug).toContain(style.appTypes[0]);
+  });
+});
