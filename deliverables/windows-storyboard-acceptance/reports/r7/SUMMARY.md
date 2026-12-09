@@ -4,7 +4,7 @@ Status: **PASSED** (real Qwen, in-app MCP gateway)
 
 - Host: Windows 11 Pro 10.0.26100, PowerShell 5.1, Node v24.22.3 (`Umax`, 192.168.3.16).
 - Main installed app: PID 21460 (`C:\Program Files\VOO Design\voo-design-tauri.exe`) was never closed or replaced.
-- Candidate: `C:\Data\voo_r7` worktree of `origin/integration/editor-ui-fixes` at `8e20ac9c`, built as the Electron desktop app (Electron 43.8.0) into `C:\Data\voo_r7\release\win-unpacked`, then packaged as the unsigned NSIS installer `VOO-Design-1.0.0-beta.16-win-x64-setup.exe` (118,922,590 B, SHA-256 `7B7E5DF27CF55359CA91FBBCD98588E3AE7F552EF8F182BBA121D9325EA48DE2`).
+- Candidate: `C:\Data\voo_r7` worktree of `origin/integration/editor-ui-fixes` at `8e20ac9c`, built as the Electron desktop app (Electron 43.8.0) into `C:\Data\voo_r7\release\win-unpacked`, then packaged as the unsigned NSIS installer `VOO-Design-1.0.0-beta.16-win-x64-setup.exe` (146,212,929 B, SHA-256 `7B7E5DF27CF55359CA91FBBCD98588E3AE7F552EF8F182BBA121D9325EA48DE2`).
 - Isolated profile: `C:\Data\r7_profile` (`--user-data-dir=C:\Data\r7_profile\Chromium`), CDP on 9227, CLI bridge on 4180.
 - Authoritative final report: `storyboard-agent.json` (13,735 B, SHA-256 `f54fbcf7…cdb5`), synced from `C:\Data\deliverables\windows-storyboard-acceptance\r7`. The `storyboard-agent.windows-final.*` copies are byte-identical.
 
