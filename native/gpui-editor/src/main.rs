@@ -16,6 +16,49 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use view::EditorView;
 
+/// Apply one `key=value` text property, validating keys and values.
+fn apply_text_property(document: &mut document::Document, id: &str, key: &str, value: &str) -> Result<(), String> {
+    let number = || value.parse::<f32>().map_err(|_| format!("{key} must be a number, got {value:?}"));
+    match key {
+        "text" => {
+            let node = document.nodes.iter_mut().find(|node| node.id == id).ok_or_else(|| format!("missing layer {id}"))?;
+            node.extra.insert("text".into(), serde_json::Value::String(value.to_owned()));
+            Ok(())
+        }
+        "fontFamily" => {
+            if value.trim().is_empty() { return Err("fontFamily must not be empty".into()); }
+            let node = document.nodes.iter_mut().find(|node| node.id == id).ok_or_else(|| format!("missing layer {id}"))?;
+            node.extra.insert("fontFamily".into(), serde_json::Value::String(value.to_owned()));
+            Ok(())
+        }
+        "fontSize" => document.set_font_size(id, number()?),
+        "fontWeight" => document.set_font_weight(id, value),
+        "fill" => document.set_fill(id, value),
+        "align" => document.set_text_align(id, value),
+        "italic" => document.set_italic(id, matches!(value, "1" | "true" | "yes")),
+        "lineHeight" => {
+            let height = number()?;
+            if height <= 0.0 { return Err("lineHeight must be positive".into()); }
+            let node = document.nodes.iter_mut().find(|node| node.id == id).ok_or_else(|| format!("missing layer {id}"))?;
+            node.extra.insert("lineHeight".into(), serde_json::Value::from(height));
+            Ok(())
+        }
+        "letterSpacing" => {
+            let spacing = number()?;
+            let node = document.nodes.iter_mut().find(|node| node.id == id).ok_or_else(|| format!("missing layer {id}"))?;
+            node.extra.insert("letterSpacing".into(), serde_json::Value::from(spacing));
+            Ok(())
+        }
+        "underline" | "strikethrough" => {
+            let flag = matches!(value, "1" | "true" | "yes");
+            let node = document.nodes.iter_mut().find(|node| node.id == id).ok_or_else(|| format!("missing layer {id}"))?;
+            node.extra.insert(key.into(), serde_json::Value::Bool(flag));
+            Ok(())
+        }
+        other => Err(format!("unknown text property {other}")),
+    }
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().collect();
     if args.get(1).map(String::as_str) == Some("--export-svg") {
@@ -27,6 +70,51 @@ fn main() -> ExitCode {
             std::fs::write(output, view::document_to_svg(&project.document, &project.assets))
                 .map_err(|error| error.to_string())
         }) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--text") {
+        let (Some(input), Some(output), Some(targets)) = (args.get(2), args.get(3), args.get(4)) else {
+            eprintln!("usage: voo-gpui-editor --text <in.voo> <out.voo> <id[,id...]> key=value ...");
+            return ExitCode::FAILURE;
+        };
+        let run = || -> Result<(), String> {
+            let mut project = voo::Project::open(input)?;
+            let ids: Vec<String> = targets.split(',').map(str::to_owned).collect();
+            for id in &ids {
+                let node = project.document.nodes.iter().find(|node| &node.id == id)
+                    .ok_or_else(|| format!("missing layer {id}"))?;
+                if node.kind != "text" {
+                    return Err(format!("{id} is not a text layer"));
+                }
+            }
+            for pair in &args[5..] {
+                let (key, value) = pair.split_once('=').ok_or("text properties are key=value")?;
+                for id in &ids {
+                    apply_text_property(&mut project.document, id, key, value)?;
+                }
+            }
+            project.path = std::path::PathBuf::from(output);
+            project.save()
+        };
+        return match run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
+    if args.get(1).map(String::as_str) == Some("--layout") {
+        let (Some(input), Some(output)) = (args.get(2), args.get(3)) else {
+            eprintln!("usage: voo-gpui-editor --layout <in.voo> <out.voo>");
+            return ExitCode::FAILURE;
+        };
+        let run = || -> Result<(), String> {
+            let mut project = voo::Project::open(input)?;
+            project.document.reflow();
+            project.path = std::path::PathBuf::from(output);
+            project.save()
+        };
+        return match run() {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
