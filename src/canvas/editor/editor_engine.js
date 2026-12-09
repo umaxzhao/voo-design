@@ -924,6 +924,9 @@ export function createEditor({
         maskTools: ctrl.maskTools,
         glAdjustments,
         bypassAdjustments,
+        // The workspace compositor paints through this pass; without the
+        // index it submits every layer to CanvasKit on the first frame.
+        spatialIndex: getSpatialIndex(currentDoc),
         docVersion: motionTime === null ? docVersion : `${docVersion}:${motionTime}`,
         renderVersion,
       });
