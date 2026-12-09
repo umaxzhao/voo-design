@@ -1647,15 +1647,12 @@ impl EditorView {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_field = None,
                 "enter" | "return" => self.commit_field(field, cx),
-                "backspace" => { self.field_draft.pop(); }
-                key if key.chars().count() == 1
-                    && key.chars().all(|character| character.is_ascii_alphanumeric() || ".#-_".contains(character)) => {
-                    self.field_draft.push_str(key);
+                key if !modifiers.control && !modifiers.platform => {
+                    apply_edit_key(&mut self.field_draft, &mut self.text_caret,
+                        &mut self.text_anchor, key, modifiers.shift);
                 }
                 _ => {}
             }
-            self.text_caret = self.field_draft.len();
-            self.text_anchor = self.text_caret;
             cx.notify();
             return;
         }
@@ -3757,6 +3754,56 @@ fn move_caret_line(text: &str, caret: usize, up: bool, preferred_x: Option<f32>,
     (best, x)
 }
 
+/// Apply a key to a simple single-buffer editor. Returns whether the text
+/// changed; `anchor` follows the caret unless shift is held.
+fn apply_edit_key(text: &mut String, caret: &mut usize, anchor: &mut usize, key: &str, shift: bool) -> bool {
+    let mut changed = false;
+    let selection = (*anchor != *caret)
+        .then(|| ((*anchor).min(*caret), (*anchor).max(*caret)));
+    let replaces = matches!(key, "backspace" | "delete") || key.chars().count() == 1;
+    if let (Some((start, end)), true) = (selection, replaces) {
+        text.replace_range(start..end, "");
+        *caret = start;
+        *anchor = start;
+        changed = true;
+        // Backspace/delete with a selection only remove that selection.
+        if matches!(key, "backspace" | "delete") {
+            return true;
+        }
+    }
+    match key {
+        "left" => *caret = previous_boundary(text, *caret),
+        "right" => *caret = next_boundary(text, *caret),
+        "home" => *caret = 0,
+        "end" => *caret = text.len(),
+        "backspace" => {
+            let start = previous_boundary(text, *caret);
+            if start < *caret {
+                text.replace_range(start..*caret, "");
+                *caret = start;
+                changed = true;
+            }
+        }
+        "delete" => {
+            let end = next_boundary(text, *caret);
+            if end > *caret {
+                text.replace_range(*caret..end, "");
+                changed = true;
+            }
+        }
+        key if key.chars().count() == 1 => {
+            text.insert_str(*caret, key);
+            *caret += key.len();
+            changed = true;
+        }
+        _ => {}
+    }
+    if !shift {
+        *anchor = *caret;
+    }
+    changed
+}
+
 fn previous_boundary(text: &str, index: usize) -> usize {
     text[..index.min(text.len())].char_indices().next_back().map(|(index, _)| index).unwrap_or(0)
 }
@@ -5668,6 +5715,41 @@ mod tests {
         assert_eq!(marked_parts("中文", Some(&(1..3))), ("中文", "", ""));
         assert_eq!(marked_parts("abc", Some(&(2..9))), ("abc", "", ""));
         assert_eq!(marked_parts("abc", Some(&(3..1))), ("abc", "", ""));
+    }
+
+    #[test]
+    fn field_editing_moves_and_edits_at_the_caret() {
+        let mut text = String::from("abc");
+        let (mut caret, mut anchor) = (3, 3);
+        // move left twice, then type
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", false);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", false);
+        assert_eq!((caret, anchor), (1, 1));
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "X", false);
+        assert_eq!(text, "aXbc");
+        assert_eq!((caret, anchor), (2, 2));
+        // delete forward and backspace
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "delete", false);
+        assert_eq!(text, "aXc");
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
+        assert_eq!((text.as_str(), caret), ("ac", 1));
+        // home/end
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "home", false);
+        assert_eq!(caret, 0);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "end", false);
+        assert_eq!(caret, 2);
+        // shift extends the selection; typing replaces it
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "left", true);
+        assert_eq!((caret, anchor), (1, 2));
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "Z", false);
+        assert_eq!((text.as_str(), caret, anchor), ("aZ", 2, 2));
+        // CJK boundaries
+        let mut text = String::from("中文");
+        let (mut caret, mut anchor) = (0, 0);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "right", false);
+        assert_eq!(caret, 3);
+        apply_edit_key(&mut text, &mut caret, &mut anchor, "backspace", false);
+        assert_eq!((text.as_str(), caret), ("文", 0));
     }
 
     #[test]
