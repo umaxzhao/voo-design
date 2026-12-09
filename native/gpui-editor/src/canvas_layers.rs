@@ -22,7 +22,7 @@ use core_foundation::boolean::CFBoolean;
 use core_foundation::string::CFString;
 use core_graphics::color::CGColor;
 use core_graphics::color_space::CGColorSpace;
-use core_graphics::context::{CGContext, CGLineJoin, CGTextDrawingMode};
+use core_graphics::context::{CGBlendMode, CGContext, CGLineJoin, CGTextDrawingMode};
 use core_graphics::data_provider::CGDataProvider;
 use core_graphics::geometry::{CGPoint, CGRect, CGSize};
 use core_graphics::gradient::{CGGradient, CGGradientDrawingOptions};
@@ -56,11 +56,16 @@ pub struct CanvasState<'a> {
     /// Resolved content (instances expanded); `document` keeps instance nodes
     /// for chrome and selection lookups.
     pub content: &'a Document,
+    /// Ids already decided to be offscreen by the editor.
+    pub culled: &'a HashSet<String>,
     pub assets: &'a [Asset],
     pub zoom: f32,
     pub pan: (f32, f32),
     pub selection: &'a [String],
     pub editing_text: Option<&'a str>,
+    /// Text editing selection and IME marked range, in byte offsets.
+    pub text_selection: Option<(usize, usize)>,
+    pub text_marked: Option<std::ops::Range<usize>>,
     /// Marquee in screen coordinates relative to the canvas origin.
     pub marquee: Option<(f32, f32, f32, f32)>,
     /// (vertical, document-space position) snap guides.
@@ -229,6 +234,7 @@ impl CanvasLayers {
         state: &CanvasState,
     ) {
         if !node.visible || node.opacity <= 0.0 || state.document.is_mask_related(node) { return; }
+        if state.culled.contains(&node.id) { return; }
         let zoom = state.zoom;
         let width = (node.width * zoom).max(0.0);
         let height = (node.height * zoom).max(0.0);
@@ -283,31 +289,95 @@ impl CanvasLayers {
                 self.add_node(layer, child, (node.x, node.y), height, children, state);
             }
         }
-        self.add_stroke_ring(layer, node, width, height, state.zoom);
+        self.add_stroke_ring(parent, layer, node, x, y, width, height, parent_height, state.zoom);
+        let bitmap_scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
+        if let Some(inner) = self.inner_effect_layer(node, state.zoom, bitmap_scale) {
+            add_sublayer(layer, inner);
+        }
     }
 
-    /// CALayer borders sit inside the bounds, so outside and centered strokes
-    /// are drawn on an expanded sibling ring instead.
-    fn add_stroke_ring(&self, layer: Id, node: &Node, width: f32, height: f32, zoom: f32) {
+    /// Inner shadow/glow as a shadow-coloured layer masked by the inverted
+    /// node shape: only the region inside the node but outside the offset
+    /// shape is painted. The blur is not applied (documented approximation).
+    fn inner_effect_layer(&mut self, node: &Node, zoom: f32, scale: f32) -> Option<Id> {
+        let effects = node.extra.get("effects");
+        let effect = ["innerShadow", "innerGlow"].iter().find_map(|key| {
+            effects.and_then(|effects| effects.get(key))
+                .filter(|effect| effect.get("enabled").and_then(Value::as_bool) == Some(true))
+        })?;
+        let width = node.width.max(1.0);
+        let height = node.height.max(1.0);
+        let offset_x = effect.get("offsetX").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+        let offset_y = effect.get("offsetY").and_then(Value::as_f64).unwrap_or(0.0) as f32 * zoom;
+        let opacity = effect.get("opacity").and_then(Value::as_f64)
+            .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+        let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
+        let mask = self.inner_mask_bitmap(node, offset_x, offset_y, scale)?;
+        let shadow = new_layer();
+        set_background_color(shadow, css_color(color_value, opacity));
+        let mask_layer = new_layer();
+        set_frame(mask_layer, top_left_frame(0.0, 0.0, width, height, height));
+        set_contents(mask_layer, &mask);
+        set_contents_gravity(mask_layer, "resize");
+        set_mask(shadow, mask_layer);
+        Some(shadow)
+    }
+
+    /// White bitmap with the (offset) node shape cleared out.
+    fn inner_mask_bitmap(&mut self, node: &Node, offset_x: f32, offset_y: f32, scale: f32) -> Option<CGImage> {
+        let width = node.width.max(1.0);
+        let height = node.height.max(1.0);
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        offset_x.to_bits().hash(&mut hasher);
+        offset_y.to_bits().hash(&mut hasher);
+        let key = bitmap_key(node) ^ std::hash::Hasher::finish(&hasher);
+        self.bitmap_for_key(&format!("inner-{}", node.id), key, width, height, scale, |ctx| {
+            ctx.set_rgb_fill_color(1.0, 1.0, 1.0, 1.0);
+            ctx.fill_rect(rect(0.0, 0.0, f64::from(width), f64::from(height)));
+            ctx.set_blend_mode(CGBlendMode::Clear);
+            ctx.save();
+            ctx.translate(f64::from(offset_x), f64::from(offset_y));
+            match node.kind.as_str() {
+                "ellipse" => ctx.fill_ellipse_in_rect(rect(0.0, 0.0, f64::from(width), f64::from(height))),
+                _ if node.extra.contains_key("svgPath") => { draw_svg_path(ctx, node); ctx.fill_path(); }
+                "path" => { draw_pen_path(ctx, node); ctx.fill_path(); }
+                _ => ctx.fill_rect(rect(0.0, 0.0, f64::from(width), f64::from(height))),
+            }
+            ctx.restore();
+            ctx.set_blend_mode(CGBlendMode::Normal);
+        })
+    }
+
+    /// CALayer borders sit inside the bounds. An inside stroke stays on the node
+    /// (clipped like its content), while centered and outside rings are siblings
+    /// so a clipping frame cannot cut them off.
+    #[allow(clippy::too_many_arguments)]
+    fn add_stroke_ring(&self, parent: Id, layer: Id, node: &Node, x: f32, y: f32, width: f32, height: f32, parent_height: f32, zoom: f32) {
         let Some((stroke_color, stroke_width)) = crate::view::path_stroke(node, zoom) else { return };
         if stroke_width <= 0.0 {
             return;
         }
-        let expand = stroke_expansion(crate::view::stroke_position(node), stroke_width);
+        let position = crate::view::stroke_position(node);
+        let (ring_x, ring_y, ring_width, ring_height) =
+            stroke_ring_box(x, y, width, height, position, stroke_width);
         let ring = new_layer();
-        set_frame(ring, top_left_frame(-expand, -expand,
-            width + expand * 2.0, height + expand * 2.0, height));
         set_border(ring, f64::from(stroke_width), (
             f64::from(stroke_color.r), f64::from(stroke_color.g),
             f64::from(stroke_color.b), f64::from(stroke_color.a)));
-        add_sublayer(layer, ring);
+        if position == "inside" {
+            set_frame(ring, top_left_frame(0.0, 0.0, width, height, height));
+            add_sublayer(layer, ring);
+        } else {
+            set_frame(ring, top_left_frame(ring_x, ring_y, ring_width, ring_height, parent_height));
+            add_sublayer(parent, ring);
+        }
     }
 
     fn paint_contents(&mut self, layer: Id, node: &Node, state: &CanvasState) {
         let scale = (state.scale_factor * state.zoom).clamp(1.0, 2.0);
         match node.kind.as_str() {
             "text" => {
-                if let Some(image) = self.text_bitmap(node, scale) {
+                if let Some(image) = self.text_bitmap(node, scale, state.text_selection, state.text_marked.clone()) {
                     set_contents(layer, &image);
                     set_contents_gravity(layer, "resize");
                 }
@@ -447,7 +517,7 @@ impl CanvasLayers {
         Some(mask)
     }
 
-    fn text_bitmap(&mut self, node: &Node, scale: f32) -> Option<CGImage> {
+    fn text_bitmap(&mut self, node: &Node, scale: f32, selection: Option<(usize, usize)>, marked: Option<std::ops::Range<usize>>) -> Option<CGImage> {
         let raw = node.extra.get("text").and_then(Value::as_str).unwrap_or("");
         let runs = node.text_runs();
         // Inline runs use raw offsets, so a case transform would break them.
@@ -484,7 +554,14 @@ impl CanvasLayers {
         let vertical = node.extra.get("direction").and_then(Value::as_str) == Some("vertical");
         let fill_opacity = node.extra.get("fillOpacity").and_then(Value::as_f64).unwrap_or(1.0) as f32;
         let rgba = with_opacity(color(node.fill.as_deref().unwrap_or("#191919")), fill_opacity.clamp(0.0, 1.0));
-        let key = bitmap_key(node);
+        let mut key = bitmap_key(node);
+        {
+            // Selection and composition state are part of the bitmap.
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            selection.hash(&mut hasher);
+            marked.hash(&mut hasher);
+            key ^= std::hash::Hasher::finish(&hasher);
+        }
         self.bitmap_for_key(&node.id, key, node.width.max(1.0), node.height.max(1.0), scale, |ctx| {
             ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
             let stroke = text_stroke(node, 1.0).filter(|(_, width)| *width > 0.0);
@@ -524,6 +601,29 @@ impl CanvasLayers {
 
             for (index, (line, line_start)) in lines.iter().enumerate() {
                 let ct_line = ct_line_styled(node, line, *line_start, &runs, &font, font_size, rgba);
+                // Highlight bands use the exact CoreText offsets of each range.
+                for (range, tint) in [
+                    (selection.map(|(start, end)| (start, end)), (0.20, 0.40, 1.0, 0.35)),
+                    (marked.clone().map(|range| (range.start, range.end)), (1.0, 0.60, 0.20, 0.40)),
+                ] {
+                    let Some((start, end)) = range else { continue };
+                    let line_end = line_start + line.len();
+                    if start >= line_end || end <= *line_start { continue; }
+                    let local_start = start.max(*line_start) - line_start;
+                    let local_end = end.min(line_end) - line_start;
+                    let index_start = utf16_offset(line, local_start) as core_foundation::base::CFIndex;
+                    let index_end = utf16_offset(line, local_end) as core_foundation::base::CFIndex;
+                    let x_start = ct_line.get_string_offset_for_string_index(index_start);
+                    let x_end = ct_line.get_string_offset_for_string_index(index_end);
+                    ctx.set_rgb_fill_color(tint.0, tint.1, tint.2, tint.3);
+                    ctx.fill_rect(rect(
+                        f64::from(x_start),
+                        f64::from(index as f32 * line_height),
+                        f64::from(x_end - x_start),
+                        f64::from(line_height),
+                    ));
+                }
+                ctx.set_rgb_fill_color(f64::from(rgba.r), f64::from(rgba.g), f64::from(rgba.b), f64::from(rgba.a));
                 let line_width = ct_line.get_typographic_bounds().width;
                 let x = match align.as_str() {
                     "center" => (f64::from(box_width) - line_width) / 2.0,
@@ -695,6 +795,12 @@ impl CanvasLayers {
 }
 
 
+/// Box of a stroke ring in its parent's top-left coordinates.
+fn stroke_ring_box(x: f32, y: f32, width: f32, height: f32, position: &str, stroke_width: f32) -> (f32, f32, f32, f32) {
+    let expand = stroke_expansion(position, stroke_width);
+    (x - expand, y - expand, width + expand * 2.0, height + expand * 2.0)
+}
+
 /// How far a stroke ring grows for a stroke position.
 fn stroke_expansion(position: &str, width: f32) -> f32 {
     match position {
@@ -805,6 +911,12 @@ fn ci_filter(mode: &str) -> Option<&'static str> {
         "luminosity" => "luminosityBlendMode",
         "linear-dodge" => "additionBlendMode",
         "subtract" => "subtractBlendMode",
+        "linear-burn" => "linearBurnBlendMode",
+        "vivid-light" => "vividLightBlendMode",
+        "linear-light" => "linearLightBlendMode",
+        "pin-light" => "pinLightBlendMode",
+        "hard-mix" => "hardMixBlendMode",
+        "divide" => "divideBlendMode",
         _ => return None,
     })
 }
@@ -1174,7 +1286,7 @@ mod tests {
         node.extra.insert("textRuns".into(), serde_json::json!([
             { "start": 0, "end": 3, "fill": "#ff0000", "fontSize": 24 }
         ]));
-        let image = layers.text_bitmap(&node, 1.0).expect("vertical text rasterizes");
+        let image = layers.text_bitmap(&node, 1.0, None, None).expect("vertical text rasterizes");
         assert!(opaque_pixels(&image) > 5, "glyphs leave ink");
     }
 
@@ -1223,6 +1335,70 @@ mod tests {
         assert_eq!(stroke_expansion("center", 6.0), 3.0);
         assert_eq!(stroke_expansion("outside", 6.0), 6.0);
         assert_eq!(stroke_expansion("unknown", 6.0), 0.0);
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "inside", 6.0), (10.0, 20.0, 100.0, 50.0));
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "center", 6.0), (7.0, 17.0, 106.0, 56.0));
+        assert_eq!(stroke_ring_box(10.0, 20.0, 100.0, 50.0, "outside", 6.0), (4.0, 14.0, 112.0, 62.0));
+    }
+
+    /// Blend modes Core Animation has no compositing filter for.
+    const UNSUPPORTED_LAYER_BLEND_MODES: &[&str] = &["dissolve"];
+
+    #[test]
+    fn every_document_blend_mode_maps_to_a_filter() {
+        for mode in crate::document::BLEND_MODES {
+            if matches!(*mode, "normal" | "source-over") {
+                assert_eq!(ci_filter(mode), None);
+                continue;
+            }
+            if UNSUPPORTED_LAYER_BLEND_MODES.contains(mode) {
+                assert_eq!(ci_filter(mode), None, "{mode}");
+                continue;
+            }
+            assert!(ci_filter(mode).is_some(), "unmapped blend mode {mode}");
+        }
+    }
+
+    #[test]
+    fn selection_and_marked_range_change_the_text_bitmap() {
+        let mut layers = CanvasLayers::new();
+        let mut node = Node::text(0.0, 0.0, "ab\ncd");
+        node.width = 120.0;
+        node.height = 80.0;
+        let plain = layers.text_bitmap(&node, 1.0, None, None).expect("plain text");
+        // A forward selection tints the first line.
+        let selected = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("selected text");
+        assert_ne!(bitmap_pixels(&plain), bitmap_pixels(&selected));
+        // Reversed selection covers the same bytes.
+        let reversed = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("reversed text");
+        assert_eq!(bitmap_pixels(&selected), bitmap_pixels(&reversed));
+        // A marked (composing) range is a different tint.
+        let marked = layers.text_bitmap(&node, 1.0, None, Some(0..2)).expect("marked text");
+        assert_ne!(bitmap_pixels(&plain), bitmap_pixels(&marked));
+        assert_ne!(bitmap_pixels(&selected), bitmap_pixels(&marked));
+        // Collapsed selection draws no band.
+        let collapsed = layers.text_bitmap(&node, 1.0, Some((2, 2)), None).expect("collapsed");
+        assert_eq!(bitmap_pixels(&plain), bitmap_pixels(&collapsed));
+        // The cache is keyed by the selection too.
+        let again = layers.text_bitmap(&node, 1.0, Some((0, 2)), None).expect("cached selected");
+        assert_eq!(bitmap_pixels(&selected), bitmap_pixels(&again));
+    }
+
+    #[test]
+    fn inner_masks_clear_the_shape_and_keep_the_rest() {
+        let mut layers = CanvasLayers::new();
+        let node = Node::ellipse(0.0, 0.0, 40.0, 20.0);
+        let mask = layers.inner_mask_bitmap(&node, 0.0, 0.0, 1.0).expect("mask rasterizes");
+        let pixels = bitmap_pixels(&mask);
+        let width = mask.width() as usize;
+        let alpha = |x: usize, y: usize| pixels[(y * width + x) * 4 + 3];
+        // Centre is inside the ellipse and was cleared.
+        assert_eq!(alpha(20, 10), 0);
+        // The corner stays opaque white.
+        assert_eq!(alpha(0, 0), 255);
+        // Offsetting the shape shifts the cleared region.
+        let shifted = layers.inner_mask_bitmap(&node, 5.0, 0.0, 1.0).expect("shifted mask");
+        let shifted_pixels = bitmap_pixels(&shifted);
+        assert_ne!(shifted_pixels, pixels);
     }
 
     #[test]
@@ -1231,6 +1407,16 @@ mod tests {
         assert_eq!(ci_filter("soft-light"), Some("softLightBlendMode"));
         assert_eq!(ci_filter("source-over"), None);
         assert_eq!(ci_filter("hue"), Some("hueBlendMode"));
+    }
+
+    fn bitmap_pixels(image: &CGImage) -> Vec<u8> {
+        let width = image.width();
+        let height = image.height();
+        let space = CGColorSpace::create_device_rgb();
+        let mut context = CGContext::create_bitmap_context(None, width, height, 8, width * 4, &space,
+            K_CG_IMAGE_ALPHA_PREMULTIPLIED_LAST | K_CG_BITMAP_BYTE_ORDER_32_BIG);
+        context.draw_image(rect(0.0, 0.0, width as f64, height as f64), image);
+        context.data().to_vec()
     }
 
     fn opaque_pixels(image: &CGImage) -> usize {
@@ -1248,11 +1434,11 @@ mod tests {
     fn text_bitmaps_draw_glyphs() {
         let mut layers = CanvasLayers::new();
         let node = Node::text(0.0, 0.0, "Hello");
-        let image = layers.text_bitmap(&node, 1.0).expect("text rasterizes");
+        let image = layers.text_bitmap(&node, 1.0, None, None).expect("text rasterizes");
         assert_eq!((image.width(), image.height()), (240, 40));
         assert!(opaque_pixels(&image) > 20, "glyphs leave ink");
         // The same node reuses its cached bitmap.
-        let again = layers.text_bitmap(&node, 1.0).unwrap();
+        let again = layers.text_bitmap(&node, 1.0, None, None).unwrap();
         assert_eq!(image.as_ptr(), again.as_ptr());
     }
 

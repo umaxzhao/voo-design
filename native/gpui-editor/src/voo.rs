@@ -55,8 +55,16 @@ pub fn draft_path(source: &Path) -> PathBuf {
     source.with_file_name(name)
 }
 
+#[allow(dead_code)] // the editor writes through write_draft_with
 pub fn write_draft(source: &Path, document: &Document, assets: &[Asset]) -> Result<(), String> {
-    Project { path: draft_path(source), document: document.clone(), assets: assets.to_vec() }.save()
+    let mut buffer = HeaderBuffer::default();
+    write_draft_with(source, document, assets, &mut buffer)
+}
+
+/// Draft write that reuses a header buffer across autosaves.
+pub fn write_draft_with(source: &Path, document: &Document, assets: &[Asset], buffer: &mut HeaderBuffer) -> Result<(), String> {
+    Project { path: draft_path(source), document: document.clone(), assets: assets.to_vec() }
+        .save_with(buffer)
 }
 
 pub fn read_draft(source: &Path) -> Result<Option<Project>, String> {
@@ -104,6 +112,31 @@ impl FileFingerprint {
     /// Compare content only: a touched mtime with identical bytes is not a change.
     pub fn same_content(&self, other: &Self) -> bool {
         self.length == other.length && self.hash == other.hash
+    }
+}
+
+/// Reusable header buffer: the autosave rewrites the same allocation
+/// instead of serializing into a fresh Vec every few seconds.
+#[derive(Default)]
+pub struct HeaderBuffer {
+    bytes: Vec<u8>,
+    encodes: usize,
+}
+
+impl HeaderBuffer {
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// How many times a header was serialized into this buffer.
+    #[allow(dead_code)]
+    pub fn encodes(&self) -> usize {
+        self.encodes
+    }
+
+    #[allow(dead_code)]
+    pub fn capacity(&self) -> usize {
+        self.bytes.capacity()
     }
 }
 
@@ -156,7 +189,17 @@ impl Project {
     }
 
     pub fn save(&self) -> Result<(), String> {
-        let header = self.encode_header()?;
+        let mut buffer = HeaderBuffer::default();
+        self.save_with(&mut buffer)
+    }
+
+    /// Save reusing `buffer` for the header serialization.
+    pub fn save_with(&self, buffer: &mut HeaderBuffer) -> Result<(), String> {
+        self.encode_header_into(buffer)?;
+        self.write_header(buffer.bytes())
+    }
+
+    fn write_header(&self, header: &[u8]) -> Result<(), String> {
         // Write beside the target and rename, so a failure can never leave a
         // truncated document at the real path.
         let temporary = self.path.with_extension("voo.tmp");
@@ -167,7 +210,7 @@ impl Project {
             file.write_all(MAGIC).map_err(write_error)?;
             let header_length = u32::try_from(header.len()).map_err(|_| "voo header too large")?;
             file.write_all(&header_length.to_le_bytes()).map_err(write_error)?;
-            file.write_all(&header).map_err(write_error)?;
+            file.write_all(header).map_err(write_error)?;
             // Assets stream straight into the file: no second copy of the payload.
             for asset in &self.assets {
                 file.write_all(&asset.bytes).map_err(write_error)?;
@@ -189,7 +232,10 @@ impl Project {
     /// Serialize the container header. Documents with a page list go through a
     /// Value so the active page is synchronized; everything else streams the
     /// document JSON straight into the buffer.
-    fn encode_header(&self) -> Result<Vec<u8>, String> {
+    fn encode_header_into(&self, buffer: &mut HeaderBuffer) -> Result<(), String> {
+        let header = &mut buffer.bytes;
+        header.clear();
+        buffer.encodes += 1;
         let mut index = serde_json::Map::new();
         let mut offset = 0u64;
         for asset in &self.assets {
@@ -201,19 +247,18 @@ impl Project {
             offset += asset.bytes.len() as u64;
         }
 
-        let mut header = Vec::with_capacity(4096);
         header.extend_from_slice(b"{\"format\":\"voo-editor\",\"version\":2,\"kind\":\"design\",\"document\":");
         if self.document.extra.contains_key("pages") {
             let mut document = serde_json::to_value(&self.document).map_err(|error| error.to_string())?;
             synchronize_primary_page(&mut document);
-            serde_json::to_writer(&mut header, &document).map_err(|error| error.to_string())?;
+            serde_json::to_writer(&mut *header, &document).map_err(|error| error.to_string())?;
         } else {
-            serde_json::to_writer(&mut header, &self.document).map_err(|error| error.to_string())?;
+            serde_json::to_writer(&mut *header, &self.document).map_err(|error| error.to_string())?;
         }
         header.extend_from_slice(b",\"assetIndex\":");
-        serde_json::to_writer(&mut header, &Value::Object(index)).map_err(|error| error.to_string())?;
+        serde_json::to_writer(&mut *header, &Value::Object(index)).map_err(|error| error.to_string())?;
         header.push(b'}');
-        Ok(header)
+        Ok(())
     }
 }
 
@@ -462,10 +507,39 @@ mod tests {
         let reopened = Project::open(&path).unwrap();
         let open_time = start.elapsed();
         assert_eq!(reopened.document.nodes.len(), 5000);
-        println!("5000 nodes: save {:?}, open {:?}, {} bytes", save_time, open_time, fs::metadata(&path).unwrap().len());
+        // The autosave draft reuses one header buffer across writes.
+        let mut buffer = HeaderBuffer::default();
+        let start = std::time::Instant::now();
+        write_draft_with(&path, &reopened.document, &[], &mut buffer).unwrap();
+        let draft_time = start.elapsed();
+        assert_eq!(buffer.encodes(), 1);
+        clear_draft(&path);
+        println!("5000 nodes: save {:?}, open {:?}, draft {:?}, {} bytes",
+            save_time, open_time, draft_time, fs::metadata(&path).unwrap().len());
+        assert!(draft_time < std::time::Duration::from_secs(5), "{draft_time:?}");
         // Generous bounds: they catch pathological regressions, not noise.
         assert!(save_time < std::time::Duration::from_secs(5), "{save_time:?}");
         assert!(open_time < std::time::Duration::from_secs(5), "{open_time:?}");
+        let _ = fs::remove_file(&path);
+    }
+
+    #[test]
+    fn header_buffers_are_reused_between_saves() {
+        let mut project = Project::open(example("form-poster.voo")).unwrap();
+        let path = std::env::temp_dir().join(format!("voo-buffer-{}.voo", std::process::id()));
+        let _ = fs::remove_file(&path);
+        project.path = path.clone();
+        let mut buffer = HeaderBuffer::default();
+        project.save_with(&mut buffer).unwrap();
+        assert_eq!(buffer.encodes(), 1);
+        let capacity = buffer.capacity();
+        let pointer = buffer.bytes().as_ptr();
+        project.save_with(&mut buffer).unwrap();
+        assert_eq!(buffer.encodes(), 2);
+        // The same allocation is rewritten, not a fresh one.
+        assert_eq!(buffer.bytes().as_ptr(), pointer);
+        assert_eq!(buffer.capacity(), capacity);
+        assert!(Project::open(&path).is_ok());
         let _ = fs::remove_file(&path);
     }
 

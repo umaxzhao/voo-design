@@ -10,7 +10,10 @@ pub const DEFAULT_BLEND_MODE: &str = "source-over";
 /// Blend modes the JS editor understands. The first sixteen map onto canvas
 /// composite operations; the rest are PSD modes the JS renderer composites
 /// per pixel (see `blend_math.js`).
-pub const BLEND_MODES: &[&str] = &[
+/// Alignment edges accepted by `align_nodes`.
+pub const ALIGN_EDGES: &[&str] = &["left", "right", "top", "bottom", "center", "middle"];
+
+pub(crate) const BLEND_MODES: &[&str] = &[
     "source-over", "multiply", "screen", "overlay", "darken", "lighten",
     "color-dodge", "color-burn", "hard-light", "soft-light", "difference",
     "exclusion", "hue", "saturation", "color", "luminosity",
@@ -393,6 +396,74 @@ impl Document {
         Ok(true)
     }
 
+    /// Every variant axis of a component group and its values.
+    pub fn variant_axes(&self, component: &str) -> Vec<(String, Vec<String>)> {
+        let mut axes: Vec<(String, Vec<String>)> = Vec::new();
+        for (_, name) in self.variant_group(component) {
+            let Some(parsed) = parse_variant_name(&name) else { continue };
+            for (key, value) in parsed {
+                match axes.iter_mut().find(|(existing, _)| *existing == key) {
+                    Some((_, values)) => {
+                        if !values.contains(&value) { values.push(value); }
+                    }
+                    None => axes.push((key, vec![value])),
+                }
+            }
+        }
+        axes
+    }
+
+    /// Variant properties currently displayed by an instance.
+    pub fn instance_variant_properties(&self, instance: &str) -> Vec<(String, String)> {
+        let Some(node) = self.nodes.iter().find(|node| node.id == instance) else { return Vec::new() };
+        let Some(source) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else { return Vec::new() };
+        self.variant_name(source).and_then(parse_variant_name).unwrap_or_default()
+    }
+
+    /// Whether an axis is a two-state toggle or an enum cycle.
+    pub fn axis_control(values: &[String]) -> &'static str {
+        let lower: Vec<String> = values.iter().map(|value| value.to_lowercase()).collect();
+        let boolean = lower.len() == 2 && lower.iter().all(|value| {
+            matches!(value.as_str(), "true" | "false" | "on" | "off" | "yes" | "no")
+        });
+        if boolean { "boolean" } else { "enum" }
+    }
+
+    /// Axes of nested instances inside a component, merged with its own axes.
+    pub fn nested_variant_axes(&self, component: &str) -> Vec<(String, Vec<String>)> {
+        self.nested_variant_axes_inner(component, &mut HashSet::new())
+    }
+
+    fn nested_variant_axes_inner(&self, component: &str, visited: &mut HashSet<String>) -> Vec<(String, Vec<String>)> {
+        if !visited.insert(component.to_owned()) { return Vec::new(); }
+        let mut axes = self.variant_axes(component);
+        let Some((_, _, nodes)) = self.component(component) else { return axes };
+        for node in &nodes {
+            if node.kind != "canvasInstance" { continue; }
+            let Some(source) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else { continue };
+            for (key, values) in self.nested_variant_axes_inner(source, visited) {
+                match axes.iter_mut().find(|(existing, _)| *existing == key) {
+                    Some((_, current)) => {
+                        for value in values {
+                            if !current.contains(&value) { current.push(value); }
+                        }
+                    }
+                    None => axes.push((key, values)),
+                }
+            }
+        }
+        axes
+    }
+
+    /// The value an axis cycles to from `current`.
+    pub fn next_variant_value(&self, component: &str, axis: &str, current: Option<&str>) -> Option<String> {
+        let (_, values) = self.variant_axes(component).into_iter().find(|(key, _)| key == axis)?;
+        let index = current.and_then(|current| values.iter().position(|value| value == current))
+            .map(|index| (index + 1) % values.len())
+            .unwrap_or(0);
+        values.get(index).cloned()
+    }
+
     /// The display name of a component's variant, when it has one.
     pub fn variant_name(&self, component: &str) -> Option<&str> {
         self.extra.get("components")?.get(component)?.get("variantName")?.as_str()
@@ -474,13 +545,22 @@ impl Document {
         Ok(node)
     }
 
-    /// Per-layer overrides stored on an instance.
+    /// Per-layer overrides stored on an instance. Nested instances live inside
+    /// component definitions, so both the page and the components are searched.
     pub fn instance_overrides(&self, id: &str) -> Map<String, Value> {
-        self.instance_node(id).ok()
-            .and_then(|node| node.extra.get("instance"))
-            .and_then(|instance| instance.get("overrides"))
+        let from_instance = |instance: &Value| instance.get("overrides")
             .and_then(|overrides| overrides.get("nodes"))
-            .and_then(Value::as_object).cloned()
+            .and_then(Value::as_object).cloned().unwrap_or_default();
+        if let Some(node) = self.nodes.iter().find(|node| node.id == id) {
+            return from_instance(node.extra.get("instance").unwrap_or(&Value::Null));
+        }
+        self.extra.get("components").and_then(Value::as_object)
+            .and_then(|components| components.values().find_map(|component| {
+                component.get("nodes").and_then(Value::as_array)?.iter()
+                    .find(|node| node.get("id").and_then(Value::as_str) == Some(id))
+                    .and_then(|node| node.get("instance"))
+            }))
+            .map(from_instance)
             .unwrap_or_default()
     }
 
@@ -513,6 +593,24 @@ impl Document {
         Ok(())
     }
 
+    /// Remove one layer's overrides. Returns whether anything was removed.
+    pub fn clear_instance_layer_override(&mut self, id: &str, layer: &str) -> Result<bool, String> {
+        self.instance_node(id)?;
+        let node = self.nodes.iter_mut().find(|node| node.id == id)
+            .ok_or_else(|| format!("missing node {id}"))?;
+        let mut removed = false;
+        if let Some(overrides) = node.extra.get_mut("instance")
+            .and_then(Value::as_object_mut)
+            .and_then(|instance| instance.get_mut("overrides"))
+            .and_then(Value::as_object_mut)
+            .and_then(|overrides| overrides.get_mut("nodes"))
+            .and_then(Value::as_object_mut)
+        {
+            removed = overrides.remove(layer).is_some();
+        }
+        Ok(removed)
+    }
+
     pub fn clear_instance_overrides(&mut self, id: &str) -> Result<(), String> {
         self.instance_node(id)?;
         let node = self.nodes.iter_mut().find(|node| node.id == id)
@@ -523,19 +621,38 @@ impl Document {
         Ok(())
     }
 
-    /// Point an instance at another component and drop its old overrides.
-    pub fn swap_instance_source(&mut self, id: &str, source: &str) -> Result<(), String> {
+    /// Point an instance at another component, keeping overrides whose layer
+    /// still exists there. Returns the dropped layer ids.
+    pub fn swap_instance_source_mapped(&mut self, id: &str, source: &str) -> Result<Vec<String>, String> {
         if !self.has_component(source) {
             return Err(format!("unknown component {source}"));
         }
         self.instance_node(id)?;
+        let (_, _, new_nodes) = self.component(source)
+            .ok_or_else(|| format!("missing component {source}"))?;
+        let new_ids: HashSet<String> = new_nodes.iter().map(|node| node.id.clone()).collect();
+        let mut kept = Map::new();
+        let mut dropped = Vec::new();
+        for (layer, patch) in self.instance_overrides(id) {
+            if new_ids.contains(&layer) {
+                kept.insert(layer, patch);
+            } else {
+                dropped.push(layer);
+            }
+        }
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("sourceCanvasId".into(), Value::String(source.to_owned()));
-        if let Some(instance) = node.extra.get_mut("instance").and_then(Value::as_object_mut) {
-            instance.insert("overrides".into(), Value::Object(Map::new()));
+        let instance = node.extra.entry("instance").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(instance) = instance.as_object_mut() {
+            instance.insert("overrides".into(), serde_json::json!({ "nodes": kept }));
         }
-        Ok(())
+        Ok(dropped)
+    }
+
+    /// Swap the source, discarding the report of unmappable overrides.
+    pub fn swap_instance_source(&mut self, id: &str, source: &str) -> Result<(), String> {
+        self.swap_instance_source_mapped(id, source).map(|_| ())
     }
 
     /// Turn the selected roots into a component and replace them with one
@@ -613,7 +730,7 @@ impl Document {
             return Err("only instances can be detached".into());
         }
         let instance = self.nodes[index].clone();
-        let resolved = self.expand_nodes(&[instance], &mut Vec::new());
+        let resolved = self.resolve(&[instance]);
         if resolved.len() == 1 && resolved[0].kind == "canvasInstance" {
             return Err("the instance source is not available".into());
         }
@@ -632,39 +749,67 @@ impl Document {
     /// instance box). Unresolvable or cyclic instances stay as they are.
     pub fn expanded(&self) -> Document {
         let mut document = self.clone();
-        document.nodes = self.expand_nodes(&self.nodes, &mut Vec::new());
+        document.nodes = self.resolve(&self.nodes);
         document
     }
 
-    fn expand_nodes(&self, nodes: &[Node], path: &mut Vec<String>) -> Vec<Node> {
+    /// Expand instances and apply their overrides, deepest first so an outer
+    /// explicit override lands last and wins:
+    /// outer defaults < inner defaults < inner explicit < outer explicit.
+    fn resolve(&self, nodes: &[Node]) -> Vec<Node> {
+        let mut lineage: HashMap<String, Vec<String>> = HashMap::new();
+        // (depth, instance id, layer id, patch)
+        let mut pending: Vec<(usize, String, String, Value)> = Vec::new();
+        let mut cache = HashMap::new();
+        let mut resolved = self.expand_nodes(nodes, &mut Vec::new(), &mut cache, 0,
+            &mut lineage, &mut pending);
+        pending.sort_by(|left, right| right.0.cmp(&left.0));
+        for (_, instance, layer, patch) in pending {
+            for (id, chain) in &lineage {
+                if !chain.contains(&instance) || !chain.contains(&layer) { continue; }
+                if let Some(node) = resolved.iter_mut().find(|node| &node.id == id) {
+                    apply_patch(node, &patch);
+                }
+            }
+        }
+        resolved
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn expand_nodes(&self,
+        nodes: &[Node],
+        stack: &mut Vec<String>,
+        cache: &mut HashMap<String, Option<(f32, f32, Vec<Node>)>>,
+        depth: usize,
+        lineage: &mut HashMap<String, Vec<String>>,
+        pending: &mut Vec<(usize, String, String, Value)>,
+    ) -> Vec<Node> {
         let mut out = Vec::with_capacity(nodes.len());
         for node in nodes {
-            if node.kind != "canvasInstance" || !node.visible {
-                out.push(node.clone());
-                continue;
-            }
-            let Some(source_id) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else {
+            let source_id = if node.kind == "canvasInstance" && node.visible {
+                node.extra.get("sourceCanvasId").and_then(Value::as_str)
+                    .filter(|source| !stack.iter().any(|seen| seen == source))
+            } else {
+                None
+            };
+            let Some(source_id) = source_id else {
+                lineage.insert(node.id.clone(), vec![node.id.clone()]);
                 out.push(node.clone());
                 continue;
             };
-            if path.iter().any(|seen| seen == source_id) {
-                out.push(node.clone());
-                continue;
-            }
-            let Some((source_width, source_height, source_nodes)) = self.component(source_id) else {
+            let entry = cache.entry(source_id.to_owned())
+                .or_insert_with(|| self.component(source_id)).clone();
+            let Some((source_width, source_height, source_nodes)) = entry else {
+                lineage.insert(node.id.clone(), vec![node.id.clone()]);
                 out.push(node.clone());
                 continue;
             };
-            let overrides = node.extra.get("instance")
-                .and_then(|instance| instance.get("overrides"))
-                .and_then(|overrides| overrides.get("nodes"))
-                .and_then(Value::as_object);
-            let overridden: Vec<Node> = source_nodes.iter()
-                .map(|source| apply_instance_override(source, overrides.and_then(|map| map.get(&source.id))))
-                .collect();
-            path.push(source_id.to_owned());
-            let resolved = self.expand_nodes(&overridden, path);
-            path.pop();
+            for (layer, patch) in self.instance_overrides(&node.id) {
+                pending.push((depth, node.id.clone(), layer, patch));
+            }
+            stack.push(source_id.to_owned());
+            let resolved = self.expand_nodes(&source_nodes, stack, cache, depth + 1, lineage, pending);
+            stack.pop();
 
             let (scale_x, scale_y, left, top) = instance_fit(node, source_width, source_height);
             let (origin_x, origin_y) = (node.x + left, node.y + top);
@@ -672,6 +817,7 @@ impl Document {
                 .map(|source| (source.id.clone(), new_id(&source.kind)))
                 .collect();
             for source in resolved {
+                let chain = lineage.get(&source.id).cloned().unwrap_or_default();
                 let mut copy = source.clone();
                 copy.id = id_map[&source.id].clone();
                 copy.x = origin_x + source.x * scale_x;
@@ -689,6 +835,10 @@ impl Document {
                         copy.extra.insert(key.into(), Value::String(target));
                     }
                 }
+                // Every clone remembers the instance chain that produced it.
+                let mut chain_with_instance = chain;
+                chain_with_instance.insert(0, node.id.clone());
+                lineage.insert(copy.id.clone(), chain_with_instance);
                 out.push(copy);
             }
         }
@@ -1124,11 +1274,18 @@ impl Document {
         }
     }
 
-    /// Move a subtree relative to a target: before it, after its subtree, or
-    /// into it as a child. Refuses moves into the node's own subtree.
-    pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
-        if root == target { return Ok(false); }
-        let block = self.subtree_ids(&HashSet::from([root.to_owned()]));
+    /// Sentinel returned by no-op edit closures so History records nothing.
+    pub const NO_CHANGE: &'static str = "no change";
+
+    /// Move subtrees relative to a target: before it, after its subtree, or
+    /// into it as children. Returns false when the target is already inside
+    /// the moved set and errors when it would create a cycle.
+    pub fn move_subtrees(&mut self, roots: &HashSet<String>, target: &str, position: DropPosition) -> Result<bool, String> {
+        let roots: HashSet<String> = roots.iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == *id))
+            .cloned().collect();
+        if roots.is_empty() || roots.contains(target) { return Ok(false); }
+        let block = self.subtree_ids(&roots);
         if block.contains(target) {
             return Err("cannot move a node into its own subtree".into());
         }
@@ -1144,7 +1301,7 @@ impl Document {
             if block.contains(&node.id) { block_nodes.push(node); } else { rest.push(node); }
         }
         for node in &mut block_nodes {
-            if node.id == root { node.parent_id = parent.clone(); }
+            if roots.contains(&node.id) { node.parent_id = parent.clone(); }
         }
         let insert_at = match position {
             DropPosition::Before => rest.iter().position(|node| node.id == target),
@@ -1154,6 +1311,12 @@ impl Document {
         rest.splice(insert_at..insert_at, block_nodes);
         self.nodes = rest;
         Ok(true)
+    }
+
+    /// Move one subtree relative to a target (see move_subtrees).
+    #[allow(dead_code)] // kept as the single-root convenience API
+    pub fn move_subtree(&mut self, root: &str, target: &str, position: DropPosition) -> Result<bool, String> {
+        self.move_subtrees(&HashSet::from([root.to_owned()]), target, position)
     }
 
     /// Keep only the selected ids that have no ancestor among the selected ids.
@@ -1539,7 +1702,7 @@ impl Document {
             };
             (id, shift)
         }).collect();
-        if shifts.values().any(|shift| !shift.0.is_finite() || !shift.1.is_finite()) {
+        if !ALIGN_EDGES.contains(&edge) {
             return Err(format!("unknown alignment {edge}"));
         }
         let parents: HashMap<String, Option<String>> = self.nodes.iter()
@@ -1619,7 +1782,9 @@ impl Document {
     /// Snap a pending move to nearby node edges and centers. Returns the
     /// adjusted delta plus the guide lines that produced it.
     pub fn snap_move(&self, moving: &HashSet<String>, dx: f32, dy: f32, threshold: f32) -> Snap {
-        let roots = self.selection_roots(moving);
+        let roots: HashSet<String> = self.selection_roots(moving).into_iter()
+            .filter(|id| self.nodes.iter().any(|node| &node.id == id))
+            .collect();
         if roots.is_empty() { return Snap::default(); }
         let subtree = self.subtree_ids(&roots);
         let bounds: Vec<&Node> = self.nodes.iter().filter(|node| roots.contains(&node.id)).collect();
@@ -1629,13 +1794,18 @@ impl Document {
         let bottom = bounds.iter().map(|node| node.y + node.height).fold(f32::NEG_INFINITY, f32::max);
         let mut targets_x = vec![0.0, self.width / 2.0, self.width];
         let mut targets_y = vec![0.0, self.height / 2.0, self.height];
+        // Spans along each axis, used for equal-spacing detection.
+        let mut spans_x: Vec<(f32, f32)> = vec![(0.0, self.width)];
+        let mut spans_y: Vec<(f32, f32)> = vec![(0.0, self.height)];
         for node in &self.nodes {
             if !node.visible || node.opacity <= 0.0 || subtree.contains(&node.id) { continue; }
             targets_x.extend([node.x, node.x + node.width / 2.0, node.x + node.width]);
             targets_y.extend([node.y, node.y + node.height / 2.0, node.y + node.height]);
+            spans_x.push((node.x, node.x + node.width));
+            spans_y.push((node.y, node.y + node.height));
         }
         // (distance, adjustment, snapped target line)
-        let best = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
+        let best_edge = |edges: [f32; 3], targets: &[f32]| -> Option<(f32, f32, f32)> {
             let mut best: Option<(f32, f32, f32)> = None;
             for edge in edges {
                 for target in targets {
@@ -1647,16 +1817,53 @@ impl Document {
             }
             best
         };
-        let snap_x = best([left + dx, (left + right) / 2.0 + dx, right + dx], &targets_x);
-        let snap_y = best([top + dy, (top + bottom) / 2.0 + dy, bottom + dy], &targets_y);
+        // Equal gaps between the nearest neighbours on both sides.
+        let best_spacing = |edges: [f32; 3], delta: f32, spans: &[(f32, f32)]| -> Option<(f32, f32, f32, f32)> {
+            let (start, end) = (edges[0] + delta, edges[2] + delta);
+            let left_neighbour = spans.iter().filter(|(_, span_end)| *span_end <= start + threshold)
+                .max_by(|a, b| a.1.total_cmp(&b.1))?;
+            let right_neighbour = spans.iter().filter(|(span_start, _)| *span_start >= end - threshold)
+                .min_by(|a, b| a.0.total_cmp(&b.0))?;
+            let gap = ((right_neighbour.0 - left_neighbour.1) - (end - start)) / 2.0;
+            if gap < 0.0 { return None; }
+            let adjust = left_neighbour.1 + gap - start;
+            if adjust.abs() > threshold { return None; }
+            Some((adjust, gap, left_neighbour.1, right_neighbour.0))
+        };
+
         let mut guides = Vec::new();
-        if let Some((_, _, target)) = snap_x { guides.push(SnapGuide { vertical: true, position: target }); }
-        if let Some((_, _, target)) = snap_y { guides.push(SnapGuide { vertical: false, position: target }); }
-        Snap {
-            dx: dx + snap_x.map_or(0.0, |(_, adjust, _)| adjust),
-            dy: dy + snap_y.map_or(0.0, |(_, adjust, _)| adjust),
-            guides,
+        let mut spacings = Vec::new();
+        let edge_x = best_edge([left + dx, (left + right) / 2.0 + dx, right + dx], &targets_x);
+        let space_x = best_spacing([left, (left + right) / 2.0, right], dx, &spans_x);
+        let mut snap_dx = dx;
+        match (space_x, edge_x) {
+            (Some((adjust, gap, from, to)), best) if best.is_none_or(|(distance, _, _)| adjust.abs() <= distance) => {
+                snap_dx = dx + adjust;
+                spacings.push(SpacingGuide { horizontal: true, start: from, end: (from + gap), gap });
+                spacings.push(SpacingGuide { horizontal: true, start: (to - gap), end: to, gap });
+            }
+            (_, Some((_, adjust, target))) => {
+                snap_dx = dx + adjust;
+                guides.push(SnapGuide { vertical: true, position: target });
+            }
+            _ => {}
         }
+        let edge_y = best_edge([top + dy, (top + bottom) / 2.0 + dy, bottom + dy], &targets_y);
+        let space_y = best_spacing([top, (top + bottom) / 2.0, bottom], dy, &spans_y);
+        let mut snap_dy = dy;
+        match (space_y, edge_y) {
+            (Some((adjust, gap, from, to)), best) if best.is_none_or(|(distance, _, _)| adjust.abs() <= distance) => {
+                snap_dy = dy + adjust;
+                spacings.push(SpacingGuide { horizontal: false, start: from, end: (from + gap), gap });
+                spacings.push(SpacingGuide { horizontal: false, start: (to - gap), end: to, gap });
+            }
+            (_, Some((_, adjust, target))) => {
+                snap_dy = dy + adjust;
+                guides.push(SnapGuide { vertical: false, position: target });
+            }
+            _ => {}
+        }
+        Snap { dx: snap_dx, dy: snap_dy, guides, spacings }
     }
 
     /// Equalize the gaps between selected roots along one axis. The first and
@@ -1796,6 +2003,17 @@ pub struct Snap {
     pub dx: f32,
     pub dy: f32,
     pub guides: Vec<SnapGuide>,
+    pub spacings: Vec<SpacingGuide>,
+}
+
+/// An equal-gap hint: a bar from `start` to `end` on one axis with the gap size.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpacingGuide {
+    /// True for a horizontal bar (measuring a horizontal gap).
+    pub horizontal: bool,
+    pub start: f32,
+    pub end: f32,
+    pub gap: f32,
 }
 
 /// An in-memory clipboard of copied nodes, keeping the flat order intact.
@@ -2036,6 +2254,19 @@ fn layout_lines(children: &[LayoutChild], horizontal: bool, inner_main: f32, gap
 fn line_crosses(children: &[LayoutChild], lines: &[Vec<usize>], horizontal: bool) -> Vec<f32> {
     lines.iter().map(|line| line.iter()
         .map(|&index| children[index].cross_extent(horizontal)).fold(0.0, f32::max)).collect()
+}
+
+/// Merge an override object into a node's fields in place.
+fn apply_patch(node: &mut Node, patch: &Value) {
+    let Some(patch) = patch.as_object() else { return };
+    let Ok(mut value) = serde_json::to_value(&*node) else { return };
+    let Some(target) = value.as_object_mut() else { return };
+    for (key, entry) in patch {
+        target.insert(key.clone(), entry.clone());
+    }
+    if let Ok(updated) = serde_json::from_value::<Node>(value) {
+        *node = updated;
+    }
 }
 
 /// Merge an instance override object into a source layer, keeping every
@@ -2947,6 +3178,16 @@ mod tests {
             .extra["sourceCanvasId"], Value::String(other_source));
         assert!(document.swap_instance_source(&instance, "missing").is_err());
         assert!(document.set_instance_override(&a, &a, serde_json::Map::new()).is_err());
+        // Overrides survive a swap when the layer id exists in the new source.
+        let source_b = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        let mut patch = serde_json::Map::new();
+        patch.insert("fill".into(), Value::String("#00ff00".into()));
+        let layer_b = document.extra["components"][&source_b]["nodes"][0]["id"].as_str().unwrap().to_owned();
+        document.set_instance_override(&instance, &layer_b, patch).unwrap();
+        let dropped = document.swap_instance_source_mapped(&instance, &source_b).unwrap();
+        assert_eq!(document.instance_override_count(&instance), 1);
+        assert!(dropped.is_empty(), "{dropped:?}");
     }
 
     #[test]
@@ -3322,6 +3563,243 @@ mod tests {
             while history.undo() {}
             assert_eq!(serde_json::to_string(history.document()).unwrap(), initial, "seed {seed}");
         }
+    }
+
+    #[test]
+    fn variant_axes_collect_values_and_cycle() {
+        let mut document = Document::new(800.0, 600.0);
+        document.extra.insert("components".into(), serde_json::json!({
+            "comp-a": { "canvasId": "comp-a", "variantGroupId": "group", "variantName": "State=Default, Size=Small" },
+            "comp-b": { "canvasId": "comp-b", "variantGroupId": "group", "variantName": "State=Hover, Size=Large" }
+        }));
+        assert_eq!(document.variant_axes("comp-a"), vec![
+            ("State".to_string(), vec!["Default".to_string(), "Hover".to_string()]),
+            ("Size".to_string(), vec!["Small".to_string(), "Large".to_string()]),
+        ]);
+        assert_eq!(document.next_variant_value("comp-a", "State", Some("Default")), Some("Hover".into()));
+        assert_eq!(document.next_variant_value("comp-a", "State", Some("Hover")), Some("Default".into()));
+        assert_eq!(document.next_variant_value("comp-a", "State", None), Some("Default".into()));
+        assert_eq!(document.next_variant_value("comp-a", "Missing", None), None);
+    }
+
+    #[test]
+    fn instance_variants_and_overrides_survive_a_voo_round_trip() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let text = document.add(Node::text(0.0, 30.0, "Label"));
+        let instance = document.create_component(&HashSet::from([a.clone(), text.clone()]))
+            .unwrap().unwrap();
+        let source = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        // Add a second variant of the same group.
+        let mut variant = document.extra["components"][&source].clone();
+        variant["canvasId"] = Value::String("component-b".into());
+        variant["variantGroupId"] = Value::String("group".into());
+        variant["variantName"] = Value::String("State=Hover".into());
+        document.extra["components"]["component-a"] = document.extra["components"][&source].clone();
+        if let Some(map) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            map.get_mut(&source).unwrap()["variantGroupId"] = Value::String("group".into());
+            map.get_mut(&source).unwrap()["variantName"] = Value::String("State=Default".into());
+            map.insert("component-b".into(), variant);
+        }
+        let mut patch = serde_json::Map::new();
+        patch.insert("text".into(), Value::String("Changed".into()));
+        document.set_instance_override(&instance, &text, patch.clone()).unwrap();
+        let mut properties = serde_json::Map::new();
+        properties.insert("State".into(), Value::String("Hover".into()));
+        document.set_instance_variant(&instance, &properties).unwrap();
+
+        let path = std::env::temp_dir().join(format!("voo-instance-{}.voo", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        crate::voo::Project { path: path.clone(), document, assets: Vec::new() }.save().unwrap();
+        let reopened = crate::voo::Project::open(&path).unwrap();
+        let node = reopened.document.nodes.iter().find(|node| node.id == instance).unwrap();
+        assert_eq!(node.extra["sourceCanvasId"], Value::String("component-b".into()));
+        // Overrides whose layer still exists in the target variant survive.
+        assert_eq!(reopened.document.instance_override_count(&instance), 1);
+        // The layer override survives on the source layer when it still exists.
+        let mut reopened = reopened;
+        reopened.document.set_instance_override(&instance, &text, patch).unwrap();
+        assert_eq!(reopened.document.instance_layer(&instance, &text).unwrap().extra["text"], "Changed");
+        // A reset layer stays reset across another save/reopen.
+        assert!(reopened.document.clear_instance_layer_override(&instance, &text).unwrap());
+        reopened.save().unwrap();
+        let again = crate::voo::Project::open(&path).unwrap();
+        assert_eq!(again.document.instance_override_count(&instance), 0);
+        // Old documents without instance fields fall back to defaults.
+        let legacy: Node = serde_json::from_value(serde_json::json!({
+            "id": "legacy", "kind": "canvasInstance", "x": 0, "y": 0,
+            "width": 10, "height": 10, "sourceCanvasId": "component-a"
+        })).unwrap();
+        assert!(legacy.extra.get("instance").is_none());
+        assert_eq!(again.document.instance_overrides("legacy").len(), 0);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn nested_component_axes_aggregate_without_cycles() {
+        let mut document = Document::new(800.0, 600.0);
+        document.extra.insert("components".into(), serde_json::json!({
+            "outer": { "canvasId": "outer", "nodes": [
+                { "id": "child", "kind": "canvasInstance", "x": 0, "y": 0, "width": 10, "height": 10,
+                  "sourceCanvasId": "inner" }
+            ]},
+            "inner": { "canvasId": "inner", "variantGroupId": "group", "variantName": "Tone=Soft" },
+            "inner-b": { "canvasId": "inner-b", "variantGroupId": "group", "variantName": "Tone=Loud" }
+        }));
+        assert_eq!(document.nested_variant_axes("outer"),
+            vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
+        assert_eq!(Document::axis_control(&["On".into(), "Off".into()]), "boolean");
+        assert_eq!(Document::axis_control(&["Small".into(), "Large".into()]), "enum");
+        // A component that contains itself terminates.
+        if let Some(components) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            components["inner"]["nodes"] = serde_json::json!([
+                { "id": "loop", "kind": "canvasInstance", "sourceCanvasId": "outer" }
+            ]);
+        }
+        assert_eq!(document.nested_variant_axes("outer"),
+            vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
+    }
+
+    #[test]
+    fn spacing_snaps_center_a_box_between_neighbours() {
+        let mut document = Document::new(1000.0, 200.0);
+        document.add(Node::rect(100.0, 0.0, 50.0, 100.0));
+        document.add(Node::rect(250.0, 0.0, 50.0, 100.0));
+        let moving = document.add(Node::rect(0.0, 0.0, 40.0, 40.0));
+        // Between the two neighbours the equal gaps are (100 - 40) / 2 = 30,
+        // so the box lands at x=180.
+        let snap = document.snap_move(&HashSet::from([moving]), 175.0, 0.0, 8.0);
+        assert!((snap.dx - 180.0).abs() < 0.01, "{:?}", snap.dx);
+        assert_eq!(snap.spacings.len(), 2);
+        assert!(snap.spacings.iter().all(|spacing| (spacing.gap - 30.0).abs() < 0.01));
+        assert!(snap.spacings.iter().all(|spacing| spacing.horizontal));
+        // Far away nothing snaps.
+        let snap = document.snap_move(&HashSet::from(["missing".to_string()]), 0.0, 0.0, 8.0);
+        assert!(snap.spacings.is_empty());
+    }
+
+    #[test]
+    fn every_alignment_edge_is_accepted() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(10.0, 10.0, 20.0, 20.0));
+        let b = document.add(Node::rect(100.0, 80.0, 30.0, 10.0));
+        for edge in ALIGN_EDGES {
+            document.align_nodes(&HashSet::from([a.clone(), b.clone()]), edge).unwrap();
+        }
+        assert!(document.align_nodes(&HashSet::from([a, b]), "diagonal").is_err());
+    }
+
+    #[test]
+    fn multi_root_drops_keep_order_and_reject_cycles() {
+        let mut document = Document::new(800.0, 600.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let c = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        // Move a and b into the frame: relative order is kept.
+        document.move_subtrees(&HashSet::from([a.clone(), b.clone()]), &frame, DropPosition::Into).unwrap();
+        assert!(document.validate().is_ok());
+        let order: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        let position = |id: &str| order.iter().position(|entry| entry == id).unwrap();
+        assert!(position(&a) < position(&b));
+        assert_eq!(document.nodes.iter().find(|node| node.id == a).unwrap().parent_id.as_deref(), Some(frame.as_str()));
+        // The target may not sit inside the moved subtree (a is in the frame).
+        assert!(document.move_subtrees(&HashSet::from([frame.clone()]), &a, DropPosition::Before).is_err());
+        assert!(document.validate().is_ok());
+        // Dropping after a target keeps the block order too.
+        document.move_subtrees(&HashSet::from([a.clone(), b.clone()]), &c, DropPosition::After).unwrap();
+        let order: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        let position = |id: &str| order.iter().position(|entry| entry == id).unwrap();
+        assert!(position(&c) < position(&a) && position(&a) < position(&b));
+        // Dropping onto a moved node is a no-op.
+        assert!(!document.move_subtrees(&HashSet::from([a.clone()]), &a, DropPosition::Before).unwrap());
+    }
+
+    #[test]
+    fn swapping_to_an_incompatible_component_reports_dropped_overrides() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone()])).unwrap().unwrap();
+        let first = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        let b = document.add(Node::rect(50.0, 50.0, 10.0, 10.0));
+        let other = document.create_component(&HashSet::from([b.clone()])).unwrap().unwrap();
+        let second = document.nodes.iter().find(|node| node.id == other).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+
+        let mut patch = serde_json::Map::new();
+        patch.insert("fill".into(), Value::String("#ff0000".into()));
+        document.set_instance_override(&instance, &a, patch).unwrap();
+        let dropped = document.swap_instance_source_mapped(&instance, &second).unwrap();
+        assert_eq!(dropped, vec![a.clone()]);
+        assert_eq!(document.instance_override_count(&instance), 0);
+        // Invalid components never modify the document.
+        let before = serde_json::to_string(&document).unwrap();
+        assert!(document.swap_instance_source_mapped(&instance, "missing").is_err());
+        assert_eq!(serde_json::to_string(&document).unwrap(), before);
+        let _ = first;
+    }
+
+    #[test]
+    fn nested_instance_overrides_resolve_outer_last() {
+        let mut document = Document::new(400.0, 300.0);
+        let text = document.add(Node::text(0.0, 0.0, "base"));
+        let inner = document.create_component(&HashSet::from([text.clone()])).unwrap().unwrap();
+        let mut patch = Map::new();
+        patch.insert("text".into(), Value::String("inner".into()));
+        document.set_instance_override(&inner, &text, patch).unwrap();
+        let frame = document.add(Node::frame(0.0, 0.0, 50.0, 50.0));
+        let outer = document.create_component(&HashSet::from([inner.clone(), frame]))
+            .unwrap().unwrap();
+        let mut patch = Map::new();
+        patch.insert("text".into(), Value::String("outer".into()));
+        document.set_instance_override(&outer, &inner, patch).unwrap();
+
+        let texts = |document: &Document| -> Vec<String> {
+            document.expanded().nodes.iter().filter(|node| node.kind == "text")
+                .map(|node| node.extra.get("text").and_then(Value::as_str).unwrap_or("").to_owned())
+                .collect()
+        };
+        // Outer explicit override wins over the inner one.
+        assert_eq!(texts(&document), vec!["outer".to_string()]);
+        // Without it the inner override applies.
+        document.clear_instance_overrides(&outer).unwrap();
+        assert_eq!(texts(&document), vec!["inner".to_string()]);
+        // A component that contains itself terminates.
+        let source = document.nodes.iter().find(|node| node.id == outer).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        if let Some(components) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            let mut component = components[&source].clone();
+            if let Some(nodes) = component.get_mut("nodes").and_then(Value::as_array_mut) {
+                nodes.push(serde_json::json!({
+                    "id": "loop", "kind": "canvasInstance", "x": 0, "y": 0,
+                    "width": 10, "height": 10, "sourceCanvasId": source
+                }));
+            }
+            components.insert(source, component);
+        }
+        let _ = document.expanded();
+    }
+
+    #[test]
+    fn clearing_one_layer_override_keeps_the_others() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let b = document.add(Node::rect(0.0, 30.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone(), b.clone()])).unwrap().unwrap();
+        for layer in [&a, &b] {
+            let mut patch = Map::new();
+            patch.insert("fill".into(), Value::String("#ff0000".into()));
+            document.set_instance_override(&instance, layer, patch).unwrap();
+        }
+        assert_eq!(document.instance_override_count(&instance), 2);
+        assert!(document.clear_instance_layer_override(&instance, &a).unwrap());
+        assert_eq!(document.instance_override_count(&instance), 1);
+        assert!(document.instance_overrides(&instance).contains_key(&b));
+        // Nothing to remove: no change reported.
+        assert!(!document.clear_instance_layer_override(&instance, &a).unwrap());
+        assert!(document.clear_instance_layer_override("missing", &a).is_err());
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, parse_variant_name, text_segments};
+use crate::document::{Clipboard, Document, DropPosition, History, Node, SnapGuide, SpacingGuide, parse_variant_name, text_segments};
 use crate::recents::Recents;
 use crate::psd;
 use crate::svg_import;
@@ -23,6 +23,25 @@ const MINT: u32 = 0xa7ffd4;
 const STAGE: u32 = 0x0c0c0c;
 const TOOLBAR: u32 = 0x17191b;
 const SELECTED_ROW: u32 = 0x26362f;
+
+/// Small hover/focus hint shown by Div::tooltip.
+struct TooltipLabel {
+    text: String,
+}
+
+impl Render for TooltipLabel {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .px(px(6.0))
+            .py(px(3.0))
+            .bg(rgb(0x1b1d1f))
+            .border_1()
+            .border_color(rgb(0x3a3a3a))
+            .text_xs()
+            .text_color(rgb(0xdddddd))
+            .child(self.text.clone())
+    }
+}
 
 struct DragLabel {
     label: String,
@@ -66,11 +85,27 @@ pub struct EditorView {
     pen_mode: bool,
     pen_target: Option<String>,
     selected_anchors: HashSet<usize>,
-    drop_intent: Option<(String, DropPosition)>,
+    drop_intent: Option<(String, DropPosition, bool)>,
     snap_tolerance: f32,
     layer_scroll: f32,
     layer_query: String,
+    axis_dropdown: Option<String>,
+    axis_query: String,
+    collapsed_layers: HashSet<String>,
+    layer_focus: bool,
+    hovered_layer: Option<String>,
+    /// Row under the pointer during a layer drag: (row id, relative y).
+    drag_anchor: Option<(String, f32)>,
+    /// Active edge auto-scroll: (down, speed 0..1).
+    auto_scroll: Option<(bool, f32)>,
+    auto_scroll_task: Option<gpui::Task<()>>,
+    /// Context menu position in canvas-local screen pixels.
+    context_menu: Option<(f32, f32)>,
+    context_menu_index: usize,
     search_editing: bool,
+    palette_open: bool,
+    palette_query: String,
+    palette_index: usize,
     /// Fingerprint of the open file when it was read or written.
     disk_fingerprint: Option<crate::voo::FileFingerprint>,
     /// Path whose on-disk content conflicts with the editor.
@@ -79,6 +114,7 @@ pub struct EditorView {
     recovery: Option<PathBuf>,
     last_draft_revision: Option<u64>,
     last_draft_at: std::time::Instant,
+    draft_header: crate::voo::HeaderBuffer,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -88,6 +124,10 @@ pub struct EditorView {
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
     shape_cache: ShapeCache,
+    clip_cache: ClipCache,
+    line_cache: LineCache,
+    tree_rows_cache: TreeRowsCache,
+    segment_cache: SegmentCache,
     playing: bool,
     playhead: f32,
     last_tick: std::time::Instant,
@@ -109,6 +149,7 @@ struct Drag {
     last: Point<Pixels>,
     snapshot: Option<Document>,
     guides: Vec<SnapGuide>,
+    spacings: Vec<SpacingGuide>,
     additive: bool,
     moved: bool,
 }
@@ -209,18 +250,36 @@ impl EditorView {
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
             layer_query: String::new(),
+            axis_dropdown: None,
+            axis_query: String::new(),
+            collapsed_layers: HashSet::new(),
+            layer_focus: false,
+            hovered_layer: None,
+            drag_anchor: None,
+            auto_scroll: None,
+            auto_scroll_task: None,
+            context_menu: None,
+            context_menu_index: 0,
             search_editing: false,
+            palette_open: false,
+            palette_query: String::new(),
+            palette_index: 0,
             disk_fingerprint: None,
             save_conflict: None,
             recovery: None,
             last_draft_revision: None,
             last_draft_at: std::time::Instant::now(),
+            draft_header: crate::voo::HeaderBuffer::default(),
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
+            clip_cache: ClipCache::default(),
+            line_cache: LineCache::default(),
+            tree_rows_cache: TreeRowsCache::default(),
+            segment_cache: SegmentCache::default(),
             playing: false,
             playhead: 0.0,
             last_tick: std::time::Instant::now(),
@@ -504,6 +563,21 @@ impl EditorView {
         }
     }
 
+    /// Visible layer rows, cached until the document, folding or query change.
+    fn tree_rows(&self) -> std::rc::Rc<Vec<LayerRowData>> {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        self.history.document().revision().hash(&mut hasher);
+        let mut collapsed: Vec<&String> = self.collapsed_layers.iter().collect();
+        collapsed.sort();
+        collapsed.hash(&mut hasher);
+        self.layer_query.trim().to_lowercase().hash(&mut hasher);
+        let key = std::hash::Hasher::finish(&hasher);
+        let document = self.history.document();
+        let collapsed = &self.collapsed_layers;
+        let query = &self.layer_query;
+        self.tree_rows_cache.get(key, || layer_tree_rows(document, collapsed, query))
+    }
+
     fn path_target(&self) -> Option<String> {
         self.pen_target.clone().or_else(|| (self.selected.len() == 1).then(|| self.selected[0].clone()))
             .filter(|id| self.history.document().nodes.iter()
@@ -583,6 +657,7 @@ impl EditorView {
                     last: position,
                     snapshot: Some(self.history.document().clone()),
                     guides: Vec::new(),
+                    spacings: Vec::new(),
                     additive: false,
                     moved: false,
                 });
@@ -608,6 +683,7 @@ impl EditorView {
             last: position,
             snapshot: Some(self.history.document().clone()),
             guides: Vec::new(),
+            spacings: Vec::new(),
             additive: false,
             moved: false,
         });
@@ -648,8 +724,7 @@ impl EditorView {
         }
     }
 
-    fn align_selected(&mut self, key: &str, cx: &mut Context<Self>) {
-        let edge = match key { "l" => "left", "r" => "right", "t" => "top", "b" => "bottom", "c" => "center", "m" => "middle", _ => return };
+    fn align_selected(&mut self, edge: &str, cx: &mut Context<Self>) {
         let ids = self.selected.iter().cloned().collect();
         if self.history.commit(|document| document.align_nodes(&ids, edge)).is_ok() { cx.notify(); }
     }
@@ -734,8 +809,10 @@ impl EditorView {
     /// cannot paint. The texture is cached by document content.
     fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
         let scale = window.scale_factor().clamp(1.0, 2.0);
-        // The revision is O(1); the scale is folded in so a zoom rebuilds.
-        let key = document.revision() ^ u64::from(scale.to_bits());
+        // O(1) key: the document revision already tracks every edit (parents,
+        // masks, instances); assets and scale are folded in because they are
+        // outside the document. Selection and caret never change it.
+        let key = raster_key(document, &self.assets, scale);
         let mut cache = self.raster_cache.borrow_mut();
         if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
             let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
@@ -801,12 +878,10 @@ impl EditorView {
     fn maybe_autosave(&mut self) {
         let Some(path) = self.path.clone() else { return };
         let revision = self.history.document().revision();
-        if self.last_draft_revision == Some(revision)
-            || self.last_draft_at.elapsed() < std::time::Duration::from_secs(5)
-        {
+        if !should_autosave(self.last_draft_revision, revision, self.last_draft_at.elapsed()) {
             return;
         }
-        if crate::voo::write_draft(&path, self.history.document(), &self.assets).is_ok() {
+        if crate::voo::write_draft_with(&path, self.history.document(), &self.assets, &mut self.draft_header).is_ok() {
             self.last_draft_revision = Some(revision);
             self.last_draft_at = std::time::Instant::now();
         }
@@ -839,8 +914,12 @@ impl EditorView {
     fn edit_target_buffer(&self) -> Option<&String> {
         if self.editing_field.is_some() {
             Some(&self.field_draft)
+        } else if self.editing_name.is_some() {
+            Some(&self.name_draft)
         } else if self.search_editing {
             Some(&self.layer_query)
+        } else if self.palette_open {
+            Some(&self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&self.text_draft)
         } else {
@@ -851,8 +930,12 @@ impl EditorView {
     fn edit_target_buffer_mut(&mut self) -> Option<&mut String> {
         if self.editing_field.is_some() {
             Some(&mut self.field_draft)
+        } else if self.editing_name.is_some() {
+            Some(&mut self.name_draft)
         } else if self.search_editing {
             Some(&mut self.layer_query)
+        } else if self.palette_open {
+            Some(&mut self.palette_query)
         } else if self.editing_text.is_some() {
             Some(&mut self.text_draft)
         } else {
@@ -861,7 +944,8 @@ impl EditorView {
     }
 
     fn edit_target_active(&self) -> bool {
-        self.editing_field.is_some() || self.search_editing || self.editing_text.is_some()
+        self.editing_field.is_some() || self.editing_name.is_some()
+            || self.search_editing || self.palette_open || self.editing_text.is_some()
     }
 
     /// Ordered byte range of the selection, clamped to the active buffer.
@@ -888,6 +972,25 @@ impl EditorView {
         self.marked_range = None;
     }
 
+    /// Commit a layer rename as exactly one undo step (or none when the
+    /// name is empty or unchanged).
+    fn commit_name(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.editing_name.clone() else { return };
+        let draft = self.name_draft.clone();
+        let outcome = rename_outcome(&self.history.document().nodes, &id, &draft);
+        if outcome != NameOutcome::Unchanged {
+            let name = draft.trim().to_owned();
+            let _ = self.history.commit(move |document| document.set_name(&id, &name));
+        }
+        self.status = match outcome {
+            NameOutcome::Unchanged => "Layer name unchanged".into(),
+            NameOutcome::Renamed => "Layer renamed".into(),
+            NameOutcome::Duplicate => "Layer renamed (duplicate name)".into(),
+        };
+        self.editing_name = None;
+        cx.notify();
+    }
+
     fn begin_field(&mut self, field: Field, value: String, cx: &mut Context<Self>) {
         self.editing_field = Some(field);
         self.field_draft = value;
@@ -905,7 +1008,15 @@ impl EditorView {
         let committed = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
-            Field::Source => document.swap_instance_source(&id, draft.trim()),
+            Field::Source => {
+                let dropped = document.swap_instance_source_mapped(&id, draft.trim())?;
+                self.status = if dropped.is_empty() {
+                    "Instance source swapped".into()
+                } else {
+                    format!("Swapped · {} override(s) could not be mapped: {}", dropped.len(), dropped.join(", "))
+                };
+                Ok(())
+            }
             Field::OverrideText | Field::OverrideFill | Field::OverrideVisible => {
                 let (instance, layer) = self.override_target.clone()
                     .ok_or_else(|| "no instance layer selected".to_string())?;
@@ -974,6 +1085,179 @@ impl EditorView {
         }
     }
 
+    /// Arrow-key navigation over the visible layer tree.
+    /// Right click selects what is under the pointer and opens the menu,
+    /// except while text, a field or a composition owns input.
+    fn on_right_click(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(origin) = self.stage_origin {
+            let (x, y) = self.screen_to_document(event.position, origin);
+            if let Some(id) = self.history.document().hit_test(x, y).map(|node| node.id.clone()) {
+                if !self.selected.contains(&id) {
+                    self.selected = vec![id];
+                }
+            }
+            let position = (
+                f32::from(event.position.x - origin.origin.x),
+                f32::from(event.position.y - origin.origin.y),
+            );
+            self.open_context_menu(position, window, cx);
+        }
+    }
+
+    /// Opens the context menu unless text input, IME or a dialog owns input.
+    fn open_context_menu(&mut self, position: (f32, f32), window: &mut Window, cx: &mut Context<Self>) {
+        if self.editing_text.is_some() || self.editing_field.is_some()
+            || self.search_editing || self.palette_open || self.marked_range.is_some()
+        {
+            return;
+        }
+        self.focus_handle.focus(window);
+        self.context_menu = Some(position);
+        self.context_menu_index = 0;
+        cx.notify();
+    }
+
+    /// Menu position for a selection made in the layer panel.
+    fn context_menu_at_selection(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let position = self.selection_bounds().map(|(x, y, width, height)| (
+            f32::from(self.pan.x) + (x + width / 2.0) * self.zoom,
+            f32::from(self.pan.y) + (y + height / 2.0) * self.zoom,
+        )).unwrap_or((20.0, 20.0));
+        self.open_context_menu(position, window, cx);
+    }
+
+    fn selected_instance(&self) -> bool {
+        self.selected.len() == 1 && self.history.document().nodes.iter()
+            .any(|node| Some(&node.id) == self.selected.first() && node.kind == "canvasInstance")
+    }
+
+    /// Keep exactly one auto-scroll task alive for the current edge state.
+    fn set_auto_scroll(&mut self, speed: Option<(bool, f32)>, cx: &mut Context<Self>) {
+        self.auto_scroll = speed;
+        if speed.is_none() {
+            self.auto_scroll_task = None;
+            return;
+        }
+        if self.auto_scroll_task.is_some() { return; }
+        self.auto_scroll_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+                let keep_going = this.update(cx, |view, cx| {
+                    let Some((down, speed)) = view.auto_scroll else { return false };
+                    let step = if down { speed } else { -speed } * 8.0;
+                    let max = view.history.document().nodes.len() as f32 * 30.0;
+                    let before = view.layer_scroll;
+                    view.layer_scroll = (view.layer_scroll + step).clamp(0.0, max);
+                    let moved = view.layer_scroll - before;
+                    if moved.abs() > 0.01 {
+                        view.shift_drag_target(moved);
+                    }
+                    cx.notify();
+                    true
+                }).unwrap_or(false);
+                if !keep_going { break; }
+            }
+        }));
+    }
+
+    /// The list scrolled under a still pointer: the drop target follows the
+    /// row now under it instead of jumping to a different layer.
+    fn shift_drag_target(&mut self, scroll_delta: f32) {
+        let Some((hovered, relative)) = self.drag_anchor.clone() else { return };
+        let rows = self.tree_rows();
+        let Some(index) = rows.iter().position(|row| row.id == hovered) else { return };
+        let shift = (scroll_delta / 30.0).round() as isize;
+        if shift == 0 { return; }
+        let target = (index as isize + shift).clamp(0, rows.len() as isize - 1) as usize;
+        let target_id = rows[target].id.clone();
+        let can_contain = self.history.document().nodes.iter()
+            .find(|node| node.id == target_id)
+            .map(|node| node.is_frame || node.kind == "group").unwrap_or(false);
+        let position = drop_position(relative, can_contain);
+        let roots: HashSet<String> = if self.selected.contains(&target_id) {
+            self.selected.iter().cloned().collect()
+        } else {
+            HashSet::from([target_id.clone()])
+        };
+        let blocked = self.history.document().subtree_ids(&roots).contains(&target_id);
+        self.drop_intent = Some((target_id.clone(), position, !blocked));
+        self.drag_anchor = Some((target_id, relative));
+    }
+
+    fn end_drag_state(&mut self) {
+        self.auto_scroll = None;
+        self.auto_scroll_task = None;
+        self.drag_anchor = None;
+    }
+
+    fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
+        self.context_menu = None;
+        match action {
+            MenuAction::BringToFront => self.reorder_selected(true, true, cx),
+            MenuAction::SendToBack => self.reorder_selected(false, true, cx),
+            MenuAction::Group => self.group_selected(cx),
+            MenuAction::Ungroup => self.ungroup_selected(cx),
+            MenuAction::CreateComponent => self.create_component(cx),
+            MenuAction::Detach => self.detach_selected(cx),
+            MenuAction::Duplicate => self.duplicate_selected(cx),
+            MenuAction::Delete => self.delete_selected(cx),
+        }
+        cx.notify();
+    }
+
+    fn navigate_layers(&mut self, delta: isize, cx: &mut Context<Self>) {
+        let rows = self.tree_rows();
+        let selected = self.selected.first().cloned().unwrap_or_default();
+        let Some(index) = next_layer_index(&rows, &selected, delta) else { return };
+        let Some(row) = rows.get(index) else { return };
+        self.selected = vec![row.id.clone()];
+        self.layer_scroll = scroll_to_reveal(index, self.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+        cx.notify();
+    }
+
+    /// Left/right on the focused layer: collapse/expand or walk the tree.
+    fn toggle_layer_focus(&mut self, expand: bool, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        let rows = self.tree_rows();
+        let Some(index) = rows.iter().position(|row| row.id == id) else { return };
+        let (has_children, expanded, depth) = (rows[index].has_children, rows[index].expanded, rows[index].depth);
+        if expand {
+            if has_children && !expanded {
+                self.collapsed_layers.remove(&id);
+            } else if let Some(child) = rows.get(index + 1).filter(|child| child.depth > depth) {
+                self.selected = vec![child.id.clone()];
+            }
+        } else if has_children && expanded {
+            self.collapsed_layers.insert(id.clone());
+        } else if let Some(parent) = self.history.document().nodes.iter()
+            .find(|node| node.id == id).and_then(|node| node.parent_id.clone())
+        {
+            self.selected = vec![parent];
+        }
+        // Collapsing must not hide the focused row.
+        let rows = self.tree_rows();
+        if !rows.iter().any(|row| row.id == self.selected[0]) {
+            self.selected = vec![id];
+        }
+        let index = rows.iter().position(|row| row.id == self.selected[0]).unwrap_or(index);
+        self.layer_scroll = scroll_to_reveal(index, self.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+        cx.notify();
+    }
+
+    /// Set one variant axis and keep the others.
+    fn apply_axis(&mut self, axis: &str, value: &str, cx: &mut Context<Self>) {
+        let Some(id) = self.selected.first().cloned() else { return };
+        if self.history.commit(|document| {
+            let mut properties: Map<String, Value> = document.instance_variant_properties(&id)
+                .into_iter().map(|(key, current)| (key, Value::String(current)))
+                .collect();
+            properties.insert(axis.to_owned(), Value::String(value.to_owned()));
+            document.set_instance_variant(&id, &properties)
+        }).is_ok() {
+            cx.notify();
+        }
+    }
+
     fn boolean_selected(&mut self, operation: &str, cx: &mut Context<Self>) {
         let ids = self.selected.iter().cloned().collect();
         let mut result = None;
@@ -983,6 +1267,87 @@ impl EditorView {
         }).is_ok() {
             if let Some(id) = result { self.selected = vec![id]; }
             cx.notify();
+        }
+    }
+
+    /// Run the entry at `index` of the filtered shortcut list, if it maps to
+    /// a command. Closes the panel and returns focus either way.
+    fn run_palette_entry(&mut self, index: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let filtered = palette_shortcuts(&self.palette_query);
+        let command = filtered.get(index).and_then(|shortcut| shortcut_command(shortcut));
+        self.palette_open = false;
+        self.focus_handle.focus(window);
+        match command {
+            Some(command) => self.execute_command(command, cx),
+            None => {
+                self.status = "This shortcut has no command in the native editor".into();
+                cx.notify();
+            }
+        }
+    }
+
+    fn execute_command(&mut self, command: Command, cx: &mut Context<Self>) {
+        match command {
+            Command::Save => self.save(cx),
+            Command::Open => self.open_dialog(cx),
+            Command::ExportSvg => self.export_svg(cx),
+            Command::ExportPng => self.export_png(cx),
+            Command::Undo => self.undo(cx),
+            Command::Redo => self.redo(cx),
+            Command::SelectAll => {
+                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
+                cx.notify();
+            }
+            Command::Duplicate => self.duplicate_selected(cx),
+            Command::Detach => self.detach_selected(cx),
+            Command::Copy => self.copy_selected(false, cx),
+            Command::Cut => self.copy_selected(true, cx),
+            Command::Paste => self.paste(cx),
+            Command::Group => self.group_selected(cx),
+            Command::Ungroup => self.ungroup_selected(cx),
+            Command::Search => {
+                self.focus_search();
+                cx.notify();
+            }
+            Command::Palette => {
+                self.palette_open = true;
+                self.palette_query.clear();
+                self.palette_index = 0;
+                self.palette_index = 0;
+                cx.notify();
+            }
+            Command::AddRect => self.add_rect(cx),
+            Command::AddFrame => self.add_frame(cx),
+            Command::AddEllipse => self.add_ellipse(cx),
+            Command::AddText => self.add_text(cx),
+            Command::TogglePen => {
+                self.pen_mode = !self.pen_mode;
+                self.pen_target = None;
+                self.selected_anchors.clear();
+                cx.notify();
+            }
+            Command::TogglePlayback => self.toggle_playback(cx),
+            Command::ZoomFit => {
+                if let Some(origin) = self.stage_origin {
+                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
+                    cx.notify();
+                }
+            }
+            Command::Zoom100 => {
+                self.zoom = 1.0;
+                cx.notify();
+            }
+            Command::ZoomSelection => self.zoom_to_selection(cx),
+            Command::SnapLess => {
+                self.snap_tolerance = (self.snap_tolerance - 2.0).max(2.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
+            }
+            Command::SnapMore => {
+                self.snap_tolerance = (self.snap_tolerance + 2.0).min(24.0);
+                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
+                cx.notify();
+            }
         }
     }
 
@@ -1204,6 +1569,7 @@ impl EditorView {
             last: event.position,
             snapshot: None,
             guides: Vec::new(),
+            spacings: Vec::new(),
             additive: false,
             moved: false,
         });
@@ -1212,6 +1578,12 @@ impl EditorView {
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         self.focus_handle.focus(window);
+        if self.editing_name.is_some() {
+            self.commit_name(cx);
+        }
+        self.layer_focus = false;
+        self.hovered_layer = None;
+        self.context_menu = None;
         let Some(origin) = self.stage_origin else { return };
         if self.pen_mode {
             self.start_pen_click(event.position, origin, cx);
@@ -1228,7 +1600,7 @@ impl EditorView {
                         let position = Self::anchor_screen(&node,
                             anchor.x + handle.0, anchor.y + handle.1, bounds, self.zoom);
                         if near(position, event.position) {
-                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
+                            self.drag = Some(Drag { mode: DragMode::AnchorHandle(index, outgoing), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), spacings: Vec::new(), additive: false, moved: false });
                             cx.notify();
                             return;
                         }
@@ -1240,13 +1612,13 @@ impl EditorView {
                         } else if !self.selected_anchors.contains(&index) {
                             self.selected_anchors = HashSet::from([index]);
                         }
-                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), additive: false, moved: false });
+                        self.drag = Some(Drag { mode: DragMode::Anchor(index), start: event.position, last: event.position, snapshot: Some(self.history.document().clone()), guides: Vec::new(), spacings: Vec::new(), additive: false, moved: false });
                         cx.notify();
                         return;
                     }
                 }
                 // Empty press inside the focused path starts an anchor marquee.
-                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: None, guides: Vec::new(), additive: event.modifiers.shift, moved: false });
+                self.drag = Some(Drag { mode: DragMode::AnchorMarquee, start: event.position, last: event.position, snapshot: None, guides: Vec::new(), spacings: Vec::new(), additive: event.modifiers.shift, moved: false });
                 cx.notify();
                 return;
             }
@@ -1258,6 +1630,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             });
@@ -1271,6 +1644,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             });
@@ -1295,6 +1669,7 @@ impl EditorView {
                             last: event.position,
                             snapshot: None,
                             guides: Vec::new(),
+                            spacings: Vec::new(),
                             additive: false,
                             moved: false,
                         });
@@ -1339,6 +1714,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: None,
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive,
                 moved: false,
             })
@@ -1355,6 +1731,7 @@ impl EditorView {
                 last: event.position,
                 snapshot: Some(self.history.document().clone()),
                 guides: Vec::new(),
+                spacings: Vec::new(),
                 additive: false,
                 moved: false,
             })
@@ -1407,6 +1784,7 @@ impl EditorView {
                 };
                 if self.history.document_mut().move_nodes(&roots, snap.dx, snap.dy).is_ok() {
                     drag.guides = snap.guides;
+                    drag.spacings = snap.spacings;
                     drag.moved = true;
                     cx.notify();
                 }
@@ -1517,6 +1895,7 @@ impl EditorView {
     }
 
     fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.end_drag_state();
         let Some(drag) = self.drag.take() else { return };
         match drag.mode {
             DragMode::Marquee => {
@@ -1592,6 +1971,40 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if self.context_menu.is_some() {
+            let items = context_menu_items(self.selected.len(), self.selected_instance());
+            match event.keystroke.key.as_str() {
+                "escape" => {
+                    self.context_menu = None;
+                    self.context_menu_index = 0;
+                    self.focus_handle.focus(window);
+                }
+                "up" => {
+                    if let Some(index) = menu_next_index(&items, Some(self.context_menu_index), -1) {
+                        self.context_menu_index = index;
+                    }
+                }
+                "down" => {
+                    if let Some(index) = menu_next_index(&items, Some(self.context_menu_index), 1) {
+                        self.context_menu_index = index;
+                    }
+                }
+                "home" => {
+                    if let Some(index) = menu_edge_index(&items, false) { self.context_menu_index = index; }
+                }
+                "end" => {
+                    if let Some(index) = menu_edge_index(&items, true) { self.context_menu_index = index; }
+                }
+                "enter" | "return" => {
+                    if let Some((action, true)) = items.get(self.context_menu_index) {
+                        self.run_menu_action(*action, cx);
+                    }
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if self.recovery.is_some() {
             match event.keystroke.key.as_str() {
                 "r" => self.recover_draft(cx),
@@ -1603,6 +2016,33 @@ impl EditorView {
                 "escape" => self.recovery = None,
                 _ => {}
             }
+            return;
+        }
+        if self.palette_open {
+            match event.keystroke.key.as_str() {
+                "escape" => self.palette_open = false,
+                "up" => self.palette_index = self.palette_index.saturating_sub(1),
+                "down" => {
+                    let count = palette_shortcuts(&self.palette_query).len();
+                    if self.palette_index + 1 < count { self.palette_index += 1; }
+                }
+                "enter" | "return" => {
+                    self.run_palette_entry(self.palette_index, window, cx);
+                    return;
+                }
+                "backspace" => {
+                    self.palette_query.pop();
+                    self.palette_index = 0;
+                }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.palette_query.push_str(key);
+                    self.palette_index = 0;
+                }
+                _ => {}
+            }
+            self.text_caret = self.palette_query.len();
+            self.text_anchor = self.text_caret;
+            cx.notify();
             return;
         }
         if self.search_editing {
@@ -1621,6 +2061,18 @@ impl EditorView {
             cx.notify();
             return;
         }
+        if self.axis_dropdown.is_some() {
+            match event.keystroke.key.as_str() {
+                "escape" => self.axis_dropdown = None,
+                "backspace" => { self.axis_query.pop(); }
+                key if key.chars().count() == 1 && !modifiers.control && !modifiers.platform => {
+                    self.axis_query.push_str(key);
+                }
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if self.save_conflict.is_some() {
             match event.keystroke.key.as_str() {
                 "r" => {
@@ -1633,14 +2085,10 @@ impl EditorView {
             cx.notify();
             return;
         }
-        if let Some(id) = self.editing_name.clone() {
+        if self.editing_name.is_some() {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_name = None,
-                "enter" | "return" => {
-                    let draft = self.name_draft.clone();
-                    let _ = self.history.commit(move |document| document.set_name(&id, &draft));
-                    self.editing_name = None;
-                }
+                "enter" | "return" => self.commit_name(cx),
                 "backspace" => { self.name_draft.pop(); }
                 key if key.chars().count() == 1 && !modifiers.alt
                     && !modifiers.control && !modifiers.platform => self.name_draft.push_str(key),
@@ -1740,28 +2188,27 @@ impl EditorView {
             if self.editing_text.is_some() { cx.notify(); }
             return;
         }
+        if self.layer_focus && self.drag.is_none() {
+            match event.keystroke.key.as_str() {
+                "up" => { self.navigate_layers(-1, cx); return; }
+                "down" => { self.navigate_layers(1, cx); return; }
+                "left" => { self.toggle_layer_focus(false, cx); return; }
+                "right" => { self.toggle_layer_focus(true, cx); return; }
+                "escape" => { self.layer_focus = false; cx.notify(); return; }
+                _ => {}
+            }
+        }
+        if let Some(command) = command_for(event.keystroke.key.as_str(), &modifiers) {
+            self.execute_command(command, cx);
+            return;
+        }
         match event.keystroke.key.as_str() {
-            "space" if !modifiers.control && !modifiers.platform => self.toggle_playback(cx),
-            "p" if !modifiers.control && !modifiers.platform => {
-                self.pen_mode = !self.pen_mode;
-                self.pen_target = None;
-                self.selected_anchors.clear();
+            "?" if !modifiers.control && !modifiers.platform => {
+                self.palette_open = true;
+                self.palette_query.clear();
+                self.palette_index = 0;
+                self.palette_index = 0;
                 cx.notify();
-            }
-            "r" if !modifiers.control && !modifiers.platform => self.add_rect(cx),
-            "f" if !modifiers.control && !modifiers.platform => self.add_frame(cx),
-            "e" if !modifiers.control && !modifiers.platform => self.add_ellipse(cx),
-            "t" if !modifiers.control && !modifiers.platform => self.add_text(cx),
-            "f" if modifiers.control || modifiers.platform => {
-                self.focus_search();
-                cx.notify();
-            }
-            "s" if modifiers.control || modifiers.platform => self.save(cx),
-            "o" if modifiers.control || modifiers.platform => self.open_dialog(cx),
-            "e" if (modifiers.control || modifiers.platform) && modifiers.shift => self.export_png(cx),
-            "e" if modifiers.control || modifiers.platform => self.export_svg(cx),
-            "z" if modifiers.control || modifiers.platform => {
-                if modifiers.shift { self.redo(cx) } else { self.undo(cx) }
             }
             "delete" | "backspace" if !self.selected_anchors.is_empty() && self.path_target().is_some() => {
                 let target = self.path_target().unwrap();
@@ -1783,7 +2230,13 @@ impl EditorView {
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
-                if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
+                if self.drag.is_some() {
+                    self.drag = None;
+                    self.drop_intent = None;
+                    self.end_drag_state();
+                }
+                else if self.context_menu.is_some() { self.context_menu = None; }
+                else if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
                 else if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
                 else if self.override_target.is_some() { self.override_target = None; }
                 else { self.selected.clear(); }
@@ -1798,7 +2251,9 @@ impl EditorView {
             "enter" | "return" if self.selected.len() == 1 => self.begin_text_edit(cx),
             "c" if !modifiers.alt && !modifiers.control && !modifiers.platform => self.toggle_path_closed(cx),
             "r" if (modifiers.control || modifiers.platform) && modifiers.alt => self.reset_overrides(cx),
-            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => self.align_selected(event.keystroke.key.as_str(), cx),
+            "l" | "r" | "t" | "b" | "c" | "m" if modifiers.alt => {
+                if let Some(edge) = align_edge(event.keystroke.key.as_str()) { self.align_selected(edge, cx); }
+            }
             "h" if modifiers.alt => self.distribute_selected(true, cx),
             "v" if modifiers.alt => self.distribute_selected(false, cx),
             "u" if modifiers.alt => self.boolean_selected("union", cx),
@@ -1807,43 +2262,13 @@ impl EditorView {
             "x" if modifiers.alt => self.boolean_selected("exclude", cx),
             "," if modifiers.alt => self.rotate_selected(-15.0, cx),
             "." if modifiers.alt => self.rotate_selected(15.0, cx),
-            "a" if modifiers.control || modifiers.platform => {
-                self.selected = self.history.document().nodes.iter().map(|node| node.id.clone()).collect();
-                cx.notify();
-            }
-            "k" if (modifiers.control || modifiers.platform) && modifiers.alt => self.create_component(cx),
-            "d" if (modifiers.control || modifiers.platform) && modifiers.alt => self.detach_selected(cx),
-            "d" if modifiers.control || modifiers.platform => self.duplicate_selected(cx),
-            "c" if modifiers.control || modifiers.platform => self.copy_selected(false, cx),
-            "x" if modifiers.control || modifiers.platform => self.copy_selected(true, cx),
-            "v" if modifiers.control || modifiers.platform => self.paste(cx),
-            "g" | "G" if modifiers.control || modifiers.platform => {
-                if modifiers.shift { self.ungroup_selected(cx) } else { self.group_selected(cx) }
-            }
             "]" | "}" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(true, modifiers.shift, cx)
             }
             "[" | "{" if modifiers.control || modifiers.platform => {
                 self.reorder_selected(false, modifiers.shift, cx)
             }
-            "[" if !modifiers.control && !modifiers.platform => {
-                self.snap_tolerance = (self.snap_tolerance - 2.0).max(2.0);
-                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
-                cx.notify();
-            }
-            "]" if !modifiers.control && !modifiers.platform => {
-                self.snap_tolerance = (self.snap_tolerance + 2.0).min(24.0);
-                self.status = format!("Snap tolerance {:.0}px", self.snap_tolerance);
-                cx.notify();
-            }
-            "1" if !modifiers.control && !modifiers.platform => { self.zoom = 1.0; cx.notify(); }
-            "2" if !modifiers.control && !modifiers.platform => self.zoom_to_selection(cx),
-            "0" if !modifiers.control && !modifiers.platform => {
-                if let Some(origin) = self.stage_origin {
-                    self.fit(f32::from(origin.size.width), f32::from(origin.size.height));
-                    cx.notify();
-                }
-            }
+
             _ => {}
         }
     }
@@ -2000,6 +2425,18 @@ impl EditorView {
         };
         // Every line keeps its byte offset in the source so inline runs and
         // the caret map back correctly even after wrapping.
+        let mut line_key = std::collections::hash_map::DefaultHasher::new();
+        content.hash(&mut line_key);
+        wrap_width.to_bits().hash(&mut line_key);
+        font_size.to_bits().hash(&mut line_key);
+        node.extra.get("fontFamily").and_then(Value::as_str).unwrap_or("").hash(&mut line_key);
+        for run in &runs {
+            run.start.hash(&mut line_key);
+            run.end.hash(&mut line_key);
+            serde_json::to_string(&run.style).unwrap_or_default().hash(&mut line_key);
+        }
+        let line_key = std::hash::Hasher::finish(&line_key);
+        let lines = self.line_cache.get_or_insert(line_key, || {
         let mut lines: Vec<(String, usize)> = Vec::new();
         let mut source = 0;
         for paragraph in content.split('\n') {
@@ -2029,25 +2466,31 @@ impl EditorView {
                 search = found + wrapped.len();
             }
         }
+        lines
+        });
         if node.extra.get("direction").and_then(Value::as_str) == Some("vertical") {
             let glyphs = vertical_glyphs(&lines, font_size,
                 f32::from(line_height),
                 node.extra.get("letterSpacing").and_then(Value::as_f64).unwrap_or(0.0) as f32 * self.zoom,
                 f32::from(bounds.origin.x), f32::from(bounds.origin.y));
-            for (character, _, x, y, _) in glyphs {
+            for (character, offset, x, y, _) in glyphs {
                 let text: String = character.to_string();
+                // Per-run font, size and colour use the same resolver as the
+                // horizontal path (emoji fallback included).
+                let (glyph_font, glyph_size, glyph_color, _, _) =
+                    inline_style(node, &runs, offset, font_size);
                 let run = TextRun {
                     len: text.len(),
-                    font: selected_font.clone(),
-                    color: text_color,
+                    font: glyph_font,
+                    color: glyph_color.into(),
                     background_color: None,
                     underline: None,
                     strikethrough: None,
                 };
                 let line = window.text_system().shape_line(
-                    SharedString::from(text), px(font_size), std::slice::from_ref(&run), None);
+                    SharedString::from(text), px(glyph_size), std::slice::from_ref(&run), None);
                 // GPUI cannot rotate glyphs: Latin stays upright here.
-                let _ = line.paint(point(px(x), px(y)), line_height, window, cx);
+                let _ = line.paint(point(px(x), px(y)), px(glyph_size * 1.25), window, cx);
             }
             return;
         }
@@ -2110,9 +2553,14 @@ impl EditorView {
                 let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
                 if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
                     let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
-                    let shadow_line = window.text_system().shape_line(
+                    let mut shadow_line_variant = std::collections::hash_map::DefaultHasher::new();
+                    "shadow".hash(&mut shadow_line_variant);
+                    run.color.h.to_bits().hash(&mut shadow_line_variant);
+                    run.color.a.to_bits().hash(&mut shadow_line_variant);
+                    let shadow_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, shadow_line_variant.finish());
+                    let shadow_line = self.shape_cache.get_or_insert(shadow_line_key, || window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
-                        std::slice::from_ref(&run), None);
+                        std::slice::from_ref(&run), None));
                     let _ = shadow_line.paint(
                         point(origin.x + px(dx), origin.y + px(dy)), line_height, window, cx);
                 }
@@ -2120,9 +2568,14 @@ impl EditorView {
                     // GPUI cannot outline glyphs, so the outline is approximated
                     // by painting the line in eight directions around it.
                     let run = plain_run(with_opacity(stroke_color, node.opacity).into());
-                    let stroke_line = window.text_system().shape_line(
+                    let mut stroke_line_variant = std::collections::hash_map::DefaultHasher::new();
+                    "stroke".hash(&mut stroke_line_variant);
+                    run.color.h.to_bits().hash(&mut stroke_line_variant);
+                    run.color.a.to_bits().hash(&mut stroke_line_variant);
+                    let stroke_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, stroke_line_variant.finish());
+                    let stroke_line = self.shape_cache.get_or_insert(stroke_line_key, || window.text_system().shape_line(
                         SharedString::from(line_text.to_owned()), px(font_size),
-                        std::slice::from_ref(&run), None);
+                        std::slice::from_ref(&run), None));
                     for (sx, sy) in outline_offsets(width) {
                             let _ = stroke_line.paint(
                             point(origin.x + px(sx), origin.y + px(sy)),
@@ -2156,62 +2609,46 @@ impl EditorView {
             // Inline runs: shape every segment at its own size, then align the
             // baselines and advance the pen by the real widths.
             let mut shaped_segments: Vec<(gpui::ShapedLine, f32)> = Vec::new();
-            let mut boundaries = vec![line_start, line_end];
+            let mut segment_hasher = std::collections::hash_map::DefaultHasher::new();
+            line_text.hash(&mut segment_hasher);
+            line_start.hash(&mut segment_hasher);
+            selection.hash(&mut segment_hasher);
             for run in &runs {
-                for edge in [run.start, run.end] {
-                    if edge > line_start && edge < line_end { boundaries.push(edge); }
-                }
+                run.start.hash(&mut segment_hasher);
+                run.end.hash(&mut segment_hasher);
+                serde_json::to_string(&run.style).unwrap_or_default().hash(&mut segment_hasher);
             }
-            if selection.0 < selection.1 {
-                for edge in [selection.0, selection.1] {
-                    if edge > line_start && edge < line_end { boundaries.push(edge); }
-                }
-            }
-            boundaries.sort_unstable();
-            boundaries.dedup();
-            for pair in boundaries.windows(2) {
-                let (start, end) = (pair[0], pair[1]);
-                let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
-                let selected_here = editing && selection.0 < selection.1
-                    && start >= selection.0 && start < selection.1;
-                let segment = content.get(start..end).unwrap_or("");
-                if segment.is_empty() { continue; }
-                let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
-                let family = style_value("fontFamily").and_then(Value::as_str).map(str::to_owned)
-                    .unwrap_or_else(|| node.extra.get("fontFamily").and_then(Value::as_str)
-                        .map(str::to_owned).unwrap_or_else(|| ".SystemUIFont".to_owned()));
-                let family = if segment.chars().any(is_emoji) {
-                    format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
-                } else {
-                    family
-                };
-                let mut segment_font = font(SharedString::from(family));
-                let weight = font_weight_value(style_value("fontWeight"), font_weight(node));
-                segment_font.weight = FontWeight(weight);
-                let italic = style_value("italic").and_then(Value::as_bool)
-                    .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
-                if italic { segment_font.style = gpui::FontStyle::Italic; }
-                let segment_size = style_value("fontSize").and_then(Value::as_f64)
-                    .map(|value| value as f32 * self.zoom).unwrap_or(font_size);
-                let segment_color = style_value("fill").and_then(Value::as_str).map(color)
-                    .unwrap_or_else(|| color(node.fill.as_deref().unwrap_or("#191919")));
-                let underlined = style_value("underline").and_then(Value::as_bool).unwrap_or(underline);
-                let struck = style_value("strikethrough").and_then(Value::as_bool).unwrap_or(strikethrough);
+            let segment_key = std::hash::Hasher::finish(&segment_hasher);
+            for descriptor in self.segment_cache.get_or_insert(segment_key, || {
+                segment_descriptors(node, &runs, &content, line_start, line_end, selection)
+            }) {
+                if descriptor.text.is_empty() { continue; }
+                let mut segment_font = font(SharedString::from(descriptor.family.clone()));
+                segment_font.weight = FontWeight(descriptor.weight);
+                if descriptor.italic { segment_font.style = gpui::FontStyle::Italic; }
+                let segment_size = descriptor.size * self.zoom;
                 let run = TextRun {
-                    len: segment.len(),
+                    len: descriptor.text.len(),
                     font: segment_font,
-                    color: segment_color.into(),
-                    background_color: selected_here.then_some(selection_color),
-                    underline: underlined.then(|| gpui::UnderlineStyle {
-                        thickness: decoration_thickness, color: Some(segment_color.into()), wavy: false,
+                    color: descriptor.color.into(),
+                    background_color: descriptor.selected.then_some(selection_color),
+                    underline: descriptor.underline.then(|| gpui::UnderlineStyle {
+                        thickness: decoration_thickness, color: Some(descriptor.color.into()), wavy: false,
                     }),
-                    strikethrough: struck.then(|| gpui::StrikethroughStyle {
-                        thickness: decoration_thickness, color: Some(segment_color.into()),
+                    strikethrough: descriptor.strikethrough.then(|| gpui::StrikethroughStyle {
+                        thickness: decoration_thickness, color: Some(descriptor.color.into()),
                     }),
                 };
-                let shaped = window.text_system().shape_line(
-                    SharedString::from(segment.to_owned()), px(segment_size),
-                    std::slice::from_ref(&run), None);
+                let mut variant = std::collections::hash_map::DefaultHasher::new();
+                descriptor.selected.hash(&mut variant);
+                descriptor.underline.hash(&mut variant);
+                descriptor.strikethrough.hash(&mut variant);
+                u32::from(descriptor.color).hash(&mut variant);
+                let segment_key = shape_key(&descriptor.text, segment_size, &run.font.family,
+                    descriptor.weight, descriptor.italic, std::hash::Hasher::finish(&variant));
+                let shaped = self.shape_cache.get_or_insert(segment_key, || window.text_system().shape_line(
+                    SharedString::from(descriptor.text.clone()), px(segment_size),
+                    std::slice::from_ref(&run), None));
                 shaped_segments.push((shaped, segment_size));
             }
             if shaped_segments.is_empty() {
@@ -2230,17 +2667,27 @@ impl EditorView {
             let origin = point(bounds.origin.x + x, bounds.origin.y + px(top));
             if let Some((dx, dy, shadow_color, shadow_opacity)) = shadow {
                 let run = plain_run(with_opacity(shadow_color, node.opacity * shadow_opacity).into());
-                let shadow_line = window.text_system().shape_line(
+                let mut shadow_line_variant = std::collections::hash_map::DefaultHasher::new();
+                "shadow".hash(&mut shadow_line_variant);
+                run.color.h.to_bits().hash(&mut shadow_line_variant);
+                run.color.a.to_bits().hash(&mut shadow_line_variant);
+                let shadow_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, shadow_line_variant.finish());
+                let shadow_line = self.shape_cache.get_or_insert(shadow_line_key, || window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 let _ = shadow_line.paint(
                     point(origin.x + px(dx), origin.y + px(dy)), line_height_line, window, cx);
             }
             if let Some((stroke_color, width)) = stroke {
                 let run = plain_run(with_opacity(stroke_color, node.opacity).into());
-                let stroke_line = window.text_system().shape_line(
+                let mut stroke_line_variant = std::collections::hash_map::DefaultHasher::new();
+                "stroke".hash(&mut stroke_line_variant);
+                run.color.h.to_bits().hash(&mut stroke_line_variant);
+                run.color.a.to_bits().hash(&mut stroke_line_variant);
+                let stroke_line_key = shape_key(line_text, font_size, ".SystemUIFont", font_weight(node), false, stroke_line_variant.finish());
+                let stroke_line = self.shape_cache.get_or_insert(stroke_line_key, || window.text_system().shape_line(
                     SharedString::from(line_text.to_owned()), px(font_size),
-                    std::slice::from_ref(&run), None);
+                    std::slice::from_ref(&run), None));
                 for (sx, sy) in outline_offsets(width) {
                     let _ = stroke_line.paint(
                         point(origin.x + px(sx), origin.y + px(sy)),
@@ -2310,6 +2757,12 @@ impl EditorView {
         // document keeps the instance node so it stays one selectable unit.
         let expanded = document.has_instances().then(|| self.expanded_document(document));
         let paint_document: &Document = expanded.as_deref().unwrap_or(document);
+        // One culling set feeds both the GPUI painter and the layer canvas.
+        let viewport = Bounds::new(
+            point(px(-f32::from(self.pan.x) / self.zoom), px(-f32::from(self.pan.y) / self.zoom)),
+            size(px(f32::from(bounds.size.width) / self.zoom), px(f32::from(bounds.size.height) / self.zoom)),
+        );
+        let culled = culled_nodes(paint_document, viewport, node_paint_margin);
         // Paint the page under the compositing overlay too: the Core Animation
         // tree commits on its own schedule, so a GPUI frame that arrives first
         // should show the page colour instead of a dark flash while zooming.
@@ -2344,11 +2797,17 @@ impl EditorView {
                 let state = crate::canvas_layers::CanvasState {
                     document,
                     content: paint_document,
+                    culled: &culled,
                     assets: &self.assets,
                     zoom: self.zoom,
                     pan: (f32::from(self.pan.x), f32::from(self.pan.y)),
                     selection: &self.selected,
                     editing_text: self.editing_text.as_deref(),
+                    text_selection: self.editing_text.is_some().then(|| (
+                        self.text_anchor.min(self.text_caret),
+                        self.text_anchor.max(self.text_caret),
+                    )),
+                    text_marked: self.marked_range.clone(),
                     marquee,
                     guides: &guides,
                     scale_factor: window.scale_factor(),
@@ -2374,6 +2833,7 @@ impl EditorView {
         let rastered = use_raster && self.raster_preview(document, bounds, window);
         if !rastered {
         for node in &paint_document.nodes {
+            if culled.contains(&node.id) { continue; }
             if !node.visible || node.opacity <= 0.0 || document.is_mask_related(node) { continue; }
             let rotation = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) as f32;
             if node.kind == "group" && !node.is_frame { continue; }
@@ -2525,6 +2985,35 @@ impl EditorView {
                 };
                 window.paint_quad(fill(bounds, rgb(0xff5c8a)));
             }
+            let center = self.selection_bounds().map(|(x, y, width, height)| (
+                x + width / 2.0, y + height / 2.0)).unwrap_or((0.0, 0.0));
+            for spacing in &drag.spacings {
+                let bar = if spacing.horizontal {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(spacing.start * self.zoom),
+                            bounds.origin.y + self.pan.y + px(center.1 * self.zoom)),
+                        size(px((spacing.end - spacing.start) * self.zoom), px(1.0)))
+                } else {
+                    Bounds::new(
+                        point(bounds.origin.x + self.pan.x + px(center.0 * self.zoom),
+                            bounds.origin.y + self.pan.y + px(spacing.start * self.zoom)),
+                        size(px(1.0), px((spacing.end - spacing.start) * self.zoom)))
+                };
+                window.paint_quad(fill(bar, rgb(0xff5c8a)));
+                let label = format!("{:.0}", spacing.gap);
+                let run = TextRun {
+                    len: label.len(),
+                    font: font(SharedString::from(".SystemUIFont")),
+                    color: rgb(0xff8cb0).into(),
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let shaped = window.text_system().shape_line(
+                    SharedString::from(label), px(11.0), std::slice::from_ref(&run), None);
+                let _ = shaped.paint(
+                    point(bar.origin.x, bar.origin.y - px(13.0)), px(13.0), window, cx);
+            }
         }
     }
 }
@@ -2640,6 +3129,7 @@ impl Render for EditorView {
         let editing_field = self.editing_field;
         let field_draft = self.field_draft.clone();
         let field_marked = self.marked_range.clone();
+        let mut axis_rows: Vec<Div> = Vec::new();
         let override_inspector = self.override_target.as_ref().and_then(|(instance, layer)| {
             let node = self.history.document().instance_layer(instance, layer)?;
             Some(vec![
@@ -2686,10 +3176,62 @@ impl Render for EditorView {
                     let source = node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("");
                     let variant = self.history.document().variant_name(source)
                         .unwrap_or("default").to_owned();
-                    let count = self.history.document().instance_override_count(&node.id);
                     rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
                     rows.push((Some(Field::Variant), "Variant".into(), variant));
-                    rows.push((None, "Overrides".into(), count.to_string()));
+                    let properties = self.history.document().instance_variant_properties(&node.id);
+                    // Own axes get real controls; nested ones stay read-only.
+                    let own_axes = self.history.document().variant_axes(source);
+                    for (axis, values) in &own_axes {
+                        let current = properties.iter().find(|(key, _)| key == axis)
+                            .map(|(_, value)| value.clone())
+                            .unwrap_or_else(|| values.first().cloned().unwrap_or_default());
+                        let boolean = Document::axis_control(values) == "boolean";
+                        let axis_key = axis.clone();
+                        let values_owned = values.clone();
+                        let current_owned = current.clone();
+                        let entry = div().px(px(10.0)).py(px(2.0)).flex().justify_between()
+                            .text_xs().cursor_pointer().text_color(rgb(0xc8c8c8))
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                if boolean {
+                                    if let Some(next) = toggled_boolean(&values_owned, &current_owned) {
+                                        view.apply_axis(&axis_key, &next, cx);
+                                    }
+                                } else if view.axis_dropdown.as_deref() == Some(axis_key.as_str()) {
+                                    view.axis_dropdown = None;
+                                } else {
+                                    view.axis_dropdown = Some(axis_key.clone());
+                                    view.axis_query.clear();
+                                }
+                                cx.notify();
+                            }))
+                            .child(format!("{} {axis}",
+                                if boolean { if boolean_value(&current) { "\u{2611}" } else { "\u{2610}" } } else { "\u{25b8}" }))
+                            .child(div().text_color(rgb(MINT)).child(current));
+                        axis_rows.push(entry);
+                        if !boolean && self.axis_dropdown.as_deref() == Some(axis.as_str()) {
+                            axis_rows.push(div().px(px(10.0)).py(px(1.0)).text_xs().text_color(rgb(0x989898))
+                                .child(format!("filter {}{}", self.axis_query, "\u{2502}")));
+                            for value in filter_axis_values(values, &self.axis_query) {
+                                let value_key = value.clone();
+                                let axis_key = axis.clone();
+                                axis_rows.push(div().pl(px(20.0)).pr(px(10.0)).py(px(1.0)).text_xs()
+                                    .cursor_pointer().text_color(rgb(0xd8d8d8))
+                                    .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                        view.apply_axis(&axis_key, &value_key, cx);
+                                        view.axis_dropdown = None;
+                                        cx.notify();
+                                    }))
+                                    .child(value));
+                            }
+                        }
+                    }
+                    for (axis, values) in self.history.document().nested_variant_axes(source) {
+                        if own_axes.iter().any(|(key, _)| key == &axis) { continue; }
+                        axis_rows.push(div().px(px(10.0)).py(px(2.0)).flex().justify_between()
+                            .text_xs().text_color(rgb(0x777777))
+                            .child(format!("{axis} · nested"))
+                            .child(values.join(" / ")));
+                    }
                 }
                 if node.kind == "text" {
                     rows.push((Some(Field::FontSize), "Font".into(),
@@ -2765,32 +3307,85 @@ impl Render for EditorView {
         let editing_name = self.editing_name.clone();
         let name_draft = self.name_draft.clone();
         let row_height = 30.0;
-        let query = self.layer_query.trim().to_lowercase();
-        let filtered: Vec<&Node> = self.history.document().nodes.iter().rev()
-            .filter(|node| layer_matches(node, &query))
-            .collect();
-        let total_rows = filtered.len();
+        let tree_rows = self.tree_rows();
+        let total_rows = tree_rows.len();
         let (window_start, window_end, top_spacer, bottom_spacer) = visible_row_window(
             total_rows, self.layer_scroll, row_height, MAX_VISIBLE_ROWS);
+        let palette_rows: Vec<Div> = if self.palette_open {
+            let mut rows = vec![
+                div().px(px(10.0)).py(px(6.0)).text_xs().text_color(rgb(0x989898))
+                    .child(format!("SHORTCUTS  {}{}", self.palette_query, "▎")),
+            ];
+            let mut shortcut_index = 0;
+            for entry in palette_entries(&self.palette_query) {
+                if shortcut_index >= 24 { break; }
+                match entry {
+                    PaletteEntry::Header(group) => rows.push(
+                        div().px(px(10.0)).pt(px(6.0)).pb(px(2.0)).text_xs()
+                            .text_color(rgb(0x7a7a7a)).child(group),
+                    ),
+                    PaletteEntry::Shortcut(shortcut) => {
+                        let index = shortcut_index;
+                        shortcut_index += 1;
+                        let command = shortcut_command(shortcut);
+                        let highlighted = index == self.palette_index;
+                        let row = div().px(px(10.0)).py(px(2.0)).flex().items_center()
+                            .justify_between().text_xs()
+                            .when(highlighted, |this| this.bg(rgb(SELECTED_ROW)))
+                            .child(div().text_color(rgb(if command.is_some() { 0xc8c8c8 } else { 0x6a6a6a }))
+                                .child(format!("{} · {}", shortcut.label_en, shortcut.label_zh)))
+                            .child(div().text_color(rgb(if command.is_some() { MINT } else { 0x5a5a5a }))
+                                .child(shortcut.keys));
+                        rows.push(if command.is_some() {
+                            row.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                cx.listener(move |view, _, window, cx| view.run_palette_entry(index, window, cx)))
+                        } else {
+                            row
+                        });
+                    }
+                }
+            }
+            rows
+        } else {
+            Vec::new()
+        };
         let mut rows = Vec::new();
-        for (row_index, node) in filtered.into_iter().enumerate() {
+        for (row_index, tree_row) in tree_rows.iter().enumerate() {
             // Only the visible window is turned into elements.
             if row_index < window_start || row_index >= window_end {
                 continue;
             }
+            let depth = tree_row.depth;
+            let has_children = tree_row.has_children;
+            let expanded = tree_row.expanded;
+            let toggle_group = tree_row.id.clone();
+            let Some(node) = self.history.document().nodes.iter().find(|node| node.id == tree_row.id) else {
+                continue;
+            };
 
             let id = node.id.clone();
             let select_id = id.clone();
             let toggle_id = id.clone();
             let drop_id = id.clone();
             let drag_id = id.clone();
+            let menu_row_id = id.clone();
+            let hover_id = id.clone();
             let move_id = id.clone();
-            let intent = self.drop_intent.as_ref()
-                .filter(|(target, _)| target == &id).map(|(_, position)| *position);
+            let (intent, intent_allowed) = match self.drop_intent.as_ref().filter(|(target, _, _)| target == &id) {
+                Some((_, position, allowed)) => (Some(*position), *allowed),
+                None => (None, true),
+            };
             let up_id = id.clone();
             let down_id = id.clone();
             let visible = node.visible;
             let active = selected.contains(&id);
+            let row_state = row_state(
+                active,
+                self.hovered_layer.as_deref() == Some(id.as_str()),
+                intent,
+                editing_name.as_deref() == Some(id.as_str()),
+                self.layer_focus,
+            );
             let label = if editing_name.as_deref() == Some(id.as_str()) {
                 format!("{}▎", name_draft)
             } else {
@@ -2802,27 +3397,46 @@ impl Render for EditorView {
                 .flex()
                 .items_center()
                 .text_sm()
-                .bg(rgb(match intent {
-                    Some(DropPosition::Into) => 0x324a3f,
-                    _ if active => SELECTED_ROW,
+                .bg(rgb(match row_state {
+                    RowState::Renaming => SELECTED_ROW,
+                    RowState::Focused => 0x2d3b33,
+                    RowState::Selected => SELECTED_ROW,
+                    RowState::Hover => 0x25282b,
+                    RowState::DropInto if intent_allowed => 0x324a3f,
+                    RowState::DropInto => 0x4a2f2f,
                     _ => TOOLBAR,
                 }))
-                .when(matches!(intent, Some(DropPosition::Before)), |this| this.border_t_1().border_color(rgb(MINT)))
-                .when(matches!(intent, Some(DropPosition::After)), |this| this.border_b_1().border_color(rgb(MINT)))
+                .when(matches!(row_state, RowState::DropBefore), |this| this.border_t_1()
+                    .border_color(rgb(if intent_allowed { MINT } else { 0xff5c5c })))
+                .when(matches!(row_state, RowState::DropAfter), |this| this.border_b_1()
+                    .border_color(rgb(if intent_allowed { MINT } else { 0xff5c5c })))
                 .child(
                     div()
                         .flex_1()
                         .min_w(px(0.0))
                         .overflow_hidden()
-                        .px(px(8.0))
+                        .pl(px(4.0 + depth as f32 * 12.0))
+                        .pr(px(8.0))
+                        .on_mouse_down(MouseButton::Right, cx.listener(move |view, _, window, cx| {
+                            if view.editing_name.is_some() { return; }
+                            view.selected = vec![menu_row_id.clone()];
+                            view.context_menu_at_selection(window, cx);
+                        }))
                         .text_color(rgb(if active { MINT } else { 0xc8c8c8 }))
                         .on_mouse_down(MouseButton::Left, cx.listener(move |view, event: &MouseDownEvent, _, cx| {
+                            // Clicking another row commits the rename first.
+                            if view.editing_name.as_deref().map(|editing| editing != select_id).unwrap_or(false) {
+                                view.commit_name(cx);
+                            }
                             if event.click_count == 2 {
                                 view.editing_name = Some(select_id.clone());
                                 view.name_draft = view.history.document().nodes.iter()
                                     .find(|node| node.id == select_id)
                                     .and_then(|node| node.extra.get("name"))
                                     .and_then(Value::as_str).unwrap_or("").to_owned();
+                                view.text_caret = view.name_draft.len();
+                                view.text_anchor = view.text_caret;
+                                view.marked_range = None;
                                 cx.notify();
                                 return;
                             }
@@ -2836,9 +3450,18 @@ impl Render for EditorView {
                                 view.selected = vec![select_id.clone()];
                             }
                             view.override_target = None;
+                            view.layer_focus = true;
                             cx.notify();
                         }))
                         .id(SharedString::from(format!("layer-{id}")))
+                        .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                            if *hovered {
+                                view.hovered_layer = Some(hover_id.clone());
+                            } else if view.hovered_layer.as_deref() == Some(hover_id.as_str()) {
+                                view.hovered_layer = None;
+                            }
+                            cx.notify();
+                        }))
                         .on_drag(drag_id, |id, _, _, cx| {
                             cx.new(|_| DragLabel { label: id.clone() })
                         })
@@ -2849,27 +3472,71 @@ impl Render for EditorView {
                                 .find(|node| node.id == move_id)
                                 .map(|node| node.is_frame || node.kind == "group")
                                 .unwrap_or(false);
-                            let position = if relative < 0.3 { DropPosition::Before }
-                                else if relative > 0.7 || !can_contain { DropPosition::After }
-                                else { DropPosition::Into };
-                            view.drop_intent = Some((move_id.clone(), position));
+                            let position = drop_position(relative, can_contain);
+                            // Dropping into the moved block would be a cycle.
+                            let roots: HashSet<String> = if view.selected.contains(&move_id) {
+                                view.selected.iter().cloned().collect()
+                            } else {
+                                HashSet::from([move_id.clone()])
+                            };
+                            let blocked = view.history.document().subtree_ids(&roots).contains(&move_id);
+                            view.drop_intent = Some((move_id.clone(), position, !blocked));
+                            view.drag_anchor = Some((move_id.clone(), relative));
+                            let rows = view.tree_rows();
+                            let index = rows.iter().position(|row| row.id == move_id).unwrap_or(0);
+                            let (window_start, window_end, _, _) = visible_row_window(
+                                rows.len(), view.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+                            view.set_auto_scroll(
+                                auto_scroll_speed(relative, index <= window_start, index + 1 >= window_end),
+                                cx);
                             cx.notify();
                         }))
                         .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
                             let source = source.clone();
                             let target = drop_id.clone();
-                            let position = view.drop_intent.take()
-                                .filter(|(id, _)| id == &target)
-                                .map(|(_, position)| position)
-                                .unwrap_or(DropPosition::Before);
-                            if view.history
-                                .commit(|document| document.move_subtree(&source, &target, position).map(|_| ()))
-                                .is_ok()
-                            {
+                            let (position, allowed) = view.drop_intent.take()
+                                .filter(|(id, _, _)| id == &target)
+                                .map(|(_, position, allowed)| (position, allowed))
+                                .unwrap_or((DropPosition::Before, true));
+                            if !allowed {
+                                view.status = "Cannot drop a layer into itself".into();
                                 cx.notify();
+                                return;
                             }
+                            // A multi-selection drags as one block in document order.
+                            let roots: HashSet<String> = if view.selected.contains(&source) {
+                                view.selected.iter().cloned().collect()
+                            } else {
+                                HashSet::from([source.clone()])
+                            };
+                            match view.history.commit(|document| {
+                                document.move_subtrees(&roots, &target, position)
+                                    .and_then(|moved| if moved { Ok(()) } else { Err(Document::NO_CHANGE.into()) })
+                            }) {
+                                Ok(()) => view.status = "Layers moved".into(),
+                                Err(error) if error == Document::NO_CHANGE => {
+                                    view.status = "Layer already in place".into();
+                                }
+                                Err(error) => view.status = error,
+                            }
+                            cx.notify();
                         }))
                         .child(label),
+                )
+                .child(
+                    div()
+                        .w(px(14.0))
+                        .flex()
+                        .justify_center()
+                        .text_color(rgb(0x888888))
+                        .when(has_children, |this| this.cursor_pointer()
+                            .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                if !view.collapsed_layers.remove(&toggle_group) {
+                                    view.collapsed_layers.insert(toggle_group.clone());
+                                }
+                                cx.notify();
+                            })))
+                        .child(if has_children { if expanded { "\u{25be}" } else { "\u{25b8}" } } else { "" }),
                 )
                 .child(
                     div()
@@ -2911,6 +3578,8 @@ impl Render for EditorView {
             if selected.len() == 1 && selected[0] == node.id {
                 for (layer_id, layer_label, overridden) in self.history.document().component_layers(&node.id) {
                     let instance_id = node.id.clone();
+                    let reset_layer = layer_id.clone();
+                    let reset_instance = node.id.clone();
                     let active = self.override_target.as_ref()
                         .map(|(instance, layer)| instance == &instance_id && layer == &layer_id)
                         .unwrap_or(false);
@@ -2929,12 +3598,70 @@ impl Render for EditorView {
                                 view.override_target = Some((instance_id.clone(), layer_id.clone()));
                                 cx.notify();
                             }))
-                            .child(if overridden { format!("• {layer_label}") } else { layer_label }),
+                            .child(if overridden { format!("• {layer_label}") } else { layer_label })
+                            .when(overridden, |this| this.child(
+                                div().px(px(6.0)).cursor_pointer().text_color(rgb(0xaaaaaa))
+                                    .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                        let layer = reset_layer.clone();
+                                        let instance = reset_instance.clone();
+                                        let result = view.history.commit(|document| {
+                                            document.clear_instance_layer_override(&instance, &layer)
+                                                .and_then(|removed| if removed { Ok(()) } else { Err(Document::NO_CHANGE.into()) })
+                                        });
+                                        if result.is_ok() {
+                                            if view.override_target.as_ref()
+                                                .is_some_and(|(target, layer_id)| target == &instance && layer_id == &layer)
+                                            {
+                                                view.override_target = None;
+                                            }
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("\u{27f2}")
+                            )),
                     );
                 }
             }
         }
 
+        let context_menu_rows: Vec<Div> = match self.context_menu {
+            Some((x, y)) => {
+                let count = self.selected.len();
+                let instance = self.selected_instance();
+                let mut menu = div()
+                    .absolute()
+                    .left(px(x))
+                    .top(px(y))
+                    .w(px(190.0))
+                    .py(px(4.0))
+                    .bg(rgb(0x232527))
+                    .border_1()
+                    .border_color(rgb(0x3a3a3a))
+                    .flex()
+                    .flex_col()
+                    .text_xs()
+                    .text_color(rgb(0xd8d8d8));
+                let items = context_menu_items(count, instance);
+                let highlighted = items.get(self.context_menu_index)
+                    .and_then(|(action, enabled)| enabled.then_some(*action));
+                for (action, enabled) in items {
+                    let (english, chinese) = menu_labels(action);
+                    let entry = div().px(px(10.0)).py(px(3.0))
+                        .text_color(rgb(if enabled { 0xd8d8d8 } else { 0x5a5a5a }))
+                        .when(enabled && highlighted == Some(action),
+                            |this| this.bg(rgb(SELECTED_ROW)).text_color(rgb(MINT)))
+                        .child(format!("{chinese} · {english}"));
+                    menu = menu.child(if enabled {
+                        entry.cursor_pointer().on_mouse_down(MouseButton::Left,
+                            cx.listener(move |view, _, _, cx| view.run_menu_action(action, cx)))
+                    } else {
+                        entry
+                    });
+                }
+                vec![menu]
+            }
+            None => Vec::new(),
+        };
         if !recent_rows.is_empty() {
             rows.push(div().h(px(24.0)).px(px(8.0)).flex().items_center()
                 .text_xs().text_color(rgb(0x989898)).child("RECENT"));
@@ -2969,22 +3696,22 @@ impl Render for EditorView {
                     .text_sm()
                     .text_color(rgb(0xdddddd))
                     .child(div().font_weight(gpui::FontWeight::SEMIBOLD).text_color(rgb(MINT)).child("VOO Native"))
-                    .child(toolbar_button("Rectangle", cx.listener(|view, _, _, cx| view.add_rect(cx))))
-                    .child(toolbar_button("Frame", cx.listener(|view, _, _, cx| view.add_frame(cx))))
-                    .child(toolbar_button("Ellipse", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
-                    .child(toolbar_button("Text", cx.listener(|view, _, _, cx| view.add_text(cx))))
-                    .child(toolbar_button("Open", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
-                    .child(toolbar_button("Save", cx.listener(|view, _, _, cx| view.save(cx))))
-                    .child(toolbar_button("Export SVG", cx.listener(|view, _, _, cx| view.export_svg(cx))))
-                    .child(toolbar_button("Export PNG", cx.listener(|view, _, _, cx| view.export_png(cx))))
-                    .child(toolbar_button("Undo", cx.listener(|view, _, _, cx| view.undo(cx))))
-                    .child(toolbar_button("Redo", cx.listener(|view, _, _, cx| view.redo(cx))))
+                    .child(toolbar_button("Rectangle", "矩形 Rectangle (R)", cx.listener(|view, _, _, cx| view.add_rect(cx))))
+                    .child(toolbar_button("Frame", "画板 Frame (F)", cx.listener(|view, _, _, cx| view.add_frame(cx))))
+                    .child(toolbar_button("Ellipse", "椭圆 Ellipse (E)", cx.listener(|view, _, _, cx| view.add_ellipse(cx))))
+                    .child(toolbar_button("Text", "文字 Text (T)", cx.listener(|view, _, _, cx| view.add_text(cx))))
+                    .child(toolbar_button("Open", "打开 Open (Cmd+O)", cx.listener(|view, _, _, cx| view.open_dialog(cx))))
+                    .child(toolbar_button("Save", "保存 Save (Cmd+S)", cx.listener(|view, _, _, cx| view.save(cx))))
+                    .child(toolbar_button("Export SVG", "导出 SVG Export (Cmd+E)", cx.listener(|view, _, _, cx| view.export_svg(cx))))
+                    .child(toolbar_button("Export PNG", "导出 PNG Export (Cmd+Shift+E)", cx.listener(|view, _, _, cx| view.export_png(cx))))
+                    .child(toolbar_button("Undo", "撤销 Undo (Cmd+Z)", cx.listener(|view, _, _, cx| view.undo(cx))))
+                    .child(toolbar_button("Redo", "重做 Redo (Cmd+Shift+Z)", cx.listener(|view, _, _, cx| view.redo(cx))))
                     .child(div().flex_1())
                     .child(div().text_xs().text_color(rgb(0x989898)).max_w(px(360.0))
                         .overflow_hidden().child(self.status.clone()))
-                    .child(toolbar_button("\u{2212}", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
-                    .child(toolbar_button("+", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
-                    .child(toolbar_button("Fit", cx.listener(|view, _, _, cx| view.fit_view(cx))))
+                    .child(toolbar_button("\u{2212}", "缩小 Zoom out", cx.listener(|view, _, _, cx| view.zoom_by(0.8, cx))))
+                    .child(toolbar_button("+", "放大 Zoom in", cx.listener(|view, _, _, cx| view.zoom_by(1.25, cx))))
+                    .child(toolbar_button("Fit", "适应页面 Fit (0)", cx.listener(|view, _, _, cx| view.fit_view(cx))))
                     .child(format!("{}%", (self.zoom * 100.0).round() as i32)),
             )
             .children(page_strip)
@@ -3000,12 +3727,14 @@ impl Render for EditorView {
                             .min_w(px(0.0))
                             .overflow_hidden()
                             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
+                            .on_mouse_down(MouseButton::Right, cx.listener(Self::on_right_click))
                             .on_mouse_down(MouseButton::Middle, cx.listener(Self::on_middle_down))
                             .on_mouse_move(cx.listener(Self::on_mouse_move))
                             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
                             .on_mouse_up(MouseButton::Middle, cx.listener(Self::on_mouse_up))
                             .on_scroll_wheel(cx.listener(Self::on_scroll_wheel))
+                            .children(context_menu_rows)
                             .child(canvas(
                                 |_, _, _| {},
                                 { let view = cx.weak_entity(); move |bounds, _, window, cx| {
@@ -3022,6 +3751,7 @@ impl Render for EditorView {
                             .bg(rgb(TOOLBAR))
                             .border_l_1()
                             .border_color(rgb(0x303030))
+                            .children(palette_rows)
                             .child(div().h(px(34.0)).px(px(10.0)).flex().items_center()
                                 .text_xs().text_color(rgb(0x989898))
                                 .cursor_pointer()
@@ -3060,6 +3790,39 @@ impl Render for EditorView {
                                 .border_t_1().border_color(rgb(0x303030)).py(px(8.0))
                                 .text_xs().text_color(rgb(0xb8b8b8))
                                 .child(div().px(px(10.0)).pb(px(6.0)).text_color(rgb(0x989898)).child("INSPECTOR"))
+                                .child({
+                                    let enabled = self.selected.len() >= 2;
+                                    let mut buttons: Vec<gpui::AnyElement> = ALIGN_BUTTONS.iter().map(|(glyph, edge, label)| {
+                                        let edge = *edge;
+                                        let tip = format!("{} {} ({}){}", align_label_zh(edge), edge,
+                                            align_shortcut(edge),
+                                            if enabled { "" } else { " · 需选择 2 个以上图层" });
+                                        let button = div().px(px(6.0)).py(px(3.0)).text_xs()
+                                            .bg(rgb(0x25272a))
+                                            .text_color(rgb(if enabled { 0xd8d8d8 } else { 0x666666 }))
+                                            .id(SharedString::from(format!("align-{edge}")))
+                                            .tooltip(move |_, cx| cx.new(|_| TooltipLabel { text: tip.clone() }).into())
+                                            .child(format!("{glyph} {label}"));
+                                        if enabled {
+                                            button.cursor_pointer().on_mouse_down(MouseButton::Left,
+                                                cx.listener(move |view, _, _, cx| view.align_selected(edge, cx)))
+                                                .into_any_element()
+                                        } else {
+                                            button.into_any_element()
+                                        }
+                                    }).collect();
+                                    if self.selected.len() >= 3 {
+                                        buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
+                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(true, cx)))
+                                            .child("\u{2261} H").into_any_element());
+                                        buttons.push(div().px(px(6.0)).py(px(3.0)).cursor_pointer().text_xs()
+                                            .bg(rgb(0x25272a)).text_color(rgb(0xd8d8d8))
+                                            .on_mouse_down(MouseButton::Left, cx.listener(|view, _, _, cx| view.distribute_selected(false, cx)))
+                                            .child("\u{2261} V").into_any_element());
+                                    }
+                                    div().flex().flex_wrap().gap(px(4.0)).px(px(10.0)).py(px(4.0)).children(buttons)
+                                })
                                 .children(inspector.into_iter().map(|(field, label, value)| {
                                     let editing = field.is_some() && editing_field == field;
                                     let display = if editing { format!("{field_draft}▎") } else { value.clone() };
@@ -3073,7 +3836,8 @@ impl Render for EditorView {
                                         None => row,
                                     }
                                 }))),
-                    ),
+                    )
+                    .children(axis_rows),
             )
     }
 }
@@ -3093,6 +3857,7 @@ fn starter_document() -> Document {
 
 fn toolbar_button(
     label: &'static str,
+    tooltip: &'static str,
     listener: impl Fn(&gpui::MouseDownEvent, &mut Window, &mut gpui::App) + 'static,
 ) -> impl IntoElement {
     div()
@@ -3101,47 +3866,184 @@ fn toolbar_button(
         .bg(rgb(0x25272a))
         .text_color(rgb(0xd8d8d8))
         .cursor_pointer()
+        .id(label)
+        .tooltip(move |_, cx| cx.new(|_| TooltipLabel { text: tooltip.to_owned() }).into())
         .on_mouse_down(MouseButton::Left, listener)
         .child(label)
 }
 
-fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
-    let mut clip: Option<Bounds<Pixels>> = None;
-    let mut parent = node.parent_id.as_deref();
-    let mut visited = HashSet::new();
-    while let Some(id) = parent {
-        if !visited.insert(id) { break; }
-        let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
-        if frame.is_frame && frame.extra.get("clipContent").and_then(|value| value.as_bool()) != Some(false) {
-            let bounds = view.node_bounds(frame, origin);
-            clip = Some(match clip {
-                None => bounds,
-                Some(current) => {
-                    let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
-                    let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
-                    let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
-                        current.origin.x + current.size.width
-                    } else { bounds.origin.x + bounds.size.width };
-                    let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
-                        current.origin.y + current.size.height
-                    } else { bounds.origin.y + bounds.size.height };
-                    Bounds::new(point(left, top), size(px(f32::from(right - left).max(0.0)),
-                        px(f32::from(bottom - top).max(0.0))))
-                }
-            });
-        }
-        parent = frame.parent_id.as_deref();
+/// How far a node's paint can extend past its box: stroke, shadows and glow.
+fn node_paint_margin(node: &Node) -> f32 {
+    let mut margin = path_stroke(node, 1.0).map(|(_, width)| width).unwrap_or(0.0);
+    for shadow in node_shadows(node, 1.0) {
+        margin = margin.max(f32::from(shadow.offset.x).abs() + f32::from(shadow.blur_radius)
+            + f32::from(shadow.spread_radius));
     }
-    clip
+    margin
+}
+
+/// Whether a node box, expanded by its margin (and rotation overhang),
+/// intersects the viewport.
+fn viewport_intersects(bounds: Bounds<Pixels>, viewport: Bounds<Pixels>, margin: f32, rotated: bool) -> bool {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let extra = margin + if rotated {
+        (width.hypot(height) - width.max(height)) / 2.0
+    } else {
+        0.0
+    };
+    let left = f32::from(bounds.origin.x) - extra;
+    let top = f32::from(bounds.origin.y) - extra;
+    let right = f32::from(bounds.origin.x) + width + extra;
+    let bottom = f32::from(bounds.origin.y) + height + extra;
+    right >= f32::from(viewport.origin.x)
+        && left <= f32::from(viewport.origin.x) + f32::from(viewport.size.width)
+        && bottom >= f32::from(viewport.origin.y)
+        && top <= f32::from(viewport.origin.y) + f32::from(viewport.size.height)
+}
+
+/// Ids that would not paint: offscreen boxes, hidden nodes and their subtrees.
+/// Only clipping frames prune descendants (an unclipped child may stick out of
+/// an offscreen parent); masked, clipped and instance nodes are never culled.
+fn culled_nodes(document: &Document, viewport: Bounds<Pixels>, margin: impl Fn(&Node) -> f32) -> HashSet<String> {
+    // `skipped` is not painted; `pruned` also hides every descendant (only a
+    // clipping frame can, since unclipped children may stick out).
+    let mut skipped: HashSet<String> = HashSet::new();
+    let mut pruned: HashSet<String> = HashSet::new();
+    for node in &document.nodes {
+        if node.parent_id.as_ref().is_some_and(|parent| pruned.contains(parent)) {
+            pruned.insert(node.id.clone());
+            skipped.insert(node.id.clone());
+            continue;
+        }
+        if !node.visible || node.opacity <= 0.0 {
+            skipped.insert(node.id.clone());
+            continue;
+        }
+        if node.mask_id().is_some() || node.clip_to().is_some() || node.kind == "canvasInstance" {
+            continue;
+        }
+        let bounds = Bounds::new(point(px(node.x), px(node.y)), size(px(node.width), px(node.height)));
+        let rotated = node.extra.get("rotation").and_then(Value::as_f64).unwrap_or(0.0) != 0.0;
+        if viewport_intersects(bounds, viewport, margin(node), rotated) {
+            continue;
+        }
+        skipped.insert(node.id.clone());
+        let clips = node.is_frame && node.extra.get("clipContent").and_then(Value::as_bool) != Some(false);
+        if clips {
+            pruned.insert(node.id.clone());
+        }
+    }
+    skipped
+}
+
+fn clip_bounds(node: &Node, document: &Document, origin: Bounds<Pixels>, view: &EditorView) -> Option<Bounds<Pixels>> {
+    // The generation folds everything that moves the clip: content, viewport.
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    document.revision().hash(&mut hasher);
+    f32::from(origin.origin.x).to_bits().hash(&mut hasher);
+    f32::from(origin.origin.y).to_bits().hash(&mut hasher);
+    f32::from(view.pan.x).to_bits().hash(&mut hasher);
+    f32::from(view.pan.y).to_bits().hash(&mut hasher);
+    view.zoom.to_bits().hash(&mut hasher);
+    let generation = std::hash::Hasher::finish(&hasher);
+    let mut key_hasher = std::collections::hash_map::DefaultHasher::new();
+    node.id.hash(&mut key_hasher);
+    let key = std::hash::Hasher::finish(&key_hasher);
+
+    view.clip_cache.get(key, generation, || {
+        let mut clip: Option<Bounds<Pixels>> = None;
+        let mut parent = node.parent_id.as_deref();
+        let mut visited = HashSet::new();
+        while let Some(id) = parent {
+            if !visited.insert(id) { break; }
+            let Some(frame) = document.nodes.iter().find(|candidate| candidate.id == id) else { break; };
+            if frame.is_frame && frame.extra.get("clipContent").and_then(Value::as_bool) != Some(false) {
+                let bounds = view.node_bounds(frame, origin);
+                clip = Some(match clip {
+                    None => bounds,
+                    Some(current) => {
+                        let left = if current.origin.x > bounds.origin.x { current.origin.x } else { bounds.origin.x };
+                        let top = if current.origin.y > bounds.origin.y { current.origin.y } else { bounds.origin.y };
+                        let right = if current.origin.x + current.size.width < bounds.origin.x + bounds.size.width {
+                            current.origin.x + current.size.width
+                        } else { bounds.origin.x + bounds.size.width };
+                        let bottom = if current.origin.y + current.size.height < bounds.origin.y + bounds.size.height {
+                            current.origin.y + current.size.height
+                        } else { bounds.origin.y + bounds.size.height };
+                        Bounds::new(point(left, top), size(
+                            px(f32::from(right - left).max(0.0)),
+                            px(f32::from(bottom - top).max(0.0))))
+                    }
+                });
+            }
+            parent = frame.parent_id.as_deref();
+        }
+        clip
+    })
+}
+
+/// Decoded asset bitmaps keyed by asset id and content, shared process-wide
+/// so reopening a project (or undoing back to it) does not decode again.
+const DECODED_CACHE_LIMIT: usize = 256;
+
+#[derive(Default)]
+struct DecodeCache {
+    entries: HashMap<u64, Arc<RenderImage>>,
+    hits: usize,
+    misses: usize,
+}
+
+impl DecodeCache {
+    fn images(&mut self, assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
+        assets.iter().filter_map(|asset| {
+            // The key hashes the id and the whole payload, so format, pixel
+            // size, alpha channel and any other content change invalidate it.
+            // RenderImage has no DPR (scale factor is fixed at 1.0 here).
+            let key = asset_key(asset);
+            let image = match self.entries.get(&key) {
+                Some(image) => {
+                    self.hits += 1;
+                    image.clone()
+                }
+                None => {
+                    let image = decode_asset(&asset.bytes)?;
+                    self.misses += 1;
+                    if self.entries.len() >= DECODED_CACHE_LIMIT {
+                        self.entries.clear();
+                    }
+                    self.entries.insert(key, image.clone());
+                    image
+                }
+            };
+            Some((asset.id.clone(), image))
+        }).collect()
+    }
+}
+
+fn decoded_cache() -> &'static std::sync::Mutex<DecodeCache> {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<DecodeCache>> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(DecodeCache::default()))
+}
+
+fn asset_key(asset: &Asset) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    asset.id.hash(&mut hasher);
+    asset.bytes.hash(&mut hasher);
+    hasher.finish()
+}
+
+fn decode_asset(bytes: &[u8]) -> Option<Arc<RenderImage>> {
+    let mut pixels = image::load_from_memory(bytes).ok()?.into_rgba8();
+    // GPUI's atlas consumes BGRA bytes.
+    for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
+    Some(Arc::new(RenderImage::new([Frame::new(pixels)])))
 }
 
 fn decode_images(assets: &[Asset]) -> HashMap<String, Arc<RenderImage>> {
-    assets.iter().filter_map(|asset| {
-        let mut pixels = image::load_from_memory(&asset.bytes).ok()?.into_rgba8();
-        // GPUI's atlas consumes BGRA bytes.
-        for pixel in pixels.pixels_mut() { pixel.0.swap(0, 2); }
-        Some((asset.id.clone(), Arc::new(RenderImage::new([Frame::new(pixels)]))))
-    }).collect()
+    let mut cache = decoded_cache().lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    cache.images(assets)
 }
 
 /// Rotates a point clockwise around a center, matching the document's
@@ -3417,6 +4319,7 @@ fn paint_node_quad(window: &mut Window, node: &Node, bounds: Bounds<Pixels>, zoo
     if stroke.is_some() && !inside {
         paint_shape_stroke(window, node, bounds, zoom);
     }
+    paint_inner_effects(window, node, bounds);
 }
 
 /// Paint a shape's stroke as a border ring. Covers both the node stroke and
@@ -3679,6 +4582,299 @@ pub(crate) fn text_stroke(node: &Node, zoom: f32) -> Option<(Rgba, f32)> {
         width * zoom,
     ))
 }
+
+/// Scroll offset that keeps row `index` inside the virtual window.
+fn scroll_to_reveal(index: usize, scroll: f32, row_height: f32, visible_rows: usize) -> f32 {
+    let top = index as f32 * row_height;
+    let bottom = top + row_height;
+    let viewport = row_height * visible_rows.max(1) as f32;
+    if top < scroll {
+        top
+    } else if bottom > scroll + viewport {
+        (bottom - viewport).max(0.0)
+    } else {
+        scroll
+    }
+}
+
+/// Next row index from the current selection, clamped to the list.
+fn next_layer_index(rows: &[LayerRowData], selected: &str, delta: isize) -> Option<usize> {
+    if rows.is_empty() { return None; }
+    let Some(current) = rows.iter().position(|row| row.id == selected) else {
+        // No selection yet: land on the first or last row.
+        return Some(if delta < 0 { rows.len() - 1 } else { 0 });
+    };
+    let next = (current as isize + delta).clamp(0, rows.len() as isize - 1);
+    Some(next as usize)
+}
+
+/// One visible layer row: id, nesting depth and whether it can expand.
+#[derive(Debug, PartialEq)]
+struct LayerRowData {
+    id: String,
+    depth: usize,
+    has_children: bool,
+    expanded: bool,
+}
+
+/// Flatten the layer tree top-first for the panel, honouring collapsed
+/// containers and a name filter (matches keep their ancestors visible).
+fn layer_tree_rows(document: &Document, collapsed: &HashSet<String>, query: &str) -> Vec<LayerRowData> {
+    let query = query.trim().to_lowercase();
+    let mut children: HashMap<&str, Vec<&Node>> = HashMap::new();
+    let ids: HashSet<&str> = document.nodes.iter().map(|node| node.id.as_str()).collect();
+    let mut roots: Vec<&Node> = Vec::new();
+    for node in &document.nodes {
+        match node.parent_id.as_deref() {
+            // A missing parent is treated as a root instead of vanishing.
+            Some(parent) if ids.contains(parent) => children.entry(parent).or_default().push(node),
+            _ => roots.push(node),
+        }
+    }
+    fn subtree_matches(node: &Node, children: &HashMap<&str, Vec<&Node>>, query: &str, visited: &mut HashSet<String>) -> bool {
+        if !visited.insert(node.id.clone()) { return false; }
+        if layer_matches(node, query) { return true; }
+        children.get(node.id.as_str()).map(|list| list.iter()
+            .any(|child| subtree_matches(child, children, query, visited))).unwrap_or(false)
+    }
+    fn visit(node: &Node, depth: usize, children: &HashMap<&str, Vec<&Node>>,
+             collapsed: &HashSet<String>, query: &str,
+             rows: &mut Vec<LayerRowData>, visited: &mut HashSet<String>) {
+        // Cycles (or shared parents) visit each node once.
+        if !visited.insert(node.id.clone()) { return; }
+        let descendants = children.get(node.id.as_str()).map(Vec::as_slice).unwrap_or(&[]);
+        if !query.is_empty() && !subtree_matches(node, children, query, &mut HashSet::new()) {
+            return;
+        }
+        // Searching expands everything so matches are visible.
+        let expanded = !descendants.is_empty()
+            && (!collapsed.contains(&node.id) || !query.is_empty());
+        rows.push(LayerRowData {
+            id: node.id.clone(),
+            depth,
+            has_children: !descendants.is_empty(),
+            expanded,
+        });
+        if expanded {
+            // Siblings paint top-first, i.e. in reverse document order.
+            for child in descendants.iter().rev() {
+                visit(child, depth + 1, children, collapsed, query, rows, visited);
+            }
+        }
+    }
+    let mut rows = Vec::new();
+    let mut visited = HashSet::new();
+    for root in roots.iter().rev() {
+        visit(root, 0, &children, collapsed, &query, &mut rows, &mut visited);
+    }
+    rows
+}
+
+/// Whether a boolean axis value means "on".
+fn boolean_value(value: &str) -> bool {
+    matches!(value.to_lowercase().as_str(), "on" | "true" | "yes")
+}
+
+/// The other value of a boolean axis.
+fn toggled_boolean(values: &[String], current: &str) -> Option<String> {
+    let on = boolean_value(current);
+    values.iter().find(|value| boolean_value(value) != on).cloned()
+}
+
+/// Case-insensitive value search for the axis dropdown.
+fn filter_axis_values(values: &[String], query: &str) -> Vec<String> {
+    let query = query.trim().to_lowercase();
+    values.iter().filter(|value| query.is_empty() || value.to_lowercase().contains(&query)).cloned().collect()
+}
+
+/// Keyboard letter to alignment edge.
+fn align_label_zh(edge: &str) -> &'static str {
+    match edge {
+        "left" => "左对齐",
+        "center" => "水平居中",
+        "right" => "右对齐",
+        "top" => "顶对齐",
+        "middle" => "垂直居中",
+        "bottom" => "底对齐",
+        _ => "对齐",
+    }
+}
+
+fn align_shortcut(edge: &str) -> &'static str {
+    match edge {
+        "left" => "Alt+L",
+        "center" => "Alt+C",
+        "right" => "Alt+R",
+        "top" => "Alt+T",
+        "middle" => "Alt+M",
+        "bottom" => "Alt+B",
+        _ => "",
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MenuAction {
+    BringToFront,
+    SendToBack,
+    Group,
+    Ungroup,
+    CreateComponent,
+    Detach,
+    Duplicate,
+    Delete,
+}
+
+/// Next enabled entry, wrapping around.
+fn menu_next_index(items: &[(MenuAction, bool)], current: Option<usize>, delta: isize) -> Option<usize> {
+    let count = items.len() as isize;
+    if count == 0 { return None; }
+    let start = current.map(|index| index as isize)
+        .unwrap_or(if delta > 0 { count - 1 } else { 0 });
+    let mut index = start;
+    for _ in 0..count {
+        index = (index + delta).rem_euclid(count);
+        if items[index as usize].1 { return Some(index as usize); }
+    }
+    None
+}
+
+/// First (or last) enabled entry for Home/End.
+fn menu_edge_index(items: &[(MenuAction, bool)], last: bool) -> Option<usize> {
+    if last {
+        items.iter().rposition(|(_, enabled)| *enabled)
+    } else {
+        items.iter().position(|(_, enabled)| *enabled)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NameOutcome {
+    Unchanged,
+    Renamed,
+    Duplicate,
+}
+
+/// What committing a rename would do. Empty and unchanged names are no-ops;
+/// a name shared with another layer is allowed but reported.
+fn rename_outcome(nodes: &[Node], id: &str, draft: &str) -> NameOutcome {
+    let draft = draft.trim();
+    if draft.is_empty() { return NameOutcome::Unchanged; }
+    let current = nodes.iter().find(|node| node.id == id)
+        .and_then(|node| node.extra.get("name")).and_then(Value::as_str).unwrap_or("");
+    if draft == current { return NameOutcome::Unchanged; }
+    if nodes.iter().any(|node| node.id != id
+        && node.extra.get("name").and_then(Value::as_str) == Some(draft))
+    {
+        NameOutcome::Duplicate
+    } else {
+        NameOutcome::Renamed
+    }
+}
+
+/// Visual state of a layer row; later variants win.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowState {
+    Default,
+    Hover,
+    Selected,
+    Focused,
+    DropBefore,
+    DropAfter,
+    DropInto,
+    Renaming,
+}
+
+/// Priority: renaming > drop intent > selected (focused when the tree owns
+/// the keyboard) > hover. Hover never implies focus.
+fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renaming: bool, focused: bool) -> RowState {
+    if renaming { return RowState::Renaming; }
+    match intent {
+        Some(DropPosition::Before) => RowState::DropBefore,
+        Some(DropPosition::After) => RowState::DropAfter,
+        Some(DropPosition::Into) => RowState::DropInto,
+        None if selected && focused => RowState::Focused,
+        None if selected => RowState::Selected,
+        None if hovered => RowState::Hover,
+        None => RowState::Default,
+    }
+}
+
+/// Auto-scroll speed near the list edges: (down, 0..1). Only the top half of
+/// the first visible row scrolls up and the bottom half of the last scrolls
+/// down, faster the closer the pointer is to the edge.
+fn auto_scroll_speed(relative: f32, at_top: bool, at_bottom: bool) -> Option<(bool, f32)> {
+    let relative = relative.clamp(0.0, 1.0);
+    if at_top && relative < 0.5 {
+        Some((false, (1.0 - relative).clamp(0.1, 1.0)))
+    } else if at_bottom && relative > 0.5 {
+        Some((true, relative.clamp(0.1, 1.0)))
+    } else {
+        None
+    }
+}
+
+
+/// Drop intent from the pointer's height in the row and whether the target
+/// can contain children.
+fn drop_position(relative: f32, can_contain: bool) -> DropPosition {
+    let relative = relative.clamp(0.0, 1.0);
+    if relative < 0.3 {
+        DropPosition::Before
+    } else if relative > 0.7 || !can_contain {
+        DropPosition::After
+    } else {
+        DropPosition::Into
+    }
+}
+
+fn menu_labels(action: MenuAction) -> (&'static str, &'static str) {
+    match action {
+        MenuAction::BringToFront => ("Bring to front", "置顶"),
+        MenuAction::SendToBack => ("Send to back", "置底"),
+        MenuAction::Group => ("Group", "编组"),
+        MenuAction::Ungroup => ("Ungroup", "解组"),
+        MenuAction::CreateComponent => ("Create component", "创建组件"),
+        MenuAction::Detach => ("Detach instance", "脱离实例"),
+        MenuAction::Duplicate => ("Duplicate", "复制"),
+        MenuAction::Delete => ("Delete", "删除"),
+    }
+}
+
+/// Menu entries with their enabled state for the current selection.
+fn context_menu_items(selected: usize, instance: bool) -> Vec<(MenuAction, bool)> {
+    vec![
+        (MenuAction::BringToFront, selected >= 1),
+        (MenuAction::SendToBack, selected >= 1),
+        (MenuAction::Group, selected >= 2),
+        (MenuAction::Ungroup, selected == 1),
+        (MenuAction::CreateComponent, selected >= 1),
+        (MenuAction::Detach, instance),
+        (MenuAction::Duplicate, selected >= 1),
+        (MenuAction::Delete, selected >= 1),
+    ]
+}
+
+fn align_edge(key: &str) -> Option<&'static str> {
+    Some(match key {
+        "l" => "left",
+        "r" => "right",
+        "t" => "top",
+        "b" => "bottom",
+        "c" => "center",
+        "m" => "middle",
+        _ => return None,
+    })
+}
+
+/// Alignment buttons: (glyph, edge, short label).
+const ALIGN_BUTTONS: &[(&str, &str, &str)] = &[
+    ("\u{21e4}", "left", "L"),
+    ("\u{2194}", "center", "C"),
+    ("\u{21e5}", "right", "R"),
+    ("\u{21e1}", "top", "T"),
+    ("\u{2195}", "middle", "M"),
+    ("\u{21e3}", "bottom", "B"),
+];
 
 /// Display label of a layer row, also used by the search filter.
 fn layer_label(node: &Node) -> String {
@@ -4002,15 +5198,211 @@ fn shape_key(text: &str, font_size: f32, family: &str, weight: f32, italic: bool
 #[derive(Default)]
 struct ShapeCache {
     entries: RefCell<HashMap<u64, gpui::ShapedLine>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
 }
 
 const SHAPE_CACHE_LIMIT: usize = 512;
 
+/// Cache key of the raster preview: document revision plus the asset payloads
+/// and the scale, which the revision cannot see.
+fn raster_key(document: &Document, assets: &[Asset], scale: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    document.revision().hash(&mut hasher);
+    for asset in assets {
+        asset.id.hash(&mut hasher);
+        asset.bytes.len().hash(&mut hasher);
+    }
+    scale.to_bits().hash(&mut hasher);
+    std::hash::Hasher::finish(&hasher)
+}
+
+/// One-entry cache for the flattened layer tree. Keyed by document revision,
+/// collapsed set and query: selection, hover and focus never invalidate it.
+#[derive(Default)]
+struct TreeRowsCache {
+    entry: RefCell<Option<(u64, std::rc::Rc<Vec<LayerRowData>>)>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl TreeRowsCache {
+    fn get(&self, key: u64, build: impl FnOnce() -> Vec<LayerRowData>) -> std::rc::Rc<Vec<LayerRowData>> {
+        if let Some((cached, rows)) = self.entry.borrow().as_ref() {
+            if *cached == key {
+                self.hits.set(self.hits.get() + 1);
+                return rows.clone();
+            }
+        }
+        self.misses.set(self.misses.get() + 1);
+        let rows = std::rc::Rc::new(build());
+        *self.entry.borrow_mut() = Some((key, rows.clone()));
+        rows
+    }
+}
+const LINE_CACHE_LIMIT: usize = 128;
+
+/// Wrapped line splits keyed by content and layout. Selection and caret are
+/// not part of the key, so moving them reuses the lines.
+/// Resolved style of one segment of a rich text line.
+#[derive(Clone, Debug, PartialEq)]
+struct SegmentDescriptor {
+    text: String,
+    family: String,
+    size: f32,
+    weight: f32,
+    italic: bool,
+    color: Rgba,
+    underline: bool,
+    strikethrough: bool,
+    selected: bool,
+}
+
+/// Split a line at run and selection edges and resolve each segment's style.
+/// This is the cheap half of drawing; shaping is cached separately.
+#[allow(clippy::too_many_arguments)]
+fn segment_descriptors(node: &Node, runs: &[crate::document::TextRun], content: &str,
+    line_start: usize, line_end: usize, selection: (usize, usize)) -> Vec<SegmentDescriptor>
+{
+    let mut boundaries = vec![line_start, line_end];
+    for run in runs {
+        for edge in [run.start, run.end] {
+            if edge > line_start && edge < line_end { boundaries.push(edge); }
+        }
+    }
+    if selection.0 < selection.1 {
+        for edge in [selection.0, selection.1] {
+            if edge > line_start && edge < line_end { boundaries.push(edge); }
+        }
+    }
+    boundaries.sort_unstable();
+    boundaries.dedup();
+    boundaries.windows(2).filter(|pair| pair[1] > pair[0]).map(|pair| {
+        let (start, end) = (pair[0], pair[1]);
+        let style = runs.iter().find(|run| start >= run.start && start < run.end).map(|run| run.style.clone());
+        let value = |key: &str| style.as_ref().and_then(|style| style.get(key));
+        let text = apply_text_case(content.get(start..end).unwrap_or(""),
+            node.extra.get("textCase").and_then(Value::as_str));
+        let family = value("fontFamily").and_then(Value::as_str).map(str::to_owned)
+            .or_else(|| node.extra.get("fontFamily").and_then(Value::as_str).map(str::to_owned))
+            .unwrap_or_else(|| ".SystemUIFont".to_owned());
+        let family = emoji_fallback_family(&text, &family);
+        let size = value("fontSize").and_then(Value::as_f64).map(|value| value as f32)
+            .or_else(|| node.extra.get("fontSize").and_then(Value::as_f64).map(|value| value as f32))
+            .unwrap_or(16.0);
+        let weight = font_weight_value(value("fontWeight"), font_weight(node));
+        let italic = value("italic").and_then(Value::as_bool)
+            .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false));
+        let color = value("fill").and_then(Value::as_str).map(|value| color(value))
+            .or_else(|| node.fill.as_deref().map(|value| color(value)))
+            .unwrap_or_else(|| color("#191919"));
+        SegmentDescriptor {
+            text,
+            family,
+            size,
+            weight,
+            italic,
+            color,
+            underline: value("underline").and_then(Value::as_bool)
+                .unwrap_or_else(|| node.extra.get("underline").and_then(Value::as_bool).unwrap_or(false)),
+            strikethrough: value("strikethrough").and_then(Value::as_bool)
+                .unwrap_or_else(|| node.extra.get("strikethrough").and_then(Value::as_bool).unwrap_or(false)),
+            selected: selection.0 < selection.1 && start >= selection.0 && start < selection.1,
+        }
+    }).collect()
+}
+
+/// Bounded cache of segment descriptors, separate from the shaped lines.
+#[derive(Default)]
+struct SegmentCache {
+    entries: RefCell<HashMap<u64, Vec<SegmentDescriptor>>>,
+    order: RefCell<std::collections::VecDeque<u64>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+const SEGMENT_CACHE_LIMIT: usize = 128;
+
+impl SegmentCache {
+    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<SegmentDescriptor>) -> Vec<SegmentDescriptor> {
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return cached.clone();
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        let mut entries = self.entries.borrow_mut();
+        let mut order = self.order.borrow_mut();
+        if entries.len() >= SEGMENT_CACHE_LIMIT {
+            if let Some(oldest) = order.pop_front() { entries.remove(&oldest); }
+        }
+        order.push_back(key);
+        entries.insert(key, value.clone());
+        value
+    }
+}
+
+#[derive(Default)]
+struct LineCache {
+    entries: RefCell<HashMap<u64, Vec<(String, usize)>>>,
+    order: RefCell<std::collections::VecDeque<u64>>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl LineCache {
+    fn get_or_insert(&self, key: u64, build: impl FnOnce() -> Vec<(String, usize)>) -> Vec<(String, usize)> {
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return cached.clone();
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        let mut entries = self.entries.borrow_mut();
+        let mut order = self.order.borrow_mut();
+        if entries.len() >= LINE_CACHE_LIMIT {
+            if let Some(oldest) = order.pop_front() { entries.remove(&oldest); }
+        }
+        order.push_back(key);
+        entries.insert(key, value.clone());
+        value
+    }
+}
+
+/// Per-frame clip results keyed by node for one generation (content plus
+/// viewport). A new generation drops everything, so stale clips never survive.
+#[derive(Default)]
+struct ClipCache {
+    entries: RefCell<HashMap<u64, Option<Bounds<Pixels>>>>,
+    generation: std::cell::Cell<u64>,
+    hits: std::cell::Cell<usize>,
+    misses: std::cell::Cell<usize>,
+}
+
+impl ClipCache {
+    fn get(&self, key: u64, generation: u64, build: impl FnOnce() -> Option<Bounds<Pixels>>) -> Option<Bounds<Pixels>> {
+        if self.generation.get() != generation {
+            self.entries.borrow_mut().clear();
+            self.generation.set(generation);
+        }
+        if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
+            return *cached;
+        }
+        self.misses.set(self.misses.get() + 1);
+        let value = build();
+        self.entries.borrow_mut().insert(key, value);
+        value
+    }
+}
+
 impl ShapeCache {
     fn get_or_insert(&self, key: u64, shape: impl FnOnce() -> gpui::ShapedLine) -> gpui::ShapedLine {
         if let Some(cached) = self.entries.borrow().get(&key) {
+            self.hits.set(self.hits.get() + 1);
             return cached.clone();
         }
+        self.misses.set(self.misses.get() + 1);
         let line = shape();
         let mut entries = self.entries.borrow_mut();
         if entries.len() >= SHAPE_CACHE_LIMIT {
@@ -4031,6 +5423,286 @@ fn zoom_around(zoom: f32, pan: (f32, f32), position: (f32, f32), origin: (f32, f
         (position.0 - origin.0 - document_x * next_zoom,
          position.1 - origin.1 - document_y * next_zoom),
     )
+}
+
+/// Autosave only when the document changed and the last write is old enough.
+fn should_autosave(last_revision: Option<u64>, revision: u64, elapsed: std::time::Duration) -> bool {
+    last_revision != Some(revision) && elapsed >= std::time::Duration::from_secs(5)
+}
+
+/// One documented binding. The key string is what the handler listens for;
+/// the labels are shown in both languages.
+pub(crate) struct Shortcut {
+    pub keys: &'static str,
+    pub group: &'static str,
+    pub label_en: &'static str,
+    pub label_zh: &'static str,
+}
+
+pub(crate) const SHORTCUTS: &[Shortcut] = &[
+    Shortcut { keys: "?", group: "View", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+/", group: "View", label_en: "Shortcut panel", label_zh: "快捷键面板" },
+    Shortcut { keys: "Cmd+F", group: "View", label_en: "Search layers", label_zh: "搜索图层" },
+    Shortcut { keys: "Cmd+S", group: "File", label_en: "Save", label_zh: "保存" },
+    Shortcut { keys: "Cmd+O", group: "File", label_en: "Open", label_zh: "打开" },
+    Shortcut { keys: "Cmd+E", group: "File", label_en: "Export SVG", label_zh: "导出 SVG" },
+    Shortcut { keys: "Cmd+Shift+E", group: "File", label_en: "Export PNG", label_zh: "导出 PNG" },
+    Shortcut { keys: "Cmd+Z", group: "Edit", label_en: "Undo", label_zh: "撤销" },
+    Shortcut { keys: "Cmd+Shift+Z", group: "Edit", label_en: "Redo", label_zh: "重做" },
+    Shortcut { keys: "Cmd+A", group: "Layers", label_en: "Select all", label_zh: "全选" },
+    Shortcut { keys: "Cmd+D", group: "Edit", label_en: "Duplicate", label_zh: "复制" },
+    Shortcut { keys: "Cmd+C", group: "Edit", label_en: "Copy", label_zh: "拷贝" },
+    Shortcut { keys: "Cmd+V", group: "Edit", label_en: "Paste", label_zh: "粘贴" },
+    Shortcut { keys: "Cmd+X", group: "Edit", label_en: "Cut", label_zh: "剪切" },
+    Shortcut { keys: "Cmd+G", group: "Layers", label_en: "Group", label_zh: "编组" },
+    Shortcut { keys: "Cmd+Shift+G", group: "Layers", label_en: "Ungroup", label_zh: "解组" },
+    Shortcut { keys: "Cmd+]", group: "Layers", label_en: "Bring forward", label_zh: "上移一层" },
+    Shortcut { keys: "Cmd+[", group: "Layers", label_en: "Send backward", label_zh: "下移一层" },
+    Shortcut { keys: "Alt+L/R/T/B", group: "Layers", label_en: "Align edges", label_zh: "对齐边缘" },
+    Shortcut { keys: "Alt+C/M", group: "Layers", label_en: "Align centers", label_zh: "对齐中心" },
+    Shortcut { keys: "Alt+H/V", group: "Layers", label_en: "Distribute", label_zh: "等间距分布" },
+    Shortcut { keys: "Alt+,/", group: "Layers", label_en: "Rotate 15 degrees", label_zh: "旋转 15 度" },
+    Shortcut { keys: "Alt+U/S/I/X", group: "Layers", label_en: "Boolean ops", label_zh: "布尔运算" },
+    Shortcut { keys: "Cmd+Alt+K", group: "Layers", label_en: "Create component", label_zh: "创建组件" },
+    Shortcut { keys: "Cmd+Alt+D", group: "Layers", label_en: "Detach instance", label_zh: "脱离实例" },
+    Shortcut { keys: "R", group: "Tools", label_en: "Rectangle", label_zh: "矩形" },
+    Shortcut { keys: "F", group: "Tools", label_en: "Frame", label_zh: "画板" },
+    Shortcut { keys: "E", group: "Tools", label_en: "Ellipse", label_zh: "椭圆" },
+    Shortcut { keys: "T", group: "Tools", label_en: "Text", label_zh: "文字" },
+    Shortcut { keys: "P", group: "Tools", label_en: "Pen tool", label_zh: "钢笔" },
+    Shortcut { keys: "Enter", group: "Text", label_en: "Edit text or finish path", label_zh: "编辑文字/结束路径" },
+    Shortcut { keys: "C", group: "Layers", label_en: "Close or reopen path", label_zh: "闭合或重开路径" },
+    Shortcut { keys: "Delete", group: "Layers", label_en: "Delete selection", label_zh: "删除" },
+    Shortcut { keys: "Arrows", group: "Layers", label_en: "Nudge (Shift 10px)", label_zh: "微移（Shift 10 像素）" },
+    Shortcut { keys: "Space", group: "View", label_en: "Play or pause video", label_zh: "播放/暂停视频" },
+    Shortcut { keys: "0", group: "View", label_en: "Fit page", label_zh: "适应页面" },
+    Shortcut { keys: "1", group: "View", label_en: "Zoom 100%", label_zh: "缩放 100%" },
+    Shortcut { keys: "2", group: "View", label_en: "Zoom to selection", label_zh: "缩放到选区" },
+    Shortcut { keys: "[", group: "View", label_en: "Smaller snap tolerance", label_zh: "减小吸附容差" },
+    Shortcut { keys: "]", group: "View", label_en: "Larger snap tolerance", label_zh: "增大吸附容差" },
+    Shortcut { keys: "Esc", group: "View", label_en: "Cancel current mode", label_zh: "取消当前模式" },
+];
+
+/// Commands resolved from the shared binding table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Command {
+    Save,
+    Open,
+    ExportSvg,
+    ExportPng,
+    Undo,
+    Redo,
+    SelectAll,
+    Duplicate,
+    Detach,
+    Copy,
+    Cut,
+    Paste,
+    Group,
+    Ungroup,
+    Search,
+    Palette,
+    AddRect,
+    AddFrame,
+    AddEllipse,
+    AddText,
+    TogglePen,
+    TogglePlayback,
+    ZoomFit,
+    Zoom100,
+    ZoomSelection,
+    SnapLess,
+    SnapMore,
+}
+
+/// A key plus modifiers that resolves to a command. This is the single source
+/// for both dispatch and the documented key string.
+pub(crate) struct Binding {
+    pub key: &'static str,
+    pub platform: bool,
+    pub shift: bool,
+    pub alt: bool,
+    pub command: Command,
+}
+
+pub(crate) const BINDINGS: &[Binding] = &[
+    Binding { key: "s", platform: true, shift: false, alt: false, command: Command::Save },
+    Binding { key: "o", platform: true, shift: false, alt: false, command: Command::Open },
+    Binding { key: "e", platform: true, shift: false, alt: false, command: Command::ExportSvg },
+    Binding { key: "e", platform: true, shift: true, alt: false, command: Command::ExportPng },
+    Binding { key: "z", platform: true, shift: false, alt: false, command: Command::Undo },
+    Binding { key: "z", platform: true, shift: true, alt: false, command: Command::Redo },
+    Binding { key: "a", platform: true, shift: false, alt: false, command: Command::SelectAll },
+    Binding { key: "d", platform: true, shift: false, alt: false, command: Command::Duplicate },
+    Binding { key: "d", platform: true, shift: false, alt: true, command: Command::Detach },
+    Binding { key: "c", platform: true, shift: false, alt: false, command: Command::Copy },
+    Binding { key: "x", platform: true, shift: false, alt: false, command: Command::Cut },
+    Binding { key: "v", platform: true, shift: false, alt: false, command: Command::Paste },
+    Binding { key: "g", platform: true, shift: false, alt: false, command: Command::Group },
+    Binding { key: "g", platform: true, shift: true, alt: false, command: Command::Ungroup },
+    Binding { key: "f", platform: true, shift: false, alt: false, command: Command::Search },
+    Binding { key: "/", platform: true, shift: false, alt: false, command: Command::Palette },
+    Binding { key: "r", platform: false, shift: false, alt: false, command: Command::AddRect },
+    Binding { key: "f", platform: false, shift: false, alt: false, command: Command::AddFrame },
+    Binding { key: "e", platform: false, shift: false, alt: false, command: Command::AddEllipse },
+    Binding { key: "t", platform: false, shift: false, alt: false, command: Command::AddText },
+    Binding { key: "p", platform: false, shift: false, alt: false, command: Command::TogglePen },
+    Binding { key: "space", platform: false, shift: false, alt: false, command: Command::TogglePlayback },
+    Binding { key: "0", platform: false, shift: false, alt: false, command: Command::ZoomFit },
+    Binding { key: "1", platform: false, shift: false, alt: false, command: Command::Zoom100 },
+    Binding { key: "2", platform: false, shift: false, alt: false, command: Command::ZoomSelection },
+    Binding { key: "[", platform: false, shift: false, alt: false, command: Command::SnapLess },
+    Binding { key: "]", platform: false, shift: false, alt: false, command: Command::SnapMore },
+];
+
+/// Human readable key string for a binding, used by the panel.
+pub(crate) fn binding_display(binding: &Binding) -> String {
+    // Single characters are shown upper case; named keys keep their spelling.
+    let key = if binding.key.chars().count() == 1 {
+        binding.key.to_uppercase()
+    } else {
+        binding.key.to_owned()
+    };
+    format!("{}{}{}{}",
+        if binding.platform { "Cmd+" } else { "" },
+        if binding.shift { "Shift+" } else { "" },
+        if binding.alt { "Alt+" } else { "" },
+        key)
+}
+
+/// Resolve a key press against the shared table. Shifted letters arrive
+/// lowercase here, so the key is compared as given.
+pub(crate) fn command_for(key: &str, modifiers: &gpui::Modifiers) -> Option<Command> {
+    let platform = modifiers.platform || modifiers.control;
+    BINDINGS.iter().find(|binding| {
+        binding.key == key
+            && binding.platform == platform
+            && binding.shift == modifiers.shift
+            && binding.alt == modifiers.alt
+    }).map(|binding| binding.command)
+}
+
+/// Display order of the shortcut groups.
+pub(crate) const SHORTCUT_GROUPS: &[&str] = &["File", "Edit", "View", "Layers", "Text", "Tools"];
+
+/// One palette row: a group header or a shortcut.
+pub(crate) enum PaletteEntry {
+    Header(&'static str),
+    Shortcut(&'static Shortcut),
+}
+
+/// Grouped palette rows for a query. The shortcut order inside is exactly
+/// `palette_shortcuts()`, which is what the highlight indexes.
+pub(crate) fn palette_entries(query: &str) -> Vec<PaletteEntry> {
+    let mut entries = Vec::new();
+    for group in SHORTCUT_GROUPS {
+        let matches: Vec<&'static Shortcut> = filter_shortcuts(query).into_iter()
+            .filter(|shortcut| shortcut.group == *group)
+            .collect();
+        if matches.is_empty() { continue; }
+        entries.push(PaletteEntry::Header(group));
+        entries.extend(matches.into_iter().map(PaletteEntry::Shortcut));
+    }
+    entries
+}
+
+/// Flat shortcut order of the palette, used for Enter/click indices.
+pub(crate) fn palette_shortcuts(query: &str) -> Vec<&'static Shortcut> {
+    palette_entries(query).into_iter().filter_map(|entry| match entry {
+        PaletteEntry::Shortcut(shortcut) => Some(shortcut),
+        PaletteEntry::Header(_) => None,
+    }).collect()
+}
+
+/// The command a documented shortcut maps to, if the binding table has one.
+fn shortcut_command(shortcut: &Shortcut) -> Option<Command> {
+    BINDINGS.iter()
+        .find(|binding| binding_display(binding).eq_ignore_ascii_case(shortcut.keys))
+        .map(|binding| binding.command)
+}
+
+/// Case-insensitive match over the key string and both labels.
+pub(crate) fn filter_shortcuts(query: &str) -> Vec<&'static Shortcut> {
+    let query = query.trim().to_lowercase();
+    SHORTCUTS.iter().filter(|shortcut| {
+        query.is_empty()
+            || shortcut.keys.to_lowercase().contains(&query)
+            || shortcut.label_en.to_lowercase().contains(&query)
+            || shortcut.label_zh.contains(&query)
+    }).collect()
+}
+
+
+/// One edge band of the inner shadow/glow approximation.
+#[derive(Debug, PartialEq)]
+struct InnerBand {
+    bounds: Bounds<Pixels>,
+    angle: f32,
+}
+
+/// Four edge bands whose thickness is the blur plus the offset towards that
+/// edge. GPUI has no inner shadow primitive, so a fading gradient band along
+/// each edge is the closest approximation.
+fn inner_effect_bands(bounds: Bounds<Pixels>, offset_x: f32, offset_y: f32, blur: f32) -> Vec<InnerBand> {
+    let width = f32::from(bounds.size.width);
+    let height = f32::from(bounds.size.height);
+    let blur = blur.max(0.0);
+    // The near edge thickens with the offset, the far one thins.
+    let thickness = |offset: f32, limit: f32| (blur + offset).clamp(0.0, limit);
+    let top = thickness(offset_y, height);
+    let bottom = thickness(-offset_y, height);
+    let left = thickness(offset_x, width);
+    let right = thickness(-offset_x, width);
+    let mut bands = Vec::new();
+    if top > 0.0 {
+        bands.push(InnerBand { bounds: Bounds::new(bounds.origin, size(bounds.size.width, px(top))), angle: 180.0 });
+    }
+    if bottom > 0.0 {
+        bands.push(InnerBand {
+            bounds: Bounds::new(point(bounds.origin.x, bounds.origin.y + bounds.size.height - px(bottom)),
+                size(bounds.size.width, px(bottom))),
+            angle: 0.0,
+        });
+    }
+    if left > 0.0 {
+        bands.push(InnerBand { bounds: Bounds::new(bounds.origin, size(px(left), bounds.size.height)), angle: 90.0 });
+    }
+    if right > 0.0 {
+        bands.push(InnerBand {
+            bounds: Bounds::new(point(bounds.origin.x + bounds.size.width - px(right), bounds.origin.y),
+                size(px(right), bounds.size.height)),
+            angle: 270.0,
+        });
+    }
+    bands
+}
+
+/// Paint the inner effect bands over a node.
+fn paint_inner_effects(window: &mut Window, node: &Node, bounds: Bounds<Pixels>) {
+    let effects = node.extra.get("effects");
+    for key in ["innerShadow", "innerGlow", "satin"] {
+        let Some(effect) = effects.and_then(|effects| effects.get(key))
+            .filter(|effect| effect.get("enabled").and_then(Value::as_bool) == Some(true)) else { continue };
+        let (offset_x, offset_y) = if key == "innerGlow" {
+            (0.0, 0.0)
+        } else {
+            (effect.get("offsetX").and_then(Value::as_f64).unwrap_or(0.0) as f32,
+             effect.get("offsetY").and_then(Value::as_f64).unwrap_or(0.0) as f32)
+        };
+        let blur = effect.get("blur").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+        let opacity = effect.get("opacity").and_then(Value::as_f64)
+            .map(|value| (value / 100.0) as f32).unwrap_or(1.0);
+        let color_value = effect.get("color").and_then(Value::as_str).unwrap_or("#000000");
+        let tint = with_opacity(color(color_value), node.opacity * opacity);
+        for band in inner_effect_bands(bounds, offset_x, offset_y, blur) {
+            let background = linear_gradient(
+                band.angle,
+                linear_color_stop(gpui::Hsla::from(tint), 0.0),
+                linear_color_stop(gpui::Hsla::from(with_opacity(tint, 0.0)), 1.0),
+            );
+            window.paint_quad(fill(band.bounds, background));
+        }
+    }
 }
 
 fn near(a: Point<Pixels>, b: Point<Pixels>) -> bool {
@@ -4090,6 +5762,44 @@ fn estimated_text_width(text: &str, font_size: f32) -> f32 {
         else if character.is_whitespace() { 0.3 }
         else { 0.55 }
     }).sum::<f32>() * font_size
+}
+
+/// Resolved inline style at a byte offset: (font, size, colour, underline,
+/// strikethrough). Fonts fall back to the node's and include emoji families
+/// when the text needs them.
+fn inline_style(node: &Node, runs: &[crate::document::TextRun], offset: usize, fallback_size: f32)
+    -> (gpui::Font, f32, Rgba, bool, bool)
+{
+    let style = runs.iter().find(|run| offset >= run.start && offset < run.end).map(|run| &run.style);
+    let value = |key: &str| style.and_then(|style| style.get(key));
+    let family = value("fontFamily").and_then(Value::as_str)
+        .or_else(|| node.extra.get("fontFamily").and_then(Value::as_str))
+        .unwrap_or(".SystemUIFont").to_owned();
+    let family = if node.extra.get("text").and_then(Value::as_str)
+        .map(|text| text.chars().any(is_emoji)).unwrap_or(false)
+    {
+        format!("Apple Color Emoji, Segoe UI Emoji, Noto Color Emoji, {family}")
+    } else {
+        family
+    };
+    let mut font = gpui::font(SharedString::from(family));
+    font.weight = FontWeight(font_weight_value(value("fontWeight"), 400.0));
+    if value("italic").and_then(Value::as_bool)
+        .unwrap_or_else(|| node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false))
+    {
+        font.style = gpui::FontStyle::Italic;
+    }
+    let size = value("fontSize").and_then(Value::as_f64)
+        .map(|size| size as f32).unwrap_or(fallback_size);
+    let color_value = value("fill").and_then(Value::as_str)
+        .or_else(|| node.fill.as_deref()).unwrap_or("#191919");
+    (
+        font,
+        size,
+        color(color_value),
+        value("underline").and_then(Value::as_bool).unwrap_or(false),
+        value("strikethrough").and_then(Value::as_bool).unwrap_or(false),
+    )
 }
 
 fn is_cjk(character: char) -> bool {
@@ -4222,30 +5932,119 @@ fn adjustment_filter(node: &Node) -> Option<String> {
     Some(format!("    <filter id=\"adjust-{}\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"120%\">\n{primitives}    </filter>\n", node.id))
 }
 
+/// An effect entry only when it is enabled.
+fn effect_enabled(value: Option<&Value>) -> Option<&Value> {
+    value.filter(|value| value.get("enabled").and_then(Value::as_bool) == Some(true))
+}
+
 fn svg_node_effects(node: &Node) -> Option<String> {
     let effects = node.extra.get("effects");
+    let enabled = effect_enabled;
+    let unit = |value: &Value, key: &str| value.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).unwrap_or("#000000").to_owned();
     let mut primitives = String::new();
-    if let Some(shadow) = effects.and_then(|effects| effects.get("shadow")).and_then(Value::as_object)
-        .filter(|shadow| shadow.get("enabled").and_then(Value::as_bool) == Some(true))
+    let mut layers: Vec<&str> = Vec::new();
+
+    if let Some(shadow) = enabled(effects.and_then(|effects| effects.get("shadow"))
+        .or_else(|| node.extra.get("shadow")))
     {
-        let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
         primitives.push_str(&format!(
-            "      <feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
-            value("offsetX"), value("offsetY"), (value("blur") / 2.0).max(0.0),
-            shadow.get("color").and_then(Value::as_str).unwrap_or("#000000"),
-            (shadow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+            "      <feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\" result=\"outer\"/>\n",
+            unit(shadow, "offsetX"), unit(shadow, "offsetY"), (unit(shadow, "blur") / 2.0).max(0.0),
+            text(shadow, "color"),
+            (unit(shadow, "opacity") / 100.0).clamp(0.0, 1.0)));
+        layers.push("outer");
     }
-    if let Some(glow) = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object)
-        .filter(|glow| glow.get("enabled").and_then(Value::as_bool) == Some(true))
-    {
-        let value = |key: &str| glow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    if let Some(glow) = enabled(effects.and_then(|effects| effects.get("glow"))) {
         primitives.push_str(&format!(
-            "      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
-            (value("blur") / 2.0).max(0.0),
-            glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166"),
-            (glow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+            "      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\" result=\"glow\"/>\n",
+            (unit(glow, "blur") / 2.0).max(0.0), text(glow, "color"),
+            (unit(glow, "opacity") / 100.0).clamp(0.0, 1.0)));
+        layers.push("glow");
     }
-    if primitives.is_empty() { return None; }
+    // Inner effects: shape alpha minus the offset/blurred alpha, tinted and
+    // composited over the graphic.
+    let inner_pass = |primitives: &mut String, name: &str, color_value: &str, opacity: f32,
+                          dx: f64, dy: f64, blur: f64, spread: f64| {
+        primitives.push_str(&format!(
+            "      <feOffset dx=\"{dx}\" dy=\"{dy}\" in=\"SourceAlpha\" result=\"{name}-off\"/>\n"));
+        let mut source = format!("{name}-off");
+        if spread > 0.0 {
+            primitives.push_str(&format!(
+                "      <feMorphology operator=\"dilate\" radius=\"{spread}\" in=\"{source}\" result=\"{name}-spread\"/>\n"));
+            source = format!("{name}-spread");
+        }
+        primitives.push_str(&format!(
+            "      <feGaussianBlur stdDeviation=\"{blur}\" in=\"{source}\" result=\"{name}-blur\"/>\n"));
+        primitives.push_str(&format!(
+            "      <feComposite in=\"SourceAlpha\" in2=\"{name}-blur\" operator=\"out\" result=\"{name}-mask\"/>\n"));
+        primitives.push_str(&format!(
+            "      <feFlood flood-color=\"{color_value}\" flood-opacity=\"{}\"/>\n", opacity.clamp(0.0, 1.0)));
+        primitives.push_str(&format!(
+            "      <feComposite in2=\"{name}-mask\" operator=\"in\" result=\"{name}-paint\"/>\n"));
+    };
+    if let Some(inner) = enabled(effects.and_then(|effects| effects.get("innerShadow"))) {
+        let opacity = if inner.get("opacity").is_some() { unit(inner, "opacity") / 100.0 } else { 1.0 };
+        inner_pass(&mut primitives, "innerShadow", &text(inner, "color"), opacity as f32,
+            unit(inner, "offsetX"), unit(inner, "offsetY"),
+            (unit(inner, "blur") / 2.0).max(0.0), unit(inner, "spread").max(0.0));
+        layers.push("innerShadow");
+    }
+    if let Some(inner) = enabled(effects.and_then(|effects| effects.get("innerGlow"))) {
+        let opacity = if inner.get("opacity").is_some() { unit(inner, "opacity") / 100.0 } else { 1.0 };
+        inner_pass(&mut primitives, "innerGlow", &text(inner, "color"), opacity as f32,
+            0.0, 0.0,
+            (unit(inner, "blur") / 2.0).max(0.0), unit(inner, "spread").max(0.0));
+        layers.push("innerGlow");
+    }
+    if let Some(satin) = enabled(effects.and_then(|effects| effects.get("satin"))) {
+        // Satin is a soft highlight/shadow pair; two opposing inner passes
+        // approximate it.
+        let angle = f64::from(unit(satin, "angle")).to_radians();
+        let distance = unit(satin, "distance");
+        let blur = (unit(satin, "blur") / 2.0).max(0.0);
+        let opacity = (unit(satin, "opacity") / 100.0) as f32;
+        let (dx, dy) = (distance * angle.cos(), -distance * angle.sin());
+        inner_pass(&mut primitives, "satinA", &text(satin, "color"), opacity, dx, dy, blur, 0.0);
+        inner_pass(&mut primitives, "satinB", &text(satin, "color"), opacity, -dx, -dy, blur, 0.0);
+        layers.push("satinA");
+        layers.push("satinB");
+    }
+    if let Some(texture) = enabled(effects.and_then(|effects| effects.get("texture"))) {
+        // Approximation: procedural grain, not Photoshop's exact noise.
+        let size = unit(texture, "size").clamp(1.0, 12.0) as f32;
+        let density = unit(texture, "density").clamp(0.0, 1.0);
+        let seed = unit(texture, "seed");
+        let opacity = unit(texture, "opacity").clamp(0.0, 1.0);
+        // Rounded so the exported attribute is stable.
+        let frequency = (0.9 / size.max(1.0) * 100.0).round() / 100.0;
+        let octaves = (1.0 + density * 3.0).round() as u32;
+        let tint = color(&text(texture, "color"));
+        primitives.push_str(&format!(
+            "      <feTurbulence type=\"fractalNoise\" baseFrequency=\"{frequency}\" numOctaves=\"{octaves}\" seed=\"{seed}\" stitchTiles=\"stitch\" result=\"tex-noise\"/>\n"));
+        primitives.push_str(&format!(
+            "      <feColorMatrix in=\"tex-noise\" type=\"matrix\" values=\"0 0 0 0 {r}  0 0 0 0 {g}  0 0 0 0 {b}  1 0 0 0 0\" result=\"tex-tint\"/>\n",
+            r = tint.r, g = tint.g, b = tint.b));
+        primitives.push_str(
+            "      <feComposite in=\"tex-tint\" in2=\"SourceAlpha\" operator=\"in\" result=\"tex-mask\"/>\n");
+        primitives.push_str(&format!(
+            "      <feComponentTransfer in=\"tex-mask\" result=\"tex\"><feFuncA type=\"linear\" slope=\"{opacity}\"/></feComponentTransfer>\n"));
+        layers.push("tex");
+    }
+    if layers.is_empty() { return None; }
+    primitives.push_str("      <feMerge>\n");
+    for layer in &layers {
+        if matches!(*layer, "outer" | "glow") {
+            primitives.push_str(&format!("        <feMergeNode in=\"{layer}\"/>\n"));
+        }
+    }
+    primitives.push_str("        <feMergeNode in=\"SourceGraphic\"/>\n");
+    for layer in &layers {
+        if !matches!(*layer, "outer" | "glow") {
+            primitives.push_str(&format!("        <feMergeNode in=\"{layer}\"/>\n"));
+        }
+    }
+    primitives.push_str("      </feMerge>\n");
     Some(format!("    <filter id=\"fx-{}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n{primitives}    </filter>\n", node.id))
 }
 
@@ -4443,6 +6242,29 @@ pub(crate) fn document_to_svg_with(
                 "    <mask id=\"outside-{}\" maskUnits=\"userSpaceOnUse\" x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\"><rect x=\"-10000\" y=\"-10000\" width=\"20000\" height=\"20000\" fill=\"white\"/>{shape} fill=\"black\"/></mask>\n",
                 node.id)),
             _ => {}
+        }
+    }
+    // Gradient overlays clip to the node's own silhouette.
+    for node in &document.nodes {
+        if let Some(overlay) = effect_enabled(node.extra.get("effects").and_then(|effects| effects.get("gradientOverlay"))) {
+            let angle = overlay.get("angle").and_then(Value::as_f64).unwrap_or(90.0) as f32;
+            let radians = angle.to_radians();
+            let (dx, dy) = (radians.sin(), -radians.cos());
+            let stops: String = overlay.get("stops").and_then(Value::as_array)
+                .map(|stops| stops.iter().filter_map(|stop| {
+                    let color = stop.get("color").and_then(Value::as_str)?;
+                    let location = stop.get("location").and_then(Value::as_f64).unwrap_or(0.0);
+                    Some(format!("      <stop offset=\"{}\" stop-color=\"{}\"/>\n", location, svg_escape(color)))
+                }).collect()).unwrap_or_default();
+            if !stops.is_empty() {
+                crop_defs.push_str(&format!(
+                    "    <linearGradient id=\"go-{}\" x1=\"{}\" y1=\"{}\" x2=\"{}\" y2=\"{}\">\n{stops}    </linearGradient>\n",
+                    node.id, 0.5 - dx * 0.5, 0.5 - dy * 0.5, 0.5 + dx * 0.5, 0.5 + dy * 0.5));
+            }
+            if let Some(shape) = svg_shape_markup(node) {
+                crop_defs.push_str(&format!(
+                    "    <clipPath id=\"cover-{}\">{shape}/></clipPath>\n", node.id));
+            }
         }
     }
     for node in &document.nodes {
@@ -4699,6 +6521,13 @@ pub(crate) fn document_to_svg_with(
                     }
                 };
                 let line_height = text_line_height(node);
+                let paragraph_spacing = node.extra.get("paragraphSpacing")
+                    .and_then(Value::as_f64).unwrap_or(0.0).max(0.0) as f32;
+                // Real ascent/descent when a measurer is available, so the
+                // baseline matches the canvas half-leading formula.
+                let metrics = measurer.and_then(|measurer| measurer.metrics(
+                    &family, font_size, weight as u16,
+                    node.extra.get("italic").and_then(Value::as_bool).unwrap_or(false)));
                 let align = node.extra.get("align").and_then(Value::as_str).unwrap_or("left");
                 let (x, anchor) = match align {
                     "center" => (node.x + node.width / 2.0, "middle"),
@@ -4749,9 +6578,14 @@ pub(crate) fn document_to_svg_with(
                     continue;
                 }
                 let mut line_start = 0;
+                let mut line_top = 0.0;
                 for (index, line) in content.split('\n').enumerate() {
                     let line_end = line_start + line.len();
-                    let baseline = node.y + index as f32 * line_height + font_size * 0.8;
+                    if index > 0 { line_top += line_height + paragraph_spacing; }
+                    let baseline = node.y + line_top + match metrics {
+                        Some((ascent, descent)) => (line_height - ascent - descent) / 2.0 + ascent,
+                        None => font_size * 0.8,
+                    };
                     if runs.is_empty() {
                         out.push_str(&format!(
                             "    <text x=\"{x}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{font_size}\" font-weight=\"{weight}\"{italic}{stroke_attrs}{decoration} text-anchor=\"{anchor}\">{}</text>\n",
@@ -4776,7 +6610,8 @@ pub(crate) fn document_to_svg_with(
                             _ => node.x,
                         };
                         for (start, end, style) in segments {
-                            let segment = content.get(start..end).unwrap_or("");
+                            let segment = apply_text_case(&content[start..end],
+                                node.extra.get("textCase").and_then(Value::as_str));
                             if segment.is_empty() { continue; }
                             let style_value = |key: &str| style.as_ref().and_then(|style| style.get(key));
                             let segment_size = style_value("fontSize").and_then(Value::as_f64)
@@ -4784,7 +6619,7 @@ pub(crate) fn document_to_svg_with(
                             let segment_weight = font_weight_value(style_value("fontWeight"), weight);
                             let segment_family = style_value("fontFamily").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| family.clone());
-                            let segment_family = emoji_fallback_family(segment, &segment_family);
+                            let segment_family = emoji_fallback_family(&segment, &segment_family);
                             let segment_fill = style_value("fill").and_then(Value::as_str)
                                 .map(str::to_owned).unwrap_or_else(|| fill.to_owned());
                             let segment_italic = style_value("italic").and_then(Value::as_bool)
@@ -4801,8 +6636,8 @@ pub(crate) fn document_to_svg_with(
                                 "    <text x=\"{pen}\" y=\"{baseline}\" fill=\"{}\" font-family=\"{}\" font-size=\"{segment_size}\" font-weight=\"{segment_weight}\"{}{segment_decoration} text-anchor=\"start\">{}</text>\n",
                                 svg_escape(&segment_fill), svg_escape(&segment_family),
                                 if segment_italic { " font-style=\"italic\"" } else { "" },
-                                svg_escape(segment)));
-                            pen += width_of(segment, segment_size, &segment_family, segment_weight, segment_italic);
+                                svg_escape(&segment)));
+                            pen += width_of(&segment, segment_size, &segment_family, segment_weight, segment_italic);
                         }
                     }
                     line_start = line_end + 1;
@@ -4834,6 +6669,14 @@ pub(crate) fn document_to_svg_with(
             }
         }
         out.push_str(&stroke_overlay);
+        if let Some(overlay) = effect_enabled(node.extra.get("effects").and_then(|effects| effects.get("gradientOverlay"))) {
+            if svg_shape_markup(node).is_some() {
+                let opacity = (overlay.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0);
+                out.push_str(&format!(
+                    "  <rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\" fill=\"url(#go-{})\" opacity=\"{}\" clip-path=\"url(#cover-{})\"{transform}/>\n",
+                    node.x, node.y, node.width, node.height, node.id, opacity, node.id));
+            }
+        }
         for _ in 0..wrappers {
             out.push_str("  </g>\n");
         }
@@ -5634,6 +7477,56 @@ mod tests {
     }
 
     #[test]
+    fn decoded_assets_are_cached_by_content() {
+        let encode = |width: u32, color: [u8; 4]| {
+            let mut cursor = std::io::Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(width, 1, image::Rgba(color)))
+                .write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+            cursor.into_inner()
+        };
+        let asset = Asset { id: "cached".into(), mime: "image/png".into(), bytes: encode(2, [10, 20, 30, 255]) };
+        let mut cache = DecodeCache::default();
+        let first = cache.images(std::slice::from_ref(&asset));
+        assert_eq!((cache.hits, cache.misses), (0, 1));
+        let second = cache.images(std::slice::from_ref(&asset));
+        assert_eq!((cache.hits, cache.misses), (1, 1));
+        assert!(Arc::ptr_eq(first.get("cached").unwrap(), second.get("cached").unwrap()));
+        // Natural pixel size is kept (no DPR scaling in the decoded bitmap).
+        assert_eq!(first.get("cached").unwrap().size(0).width.0, 2);
+        // Different content is a different entry: format/size/alpha changes
+        // all change the payload bytes.
+        let changed = Asset { bytes: encode(3, [10, 20, 30, 128]), ..asset.clone() };
+        let third = cache.images(std::slice::from_ref(&changed));
+        assert_eq!((cache.hits, cache.misses), (1, 2));
+        assert!(!Arc::ptr_eq(first.get("cached").unwrap(), third.get("cached").unwrap()));
+        // Corrupt payloads are skipped and not cached.
+        let invalid = Asset { id: "bad".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] };
+        assert!(cache.images(std::slice::from_ref(&invalid)).is_empty());
+        let truncated = Asset { id: "cut".into(), mime: "image/png".into(), bytes: asset.bytes[..8].to_vec() };
+        assert!(cache.images(std::slice::from_ref(&truncated)).is_empty());
+        assert_eq!((cache.hits, cache.misses), (1, 2));
+    }
+
+    #[test]
+    fn decoding_a_large_asset_reuses_the_cache() {
+        let mut cursor = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(1024, 1024, image::Rgba([90, 140, 60, 255])))
+            .write_to(&mut cursor, image::ImageFormat::Png).unwrap();
+        let asset = Asset { id: "large".into(), mime: "image/png".into(), bytes: cursor.into_inner() };
+        let mut cache = DecodeCache::default();
+        let start = std::time::Instant::now();
+        let first = cache.images(std::slice::from_ref(&asset));
+        let cold = start.elapsed();
+        let start = std::time::Instant::now();
+        let second = cache.images(std::slice::from_ref(&asset));
+        let warm = start.elapsed();
+        println!("1024x1024 decode: cold {cold:?}, cached {warm:?}");
+        assert!(cold < std::time::Duration::from_secs(5), "{cold:?}");
+        assert!(Arc::ptr_eq(first.get("large").unwrap(), second.get("large").unwrap()));
+        assert_eq!(cache.hits, 1);
+    }
+
+    #[test]
     fn styled_images_apply_crop_and_opacity_and_cache_the_result() {
         let cache: RefCell<HashMap<String, Arc<RenderImage>>> = RefCell::new(HashMap::new());
         let pixels = image::RgbaImage::from_pixel(4, 2, image::Rgba([10, 20, 30, 255]));
@@ -5800,8 +7693,10 @@ mod tests {
         let second = cache.get_or_insert(7, shape);
         assert_eq!(builds.get(), 1, "second lookup must hit");
         assert_eq!(first.text, second.text);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
         cache.get_or_insert(8, shape);
         assert_eq!(builds.get(), 2);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 2));
         let base = shape_key("abc", 20.0, "Inter", 400.0, false, 0);
         assert_eq!(base, shape_key("abc", 20.0, "Inter", 400.0, false, 0));
         assert_ne!(base, shape_key("abc", 20.0, "Inter", 700.0, false, 0));
@@ -5832,6 +7727,653 @@ mod tests {
             (position.1 - origin.1 - clamped_pan.1) / clamped);
         assert!((before_limit.0 - after.0).abs() < 0.001);
         assert!((before_limit.1 - after.1).abs() < 0.001);
+    }
+
+    #[test]
+    fn autosave_runs_once_per_revision_after_the_delay() {
+        let slow = std::time::Duration::from_secs(6);
+        let fast = std::time::Duration::from_secs(1);
+        assert!(should_autosave(None, 5, slow));
+        // Unchanged revision never writes again.
+        assert!(!should_autosave(Some(5), 5, slow));
+        // A new revision waits for the delay.
+        assert!(!should_autosave(Some(5), 6, fast));
+        assert!(should_autosave(Some(5), 6, slow));
+        // Any different revision triggers; revisions never repeat in practice.
+        assert!(should_autosave(Some(6), 5, slow));
+    }
+
+    #[test]
+    fn shortcut_table_filters_and_has_no_duplicate_keys() {
+        assert_eq!(filter_shortcuts("").len(), SHORTCUTS.len());
+        assert!(filter_shortcuts("保存").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(filter_shortcuts("undo").iter().any(|shortcut| shortcut.keys == "Cmd+Z"));
+        assert!(filter_shortcuts("cmd+shift+e").iter().any(|shortcut| shortcut.keys == "Cmd+Shift+E"));
+        assert!(filter_shortcuts("撤销").iter().any(|shortcut| shortcut.keys == "Cmd+Z"));
+        assert!(filter_shortcuts("no such binding").is_empty());
+        // Every documented key is listed once.
+        let mut keys: Vec<&str> = SHORTCUTS.iter().map(|shortcut| shortcut.keys).collect();
+        let count = keys.len();
+        keys.sort_unstable();
+        keys.dedup();
+        assert_eq!(keys.len(), count, "duplicate shortcut key in the table");
+        assert!(SHORTCUTS.iter().all(|shortcut| {
+            !shortcut.keys.is_empty() && !shortcut.label_en.is_empty() && !shortcut.label_zh.is_empty()
+        }));
+    }
+
+    #[test]
+    fn binding_table_resolves_every_documented_command() {
+        let modifiers = |platform: bool, shift: bool, alt: bool| gpui::Modifiers {
+            control: false, platform, shift, alt, ..gpui::Modifiers::default()
+        };
+        for binding in BINDINGS {
+            let resolved = command_for(binding.key, &modifiers(binding.platform, binding.shift, binding.alt));
+            assert_eq!(resolved, Some(binding.command), "{}", binding_display(binding));
+        }
+        // No two bindings resolve the same press.
+        for (index, left) in BINDINGS.iter().enumerate() {
+            for right in &BINDINGS[index + 1..] {
+                assert!(!(left.key == right.key && left.platform == right.platform
+                    && left.shift == right.shift && left.alt == right.alt));
+            }
+        }
+        assert_eq!(command_for("s", &modifiers(false, false, false)), None);
+        assert_eq!(command_for("e", &modifiers(true, true, false)), Some(Command::ExportPng));
+        assert_eq!(command_for("d", &modifiers(true, false, true)), Some(Command::Detach));
+        assert_eq!(command_for("g", &modifiers(true, true, false)), Some(Command::Ungroup));
+        // Every binding is also listed in the documented panel table.
+        for binding in BINDINGS {
+            let display = binding_display(binding);
+            assert!(SHORTCUTS.iter().any(|shortcut| shortcut.keys.eq_ignore_ascii_case(&display)), "{display}");
+        }
+    }
+
+    #[test]
+    fn text_case_applies_inside_inline_runs() {
+        let mut document = Document::new(200.0, 100.0);
+        let mut node = Node::text(10.0, 10.0, "hello world");
+        node.extra.insert("textCase".into(), Value::String("upper".into()));
+        node.extra.insert("textRuns".into(), serde_json::json!([
+            { "start": 0, "end": 5, "fontWeight": "bold" },
+            { "start": 6, "end": 11, "fill": "#ff0000" }
+        ]));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains(">HELLO</text>"), "{svg}");
+        assert!(svg.contains(">WORLD</text>"), "{svg}");
+        assert!(!svg.contains("hello"), "{svg}");
+    }
+
+    #[test]
+    fn inner_shadow_and_glow_export_as_filter_primitives() {
+        let mut document = Document::new(100.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 80.0, 80.0);
+        node.fill = Some("#ffffff".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "innerShadow": { "enabled": true, "color": "#000000", "blur": 8, "offsetX": 3, "offsetY": 3, "opacity": 60 },
+            "innerGlow": { "enabled": true, "color": "#ff0000", "blur": 6, "spread": 2, "opacity": 100 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("feOffset dx=\"3\" dy=\"3\""), "{svg}");
+        assert!(svg.contains("operator=\"out\""));
+        assert!(svg.contains("feMorphology operator=\"dilate\" radius=\"2\""));
+        assert!(svg.contains("flood-color=\"#ff0000\""));
+        assert!(svg.contains("feMergeNode in=\"innerShadow\""));
+        assert!(svg.contains("feMergeNode in=\"SourceGraphic\""));
+        // The rendered pixels darken inside the shape.
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        let edge = decoded.get_pixel(13, 40).0;
+        let center = decoded.get_pixel(50, 50).0;
+        assert!(edge[0] < center[0] || edge[1] < center[1], "{edge:?} vs {center:?}");
+    }
+
+    #[test]
+    fn gradient_overlay_and_satin_export() {
+        let mut document = Document::new(100.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 60.0, 60.0);
+        node.fill = Some("#ffffff".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "gradientOverlay": { "enabled": true, "angle": 90, "opacity": 50, "stops": [
+                { "color": "#ff0000", "location": 0 },
+                { "color": "#0000ff", "location": 1 }
+            ]},
+            "satin": { "enabled": true, "color": "#000000", "blur": 8, "distance": 5, "angle": 120, "opacity": 75 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("linearGradient id=\"go-"));
+        assert!(svg.contains("stop-color=\"#ff0000\""));
+        assert!(svg.contains("clipPath id=\"cover-"));
+        assert!(svg.contains("fill=\"url(#go-"));
+        assert!(svg.contains("satinA-off") && svg.contains("satinB-off"), "{svg}");
+        // The two satin passes offset in opposite directions.
+        let offsets: Vec<f64> = svg.split("dx=\"").skip(1)
+            .filter_map(|part| part.split('"').next()?.parse().ok()).collect();
+        assert!(offsets.iter().any(|value| *value < -1.0), "{offsets:?}");
+        assert!(offsets.iter().any(|value| *value > 1.0), "{offsets:?}");
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        assert_eq!(&png[..8], b"\x89PNG\r\n\x1a\n");
+    }
+
+    #[test]
+    fn inner_effect_bands_follow_blur_and_offset() {
+        let bounds = Bounds::new(point(px(10.0), px(20.0)), size(px(100.0), px(60.0)));
+        let centered = inner_effect_bands(bounds, 0.0, 0.0, 8.0);
+        assert_eq!(centered.len(), 4);
+        assert!(centered.iter().all(|band| f32::from(band.bounds.size.height) == 8.0
+            || f32::from(band.bounds.size.width) == 8.0));
+        // An offset towards the bottom-right widens the top and left bands.
+        let offset = inner_effect_bands(bounds, 5.0, 4.0, 8.0);
+        let top = offset.iter().find(|band| band.angle == 180.0).unwrap();
+        assert_eq!(f32::from(top.bounds.size.height), 12.0);
+        let left = offset.iter().find(|band| band.angle == 90.0).unwrap();
+        assert_eq!(f32::from(left.bounds.size.width), 13.0);
+        let right = offset.iter().find(|band| band.angle == 270.0).unwrap();
+        assert_eq!(f32::from(right.bounds.size.width), 3.0);
+        // The bands sit on the matching edges.
+        assert_eq!(top.bounds.origin, bounds.origin);
+        let bottom = offset.iter().find(|band| band.angle == 0.0).unwrap();
+        assert_eq!(f32::from(bottom.bounds.origin.y) + f32::from(bottom.bounds.size.height), 80.0);
+        // Zero blur and offset produce nothing.
+        assert!(inner_effect_bands(bounds, 0.0, 0.0, 0.0).is_empty());
+    }
+
+    #[test]
+    fn layer_tree_rows_nest_collapse_filter_and_survive_cycles() {
+        let mut document = Document::new(400.0, 300.0);
+        let frame = document.add(Node::frame(0.0, 0.0, 100.0, 100.0));
+        let first = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let second = document.add_to(Node::rect(0.0, 0.0, 10.0, 10.0), &frame).unwrap();
+        let loose = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == frame) {
+            node.extra.insert("name".into(), Value::String("Group".into()));
+        }
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == second) {
+            node.extra.insert("name".into(), Value::String("Needle".into()));
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        assert_eq!(rows.len(), 4);
+        // Top-first: the last added root is first, children follow their frame.
+        assert_eq!(rows[0].id, loose);
+        assert_eq!(rows[1].id, frame);
+        assert_eq!((rows[1].depth, rows[1].expanded, rows[1].has_children), (0, true, true));
+        assert_eq!(rows[2].depth, 1);
+        assert_eq!(rows[3].depth, 1);
+        // Children are top-first too.
+        assert_eq!(rows[2].id, second);
+
+        // Collapsing hides the children.
+        let collapsed = HashSet::from([frame.clone()]);
+        let rows = layer_tree_rows(&document, &collapsed, "");
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].id, frame);
+        assert!(!rows[1].expanded);
+
+        // Filtering keeps ancestors of a match and ignores collapsing.
+        let rows = layer_tree_rows(&document, &collapsed, "needle");
+        assert_eq!(rows.iter().map(|row| row.id.clone()).collect::<Vec<_>>(), vec![frame.clone(), second.clone()]);
+        assert!(rows[0].expanded);
+
+        // Missing parent becomes a root.
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == first) {
+            node.parent_id = Some("missing".into());
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        assert!(rows.iter().any(|row| row.id == first && row.depth == 0));
+
+        // A cycle terminates and lists each node once.
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == frame) {
+            node.parent_id = Some(second.clone());
+        }
+        let rows = layer_tree_rows(&document, &HashSet::new(), "");
+        let ids: Vec<String> = rows.iter().map(|row| row.id.clone()).collect();
+        let mut unique = ids.clone();
+        unique.sort();
+        unique.dedup();
+        // Terminates and never lists a node twice; unreachable cycle members
+        // are simply not shown.
+        assert_eq!(ids.len(), unique.len());
+    }
+
+    #[test]
+    fn tree_navigation_scrolls_and_clamps() {
+        let rows: Vec<LayerRowData> = (0..5).map(|index| LayerRowData {
+            id: format!("row-{index}"), depth: 0, has_children: false, expanded: false,
+        }).collect();
+        assert_eq!(next_layer_index(&rows, "row-2", 1), Some(3));
+        assert_eq!(next_layer_index(&rows, "row-2", -1), Some(1));
+        assert_eq!(next_layer_index(&rows, "row-4", 1), Some(4));
+        assert_eq!(next_layer_index(&rows, "row-0", -1), Some(0));
+        // Unknown selection starts at an end.
+        assert_eq!(next_layer_index(&rows, "missing", 1), Some(0));
+        assert_eq!(next_layer_index(&rows, "missing", -1), Some(4));
+        assert_eq!(next_layer_index(&[], "x", 1), None);
+
+        // Inside the window: unchanged.
+        assert_eq!(scroll_to_reveal(2, 0.0, 30.0, 5), 0.0);
+        // Above the window: scroll up to the row.
+        assert_eq!(scroll_to_reveal(1, 120.0, 30.0, 5), 30.0);
+        // Below the window: scroll so the row is the last visible.
+        assert_eq!(scroll_to_reveal(10, 0.0, 30.0, 5), 30.0 * 6.0);
+    }
+
+    #[test]
+    fn alignment_buttons_map_to_document_edges() {
+        assert_eq!(align_edge("l"), Some("left"));
+        assert_eq!(align_edge("m"), Some("middle"));
+        assert_eq!(align_edge("z"), None);
+        for (_, edge, _) in ALIGN_BUTTONS {
+            assert!(crate::document::ALIGN_EDGES.contains(edge), "{edge}");
+        }
+    }
+
+    #[test]
+    fn every_alignment_has_a_label_and_shortcut() {
+        for edge in crate::document::ALIGN_EDGES {
+            assert_ne!(align_label_zh(edge), "对齐", "{edge}");
+            assert!(align_shortcut(edge).starts_with("Alt+"), "{edge}");
+            assert_eq!(align_edge(&align_shortcut(edge)[4..].to_lowercase()), Some(*edge));
+        }
+    }
+
+    #[test]
+    fn context_menu_entries_follow_the_selection() {
+        let none = context_menu_items(0, false);
+        assert!(none.iter().all(|(_, enabled)| !enabled));
+        let single = context_menu_items(1, false);
+        let enabled = |items: &[(MenuAction, bool)], action: MenuAction| {
+            items.iter().find(|(item, _)| *item == action).unwrap().1
+        };
+        assert!(enabled(&single, MenuAction::BringToFront));
+        assert!(!enabled(&single, MenuAction::Group));
+        assert!(enabled(&single, MenuAction::Ungroup));
+        assert!(!enabled(&single, MenuAction::Detach));
+        let instance = context_menu_items(1, true);
+        assert!(enabled(&instance, MenuAction::Detach));
+        let many = context_menu_items(3, false);
+        assert!(enabled(&many, MenuAction::Group));
+        assert!(!enabled(&many, MenuAction::Ungroup));
+        // Every action has a label pair.
+        for action in [MenuAction::BringToFront, MenuAction::SendToBack, MenuAction::Group,
+            MenuAction::Ungroup, MenuAction::CreateComponent, MenuAction::Detach,
+            MenuAction::Duplicate, MenuAction::Delete]
+        {
+            let (english, chinese) = menu_labels(action);
+            assert!(!english.is_empty() && !chinese.is_empty());
+        }
+    }
+
+    #[test]
+    fn menu_navigation_skips_disabled_entries_and_wraps() {
+        let items = context_menu_items(1, false);
+        // Down from Create component (the last enabled) wraps to the first.
+        let last_enabled = menu_edge_index(&items, true).unwrap();
+        assert_eq!(menu_next_index(&items, Some(last_enabled), 1), Some(0));
+        // Up from the first wraps back.
+        assert_eq!(menu_next_index(&items, Some(0), -1), Some(last_enabled));
+        // Disabled entries are never returned.
+        for index in 0..items.len() {
+            if let Some(next) = menu_next_index(&items, Some(index), 1) {
+                assert!(items[next].1);
+            }
+        }
+        // No current index starts at the corresponding end.
+        assert_eq!(menu_next_index(&items, None, 1), Some(0));
+        assert_eq!(menu_next_index(&items, None, -1), Some(last_enabled));
+        // Home/End.
+        assert_eq!(menu_edge_index(&items, false), Some(0));
+        assert_eq!(menu_edge_index(&items, true), Some(last_enabled));
+        // An empty selection has no enabled entry at all.
+        let empty = context_menu_items(0, false);
+        assert_eq!(menu_next_index(&empty, None, 1), None);
+        assert_eq!(menu_edge_index(&empty, false), None);
+    }
+
+    #[test]
+    fn rename_outcomes_distinguish_empty_duplicate_and_changed() {
+        let mut document = Document::new(200.0, 100.0);
+        let a = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        let b = document.add(Node::rect(0.0, 0.0, 10.0, 10.0));
+        document.set_name(&a, "Card").unwrap();
+        document.set_name(&b, "Badge").unwrap();
+        let nodes = &document.nodes;
+        assert_eq!(rename_outcome(nodes, &a, "   "), NameOutcome::Unchanged);
+        assert_eq!(rename_outcome(nodes, &a, "Card"), NameOutcome::Unchanged);
+        assert_eq!(rename_outcome(nodes, &a, "Badge"), NameOutcome::Duplicate);
+        assert_eq!(rename_outcome(nodes, &a, "Hero"), NameOutcome::Renamed);
+        assert_eq!(rename_outcome(nodes, "missing", "Hero"), NameOutcome::Renamed);
+    }
+
+    #[test]
+    fn row_states_and_drop_intents_have_a_stable_priority() {
+        use DropPosition::*;
+        assert_eq!(row_state(false, false, None, false, false), RowState::Default);
+        assert_eq!(row_state(false, true, None, false, false), RowState::Hover);
+        assert_eq!(row_state(true, true, None, false, false), RowState::Selected);
+        // Keyboard focus wins over hover but never over a drop intent.
+        assert_eq!(row_state(true, true, None, false, true), RowState::Focused);
+        assert_eq!(row_state(false, true, None, false, true), RowState::Hover);
+        assert_eq!(row_state(true, true, Some(Into), false, true), RowState::DropInto);
+        assert_eq!(row_state(true, true, Some(Before), false, false), RowState::DropBefore);
+        assert_eq!(row_state(true, true, Some(After), true, true), RowState::Renaming);
+        // Dragging over a row never changes selection by itself: the state is
+        // derived from the intent, not from mutating the selection.
+        assert_ne!(row_state(false, true, Some(Into), false, false), RowState::Selected);
+
+        assert_eq!(drop_position(0.1, true), Before);
+        assert_eq!(drop_position(0.5, true), Into);
+        assert_eq!(drop_position(0.9, true), After);
+        // A leaf target cannot contain, so the middle is an "after" insert.
+        assert_eq!(drop_position(0.5, false), After);
+        assert_eq!(drop_position(-1.0, true), Before);
+        assert_eq!(drop_position(2.0, true), After);
+    }
+
+    #[test]
+    fn auto_scroll_speeds_follow_the_edges() {
+        assert_eq!(auto_scroll_speed(0.5, false, false), None);
+        let (down, speed) = auto_scroll_speed(0.1, true, false).unwrap();
+        assert!(!down);
+        assert!(speed > 0.8);
+        let (down, speed) = auto_scroll_speed(0.2, true, false).unwrap();
+        assert!(!down && speed < 0.9);
+        let (down, speed) = auto_scroll_speed(0.9, false, true).unwrap();
+        assert!(down && speed > 0.8);
+        // The middle of an edge row does not scroll.
+        assert_eq!(auto_scroll_speed(0.6, true, false), None);
+        assert_eq!(auto_scroll_speed(0.4, false, true), None);
+    }
+
+    #[test]
+    fn palette_entries_map_to_their_commands() {
+        let find = |keys: &str| SHORTCUTS.iter().find(|shortcut| shortcut.keys == keys).unwrap();
+        assert_eq!(shortcut_command(find("Cmd+S")), Some(Command::Save));
+        assert_eq!(shortcut_command(find("Cmd+Shift+E")), Some(Command::ExportPng));
+        assert_eq!(shortcut_command(find("Cmd+G")), Some(Command::Group));
+        assert_eq!(shortcut_command(find("Cmd+F")), Some(Command::Search));
+        assert_eq!(shortcut_command(find("R")), Some(Command::AddRect));
+        assert_eq!(shortcut_command(find("Space")), Some(Command::TogglePlayback));
+        // Documented but not table-driven (contextual or punctuation).
+        assert_eq!(shortcut_command(find("Cmd+]")), None);
+        assert_eq!(shortcut_command(find("?")), None);
+    }
+
+    #[test]
+    fn palette_groups_filter_and_keep_index_order() {
+        // Headers appear once per non-empty group, in the documented order.
+        let entries = palette_entries("");
+        let headers: Vec<&str> = entries.iter().filter_map(|entry| match entry {
+            PaletteEntry::Header(group) => Some(*group),
+            _ => None,
+        }).collect();
+        assert_eq!(headers, SHORTCUT_GROUPS.to_vec());
+        // The flat shortcut list is exactly the shortcut order in the entries.
+        let from_entries: Vec<&str> = entries.iter().filter_map(|entry| match entry {
+            PaletteEntry::Shortcut(shortcut) => Some(shortcut.keys),
+            _ => None,
+        }).collect();
+        let flat: Vec<&str> = palette_shortcuts("").iter().map(|shortcut| shortcut.keys).collect();
+        assert_eq!(from_entries, flat);
+        // Chinese label, English label and key string all filter.
+        assert!(palette_shortcuts("保存").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(palette_shortcuts("save").iter().any(|shortcut| shortcut.keys == "Cmd+S"));
+        assert!(palette_shortcuts("cmd+shift+z").iter().any(|shortcut| shortcut.keys == "Cmd+Shift+Z"));
+        // A query only keeps its groups.
+        let entries = palette_entries("撤销");
+        assert!(entries.iter().all(|entry| match entry {
+            PaletteEntry::Header(group) => *group == "Edit",
+            _ => true,
+        }));
+        // No results is empty, not a stray header.
+        assert!(palette_entries("no such command").is_empty());
+        assert!(palette_shortcuts("no such command").is_empty());
+    }
+
+    #[test]
+    fn clip_cache_reuses_entries_until_the_generation_changes() {
+        let cache = ClipCache::default();
+        let builds = std::cell::Cell::new(0);
+        let build = || { builds.set(builds.get() + 1); None };
+        cache.get(1, 10, build);
+        cache.get(1, 10, build);
+        assert_eq!(builds.get(), 1);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        // Another node misses.
+        cache.get(2, 10, build);
+        assert_eq!(builds.get(), 2);
+        // A new generation (content or viewport change) invalidates all.
+        cache.get(1, 11, build);
+        assert_eq!(builds.get(), 3);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 3));
+        // Entries of the old generation are dropped, not reused.
+        assert_eq!(cache.entries.borrow().len(), 1);
+    }
+
+    #[test]
+    fn line_cache_hits_caps_and_evicts() {
+        let cache = LineCache::default();
+        let builds = std::cell::Cell::new(0);
+        let builds_ref = &builds;
+        let build = |text: &str| {
+            let text = text.to_owned();
+            move || { builds_ref.set(builds_ref.get() + 1); vec![(text, 0)] }
+        };
+        assert_eq!(cache.get_or_insert(1, build("a"))[0].0, "a");
+        assert_eq!(cache.get_or_insert(1, build("b"))[0].0, "a");
+        assert_eq!(builds.get(), 1);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        cache.get_or_insert(2, build("c"));
+        assert_eq!(builds.get(), 2);
+        // The oldest entry is evicted once the cap is reached.
+        for key in 3..(LINE_CACHE_LIMIT as u64 + 2) {
+            cache.get_or_insert(key, build("d"));
+        }
+        assert_eq!(cache.entries.borrow().len(), LINE_CACHE_LIMIT);
+        cache.get_or_insert(1, build("e"));
+        assert_eq!(cache.entries.borrow().get(&1).unwrap()[0].0, "e");
+    }
+
+    #[test]
+    fn tree_rows_cache_reuses_one_entry_until_the_key_changes() {
+        let cache = TreeRowsCache::default();
+        let builds = std::cell::Cell::new(0);
+        let build = || { builds.set(builds.get() + 1); Vec::new() };
+        let first = cache.get(1, build);
+        let second = cache.get(1, build);
+        assert_eq!(builds.get(), 1);
+        assert!(std::rc::Rc::ptr_eq(&first, &second));
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 1));
+        cache.get(2, build);
+        assert_eq!(builds.get(), 2);
+        assert_eq!((cache.hits.get(), cache.misses.get()), (1, 2));
+    }
+
+    #[test]
+    fn segment_descriptors_split_at_runs_and_selection() {
+        let mut node = Node::text(0.0, 0.0, "hello");
+        node.extra.insert("fontSize".into(), Value::from(20.0));
+        let runs = vec![crate::document::TextRun {
+            start: 0, end: 2,
+            style: serde_json::json!({ "fill": "#ff0000" }).as_object().unwrap().clone(),
+        }];
+        let plain = segment_descriptors(&node, &runs, "hello", 0, 5, (0, 0));
+        assert_eq!(plain.len(), 2);
+        assert_eq!(plain[0].text, "he");
+        assert_eq!(plain[0].color, color("#ff0000"));
+        assert_eq!(plain[1].text, "llo");
+        assert!(!plain[0].selected);
+
+        let selected = segment_descriptors(&node, &runs, "hello", 0, 5, (1, 3));
+        let texts: Vec<&str> = selected.iter().map(|segment| segment.text.as_str()).collect();
+        assert_eq!(texts, vec!["h", "e", "l", "lo"]);
+        assert!(selected[1].selected && selected[2].selected);
+        assert!(!selected[0].selected);
+
+        // CJK keeps its byte boundaries and emoji segments get the emoji family.
+        let cjk = segment_descriptors(&node, &[], "中文🎨", 0, "中文🎨".len(), (0, 0));
+        assert_eq!(cjk.len(), 1);
+        assert!(cjk[0].family.starts_with("Apple Color Emoji"));
+        assert_eq!(cjk[0].size, 20.0);
+    }
+
+    #[test]
+    fn raster_keys_track_revisions_assets_and_scale() {
+        let document = Document::new(100.0, 50.0);
+        let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
+        let base = raster_key(&document, &assets, 2.0);
+        assert_eq!(base, raster_key(&document, &assets, 2.0));
+        // A document edit (any revision change) invalidates.
+        let mut edited = document.clone();
+        edited.touch();
+        assert_ne!(base, raster_key(&edited, &assets, 2.0));
+        // Asset payload changes are outside the document but invalidate.
+        let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
+        assert_ne!(base, raster_key(&document, &changed, 2.0));
+        // A different display scale invalidates.
+        assert_ne!(base, raster_key(&document, &assets, 1.0));
+    }
+
+    #[test]
+    fn viewport_culling_keeps_visible_subtrees() {
+        let viewport = Bounds::new(point(px(0.0), px(0.0)), size(px(100.0), px(100.0)));
+        let boxed = |x: f32, y: f32| Bounds::new(point(px(x), px(y)), size(px(10.0), px(10.0)));
+        assert!(viewport_intersects(boxed(20.0, 20.0), viewport, 0.0, false));
+        assert!(!viewport_intersects(boxed(200.0, 20.0), viewport, 0.0, false));
+        // Touching the edge still counts.
+        assert!(viewport_intersects(boxed(100.0, 20.0), viewport, 0.0, false));
+        // A margin brings a near box back.
+        assert!(viewport_intersects(boxed(105.0, 20.0), viewport, 8.0, false));
+        // Rotation expands the box conservatively.
+        assert!(viewport_intersects(boxed(101.5, 20.0), viewport, 0.0, true));
+
+        let mut document = Document::new(2000.0, 2000.0);
+        let clipping = document.add(Node::frame(500.0, 500.0, 100.0, 100.0));
+        let inside = document.add_to(Node::rect(510.0, 510.0, 10.0, 10.0), &clipping).unwrap();
+        let open = document.add(Node::frame(600.0, 600.0, 100.0, 100.0));
+        open_frame_clip_off(&mut document, &open);
+        let sticking_out = document.add_to(Node::rect(10.0, 10.0, 10.0, 10.0), &open).unwrap();
+        let masked = document.add(Node::rect(700.0, 700.0, 10.0, 10.0));
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == masked) {
+            node.extra.insert("maskId".into(), Value::String("mask".into()));
+        }
+        let culled = culled_nodes(&document, viewport, |_| 0.0);
+        assert!(culled.contains(&clipping), "offscreen clipping frame");
+        assert!(culled.contains(&inside), "children of a clipped offscreen frame");
+        // The offscreen unclipped frame itself is skipped, but its child is not.
+        assert!(culled.contains(&open));
+        assert!(!culled.contains(&sticking_out), "child may stick out of its parent");
+        assert!(!culled.contains(&masked), "masked nodes are never culled");
+    }
+
+    fn open_frame_clip_off(document: &mut Document, id: &str) {
+        if let Some(node) = document.nodes.iter_mut().find(|node| node.id == id) {
+            node.extra.insert("clipContent".into(), Value::Bool(false));
+        }
+    }
+
+    #[test]
+    fn culling_scales_to_a_large_document() {
+        let mut document = Document::new(10000.0, 10000.0);
+        for row in 0..50 {
+            for column in 0..100 {
+                document.add(Node::rect(column as f32 * 100.0, row as f32 * 100.0, 40.0, 40.0));
+            }
+        }
+        assert_eq!(document.nodes.len(), 5000);
+        let viewport = Bounds::new(point(px(0.0), px(0.0)), size(px(300.0), px(300.0)));
+        let culled = culled_nodes(&document, viewport, |_| 0.0);
+        // Nodes touching the 300px edge still count, so columns/rows 0..=3 stay.
+        assert_eq!(5000 - culled.len(), 4 * 4);
+    }
+
+    #[test]
+    fn culling_filters_without_reordering_or_changing_properties() {
+        let mut document = Document::new(1000.0, 1000.0);
+        for index in 0..12 {
+            let mut node = Node::rect(index as f32 * 80.0, index as f32 * 40.0, 50.0, 30.0);
+            node.opacity = 0.3 + index as f32 * 0.05;
+            if index % 3 == 0 {
+                node.extra.insert("blendMode".into(), Value::String("multiply".into()));
+            }
+            document.add(node);
+        }
+        let all: Vec<String> = document.nodes.iter().map(|node| node.id.clone()).collect();
+        // A viewport covering everything culls only hidden/none.
+        let full = Bounds::new(point(px(0.0), px(0.0)), size(px(2000.0), px(2000.0)));
+        assert!(culled_nodes(&document, full, |_| 0.0).is_empty());
+        // A small viewport keeps a subsequence in document order.
+        let small = Bounds::new(point(px(100.0), px(50.0)), size(px(200.0), px(100.0)));
+        let culled = culled_nodes(&document, small, |_| 0.0);
+        let visible: Vec<String> = all.iter().filter(|id| !culled.contains(*id)).cloned().collect();
+        assert!(!visible.is_empty() && visible.len() < all.len());
+        let mut cursor = 0;
+        for id in &visible {
+            let position = all[cursor..].iter().position(|candidate| candidate == id).unwrap();
+            cursor += position + 1;
+        }
+        // Visible nodes keep their opacity and blend mode untouched.
+        for id in &visible {
+            let node = document.nodes.iter().find(|node| &node.id == id).unwrap();
+            assert!(node.opacity > 0.0);
+        }
+        // The set is deterministic.
+        assert_eq!(culled, culled_nodes(&document, small, |_| 0.0));
+    }
+
+    #[test]
+    fn texture_exports_as_seamless_tinted_grain() {
+        let mut document = Document::new(80.0, 80.0);
+        let mut node = Node::rect(0.0, 0.0, 80.0, 80.0);
+        node.fill = Some("#808080".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "texture": { "enabled": true, "color": "#ff0000", "opacity": 0.5,
+                "density": 0.5, "size": 3, "seed": 7 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("feTurbulence type=\"fractalNoise\""));
+        assert!(svg.contains("baseFrequency=\"0.3\""), "{svg}");
+        assert!(svg.contains("seed=\"7\""));
+        assert!(svg.contains("stitchTiles=\"stitch\""));
+        assert!(svg.contains("numOctaves=\"3\""));
+        assert!(svg.contains("feFuncA type=\"linear\" slope=\"0.5\""));
+        // Grain is tinted with the texture colour, then clipped to the shape.
+        assert!(svg.contains("0 0 0 0 1  0 0 0 0 0  0 0 0 0 0  1 0 0 0 0"));
+
+        // Pixels differ from a flat fill and are not uniform.
+        let plain_png = document_to_png(&{
+            let mut plain = Document::new(80.0, 80.0);
+            let mut node = Node::rect(0.0, 0.0, 80.0, 80.0);
+            node.fill = Some("#808080".into());
+            plain.add(node);
+            plain
+        }, &[], 1.0).unwrap();
+        let textured_png = document_to_png(&document, &[], 1.0).unwrap();
+        let plain = image::load_from_memory(&plain_png).unwrap().to_rgba8();
+        let textured = image::load_from_memory(&textured_png).unwrap().to_rgba8();
+        assert_ne!(plain.get_pixel(40, 40), textured.get_pixel(40, 40));
+        let values: Vec<i32> = (0..80).map(|x| textured.get_pixel(x, 40).0[0] as i32).collect();
+        let mean = values.iter().sum::<i32>() as f64 / values.len() as f64;
+        let variance = values.iter().map(|value| (*value as f64 - mean).powi(2)).sum::<f64>() / values.len() as f64;
+        assert!(variance > 1.0, "textured row is not flat: {variance}");
+    }
+
+    #[test]
+    fn axis_controls_map_state_to_values() {
+        assert!(boolean_value("On"));
+        assert!(!boolean_value("Off"));
+        let values = vec!["Off".to_string(), "On".to_string()];
+        assert_eq!(toggled_boolean(&values, "Off"), Some("On".to_string()));
+        assert_eq!(toggled_boolean(&values, "On"), Some("Off".to_string()));
+        assert_eq!(toggled_boolean(&[], "On"), None);
+        let sizes = vec!["Small".to_string(), "Large".to_string(), "Medium".to_string()];
+        assert_eq!(filter_axis_values(&sizes, ""), sizes);
+        assert_eq!(filter_axis_values(&sizes, "l"), vec!["Small".to_string(), "Large".to_string()]);
+        assert_eq!(filter_axis_values(&sizes, "MED"), vec!["Medium".to_string()]);
+        assert!(filter_axis_values(&sizes, "huge").is_empty());
     }
 
     #[test]
