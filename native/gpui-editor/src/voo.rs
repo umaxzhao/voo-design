@@ -47,6 +47,31 @@ struct IndexEntryRef<'a> {
     mime: &'a str,
 }
 
+/// Content fingerprint of a file on disk, used to detect external edits.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FileFingerprint {
+    length: u64,
+    hash: u64,
+}
+
+impl FileFingerprint {
+    pub fn read(path: impl AsRef<Path>) -> Option<Self> {
+        let path = path.as_ref();
+        let bytes = fs::read(path).ok()?;
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        std::hash::Hash::hash(&bytes, &mut hasher);
+        Some(Self {
+            length: bytes.len() as u64,
+            hash: std::hash::Hasher::finish(&hasher),
+        })
+    }
+
+    /// Compare content only: a touched mtime with identical bytes is not a change.
+    pub fn same_content(&self, other: &Self) -> bool {
+        self.length == other.length && self.hash == other.hash
+    }
+}
+
 impl Project {
     pub fn open(path: impl AsRef<Path>) -> Result<Self, String> {
         let path = path.as_ref().to_path_buf();
@@ -80,6 +105,19 @@ impl Project {
             assets.push(Asset { id, mime: entry.mime, bytes: bytes[start..end].to_vec() });
         }
         Ok(Self { path, document, assets })
+    }
+
+    /// Save only when the file still matches the fingerprint captured when it
+    /// was opened (or last saved). A changed file is reported, never overwritten.
+    pub fn save_guarded(&self, expected: Option<&FileFingerprint>) -> Result<(), String> {
+        if let Some(expected) = expected {
+            match FileFingerprint::read(&self.path) {
+                Some(current) if current.same_content(expected) => {}
+                Some(_) => return Err("the file changed on disk; choose reload or keep local".into()),
+                None => return Err("the file disappeared; save it again to recreate it".into()),
+            }
+        }
+        self.save()
     }
 
     pub fn save(&self) -> Result<(), String> {
@@ -274,6 +312,34 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), original, "the document must be intact");
         assert!(!directory.join("doc.voo.tmp").exists(), "no temporary file is left");
         let _ = fs::remove_dir_all(&directory);
+    }
+
+    #[test]
+    fn guarded_saves_detect_external_edits_and_preserve_them() {
+        let source = Project::open(example("form-poster.voo")).unwrap();
+        let path = std::env::temp_dir().join(format!("voo-guard-{}.voo", std::process::id()));
+        let _ = fs::remove_file(&path);
+        let mut project = Project { path: path.clone(), document: source.document.clone(), assets: source.assets.clone() };
+        project.save().unwrap();
+        let fingerprint = FileFingerprint::read(&path).unwrap();
+
+        // Unchanged file: the guarded save goes through.
+        project.save_guarded(Some(&fingerprint)).unwrap();
+        assert!(FileFingerprint::read(&path).unwrap().same_content(&fingerprint));
+
+        // Another process rewrites the file.
+        fs::write(&path, b"external").unwrap();
+        let mut local = Project::open(example("form-poster.voo")).unwrap();
+        local.path = path.clone();
+        let error = local.save_guarded(Some(&fingerprint)).unwrap_err();
+        assert!(error.contains("changed on disk"), "{error}");
+        // The external content survives the refused save.
+        assert_eq!(fs::read(&path).unwrap(), b"external");
+
+        // Explicit overwrite wins.
+        local.save().unwrap();
+        assert_ne!(fs::read(&path).unwrap(), b"external");
+        let _ = fs::remove_file(&path);
     }
 
     #[test]

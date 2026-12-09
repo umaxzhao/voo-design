@@ -66,6 +66,10 @@ pub struct EditorView {
     drop_intent: Option<(String, DropPosition)>,
     snap_tolerance: f32,
     layer_scroll: f32,
+    /// Fingerprint of the open file when it was read or written.
+    disk_fingerprint: Option<crate::voo::FileFingerprint>,
+    /// Path whose on-disk content conflicts with the editor.
+    save_conflict: Option<PathBuf>,
     recents: Recents,
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
@@ -193,6 +197,8 @@ impl EditorView {
             snap_tolerance: std::env::var("VOO_SNAP_TOLERANCE").ok()
                 .and_then(|value| value.parse().ok()).unwrap_or(8.0),
             layer_scroll: 0.0,
+            disk_fingerprint: None,
+            save_conflict: None,
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
@@ -268,6 +274,7 @@ impl EditorView {
                 self.fitted = false;
                 self.needs_text_measure = true;
                 self.status = format!("Opened {}", path.display());
+                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
                 self.recents.record(&path);
             }
             Err(error) => self.status = error,
@@ -284,14 +291,41 @@ impl EditorView {
             document: self.history.document().clone(),
             assets: self.assets.clone(),
         };
-        match project.save() {
+        // Only the already-open document is guarded against external edits.
+        let expected = self.path.as_ref().and(self.disk_fingerprint.clone());
+        match project.save_guarded(expected.as_ref()) {
             Ok(()) => {
                 self.path = Some(path.clone());
+                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                self.save_conflict = None;
                 self.status = format!("Saved {}", path.display());
                 self.recents.record(&path);
             }
+            Err(error) if error.contains("changed on disk") => {
+                self.save_conflict = Some(path);
+                self.status = "File changed on disk · R reload · K keep local".into();
+            }
             Err(error) => self.status = error,
         }
+        cx.notify();
+    }
+
+    /// Overwrite after the user chose to keep the local version.
+    fn keep_local(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.save_conflict.take() else { return };
+        let project = Project {
+            path: path.clone(),
+            document: self.history.document().clone(),
+            assets: self.assets.clone(),
+        };
+        self.status = match project.save() {
+            Ok(()) => {
+                self.path = Some(path.clone());
+                self.disk_fingerprint = crate::voo::FileFingerprint::read(&path);
+                format!("Saved {}", path.display())
+            }
+            Err(error) => error,
+        };
         cx.notify();
     }
 
@@ -1431,6 +1465,18 @@ impl EditorView {
 
     fn on_key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         let modifiers = event.keystroke.modifiers;
+        if self.save_conflict.is_some() {
+            match event.keystroke.key.as_str() {
+                "r" => {
+                    if let Some(path) = self.save_conflict.take() { self.open_path(path, cx); }
+                }
+                "k" => self.keep_local(cx),
+                "escape" => self.save_conflict = None,
+                _ => {}
+            }
+            cx.notify();
+            return;
+        }
         if let Some(id) = self.editing_name.clone() {
             match event.keystroke.key.as_str() {
                 "escape" => self.editing_name = None,
