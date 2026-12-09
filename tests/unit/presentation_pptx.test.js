@@ -375,6 +375,17 @@ describe("presentation PPTX", () => {
     expect(radialXml).toContain('<a:fillToRect l="30000" t="40000" r="70000" b="60000"/>');
   });
 
+  it("falls back for a blend mode page and reports the reason", async () => {
+    const blended = { ...rect, id: "r-blend", blendMode: "multiply" };
+    expect(nodeReason(blended)).toBe("blend-mode");
+    const { warnings, blob } = await build([text, blended], {
+      renderPage: async () => ({ bytes: TINY_PNG, width: 1, height: 1, mimeType: "image/png" }),
+    });
+    expect(warnings).toEqual([{ pageId: "p1", reason: "blend-mode" }]);
+    // The whole page is one picture, so the native text is gone by design.
+    expect(await decode(blob)).not.toContain("今日训练");
+  });
+
   it("falls back only for conic gradients", async () => {
     const conic = {
       ...rect,

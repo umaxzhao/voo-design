@@ -1382,9 +1382,17 @@ Mac Intel/Apple Silicon 已签名、公证；Windows 未签名。
 该 PPTX 共 56,229 bytes，其中栅格图片 9,992 bytes（约 17.8%），该页文本失去独立可编辑性，并在
 “Export notes”中逐页标注原因（`blend-mode`）。
 
-最小可行方案（未实施）：在页面树中把“最后一个混合模式叶子及其下方全部内容”作为一个前缀，交给引擎以
-透明背景单独渲染成一张图片，其上图层继续原生导出。这需要新增“按节点子集渲染”的引擎 API；当前渲染器
-只能整页渲染，因此本轮只量化影响，不做会改变外观的近似。
+具体引擎 API 缺口：`createEditor()` 只能 `open({ savedDoc })` 整页渲染；
+`exportPngCanvasAsync(scale, resolveCanvas, options)` 没有节点子集或区域参数；也没有“按绘制顺序前缀渲染”的接口。
+替代方案：
+
+1. 前缀渲染 API（推荐）：`renderPrefix(pageDoc, lastNodeId)` → PNG；混合层以上继续原生导出。
+2. 区域裁切 + `a:srcRect`（无引擎改动）：仅适用于单个且位于最上层的混合叶子、页面背景不透明；
+   把整页合成图裁到混合层边界并放在该层 z 序，其余图层保持原生。该区域内的下层会被图片覆盖，但外观正确。
+3. 维持整页回退（当前）。
+
+回归测试：`presentation_pptx` 固定 blend-mode 的回退原因与逐页提示；`presentation-export-full-matrix`
+记录 22 页中 3 页回退（均为 blend-mode）且无挂起。
 
 PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：PPTX 的备注已随保存/导出往返保留，PDF 每页只是
 整页图片，不携带备注。`.voo` 往返仍保留 7 页（所有者 + 6 页）、分组、文本、图片、备注与演示归属。
