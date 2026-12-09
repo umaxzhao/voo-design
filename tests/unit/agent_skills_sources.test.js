@@ -104,4 +104,33 @@ describe("classifyAgentSkills", () => {
     expect(resolveExternalSkillPacks({ [appllama.id]: { status: "bogus" } })[appllama.id].status).toBe("installable");
     expect(resolveExternalSkillPacks({ [appllama.id]: { status: "pending", requestedAt: "12" } })[appllama.id].requestedAt).toBe(12);
   });
+
+  it("treats non-array skill input as an empty list", () => {
+    for (const value of [undefined, null, "x", 42, {}]) {
+      const entries = classifyAgentSkills(value);
+      expect(entries).toHaveLength(DESIGN_SKILL_PRESETS.length + EXTERNAL_SKILL_PACKAGES.length);
+      expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installable" });
+    }
+  });
+
+  it("keeps duplicate presets and duplicate custom names as single/separate entries", () => {
+    const preset = DESIGN_SKILL_PRESETS[0];
+    const entries = classifyAgentSkills([
+      { id: preset.id, name: preset.name, content: "a", enabled: true },
+      { id: preset.id, name: preset.name, content: "b", enabled: false },
+      { id: "custom-1", name: "Same Name", content: "a" },
+      { id: "custom-2", name: "Same Name", content: "b" },
+    ]);
+    expect(entries.filter((entry) => entry.id === preset.id)).toHaveLength(1);
+    expect(entries.find((entry) => entry.id === preset.id).enabled).toBe(true);
+    expect(entries.filter((entry) => entry.name === "Same Name")).toHaveLength(2);
+  });
+
+  it("matches a pack by id even when the name differs", () => {
+    const entries = classifyAgentSkills([
+      { id: appllama.id, name: "Customised pack name", content: "x", enabled: true },
+    ]);
+    expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installed", enabled: true });
+    expect(entries.some((entry) => entry.name === "Customised pack name")).toBe(false);
+  });
 });
