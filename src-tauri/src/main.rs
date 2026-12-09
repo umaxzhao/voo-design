@@ -39,6 +39,93 @@ impl ManagedEngine {
     }
 }
 
+struct GatewayProcess {
+    child: Child,
+    stdin: std::process::ChildStdin,
+    stdout: std::io::BufReader<std::process::ChildStdout>,
+    next_id: u64,
+}
+
+struct ManagedGateway {
+    process: Mutex<Option<GatewayProcess>>,
+}
+
+impl ManagedGateway {
+    fn stop_inner(&self) {
+        if let Ok(mut guard) = self.process.lock() {
+            if let Some(mut process) = guard.take() {
+                let _ = process.child.kill();
+                let _ = process.child.wait();
+            }
+        }
+    }
+}
+
+fn start_mcp_gateway(app: &tauri::AppHandle, state: &ManagedGateway) {
+    use tauri::path::BaseDirectory;
+    let packaged = app.path().resolve("mcp/tauri-mcp-gateway.mjs", BaseDirectory::Resource).ok();
+    let script = packaged.filter(|path| path.is_file());
+    #[cfg(debug_assertions)]
+    let script = script.or_else(|| {
+        let resource = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/mcp/tauri-mcp-gateway.mjs");
+        if resource.is_file() {
+            return Some(resource);
+        }
+        let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("../scripts/tauri-mcp-gateway.mjs");
+        source.is_file().then_some(source)
+    });
+    let Some(script) = script else { return };
+    let Some(node) = find_binary("node") else { return };
+    let Ok(state_dir) = app.path().app_data_dir() else { return };
+    let _ = fs::create_dir_all(&state_dir);
+    let state_file = state_dir.join("mcp-gateway.json");
+    let mut command = Command::new(node);
+    if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
+        command.env("PATH", search_path);
+    }
+    let Ok(mut child) = command
+        .arg(script)
+        .arg(state_file)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else { return };
+    let Some(stdin) = child.stdin.take() else { return };
+    let Some(stdout) = child.stdout.take() else { return };
+    if let Ok(mut guard) = state.process.lock() {
+        *guard = Some(GatewayProcess { child, stdin, stdout: std::io::BufReader::new(stdout), next_id: 0 });
+    }
+}
+
+#[tauri::command]
+fn mcp_gateway_request(state: State<'_, ManagedGateway>, op: String, arg: Option<Value>) -> Result<Value, String> {
+    let mut guard = state.process.lock().map_err(|error| error.to_string())?;
+    let process = guard.as_mut().ok_or("MCP gateway is not running")?;
+    process.next_id += 1;
+    let id = process.next_id;
+    writeln!(process.stdin, "{}", json!({ "id": id, "op": op, "arg": arg })).map_err(|error| error.to_string())?;
+    process.stdin.flush().map_err(|error| error.to_string())?;
+    loop {
+        let mut line = String::new();
+        let read = std::io::BufRead::read_line(&mut process.stdout, &mut line).map_err(|error| error.to_string())?;
+        if read == 0 {
+            return Err("MCP gateway exited".to_string());
+        }
+        let value: Value = match serde_json::from_str(line.trim()) {
+            Ok(value) => value,
+            Err(_) => continue,
+        };
+        if value.get("id").and_then(Value::as_u64) != Some(id) {
+            continue;
+        }
+        if value.get("ok").and_then(Value::as_bool) == Some(true) {
+            return Ok(value.get("value").cloned().unwrap_or(Value::Null));
+        }
+        return Err(value.get("error").and_then(Value::as_str).unwrap_or("MCP gateway error").to_string());
+    }
+}
+
 fn extended_search_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
     if let Ok(path_env) = env::var("PATH") {
@@ -548,8 +635,14 @@ fn main() {
         .manage(ManagedEngine {
             child: Mutex::new(None),
         })
+        .manage(ManagedGateway {
+            process: Mutex::new(None),
+        })
         .setup(|app| {
             start_desktop_mcp_bridge(app.handle());
+            if let Some(gateway) = app.try_state::<ManagedGateway>() {
+                start_mcp_gateway(app.handle(), &gateway);
+            }
             let handle = app.handle().clone();
             std::thread::spawn(move || {
                 // Auto-start Local Engine + Extension Bridge + Local App HTTP host on launch
@@ -591,6 +684,7 @@ fn main() {
             local_engine_status,
             local_engine_ensure_running,
             local_engine_stop,
+            mcp_gateway_request,
             cli_check_status,
             cli_check_all,
             pick_directory,
@@ -644,6 +738,9 @@ fn main() {
             tauri::RunEvent::Exit => {
                 if let Some(engine) = app_handle.try_state::<ManagedEngine>() {
                     engine.stop_inner();
+                }
+                if let Some(gateway) = app_handle.try_state::<ManagedGateway>() {
+                    gateway.stop_inner();
                 }
             }
             _ => {}

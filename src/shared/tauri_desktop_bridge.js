@@ -228,6 +228,16 @@ export function installTauriDesktopBridge() {
         },
         setStorageDir: (modelsRoot) => setLocalEngineStorageDir(modelsRoot),
       },
+      mcpGateway: {
+        status: () => tauriInvoke("mcp_gateway_request", { op: "status" }),
+        setEnabled: (enabled) => tauriInvoke("mcp_gateway_request", { op: "setEnabled", arg: enabled }),
+        setPort: (port) => tauriInvoke("mcp_gateway_request", { op: "setPort", arg: port }),
+        setScope: (scope) => tauriInvoke("mcp_gateway_request", { op: "setScope", arg: scope }),
+        rotateToken: () => tauriInvoke("mcp_gateway_request", { op: "rotateToken" }),
+        clearAudit: () => tauriInvoke("mcp_gateway_request", { op: "clearAudit" }),
+        exportAudit: () => tauriInvoke("mcp_gateway_request", { op: "exportAudit" }),
+        checkCanvas: () => tauriInvoke("mcp_gateway_request", { op: "checkCanvas" }),
+      },
       localCli: {
         checkAll: async () => {
           const raw = await tauriInvoke("cli_check_all");

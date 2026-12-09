@@ -1,7 +1,7 @@
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMcpTools } from "../electron/mcp_server/tool_catalog.js";
+import { buildMcpTools, READ_ONLY_TOOLS } from "../electron/mcp_server/tool_catalog.js";
 
 // Vite already ships the version of esbuild used to build the editor.
 const require = createRequire(import.meta.url);
@@ -10,7 +10,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 await build({
   absWorkingDir: root,
-  entryPoints: ["scripts/cli-bridge.mjs", "scripts/mcp-server.mjs"],
+  entryPoints: ["scripts/cli-bridge.mjs", "scripts/mcp-server.mjs", "scripts/tauri-mcp-gateway.mjs"],
   outdir: "src-tauri/resources/mcp",
   outExtension: { ".js": ".mjs" },
   bundle: true,
@@ -23,7 +23,9 @@ await build({
     name: "snapshot-mcp-tools",
     setup(builder) {
       builder.onLoad({ filter: /[\\/]mcp_server[\\/]tool_catalog\.js$/ }, () => ({
-        contents: "export const buildMcpTools = () => " + JSON.stringify(buildMcpTools()) + ";",
+        contents: "export const buildMcpTools = () => " + JSON.stringify(buildMcpTools()) + ";" +
+          "export const READ_ONLY_TOOLS = new Set(" + JSON.stringify([...READ_ONLY_TOOLS]) + ");" +
+          "export function isReadOnlyTool(name) { return name === 'voo_status' || READ_ONLY_TOOLS.has(name); }",
         loader: "js",
       }));
     },

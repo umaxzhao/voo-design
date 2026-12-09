@@ -5,7 +5,7 @@
   "files": [
     {
       "path": "docs/windows-mcp-gateway-acceptance.md",
-      "sha256": "f26fa2d1ac5ca7afd85e0454fe59031a9735062bfbdc3ed97fe3492f57effb6f"
+      "sha256": "e438c7979c6a323a36f7637d23baf48332163a3790ef8534299fa60e497b3de3"
     },
     {
       "path": "tests/e2e/verify-mcp-audit-export.mjs",
@@ -21,7 +21,7 @@
     },
     {
       "path": "docs/mcp-desktop-bridge.md",
-      "sha256": "cee8ac96573b2c99dcb7950f2f2734445daba1508bb6d8f2e74f8b5f449f9088"
+      "sha256": "adc52dd7603605dcef21f845e0d59100b9945d3cf352c90d4e409408211888d2"
     }
   ],
   "referenceArtifacts": [
