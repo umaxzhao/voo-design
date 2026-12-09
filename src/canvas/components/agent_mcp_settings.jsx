@@ -236,6 +236,31 @@ export default function AgentMcpSettings() {
               <p className="mt-1 text-xs text-neutral-500">{t("mcpGateway.noErrors")}</p>
             )}
           </div>
+          <div data-testid="mcp-gateway-audit">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-medium text-neutral-300">{t("mcpGateway.audit")}</p>
+              <button type="button" className={gatewayButtonClass} disabled={gatewayBusy || !gateway?.audit?.length} onClick={() => updateGateway(() => gatewayBridge.clearAudit())}>
+                {t("mcpGateway.clearAudit")}
+              </button>
+            </div>
+            {gateway?.audit?.length ? (
+              <ul className="mt-1 flex flex-col gap-1 text-xs text-neutral-400">
+                {gateway.audit.map((entry, index) => (
+                  <li key={`${entry.at}-${index}`} className="flex flex-wrap gap-x-2">
+                    <span className="text-neutral-300">{entry.tool}</span>
+                    <span>{entry.scope === "write" ? t("mcpGateway.scopeWrite") : t("mcpGateway.scopeRead")}</span>
+                    <span className={entry.ok ? "text-emerald-400" : "text-rose-400"}>
+                      {entry.ok ? t("mcpGateway.auditOk") : (entry.errorCode || t("mcpGateway.auditError"))}
+                    </span>
+                    <span>{entry.durationMs} ms</span>
+                    <span className="text-neutral-500">{entry.at}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-1 text-xs text-neutral-500">{t("mcpGateway.auditEmpty")}</p>
+            )}
+          </div>
         </div>
       )}
     </SettingsSection>

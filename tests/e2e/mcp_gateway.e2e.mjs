@@ -226,6 +226,7 @@ try {
       case "setPort": return manager.setPort(value);
       case "setScope": return manager.setScope(value);
       case "rotateToken": return manager.rotateToken();
+      case "clearAudit": return manager.clearAudit();
       case "checkCanvas": return manager.checkCanvas();
       default: throw new Error(`Unknown MCP gateway operation: ${operation}`);
     }
@@ -239,6 +240,7 @@ try {
         setPort: (port) => window.__vooMcpGateway("setPort", port),
         setScope: (scope) => window.__vooMcpGateway("setScope", scope),
         rotateToken: () => window.__vooMcpGateway("rotateToken"),
+        clearAudit: () => window.__vooMcpGateway("clearAudit"),
         checkCanvas: () => window.__vooMcpGateway("checkCanvas"),
       },
     };
@@ -277,6 +279,12 @@ try {
   if (await pingStatus(afterUiRotation.token) !== 200) throw new Error("New token rejected after Settings rotation");
   const reloaded = createMcpGatewayManager({ stateFile });
   if (reloaded.status().token !== afterUiRotation.token || reloaded.status().scope !== "write") throw new Error("Rotation was not persisted");
+
+  const audit = gatewaySection.getByTestId("mcp-gateway-audit");
+  if (!(await audit.getByText("inspect_layer_tree").count())) throw new Error("Audit did not record tool calls");
+  if ((await audit.innerText()).match(/[a-f0-9]{48}/)) throw new Error("Audit leaked a full token");
+  await audit.getByText(/^(Clear|清空)$/).click();
+  await page.waitForFunction(() => !document.querySelector("[data-testid='mcp-gateway-audit']")?.innerText.includes("inspect_layer_tree"));
 
   status = afterUiRotation;
   await manager.setScope("read");

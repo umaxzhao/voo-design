@@ -28,6 +28,7 @@ const DEFAULT_TIMEOUT_MS = 150_000;
 export function createMcpHttpServer({
   token, getToken, callTool, listTools, path = MCP_HTTP_PATH, timeoutMs = DEFAULT_TIMEOUT_MS,
   getScope = () => "read",
+  onToolCall = null,
 } = {}) {
   const input = new PassThrough();
   const output = new PassThrough();
@@ -121,10 +122,32 @@ export function createMcpHttpServer({
     const frames = Array.isArray(payload) ? payload : [payload];
     const replies = [];
     for (const frame of frames) {
+      if (frame?.method !== "tools/call") {
+        const reply = await request(frame);
+        if (reply) replies.push(reply);
+        continue;
+      }
+      const startedAt = Date.now();
+      const tool = typeof frame.params?.name === "string" ? frame.params.name : "unknown";
+      const scope = getScope();
       const denied = scopeDenied(frame);
-      if (denied) { replies.push(denied); continue; }
-      const reply = await request(frame);
-      if (reply) replies.push(reply);
+      let reply = denied;
+      if (denied) {
+        replies.push(denied);
+      } else {
+        reply = await request(frame);
+        if (reply) replies.push(reply);
+      }
+      const text = reply?.result?.content?.find?.((item) => item.type === "text")?.text ?? "";
+      try {
+        onToolCall?.({
+          tool,
+          scope,
+          ok: !reply?.result?.isError,
+          durationMs: Date.now() - startedAt,
+          errorCode: reply?.result?.isError ? (/read-only/i.test(text) ? "readOnly" : "toolError") : null,
+        });
+      } catch {}
     }
     if (!replies.length) return { status: 202, headers: cors, body: "" };
     return json(200, Array.isArray(payload) ? replies : replies[0], { "Mcp-Session-Id": "voo" });
@@ -164,9 +187,12 @@ export async function startMcpHttpServer({
   token = process.env.VOO_MCP_HTTP_TOKEN,
   getToken,
   getScope = () => (process.env.VOO_MCP_HTTP_SCOPE === "write" ? "write" : "read"),
+  callTool,
+  listTools,
+  onToolCall,
 } = {}) {
   const effectiveToken = token || randomBytes(24).toString("hex");
-  const gateway = createMcpHttpServer({ token: effectiveToken, getToken, getScope });
+  const gateway = createMcpHttpServer({ token: effectiveToken, getToken, getScope, callTool, listTools, onToolCall });
   await new Promise((resolve, reject) => {
     gateway.server.once("error", reject);
     gateway.server.listen(port, host, resolve);

@@ -11,6 +11,7 @@ In the VOO desktop app, Settings → MCP → VOO MCP gateway controls the same s
 - Show, copy, or regenerate the bearer token. Regenerating takes effect immediately without restarting the gateway: the old token gets `401`, the new token works, an in-flight call authenticated with the old token still completes, and the access scope does not change.
 - Switch the access scope. The default is read-only: write tools (`create_shape`, `mutate_*`, `delete_layers`, `undo`, …) are rejected with a clear read-only error. Write access must be enabled explicitly and can be switched back to read-only without restarting the gateway.
 - Review recent errors, including `EADDRINUSE` when the port is occupied.
+- Review the recent-call audit: tool name, read/write scope, success/error and duration. It never stores the token, arguments or document text; it keeps at most 50 entries for 7 days across restarts and can be cleared.
 
 The gateway binds `127.0.0.1` by default, the token and recent errors are stored in `mcp-gateway.json` with mode `0600`, and the token is never written to logs. An enabled gateway is restarted when the app starts again.
 

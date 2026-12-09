@@ -15,6 +15,8 @@ import { startMcpHttpServer } from "../scripts/mcp-http-server.mjs";
 export const MCP_GATEWAY_DEFAULT_PORT = 8787;
 export const MCP_GATEWAY_DEFAULT_HOST = "127.0.0.1";
 export const MCP_GATEWAY_MAX_ERRORS = 10;
+export const MCP_GATEWAY_MAX_AUDIT = 50;
+export const MCP_GATEWAY_AUDIT_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 export const MCP_GATEWAY_IPC_CHANNEL = Object.freeze({
   STATUS: "mcpGateway:status",
@@ -22,6 +24,7 @@ export const MCP_GATEWAY_IPC_CHANNEL = Object.freeze({
   SET_PORT: "mcpGateway:setPort",
   ROTATE_TOKEN: "mcpGateway:rotateToken",
   SET_SCOPE: "mcpGateway:setScope",
+  CLEAR_AUDIT: "mcpGateway:clearAudit",
   CHECK_CANVAS: "mcpGateway:checkCanvas",
 });
 
@@ -41,7 +44,24 @@ function normalizeScope(value) {
 }
 
 function defaultState() {
-  return { enabled: false, port: MCP_GATEWAY_DEFAULT_PORT, token: newToken(), scope: "read", recentErrors: [] };
+  return { enabled: false, port: MCP_GATEWAY_DEFAULT_PORT, token: newToken(), scope: "read", recentErrors: [], audit: [] };
+}
+
+/** Keep only whitelisted metadata; never store arguments, token or document text. */
+export function sanitizeAudit(entries, nowMs = Date.now()) {
+  const cutoff = nowMs - MCP_GATEWAY_AUDIT_MAX_AGE_MS;
+  return (Array.isArray(entries) ? entries : [])
+    .filter((entry) => entry && typeof entry === "object")
+    .map((entry) => ({
+      at: typeof entry.at === "string" && !Number.isNaN(Date.parse(entry.at)) ? new Date(entry.at).toISOString() : new Date(nowMs).toISOString(),
+      tool: typeof entry.tool === "string" ? entry.tool.slice(0, 80) : "unknown",
+      scope: entry.scope === "write" ? "write" : "read",
+      ok: Boolean(entry.ok),
+      durationMs: Number.isFinite(entry.durationMs) ? Math.max(0, Math.round(entry.durationMs)) : 0,
+      errorCode: typeof entry.errorCode === "string" && /^[a-zA-Z0-9_.-]{1,40}$/.test(entry.errorCode) ? entry.errorCode : null,
+    }))
+    .filter((entry) => Date.parse(entry.at) >= cutoff)
+    .slice(0, MCP_GATEWAY_MAX_AUDIT);
 }
 
 function readState(file) {
@@ -54,6 +74,7 @@ function readState(file) {
       token: typeof parsed?.token === "string" && parsed.token ? parsed.token : newToken(),
       scope: normalizeScope(parsed?.scope),
       recentErrors: Array.isArray(parsed?.recentErrors) ? parsed.recentErrors.slice(0, MCP_GATEWAY_MAX_ERRORS) : [],
+      audit: sanitizeAudit(parsed?.audit),
     };
   } catch {
     return defaultState();
@@ -107,7 +128,22 @@ export function createMcpGatewayManager({
     lastCanvasCheckAt,
     startedAt,
     recentErrors: state.recentErrors,
+    audit: state.audit,
+    auditLimit: MCP_GATEWAY_MAX_AUDIT,
   });
+
+  function recordAudit(entry) {
+    const [clean] = sanitizeAudit([{ ...entry, at: new Date(now()).toISOString() }], now());
+    if (!clean) return;
+    state.audit = [clean, ...state.audit].slice(0, MCP_GATEWAY_MAX_AUDIT);
+    persist();
+  }
+
+  async function clearAudit() {
+    state.audit = [];
+    persist();
+    return status();
+  }
 
   async function start() {
     if (runtime) return status();
@@ -118,6 +154,7 @@ export function createMcpGatewayManager({
         token: state.token,
         getToken: () => state.token,
         getScope: () => state.scope,
+        onToolCall: (entry) => recordAudit(entry),
       });
       startedAt = new Date(now()).toISOString();
       canvasConnected = null;
@@ -212,7 +249,7 @@ export function createMcpGatewayManager({
     await stop();
   }
 
-  return { init, start, stop, setEnabled, setPort, setScope, rotateToken, checkCanvas, status, dispose };
+  return { init, start, stop, setEnabled, setPort, setScope, rotateToken, clearAudit, checkCanvas, status, dispose };
 }
 
 export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true } = {}) {
@@ -224,6 +261,7 @@ export function registerMcpGatewayIpc(ipcMain, { app, isAuthorized = () => true 
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_PORT, (event, port) => isAuthorized(event) ? manager.setPort(port) : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.ROTATE_TOKEN, (event) => isAuthorized(event) ? manager.rotateToken() : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.SET_SCOPE, (event, scope) => isAuthorized(event) ? manager.setScope(scope) : null);
+  ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.CLEAR_AUDIT, (event) => isAuthorized(event) ? manager.clearAudit() : null);
   ipcMain.handle(MCP_GATEWAY_IPC_CHANNEL.CHECK_CANVAS, (event) => isAuthorized(event) ? manager.checkCanvas() : null);
   return manager;
 }

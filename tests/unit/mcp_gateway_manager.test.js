@@ -118,6 +118,47 @@ describe("MCP gateway manager", () => {
     expect(createMcpGatewayManager({ stateFile: file }).status().token).toBe(after.token);
   });
 
+  it("keeps a bounded, sanitized audit across restarts and can clear it", async () => {
+    const file = stateFile();
+    let captured;
+    const manager = createMcpGatewayManager({
+      stateFile: file,
+      startServer: async (options) => { captured = options; return fakeRuntime(options.port); },
+    });
+    await manager.setEnabled(true);
+    for (let n = 0; n < 55; n += 1) {
+      captured.onToolCall({
+        tool: `tool_${n}`, scope: n % 2 ? "write" : "read", ok: n % 3 !== 0, durationMs: n,
+        errorCode: n % 3 === 0 ? "toolError" : null, token: "SECRET-TOKEN", args: { secret: "DOC" },
+      });
+    }
+    const status = manager.status();
+    expect(status.audit).toHaveLength(50);
+    expect(status.auditLimit).toBe(50);
+    expect(status.audit[0].tool).toBe("tool_54");
+    expect(JSON.stringify(status.audit)).not.toContain("SECRET-TOKEN");
+    expect(JSON.stringify(status.audit)).not.toContain("DOC");
+
+    const reloaded = createMcpGatewayManager({ stateFile: file });
+    expect(reloaded.status().audit).toHaveLength(50);
+    expect(reloaded.status().audit[0].tool).toBe("tool_54");
+    await reloaded.clearAudit();
+    expect(reloaded.status().audit).toEqual([]);
+    expect(createMcpGatewayManager({ stateFile: file }).status().audit).toEqual([]);
+  });
+
+  it("drops audit entries older than the retention window", () => {
+    const file = stateFile();
+    fs.writeFileSync(file, JSON.stringify({
+      token: "t",
+      audit: [
+        { at: new Date(Date.now() - 8 * 24 * 3600 * 1000).toISOString(), tool: "old", scope: "read", ok: true, durationMs: 1 },
+        { at: new Date().toISOString(), tool: "new", scope: "read", ok: true, durationMs: 2 },
+      ],
+    }));
+    expect(createMcpGatewayManager({ stateFile: file }).status().audit.map((entry) => entry.tool)).toEqual(["new"]);
+  });
+
   it("never stores the bearer token in recorded errors", async () => {
     const file = stateFile();
     let token = "";

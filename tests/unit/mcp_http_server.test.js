@@ -5,13 +5,14 @@ const TOKEN = "test-token";
 const TOOLS = [{ name: "echo", description: "Echo the arguments", inputSchema: { type: "object" } }];
 const openGateways = [];
 
-async function startGateway({ token = TOKEN, callTool, listTools, getScope, getToken } = {}) {
+async function startGateway({ token = TOKEN, callTool, listTools, getScope, getToken, onToolCall } = {}) {
   const gateway = createMcpHttpServer({
     token,
     callTool: callTool ?? (async (name, args) => ({ name, args })),
     listTools: listTools ?? (async () => TOOLS),
     ...(getScope ? { getScope } : {}),
     ...(getToken ? { getToken } : {}),
+    ...(onToolCall ? { onToolCall } : {}),
   });
   await new Promise((resolve) => gateway.server.listen(0, "127.0.0.1", resolve));
   const { port } = gateway.server.address();
@@ -107,6 +108,36 @@ describe("MCP HTTP gateway", () => {
     expect(finished.result.content[0].text).toBe('{"ok":true}');
     expect((await post({ jsonrpc: "2.0", id: 2, method: "ping" }, oldHeaders)).status).toBe(401);
     expect((await post({ jsonrpc: "2.0", id: 3, method: "ping" }, { authorization: "Bearer new-token" })).status).toBe(200);
+  });
+
+  it("audits tool name, scope, outcome and duration without arguments or token", async () => {
+    const entries = [];
+    const secret = "DOCUMENT-CONTENT";
+    const { post } = await startGateway({
+      getScope: () => "read",
+      onToolCall: (entry) => entries.push(entry),
+      callTool: async (name, args) => {
+        if (name === "inspect_layer_tree") return { seen: args };
+        throw new Error(`boom ${args?.secret ?? ""}`);
+      },
+      listTools: async () => [{ name: "inspect_layer_tree" }, { name: "create_shape" }, { name: "inspect_layout" }],
+    });
+    const headers = { authorization: `Bearer ${TOKEN}` };
+    await post({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "inspect_layer_tree", arguments: { secret } } }, headers);
+    await post({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "create_shape", arguments: { secret } } }, headers);
+    await post({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "inspect_layout", arguments: { secret } } }, headers);
+    expect(entries.map((entry) => [entry.tool, entry.scope, entry.ok, entry.errorCode])).toEqual([
+      ["inspect_layer_tree", "read", true, null],
+      ["create_shape", "read", false, "readOnly"],
+      ["inspect_layout", "read", false, "toolError"],
+    ]);
+    for (const entry of entries) expect(entry.durationMs).toBeGreaterThanOrEqual(0);
+    const serialized = JSON.stringify(entries);
+    expect(serialized).not.toContain(secret);
+    expect(serialized).not.toContain(TOKEN);
+    entries.length = 0;
+    await post({ jsonrpc: "2.0", id: 4, method: "ping" }, { authorization: "Bearer wrong" });
+    expect(entries).toEqual([]);
   });
 
   it("rejects requests without the bearer token", async () => {
