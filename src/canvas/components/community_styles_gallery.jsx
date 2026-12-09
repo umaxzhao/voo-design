@@ -6,7 +6,7 @@ import { loadStringersCardMd } from "../editor/stringers_card_loader.js";
 import { STRINGERS_APP_TYPES } from "../stringers_styles_index.js";
 import { STRINGERS_BRAND_TYPES } from "../stringers_brands_index.js";
 import { filterDesignSystems } from "./settings_design_systems.jsx";
-import CommunityCoverImage, { coverImageProps } from "./community_cover_image.jsx";
+import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
 const PAGE_SIZE = 24;
 const CHIP_BASE =
@@ -29,11 +29,11 @@ function ReferenceSet({ style, all = false }) {
   return (
     <div data-testid="community-style-stage" className="flex flex-col gap-2">
       {shots.map((shot) => (
-        <figure key={shot.src} className="overflow-hidden rounded-2xl bg-neutral-900">
-          <img
+        <figure key={shot.src} className="relative overflow-hidden rounded-2xl bg-neutral-900">
+          <RetryableImage
             src={cover?.src ?? shot.src}
-            srcSet={cover?.srcSet}
-            sizes={cover?.sizes}
+            srcSet={all ? undefined : cover?.srcSet}
+            sizes={all ? undefined : cover?.sizes}
             alt=""
             loading="lazy"
             decoding="async"
