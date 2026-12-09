@@ -190,3 +190,14 @@ fn frame_creates_a_layer_and_rejects_bad_values() {
     assert!(!output.status.success());
     assert!(!bad_path.exists());
 }
+
+#[test]
+fn bench_reports_phases_for_a_real_document() {
+    let input = example("form-poster.voo");
+    let output = run(&["--bench", input.to_str().unwrap(), "1", "1"]);
+    assert!(output.status.success(), "--bench: {}", stderr(&output));
+    let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert!(report["nodes"].as_u64().unwrap() > 0);
+    assert!(report["rasterMedianMs"].as_f64().unwrap() > 0.0);
+    assert!(report["pngBytes"].as_u64().unwrap() > 0);
+}

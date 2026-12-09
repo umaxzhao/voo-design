@@ -6695,7 +6695,7 @@ pub(crate) fn document_to_png(document: &Document, assets: &[Asset], scale: f32)
     let measurer = crate::text_measure::TextMeasurer::new();
     let svg = document_to_svg_with(document, assets, Some(&measurer));
     let mut options = resvg::usvg::Options::default();
-    options.fontdb_mut().load_system_fonts();
+    *options.fontdb_mut() = measurer.database().clone();
     let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
     let width = (document.width * scale).round().max(1.0) as u32;
     let height = (document.height * scale).round().max(1.0) as u32;

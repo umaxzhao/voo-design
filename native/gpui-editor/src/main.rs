@@ -312,6 +312,164 @@ fn inspect_project(project: &voo::Project) -> serde_json::Value {
     })
 }
 
+/// Synthetic document for the headless benchmark. `text` adds one text node
+/// per five layers so shaping can be compared with a rect-only document.
+fn synthetic_document(count: usize, text: bool) -> document::Document {
+    let mut document = document::Document::new(1600.0, 1200.0);
+    for index in 0..count {
+        let x = (index % 40) as f32 * 40.0;
+        let y = ((index / 40) % 30) as f32 * 40.0;
+        match index % 5 {
+            0 if text => {
+                let mut node = document::Node::text(x, y, &format!("Label {index}"));
+                node.width = 120.0;
+                node.height = 20.0;
+                // Lets a benchmark compare the default alias with a real family.
+                if let Ok(family) = std::env::var("VOO_BENCH_FONT") {
+                    node.extra.insert("fontFamily".into(), serde_json::Value::String(family));
+                }
+                document.add(node);
+            }
+            1 => { document.add(document::Node::ellipse(x, y, 24.0, 24.0)); }
+            2 => {
+                let mut node = document::Node::rect(x, y, 32.0, 24.0);
+                node.kind = "path".into();
+                node.extra.insert("svgPath".into(), serde_json::json!([
+                    ["M", x, y], ["L", x + 32.0, y], ["L", x + 16.0, y + 24.0], ["Z"]]));
+                document.add(node);
+            }
+            _ => { document.add(document::Node::rect(x, y, 32.0, 24.0)); }
+        }
+    }
+    document
+}
+
+fn median(mut values: Vec<f64>) -> f64 {
+    values.sort_by(f64::total_cmp);
+    if values.is_empty() { return 0.0; }
+    values[values.len() / 2]
+}
+
+fn millis(start: std::time::Instant) -> f64 {
+    start.elapsed().as_secs_f64() * 1000.0
+}
+
+/// Headless baseline: open, reflow, expansion cache, text shaping and raster.
+/// Frame time needs a live window and is not measured here.
+fn run_bench(input: &str, scale: f32, repeat: usize) -> Result<serde_json::Value, String> {
+    let started = std::time::Instant::now();
+    let project = match input.split_once(':') {
+        Some((kind @ ("nodes" | "rects"), count)) => {
+            let count: usize = count.parse().map_err(|_| format!("nodes count must be a number, got {count:?}"))?;
+            if count == 0 { return Err("nodes count must be at least 1".into()); }
+            voo::Project { path: PathBuf::from(input), document: synthetic_document(count, kind == "nodes"), assets: Vec::new() }
+        }
+        _ => voo::Project::open(input)?,
+    };
+    let open_ms = millis(started);
+    let mut document = project.document.clone();
+
+    let started = std::time::Instant::now();
+    document.reflow();
+    let reflow_ms = millis(started);
+
+    // The editor expands instances once per document revision.
+    let cache = document::RevisionCache::<document::Document>::default();
+    let revision = document.revision();
+    let started = std::time::Instant::now();
+    let expanded = cache.get_or_insert(revision, || document.expanded());
+    let expand_cold_ms = millis(started);
+    let started = std::time::Instant::now();
+    let expanded_again = cache.get_or_insert(revision, || document.expanded());
+    let expand_warm_ms = millis(started);
+    std::hint::black_box((expanded.nodes.len(), expanded_again.nodes.len()));
+
+    // Shaping through the same measurer the exporter uses. The face lookup is
+    // cached; the warm pass keeps shaping every run.
+    let started = std::time::Instant::now();
+    let measurer = text_measure::TextMeasurer::new();
+    let font_db_ms = millis(started);
+    let texts: Vec<(String, String, f32, u16, bool)> = document.nodes.iter()
+        .filter(|node| node.kind == "text")
+        .filter_map(|node| {
+            let text = node.extra.get("text").and_then(serde_json::Value::as_str)?.to_owned();
+            let family = node.extra.get("fontFamily").and_then(serde_json::Value::as_str)
+                .unwrap_or(".SystemUIFont").to_owned();
+            let size = node.extra.get("fontSize").and_then(serde_json::Value::as_f64).unwrap_or(16.0) as f32;
+            let weight = view::font_weight_value(node.extra.get("fontWeight"), 400.0) as u16;
+            let italic = node.extra.get("italic").and_then(serde_json::Value::as_bool).unwrap_or(false);
+            Some((text, family, size, weight, italic))
+        }).collect();
+    let shape = |measurer: &text_measure::TextMeasurer| -> f64 {
+        let started = std::time::Instant::now();
+        let mut width = 0.0f32;
+        for (text, family, size, weight, italic) in &texts {
+            width += measurer.measure(text, family, *size, *weight, *italic).unwrap_or(0.0);
+        }
+        std::hint::black_box(width);
+        millis(started)
+    };
+    let shape_cold_ms = shape(&measurer);
+    let shape_warm_ms = shape(&measurer);
+
+    // Raster the real export path, split into its phases.
+    let mut svg_ms_runs = Vec::new();
+    let mut font_db_ms_runs = Vec::new();
+    let mut tree_ms_runs = Vec::new();
+    let mut raster_ms_runs = Vec::new();
+    let mut encode_ms_runs = Vec::new();
+    let mut png_bytes = 0;
+    let mut svg_chars = 0;
+    for _ in 0..repeat.max(1) {
+        let started = std::time::Instant::now();
+        let svg = view::document_to_svg_with(&document, &project.assets, Some(&measurer));
+        svg_chars = svg.len();
+        svg_ms_runs.push(millis(started));
+        let started = std::time::Instant::now();
+        let mut options = resvg::usvg::Options::default();
+        *options.fontdb_mut() = measurer.database().clone();
+        font_db_ms_runs.push(millis(started));
+        let started = std::time::Instant::now();
+        let tree = resvg::usvg::Tree::from_str(&svg, &options).map_err(|error| error.to_string())?;
+        tree_ms_runs.push(millis(started));
+        let width = (document.width * scale).round().max(1.0) as u32;
+        let height = (document.height * scale).round().max(1.0) as u32;
+        let mut pixmap = resvg::tiny_skia::Pixmap::new(width, height)
+            .ok_or_else(|| format!("invalid bitmap size {width}x{height}"))?;
+        let started = std::time::Instant::now();
+        resvg::render(&tree, resvg::tiny_skia::Transform::from_scale(scale, scale), &mut pixmap.as_mut());
+        raster_ms_runs.push(millis(started));
+        let started = std::time::Instant::now();
+        let png = pixmap.encode_png().map_err(|error| error.to_string())?;
+        encode_ms_runs.push(millis(started));
+        png_bytes = png.len();
+    }
+
+    Ok(serde_json::json!({
+        "input": input,
+        "nodes": document.nodes.len(),
+        "textNodes": texts.len(),
+        "assets": project.assets.len(),
+        "width": document.width, "height": document.height,
+        "scale": scale, "repeat": repeat.max(1),
+        "openMs": open_ms,
+        "reflowMs": reflow_ms,
+        "expandColdMs": expand_cold_ms,
+        "expandWarmMs": expand_warm_ms,
+        "fontDbMs": font_db_ms,
+        "shapeColdMs": shape_cold_ms,
+        "shapeWarmMs": shape_warm_ms,
+        "svgMs": median(svg_ms_runs),
+        "svgChars": svg_chars,
+        "usvgFontDbMs": median(font_db_ms_runs),
+        "treeMs": median(tree_ms_runs),
+        "rasterMs": raster_ms_runs.iter().copied().fold(f64::INFINITY, f64::min),
+        "rasterMedianMs": median(raster_ms_runs),
+        "encodeMs": median(encode_ms_runs),
+        "pngBytes": png_bytes,
+    }))
+}
+
 /// Parse the `<verb>` or `<verb>:<count>` form of a history step.
 fn history_count(step: &str, verb: &str) -> Result<usize, String> {
     let Some((_, count)) = step.split_once(':') else { return Ok(1) };
@@ -944,6 +1102,21 @@ fn main() -> ExitCode {
             Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
         };
     }
+    if args.get(1).map(String::as_str) == Some("--bench") {
+        let Some(input) = args.get(2) else {
+            eprintln!("usage: voo-gpui-editor --bench <input.voo|nodes:N|rects:N> [scale] [repeat]");
+            return ExitCode::FAILURE;
+        };
+        let scale = args.get(3).and_then(|value| value.parse::<f32>().ok()).unwrap_or(1.0);
+        let repeat = args.get(4).and_then(|value| value.parse::<usize>().ok()).unwrap_or(3);
+        return match run_bench(input, scale, repeat) {
+            Ok(report) => match serde_json::to_string_pretty(&report) {
+                Ok(text) => { println!("{text}"); ExitCode::SUCCESS }
+                Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+            },
+            Err(error) => { eprintln!("{error}"); ExitCode::FAILURE }
+        };
+    }
     let path = std::env::args_os().nth(1).map(PathBuf::from);
     Application::new().run(|cx: &mut App| {
         let bounds = Bounds::centered(None, size(px(1100.0), px(700.0)), cx);
@@ -996,5 +1169,23 @@ mod tests {
         assert_eq!(history_count("undo:3", "undo").unwrap(), 3);
         assert!(history_count("undo:0", "undo").is_err());
         assert!(history_count("undo:many", "undo").is_err());
+    }
+
+    #[test]
+    fn bench_reports_phases_for_a_synthetic_document() {
+        let report = run_bench("nodes:200", 1.0, 1).unwrap();
+        assert_eq!(report["nodes"], 200);
+        assert!(report["textNodes"].as_u64().unwrap() > 0);
+        assert!(report["rasterMedianMs"].as_f64().unwrap() > 0.0);
+        assert!(report["pngBytes"].as_u64().unwrap() > 0);
+        let rects = run_bench("rects:200", 1.0, 1).unwrap();
+        assert_eq!(rects["nodes"], 200);
+        assert_eq!(rects["textNodes"], 0);
+    }
+
+    #[test]
+    fn bench_rejects_an_empty_or_bad_node_count() {
+        assert!(run_bench("nodes:0", 1.0, 1).is_err());
+        assert!(run_bench("nodes:many", 1.0, 1).is_err());
     }
 }

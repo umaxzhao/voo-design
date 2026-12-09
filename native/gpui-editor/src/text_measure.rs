@@ -19,6 +19,12 @@ impl TextMeasurer {
         Self { database, faces: RefCell::new(HashMap::new()) }
     }
 
+    /// The loaded font database, so a rasterizer can reuse it instead of
+    /// scanning the system fonts again.
+    pub fn database(&self) -> &fontdb::Database {
+        &self.database
+    }
+
     fn face_id(&self, family: &str, weight: u16, italic: bool) -> Option<fontdb::ID> {
         let names: Vec<String> = family_names(family);
         let key = (names.join(", "), weight, italic);
