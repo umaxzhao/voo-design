@@ -38,7 +38,7 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
       if (Math.abs(video.currentTime - target) < 0.001) { timings.push({ skipped: true, ms: 0 }); return resolve(); }
       let settled = false; let timer = 0;
       const done = () => { if (settled) return; settled = true; clearTimeout(timer); video.removeEventListener("seeked", onSeeked); timings.push({ skipped: false, ms: performance.now() - started }); resolve(); };
-      const onSeeked = () => { if (typeof video.requestVideoFrameCallback === "function") { video.requestVideoFrameCallback(() => done()); setTimeout(done, 500); } else requestAnimationFrame(() => done()); };
+      const onSeeked = () => { if (typeof video.requestVideoFrameCallback === "function") { video.requestVideoFrameCallback(() => done()); setTimeout(done, 50); } else requestAnimationFrame(() => done()); };
       video.addEventListener("seeked", onSeeked, { once: true });
       video.currentTime = target;
       timer = setTimeout(done, 1200);
