@@ -15,20 +15,27 @@ this page is the repeatable flow.
   `tesseract-ocr`, `desktop-file-utils`, `rpm`, `cpio`, `file`.
 - GUI runs headless under Xvfb (WSLg can start the window, but `import` cannot
   capture it). AppImages run without FUSE through self-extraction.
+- Model assets are Git LFS objects (`vendor/client-models/*.onnx`). A plain
+  checkout has 132-byte pointers and four tests fail on asset sizes
+  (`client-upscale-models`, `local_engine_server` assets/mac package,
+  `local_engine_client_and_ui`). Run `git lfs pull` (or copy the real files)
+  before the full suite.
 
 ## Build
 
 ```bash
-npm ci
+ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
 npm run build                     # vite frontend
 cd src-tauri && cargo build --release
-tauri build --bundles appimage,deb,rpm
+cd .. && tauri build --bundles appimage,deb,rpm
 ```
 
 For a WebView-path acceptance artifact without the native editor, override the
-pre-build step:
+pre-build step. `tauri-build` still requires the configured resource directory
+to exist, so create it first:
 
 ```bash
+mkdir -p src-tauri/resources/native-editor
 tauri build --bundles appimage --config \
   '{"build":{"beforeBuildCommand":"npm run build && node scripts/build-tauri-cli-bridge.mjs"}}'
 ```
@@ -36,6 +43,9 @@ tauri build --bundles appimage --config \
 Artifacts: `src-tauri/target/release/bundle/{appimage,deb,rpm}/`.
 
 ## Package checks (no install)
+
+Run these from the bundle directory (or use an absolute path): the artifact
+name contains spaces.
 
 ```bash
 # AppImage contents
@@ -70,6 +80,10 @@ npm run patch:appimage -- "src-tauri/target/release/bundle/appimage/VOO Create-1
   `APPIMAGETOOL`, or a checksum mismatch; the input is left untouched.
 - `APPIMAGETOOL` selects the tool (otherwise cached under `.cache/` or
   downloaded); `APPIMAGETOOL_SHA256` pins it.
+- Offline: without a cached tool it fails explicitly (`curl ... exited N`,
+  exit 1) and leaves the input unchanged. With the tool cached, `appimagetool`
+  also needs its AppImage runtime file cached; otherwise it fails explicitly
+  too.
 
 ## Install acceptance (one-off environment)
 
