@@ -46,7 +46,9 @@ const FILES = ["mp4_h264.mp4", "mp4_hevc.mp4", "webm_vp8.webm", "webm_vp9.webm",
           drawFrame: async (ctx, shot, localFrame, _g, info) => { await seek((shot.inPoint ?? 0) + localFrame / info.fps); ctx.drawImage(video, 0, 0, info.width, info.height); },
           renderAudio: (timeline) => renderStoryboardAudio({ entries: timeline, decode: async (context, source) => context.decodeAudioData(await (await fetch(source)).arrayBuffer()) }).then((mix) => mix.buffer),
         });
-        row.output = { ok: true, frames: movie.frames, duration: movie.duration };
+        let audioDuration = null;
+        try { const audioContext = new OfflineAudioContext(2, 48000, 48000); const buffer = await audioContext.decodeAudioData(await movie.blob.arrayBuffer()); audioDuration = buffer.duration; } catch {}
+        row.output = { ok: true, frames: movie.frames, duration: movie.duration, audioDuration };
       } catch (error) {
         row.output = { ok: false, error: error.code ?? String(error.message ?? error) };
       }
