@@ -594,19 +594,38 @@ impl Document {
         Ok(())
     }
 
-    /// Point an instance at another component and drop its old overrides.
-    pub fn swap_instance_source(&mut self, id: &str, source: &str) -> Result<(), String> {
+    /// Point an instance at another component, keeping overrides whose layer
+    /// still exists there. Returns the dropped layer ids.
+    pub fn swap_instance_source_mapped(&mut self, id: &str, source: &str) -> Result<Vec<String>, String> {
         if !self.has_component(source) {
             return Err(format!("unknown component {source}"));
         }
         self.instance_node(id)?;
+        let (_, _, new_nodes) = self.component(source)
+            .ok_or_else(|| format!("missing component {source}"))?;
+        let new_ids: HashSet<String> = new_nodes.iter().map(|node| node.id.clone()).collect();
+        let mut kept = Map::new();
+        let mut dropped = Vec::new();
+        for (layer, patch) in self.instance_overrides(id) {
+            if new_ids.contains(&layer) {
+                kept.insert(layer, patch);
+            } else {
+                dropped.push(layer);
+            }
+        }
         let node = self.nodes.iter_mut().find(|node| node.id == id)
             .ok_or_else(|| format!("missing node {id}"))?;
         node.extra.insert("sourceCanvasId".into(), Value::String(source.to_owned()));
-        if let Some(instance) = node.extra.get_mut("instance").and_then(Value::as_object_mut) {
-            instance.insert("overrides".into(), Value::Object(Map::new()));
+        let instance = node.extra.entry("instance").or_insert_with(|| Value::Object(Map::new()));
+        if let Some(instance) = instance.as_object_mut() {
+            instance.insert("overrides".into(), serde_json::json!({ "nodes": kept }));
         }
-        Ok(())
+        Ok(dropped)
+    }
+
+    /// Swap the source, discarding the report of unmappable overrides.
+    pub fn swap_instance_source(&mut self, id: &str, source: &str) -> Result<(), String> {
+        self.swap_instance_source_mapped(id, source).map(|_| ())
     }
 
     /// Turn the selected roots into a component and replace them with one
@@ -3086,6 +3105,16 @@ mod tests {
             .extra["sourceCanvasId"], Value::String(other_source));
         assert!(document.swap_instance_source(&instance, "missing").is_err());
         assert!(document.set_instance_override(&a, &a, serde_json::Map::new()).is_err());
+        // Overrides survive a swap when the layer id exists in the new source.
+        let source_b = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        let mut patch = serde_json::Map::new();
+        patch.insert("fill".into(), Value::String("#00ff00".into()));
+        let layer_b = document.extra["components"][&source_b]["nodes"][0]["id"].as_str().unwrap().to_owned();
+        document.set_instance_override(&instance, &layer_b, patch).unwrap();
+        let dropped = document.swap_instance_source_mapped(&instance, &source_b).unwrap();
+        assert_eq!(document.instance_override_count(&instance), 1);
+        assert!(dropped.is_empty(), "{dropped:?}");
     }
 
     #[test]
@@ -3513,7 +3542,8 @@ mod tests {
         let reopened = crate::voo::Project::open(&path).unwrap();
         let node = reopened.document.nodes.iter().find(|node| node.id == instance).unwrap();
         assert_eq!(node.extra["sourceCanvasId"], Value::String("component-b".into()));
-        assert_eq!(reopened.document.instance_override_count(&instance), 0);
+        // Overrides whose layer still exists in the target variant survive.
+        assert_eq!(reopened.document.instance_override_count(&instance), 1);
         // The layer override survives on the source layer when it still exists.
         let mut reopened = reopened;
         reopened.document.set_instance_override(&instance, &text, patch).unwrap();
@@ -3599,6 +3629,31 @@ mod tests {
         assert!(position(&c) < position(&a) && position(&a) < position(&b));
         // Dropping onto a moved node is a no-op.
         assert!(!document.move_subtrees(&HashSet::from([a.clone()]), &a, DropPosition::Before).unwrap());
+    }
+
+    #[test]
+    fn swapping_to_an_incompatible_component_reports_dropped_overrides() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let instance = document.create_component(&HashSet::from([a.clone()])).unwrap().unwrap();
+        let first = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        let b = document.add(Node::rect(50.0, 50.0, 10.0, 10.0));
+        let other = document.create_component(&HashSet::from([b.clone()])).unwrap().unwrap();
+        let second = document.nodes.iter().find(|node| node.id == other).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+
+        let mut patch = serde_json::Map::new();
+        patch.insert("fill".into(), Value::String("#ff0000".into()));
+        document.set_instance_override(&instance, &a, patch).unwrap();
+        let dropped = document.swap_instance_source_mapped(&instance, &second).unwrap();
+        assert_eq!(dropped, vec![a.clone()]);
+        assert_eq!(document.instance_override_count(&instance), 0);
+        // Invalid components never modify the document.
+        let before = serde_json::to_string(&document).unwrap();
+        assert!(document.swap_instance_source_mapped(&instance, "missing").is_err());
+        assert_eq!(serde_json::to_string(&document).unwrap(), before);
+        let _ = first;
     }
 
     #[test]

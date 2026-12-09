@@ -1006,7 +1006,15 @@ impl EditorView {
         let committed = self.history.commit(|document| match field {
             Field::Fill => document.set_fill(&id, &draft),
             Field::Blend => document.set_blend_mode(&id, &draft),
-            Field::Source => document.swap_instance_source(&id, draft.trim()),
+            Field::Source => {
+                let dropped = document.swap_instance_source_mapped(&id, draft.trim())?;
+                self.status = if dropped.is_empty() {
+                    "Instance source swapped".into()
+                } else {
+                    format!("Swapped · {} override(s) could not be mapped: {}", dropped.len(), dropped.join(", "))
+                };
+                Ok(())
+            }
             Field::OverrideText | Field::OverrideFill | Field::OverrideVisible => {
                 let (instance, layer) = self.override_target.clone()
                     .ok_or_else(|| "no instance layer selected".to_string())?;
