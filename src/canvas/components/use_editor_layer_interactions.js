@@ -233,7 +233,9 @@ export default function useEditorLayerInteractions(model) {
     }
   };
   const handleListKeyDown = event => {
-    if (event.target.tagName === "INPUT" || event.target.tagName === "TEXTAREA" || event.target.isContentEditable) {
+    // Row controls own Enter/Space; otherwise the listbox consumes the key
+    // and a keyboard user cannot hide or lock a layer.
+    if (event.target.closest?.("button, input, textarea, select, [contenteditable]")) {
       return;
     }
     if (event.target !== listRef.current && !listRef.current?.contains(event.target)) {
