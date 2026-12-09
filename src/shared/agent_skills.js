@@ -39,6 +39,31 @@ export function setExternalSkillPackStatus(stored, id, status) {
   return next;
 }
 
+/**
+ * Clears a pending install request once the pack's skill is actually present
+ * (for example after a manual install or an app restart).
+ */
+export function reconcileExternalSkillPacks(skills, storedPacks) {
+  const packs = resolveExternalSkillPacks(storedPacks);
+  const list = (Array.isArray(skills) ? skills : []).filter((skill) => skill && typeof skill === "object");
+  let changed = false;
+  for (const pack of EXTERNAL_SKILL_PACKAGES) {
+    const installed = list.some((skill) => matchExternalSkillPack(skill)?.id === pack.id);
+    if (installed && packs[pack.id].status === "pending") {
+      packs[pack.id] = { status: "installable", requestedAt: null };
+      changed = true;
+    }
+  }
+  return { packs, changed };
+}
+
+/** Clears a pack's pending request when its skill is removed or uninstalled. */
+export function clearExternalPackForSkill(storedPacks, skill) {
+  const pack = matchExternalSkillPack(skill);
+  if (!pack) return resolveExternalSkillPacks(storedPacks);
+  return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
+}
+
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
   const q = String(query ?? "").trim().toLowerCase();

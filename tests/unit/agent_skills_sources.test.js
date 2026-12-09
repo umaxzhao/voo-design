@@ -3,6 +3,8 @@ import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
+  clearExternalPackForSkill,
+  reconcileExternalSkillPacks,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillMatchesQuery,
@@ -182,6 +184,33 @@ describe("unified list edge states", () => {
     expect(entry.name).toBe(longName);
     expect(skillMatchesQuery("AAAA", longName, longDesc)).toBe(true);
     expect(skillMatchesQuery("很长的说明", longName, longDesc)).toBe(true);
+  });
+});
+
+describe("external pack reconciliation", () => {
+  it("clears pending when the pack skill is already installed", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const { packs, changed } = reconcileExternalSkillPacks([{ id: appllama.id, name: appllama.name, content: "x" }], pending);
+    expect(changed).toBe(true);
+    expect(packs[appllama.id]).toEqual({ status: "installable", requestedAt: null });
+  });
+
+  it("keeps pending when the pack is not installed", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const { packs, changed } = reconcileExternalSkillPacks([], pending);
+    expect(changed).toBe(false);
+    expect(packs[appllama.id].status).toBe("pending");
+  });
+
+  it("clears the pack request when the matching skill is removed", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    const next = clearExternalPackForSkill(pending, { id: "custom", name: "Appllama Skills", content: "x" });
+    expect(next[appllama.id]).toEqual({ status: "installable", requestedAt: null });
+  });
+
+  it("leaves unrelated skills alone", () => {
+    const pending = setExternalSkillPackStatus(undefined, appllama.id, "pending");
+    expect(clearExternalPackForSkill(pending, { id: "custom", name: "Other", content: "x" })[appllama.id].status).toBe("pending");
   });
 });
 

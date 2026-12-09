@@ -31,8 +31,10 @@ import {
   EXTERNAL_SKILL_PACKAGES,
   EXTERNAL_SKILL_PACKS_KEY,
   classifyAgentSkills,
+  clearExternalPackForSkill,
   matchExternalSkillPack,
   parseSkillMarkdown,
+  reconcileExternalSkillPacks,
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -152,8 +154,8 @@ export default function AgentSkillsSettings() {
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
   const [error, setError] = useState(false);
-  const [externalPacks, setExternalPacks] = useState(() =>
-    resolveExternalSkillPacks(getSetting(EXTERNAL_SKILL_PACKS_KEY)),
+  const [externalPacks, setExternalPacks] = useState(
+    () => reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY)).packs,
   );
   const [copiedPack, setCopiedPack] = useState(null);
   const [copyingPack, setCopyingPack] = useState(null);
@@ -180,7 +182,15 @@ export default function AgentSkillsSettings() {
     setExternalPacks(next);
   };
 
+  // Persist the reconciled view once, so a stale pending entry left by an older
+  // build is cleaned up after a restart.
+  useEffect(() => {
+    setSetting(EXTERNAL_SKILL_PACKS_KEY, externalPacks);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleInstallPack = (pack) => {
+    if (externalPacks[pack.id]?.status === "pending") return;
     saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
   };
 
@@ -213,16 +223,26 @@ export default function AgentSkillsSettings() {
   const handleAdd = (event) => {
     event.preventDefault();
     try {
-      save([
-        ...skills,
-        {
-          id: makeSkillId(name),
-          name: name.trim(),
-          description: description.trim(),
-          content: content.trim(),
-          enabled: true,
-        },
-      ]);
+      const trimmedName = name.trim();
+      const existing = skills.find((item) => item.name.toLowerCase() === trimmedName.toLowerCase());
+      save(
+        existing
+          ? skills.map((item) =>
+              item.id === existing.id
+                ? { ...item, name: trimmedName, description: description.trim(), content: content.trim() }
+                : item,
+            )
+          : [
+              ...skills,
+              {
+                id: makeSkillId(name),
+                name: trimmedName,
+                description: description.trim(),
+                content: content.trim(),
+                enabled: true,
+              },
+            ],
+      );
       setName("");
       setDescription("");
       setContent("");
@@ -240,14 +260,19 @@ export default function AgentSkillsSettings() {
     try {
       const text = await file.text();
       const parsed = parseSkillMarkdown(text, file.name);
-      save([
-        ...skills,
-        {
-          id: makeSkillId(parsed.name),
-          ...parsed,
-          enabled: true,
-        },
-      ]);
+      const existing = skills.find((item) => item.name.toLowerCase() === parsed.name.toLowerCase());
+      save(
+        existing
+          ? skills.map((item) => (item.id === existing.id ? { ...item, ...parsed } : item))
+          : [
+              ...skills,
+              {
+                id: makeSkillId(parsed.name),
+                ...parsed,
+                enabled: true,
+              },
+            ],
+      );
       setError(false);
     } catch {
       setError(true);
@@ -259,7 +284,9 @@ export default function AgentSkillsSettings() {
   };
 
   const handleRemove = (id) => {
+    const removed = skills.find((item) => item.id === id);
     save(skills.filter((item) => item.id !== id));
+    if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
   };
 
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
