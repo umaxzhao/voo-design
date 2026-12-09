@@ -77,8 +77,9 @@ warnings in a headless session are expected.
 | Icons | `voo-design-tauri.png` at the AppDir root and `usr/share/icons/hicolor/512x512/apps/voo-design-tauri.png` |
 | MIME definition | `usr/share/mime/packages/application-x-voo.xml` is shipped from `src-tauri/linux/application-x-voo.xml` via `bundle.linux.appimage.files` (also configured for deb/rpm); it declares the `*.voo` glob and the `VOOBIN01` magic |
 | FUSE | absent in WSL; the AppImage runtime self-extracts and the app starts (window 1440x900 verified) |
-| File open from the shell | `voo` is recognized as `application/x-voo` (`gio info`) and `xdg-mime query default` resolves `voo-design-tauri.desktop`, but the tested AppImage (an older snapshot without the native editor) shows the welcome screen for both a command-line path and `xdg-open`. The legacy WebView path drains pending files only on macOS (`src/App.jsx`), while the current tree forwards `.voo` arguments to the native GPUI editor. A current AppImage is required to verify the native path |
-| `xdg-open` dispatch | exits 3 and falls back to a browser in this headless WSL session (no desktop session); `gio mime` also reports no default even though `xdg-mime` does |
+| File open from the shell | fixed: `.voo` arguments are queued in Rust on every platform and drained by the WebView frontend. Verified with a current-tree AppImage: `VOO Create /path/form-poster.voo` and `gio open form-poster.voo` both enter the editor (OCR: "FORM / DESIGN CULTURE", "Less noise. More form."; mean 0.38 vs 0.065 for the welcome screen) |
+| `xdg-open` dispatch | exits 3 and falls back to a browser in this headless WSL session (no desktop session). `gio open` works once the default handler is set (`gio mime application/x-voo voo-design-tauri.desktop`) |
+| deb / rpm structure | built with `tauri build --bundles appimage,deb,rpm`: both contain `usr/bin/voo-design-tauri`, the MCP resources, the desktop file, and `usr/share/mime/packages/application-x-voo.xml`. Not installed |
 
 ## Follow-ups for the unverified items
 
@@ -86,7 +87,7 @@ warnings in a headless session are expected.
 - WSLg screenshots: capture under Xvfb (works today), or use a Wayland screencopy tool; `import` cannot read the WSLg window.
 - Native file dialog: needs a desktop session or AT-SPI (install `at-spi2-core` and drive it with `pyatspi`/`dogtail`); the app has no global Open shortcut.
 - Drag and drop: needs a real file manager or an Xdnd source; `xdotool` cannot inject a file drop.
-- File open on Linux: verify with an AppImage built from the current tree (native editor bundled); the legacy path needs pending files to be drained on non-macOS platforms too.
+- File open on Linux: fixed for the WebView path; re-check with the native editor bundled (arguments are forwarded to it as well).
 
 ## Not yet measured
 
