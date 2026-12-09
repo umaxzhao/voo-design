@@ -181,8 +181,8 @@ export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
 
 /** A cn-* style carries its own reference set: mobile, web, and the thumbnail cover. */
 function cnWithReferences(style) {
-  const mobile = `community/brand-references/${style.slug}-cn-mobile.png`;
-  const web = `community/brand-references/${style.slug}-cn-web.png`;
+  const mobile = `community/brand-references/${style.slug}-cn-mobile.avif`;
+  const web = `community/brand-references/${style.slug}-cn-web.avif`;
   const thumb = `community/brand-references/thumbs/${style.slug}.png`;
   return {
     ...style,

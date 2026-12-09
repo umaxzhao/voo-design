@@ -51,7 +51,7 @@ describe("cn-* styles are wired into the catalog", () => {
       expect(existsSync(resolve(PUBLIC, style.cardPreview)), style.id).toBe(true);
       const system = CN_DESIGN_SYSTEMS[style.id];
       expect(system.cardPreview, style.id).toBe(style.cardPreview);
-      expect(system.previews[0].src, style.id).toBe(`community/brand-references/${style.slug}-cn-mobile.png`);
+      expect(system.previews[0].src, style.id).toBe(`community/brand-references/${style.slug}-cn-mobile.avif`);
     }
   });
 

@@ -19,8 +19,8 @@ describe("cn style catalog consistency", () => {
 
   it("keeps the full-size references, cover and brand metadata for every style", () => {
     for (const style of CN_STYLES) {
-      const mobile = `community/brand-references/${style.slug}-cn-mobile.png`;
-      const web = `community/brand-references/${style.slug}-cn-web.png`;
+      const mobile = `community/brand-references/${style.slug}-cn-mobile.avif`;
+      const web = `community/brand-references/${style.slug}-cn-web.avif`;
       for (const path of [mobile, web, style.coverImage, style.designMdUrl]) {
         expect(existsSync(fileFor(path)), `${style.slug}: ${path}`).toBe(true);
       }
@@ -77,8 +77,8 @@ describe("cn style catalog consistency", () => {
     for (const style of CN_STYLES) {
       for (const path of [
         style.cardPreview,
-        `community/brand-references/${style.slug}-cn-mobile.png`,
-        `community/brand-references/${style.slug}-cn-web.png`,
+        `community/brand-references/${style.slug}-cn-mobile.avif`,
+        `community/brand-references/${style.slug}-cn-web.avif`,
       ]) {
         expect(owners.get(path), `${path} shared by ${owners.get(path)} and ${style.slug}`).toBeUndefined();
         owners.set(path, style.slug);

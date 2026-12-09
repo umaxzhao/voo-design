@@ -5,7 +5,7 @@ Each style's DESIGN.md is the art direction. The prompt names the exact
 palette, the typography, the brand-invented copy, and the look to avoid, so
 every style reads as a different product. Output goes to
 public/community/brand-references/<slug>-cn-mobile.png and
-<slug>-cn-web.png. Existing files are skipped so a run can resume.
+<slug>-cn-web.avif (the API returns PNG; it is converted to AVIF at crf 16).
 
 Usage: python3 scripts/generate-cn-style-refs.py [--only slug1,slug2]
 """
@@ -13,6 +13,7 @@ Usage: python3 scripts/generate-cn-style-refs.py [--only slug1,slug2]
 import base64
 import json
 import os
+import subprocess
 import re
 import sys
 import time
@@ -142,7 +143,14 @@ def fetch(prompt, target):
             tmp = target.with_suffix(".part")
             tmp.write_bytes(raw)
             tmp.replace(target)
-            return "ok", target.name, len(raw)
+            avif = target.with_suffix(".avif")
+            subprocess.run(
+                ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(target),
+                 "-c:v", "libaom-av1", "-crf", "16", "-still-picture", "1", "-cpu-used", "4", str(avif)],
+                check=True,
+            )
+            target.unlink()
+            return "ok", avif.name, avif.stat().st_size
         except Exception as error:  # noqa: BLE001
             last = "%s: %s" % (type(error).__name__, str(error)[:160])
             time.sleep(2 + attempt * 4)

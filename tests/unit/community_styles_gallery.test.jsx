@@ -86,7 +86,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
   it("shows cn-* Chinese styles with their reference preview", () => {
     const html = renderToStaticMarkup(<CommunityStylesGallery searchQuery="520" />);
     expect(html).toContain("cn-520-confession");
-    expect(html).toContain("community/brand-references/previews/cn-520-confession-cn-mobile-640.png");
+    expect(html).toContain("community/brand-references/previews/cn-520-confession-cn-mobile-640.avif");
     expect(html).toContain('aria-label="520 告白"');
   });
 
