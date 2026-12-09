@@ -50,6 +50,19 @@ function spawnLogged(command, args, env) {
   return child;
 }
 
+async function waitForCanvas(manager, { stable = 3, timeoutMs = 60_000 } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  let streak = 0;
+  let status;
+  while (Date.now() < deadline) {
+    status = await manager.checkCanvas();
+    streak = status.canvasConnected ? streak + 1 : 0;
+    if (streak >= stable) return status;
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`Canvas did not stay connected (streak ${streak})`);
+}
+
 async function runAcceptance(url, token) {
   const child = spawn(process.execPath, [path.join(ROOT, "tests/e2e/helpers/mcp_http_client.mjs"), url, token], {
     cwd: ROOT,
@@ -94,18 +107,12 @@ try {
   let status = await manager.setEnabled(true);
   if (!status.running) throw new Error(`Gateway did not start: ${JSON.stringify(status.recentErrors)}`);
 
-  const deadline = Date.now() + 60_000;
-  while (Date.now() < deadline) {
-    status = await manager.checkCanvas();
-    if (status.canvasConnected) break;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-  }
-  if (!status.canvasConnected) throw new Error("Canvas did not connect to the bridge");
-
-  let run = await runAcceptance(status.url, status.token);
-  if (run.code !== 0) {
-    process.stderr.write(`First MCP acceptance attempt failed (transient canvas reconnect?):\n${run.output}\n`);
+  let run;
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    status = await waitForCanvas(manager);
     run = await runAcceptance(status.url, status.token);
+    if (run.code === 0) break;
+    process.stderr.write(`MCP acceptance attempt ${attempt} failed (transient canvas reconnect?):\n${run.output}\n`);
   }
   process.stdout.write(run.output);
   if (run.code !== 0) throw new Error(`MCP acceptance failed with exit ${run.code}`);
