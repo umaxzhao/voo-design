@@ -119,7 +119,11 @@ pub struct EditorView {
     /// Imported documents may carry unmeasured (zero-sized) text nodes.
     needs_text_measure: bool,
     /// Cached raster of a document that needs compositing, keyed by content.
-    raster_cache: RefCell<Option<(u64, Arc<RenderImage>)>>,
+    raster_cache: RefCell<Option<RasterEntry>>,
+    /// Pending debounced high-resolution redraw; replaced on every camera change.
+    raster_settle: RefCell<Option<gpui::Task<()>>>,
+    /// Key the pending redraw is for, so unchanged frames do not restart it.
+    raster_pending: RefCell<Option<RasterKey>>,
     /// Instance-expanded document, keyed by document revision.
     expanded_cache: crate::document::RevisionCache<std::rc::Rc<Document>>,
     image_cache: RefCell<HashMap<String, Arc<RenderImage>>>,
@@ -217,11 +221,22 @@ struct WindowBench {
     first_frame_ms: Option<f64>,
     intervals: Vec<(String, f64)>,
     profile: PaintProfile,
+    /// Largest ratio between the wanted and the cached raster resolution.
+    max_stretch: std::cell::Cell<f32>,
+    /// Stretch at the most recent raster paint; 1.0 means sharp.
+    last_stretch: std::cell::Cell<f32>,
+    /// Completed background raster redraws: (frame, scale, milliseconds).
+    raster_renders: std::cell::RefCell<Vec<(usize, f32, f64)>>,
 }
 
-/// Phase of one benchmark frame: settle, pan or zoom.
+/// Phase of one benchmark frame: settle, pan, zoom, then settle again.
 fn bench_phase(index: usize, total: usize) -> &'static str {
-    if index < total / 3 { "settle" } else if index < total * 2 / 3 { "pan" } else { "zoom" }
+    match index * 4 / total.max(1) {
+        0 => "settle",
+        1 => "pan",
+        2 => "zoom",
+        _ => "after",
+    }
 }
 
 /// Median and p95 of one phase, in milliseconds.
@@ -361,6 +376,8 @@ impl EditorView {
             recents: Recents::load(),
             needs_text_measure: false,
             raster_cache: RefCell::new(None),
+            raster_settle: RefCell::new(None),
+            raster_pending: RefCell::new(None),
             expanded_cache: crate::document::RevisionCache::default(),
             image_cache: RefCell::new(HashMap::new()),
             shape_cache: ShapeCache::default(),
@@ -894,33 +911,96 @@ impl EditorView {
         })
     }
 
-    /// Composite documents that need blend modes, masks or clips into one
-    /// texture through the SVG export, so every platform shows what GPUI alone
-    /// cannot paint. The texture is cached by document content.
-    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>, window: &mut Window) -> bool {
-        let scale = window.scale_factor().clamp(1.0, 2.0);
-        // O(1) key: the document revision already tracks every edit (parents,
-        // masks, instances); assets and scale are folded in because they are
-        // outside the document. Selection and caret never change it.
-        let key = raster_key(document, &self.assets, scale);
-        let mut cache = self.raster_cache.borrow_mut();
-        if cache.as_ref().map(|(cached, _)| *cached) != Some(key) {
-            let Ok(bytes) = document_to_png(document, &self.assets, scale) else { return false };
-            let Ok(decoded) = image::load_from_memory(&bytes) else { return false };
-            let mut rgba = decoded.into_rgba8();
-            for pixel in rgba.pixels_mut() {
-                pixel.0.swap(0, 2);
-            }
-            *cache = Some((key, Arc::new(RenderImage::new([Frame::new(rgba)]))));
-        }
-        let Some((_, image)) = cache.clone() else { return false };
-        drop(cache);
+    /// Paint the cached page raster. The bitmap holds `scale` pixels per
+    /// document unit and is drawn at the current zoom, so a zoom change shows
+    /// a stretched preview until the settle redraw replaces it.
+    fn paint_raster(&self, document: &Document, bounds: Bounds<Pixels>,
+        image: &Arc<RenderImage>, scale: f32, window: &mut Window)
+    {
         let page = Bounds::new(
             point(bounds.origin.x + self.pan.x, bounds.origin.y + self.pan.y),
             size(px(document.width * self.zoom), px(document.height * self.zoom)),
         );
-        let _ = window.paint_image(page, Default::default(), image, 0, false);
-        true
+        let _ = window.paint_image(page, Default::default(), image.clone(), 0, false);
+        if let Some(bench) = self.window_bench.as_ref() {
+            let stretch = window.scale_factor().clamp(1.0, 2.0) * self.zoom / scale.max(f32::EPSILON);
+            bench.max_stretch.set(bench.max_stretch.get().max(stretch));
+            bench.last_stretch.set(stretch);
+        }
+    }
+
+    /// Composite documents that need blend modes, masks or clips into one
+    /// texture through the SVG export. Panning reuses the sharp texture; a
+    /// zoom change reuses it stretched and schedules a background redraw that
+    /// replaces it once the camera settles.
+    fn raster_preview(&self, document: &Document, bounds: Bounds<Pixels>,
+        window: &mut Window, cx: &mut App) -> bool
+    {
+        let dpr = window.scale_factor().clamp(1.0, 2.0);
+        let key = RasterKey::new(document, &self.assets, dpr, self.zoom);
+        let cached = self.raster_cache.borrow().as_ref()
+            .map(|entry| (entry.key.clone(), Arc::clone(&entry.image), entry.scale));
+        match cached {
+            Some((cached, image, scale)) if cached == key => {
+                self.paint_raster(document, bounds, &image, scale, window);
+                true
+            }
+            Some((cached, image, scale)) if cached.same_view(&key) => {
+                // Blurry only while the zoom moves; the redraw below settles it.
+                self.paint_raster(document, bounds, &image, scale, window);
+                self.schedule_raster_refresh(dpr, key, cx);
+                true
+            }
+            _ => {
+                self.schedule_raster_refresh(dpr, key, cx);
+                false
+            }
+        }
+    }
+
+    /// Debounced background render at the current camera scale. Every call
+    /// replaces the pending task, so it starts only after the camera stops.
+    fn schedule_raster_refresh(&self, dpr: f32, key: RasterKey, cx: &mut App) {
+        // One pending redraw per camera state: continuous frames must not keep
+        // cancelling the debounce before it fires.
+        if self.raster_pending.borrow().as_ref() == Some(&key) { return; }
+        self.raster_pending.replace(Some(key.clone()));
+        let weak = self.entity.clone();
+        let task = cx.spawn(async move |cx| {
+            cx.background_executor().timer(std::time::Duration::from_millis(150)).await;
+            // Snapshot only after the debounce, so gesture frames allocate nothing.
+            let Some((document, assets, scale, key)) = weak.update(cx, |view, _| {
+                let document = view.history.document();
+                let key = RasterKey::new(document, &view.assets, dpr, view.zoom);
+                let scale = raster_scale(document.width, document.height, dpr * view.zoom);
+                Some((document.clone(), view.assets.clone(), scale, key))
+            }).ok().flatten() else { return };
+            let started = std::time::Instant::now();
+            let rendered = cx.background_executor().spawn(async move {
+                let png = document_to_png(&document, &assets, scale)?;
+                let mut rgba = image::load_from_memory(&png).map_err(|error| error.to_string())?.into_rgba8();
+                for pixel in rgba.pixels_mut() { pixel.0.swap(0, 2); }
+                Ok::<_, String>(rgba)
+            }).await;
+            let elapsed = started.elapsed().as_secs_f64() * 1000.0;
+            let Ok(rgba) = rendered else { return };
+            weak.update(cx, |view, cx| {
+                // The camera may have moved on while the render ran.
+                let current = RasterKey::new(view.history.document(), &view.assets, dpr, view.zoom);
+                if view.raster_pending.borrow().as_ref() == Some(&key) {
+                    view.raster_pending.replace(None);
+                }
+                if current != key { return; }
+                view.raster_cache.replace(Some(RasterEntry {
+                    key: current, scale, image: Arc::new(RenderImage::new([Frame::new(rgba)])),
+                }));
+                if let Some(bench) = view.window_bench.as_ref() {
+                    bench.raster_renders.borrow_mut().push((bench.intervals.len(), scale, elapsed));
+                }
+                cx.notify();
+            }).ok();
+        });
+        self.raster_settle.replace(Some(task));
     }
 
     fn video_duration(&self) -> f32 {
@@ -1289,6 +1369,8 @@ impl EditorView {
         self.window_bench = Some(WindowBench {
             output, total: frames.max(3), last: now, started,
             first_frame_ms: None, intervals: Vec::new(), profile: PaintProfile::default(),
+            max_stretch: std::cell::Cell::new(1.0), last_stretch: std::cell::Cell::new(1.0),
+            raster_renders: std::cell::RefCell::new(Vec::new()),
         });
     }
 
@@ -1315,6 +1397,12 @@ impl EditorView {
                 "settle": bench_summary(&bench.intervals, "settle"),
                 "pan": bench_summary(&bench.intervals, "pan"),
                 "zoom": bench_summary(&bench.intervals, "zoom"),
+                "after": bench_summary(&bench.intervals, "after"),
+                "rasterMaxStretch": bench.max_stretch.get(),
+                "rasterLastStretch": bench.last_stretch.get(),
+                "rasterRenders": bench.raster_renders.borrow().iter()
+                    .map(|(frame, scale, ms)| serde_json::json!({ "frame": frame, "scale": scale, "ms": ms }))
+                    .collect::<Vec<_>>(),
                 "paint": bench.profile.to_json(),
                 "shapeCache": {
                     "hits": self.shape_cache.hits.get(),
@@ -1335,7 +1423,9 @@ impl EditorView {
             "zoom" => if let Some(origin) = self.stage_origin {
                 let center = point(origin.origin.x + origin.size.width / 2.0,
                     origin.origin.y + origin.size.height / 2.0);
-                self.zoom_at(center, if index % 2 == 0 { 1.02 } else { 0.98 });
+                // A monotonic ramp makes the preview blur visible until the
+                // settle redraw replaces it.
+                self.zoom_at(center, 1.03);
             },
             _ => {}
         }
@@ -2977,7 +3067,7 @@ impl EditorView {
             Some(_) => true,
             None => document.nodes.iter().any(|node| node.needs_compositing()),
         };
-        let rastered = use_raster && self.raster_preview(document, bounds, window);
+        let rastered = use_raster && self.raster_preview(document, bounds, window, cx);
         if !rastered {
         for node in &paint_document.nodes {
             if culled.contains(&node.id) { continue; }
@@ -5393,17 +5483,52 @@ struct ShapeCache {
 
 const SHAPE_CACHE_LIMIT: usize = 512;
 
-/// Cache key of the raster preview: document revision plus the asset payloads
-/// and the scale, which the revision cannot see.
-fn raster_key(document: &Document, assets: &[Asset], scale: f32) -> u64 {
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    document.revision().hash(&mut hasher);
-    for asset in assets {
-        asset.id.hash(&mut hasher);
-        asset.bytes.len().hash(&mut hasher);
+/// Identity of a cached page raster. Zoom is part of the key, so a stretched
+/// preview can never pass as the settled image.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RasterKey {
+    revision: u64,
+    assets: u64,
+    dpr: u32,
+    page: Option<String>,
+    zoom: u32,
+}
+
+impl RasterKey {
+    fn new(document: &Document, assets: &[Asset], dpr: f32, zoom: f32) -> Self {
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        for asset in assets {
+            asset.id.hash(&mut hasher);
+            asset.bytes.len().hash(&mut hasher);
+        }
+        Self {
+            revision: document.revision(),
+            assets: std::hash::Hasher::finish(&hasher),
+            dpr: dpr.to_bits(),
+            page: document.active_page_id(),
+            zoom: zoom.to_bits(),
+        }
     }
-    scale.to_bits().hash(&mut hasher);
-    std::hash::Hasher::finish(&hasher)
+
+    /// Same document, page and display density, only the zoom differs.
+    fn same_view(&self, other: &Self) -> bool {
+        self.revision == other.revision && self.assets == other.assets
+            && self.dpr == other.dpr && self.page == other.page
+    }
+}
+
+struct RasterEntry {
+    key: RasterKey,
+    /// Bitmap pixels per document unit.
+    scale: f32,
+    image: Arc<RenderImage>,
+}
+
+/// Scale for a preview bitmap: the wanted camera scale, capped by the
+/// per-viewport pixel budget so a deep zoom cannot exhaust memory.
+fn raster_scale(width: f32, height: f32, wanted: f32) -> f32 {
+    let budget = (16_777_216.0 / (width * height).max(1.0)).sqrt();
+    wanted.clamp(0.1, 8.0).min(budget).max(0.1)
 }
 
 /// One-entry cache for the flattened layer tree. Keyed by document revision,
@@ -8583,20 +8708,34 @@ mod tests {
     }
 
     #[test]
-    fn raster_keys_track_revisions_assets_and_scale() {
+    fn raster_keys_track_content_density_page_and_zoom() {
         let document = Document::new(100.0, 50.0);
         let assets = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3] }];
-        let base = raster_key(&document, &assets, 2.0);
-        assert_eq!(base, raster_key(&document, &assets, 2.0));
+        let base = RasterKey::new(&document, &assets, 2.0, 1.0);
+        assert_eq!(base, RasterKey::new(&document, &assets, 2.0, 1.0));
         // A document edit (any revision change) invalidates.
         let mut edited = document.clone();
         edited.touch();
-        assert_ne!(base, raster_key(&edited, &assets, 2.0));
+        assert_ne!(base, RasterKey::new(&edited, &assets, 2.0, 1.0));
         // Asset payload changes are outside the document but invalidate.
         let changed = vec![Asset { id: "a".into(), mime: "image/png".into(), bytes: vec![1, 2, 3, 4] }];
-        assert_ne!(base, raster_key(&document, &changed, 2.0));
-        // A different display scale invalidates.
-        assert_ne!(base, raster_key(&document, &assets, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &changed, 2.0, 1.0));
+        // Display density and zoom are part of the identity.
+        assert_ne!(base, RasterKey::new(&document, &assets, 1.0, 1.0));
+        assert_ne!(base, RasterKey::new(&document, &assets, 2.0, 2.0));
+        // A zoom-only change is still the same view, so it can reuse the bitmap.
+        assert!(base.same_view(&RasterKey::new(&document, &assets, 2.0, 2.0)));
+        assert!(!base.same_view(&RasterKey::new(&edited, &assets, 2.0, 1.0)));
+    }
+
+    #[test]
+    fn raster_scale_respects_the_pixel_budget() {
+        assert_eq!(raster_scale(100.0, 100.0, 2.0), 2.0);
+        // A deep zoom on a big page is capped rather than allocating gigabytes.
+        let scale = raster_scale(4000.0, 4000.0, 8.0);
+        assert!(scale < 8.0);
+        assert!((4000.0 * scale) * (4000.0 * scale) <= 16_777_216.0 + 1.0);
+        assert_eq!(raster_scale(10.0, 10.0, 0.0), 0.1);
     }
 
     #[test]
@@ -8868,13 +9007,15 @@ mod tests {
     }
 
     #[test]
-    fn bench_phases_split_into_thirds() {
-        assert_eq!(bench_phase(0, 90), "settle");
-        assert_eq!(bench_phase(29, 90), "settle");
-        assert_eq!(bench_phase(30, 90), "pan");
-        assert_eq!(bench_phase(59, 90), "pan");
-        assert_eq!(bench_phase(60, 90), "zoom");
-        assert_eq!(bench_phase(89, 90), "zoom");
+    fn bench_phases_split_into_quarters() {
+        assert_eq!(bench_phase(0, 120), "settle");
+        assert_eq!(bench_phase(29, 120), "settle");
+        assert_eq!(bench_phase(30, 120), "pan");
+        assert_eq!(bench_phase(59, 120), "pan");
+        assert_eq!(bench_phase(60, 120), "zoom");
+        assert_eq!(bench_phase(89, 120), "zoom");
+        assert_eq!(bench_phase(90, 120), "after");
+        assert_eq!(bench_phase(119, 120), "after");
     }
 
     #[test]
