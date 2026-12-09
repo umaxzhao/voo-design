@@ -59,6 +59,7 @@ export function presetToDocumentSystem(system) {
     nameKey: system.labelKey,
     descriptionKey: system.descriptionKey,
     coverImage: system.coverImage,
+    ...(system.previews ? { previews: system.previews } : {}),
     cardUrl: system.cardUrl ?? null,
     sourceName: system.sourceName,
     sourceUrl: system.sourceUrl,

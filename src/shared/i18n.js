@@ -1,5 +1,7 @@
 import criticalEn from "./i18n/core-en.js";
 import criticalZh from "./i18n/core-zh.js";
+import welcomeEn from "./i18n/welcome-en.js";
+import welcomeZh from "./i18n/welcome-zh.js";
 
 /**
  * Runtime i18n — English and Simplified Chinese.
@@ -38,7 +40,12 @@ export function resolveInitialLocale({ stored, languages, automated } = {}) {
 // The critical slice is tiny next to a round trip, and bootstrap must not wait
 // on the network before the first React render. Both shipped locales are
 // bundled so the decision stays synchronous.
-const CRITICAL_DICTIONARIES = { en: criticalEn, zh: criticalZh };
+// The welcome screen is the first paint; without its strings the type pills
+// reflow when the full dictionary lands, which is a visible layout shift.
+const CRITICAL_DICTIONARIES = {
+  en: { ...criticalEn, ...welcomeEn },
+  zh: { ...criticalZh, ...welcomeZh },
+};
 
 // Vite can replace this module while mounted React components still hold its
 // exports. Share the complete state with the replacement, including subscribers

@@ -8,6 +8,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
 import CommunityCoverImage from "../../src/canvas/components/community_cover_image.jsx";
+import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
 import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
 import {
   buildGenerationIntent,
@@ -51,6 +52,14 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(figma).not.toContain("community/brands/figma/kit.png");
     const linear = renderToStaticMarkup(<CommunityCoverImage style={{ id: "brand-linear" }} alt="" />);
     expect(linear).toContain("community/brand-references/thumbs/linear.png");
+  });
+
+  it("wires the brand catalog into the community styles", () => {
+    const brands = COMMUNITY_STYLE_PRESETS.filter((style) => String(style.id).startsWith("brand-"));
+    expect(brands.length).toBeGreaterThan(250);
+    const figma = brands.find((style) => style.id === "brand-figma");
+    expect(figma?.coverImage).toBe("community/brand-references/thumbs/figma.png");
+    expect(figma?.previews?.length).toBeGreaterThan(0);
   });
 
   it("lists desktop, phones and kit in the style dialog", () => {

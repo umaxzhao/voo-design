@@ -2,6 +2,8 @@ import { createSignatureDesignSystems } from "./design-system-signatures.js";
 import { createDiscoverDesignSystems } from "./design_systems_discover.js";
 import { GETDESIGN_MD_SYSTEMS } from "./getdesign_md_index.js";
 import { STRINGERS_STYLES } from "./stringers_styles_index.js";
+import { STRINGERS_BRANDS } from "./stringers_brands_index.js";
+import { BRAND_REFERENCE_SETS } from "./brand_reference_sets.js";
 import { SCREENBENCH_STYLES } from "./screenbench_styles_index.js";
 
 /** Artifact design systems. These tokens style generated canvases, not VOO chrome. */
@@ -41,6 +43,7 @@ function defineSystem(
     descriptionKey,
     keywords,
     coverImage: options.coverImage ?? null,
+    ...(options.previews ? { previews: options.previews } : {}),
     cardUrl: options.cardUrl ?? null,
     sourceName: options.sourceName ?? null,
     sourceUrl: options.sourceUrl ?? null,
@@ -112,6 +115,7 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
           mode: style.mode,
           appTypes: style.appTypes,
           coverImage: style.coverImage,
+          previews: style.previews,
           cardUrl: style.cardUrl,
           sourceName: style.sourceName || defaultSourceName,
           sourceUrl: style.sourceUrl,
@@ -136,10 +140,20 @@ function buildCatalogDesignSystems(styles, defaultSourceName) {
 export const GETDESIGN_MD_DESIGN_SYSTEMS = Object.freeze(
   buildCatalogDesignSystems(GETDESIGN_MD_SYSTEMS, "getdesign.md"),
 );
+/** Attach the generated cover/preview set to a brand catalog entry. */
+function brandWithReferences(style) {
+  const extra = BRAND_REFERENCE_SETS[style.slug];
+  return extra ? { ...style, coverImage: extra.coverImage, previews: extra.previews } : style;
+}
+
 export const STRINGERS_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(STRINGERS_STYLES, "Stringers"));
+export const STRINGERS_BRAND_DESIGN_SYSTEMS = Object.freeze(
+  buildCatalogDesignSystems(STRINGERS_BRANDS.map(brandWithReferences), "Stringers"),
+);
 export const SCREENBENCH_DESIGN_SYSTEMS = Object.freeze(buildCatalogDesignSystems(SCREENBENCH_STYLES, "ScreenBench"));
 export const CATALOG_DESIGN_SYSTEMS = Object.freeze({
   ...STRINGERS_DESIGN_SYSTEMS,
+  ...STRINGERS_BRAND_DESIGN_SYSTEMS,
   ...SCREENBENCH_DESIGN_SYSTEMS,
 });
 
