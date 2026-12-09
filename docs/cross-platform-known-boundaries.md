@@ -57,6 +57,7 @@ environment boundary of their own and are recorded separately under
 | Window creation on WSLg (`DISPLAY=:0`) | passes: process alive, `xdotool` finds window `VOO Create`, geometry 1440x900 |
 | Window creation under Xvfb | passes: same window, screenshot captured (1778 colors, mean 0.065) |
 | Screenshot on WSLg via `import -window` | fails: `unable to read X window image: Resource temporarily unavailable`; window position reported as negative offsets |
+| HiDPI (`GDK_SCALE=2`, Xvfb 2880x1800) | window and screenshot both 2880x1800; at `GDK_SCALE=1` both 1440x900 |
 | AppImage without FUSE | runs: no `fusermount` in WSL, the runtime falls back to self-extraction |
 | Package contents | desktop file, `.DirIcon`/PNG, `usr/bin/voo-design-tauri`, MCP resources at `usr/lib/VOO Create/mcp` |
 | `ldd` of the bundled binary | no missing shared libraries |
@@ -76,6 +77,16 @@ warnings in a headless session are expected.
 | Icons | `voo-design-tauri.png` at the AppDir root and `usr/share/icons/hicolor/512x512/apps/voo-design-tauri.png` |
 | MIME definition | `usr/share/mime/packages/application-x-voo.xml` is shipped from `src-tauri/linux/application-x-voo.xml` via `bundle.linux.appimage.files` (also configured for deb/rpm); it declares the `*.voo` glob and the `VOOBIN01` magic |
 | FUSE | absent in WSL; the AppImage runtime self-extracts and the app starts (window 1440x900 verified) |
+| File open from the shell | `voo` is recognized as `application/x-voo` (`gio info`) and `xdg-mime query default` resolves `voo-design-tauri.desktop`, but the tested AppImage (an older snapshot without the native editor) shows the welcome screen for both a command-line path and `xdg-open`. The legacy WebView path drains pending files only on macOS (`src/App.jsx`), while the current tree forwards `.voo` arguments to the native GPUI editor. A current AppImage is required to verify the native path |
+| `xdg-open` dispatch | exits 3 and falls back to a browser in this headless WSL session (no desktop session); `gio mime` also reports no default even though `xdg-mime` does |
+
+## Follow-ups for the unverified items
+
+- `Categories`: patch the generated AppImage desktop file in a post-bundle step, or publish a deb/rpm, where `desktopTemplate` is supported; otherwise request AppImage template support upstream.
+- WSLg screenshots: capture under Xvfb (works today), or use a Wayland screencopy tool; `import` cannot read the WSLg window.
+- Native file dialog: needs a desktop session or AT-SPI (install `at-spi2-core` and drive it with `pyatspi`/`dogtail`); the app has no global Open shortcut.
+- Drag and drop: needs a real file manager or an Xdnd source; `xdotool` cannot inject a file drop.
+- File open on Linux: verify with an AppImage built from the current tree (native editor bundled); the legacy path needs pending files to be drained on non-macOS platforms too.
 
 ## Not yet measured
 
@@ -83,7 +94,7 @@ Recorded so they are not mistaken for verified behavior:
 
 - native open/save dialogs and file drag-and-drop on Linux
 - window controls, title bar and maximize state under a real window manager
-- IME input, HiDPI scaling, tray icon
+- IME input, tray icon
 - hardware GPU rendering and real (non-software) FPS
 - AppImage installation via a desktop environment (desktop entry, icon cache)
 
