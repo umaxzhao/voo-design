@@ -40,6 +40,22 @@ Run after the current r6 work is closed.
 - `tool_execution_failed` means it chose tools but the run did not complete.
 - A prose-only reply or unrelated tool calls is a failure.
 
+## r7 rerun
+
+Do not repeat the no-gateway probe. Once the r7 instance exposes the MCP
+gateway and write scope:
+
+1. Run the acceptance with the same brief.
+2. Merge the new report with the previous one:
+   `node .\merge-acceptance-report.mjs .\reports\blocked-mcp-gateway.json .\reports\storyboard-agent.json`
+3. Run `node .\package-check.mjs .\reports\storyboard-agent.json.merged.json --allow-structural-only`.
+
+The merge keeps the recorded Qwen `storyboard_edit {op:read}` evidence when the
+new run is environment-blocked. If the model then chooses trim/export, the new
+`modelChose`/`callOrder` replace the old ones and the MP4/SRT artifacts must pass
+the full gate. `npm run accept:state` in CI asserts that a blocked state never
+loses that evidence and that `status.json` agrees with the report.
+
 ## Known limits
 
 - The PowerShell wrapper was authored on macOS and has not been executed there

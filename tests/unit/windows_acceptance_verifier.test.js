@@ -117,6 +117,36 @@ describe("Windows acceptance verifier", () => {
     }
   });
 
+  it("merges an r7 blocked rerun without losing model evidence or a prior pass", () => {
+    const { dir, report } = fixture();
+    try {
+      const previousBlocked = path.join(dir, "previous-blocked.json");
+      fs.writeFileSync(previousBlocked, JSON.stringify({
+        status: "blocked_mcp_gateway_missing",
+        realModel: { model: "qwen4-35b-a3b-iq4xs", probeResult: 'The model autonomously returned tool_calls: storyboard_edit {"op":"read"}.' },
+        modelChose: [], callOrder: [], artifacts: {},
+      }));
+      const nextBlocked = path.join(dir, "next-blocked.json");
+      fs.writeFileSync(nextBlocked, JSON.stringify({ status: "blocked_mcp_gateway_missing", blockingReason: "r7 gateway still missing", modelChose: [], callOrder: [], artifacts: {} }));
+      const mergedBlocked = path.join(dir, "merged-blocked.json");
+      const merge = (a, b, out) => spawnSync(process.execPath, ["deliverables/windows-storyboard-acceptance/merge-acceptance-report.mjs", a, b, out], { encoding: "utf8" });
+      expect(merge(previousBlocked, nextBlocked, mergedBlocked).status).toBe(0);
+      const blocked = verifyReport(mergedBlocked, { allowStructuralOnly: true });
+      expect(blocked.classification).toBe("blocked_environment");
+      expect(blocked.summary.modelEvidence).toContain("storyboard_edit");
+
+      const previousPassed = path.join(dir, "previous-passed.json");
+      fs.writeFileSync(previousPassed, JSON.stringify(report));
+      const mergedPassed = path.join(dir, "merged-passed.json");
+      expect(merge(previousPassed, nextBlocked, mergedPassed).status).toBe(0);
+      const passed = verifyReport(mergedPassed, { allowStructuralOnly: true });
+      expect(passed.classification).toBe("passed");
+      expect(passed.summary.mp4?.path).toBe(report.artifacts.mp4Path);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("hard-gates a real report through package-check and writes the summary", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-package-"));
     try {

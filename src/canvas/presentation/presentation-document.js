@@ -1,5 +1,5 @@
 /** Page type of an image-editor page in a presentation document. */
-const IMAGE_EDITOR_PAGE_TYPE = "imageAsset";
+const IMAGE_EDITOR_PAGE_TYPE = "imageEditor";
 
 const PRESENTATION_VERSION = 1;
 

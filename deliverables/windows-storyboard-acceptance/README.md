@@ -63,6 +63,14 @@ and token/key redaction against fake local servers.
 node .\package-check.mjs --allow-structural-only
 ```
 
+For an r7 rerun, merge first so a blocked environment cannot erase prior model
+evidence:
+
+```powershell
+node .\merge-acceptance-report.mjs .\reports\blocked-mcp-gateway.json .\reports\storyboard-agent.json
+node .\package-check.mjs --report .\reports\storyboard-agent.json.merged.json --allow-structural-only
+```
+
 `package-check.mjs` writes `ACCEPTANCE.md` (short owner-readable summary) and
 `status.json` with one of: `passed`, `blocked_environment`,
 `model_did_not_select`, `tool_execution_failed`. It exits non-zero unless the

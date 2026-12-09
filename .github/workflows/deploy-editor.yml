@@ -54,6 +54,7 @@ jobs:
           path: ${{ runner.temp }}/voo-window-evidence/
           if-no-files-found: ignore
       - run: npm test
+      - run: npm run accept:state
       - uses: actions/upload-artifact@v4
         with:
           name: editor-dist

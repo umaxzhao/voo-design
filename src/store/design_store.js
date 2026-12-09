@@ -53,6 +53,8 @@ function documentSnapshot(state) {
 
 let pageCounter = 0;
 
+import { validatePresentationMetadata } from "../canvas/presentation/presentation-document.js";
+
 export const useDesignStore = create((set, get) => {
   const cameraBatcher = createCameraRafBatcher({
     getCamera: () => get().editorCamera,
@@ -102,6 +104,7 @@ export const useDesignStore = create((set, get) => {
         activeDocumentId: null,
         welcomeOpen: true,
         openDocuments: [],
+        editingPresentationId: null,
         nodes: [],
         edges: [],
         images: {},
@@ -186,6 +189,12 @@ export const useDesignStore = create((set, get) => {
       }
       return;
     }
+    // A presentation page brings its owner into presentation mode; nothing
+    // else ever set editingPresentationId, so imported decks were unreachable.
+    const page = current.nodes.find((node) => node.id === id);
+    const ownerId = page?.data?.presentationOwnerId ?? (page?.data?.presentation ? id : null);
+    const owner = ownerId ? current.nodes.find((node) => node.id === ownerId) : null;
+    const editingPresentationId = owner?.data?.presentation ? ownerId : null;
     cameraBatcher.flush();
     set((state) => ({
       // A canvas click focuses what is already on screen. Restoring a page
@@ -197,6 +206,7 @@ export const useDesignStore = create((set, get) => {
       editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
       pendingArtboardFitId: preserveCamera ? null : (state.editorPageCameras[id] ? null : id),
       editingNodeId: id,
+      editingPresentationId,
       // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
       editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
     }));
@@ -732,15 +742,43 @@ export const useDesignStore = create((set, get) => {
           editorDoc: promoteFixedPageToFrame(
             page.sceneDoc || page.document || createDocument(DEFAULT_WIDTH, DEFAULT_HEIGHT, "transparent"),
           ),
+          ...(page.presentationOwnerId
+            ? { presentationOwnerId: page.presentationOwnerId }
+            : {}),
+          ...(page.presentation ? { presentation: page.presentation } : {}),
         },
       }));
       const nextIds = nextNodes.map((n) => n.id);
       const nextFocused = doc.editingNodeId && nextIds.includes(doc.editingNodeId) ? doc.editingNodeId : nextIds[0];
+      // Reopen straight into presentation mode when the focused page belongs
+      // to an owner that actually carries presentation data.
+      const focusedNode = nextNodes.find((node) => node.id === nextFocused);
+      const focusedOwner = focusedNode?.data?.presentationOwnerId
+        ? nextNodes.find((node) => node.id === focusedNode.data.presentationOwnerId)
+        : focusedNode?.data?.presentation
+          ? focusedNode
+          : null;
+      // Invalid metadata must not enter presentation mode and fail later at
+      // export; an older valid deck without a version is migrated on open.
+      let editingPresentationId = null;
+      if (focusedOwner?.data?.presentation) {
+        const raw = focusedOwner.data.presentation;
+        const presentation = raw.version == null ? { ...raw, version: 1 } : raw;
+        focusedOwner.data.presentation = presentation;
+        try {
+          validatePresentationMetadata(presentation);
+          const pages = nextNodes.filter((node) => presentation.pageIds.includes(node.id));
+          if (pages.length === presentation.pageIds.length) editingPresentationId = focusedOwner.id;
+        } catch {
+          editingPresentationId = null;
+        }
+      }
       set({
         nodes: nextNodes,
         // Pages are separate workspaces; only the current page is on stage.
         editingNodeIds: [nextFocused],
         editingNodeId: nextFocused,
+        editingPresentationId,
         pendingArtboardFitId: nextFocused,
         editorArtboardLayouts: doc.editorArtboardLayouts || {},
         editorCamera: doc.editorCamera || { panX: 0, panY: 0, zoom: 1 },

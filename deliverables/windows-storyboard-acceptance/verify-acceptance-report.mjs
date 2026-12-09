@@ -11,6 +11,15 @@ import { pathToFileURL } from "node:url";
 
 const storyboardTools = new Set(["storyboard_edit", "clip_edit"]);
 
+/** A missing gateway/build is an environment block, not a model choice. */
+export function isEnvironmentBlocked(report) {
+  return Boolean(
+    report?.blockingReason ||
+      /blocked|gateway_missing|environment/i.test(String(report?.status ?? "")) ||
+      report?.mcpGateway?.port8787Listening === false,
+  );
+}
+
 /** @returns {{ok: boolean, failures: string[], warnings: string[], summary: object}} */
 export function verifyReport(reportPath, { allowStructuralOnly = false, env = process.env } = {}) {
   const failures = [];
@@ -29,10 +38,7 @@ export function verifyReport(reportPath, { allowStructuralOnly = false, env = pr
       : typeof report.modelEvidence === "string"
         ? report.modelEvidence
         : null;
-  const blockedEvidence =
-    Boolean(report.blockingReason) ||
-    /blocked|gateway_missing|environment/i.test(String(report.status ?? "")) ||
-    report.mcpGateway?.port8787Listening === false;
+  const blockedEvidence = isEnvironmentBlocked(report);
   if (!chosen.length) {
     failures.push(
       blockedEvidence

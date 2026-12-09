@@ -353,6 +353,12 @@ export async function buildProjectVooFile({
       canvasType: node.data?.canvasType || "design",
       sceneDoc,
       layout: store.editorArtboardLayouts?.[node.id] || null,
+      // Presentation metadata must survive save/load or decks reopen as
+      // ordinary pages. Plain pages carry neither key.
+      ...(node.data?.presentationOwnerId
+        ? { presentationOwnerId: node.data.presentationOwnerId }
+        : {}),
+      ...(node.data?.presentation ? { presentation: node.data.presentation } : {}),
     };
   });
 

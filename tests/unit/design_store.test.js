@@ -143,3 +143,75 @@ describe("useDesignStore Standalone Decoupled Store", () => {
     expect(useDesignStore.getState().welcomeOpen).toBe(true);
   });
 });
+
+describe("presentation editing entry", () => {
+  it("enters presentation mode for an owner page and leaves it for plain pages", () => {
+    const owner = { id: "owner", type: "imageEditor", data: { presentation: { width: 1920, height: 1080, pageIds: ["slide-1"] } } };
+    const slide = { id: "slide-1", type: "imageEditor", data: { presentationOwnerId: "owner" } };
+    const plain = { id: "plain", type: "imageEditor", data: {} };
+    useDesignStore.setState({ nodes: [owner, slide, plain], editingNodeId: "plain", editingNodeIds: ["plain"], editingPresentationId: null });
+    useDesignStore.getState().focusEditorPage("slide-1");
+    expect(useDesignStore.getState().editingPresentationId).toBe("owner");
+    useDesignStore.getState().focusEditorPage("plain");
+    expect(useDesignStore.getState().editingPresentationId).toBeNull();
+  });
+
+  it("ignores an owner that no longer exists", () => {
+    const orphan = { id: "slide-2", type: "imageEditor", data: { presentationOwnerId: "gone" } };
+    useDesignStore.setState({ nodes: [orphan], editingNodeId: null, editingNodeIds: [], editingPresentationId: "stale" });
+    useDesignStore.getState().focusEditorPage("slide-2");
+    expect(useDesignStore.getState().editingPresentationId).toBeNull();
+  });
+});
+
+describe("presentation metadata round trip", () => {
+  const owner = { id: "owner", label: "deck", canvasType: "design", sceneDoc: { version: 2, width: 393, height: 852, nodes: [] }, presentation: { width: 393, height: 852, pageIds: ["slide-1"] } };
+  const slide = { id: "slide-1", label: "slide", canvasType: "design", sceneDoc: { version: 2, width: 393, height: 852, nodes: [] }, presentationOwnerId: "owner" };
+  const plain = { id: "plain", label: "plain", canvasType: "design", sceneDoc: { version: 2, width: 393, height: 852, nodes: [] } };
+
+  it("restores presentation metadata and enters presentation mode", () => {
+    useDesignStore.getState().loadVooProject({
+      vooData: { document: { version: 2, width: 393, height: 852, pages: [owner, slide, plain], editingNodeId: "slide-1" } },
+      fileName: "deck.voo",
+    });
+    const state = useDesignStore.getState();
+    expect(state.nodes.find((n) => n.id === "owner").data.presentation).toEqual({ ...owner.presentation, version: 1 });
+    expect(state.nodes.find((n) => n.id === "slide-1").data.presentationOwnerId).toBe("owner");
+    expect(state.nodes.find((n) => n.id === "plain").data.presentationOwnerId).toBeUndefined();
+    expect(state.editingPresentationId).toBe("owner");
+  });
+
+  it("stays a plain project for old files and broken owners", () => {
+    useDesignStore.getState().loadVooProject({
+      vooData: { document: { version: 2, width: 393, height: 852, pages: [plain], editingNodeId: "plain" } },
+      fileName: "old.voo",
+    });
+    expect(useDesignStore.getState().editingPresentationId).toBeNull();
+
+    const orphan = { ...slide, id: "slide-2", presentationOwnerId: "gone" };
+    useDesignStore.getState().loadVooProject({
+      vooData: { document: { version: 2, width: 393, height: 852, pages: [orphan], editingNodeId: "slide-2" } },
+      fileName: "orphan.voo",
+    });
+    expect(useDesignStore.getState().editingPresentationId).toBeNull();
+  });
+});
+
+describe("formal save to open round trip", () => {
+  it("keeps presentation metadata through buildProjectVooFile", async () => {
+    const { buildProjectVooFile } = await import("../../src/canvas/store/project_io.js");
+    const ownerNode = { id: "owner", type: "imageEditor", data: { label: "deck", canvasType: "design", editorDoc: { version: 2, width: 393, height: 852, nodes: [] }, presentation: { width: 393, height: 852, pageIds: ["slide"] } } };
+    const slideNode = { id: "slide", type: "imageEditor", data: { label: "slide", canvasType: "design", editorDoc: { version: 2, width: 393, height: 852, nodes: [] }, presentationOwnerId: "owner" } };
+    const plainNode = { id: "plain", type: "imageEditor", data: { label: "plain", canvasType: "design", editorDoc: { version: 2, width: 393, height: 852, nodes: [] } } };
+    const store = { nodes: [ownerNode, slideNode, plainNode], editorArtboardLayouts: {}, editorCamera: { panX: 0, panY: 0, zoom: 1 }, canvasBackgroundColor: "#525252", images: {}, editingNodeId: "slide" };
+    const { vooFile } = await buildProjectVooFile({ store, enginesRef: { current: new Map() }, snapshotsRef: { current: new Map() } });
+    const pages = vooFile.document.pages;
+    expect(pages.find((p) => p.id === "owner").presentation).toEqual(ownerNode.data.presentation);
+    expect(pages.find((p) => p.id === "slide").presentationOwnerId).toBe("owner");
+    expect(pages.find((p) => p.id === "plain").presentation).toBeUndefined();
+    expect(pages.find((p) => p.id === "plain").presentationOwnerId).toBeUndefined();
+
+    useDesignStore.getState().loadVooProject({ vooData: vooFile, fileName: "roundtrip.voo" });
+    expect(useDesignStore.getState().editingPresentationId).toBe("owner");
+  });
+});

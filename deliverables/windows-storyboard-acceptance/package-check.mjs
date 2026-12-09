@@ -22,6 +22,7 @@ const required = [
   "status.json",
   "record-status.mjs",
   "verify-acceptance-report.mjs",
+  "merge-acceptance-report.mjs",
   "protocol-test/protocol-check.mjs",
 ];
 let failed = false;
