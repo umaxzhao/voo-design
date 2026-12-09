@@ -38,7 +38,7 @@ describe('container selection chrome',()=>{
 });
 
 describe('one CSS pixel selection frame', () => {
- it.each([1, 2])('preserves the inset and 8 × 8 handles at %ix DPR', (dpr) => {
+ it.each([1, 2])('preserves the inset and 6 × 6 handles at %ix DPR', (dpr) => {
   // The renderer scales the backing context by DPR; chrome uses CSS coordinates.
   const strokes = [];
   const fills = [];
@@ -49,20 +49,36 @@ describe('one CSS pixel selection frame', () => {
   };
   drawSelection(ctx, { x: 10, y: 20, width: 100, height: 60 },
    { zoom: 1, panX: 0, panY: 0 }, true);
-  expect(strokes[0]).toEqual({ rect: [10.5, 20.5, 98.5, 58.5], width: 1 });
+  expect(strokes[0]).toEqual({ rect: [10.5, 20.5, 100, 60], width: 1 });
+  // Corners and edge midpoints sit on the stroked centreline.
+  expect(fills.map((rect) => [rect[0] + 3, rect[1] + 3])).toEqual([
+   [10.5, 20.5],
+   [60.5, 20.5],
+   [110.5, 20.5],
+   [110.5, 50.5],
+   [110.5, 80.5],
+   [60.5, 80.5],
+   [10.5, 80.5],
+   [10.5, 50.5],
+  ]);
+  // An inside stroke is drawn half its width in from the box, so the
+  // corner squares follow that line instead of the geometric edge.
+  strokes.length = 0;
+  fills.length = 0;
+  drawSelection(ctx, { x: 10, y: 20, width: 100, height: 60 },
+   { zoom: 1, panX: 0, panY: 0 }, true,
+   { kind: 'rect', isFrame: true, x: 10, y: 20, width: 100, height: 60, stroke: '#000', strokeWidth: 1, strokeAlign: 'inside' });
+  expect(strokes[0].rect).toEqual([10.5, 20.5, 99, 59]);
+  expect(fills[0].slice(0, 2)).toEqual([7.5, 17.5]);
   // The left/top stroke starts exactly on the integer CSS boundary.
   expect((strokes[0].rect[0] - strokes[0].width / 2) * dpr).toBe(10 * dpr);
   expect(strokes[0].width * dpr).toBe(dpr);
-  expect(fills).toHaveLength(4);
+  expect(fills).toHaveLength(8);
   for (const [index, rect] of fills.entries()) {
-   expect(rect.slice(2)).toEqual([8, 8]);
-   expect(strokes[index + 1]).toEqual({ rect, width: 1 });
-   expect(rect.slice(2).map(size => size * dpr)).toEqual([8 * dpr, 8 * dpr]);
+   expect(rect.slice(2)).toEqual([6, 6]);
+   expect(strokes[index + 1]).toEqual({ rect, width: 2 });
+   expect(rect.slice(2).map(size => size * dpr)).toEqual([6 * dpr, 6 * dpr]);
   }
-  // Existing paintHandle rounding adds 1 CSS px after frameCentre's 0.5 px
-  // inset. Handles still cover the frame corners; preserve that placement.
-  expect(fills[0]).toEqual([7.5, 17.5, 8, 8]);
-  expect(fills[0][0] + 4 - strokes[0].rect[0]).toBe(1);
  });
 });
 

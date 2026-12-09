@@ -8,7 +8,7 @@ export const WORKSPACE_BACKGROUND = "#525252";
 /** Selection chrome, in screen pixels so it never scales with the zoom. */
 export const SELECTION_COLOR = "#b2ffd6";
 
-export const HANDLE_SIZE = 8;
+export const HANDLE_SIZE = 6;
 const HANDLE_HIT_SLOP = 4;
 
 /** How far from a handle centre a pointer still grabs it, in screen pixels. */

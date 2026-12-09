@@ -1599,7 +1599,6 @@ select {
 }
 
 .voo-generating-border {
-  position: relative;
   isolation: isolate;
   border-radius: inherit;
   --voo-generating-border-width: 1px;

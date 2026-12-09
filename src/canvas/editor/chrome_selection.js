@@ -28,39 +28,76 @@ import {
 
 /** Selection chrome stays one CSS pixel wide at every canvas zoom. */
 const FRAME_WIDTH = 1;
-const HANDLE_RING_WIDTH = 1;
-/** Inset half a pixel so a one-pixel stroke lands on device pixel edges. */
-function strokeCrispRect(ctx, x, y, width, height) {
-  const left = Math.round(x) + FRAME_WIDTH / 2;
-  const top = Math.round(y) + FRAME_WIDTH / 2;
-  const right = Math.round(x + width);
-  const bottom = Math.round(y + height);
-  ctx.strokeRect(
+const HANDLE_RING_WIDTH = 2;
+/** Below this on-screen span the eight resize handles would overlap; hide them like Figma. */
+const MIN_HANDLE_SPAN = 36;
+/**
+ * The 1px selection stroke. Centre it on the visible stroke, not the node's
+ * geometric edge: a centred stroke hangs half its width outside the box, an
+ * inside stroke hangs inward, and an outside stroke hangs outward. Corner
+ * squares then sit on that same line.
+ */
+function strokeBox(x, y, width, height, align = "center", strokeWidth = 0) {
+  const half = align === "center" ? 0 : Math.max(0, Number(strokeWidth) || 0) / 2;
+  const outward = align === "outside" ? half : align === "inside" ? -half : 0;
+  // A 1px stroke is crisp only when its centre sits on a half pixel. Snap a
+  // centreline that landed on an integer; leave one that is already centred.
+  const crisp = (centre) => {
+    const rounded = Math.round(centre);
+    return Math.abs(centre - rounded) < 1e-6 ? rounded + FRAME_WIDTH / 2 : centre;
+  };
+  const left = crisp(x - outward);
+  const top = crisp(y - outward);
+  const right = crisp(x + width + outward);
+  const bottom = crisp(y + height + outward);
+  return {
     left,
     top,
-    right - left - FRAME_WIDTH,
-    bottom - top - FRAME_WIDTH,
-  );
+    right,
+    bottom,
+    width: Math.max(0, right - left),
+    height: Math.max(0, bottom - top),
+  };
 }
 
-/** Align handle centres with the inset outline. */
-function frameCentre(point) {
+/** How far the painted stroke sits from the node's geometric edge. */
+function selectionStroke(node) {
+  const width = Math.max(0, Number(node?.strokeWidth) || 0);
+  if (!width || node?.stroke === "none" || node?.strokeHidden) return { align: "center", width: 0 };
+  const align = node?.strokeAlign === "inside" || node?.strokeAlign === "outside"
+    ? node.strokeAlign
+    : "center";
+  return { align, width };
+}
+
+function strokeCrispRect(ctx, x, y, width, height, stroke) {
+  const box = strokeBox(x, y, width, height, stroke?.align, stroke?.width);
+  ctx.strokeRect(box.left, box.top, box.width, box.height);
+}
+
+/** Put a handle on the same centreline as the stroked selection frame. */
+function frameCentre(point, screen, stroke) {
+  const box = strokeBox(screen.x, screen.y, screen.width, screen.height, stroke?.align, stroke?.width);
+  const onLeft = point.x <= screen.x + 0.01;
+  const onRight = point.x >= screen.x + screen.width - 0.01;
+  const onTop = point.y <= screen.y + 0.01;
+  const onBottom = point.y >= screen.y + screen.height - 0.01;
   return {
-    x: Math.round(point.x) + FRAME_WIDTH / 2,
-    y: Math.round(point.y) + FRAME_WIDTH / 2,
+    x: onLeft ? box.left : onRight ? box.right : (box.left + box.right) / 2,
+    y: onTop ? box.top : onBottom ? box.bottom : (box.top + box.bottom) / 2,
   };
 }
 
 /** One resize handle: a white square inside a selection-coloured ring. */
 function paintHandle(ctx, point, color, size = HANDLE_SIZE) {
   const half = size / 2;
-  const px = Math.round(point.x);
-  const py = Math.round(point.y);
+  const x = point.x - half;
+  const y = point.y - half;
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(px - half + 0.5, py - half + 0.5, size, size);
+  ctx.fillRect(x, y, size, size);
   ctx.strokeStyle = color;
   ctx.lineWidth = HANDLE_RING_WIDTH;
-  ctx.strokeRect(px - half + 0.5, py - half + 0.5, size, size);
+  ctx.strokeRect(x, y, size, size);
 }
 
 /**
@@ -153,12 +190,21 @@ export function drawSelection(
     );
   } else {
     const screen = docToScreenRect(rect, viewport);
-    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height);
-    // Same inset the frame got, so handle and frame share a centreline.
-    screenHandles = handlePoints(screen).map(frameCentre);
+    const stroke = selectionStroke(node);
+    strokeCrispRect(ctx, screen.x, screen.y, screen.width, screen.height, stroke);
+    // Same centreline the frame was stroked on, including the far edges.
+    screenHandles = handlePoints(screen).map((point) => frameCentre(point, screen, stroke));
   }
 
-  if (withHandles) {
+  // Figma hides the resize handles once the selection is too small on screen to
+  // grab one without hitting its neighbours. The outline and size label stay.
+  const handleSpan = screenHandles?.length
+    ? Math.max(
+        Math.max(...screenHandles.map((point) => point.x)) - Math.min(...screenHandles.map((point) => point.x)),
+        Math.max(...screenHandles.map((point) => point.y)) - Math.min(...screenHandles.map((point) => point.y)),
+      )
+    : Infinity;
+  if (withHandles && handleSpan >= MIN_HANDLE_SPAN) {
     screenHandles.forEach((point) => paintHandle(ctx, point, strokeColor));
 
     // Render rotation handle stem and grip knob matching rotationHandleGeometry (never on a Frame)
@@ -343,7 +389,7 @@ export function drawSelectionSet(ctx, nodes, viewport) {
     // and on the frame's centreline, same as the axis-aligned case.
     ctx.setLineDash([]);
     handlePoints(box).forEach((point) =>
-      paintHandle(ctx, frameCentre(point), SELECTION_COLOR),
+      paintHandle(ctx, frameCentre(point, box), SELECTION_COLOR),
     );
   }
 
