@@ -104,7 +104,6 @@ function percentiles(values, ps) {
   const aiB = aiRequest("long-b", "请分析一张瑞士风格海报的网格、字号层级和留白，写 800 字。", 700);
   report.engineProbes.duringStart = await probeEngine();
 
-  const downloadPromise = page.waitForEvent("download", { timeout: 420000 }).catch(() => null);
   const exportStarted = Date.now();
   await page.getByTestId("titlebar-export").click();
   const dialog = page.getByTestId("design-export-dialog");
@@ -113,19 +112,17 @@ function percentiles(values, ps) {
   const oneX = dialog.getByRole("button", { name: "1×", exact: true });
   if (await oneX.count()) await oneX.click();
   await dialog.getByRole("button", { name: "导出", exact: true }).click();
-  const download = await downloadPromise;
   let mp4Path = null;
-  if (download) {
-    mp4Path = `${OUT}/contended-export.mp4`;
-    await download.saveAs(mp4Path);
-  } else {
-    const dir = "C:/Users/root/Downloads";
-    if (fs.existsSync(dir)) {
+  const deadline = Date.now() + 420000;
+  while (Date.now() < deadline && !mp4Path) {
+    for (const dir of ["C:/Users/root/Downloads", "C:/Data/contention"]) {
+      if (!fs.existsSync(dir)) continue;
       const newest = fs.readdirSync(dir).map((name) => ({ name, full: `${dir}/${name}`, at: fs.statSync(`${dir}/${name}`).mtimeMs })).filter((entry) => entry.name.toLowerCase().endsWith(".mp4")).sort((a, b) => b.at - a.at)[0];
-      if (newest && newest.at > exportStarted - 5000) mp4Path = newest.full;
+      if (newest && newest.at > exportStarted - 2000) { mp4Path = newest.full; break; }
     }
+    if (!mp4Path) await sleep(1000);
   }
-  report.export = { ms: Date.now() - exportStarted, downloadEvent: Boolean(download), mp4Path };
+  report.export = { ms: Date.now() - exportStarted, mp4Path };
   if (mp4Path && fs.existsSync(mp4Path)) {
     const bytes = fs.readFileSync(mp4Path);
     report.export.bytes = bytes.length;
