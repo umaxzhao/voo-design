@@ -308,6 +308,63 @@ try {
   }
   const finalTree = await readTree(status.url, status.token);
   if (finalTree.totalCount !== baseline.totalCount) throw new Error("Read-only mode left a changed canvas");
+
+  await manager.setScope("write");
+  const nanoSample = {
+    version: 1, kind: "nano-banana-layers",
+    layers: [
+      { id: "nano-title", name: "Nano Title", type: "text", x: 20, y: 20, width: 220, height: 40, text: "Nano Title", style: { fill: "#ffffff", fontSize: 24, fontWeight: "700" } },
+      { id: "nano-card", name: "Nano Card", type: "shape", kind: "rect", x: 0, y: 0, width: 300, height: 160, fill: "#101014" },
+      { id: "nano-dot", name: "Nano Dot", type: "image", assetId: "asset-1", x: 10, y: 10, width: 32, height: 32 },
+    ],
+    assets: { "asset-1": { id: "asset-1", mime: "image/png", dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==" } },
+  };
+  await page.evaluate(async (sample) => {
+    const mod = await import("/src/canvas/components/browser_drawer/nano_banana_import.js");
+    await mod.importNanoBananaDesign({ parsed: sample, engine: window.__vooEditor, canCommit: () => true });
+  }, nanoSample);
+  const flattenNano = (tree) => {
+    const found = [];
+    const walk = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (node.id) found.push(node);
+      for (const child of node.children ?? []) walk(child);
+    };
+    for (const layer of tree.layers ?? []) walk(layer);
+    return found;
+  };
+  const readNanoRaw = async () => {
+    const reply = await callTool(status.url, status.token, "inspect_layer_tree", { depth: 8 });
+    if (reply?.isError) throw new Error(`MCP inspect failed: ${resultText(reply)}`);
+    const rawText = resultText(reply) || "{}";
+    const flat = flattenNano(JSON.parse(rawText));
+    if (!flat.some((node) => node.kind === "text")) {
+      fs.writeFileSync("/private/tmp/nano-inspect-raw.json", rawText);
+      fs.writeFileSync("/private/tmp/nano-doc-nodes.json", JSON.stringify(await page.evaluate(() => Object.values(window.__vooEditor.getDocument()?.nodes || {})), null, 2));
+    }
+    return flat;
+  };
+  const nanoText = await page.evaluate(() => {
+    const node = Object.values(window.__vooEditor.getDocument()?.nodes || {}).find((item) => item.kind === "text");
+    return node ? { id: node.id, text: node.text } : null;
+  });
+  if (!nanoText) throw new Error("Document has no Nano Banana text node");
+  const readNanoText = async () => {
+    const reply = await callTool(status.url, status.token, "inspect_layer_tree", { layerId: nanoText.id, depth: 1 });
+    if (reply?.isError) throw new Error(`MCP inspect failed: ${resultText(reply)}`);
+    return JSON.parse(resultText(reply) || "{}")?.root?.textContent;
+  };
+  const originalNanoText = await readNanoText();
+  await callTool(status.url, status.token, "mutate_layer_text", { layerId: nanoText.id, patch: { text: "Nano Changed" } });
+  const changedNanoText = await readNanoText();
+  if (changedNanoText !== "Nano Changed") throw new Error(`MCP text mutation failed: ${JSON.stringify(changedNanoText)}`);
+  await callTool(status.url, status.token, "undo", {});
+  const undoneNanoText = await readNanoText();
+  if (undoneNanoText !== originalNanoText) throw new Error(`One undo did not restore the import: ${JSON.stringify(undoneNanoText)}`);
+  const nanoExport = await callTool(status.url, status.token, "export_layers", { layerIds: [nanoText.id] });
+  if (nanoExport?.isError) throw new Error(`Nano Banana export failed: ${resultText(nanoExport)}`);
+  console.log(JSON.stringify({ nanoMcp: { original: originalNanoText, modified: changedNanoText, undone: undoneNanoText, exported: true } }));
+
   failed = false;
   console.log("MCP gateway headless e2e passed");
 } finally {
