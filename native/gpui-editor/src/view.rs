@@ -4608,30 +4608,86 @@ fn adjustment_filter(node: &Node) -> Option<String> {
     Some(format!("    <filter id=\"adjust-{}\" x=\"-10%\" y=\"-10%\" width=\"120%\" height=\"120%\">\n{primitives}    </filter>\n", node.id))
 }
 
+/// An effect entry only when it is enabled.
+fn effect_enabled(value: Option<&Value>) -> Option<&Value> {
+    value.filter(|value| value.get("enabled").and_then(Value::as_bool) == Some(true))
+}
+
 fn svg_node_effects(node: &Node) -> Option<String> {
     let effects = node.extra.get("effects");
+    let enabled = effect_enabled;
+    let unit = |value: &Value, key: &str| value.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    let text = |value: &Value, key: &str| value.get(key).and_then(Value::as_str).unwrap_or("#000000").to_owned();
     let mut primitives = String::new();
-    if let Some(shadow) = effects.and_then(|effects| effects.get("shadow")).and_then(Value::as_object)
-        .filter(|shadow| shadow.get("enabled").and_then(Value::as_bool) == Some(true))
+    let mut layers: Vec<&str> = Vec::new();
+
+    if let Some(shadow) = enabled(effects.and_then(|effects| effects.get("shadow"))
+        .or_else(|| node.extra.get("shadow")))
     {
-        let value = |key: &str| shadow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
         primitives.push_str(&format!(
-            "      <feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
-            value("offsetX"), value("offsetY"), (value("blur") / 2.0).max(0.0),
-            shadow.get("color").and_then(Value::as_str).unwrap_or("#000000"),
-            (shadow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+            "      <feDropShadow dx=\"{}\" dy=\"{}\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\" result=\"outer\"/>\n",
+            unit(shadow, "offsetX"), unit(shadow, "offsetY"), (unit(shadow, "blur") / 2.0).max(0.0),
+            text(shadow, "color"),
+            (unit(shadow, "opacity") / 100.0).clamp(0.0, 1.0)));
+        layers.push("outer");
     }
-    if let Some(glow) = effects.and_then(|effects| effects.get("glow")).and_then(Value::as_object)
-        .filter(|glow| glow.get("enabled").and_then(Value::as_bool) == Some(true))
-    {
-        let value = |key: &str| glow.get(key).and_then(Value::as_f64).unwrap_or(0.0);
+    if let Some(glow) = enabled(effects.and_then(|effects| effects.get("glow"))) {
         primitives.push_str(&format!(
-            "      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\"/>\n",
-            (value("blur") / 2.0).max(0.0),
-            glow.get("color").and_then(Value::as_str).unwrap_or("#ffd166"),
-            (glow.get("opacity").and_then(Value::as_f64).unwrap_or(100.0) / 100.0).clamp(0.0, 1.0)));
+            "      <feDropShadow dx=\"0\" dy=\"0\" stdDeviation=\"{}\" flood-color=\"{}\" flood-opacity=\"{}\" result=\"glow\"/>\n",
+            (unit(glow, "blur") / 2.0).max(0.0), text(glow, "color"),
+            (unit(glow, "opacity") / 100.0).clamp(0.0, 1.0)));
+        layers.push("glow");
     }
-    if primitives.is_empty() { return None; }
+    // Inner effects: shape alpha minus the offset/blurred alpha, tinted and
+    // composited over the graphic.
+    for (key, name) in [("innerShadow", "innerShadow"), ("innerGlow", "innerGlow")] {
+        let Some(inner) = enabled(effects.and_then(|effects| effects.get(key))) else { continue };
+        let offset_x = if key == "innerGlow" { 0.0 } else { unit(inner, "offsetX") };
+        let offset_y = if key == "innerGlow" { 0.0 } else { unit(inner, "offsetY") };
+        let blur = (unit(inner, "blur") / 2.0).max(0.0);
+        let spread = unit(inner, "spread").max(0.0);
+        let opacity = if inner.get("opacity").is_some() {
+            unit(inner, "opacity") / 100.0
+        } else {
+            1.0
+        };
+        let offset_result = format!("{name}-off");
+        let blur_result = format!("{name}-blur");
+        let mask_result = format!("{name}-mask");
+        let paint_result = format!("{name}-paint");
+        primitives.push_str(&format!(
+            "      <feOffset dx=\"{offset_x}\" dy=\"{offset_y}\" in=\"SourceAlpha\" result=\"{offset_result}\"/>\n"));
+        let mut source = offset_result.clone();
+        if spread > 0.0 {
+            primitives.push_str(&format!(
+                "      <feMorphology operator=\"dilate\" radius=\"{spread}\" in=\"{source}\" result=\"{name}-spread\"/>\n"));
+            source = format!("{name}-spread");
+        }
+        primitives.push_str(&format!(
+            "      <feGaussianBlur stdDeviation=\"{blur}\" in=\"{}\" result=\"{blur_result}\"/>\n", source));
+        primitives.push_str(&format!(
+            "      <feComposite in=\"SourceAlpha\" in2=\"{blur_result}\" operator=\"out\" result=\"{mask_result}\"/>\n"));
+        primitives.push_str(&format!(
+            "      <feFlood flood-color=\"{}\" flood-opacity=\"{}\"/>\n", text(inner, "color"),
+            opacity.clamp(0.0, 1.0)));
+        primitives.push_str(&format!(
+            "      <feComposite in2=\"{mask_result}\" operator=\"in\" result=\"{paint_result}\"/>\n"));
+        layers.push(if key == "innerShadow" { "innerShadow" } else { "innerGlow" });
+    }
+    if layers.is_empty() { return None; }
+    primitives.push_str("      <feMerge>\n");
+    for layer in &layers {
+        if matches!(*layer, "outer" | "glow") {
+            primitives.push_str(&format!("        <feMergeNode in=\"{layer}\"/>\n"));
+        }
+    }
+    primitives.push_str("        <feMergeNode in=\"SourceGraphic\"/>\n");
+    for layer in &layers {
+        if !matches!(*layer, "outer" | "glow") {
+            primitives.push_str(&format!("        <feMergeNode in=\"{layer}\"/>\n"));
+        }
+    }
+    primitives.push_str("      </feMerge>\n");
     Some(format!("    <filter id=\"fx-{}\" x=\"-50%\" y=\"-50%\" width=\"200%\" height=\"200%\">\n{primitives}    </filter>\n", node.id))
 }
 
@@ -6379,6 +6435,31 @@ mod tests {
         let before = content_signature(&document);
         document.width = 300.0;
         assert_ne!(content_signature(&document), before);
+    }
+
+    #[test]
+    fn inner_shadow_and_glow_export_as_filter_primitives() {
+        let mut document = Document::new(100.0, 100.0);
+        let mut node = Node::rect(10.0, 10.0, 80.0, 80.0);
+        node.fill = Some("#ffffff".into());
+        node.extra.insert("effects".into(), serde_json::json!({
+            "innerShadow": { "enabled": true, "color": "#000000", "blur": 8, "offsetX": 3, "offsetY": 3, "opacity": 60 },
+            "innerGlow": { "enabled": true, "color": "#ff0000", "blur": 6, "spread": 2, "opacity": 100 }
+        }));
+        document.add(node);
+        let svg = document_to_svg(&document, &[]);
+        assert!(svg.contains("feOffset dx=\"3\" dy=\"3\""), "{svg}");
+        assert!(svg.contains("operator=\"out\""));
+        assert!(svg.contains("feMorphology operator=\"dilate\" radius=\"2\""));
+        assert!(svg.contains("flood-color=\"#ff0000\""));
+        assert!(svg.contains("feMergeNode in=\"innerShadow\""));
+        assert!(svg.contains("feMergeNode in=\"SourceGraphic\""));
+        // The rendered pixels darken inside the shape.
+        let png = document_to_png(&document, &[], 1.0).unwrap();
+        let decoded = image::load_from_memory(&png).unwrap().to_rgba8();
+        let edge = decoded.get_pixel(13, 40).0;
+        let center = decoded.get_pixel(50, 50).0;
+        assert!(edge[0] < center[0] || edge[1] < center[1], "{edge:?} vs {center:?}");
     }
 
     #[test]
