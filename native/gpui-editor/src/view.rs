@@ -92,6 +92,7 @@ pub struct EditorView {
     layer_query: String,
     collapsed_layers: HashSet<String>,
     layer_focus: bool,
+    hovered_layer: Option<String>,
     /// Context menu position in canvas-local screen pixels.
     context_menu: Option<(f32, f32)>,
     context_menu_index: usize,
@@ -242,6 +243,7 @@ impl EditorView {
             layer_query: String::new(),
             collapsed_layers: HashSet::new(),
             layer_focus: false,
+            hovered_layer: None,
             context_menu: None,
             context_menu_index: 0,
             search_editing: false,
@@ -3161,6 +3163,7 @@ impl Render for EditorView {
             let drop_id = id.clone();
             let drag_id = id.clone();
             let menu_row_id = id.clone();
+            let hover_id = id.clone();
             let move_id = id.clone();
             let intent = self.drop_intent.as_ref()
                 .filter(|(target, _)| target == &id).map(|(_, position)| *position);
@@ -3168,6 +3171,12 @@ impl Render for EditorView {
             let down_id = id.clone();
             let visible = node.visible;
             let active = selected.contains(&id);
+            let row_state = row_state(
+                active,
+                self.hovered_layer.as_deref() == Some(id.as_str()),
+                intent,
+                editing_name.as_deref() == Some(id.as_str()),
+            );
             let label = if editing_name.as_deref() == Some(id.as_str()) {
                 format!("{}▎", name_draft)
             } else {
@@ -3179,13 +3188,14 @@ impl Render for EditorView {
                 .flex()
                 .items_center()
                 .text_sm()
-                .bg(rgb(match intent {
-                    Some(DropPosition::Into) => 0x324a3f,
-                    _ if active => SELECTED_ROW,
+                .bg(rgb(match row_state {
+                    RowState::Selected | RowState::Renaming => SELECTED_ROW,
+                    RowState::Hover => 0x25282b,
+                    RowState::DropInto => 0x324a3f,
                     _ => TOOLBAR,
                 }))
-                .when(matches!(intent, Some(DropPosition::Before)), |this| this.border_t_1().border_color(rgb(MINT)))
-                .when(matches!(intent, Some(DropPosition::After)), |this| this.border_b_1().border_color(rgb(MINT)))
+                .when(matches!(row_state, RowState::DropBefore), |this| this.border_t_1().border_color(rgb(MINT)))
+                .when(matches!(row_state, RowState::DropAfter), |this| this.border_b_1().border_color(rgb(MINT)))
                 .child(
                     div()
                         .flex_1()
@@ -3230,6 +3240,14 @@ impl Render for EditorView {
                             cx.notify();
                         }))
                         .id(SharedString::from(format!("layer-{id}")))
+                        .on_hover(cx.listener(move |view, hovered: &bool, _, cx| {
+                            if *hovered {
+                                view.hovered_layer = Some(hover_id.clone());
+                            } else if view.hovered_layer.as_deref() == Some(hover_id.as_str()) {
+                                view.hovered_layer = None;
+                            }
+                            cx.notify();
+                        }))
                         .on_drag(drag_id, |id, _, _, cx| {
                             cx.new(|_| DragLabel { label: id.clone() })
                         })
@@ -3240,9 +3258,7 @@ impl Render for EditorView {
                                 .find(|node| node.id == move_id)
                                 .map(|node| node.is_frame || node.kind == "group")
                                 .unwrap_or(false);
-                            let position = if relative < 0.3 { DropPosition::Before }
-                                else if relative > 0.7 || !can_contain { DropPosition::After }
-                                else { DropPosition::Into };
+                            let position = drop_position(relative, can_contain);
                             view.drop_intent = Some((move_id.clone(), position));
                             cx.notify();
                         }))
@@ -4407,6 +4423,44 @@ fn rename_outcome(nodes: &[Node], id: &str, draft: &str) -> NameOutcome {
         NameOutcome::Duplicate
     } else {
         NameOutcome::Renamed
+    }
+}
+
+/// Visual state of a layer row; later variants win.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum RowState {
+    Default,
+    Hover,
+    Selected,
+    DropBefore,
+    DropAfter,
+    DropInto,
+    Renaming,
+}
+
+/// Priority: renaming > drop intent > selection > hover.
+fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renaming: bool) -> RowState {
+    if renaming { return RowState::Renaming; }
+    match intent {
+        Some(DropPosition::Before) => RowState::DropBefore,
+        Some(DropPosition::After) => RowState::DropAfter,
+        Some(DropPosition::Into) => RowState::DropInto,
+        None if selected => RowState::Selected,
+        None if hovered => RowState::Hover,
+        None => RowState::Default,
+    }
+}
+
+/// Drop intent from the pointer's height in the row and whether the target
+/// can contain children.
+fn drop_position(relative: f32, can_contain: bool) -> DropPosition {
+    let relative = relative.clamp(0.0, 1.0);
+    if relative < 0.3 {
+        DropPosition::Before
+    } else if relative > 0.7 || !can_contain {
+        DropPosition::After
+    } else {
+        DropPosition::Into
     }
 }
 
@@ -7415,6 +7469,28 @@ mod tests {
         assert_eq!(rename_outcome(nodes, &a, "Badge"), NameOutcome::Duplicate);
         assert_eq!(rename_outcome(nodes, &a, "Hero"), NameOutcome::Renamed);
         assert_eq!(rename_outcome(nodes, "missing", "Hero"), NameOutcome::Renamed);
+    }
+
+    #[test]
+    fn row_states_and_drop_intents_have_a_stable_priority() {
+        use DropPosition::*;
+        assert_eq!(row_state(false, false, None, false), RowState::Default);
+        assert_eq!(row_state(false, true, None, false), RowState::Hover);
+        assert_eq!(row_state(true, true, None, false), RowState::Selected);
+        assert_eq!(row_state(true, true, Some(Into), false), RowState::DropInto);
+        assert_eq!(row_state(true, true, Some(Before), false), RowState::DropBefore);
+        assert_eq!(row_state(true, true, Some(After), true), RowState::Renaming);
+        // Dragging over a row never changes selection by itself: the state is
+        // derived from the intent, not from mutating the selection.
+        assert_ne!(row_state(false, true, Some(Into), false), RowState::Selected);
+
+        assert_eq!(drop_position(0.1, true), Before);
+        assert_eq!(drop_position(0.5, true), Into);
+        assert_eq!(drop_position(0.9, true), After);
+        // A leaf target cannot contain, so the middle is an "after" insert.
+        assert_eq!(drop_position(0.5, false), After);
+        assert_eq!(drop_position(-1.0, true), Before);
+        assert_eq!(drop_position(2.0, true), After);
     }
 
     #[test]
