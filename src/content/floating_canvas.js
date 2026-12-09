@@ -1,12 +1,12 @@
 import { VOO_BRAND_MARK_PATH, VOO_BRAND_MARK_VIEW_BOX } from "../shared/voo_brand_mark.js";
 
 const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
-const HOVER_OPEN_DELAY = 140;
+const HOVER_OPEN_DELAY = 0;
 const HOVER_CLOSE_DELAY = 500;
 const DOCK_MIN_VIEWPORT = 900;
 const DOCK_MAX_PANEL = 900;
 const DOCK_MIN_PANEL = 420;
-const DOCK_GUTTER = 80;
+const DOCK_GUTTER = 0;
 
 /** Editor width when the in-page panel is docked beside the chat page. */
 export function dockWidthFor(viewportWidth) {
@@ -58,12 +58,13 @@ function attachStyles(shadow) {
     iframe {
       position: fixed;
       top: var(--panel-inset);
-      right: var(--launcher-gutter);
+      right: 0;
       box-sizing: border-box;
       width: var(--panel-width);
       height: calc(100% - 2 * var(--panel-inset));
       border: 2px solid #b2ffd6;
-      border-radius: 16px;
+      border-right: 0;
+      border-radius: 16px 0 0 16px;
       background: #171717;
     }
     svg { animation: voo-loading-turn 1.8s linear infinite; }
@@ -220,11 +221,14 @@ export function mountFloatingCanvas({ document, panelUrl, adapter }) {
     panel.hidden = !open;
     toggle.setAttribute("aria-expanded", String(open));
     toggle.setAttribute("aria-pressed", String(pinned));
-    setDocked(open && pinned);
+    setDocked(open);
     if (open) {
       syncRoute();
       if (!panel.isConnected) shadow.append(panel);
     }
+    // A hover preview covers the launcher; a pinned panel keeps it so the
+    // user can click again to close.
+    toggle.style.visibility = open && !pinned ? "hidden" : "visible";
   }
 
   toggle.addEventListener("pointerenter", (event) => {
