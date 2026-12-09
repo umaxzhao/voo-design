@@ -833,6 +833,18 @@ async fn write_file_bytes(file_path: String, bytes: Vec<u8>) -> Result<bool, Str
     .map_err(|e| e.to_string())?
 }
 
+const MAX_BRIDGE_RESTARTS: u32 = 8;
+
+/// Delay before the next bridge restart (1, 2, 4, 8, 16, 30, 30, 30 s), or
+/// None once the bounded restart budget is spent.
+fn bridge_restart_delay(attempt: u32) -> Option<Duration> {
+    if attempt == 0 || attempt > MAX_BRIDGE_RESTARTS {
+        return None;
+    }
+    let secs = 1u64 << (attempt - 1).min(5);
+    Some(Duration::from_secs(secs.min(30)))
+}
+
 fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
     use tauri::path::BaseDirectory;
     let packaged = app.path().resolve("mcp/cli-bridge.mjs", BaseDirectory::Resource).ok();
@@ -845,20 +857,65 @@ fn start_desktop_mcp_bridge(app: &tauri::AppHandle) {
     let Some(script) = script else { return };
     std::thread::spawn(move || {
         let Some(node) = find_binary("node") else { return };
-        let mut command = Command::new(node);
-        if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
-            command.env("PATH", search_path);
-        }
-        if let Err(error) = command
-            .arg(script)
-            .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .spawn()
-        {
-            eprintln!("VOO MCP bridge could not start: {error}");
+        let mut attempt: u32 = 0;
+        loop {
+            let mut command = Command::new(&node);
+            if let Ok(search_path) = env::join_paths(extended_search_dirs()) {
+                command.env("PATH", search_path);
+            }
+            match command
+                .arg(&script)
+                .env("VOO_CLI_BRIDGE_PARENT_PID", std::process::id().to_string())
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .spawn()
+            {
+                Ok(mut child) => {
+                    let started = std::time::Instant::now();
+                    eprintln!("[voo-bridge] started pid={} attempt={attempt}", child.id());
+                    let _ = child.wait();
+                    let alive = started.elapsed();
+                    eprintln!("[voo-bridge] exited after {:?}", alive);
+                    // A bridge that stayed up long enough is considered healthy.
+                    if alive >= Duration::from_secs(60) {
+                        attempt = 0;
+                    }
+                }
+                Err(error) => {
+                    eprintln!("[voo-bridge] could not start: {error}");
+                }
+            }
+            attempt += 1;
+            match bridge_restart_delay(attempt) {
+                Some(delay) => {
+                    eprintln!("[voo-bridge] restart {attempt}/{MAX_BRIDGE_RESTARTS} in {:?}", delay);
+                    std::thread::sleep(delay);
+                }
+                None => {
+                    eprintln!("[voo-bridge] giving up after {MAX_BRIDGE_RESTARTS} restarts");
+                    return;
+                }
+            }
         }
     });
+}
+
+#[cfg(test)]
+mod bridge_supervisor_tests {
+    use super::*;
+
+    #[test]
+    fn bridge_restart_delay_is_bounded_exponential() {
+        assert_eq!(bridge_restart_delay(0), None);
+        assert_eq!(bridge_restart_delay(1).unwrap().as_secs(), 1);
+        assert_eq!(bridge_restart_delay(2).unwrap().as_secs(), 2);
+        assert_eq!(bridge_restart_delay(3).unwrap().as_secs(), 4);
+        assert_eq!(bridge_restart_delay(4).unwrap().as_secs(), 8);
+        assert_eq!(bridge_restart_delay(5).unwrap().as_secs(), 16);
+        assert_eq!(bridge_restart_delay(6).unwrap().as_secs(), 30);
+        assert_eq!(bridge_restart_delay(8).unwrap().as_secs(), 30);
+        assert_eq!(bridge_restart_delay(9), None);
+    }
 }
 
 fn main() {
