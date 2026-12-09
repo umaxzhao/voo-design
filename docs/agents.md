@@ -26,6 +26,7 @@ kept in sync with undo/redo:
 | `create_frame` | Creates a frame. |
 | `place_image` | Places an image on the canvas. |
 | `place_model3d` | Places a 3D model (GLB/GLTF) layer on the canvas. |
+| `edit_model3d` | Edits a 3D layer's rotation, camera, material, colour, exposure, environment, wireframe or scale; can write one Motion keyframe instead. |
 | `capture_canvas` | Captures the current canvas. |
 | `new_document` | Creates a new blank design document. |
 | `resize_document` | Sets the active document width and height in pixels through the shared constraint-aware engine operation. |
@@ -67,11 +68,13 @@ kept in sync with undo/redo:
 | :--- | :--- |
 | `create_component` | Creates a reusable component. |
 | `create_instance` | Creates a component instance. |
+| `set_instance_property` | Sets one typed component property on an instance. |
 | `set_instance_override` | Overrides instance layer or record properties. |
 | `reset_instance_overrides` | Clears instance overrides. |
 | `swap_instance` | Changes an instance source component. |
 | `create_component_variant` | Creates a sibling component variant. |
 | `create_component_variants_batch` | Creates sibling variants from property sets in one undoable transaction. |
+| `update_component_layers` | Patches layers inside a main component or variant that is not on the page. |
 | `create_component_variant_matrix` | Creates and persists a Cartesian variant matrix from axes. |
 | `list_component_variants` | Lists variants in a component group. |
 | `list_instance_variant_properties` | Lists current and available variant properties for an instance. |

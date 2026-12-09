@@ -1165,6 +1165,7 @@ const TOOL_CANVAS_STATUS_KEY = Object.freeze({
   create_path: "agent.canvas.drawingPath",
   place_image: "agent.canvas.placingImage",
   place_model3d: "agent.canvas.placingModel3d",
+  edit_model3d: "agent.canvas.editingModel3d",
   generate_image: "agent.canvas.generatingImage",
   generate_image_web: "agent.canvas.generatingImage",
   generate_vector: "agent.canvas.drawingPath",

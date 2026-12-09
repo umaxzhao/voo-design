@@ -1,5 +1,12 @@
 import { getImageBlob } from "../store/db.js";
-import { parseGlbMesh, renderGlbMeshToCanvas } from "./glb_preview.js";
+import { parseGlbMesh, releaseGlbMeshBuffers, renderGlbMeshToCanvas } from "./glb_preview.js";
+
+const requestFrame =
+  typeof requestAnimationFrame === "function"
+    ? requestAnimationFrame
+    : (callback) => setTimeout(callback, 16);
+const cancelFrame =
+  typeof cancelAnimationFrame === "function" ? cancelAnimationFrame : clearTimeout;
 
 function renderSignature(node) {
   const m = node.model ?? {};
@@ -31,9 +38,24 @@ function renderSignature(node) {
  */
 export function createModel3dLayerRuntime(onChange, onError = () => {}) {
   const entries = new Map();
+  const pending = new Map();
+  let frameRequest = 0;
   let disposed = false;
 
   function rerenderEntry(entry, node) {
+    pending.set(entry, node);
+    if (frameRequest) return;
+    frameRequest = requestFrame(() => {
+      frameRequest = 0;
+      if (disposed) return;
+      for (const [pendingEntry, pendingNode] of pending) {
+        pending.delete(pendingEntry);
+        renderEntryNow(pendingEntry, pendingNode);
+      }
+    });
+  }
+
+  function renderEntryNow(entry, node) {
     if (!entry.mesh || typeof document === "undefined") return;
     const sig = renderSignature(node);
     if (entry.signature === sig && entry.canvas) return;
@@ -104,13 +126,20 @@ export function createModel3dLayerRuntime(onChange, onError = () => {}) {
   }
 
   function prune(ids) {
-    for (const id of [...entries.keys()]) {
-      if (!ids.has(id)) entries.delete(id);
+    for (const [id, entry] of [...entries.entries()]) {
+      if (ids.has(id)) continue;
+      entries.delete(id);
+      pending.delete(entry);
+      releaseGlbMeshBuffers(entry.mesh);
     }
   }
 
   function dispose() {
     disposed = true;
+    if (frameRequest) cancelFrame(frameRequest);
+    frameRequest = 0;
+    pending.clear();
+    for (const entry of entries.values()) releaseGlbMeshBuffers(entry.mesh);
     entries.clear();
   }
 

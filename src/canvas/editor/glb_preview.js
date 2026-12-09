@@ -340,6 +340,39 @@ void main() {
 let sharedGl = null;
 let sharedProgram = null;
 let sharedCanvas = null;
+const meshBuffers = new WeakMap();
+
+function buffersFor(gl, mesh) {
+  const cached = meshBuffers.get(mesh);
+  if (cached && cached.gl === gl) return cached;
+  if (cached) {
+    cached.gl.deleteBuffer(cached.posBuf);
+    cached.gl.deleteBuffer(cached.normBuf);
+    cached.gl.deleteBuffer(cached.idxBuf);
+  }
+  const posBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW);
+  const normBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW);
+  const idxBuf = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+  const next = { gl, posBuf, normBuf, idxBuf };
+  meshBuffers.set(mesh, next);
+  return next;
+}
+
+/** Delete the cached GPU buffers when a model layer is pruned. */
+export function releaseGlbMeshBuffers(mesh) {
+  const cached = mesh ? meshBuffers.get(mesh) : null;
+  if (!cached) return;
+  cached.gl.deleteBuffer(cached.posBuf);
+  cached.gl.deleteBuffer(cached.normBuf);
+  cached.gl.deleteBuffer(cached.idxBuf);
+  meshBuffers.delete(mesh);
+}
 
 function ensureSharedWebGL() {
   if (typeof document === "undefined") return null;
@@ -478,23 +511,18 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.useProgram(program);
 
-  const posBuf = gl.createBuffer();
+  const { posBuf, normBuf, idxBuf } = buffersFor(gl, mesh);
   gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, mesh.positions, gl.STATIC_DRAW);
   const posLoc = gl.getAttribLocation(program, "aPos");
   gl.enableVertexAttribArray(posLoc);
   gl.vertexAttribPointer(posLoc, 3, gl.FLOAT, false, 0, 0);
 
-  const normBuf = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, mesh.normals, gl.STATIC_DRAW);
   const normLoc = gl.getAttribLocation(program, "aNorm");
   gl.enableVertexAttribArray(normLoc);
   gl.vertexAttribPointer(normLoc, 3, gl.FLOAT, false, 0, 0);
 
-  const idxBuf = gl.createBuffer();
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
 
   const cam = modelOptions.camera ?? {};
   const az = degToRad(cam.azimuth ?? 32);
@@ -536,10 +564,6 @@ export function renderGlbMeshToCanvas(mesh, targetCanvas, modelOptions = {}) {
     gl.UNSIGNED_INT,
     0,
   );
-
-  gl.deleteBuffer(posBuf);
-  gl.deleteBuffer(normBuf);
-  gl.deleteBuffer(idxBuf);
 
   const dstCtx = targetCanvas.getContext?.("2d");
   if (!dstCtx) return false;
