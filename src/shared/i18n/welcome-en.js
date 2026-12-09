@@ -287,6 +287,7 @@ export default {
   "welcome.prompt.candidatesHint": "Generate several candidates side by side and keep the best one",
   "welcome.prompt.candidateN": "{n} variant(s)",
   "welcome.prompt.designSystem": "Design system",
+  "welcome.prompt.designSystemHint": "Applies to documents generated from this prompt",
   "welcome.prompt.designSystemAuto": "Automatic design system",
   "welcome.prompt.designSystemOverridesStyle": "Colour and type come from the selected design system",
   "welcome.menu.sortAndView": "Sort & view",

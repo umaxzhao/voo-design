@@ -45,6 +45,7 @@ export default function WelcomePromptSettings({
           value: system.id,
           label: system.label
         }))} className="welcome-composer-select w-full min-w-0" triggerClassName="!h-9 !w-full !rounded-xl !bg-white/[0.045] !px-2.5 !text-xs hover:!bg-white/[0.075]" panelClassName="!z-[400]" portal />
+              <span className="text-[10px] leading-relaxed text-neutral-400">{t("welcome.prompt.designSystemHint")}</span>
             </ComposerField>
 
             <ComposerField label={t("welcome.prompt.candidates")}>

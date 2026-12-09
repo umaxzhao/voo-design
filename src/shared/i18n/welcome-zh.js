@@ -287,6 +287,7 @@ export default {
   "welcome.prompt.candidatesHint": "一次生成多个并排候选，保留最满意的一个",
   "welcome.prompt.candidateN": "{n} 个候选",
   "welcome.prompt.designSystem": "设计系统",
+  "welcome.prompt.designSystemHint": "用于从此提示词生成的文档",
   "welcome.prompt.designSystemAuto": "自动选择设计系统",
   "welcome.prompt.designSystemOverridesStyle": "色彩与字体由所选设计系统决定",
   "welcome.menu.sortAndView": "排序与视图",
