@@ -2791,11 +2791,19 @@ impl Render for EditorView {
                     rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
                     rows.push((Some(Field::Variant), "Variant".into(), variant));
                     let properties = self.history.document().instance_variant_properties(&node.id);
-                    for (index, (axis, values)) in self.history.document().variant_axes(source).into_iter().enumerate() {
-                        let current = properties.iter().find(|(key, _)| key == &axis)
+                    // Own axes cycle; axes exposed by nested instances are
+                    // aggregated read-only so the indices stay stable.
+                    let own_axes = self.history.document().variant_axes(source);
+                    for (index, (axis, values)) in own_axes.iter().enumerate() {
+                        let current = properties.iter().find(|(key, _)| key == axis)
                             .map(|(_, value)| value.clone())
                             .unwrap_or_else(|| values.first().cloned().unwrap_or_default());
-                        rows.push((Some(Field::Axis(index)), axis, current));
+                        let marker = if Document::axis_control(values) == "boolean" { "\u{2611} " } else { "" };
+                        rows.push((Some(Field::Axis(index)), format!("{marker}{axis}"), current));
+                    }
+                    for (axis, values) in self.history.document().nested_variant_axes(source) {
+                        if own_axes.iter().any(|(key, _)| key == &axis) { continue; }
+                        rows.push((None, format!("{axis} \u{00b7} nested"), values.join(" / ")));
                     }
                     rows.push((None, "Overrides".into(), count.to_string()));
                 }

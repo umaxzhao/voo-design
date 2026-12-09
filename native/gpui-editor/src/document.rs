@@ -417,6 +417,41 @@ impl Document {
         self.variant_name(source).and_then(parse_variant_name).unwrap_or_default()
     }
 
+    /// Whether an axis is a two-state toggle or an enum cycle.
+    pub fn axis_control(values: &[String]) -> &'static str {
+        let lower: Vec<String> = values.iter().map(|value| value.to_lowercase()).collect();
+        let boolean = lower.len() == 2 && lower.iter().all(|value| {
+            matches!(value.as_str(), "true" | "false" | "on" | "off" | "yes" | "no")
+        });
+        if boolean { "boolean" } else { "enum" }
+    }
+
+    /// Axes of nested instances inside a component, merged with its own axes.
+    pub fn nested_variant_axes(&self, component: &str) -> Vec<(String, Vec<String>)> {
+        self.nested_variant_axes_inner(component, &mut HashSet::new())
+    }
+
+    fn nested_variant_axes_inner(&self, component: &str, visited: &mut HashSet<String>) -> Vec<(String, Vec<String>)> {
+        if !visited.insert(component.to_owned()) { return Vec::new(); }
+        let mut axes = self.variant_axes(component);
+        let Some((_, _, nodes)) = self.component(component) else { return axes };
+        for node in &nodes {
+            if node.kind != "canvasInstance" { continue; }
+            let Some(source) = node.extra.get("sourceCanvasId").and_then(Value::as_str) else { continue };
+            for (key, values) in self.nested_variant_axes_inner(source, visited) {
+                match axes.iter_mut().find(|(existing, _)| *existing == key) {
+                    Some((_, current)) => {
+                        for value in values {
+                            if !current.contains(&value) { current.push(value); }
+                        }
+                    }
+                    None => axes.push((key, values)),
+                }
+            }
+        }
+        axes
+    }
+
     /// The value an axis cycles to from `current`.
     pub fn next_variant_value(&self, component: &str, axis: &str, current: Option<&str>) -> Option<String> {
         let (_, values) = self.variant_axes(component).into_iter().find(|(key, _)| key == axis)?;
@@ -3372,6 +3407,72 @@ mod tests {
         assert_eq!(document.next_variant_value("comp-a", "State", Some("Hover")), Some("Default".into()));
         assert_eq!(document.next_variant_value("comp-a", "State", None), Some("Default".into()));
         assert_eq!(document.next_variant_value("comp-a", "Missing", None), None);
+    }
+
+    #[test]
+    fn instance_variants_and_overrides_survive_a_voo_round_trip() {
+        let mut document = Document::new(400.0, 300.0);
+        let a = document.add(Node::rect(0.0, 0.0, 20.0, 20.0));
+        let text = document.add(Node::text(0.0, 30.0, "Label"));
+        let instance = document.create_component(&HashSet::from([a.clone(), text.clone()]))
+            .unwrap().unwrap();
+        let source = document.nodes.iter().find(|node| node.id == instance).unwrap()
+            .extra["sourceCanvasId"].as_str().unwrap().to_owned();
+        // Add a second variant of the same group.
+        let mut variant = document.extra["components"][&source].clone();
+        variant["canvasId"] = Value::String("component-b".into());
+        variant["variantGroupId"] = Value::String("group".into());
+        variant["variantName"] = Value::String("State=Hover".into());
+        document.extra["components"]["component-a"] = document.extra["components"][&source].clone();
+        if let Some(map) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            map.get_mut(&source).unwrap()["variantGroupId"] = Value::String("group".into());
+            map.get_mut(&source).unwrap()["variantName"] = Value::String("State=Default".into());
+            map.insert("component-b".into(), variant);
+        }
+        let mut patch = serde_json::Map::new();
+        patch.insert("text".into(), Value::String("Changed".into()));
+        document.set_instance_override(&instance, &text, patch.clone()).unwrap();
+        let mut properties = serde_json::Map::new();
+        properties.insert("State".into(), Value::String("Hover".into()));
+        document.set_instance_variant(&instance, &properties).unwrap();
+
+        let path = std::env::temp_dir().join(format!("voo-instance-{}.voo", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        crate::voo::Project { path: path.clone(), document, assets: Vec::new() }.save().unwrap();
+        let reopened = crate::voo::Project::open(&path).unwrap();
+        let node = reopened.document.nodes.iter().find(|node| node.id == instance).unwrap();
+        assert_eq!(node.extra["sourceCanvasId"], Value::String("component-b".into()));
+        assert_eq!(reopened.document.instance_override_count(&instance), 0);
+        // The layer override survives on the source layer when it still exists.
+        let mut reopened = reopened;
+        reopened.document.set_instance_override(&instance, &text, patch).unwrap();
+        assert_eq!(reopened.document.instance_layer(&instance, &text).unwrap().extra["text"], "Changed");
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn nested_component_axes_aggregate_without_cycles() {
+        let mut document = Document::new(800.0, 600.0);
+        document.extra.insert("components".into(), serde_json::json!({
+            "outer": { "canvasId": "outer", "nodes": [
+                { "id": "child", "kind": "canvasInstance", "x": 0, "y": 0, "width": 10, "height": 10,
+                  "sourceCanvasId": "inner" }
+            ]},
+            "inner": { "canvasId": "inner", "variantGroupId": "group", "variantName": "Tone=Soft" },
+            "inner-b": { "canvasId": "inner-b", "variantGroupId": "group", "variantName": "Tone=Loud" }
+        }));
+        assert_eq!(document.nested_variant_axes("outer"),
+            vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
+        assert_eq!(Document::axis_control(&["On".into(), "Off".into()]), "boolean");
+        assert_eq!(Document::axis_control(&["Small".into(), "Large".into()]), "enum");
+        // A component that contains itself terminates.
+        if let Some(components) = document.extra.get_mut("components").and_then(Value::as_object_mut) {
+            components["inner"]["nodes"] = serde_json::json!([
+                { "id": "loop", "kind": "canvasInstance", "sourceCanvasId": "outer" }
+            ]);
+        }
+        assert_eq!(document.nested_variant_axes("outer"),
+            vec![("Tone".to_string(), vec!["Soft".to_string(), "Loud".to_string()])]);
     }
 
     #[test]
