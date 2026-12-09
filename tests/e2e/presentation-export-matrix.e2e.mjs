@@ -159,11 +159,30 @@ await withEditorBrowser(async ({ page }) => {
       const warningRegion = dialog.getByRole("region", { name: "Export notes" });
       await warningRegion.waitFor({ timeout: 10000 });
       const warningText = await warningRegion.innerText();
+      console.log("pptx warnings:", JSON.stringify(warningText));
+      console.log("raster logs:", JSON.stringify(logs.filter((line) => line.includes("raster"))));
       // No silent loss: every slide without native text must be reported.
+      const pageStats = [];
+      let rasterized = 0;
       for (let index = 1; index <= 6; index += 1) {
         const xml = Buffer.from(entries[`ppt/slides/slide${index}.xml`]).toString("utf8");
-        if (!/<a:t[^>]*>/.test(xml)) assert.match(warningText, new RegExp(`slide ${index}\\b`), `slide ${index} is reported when rasterised`);
+        const texts = [...xml.matchAll(/<a:t[^>]*>([^<]*)<\/a:t>/g)].map((match) => match[1]);
+        const pictures = (xml.match(/<p:pic>/g) || []).length;
+        const shapes = (xml.match(/<p:sp>/g) || []).length;
+        const groups = (xml.match(/<p:grpSp>/g) || []).length;
+        const isRaster = texts.length === 0 && shapes === 0 && pictures > 0;
+        const warned = new RegExp(`slide ${index}\\b`).test(warningText);
+        if (isRaster) {
+          rasterized += 1;
+          assert.ok(warned, `slide ${index} is reported when rasterised`);
+        } else {
+          assert.ok(texts.some((value) => value.includes(`Deck title ${index}`)), `slide ${index} keeps its text editable`);
+          assert.equal(pictures, 1, `slide ${index} keeps its image as a picture`);
+        }
+        pageStats.push({ slide: index, texts: texts.length, shapes, pictures, groups, raster: isRaster });
       }
+      console.log("editability:", JSON.stringify(pageStats), "rasterRate", rasterized / 6);
+      assert.equal(rasterized, 1, "only the special-effect page rasterises");
       summary.pptx = { bytes: baseline.bytes.length, slideSize: `${slideSize[1]}x${slideSize[2]}`, slides: slides.length };
     } else {
       const text = baseline.bytes.toString("latin1");
@@ -277,6 +296,40 @@ await withEditorBrowser(async ({ page }) => {
   }
 
   assert.equal(await deckDraft(), draftBeforeFailures, "the draft survives every failure");
+
+  // There is no PPTX importer, so layer editability is verified on the import
+  // path that exists: save the real presentation to .voo and reopen it.
+  const roundTrip = await page.evaluate(async () => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    const { buildProjectVooFile } = await import("/src/canvas/store/project_io.js");
+    const editable = new Set(["text", "rect", "image", "group"]);
+    const summarize = (nodes) => nodes.map((node) => ({
+      id: node.id,
+      kinds: (node.data?.editorDoc?.nodes ?? []).map((child) => child.kind).filter((kind) => editable.has(kind)),
+      notes: node.data?.presentationNotes ?? null,
+      owner: node.data?.presentationOwnerId ?? null,
+    }));
+    const before = summarize(useDesignStore.getState().nodes);
+    const { vooFile } = await buildProjectVooFile({
+      store: useDesignStore.getState(),
+      enginesRef: { current: new Map() },
+      snapshotsRef: { current: new Map() },
+    });
+    useDesignStore.getState().loadVooProject({ vooData: vooFile, fileName: "matrix-roundtrip.voo" });
+    const state = useDesignStore.getState();
+    return {
+      before,
+      after: summarize(state.nodes),
+      savedPages: vooFile.document.pages.length,
+      editingPresentationId: state.editingPresentationId,
+      editingNodeId: state.editingNodeId,
+    };
+  });
+  assert.equal(roundTrip.savedPages, 7, "the .voo keeps the owner and six pages");
+  assert.equal(roundTrip.editingPresentationId, "owner-1", "the reloaded deck reopens in presentation mode");
+  assert.equal(roundTrip.editingNodeId, "slide-1");
+  assert.deepEqual(roundTrip.after, roundTrip.before, "text, shapes, images, groups, notes and ownership survive the reload");
+  console.log("voo round trip:", JSON.stringify(roundTrip.after.map((page) => ({ id: page.id, kinds: page.kinds, notes: page.notes }))));
   console.log("MATRIX " + JSON.stringify(summary));
   console.log("EXPORT LOGS:\n" + logs.slice(-20).join("\n"));
   console.log("PASS export matrix: PPTX and PDF real downloads, structure, failure recovery; SVG/PNG covered by the editor export suites");

@@ -267,8 +267,16 @@ export function nodeReason(node) {
     node.height <= 0 ||
     node.opacity < 0 ||
     node.opacity > 1
-  )
-    return "invalid-geometry";
+  ) {
+    // Auto-sized text legitimately has a zero box: its anchor is the point it
+    // paints from, so only a negative extent is invalid.
+    const text = node.kind === "text";
+    const invalidSize = text
+      ? node.width < 0 || node.height < 0
+      : node.width <= 0 || node.height <= 0;
+    if (invalidSize || node.opacity < 0 || node.opacity > 1)
+      return "invalid-geometry";
+  }
   if (node.kind === "image") {
     if (typeof node.imageId !== "string" || !node.imageId)
       return "missing-image-id";
@@ -716,6 +724,7 @@ async function pageParts(page, index, reason, options, state, size) {
       );
   if (built?.reason) reason = built.reason;
   if (reason) {
+    console.info(`[presentation-export] raster ${page.id}: ${reason}`);
     if (typeof options.renderPage !== "function") {
       throw new Error(
         `Page ${page.id} requires raster fallback (${reason}), but renderPage is unavailable`,
