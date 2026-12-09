@@ -52,7 +52,7 @@ export function previewNanoBananaDesign({ parsed, engine }) {
 /** Apply the preview as one editor transaction (one undo entry). */
 export async function importNanoBananaDesign({ parsed, engine, node = null, title = "Nano Banana design", canCommit = () => true }) {
   const preview = previewNanoBananaDesign({ parsed, engine });
-  const history = engine?.historyApi;
+  const history = engine?.historyApi ?? engine;
   const grouped = typeof history?.beginBatch === "function" && typeof history?.endBatch === "function" && typeof history?.commit === "function";
   const imageLayers = (parsed?.layers ?? []).filter((layer) => layer.type === "image");
   const htmlLayers = (parsed?.layers ?? []).filter((layer) => layer.type !== "image");
