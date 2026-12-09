@@ -5,6 +5,7 @@ import { dragArtboardPosition } from "../../editor/editor_artboard_positions.js"
 import { sendCollabCursor } from "../../collab/use_collab.js";
 import { shouldDragArtboardBody } from "../artboard-body-gesture.js";
 import { adoptEnclosedSiblingsIntoFrame } from "../../editor/reparent-moved-roots.js";
+import { canvasClickTarget } from "../../editor/frame-selection-unit.js";
 import {
   resolveFreeDrawingStart,
   calculateFreeDrawingBox,
@@ -312,6 +313,21 @@ export function useEditorCanvasGestures({
           const selected = applyFreeMarqueeSelection(marquee, event.clientX, event.clientY);
           if (selected) setCanvasBackgroundSelected(false);
         } else if (!marquee.additive) {
+          // A plain click still selects what is painted under it: a Frame's
+          // empty surface picks the Frame, a visible child picks the child.
+          // Only a click on genuinely empty canvas clears the selection.
+          const pageId = marquee.basePageId ?? focusedId ?? nodeIds[0] ?? null;
+          const engine = pageId ? enginesRef.current.get(pageId)?.engine : null;
+          const docPoint = engine?.toDocPoint?.(event.clientX, event.clientY);
+          const hit = docPoint ? engine?.nodeAtPoint?.(docPoint) : null;
+          if (hit && engine) {
+            const target = canvasClickTarget(engine.getDocument(), hit) ?? hit;
+            if (typeof engine.selectExactly === "function") engine.selectExactly([target.id]);
+            else engine.select?.(target.id);
+            setCanvasBackgroundSelected(false);
+            if (pageId !== focusedId) focusEditorPage(pageId, { preserveCamera: true });
+            return;
+          }
           setCanvasBackgroundSelected(true);
           enginesRef.current.get(focusedId)?.engine?.select?.(null);
           if (multi && nodeIds.length > 1) {
