@@ -39,6 +39,13 @@ export function setExternalSkillPackStatus(stored, id, status) {
   return next;
 }
 
+/** Case-insensitive match of a search query against any display field. */
+export function skillMatchesQuery(query, ...fields) {
+  const q = String(query ?? "").trim().toLowerCase();
+  if (!q) return true;
+  return fields.some((field) => String(field ?? "").toLowerCase().includes(q));
+}
+
 /** The external pack a stored skill belongs to, matched by id or name. */
 export function matchExternalSkillPack(skill) {
   if (!skill || typeof skill !== "object") return null;

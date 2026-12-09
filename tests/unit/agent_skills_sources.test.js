@@ -5,6 +5,7 @@ import {
   classifyAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  skillMatchesQuery,
 } from "../../src/shared/agent_skills.js";
 
 const appllama = EXTERNAL_SKILL_PACKAGES[0];
@@ -132,5 +133,24 @@ describe("classifyAgentSkills", () => {
     ]);
     expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installed", enabled: true });
     expect(entries.some((entry) => entry.name === "Customised pack name")).toBe(false);
+  });
+});
+
+describe("skillMatchesQuery", () => {
+  it("matches everything for an empty or whitespace query", () => {
+    expect(skillMatchesQuery("", "Anything")).toBe(true);
+    expect(skillMatchesQuery(undefined, "Anything")).toBe(true);
+    expect(skillMatchesQuery("   ", undefined)).toBe(true);
+  });
+
+  it("matches names and descriptions case-insensitively", () => {
+    expect(skillMatchesQuery("appl", "Appllama Skills", "pack")).toBe(true);
+    expect(skillMatchesQuery("PACK", "Appllama Skills", "Official Pack")).toBe(true);
+    expect(skillMatchesQuery("199", "票价 ¥199 起")).toBe(true);
+  });
+
+  it("returns false when nothing matches and tolerates non-strings", () => {
+    expect(skillMatchesQuery("zzz", "Appllama", undefined)).toBe(false);
+    expect(skillMatchesQuery("1", 123, null, {})).toBe(true);
   });
 });

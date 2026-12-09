@@ -36,6 +36,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  skillMatchesQuery,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -154,6 +155,9 @@ export default function AgentSkillsSettings() {
     resolveExternalSkillPacks(getSetting(EXTERNAL_SKILL_PACKS_KEY)),
   );
   const [copiedPack, setCopiedPack] = useState(null);
+  const [copyingPack, setCopyingPack] = useState(null);
+  const [copyErrorPack, setCopyErrorPack] = useState(null);
+  const [query, setQuery] = useState("");
 
   const saveExternalPacks = (next) => {
     setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
@@ -169,11 +173,17 @@ export default function AgentSkillsSettings() {
   };
 
   const handleCopyCommand = async (pack) => {
+    setCopyErrorPack(null);
+    setCopyingPack(pack.id);
     try {
-      await navigator.clipboard?.writeText(pack.installCommand);
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(pack.installCommand);
       setCopiedPack(pack.id);
     } catch {
       setCopiedPack(null);
+      setCopyErrorPack(pack.id);
+    } finally {
+      setCopyingPack(null);
     }
   };
 
@@ -245,6 +255,15 @@ export default function AgentSkillsSettings() {
   const classifiedById = new Map(
     classifyAgentSkills(skills, externalPacks).map((entry) => [entry.id, entry]),
   );
+  const visiblePresets = DESIGN_SKILL_PRESETS.filter((preset) =>
+    skillMatchesQuery(query, preset.name, t(preset.descriptionKey)),
+  );
+  const visibleCustomSkills = customSkills.filter((skill) =>
+    skillMatchesQuery(query, skill.name, skill.description),
+  );
+  const visiblePacks = EXTERNAL_SKILL_PACKAGES.filter((pack) =>
+    skillMatchesQuery(query, pack.name, t(pack.descriptionKey)),
+  );
 
   const togglePreset = (preset) => {
     if (preset.alwaysOn) return;
@@ -272,12 +291,19 @@ export default function AgentSkillsSettings() {
 
   return (
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
+      <input
+        data-testid="agent-skills-search"
+        className={SETTINGS_INPUT_CLASS}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder={t("agent.skills.searchPlaceholder")}
+      />
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified">
       <div
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
       >
-        {DESIGN_SKILL_PRESETS.map((preset) => {
+        {visiblePresets.map((preset) => {
           const active = enabledPresetIds.has(preset.id);
           return (
             <div
@@ -347,7 +373,7 @@ export default function AgentSkillsSettings() {
 
       {customSkills.length > 0 && (
         <div className="flex flex-col gap-2" data-testid="agent-skills-list">
-          {customSkills.map((skill) => (
+          {visibleCustomSkills.map((skill) => (
             <div
               key={skill.id}
               data-testid={`agent-skill-item-${skill.id}`}
@@ -395,7 +421,7 @@ export default function AgentSkillsSettings() {
         </div>
       )}
 
-      {EXTERNAL_SKILL_PACKAGES.map((pack) => {
+      {visiblePacks.map((pack) => {
         const packState = externalPacks[pack.id] || { status: "installable" };
         const installedSkill = skills.find(
           (item) => item.id === pack.id || String(item.name).toLowerCase() === pack.name.toLowerCase(),
@@ -460,11 +486,21 @@ export default function AgentSkillsSettings() {
                     type="button"
                     data-testid={`agent-skill-copy-${pack.id}`}
                     className={LINK_BUTTON_CLASS}
+                    disabled={copyingPack === pack.id}
                     onClick={() => handleCopyCommand(pack)}
                   >
-                    {copiedPack === pack.id ? t("agent.skills.copied") : t("agent.skills.copyCommand")}
+                    {copyingPack === pack.id
+                      ? t("agent.skills.copying")
+                      : copiedPack === pack.id
+                        ? t("agent.skills.copied")
+                        : t("agent.skills.copyCommand")}
                   </button>
                 </div>
+                {copyErrorPack === pack.id && (
+                  <div data-testid={`agent-skill-copy-error-${pack.id}`} className="text-[10px] leading-snug text-rose-400">
+                    {t("agent.skills.copyFailed")}
+                  </div>
+                )}
                 <div className="text-[10px] leading-snug text-neutral-500">{t("agent.skills.externalNoAuto")}</div>
                 <a href={pack.sourceUrl} target="_blank" rel="noreferrer" className={LINK_BUTTON_CLASS}>
                   {pack.sourceUrl}
@@ -474,6 +510,11 @@ export default function AgentSkillsSettings() {
           </div>
         );
       })}
+      {visiblePresets.length === 0 && visibleCustomSkills.length === 0 && visiblePacks.length === 0 && (
+        <p data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
+          {t("agent.skills.searchEmpty")}
+        </p>
+      )}
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
