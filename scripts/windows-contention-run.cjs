@@ -62,8 +62,15 @@ function percentiles(values, ps) {
     editor.setDoc({ ...doc, nodes: animated, timeline: { duration: 8, fps: 24 } });
     return { nodes: animated.length, animated: 80, duration: 8, fps: 24 };
   });
-  await page.evaluate(() => window.dispatchEvent(new Event("voo:toggle-motion-timeline")));
+  if (await page.getByTestId("design-export-dialog").count()) await page.keyboard.press("Escape");
+  if (!(await page.getByTestId("editor-motion-timeline").count())) await page.evaluate(() => window.dispatchEvent(new Event("voo:toggle-motion-timeline")));
   await page.getByTestId("editor-motion-timeline").waitFor({ timeout: 15000 });
+  const setPlaying = async (on) => {
+    const button = page.getByTestId("motion-play");
+    const label = (await button.getAttribute("aria-label")) || "";
+    const playing = /pause/i.test(label);
+    if (playing !== on) await button.click();
+  };
 
   await page.evaluate(() => {
     window.__phase = "baseline";
@@ -89,7 +96,7 @@ function percentiles(values, ps) {
     });
   });
 
-  await page.getByTestId("motion-play").click();
+  await setPlaying(true);
   await sleep(5000);
 
   await page.evaluate(() => { window.__phase = "combined"; window.__cont.combinedStart = performance.now(); });
@@ -103,7 +110,8 @@ function percentiles(values, ps) {
   const dialog = page.getByTestId("design-export-dialog");
   await dialog.waitFor({ timeout: 15000 });
   await dialog.getByRole("button", { name: "MP4", exact: true }).click();
-  await dialog.getByRole("button", { name: "1×", exact: true }).click();
+  const oneX = dialog.getByRole("button", { name: "1×", exact: true });
+  if (await oneX.count()) await oneX.click();
   await dialog.getByRole("button", { name: "导出", exact: true }).click();
   const download = await downloadPromise;
   let mp4Path = null;
@@ -124,7 +132,7 @@ function percentiles(values, ps) {
     report.export.sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
   }
 
-  await page.getByTestId("motion-play").click().catch(() => {});
+  await setPlaying(false).catch(() => {});
   await page.evaluate(() => { window.__phase = "after"; });
   const ai = await Promise.all([aiA, aiB]);
   report.ai = ai;
