@@ -202,8 +202,6 @@ enum Field {
     OverrideText,
     OverrideFill,
     OverrideVisible,
-    /// One variant axis of the selected instance, by index.
-    Axis(usize),
     FontSize,
     FontWeight,
     Align,
@@ -1029,22 +1027,6 @@ impl EditorView {
                     _ => { patch.insert("visible".into(), Value::Bool(!matches!(draft.trim(), "0" | "false" | ""))); }
                 }
                 document.set_instance_override(&instance, &layer, patch)
-            }
-            Field::Axis(index) => {
-                let source = document.nodes.iter().find(|node| node.id == id)
-                    .and_then(|node| node.extra.get("sourceCanvasId")).and_then(Value::as_str)
-                    .map(str::to_owned).ok_or_else(|| "instance has no source".to_string())?;
-                let axes = document.variant_axes(&source);
-                let (axis, _) = axes.get(index).ok_or_else(|| "missing variant axis".to_string())?;
-                let current = document.instance_variant_properties(&id).into_iter()
-                    .find(|(key, _)| key == axis).map(|(_, value)| value);
-                let next = document.next_variant_value(&source, axis, current.as_deref())
-                    .ok_or_else(|| "no variant value".to_string())?;
-                let properties: Map<String, Value> = document.instance_variant_properties(&id)
-                    .into_iter().map(|(key, value)| (key, Value::String(value)))
-                    .chain(std::iter::once((axis.clone(), Value::String(next))))
-                    .collect();
-                document.set_instance_variant(&id, &properties)
             }
             Field::Variant => {
                 let properties = parse_variant_name(&draft)
@@ -3194,7 +3176,6 @@ impl Render for EditorView {
                     let source = node.extra.get("sourceCanvasId").and_then(Value::as_str).unwrap_or("");
                     let variant = self.history.document().variant_name(source)
                         .unwrap_or("default").to_owned();
-                    let count = self.history.document().instance_override_count(&node.id);
                     rows.push((Some(Field::Source), "Source".into(), source.to_owned()));
                     rows.push((Some(Field::Variant), "Variant".into(), variant));
                     let properties = self.history.document().instance_variant_properties(&node.id);
@@ -3597,6 +3578,8 @@ impl Render for EditorView {
             if selected.len() == 1 && selected[0] == node.id {
                 for (layer_id, layer_label, overridden) in self.history.document().component_layers(&node.id) {
                     let instance_id = node.id.clone();
+                    let reset_layer = layer_id.clone();
+                    let reset_instance = node.id.clone();
                     let active = self.override_target.as_ref()
                         .map(|(instance, layer)| instance == &instance_id && layer == &layer_id)
                         .unwrap_or(false);
@@ -3615,7 +3598,27 @@ impl Render for EditorView {
                                 view.override_target = Some((instance_id.clone(), layer_id.clone()));
                                 cx.notify();
                             }))
-                            .child(if overridden { format!("• {layer_label}") } else { layer_label }),
+                            .child(if overridden { format!("• {layer_label}") } else { layer_label })
+                            .when(overridden, |this| this.child(
+                                div().px(px(6.0)).cursor_pointer().text_color(rgb(0xaaaaaa))
+                                    .on_mouse_down(MouseButton::Left, cx.listener(move |view, _, _, cx| {
+                                        let layer = reset_layer.clone();
+                                        let instance = reset_instance.clone();
+                                        let result = view.history.commit(|document| {
+                                            document.clear_instance_layer_override(&instance, &layer)
+                                                .and_then(|removed| if removed { Ok(()) } else { Err(Document::NO_CHANGE.into()) })
+                                        });
+                                        if result.is_ok() {
+                                            if view.override_target.as_ref()
+                                                .is_some_and(|(target, layer_id)| target == &instance && layer_id == &layer)
+                                            {
+                                                view.override_target = None;
+                                            }
+                                            cx.notify();
+                                        }
+                                    }))
+                                    .child("\u{27f2}")
+                            )),
                     );
                 }
             }
@@ -3828,27 +3831,6 @@ impl Render for EditorView {
                                         .child(marked_text_element(&display,
                                             if editing { field_marked.as_ref() } else { None }));
                                     match field {
-                                        Some(Field::Axis(index)) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
-                                            cx.listener(move |view, _, _, cx| {
-                                                let _ = view.history.commit(|document| {
-                                                    let id = view.selected.first().cloned().unwrap_or_default();
-                                                    let source = document.nodes.iter().find(|node| node.id == id)
-                                                        .and_then(|node| node.extra.get("sourceCanvasId")).and_then(Value::as_str)
-                                                        .map(str::to_owned).ok_or_else(|| "instance has no source".to_string())?;
-                                                    let axes = document.variant_axes(&source);
-                                                    let (axis, _) = axes.get(index).ok_or_else(|| "missing variant axis".to_string())?;
-                                                    let current = document.instance_variant_properties(&id).into_iter()
-                                                        .find(|(key, _)| key == axis).map(|(_, value)| value);
-                                                    let next = document.next_variant_value(&source, axis, current.as_deref())
-                                                        .ok_or_else(|| "no variant value".to_string())?;
-                                                    let properties: Map<String, Value> = document.instance_variant_properties(&id)
-                                                        .into_iter().map(|(key, value)| (key, Value::String(value)))
-                                                        .chain(std::iter::once((axis.clone(), Value::String(next))))
-                                                        .collect();
-                                                    document.set_instance_variant(&id, &properties)
-                                                });
-                                                cx.notify();
-                                            })),
                                         Some(field) => row.cursor_pointer().on_mouse_down(MouseButton::Left,
                                             cx.listener(move |view, _, _, cx| view.begin_field(field, value.clone(), cx))),
                                         None => row,
