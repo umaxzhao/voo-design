@@ -322,7 +322,7 @@ export default function AgentSkillsSettings() {
                 </span>
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate text-xs font-medium text-neutral-100">
+                    <span title={preset.name} className="truncate text-xs font-medium text-neutral-100">
                       {preset.name}
                     </span>
                     <SkillSourceBadge source={classifiedById.get(preset.id)?.source ?? "builtin"} />
@@ -340,7 +340,7 @@ export default function AgentSkillsSettings() {
                       </a>
                     ) : null}
                   </div>
-                  <div className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-neutral-400">
+                  <div title={t(preset.descriptionKey)} className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-neutral-400">
                     {t(preset.descriptionKey)}
                   </div>
                 </div>
@@ -394,11 +394,11 @@ export default function AgentSkillsSettings() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <div className="truncate font-medium text-neutral-100">{skill.name}</div>
+                    <div title={skill.name} className="truncate font-medium text-neutral-100">{skill.name}</div>
                     <SkillSourceBadge source={classifiedById.get(skill.id)?.source ?? "installed"} />
                   </div>
                   {skill.description && (
-                    <div className="truncate text-[11px] text-neutral-400">{skill.description}</div>
+                    <div title={skill.description} className="truncate text-[11px] text-neutral-400">{skill.description}</div>
                   )}
                 </div>
               </div>
@@ -443,10 +443,10 @@ export default function AgentSkillsSettings() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span className="truncate font-medium text-neutral-100">{pack.name}</span>
+                    <span title={pack.name} className="truncate font-medium text-neutral-100">{pack.name}</span>
                     <SkillSourceBadge source={source} />
                   </div>
-                  <div className="truncate text-[11px] text-neutral-400">{t(pack.descriptionKey)}</div>
+                  <div title={t(pack.descriptionKey)} className="truncate text-[11px] text-neutral-400">{t(pack.descriptionKey)}</div>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -497,7 +497,7 @@ export default function AgentSkillsSettings() {
                   </button>
                 </div>
                 {copyErrorPack === pack.id && (
-                  <div data-testid={`agent-skill-copy-error-${pack.id}`} className="text-[10px] leading-snug text-rose-400">
+                  <div role="status" aria-live="polite" data-testid={`agent-skill-copy-error-${pack.id}`} className="text-[10px] leading-snug text-rose-400">
                     {t("agent.skills.copyFailed")}
                   </div>
                 )}

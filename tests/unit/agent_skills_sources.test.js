@@ -154,3 +154,31 @@ describe("skillMatchesQuery", () => {
     expect(skillMatchesQuery("1", 123, null, {})).toBe(true);
   });
 });
+
+describe("unified list edge states", () => {
+  it("shows only the external pack when there are no skills", () => {
+    const entries = classifyAgentSkills([]);
+    expect(entries).toHaveLength(DESIGN_SKILL_PRESETS.length + EXTERNAL_SKILL_PACKAGES.length);
+    expect(entries.filter((entry) => entry.source !== "builtin" && entry.source !== "installable")).toHaveLength(0);
+    expect(entries.find((entry) => entry.id === appllama.id)).toMatchObject({ source: "installable", enabled: false });
+  });
+
+  it("marks every entry disabled when every skill is disabled", () => {
+    const list = DESIGN_SKILL_PRESETS.map((preset) => ({ id: preset.id, name: preset.name, content: "x", enabled: false })).concat([
+      { id: appllama.id, name: appllama.name, content: "x", enabled: false },
+      { id: "custom-off", name: "Custom Off", content: "x", enabled: false },
+    ]);
+    const entries = classifyAgentSkills(list);
+    expect(entries.every((entry) => entry.enabled === false)).toBe(true);
+  });
+
+  it("keeps very long names and descriptions intact and searchable", () => {
+    const longName = "超长 Skill 名称 " + "A".repeat(300);
+    const longDesc = "描述 " + "很长的说明".repeat(200);
+    const entries = classifyAgentSkills([{ id: "long-1", name: longName, description: longDesc, content: "x" }]);
+    const entry = entries.find((item) => item.id === "long-1");
+    expect(entry.name).toBe(longName);
+    expect(skillMatchesQuery("AAAA", longName, longDesc)).toBe(true);
+    expect(skillMatchesQuery("很长的说明", longName, longDesc)).toBe(true);
+  });
+});
