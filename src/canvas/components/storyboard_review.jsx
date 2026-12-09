@@ -2,12 +2,15 @@ import PropTypes from "prop-types";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
+  ChevronDown,
+  ChevronUp,
   GripVertical,
   ImagePlus,
   Pause,
   Play,
   Plus,
   RefreshCw,
+  Scissors,
   Sparkles,
   Trash2,
   Video,
@@ -221,8 +224,6 @@ ShotVideoPreview.propTypes = {
   index: PropTypes.number.isRequired,
   t: PropTypes.func.isRequired,
 };
-
-  "inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-[10px] transition-colors disabled:opacity-30";
 const STATE_TONE = {
   draft: "bg-white/[0.06] text-neutral-400",
   generating: "bg-amber-500/15 text-amber-300 animate-pulse",
@@ -247,6 +248,7 @@ export default function StoryboardReview({
   onRenderMp4,
   onAttachVideo,
   onMove,
+  onSplitShot,
   onUndo,
   onRedo,
   canUndo = false,
@@ -262,6 +264,7 @@ export default function StoryboardReview({
   const { t } = useI18n();
   const videoInputRef = useRef(null);
   const [videoIndex, setVideoIndex] = useState(null);
+  const [splitTimes, setSplitTimes] = useState({});
   const seconds = totalDuration(shots);
   const ready = storyboardReady(shots);
   const outputDims = videoOutputDimensions(output.aspect, output.quality);
@@ -468,6 +471,28 @@ export default function StoryboardReview({
               <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] ${STATE_TONE[shot.state] ?? STATE_TONE.draft}`}>
                 {t(`storyboard.state.${shot.state ?? "draft"}`)}
               </span>
+              <button
+                type="button"
+                data-testid={`storyboard-up-${index}`}
+                aria-label={t("storyboard.moveUp")}
+                title={t("storyboard.moveUp")}
+                disabled={index === 0}
+                onClick={() => onMove?.(index, index - 1)}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
+              >
+                <ChevronUp size={10} />
+              </button>
+              <button
+                type="button"
+                data-testid={`storyboard-down-${index}`}
+                aria-label={t("storyboard.moveDown")}
+                title={t("storyboard.moveDown")}
+                disabled={index === shots.length - 1}
+                onClick={() => onMove?.(index, index + 1)}
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
+              >
+                <ChevronDown size={10} />
+              </button>
               <label className="ml-auto flex items-center gap-1 text-[10px] text-neutral-500">
                 {t("node.storyboard.duration")}
                 <input
@@ -485,8 +510,9 @@ export default function StoryboardReview({
                 type="button"
                 onClick={() => onRemove(index)}
                 disabled={shots.length <= 1}
-                aria-label={t("node.storyboard.deleteShot")}
-                title={t("node.storyboard.deleteShot")}
+                data-testid={`storyboard-delete-${index}`}
+                aria-label={t("storyboard.rippleDelete")}
+                title={t("storyboard.rippleDelete")}
                 className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
               >
                 <Trash2 size={11} />
@@ -790,6 +816,38 @@ export default function StoryboardReview({
               >
                 <RefreshCw size={10} /> {t("storyboard.regenerateShot")}
               </button>
+              {shot.videoAsset ? (() => {
+                const start = Math.max(0, Number(shot.inPoint) || 0);
+                const end = shot.outPoint != null ? Number(shot.outPoint) : Number(shot.videoAsset.duration) || start;
+                const value = Math.min(end, Math.max(start, splitTimes[shot.id] ?? (start + end) / 2));
+                const canSplit = end - start >= 0.2;
+                return (
+                  <>
+                    <input
+                      type="number"
+                      min={start}
+                      max={end}
+                      step="0.01"
+                      value={Number(value.toFixed(2))}
+                      aria-label={`Split at ${index + 1}`}
+                      disabled={!canSplit}
+                      onChange={(event) => setSplitTimes((times) => ({ ...times, [shot.id]: event.currentTarget.valueAsNumber }))}
+                      className={`${FIELD} h-5 w-14 text-right`}
+                    />
+                    <button
+                      type="button"
+                      data-testid={`storyboard-split-${index}`}
+                      disabled={busy || !canSplit}
+                      onClick={() => onSplitShot?.(index, value)}
+                      title={t("storyboard.splitShot")}
+                      aria-label={t("storyboard.splitShot")}
+                      className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
+                    >
+                      <Scissors size={10} />
+                    </button>
+                  </>
+                );
+              })() : null}
               <button
                 type="button"
                 disabled={busy}
@@ -839,6 +897,7 @@ export default function StoryboardReview({
         <span className="flex-1" />
         <button
           type="button"
+          data-testid="storyboard-undo"
           onClick={onUndo}
           disabled={!canUndo || busy}
           className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
@@ -847,6 +906,7 @@ export default function StoryboardReview({
         </button>
         <button
           type="button"
+          data-testid="storyboard-redo"
           onClick={onRedo}
           disabled={!canRedo || busy}
           className={`${MINI} text-neutral-400 hover:bg-white/10 hover:text-white`}
@@ -900,6 +960,7 @@ StoryboardReview.propTypes = {
   onRenderMp4: PropTypes.func,
   onAttachVideo: PropTypes.func,
   onMove: PropTypes.func,
+  onSplitShot: PropTypes.func,
   onUndo: PropTypes.func,
   onRedo: PropTypes.func,
   canUndo: PropTypes.bool,

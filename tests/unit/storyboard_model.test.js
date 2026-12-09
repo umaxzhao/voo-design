@@ -9,8 +9,12 @@ import {
   replaceShot,
   setShotState,
   shotPlayableDuration,
+  splitStoryboardShot,
   storyboardReady,
   totalDuration,
+  trimStoryboardShot,
+  rippleDeleteStoryboardShot,
+  moveStoryboardShot,
 } from "../../src/canvas/storyboard/storyboard_model.js";
 
 describe("storyboard shot model", () => {
@@ -87,6 +91,32 @@ describe("storyboard shot model", () => {
     expect(shot.muted).toBe(true);
     expect(shot.fadeIn).toBe(0);
     expect(shot.fadeOut).toBe(3);
+  });
+
+  it("clamps trims to the source and never leaves a zero-length clip", () => {
+    const shots = [createShot({ duration: 5, videoAsset: { duration: 5 }, inPoint: 1, outPoint: 4 })];
+    const tooFar = trimStoryboardShot(shots, 0, { outPoint: 1.02 });
+    expect(tooFar[0].inPoint).toBeCloseTo(0.92);
+    expect(tooFar[0].outPoint).toBe(1.02);
+    const pastEnd = trimStoryboardShot(shots, 0, { inPoint: 99 });
+    expect(pastEnd[0].inPoint).toBe(5);
+    expect(pastEnd[0].outPoint).toBe(5);
+  });
+
+  it("splits a clip at a source time, keeping the incoming transition on the first half", () => {
+    const shots = [createShot({ duration: 4, videoAsset: { duration: 4 }, inPoint: 1, outPoint: 4, transitionIn: "dissolve", transitionDuration: 0.2, captionText: "Whole" })];
+    const split = splitStoryboardShot(shots, 0, 2.5);
+    expect(split).toHaveLength(2);
+    expect(split[0]).toMatchObject({ inPoint: 1, outPoint: 2.5, transitionIn: "dissolve", captionText: "Whole" });
+    expect(split[1]).toMatchObject({ inPoint: 2.5, outPoint: 4, transitionIn: "none", transitionDuration: 0, captionText: "" });
+    expect(split[1].id).not.toBe(split[0].id);
+  });
+
+  it("ripple deletes and moves without renumbering identities", () => {
+    const shots = [createShot({ action: "a" }), createShot({ action: "b" }), createShot({ action: "c" })];
+    expect(rippleDeleteStoryboardShot(shots, 1).map((shot) => shot.action)).toEqual(["a", "c"]);
+    expect(moveStoryboardShot(shots, 2, 0).map((shot) => shot.action)).toEqual(["c", "a", "b"]);
+    expect(moveStoryboardShot(shots, 0, 9)).toBe(shots);
   });
 
   it("replaces one shot without changing its row identity", () => {

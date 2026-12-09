@@ -227,6 +227,86 @@ export function totalDuration(shots = []) {
   return shots.reduce((sum, shot) => sum + (Number(shot?.duration) || 0), 0);
 }
 
+/** Minimum retained length for a split or trim, in source seconds. */
+export const MIN_SHOT_SECONDS = 0.1;
+
+function sourceRange(shot) {
+  const source = Number(shot?.videoAsset?.duration);
+  const max = Number.isFinite(source) && source > 0 ? source : Infinity;
+  const start = Math.min(max, Math.max(0, Number(shot?.inPoint) || 0));
+  const end = Math.min(
+    max,
+    Math.max(start, shot?.outPoint != null ? Number(shot.outPoint) : max),
+  );
+  return { start, end, max };
+}
+
+/** Clamp one trim edit without ever producing a negative or zero-length clip. */
+export function trimStoryboardShot(shots, index, patch = {}) {
+  return (shots ?? []).map((shot, i) => {
+    if (i !== index) return shot;
+    const { start, end, max } = sourceRange(shot);
+    let inPoint = patch.inPoint !== undefined ? Number(patch.inPoint) : start;
+    let outPoint = patch.outPoint !== undefined ? Number(patch.outPoint) : end;
+    if (!Number.isFinite(inPoint)) inPoint = start;
+    if (!Number.isFinite(outPoint)) outPoint = end;
+    inPoint = Math.min(max, Math.max(0, inPoint));
+    outPoint = Math.min(max, Math.max(0, outPoint));
+    if (outPoint - inPoint < MIN_SHOT_SECONDS) {
+      if (patch.inPoint !== undefined) outPoint = Math.min(max, inPoint + MIN_SHOT_SECONDS);
+      else inPoint = Math.max(0, outPoint - MIN_SHOT_SECONDS);
+    }
+    return {
+      ...shot,
+      inPoint,
+      outPoint: Number.isFinite(outPoint) ? outPoint : null,
+      state: shot.state === "approved" ? "generated" : shot.state,
+    };
+  });
+}
+
+/** Split one clip at a source time, keeping the incoming transition on the first half. */
+export function splitStoryboardShot(shots, index, sourceTime) {
+  const list = shots ?? [];
+  const shot = list[index];
+  if (!shot) return list;
+  const { start, end } = sourceRange(shot);
+  const at = Math.min(
+    end - MIN_SHOT_SECONDS,
+    Math.max(start + MIN_SHOT_SECONDS, Number(sourceTime)),
+  );
+  if (!(at > start && at < end)) return list;
+  const first = { ...shot, outPoint: at, state: "generated" };
+  const second = normalizeShot({
+    ...shot,
+    id: createShotId(),
+    inPoint: at,
+    outPoint: end,
+    transitionIn: "none",
+    transitionDuration: 0,
+    captionText: "",
+    state: "generated",
+    retryCount: 0,
+  });
+  return [...list.slice(0, index), first, second, ...list.slice(index + 1)];
+}
+
+/** Ripple delete: later shots move left because the timeline is sequential. */
+export function rippleDeleteStoryboardShot(shots, index) {
+  return (shots ?? []).filter((_, i) => i !== index);
+}
+
+/** Track move (single timeline track, so this is a stable reorder). */
+export function moveStoryboardShot(shots, from, to) {
+  const list = [...(shots ?? [])];
+  if (from === to || from < 0 || from >= list.length || to < 0 || to >= list.length) {
+    return shots;
+  }
+  const [moved] = list.splice(from, 1);
+  list.splice(to, 0, moved);
+  return list;
+}
+
 /** Camera direction as one phrase, e.g. "close-up, low angle, camera pushes in slowly". */
 export function cameraPhrase(shot) {
   const move = CAMERA_MOVES[shot.cameraMove] ?? CAMERA_MOVES.static;

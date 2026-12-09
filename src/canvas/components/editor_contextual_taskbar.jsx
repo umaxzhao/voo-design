@@ -12,7 +12,7 @@ import { clearActivePixelSelection, finishPenPathEditing } from "./editor_taskba
 import EditorContextualAiInput, { extractNodeContext, dispatchToAgent } from "./editor_contextual_ai_input.jsx";
 import EditorMotionTimeline from "./editor_motion_timeline.jsx";
 import StoryboardReview from "./storyboard_review.jsx";
-import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPromptSummary, storyboardReady, totalDuration } from "../storyboard/storyboard_model.js";
+import { compileStoryboardPrompt, createShot, replaceShot, setShotState, shotPromptSummary, storyboardReady, totalDuration, trimStoryboardShot, splitStoryboardShot, rippleDeleteStoryboardShot, moveStoryboardShot as moveShotModel } from "../storyboard/storyboard_model.js";
 import { regenerateStoryboardShot, splitStoryboard } from "../storyboard/storyboard_ai.js";
 import { assembleStoryboardMp4 } from "../storyboard/storyboard_assembly.js";
 import { videoAssetFromNode, videoNodeIds, watchForShotVideo, sha256Hex } from "../storyboard/storyboard_video_adapter.js";
@@ -950,7 +950,9 @@ function EditorContextualTaskBar({
   const isIslandExpanded = aiInputOpen || showEmbeddedTimeline;
   const updateStoryboardShot = (index, patch) => {
     commitStoryboard((shots) =>
-      (shots ?? []).map((shot, i) => (i === index ? { ...shot, ...patch } : shot)),
+      patch.inPoint !== undefined || patch.outPoint !== undefined
+        ? trimStoryboardShot(shots, index, patch)
+        : (shots ?? []).map((shot, i) => (i === index ? { ...shot, ...patch } : shot)),
     );
   };
   const removeStoryboardShot = (index) => {
@@ -962,7 +964,7 @@ function EditorContextualTaskBar({
     if (removed?.videoAsset) {
       releaseShotAssetUrls([removed], releasedAssetUrlsRef.current);
     }
-    commitStoryboard((shots) => (shots ?? []).filter((_, i) => i !== index));
+    commitStoryboard((shots) => rippleDeleteStoryboardShot(shots, index));
   };
   const addStoryboardShot = () => {
     commitStoryboard((shots) => [
@@ -971,14 +973,10 @@ function EditorContextualTaskBar({
     ]);
   };
   const moveStoryboardShot = (from, to) => {
-    if (from === to) return;
-    commitStoryboard((shots) => {
-      const list = [...(shots ?? [])];
-      if (from < 0 || from >= list.length || to < 0 || to >= list.length) return shots;
-      const [moved] = list.splice(from, 1);
-      list.splice(to, 0, moved);
-      return list;
-    });
+    commitStoryboard((shots) => moveShotModel(shots, from, to));
+  };
+  const splitStoryboardShotAt = (index, sourceTime) => {
+    commitStoryboard((shots) => splitStoryboardShot(shots, index, sourceTime));
   };
   const completeStoryboardText = async (prompt) => {
     const { streamLayoutText } = await import("../store/layout_action_helpers.js");
@@ -1386,6 +1384,7 @@ function EditorContextualTaskBar({
             onRenderMp4={renderStoryboardMp4}
             onAttachVideo={attachStoryboardVideo}
             onMove={moveStoryboardShot}
+            onSplitShot={splitStoryboardShotAt}
             movie={renderedMovie}
             renderProgress={renderProgress}
             onCancelRender={() => renderAbortRef.current?.abort()}
