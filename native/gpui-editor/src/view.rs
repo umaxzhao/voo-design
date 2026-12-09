@@ -93,6 +93,11 @@ pub struct EditorView {
     collapsed_layers: HashSet<String>,
     layer_focus: bool,
     hovered_layer: Option<String>,
+    /// Row under the pointer during a layer drag: (row id, relative y).
+    drag_anchor: Option<(String, f32)>,
+    /// Active edge auto-scroll: (down, speed 0..1).
+    auto_scroll: Option<(bool, f32)>,
+    auto_scroll_task: Option<gpui::Task<()>>,
     /// Context menu position in canvas-local screen pixels.
     context_menu: Option<(f32, f32)>,
     context_menu_index: usize,
@@ -244,6 +249,9 @@ impl EditorView {
             collapsed_layers: HashSet::new(),
             layer_focus: false,
             hovered_layer: None,
+            drag_anchor: None,
+            auto_scroll: None,
+            auto_scroll_task: None,
             context_menu: None,
             context_menu_index: 0,
             search_editing: false,
@@ -1104,6 +1112,65 @@ impl EditorView {
             .any(|node| Some(&node.id) == self.selected.first() && node.kind == "canvasInstance")
     }
 
+    /// Keep exactly one auto-scroll task alive for the current edge state.
+    fn set_auto_scroll(&mut self, speed: Option<(bool, f32)>, cx: &mut Context<Self>) {
+        self.auto_scroll = speed;
+        if speed.is_none() {
+            self.auto_scroll_task = None;
+            return;
+        }
+        if self.auto_scroll_task.is_some() { return; }
+        self.auto_scroll_task = Some(cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor().timer(std::time::Duration::from_millis(16)).await;
+                let keep_going = this.update(cx, |view, cx| {
+                    let Some((down, speed)) = view.auto_scroll else { return false };
+                    let step = if down { speed } else { -speed } * 8.0;
+                    let max = view.history.document().nodes.len() as f32 * 30.0;
+                    let before = view.layer_scroll;
+                    view.layer_scroll = (view.layer_scroll + step).clamp(0.0, max);
+                    let moved = view.layer_scroll - before;
+                    if moved.abs() > 0.01 {
+                        view.shift_drag_target(moved);
+                    }
+                    cx.notify();
+                    true
+                }).unwrap_or(false);
+                if !keep_going { break; }
+            }
+        }));
+    }
+
+    /// The list scrolled under a still pointer: the drop target follows the
+    /// row now under it instead of jumping to a different layer.
+    fn shift_drag_target(&mut self, scroll_delta: f32) {
+        let Some((hovered, relative)) = self.drag_anchor.clone() else { return };
+        let rows = layer_tree_rows(self.history.document(), &self.collapsed_layers, &self.layer_query);
+        let Some(index) = rows.iter().position(|row| row.id == hovered) else { return };
+        let shift = (scroll_delta / 30.0).round() as isize;
+        if shift == 0 { return; }
+        let target = (index as isize + shift).clamp(0, rows.len() as isize - 1) as usize;
+        let target_id = rows[target].id.clone();
+        let can_contain = self.history.document().nodes.iter()
+            .find(|node| node.id == target_id)
+            .map(|node| node.is_frame || node.kind == "group").unwrap_or(false);
+        let position = drop_position(relative, can_contain);
+        let roots: HashSet<String> = if self.selected.contains(&target_id) {
+            self.selected.iter().cloned().collect()
+        } else {
+            HashSet::from([target_id.clone()])
+        };
+        let blocked = self.history.document().subtree_ids(&roots).contains(&target_id);
+        self.drop_intent = Some((target_id.clone(), position, !blocked));
+        self.drag_anchor = Some((target_id, relative));
+    }
+
+    fn end_drag_state(&mut self) {
+        self.auto_scroll = None;
+        self.auto_scroll_task = None;
+        self.drag_anchor = None;
+    }
+
     fn run_menu_action(&mut self, action: MenuAction, cx: &mut Context<Self>) {
         self.context_menu = None;
         match action {
@@ -1777,6 +1844,7 @@ impl EditorView {
     }
 
     fn on_mouse_up(&mut self, _: &gpui::MouseUpEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.end_drag_state();
         let Some(drag) = self.drag.take() else { return };
         match drag.mode {
             DragMode::Marquee => {
@@ -2084,7 +2152,12 @@ impl EditorView {
             "up" => self.nudge(0.0, -if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "down" => self.nudge(0.0, if modifiers.shift { 10.0 } else { 1.0 }, cx),
             "escape" => {
-                if self.context_menu.is_some() { self.context_menu = None; }
+                if self.drag.is_some() {
+                    self.drag = None;
+                    self.drop_intent = None;
+                    self.end_drag_state();
+                }
+                else if self.context_menu.is_some() { self.context_menu = None; }
                 else if self.pen_mode { self.pen_mode = false; self.pen_target = None; self.selected_anchors.clear(); }
                 else if self.editing_text.is_some() { self.editing_text = None; self.text_draft.clear(); }
                 else if self.override_target.is_some() { self.override_target = None; }
@@ -3276,6 +3349,15 @@ impl Render for EditorView {
                             };
                             let blocked = view.history.document().subtree_ids(&roots).contains(&move_id);
                             view.drop_intent = Some((move_id.clone(), position, !blocked));
+                            view.drag_anchor = Some((move_id.clone(), relative));
+                            let rows = layer_tree_rows(view.history.document(),
+                                &view.collapsed_layers, &view.layer_query);
+                            let index = rows.iter().position(|row| row.id == move_id).unwrap_or(0);
+                            let (window_start, window_end, _, _) = visible_row_window(
+                                rows.len(), view.layer_scroll, 30.0, MAX_VISIBLE_ROWS);
+                            view.set_auto_scroll(
+                                auto_scroll_speed(relative, index <= window_start, index + 1 >= window_end),
+                                cx);
                             cx.notify();
                         }))
                         .on_drop::<String>(cx.listener(move |view, source: &String, _, cx| {
@@ -4483,6 +4565,20 @@ fn row_state(selected: bool, hovered: bool, intent: Option<DropPosition>, renami
         None if selected => RowState::Selected,
         None if hovered => RowState::Hover,
         None => RowState::Default,
+    }
+}
+
+/// Auto-scroll speed near the list edges: (down, 0..1). Only the top half of
+/// the first visible row scrolls up and the bottom half of the last scrolls
+/// down, faster the closer the pointer is to the edge.
+fn auto_scroll_speed(relative: f32, at_top: bool, at_bottom: bool) -> Option<(bool, f32)> {
+    let relative = relative.clamp(0.0, 1.0);
+    if at_top && relative < 0.5 {
+        Some((false, (1.0 - relative).clamp(0.1, 1.0)))
+    } else if at_bottom && relative > 0.5 {
+        Some((true, relative.clamp(0.1, 1.0)))
+    } else {
+        None
     }
 }
 
@@ -7545,6 +7641,21 @@ mod tests {
         assert_eq!(drop_depth(2, DropPosition::After), 2);
         assert_eq!(drop_depth(2, DropPosition::Into), 3);
         assert_eq!(drop_depth(0, DropPosition::Into), 1);
+    }
+
+    #[test]
+    fn auto_scroll_speeds_follow_the_edges() {
+        assert_eq!(auto_scroll_speed(0.5, false, false), None);
+        let (down, speed) = auto_scroll_speed(0.1, true, false).unwrap();
+        assert!(!down);
+        assert!(speed > 0.8);
+        let (down, speed) = auto_scroll_speed(0.2, true, false).unwrap();
+        assert!(!down && speed < 0.9);
+        let (down, speed) = auto_scroll_speed(0.9, false, true).unwrap();
+        assert!(down && speed > 0.8);
+        // The middle of an edge row does not scroll.
+        assert_eq!(auto_scroll_speed(0.6, true, false), None);
+        assert_eq!(auto_scroll_speed(0.4, false, true), None);
     }
 
     #[test]
