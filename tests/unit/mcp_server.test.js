@@ -13,7 +13,7 @@ function stdio(callTool) {
   const output = new PassThrough();
   const replies = [];
   output.on("data", (chunk) => replies.push(...chunk.toString().trim().split("\n").map(JSON.parse)));
-  const server = createMcpStdioServer({ input, output, callTool });
+  const server = createMcpStdioServer({ input, output, callTool, canvasWaitMs: 0 });
   let id = 0;
   return { input, replies, close: server.close, async request(method, params) {
     const callId = ++id;

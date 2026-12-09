@@ -100,21 +100,21 @@ try {
 
   browser = await chromium.launch({ headless: true });
   const page = await browser.newPage();
-  await page.goto(`http://127.0.0.1:${vitePort}/?mcp=1&harness=1`, { waitUntil: "domcontentloaded" });
+  // Warm Vite's dependency optimization once, then reload so the acceptance
+  // runs against a page that will not be reloaded mid-flight.
+  await page.goto(`http://127.0.0.1:${vitePort}/?mcp=1&harness=1`, { waitUntil: "networkidle" });
+  await page.waitForTimeout(1500);
+  await page.reload({ waitUntil: "networkidle" });
 
   manager = createMcpGatewayManager({ stateFile: path.join(tmp, "mcp-gateway.json") });
   await manager.setPort(gatewayPort);
   let status = await manager.setEnabled(true);
   if (!status.running) throw new Error(`Gateway did not start: ${JSON.stringify(status.recentErrors)}`);
 
-  let run;
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    status = await waitForCanvas(manager);
-    run = await runAcceptance(status.url, status.token);
-    if (run.code === 0) break;
-    process.stderr.write(`MCP acceptance attempt ${attempt} failed (transient canvas reconnect?):\n${run.output}\n`);
-  }
+  status = await waitForCanvas(manager);
+  const run = await runAcceptance(status.url, status.token);
   process.stdout.write(run.output);
+  // No retry: the first round must pass on its own.
   if (run.code !== 0) throw new Error(`MCP acceptance failed with exit ${run.code}`);
   failed = false;
   console.log("MCP gateway headless e2e passed");

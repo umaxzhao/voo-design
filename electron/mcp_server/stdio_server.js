@@ -211,7 +211,13 @@ function toolContent(name, value) {
 }
 
 /** Newline-delimited JSON-RPC; injected tools keep tests independent of sockets. */
-export function createMcpStdioServer({ input, output, callTool, listTools = buildMcpTools, autoOpenCanvas = process.env.VOO_MCP_AUTO_OPEN_CANVAS === "1" }) {
+export function createMcpStdioServer({
+  input, output, callTool, listTools = buildMcpTools,
+  autoOpenCanvas = process.env.VOO_MCP_AUTO_OPEN_CANVAS === "1",
+  canvasWaitMs = 8_000,
+  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now = () => Date.now(),
+}) {
   let clientProtocolVersion = "2025-06-18";
   const bridge = callTool ? null : createBridgeClient();
   const rawInvoke = callTool || bridge.call;
@@ -220,17 +226,31 @@ export function createMcpStdioServer({ input, output, callTool, listTools = buil
     try {
       return await rawInvoke(name, args);
     } catch (error) {
+      // A canvas that is reconnecting briefly (page reload, socket retry)
+      // should not fail the first tool call; wait for it within a fixed budget.
+      if (name !== "voo_status" && error?.message === "mcp.noCanvas" && canvasWaitMs > 0) {
+        const deadline = now() + canvasWaitMs;
+        while (now() < deadline) {
+          await sleep(200);
+          try {
+            const status = await rawInvoke("voo_status", {});
+            if (status?.canvasConnected) return await rawInvoke(name, args);
+          } catch {
+            // Keep waiting until the deadline.
+          }
+        }
+      }
       if (!autoOpenCanvas || name === "voo_status" || error?.message !== "mcp.noCanvas") {
         throw error;
       }
-      const now = Date.now();
-      if (now - lastAutoOpenAt > 30_000) {
-        lastAutoOpenAt = now;
+      const openedAt = now();
+      if (openedAt - lastAutoOpenAt > 30_000) {
+        lastAutoOpenAt = openedAt;
         openUrlInBrowser(COMPANION_CANVAS_URL);
       }
-      const deadline = Date.now() + 12_000;
-      while (Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+      const deadline = now() + 12_000;
+      while (now() < deadline) {
+        await sleep(500);
         try {
           const status = await rawInvoke("voo_status", {});
           if (status?.canvasConnected) {

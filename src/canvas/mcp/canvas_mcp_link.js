@@ -1,15 +1,16 @@
 import { CLI_BRIDGE_CHANNEL as C, CLI_BRIDGE_EVENT as E } from "../../shared/cli_bridge_protocol.js";
 import { setAgentCursor } from "../editor/chrome_stage_overlays.js";
 
-const RETRY_BASE_MS = 5000;
-const RETRY_MAX_MS = 60000;
+const RETRY_BASE_MS = 1000;
+const RETRY_MAX_MS = 30000;
+const CONNECT_TIMEOUT_MS = 5000;
 
 /**
  * Connect the current page to the local tool relay. A missing bridge is an
  * expected state, so retries are silent and back off from 5s to 60s; a
  * successful connection resets the delay.
  */
-export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_MS, retryMaxMs = RETRY_MAX_MS, getContext = () => ({}), subscribeContext = () => () => {} }) {
+export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_MS, retryMaxMs = RETRY_MAX_MS, connectTimeoutMs = CONNECT_TIMEOUT_MS, getContext = () => ({}), subscribeContext = () => () => {} }) {
   if (typeof WebSocket === "undefined") return () => {};
   const bridgeUrl = url || import.meta.env?.VITE_CLI_BRIDGE_URL || "ws://127.0.0.1:4179";
   let socket;
@@ -36,7 +37,15 @@ export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_
       }
     };
     sendContext = () => invoke(C.MCP_CANVAS_CONTEXT, [getContext()]);
+    // A half-open loopback socket never fires close on its own; time the
+    // handshake out so the link keeps retrying with its backoff.
+    const handshakeTimer = setTimeout(() => {
+      if (ws.readyState !== WebSocket.OPEN) {
+        try { ws.close(); } catch {}
+      }
+    }, connectTimeoutMs);
     ws.addEventListener("open", () => {
+      clearTimeout(handshakeTimer);
       delay = retryBaseMs;
       invoke(C.MCP_REGISTER_CANVAS, [getContext()]);
     });
@@ -86,8 +95,8 @@ export function startCanvasMcpLink({ url, executeTool, retryBaseMs = RETRY_BASE_
       } catch (error) { result = { id, ok: false, error: error?.message || String(error) }; }
       invoke(C.MCP_TOOL_RESULT, [result]);
     });
-    ws.addEventListener("close", retry);
-    ws.addEventListener("error", () => {});
+    ws.addEventListener("close", () => { clearTimeout(handshakeTimer); retry(); });
+    ws.addEventListener("error", () => { try { ws.close(); } catch {} });
   }
   connect();
   return () => { stopped = true; stopContext(); clearTimeout(timer); socket?.close(); };
