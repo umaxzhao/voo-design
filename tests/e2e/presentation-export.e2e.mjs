@@ -121,7 +121,16 @@ await withEditorBrowser(async ({ page }) => {
   const notes = Buffer.from(entries["ppt/notesSlides/notesSlide1.xml"]).toString("utf8");
   const textEditable = /<a:t[^>]*>Deck title 1<\/a:t>/.test(slideXml);
   const pictureCount = (slideXml.match(/<p:pic>/g) || []).length;
-  console.log(`slide1: pictures=${pictureCount} textEditable=${textEditable} media=${media.length} notes=${/notes 1/.test(notes)}`);
+  const groupCount = (slideXml.match(/<p:grpSp>/g) || []).length;
+  const presentationXml = Buffer.from(entries["ppt/presentation.xml"]).toString("utf8");
+  const slideSize = presentationXml.match(/<p:sldSz cx="(\d+)" cy="(\d+)"/);
+  assert.ok(slideSize, "the deck declares a slide size");
+  const aspect = Number(slideSize[1]) / Number(slideSize[2]);
+  assert.ok(Math.abs(aspect - 600 / 400) < 0.01, `slide aspect ${aspect} matches the deck`);
+  // The page frame is a native group on an editable slide; nested design groups
+  // are covered by the PPTX unit suite.
+  assert.ok(groupCount >= 1, "the page frame stays a native group");
+  console.log(`slide1: pictures=${pictureCount} groups=${groupCount} textEditable=${textEditable} media=${media.length} notes=${/notes 1/.test(notes)} slideSize=${slideSize[1]}x${slideSize[2]}`);
   assert.ok(textEditable || pictureCount > 0, "slide content is exported");
   assert.ok(media.length >= 1, "slide media is packed");
   assert.match(notes, /notes 1/, "speaker notes survive save and export");
