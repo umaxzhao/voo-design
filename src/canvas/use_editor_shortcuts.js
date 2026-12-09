@@ -19,6 +19,28 @@ const EDITOR_NATIVE_CONTROL_SELECTOR =
 // End keyboard previews before the engine's passive snapshot/dispose cleanup.
 const useShortcutLifecycle = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
+/**
+ * Tab is reserved for showing/hiding the side panels on the editor page; it
+ * must not walk focus into layers or other canvas objects. Text entry,
+ * non-text controls, dialogs and menus keep their native keys.
+ */
+function handlePanelTab(event, context) {
+  if (!context.onTogglePanels || context.modalOpen) return false;
+  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
+  if (event.key !== "Tab" || event.isComposing) return false;
+  if (
+    event.target.closest?.(
+      "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer]",
+    )
+  )
+    return false;
+  if (isTextEditingTarget(event.target) || isNonTextControlTarget(event.target)) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!event.repeat) context.onTogglePanels();
+  return true;
+}
+
 /** Ordered stages retain ownership: a handled key never falls into another tool. */
 function routeKeyDown(event, context) {
   if (!context.engine || context.enabled === false) return;
@@ -73,39 +95,20 @@ export function useEditorShortcuts(options) {
       if (!surface.hasAttribute("tabindex")) surface.tabIndex = -1;
       surface.focus({ preventScroll: true });
     };
-    // Tab is reserved for showing/hiding the side panels on the editor page;
-    // it must not walk focus into layers or other canvas objects. Text entry,
-    // non-text controls, dialogs and menus keep their native keys.
-    const onTabKey = (event) => {
-      if (!onTogglePanels || modalOpen) return;
-      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
-      if (event.key !== "Tab" || event.isComposing) return;
-      if (
-        event.target.closest?.(
-          "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer]",
-        )
-      )
-        return;
-      if (
-        isTextEditingTarget(event.target) ||
-        isNonTextControlTarget(event.target)
-      )
-        return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-      if (!event.repeat) onTogglePanels();
-    };
     window.addEventListener("pointerdown", onSurfacePointerDown, true);
-    window.addEventListener("keydown", onTabKey, true);
     return () => {
       window.removeEventListener("pointerdown", onSurfacePointerDown, true);
-      window.removeEventListener("keydown", onTabKey, true);
     };
-  }, [enabled, modalOpen, onTogglePanels]);
+  }, [enabled]);
 
   useShortcutLifecycle(() => {
-    if (!enabled || !engine) return undefined;
-    const onKeyDown = (event) => routeKeyDown(event, latestRef.current);
+    if (!enabled) return undefined;
+    // One capture keydown listener owns every editor shortcut, including Tab.
+    // It reads the live engine so switching documents never re-registers it.
+    const onKeyDown = (event) => {
+      if (handlePanelTab(event, latestRef.current)) return;
+      routeKeyDown(event, latestRef.current);
+    };
     const onKeyUp = (event) => {
       const current = latestRef.current.engine;
       if (!current) {
@@ -128,8 +131,9 @@ export function useEditorShortcuts(options) {
     };
     const onBlur = () => {
       finishNudge(nudgedRef);
-      engine.setBypassAdjustments?.(false);
-      engine.setMagneticLassoStraight?.(false);
+      const current = latestRef.current.engine;
+      current?.setBypassAdjustments?.(false);
+      current?.setMagneticLassoStraight?.(false);
       pressedFamilyCodeRef.current = null;
     };
     window.addEventListener("keydown", onKeyDown, true);
@@ -142,5 +146,18 @@ export function useEditorShortcuts(options) {
       // A held preview modifier must not stick on a page that loses ownership.
       onBlur();
     };
-  }, [enabled, engine]);
+  }, [enabled]);
+
+  // Switching pages moves ownership without re-registering the listener. The
+  // old engine still needs its held nudge committed and previews cleared.
+  useShortcutLifecycle(() => {
+    const owned = engine;
+    return () => {
+      if (!owned) return;
+      finishNudge(nudgedRef);
+      owned.setBypassAdjustments?.(false);
+      owned.setMagneticLassoStraight?.(false);
+      pressedFamilyCodeRef.current = null;
+    };
+  }, [engine]);
 }
