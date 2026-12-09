@@ -25,8 +25,7 @@ export function pixelTransformTarget({ rect, rotation = 0 }, point, zoom) {
   const tol = HANDLE_GRAB_RADIUS / zoom;
   const resize = handleAtPoint(rect, local, tol);
   if (resize) return { action: "resize", handle: resize };
-  const grip = Math.abs(local.x - cx) <= tol * 3 && local.y <= rect.y && local.y >= rect.y - 50 / zoom;
-  const rotate = grip ? "n" : rotationCornerAt(handlePoints(rect), local, tol, tol * 3.5);
+  const rotate = rotationCornerAt(handlePoints(rect), local, tol, tol * 3.5);
   if (rotate) return { action: "rotate", handle: rotate };
   if (local.x >= rect.x - tol && local.x <= rect.x + rect.width + tol &&
       local.y >= rect.y - tol && local.y <= rect.y + rect.height + tol) return { action: "move" };

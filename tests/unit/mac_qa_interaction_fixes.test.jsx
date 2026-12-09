@@ -8,7 +8,6 @@ import PropertiesPanelSections from "../../src/canvas/components/editor_properti
 import { WelcomeFileCollection } from "../../src/canvas/components/welcome_dashboard/welcome_file_collection.jsx";
 import { CustomFontPicker } from "../../src/canvas/components/font_picker.jsx";
 import { createPointerHitTester, hasHandleUnder } from "../../src/canvas/editor/editor_pointer_hit_test.js";
-import { rotationHandleGeometry } from "../../src/canvas/editor/scene_geometry_anchors.js";
 import { attachPointerHandlers } from "../../src/canvas/editor/editor_pointer.js";
 
 if (typeof globalThis.window === "undefined") {
@@ -209,7 +208,7 @@ describe("Mac QA interaction defect regression tests", () => {
       expect(hasHandleUnder({ clientX: 88, clientY: 88 }, hitTester)).toBe(true);
     });
 
-    it("never shows or detects top rotation grip for Frame nodes", () => {
+    it("never exposes a top rotation grip for Frame nodes", () => {
       const frameNode = { id: "frame-1", isFrame: true, kind: "group", x: 100, y: 100, width: 200, height: 100, locked: false };
       const doc = { nodes: [frameNode] };
       const api = {
@@ -225,9 +224,8 @@ describe("Mac QA interaction defect regression tests", () => {
       const screenPoint = (e) => ({ x: e.clientX, y: e.clientY });
       const hitTester = createPointerHitTester({ api, stage: null, screenPoint });
 
-      // Frames and text have no top grip at all; asserting the geometry is enough.
-      expect(rotationHandleGeometry(frameNode, 1)).toBeNull();
-      expect(rotationHandleGeometry({ id: "tb", kind: "text", x: 0, y: 0, width: 80, height: 20 }, 1)).toBeNull();
+      // Frames have no top grip at all.
+      expect(hitTester.rotateHandleUnder(frameNode, { clientX: 200, clientY: 73 })).toBeNull();
     });
 
     it("detects multi-selection multiHandle and corner rotation proximity", () => {

@@ -120,7 +120,7 @@ export const EDITOR_MODULES = [
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes",
-      "editor-motion-timeline",
+      "editor-motion-timeline", "four-corner-handles",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",

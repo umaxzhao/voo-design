@@ -4,6 +4,7 @@ import { effectivePage } from "./scene_model.js";
 import { SELECTION_COLOR } from "./render_nodes.js";
 import { docToScreenRect } from "./chrome_coords.js";
 import { drawSelection } from "./chrome_selection.js";
+import { handlePoints } from "./scene_geometry.js";
 
 /** Dims everything outside the crop rectangle and outlines it. */
 export function drawCrop(ctx, cropRect, doc, viewport) {
@@ -127,20 +128,16 @@ export function drawSelectionTransformBox(ctx, box, viewport) {
   ctx.fillStyle = "#ffffff";
   ctx.strokeStyle = SELECTION_COLOR;
   ctx.lineWidth = 1 / viewport.zoom;
-  const points = [
-    [rect.x, rect.y],
-    [rect.x + rect.width, rect.y],
-    [rect.x + rect.width, rect.y + rect.height],
-    [rect.x, rect.y + rect.height],
-  ];
-  for (const [hx, hy] of points) {
+  const points = handlePoints(rect);
+  for (const { x: hx, y: hy } of points) {
     ctx.fillRect(hx - size / 2, hy - size / 2, size, size);
     ctx.strokeRect(hx - size / 2, hy - size / 2, size, size);
   }
   ctx.restore();
 }
 
-export const SPACING_GUIDE_COLOR = "#e056fd";
+export const SMART_GUIDE_COLOR = "#E5B2FF";
+export const SPACING_GUIDE_COLOR = SMART_GUIDE_COLOR;
 export const GAP_GUIDE_COLOR = SPACING_GUIDE_COLOR;
 
 /**
@@ -336,10 +333,10 @@ export function drawGuides(ctx, guides, viewport, dpr = 1) {
     }
   }
 
-  // 1. Draw standard alignment guides (cyan / selection color)
+  // 1. Draw standard alignment guides in the smart-guide purple.
   if (standardGuides.length > 0) {
     ctx.save();
-    ctx.strokeStyle = SELECTION_COLOR;
+    ctx.strokeStyle = SMART_GUIDE_COLOR;
     ctx.lineWidth = 1;
     ctx.setLineDash([]);
 
@@ -378,7 +375,7 @@ export function drawGuides(ctx, guides, viewport, dpr = 1) {
     ctx.restore();
   }
 
-  // 2. Draw smart spacing gap guides (magenta hairline + ticks + pill badge)
+  // 2. Draw smart spacing gap guides (purple hairline + ticks + pill badge)
   if (gapGuides.length > 0) {
     drawGapGuides(ctx, gapGuides, viewport);
   }

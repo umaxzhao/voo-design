@@ -5,6 +5,7 @@
 import { NODE_KIND } from "./scene_model.js";
 import { resolveCornerRadii } from "./scene_model_core.js";
 import {
+  ALL_HANDLES,
   OPPOSITE_HANDLE,
   edgesOfHandle as sharedEdgesOfHandle,
   handleFromPoints as sharedHandleFromPoints,
@@ -28,7 +29,7 @@ export { OPPOSITE_HANDLE };
  * reaches the four corners, but the W/H fields and scripted resizes still name
  * an edge, and the math has to accept it.
  */
-export const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
+export const HANDLES = ALL_HANDLES;
 
 /** Selection chrome exposes only the four corners; numeric edge resizing remains available. */
 export const SELECTABLE_HANDLES = ["nw", "ne", "se", "sw"];

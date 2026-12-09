@@ -108,19 +108,6 @@ export function rotationFromPointer(center, point, snap = false) {
   });
 }
 
-/** Distance from the selection's top edge to the rotate grip, in screen px. */
-export const ROTATE_HANDLE_OFFSET = 20;
-
-/**
- * The top rotate grip has been removed for every object: the four corner
- * rotation rings already cover the same gesture, and the extra stem made
- * selection chrome noisy. Kept as a null-returning seam so callers that
- * share chrome and hit-testing do not grow a second rule.
- */
-export function rotationHandleGeometry(_node, _zoom) {
-  return null;
-}
-
 /** Screen-space axis for each local resize handle. */
 const HANDLE_AXIS_DEG = {
   e: 0,
