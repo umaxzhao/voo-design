@@ -28,6 +28,18 @@ await withEditorBrowser(async ({ page }) => {
   const afterScrub = await read();
   assert.notEqual(afterScrub.x, beforeScrub.x, "label scrub changes X");
 
+  await page.evaluate(() => window.__vooEditor.updateNode("target", { x: 100 }));
+  await page.waitForTimeout(150);
+  await page.keyboard.down("Shift");
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.keyboard.up("Shift");
+  await page.waitForTimeout(200);
+  const afterShiftScrub = await read();
+  assert.ok(afterShiftScrub.x - 100 > (afterScrub.x - beforeScrub.x) * 3, `Shift accelerates: ${JSON.stringify({ afterScrub, afterShiftScrub })}`);
+
   const lock = page.getByRole("button", { name: "Lock aspect ratio", exact: true });
   assert.equal(await lock.getAttribute("aria-pressed"), "true", "ratio lock starts on for a shape");
   const width = page.getByRole("spinbutton", { name: "W", exact: true }).first();
@@ -45,8 +57,16 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(unlocked.width, 200);
   assert.ok(Math.abs(unlocked.height - locked.height) < 1, `unlocked height stays: ${JSON.stringify(unlocked)}`);
 
-  // No reset entry exists in the transform section (only adjustment/warp
-  // sections have one); recorded rather than inventing reset semantics.
-  const resetControls = await page.evaluate(() => [...document.querySelectorAll('[data-testid="editor-properties-panel"] button')].filter((button) => /reset/i.test(`${button.getAttribute("aria-label") ?? ""} ${button.getAttribute("title") ?? ""} ${button.innerText}`)).length);
-  console.log(JSON.stringify({ passed: ["label scrub", "ratio lock", "ratio unlock"], beforeScrub, afterScrub, locked, unlocked, resetControls }));
+  await page.evaluate(() => window.__vooEditor.updateNode("target", { x: 100, y: 100, rotation: 30, shear: 10, flipH: true }));
+  await page.waitForTimeout(150);
+  const beforeReset = await page.evaluate(() => { const n = window.__vooEditor.getNode("target"); return { x: n.x, y: n.y, rotation: n.rotation, shear: n.shear, flipH: n.flipH }; });
+  await page.getByTestId("transform-reset").click();
+  await page.waitForTimeout(200);
+  const afterReset = await page.evaluate(() => { const n = window.__vooEditor.getNode("target"); return { x: n.x, y: n.y, rotation: n.rotation, shear: n.shear, flipH: Boolean(n.flipH) }; });
+  assert.deepEqual(afterReset, { x: 0, y: 0, rotation: 0, shear: 0, flipH: false }, `identity reset: ${JSON.stringify(afterReset)}`);
+  await page.evaluate(() => window.__vooEditor.undo());
+  await page.waitForTimeout(150);
+  const resetUndone = await page.evaluate(() => { const n = window.__vooEditor.getNode("target"); return { x: n.x, y: n.y, rotation: n.rotation, shear: n.shear, flipH: n.flipH }; });
+  assert.deepEqual(resetUndone, beforeReset, "one undo restores the transform");
+  console.log(JSON.stringify({ passed: ["label scrub", "Shift acceleration", "ratio lock", "ratio unlock", "identity reset", "reset undo"], beforeScrub, afterScrub, afterShiftScrub, locked, unlocked, beforeReset, afterReset }));
 });

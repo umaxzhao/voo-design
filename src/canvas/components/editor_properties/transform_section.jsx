@@ -174,7 +174,30 @@ export default function TransformSection({
   };
   return (
     <>
-      <StaticSection title={t("editor.props.transform")} storageKey="transform" extra={positionAction}>
+      <StaticSection
+        title={t("editor.props.transform")}
+        storageKey="transform"
+        extra={
+          <>
+            {positionAction}
+            {object?.id ? (
+              <button
+                type="button"
+                data-testid="transform-reset"
+                aria-label={t("editor.props.reset")}
+                title={t("editor.props.reset")}
+                onClick={() => {
+                  edit({ x: 0, y: 0, rotation: 0, shear: 0, flipH: false, flipV: false });
+                  commitNow?.();
+                }}
+                className="rounded-lg px-1.5 py-0.5 text-[10px] font-mono text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              >
+                {t("editor.props.reset")}
+              </button>
+            ) : null}
+          </>
+        }
+      >
         <div data-transform-position className="flex items-start gap-2">
           {isRegion ? null : (
             <AnchorPointGrid
