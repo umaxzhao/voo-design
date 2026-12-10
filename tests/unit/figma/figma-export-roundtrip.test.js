@@ -578,6 +578,16 @@ it.each([["upper", "UPPER"], ["lower", "LOWER"], ["title", "TITLE"]])("keeps the
   expect(back.document.nodes[0]).toMatchObject({ textCase, underline: true, boxWidth: 180 });
 });
 
+it("reads line height in every native unit", () => {
+  const page = (lineHeight) => figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT",
+    fontSize: 16, textData: { characters: "Hi" }, lineHeight })] }, new Map()).pages[0].nodes[0];
+  expect(page({ value: 150, units: "PERCENT" }).lineHeight).toBe(1.5);
+  expect(page({ value: 24, units: "PIXELS" }).lineHeight).toBe(1.5);
+  expect(page({ value: 1.5, units: "RAW" }).lineHeight).toBe(1.5);
+  // AUTO means the font default, which the editor stores as its default ratio.
+  expect(page({ units: "AUTO" }).lineHeight).toBe(1.25);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
