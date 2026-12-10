@@ -59,6 +59,15 @@ describe("settings accessibility", () => {
     expect(match[1]).not.toContain("text-neutral-400");
   });
 
+  it("keeps shortcut group headings in order under the tab heading", () => {
+    const html = render("shortcuts");
+    const levels = [...html.matchAll(/<h([1-6])[^>]*>/g)].map((match) => Number(match[1]));
+    expect(levels.length).toBeGreaterThan(1);
+    for (let index = 1; index < levels.length; index += 1) {
+      expect(levels[index] - levels[index - 1]).toBeLessThanOrEqual(1);
+    }
+  });
+
   it("includes the avatar's visible initials in its accessible name", () => {
     const html = render("general");
     const button = html.match(/<button[^>]*data-testid="profile-avatar"[\s\S]*?<\/button>/)?.[0] ?? "";
