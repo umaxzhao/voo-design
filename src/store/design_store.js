@@ -300,12 +300,22 @@ export const useDesignStore = create((set, get) => {
   renameEditorPage: (id, name) => {
     name = String(name ?? "").trim();
     if (!name || !get().nodes.some((node) => node.id === id && node.data?.label !== name)) return;
-    set((state) => ({
-      nodes: state.nodes.map((n) =>
+    set((state) => {
+      const beforeNodes = state.nodes;
+      const nextNodes = state.nodes.map((n) =>
         n.id === id ? { ...n, data: { ...n.data, label: name } } : n
-      ),
-      isDirty: true,
-    }));
+      );
+      return {
+        nodes: nextNodes,
+        isDirty: true,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.rename",
+          undo: () => set({ nodes: beforeNodes }),
+          redo: () => set({ nodes: nextNodes }),
+        }],
+      };
+    });
   },
 
   reorderEditorPage: (id, direction) => {

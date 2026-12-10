@@ -26,6 +26,21 @@ await withEditorBrowser(async ({ page, tool }) => {
     window.dispatchEvent(new CustomEvent("editor:request-delete-canvas", { detail: { nodeId: id } }));
   }, nodeId);
 
+  const renameCheck = await page.evaluate(async () => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    const id = useDesignStore.getState().editingNodeId;
+    const original = useDesignStore.getState().nodes.find((node) => node.id === id)?.data?.label;
+    useDesignStore.getState().renameEditorPage(id, "Renamed");
+    const renamed = useDesignStore.getState().nodes.find((node) => node.id === id)?.data?.label;
+    useDesignStore.getState().undo();
+    const restored = useDesignStore.getState().nodes.find((node) => node.id === id)?.data?.label;
+    return { original, renamed, restored };
+  });
+  console.log("RENAME", JSON.stringify(renameCheck));
+  if (renameCheck.renamed !== "Renamed" || renameCheck.restored !== renameCheck.original) {
+    throw new Error(`Rename undo failed: ${JSON.stringify(renameCheck)}`);
+  }
+
   await requestDelete();
   await page.waitForTimeout(300);
   const dialog = page.getByTestId("confirm-delete-canvas");
