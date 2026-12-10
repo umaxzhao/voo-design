@@ -20,7 +20,7 @@ const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 /** A shaping-aware stand-in for Canvas2D: one grapheme cluster, one advance. */
 function glyphWidth(cluster, fontSize) {
   if (/^\p{Mark}+$/u.test(cluster)) return 0;
-  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Emoji_Presentation}\u1100-\u115f]/u.test(cluster)) {
+  if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Emoji_Presentation}\u1100-\u115f\uFF00-\uFFEF]/u.test(cluster)) {
     return fontSize;
   }
   if (/[\p{Script=Arabic}\p{Script=Devanagari}]/u.test(cluster)) return fontSize * 0.5;
@@ -161,7 +161,7 @@ describe("text shaping QA: canvas vs SVG export", () => {
     }
   });
 
-  it.fails("KNOWN MISMATCH: SVG export wraps a fixed-width box without a measurement context", () => {
+  it("wraps a fixed-width box without a measurement context using the canvas estimate", () => {
     const text = "Hello 你好 مرحبا नमस्ते 👋🏽";
     const ctx = mockCanvasContext();
     const node = measuredNode(ctx, text, { boxWidth: 90 });
@@ -193,12 +193,14 @@ describe("text shaping QA: PDF export and fallback widths", () => {
     ["Devanagari", "नमस्ते", 24],
     ["Arabic", "مرحبا", 40],
   ]) {
-    it.fails(`KNOWN MISMATCH: fallback width for ${name} matches shaping`, () => {
+    it(`estimates a shaping-compatible fallback width for ${name}`, () => {
       expect(estimateTextSize(text, FONT_SIZE).width).toBeCloseTo(expected, 1);
     });
   }
 
-  it.fails("KNOWN MISMATCH: emoji are treated as wide glyphs by the fallback", () => {
+  it("treats emoji as wide and Latin as narrow in the fallback", () => {
     expect(isWideChar("👋")).toBe(true);
+    expect(isWideChar("你")).toBe(true);
+    expect(isWideChar("A")).toBe(false);
   });
 });

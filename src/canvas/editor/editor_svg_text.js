@@ -98,10 +98,25 @@ export function calculateSvgTextAnchorOffset(textAnchor, textWidth) {
 import { activePsdTextCoverage, psdTextCoverageBounds, psdTextCoverageCanvas } from "./psd-text-coverage.js";
 import { importedTextCache } from "./imported-text-cache.js";
 
-/** The lines a text node exports: wrap when a metric source is available. */
+/**
+ * A minimal measurement context backed by the same heuristic the canvas uses
+ * when Canvas2D metrics are unavailable.
+ */
+function estimateMeasureContext(node) {
+  return {
+    font: "",
+    save() {},
+    restore() {},
+    measureText: (text) => ({
+      width: estimateTextSize(text, node.fontSize, 0).width,
+    }),
+  };
+}
+
+/** The lines a text node exports: always wrap a fixed box, like the canvas. */
 function svgTextLines(node, measureCtx) {
-  if (node.boxWidth > 0 && measureCtx) return layoutTextLines(measureCtx, node);
-  return textLines(node);
+  if (!(node.boxWidth > 0)) return textLines(node);
+  return layoutTextLines(measureCtx ?? estimateMeasureContext(node), node);
 }
 
 function textTransformAttr(node) {
