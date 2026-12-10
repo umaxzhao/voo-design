@@ -60,7 +60,7 @@ export function buildTopLevel(message) {
       parent.children.push(node);
     }
   }
-  for (const node of nodes.values()) node.children.sort(byPosition);
+  for (const node of nodes.values()) if (node.children.length > 1) node.children.sort(byPosition);
   // Figma pages in their own order; each one becomes a single editor page.
   // Skip Figma's hidden "Internal Only Canvas" (backing storage for external
   // SYMBOL definitions already resolved by expandInstances) whenever at least
@@ -70,10 +70,9 @@ export function buildTopLevel(message) {
     .sort(byPosition);
   const visibleCanvases = allCanvases.filter((node) => node.raw?.internalOnly !== true);
   const keptCanvases = visibleCanvases.length > 0 ? visibleCanvases : allCanvases;
+  const kept = new Set(keptCanvases);
   const hiddenCanvasKeys = new Set(
-    allCanvases
-      .filter((node) => !keptCanvases.includes(node))
-      .map((node) => node.key),
+    allCanvases.filter((node) => !kept.has(node)).map((node) => node.key),
   );
   const visibleRoots = hiddenCanvasKeys.size > 0
     ? roots.filter((root) => !hiddenCanvasKeys.has(root.canvasKey))

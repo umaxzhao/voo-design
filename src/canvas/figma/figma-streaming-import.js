@@ -83,7 +83,9 @@ export async function figBytesToVooFileStreaming(bytes, options = {}) {
   const byCanvas = new Map();
   for (const root of roots) {
     const key = root.canvasKey ?? "";
-    byCanvas.set(key, [...(byCanvas.get(key) ?? []), root]);
+    const bucket = byCanvas.get(key);
+    if (bucket) bucket.push(root);
+    else byCanvas.set(key, [root]);
   }
   const names = new Map(canvases.map((canvas) => [canvas.key, canvas.name]));
   const backgrounds = new Map(canvases.map((canvas) => [canvas.key, canvas.background]));
