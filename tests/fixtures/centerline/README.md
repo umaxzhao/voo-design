@@ -27,3 +27,22 @@ The quality pass restores geometric corners at merged junctions, widens gap
 bridging adaptively with image size (10–20 px), and closes a stroke onto itself
 when its two ends continue each other across at least 10 px. Straight-line
 inputs keep their previous output byte for byte.
+
+## Quality metrics, pass 2 (per-path stroke width)
+
+`strokeWidth` is now estimated per path from the ink distance transform, and a
+path splits where that radius changes abruptly. Thin stems therefore keep a
+thin stroke while a fat body keeps its own width. The fixed-width metrics below
+rasterize every stroke at 1 px; the last two columns rasterize each path at its
+emitted `strokeWidth`, which is what the canvas draws.
+
+| fixture | IoU before → after | recall@2 before → after | mean before → after | dangling before → after | rendered recall before → after | rendered IoU before → after |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| text | 0.894 → 0.894 | 0.350 → 0.350 | 3.574 → 3.574 | 14 → 14 | 0.068 → 0.889 | 0.068 → 0.836 |
+| icon | 0.743 → 0.755 | 0.888 → 0.925 | 1.317 → 1.344 | 6 → 6 | 0.192 → 0.946 | 0.192 → 0.901 |
+| lineart | 0.721 → 0.739 | 0.878 → 0.891 | 1.750 → 1.733 | 10 → 11 | 0.236 → 0.733 | 0.236 → 0.711 |
+
+The fixed-width recall for text is bounded by ink thickness rather than by the
+trace: the distance transform implies a ceiling near 0.61 for a single medial
+axis, and the raw thinned skeleton already scores only 0.334. The width-aware
+columns show where the estimated stroke width pays off for thick glyphs.

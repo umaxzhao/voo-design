@@ -133,6 +133,23 @@ describe("asset tools", () => {
       expect(created[0].svgD).toMatch(/^M[\d.]+,[\d.]+L[\d.]+,[\d.]+$/);
     });
 
+    it("uses the per-path width estimate when no stroke width is requested", async () => {
+      const { created } = installEditor({
+        nodes: [{ id: "img", kind: "image", src: "data:image/png;base64,xx", x: 0, y: 0, width: 40, height: 25 }],
+      });
+      const data = new Uint8Array(40 * 25 * 4);
+      for (let y = 10; y < 13; y += 1) {
+        for (let x = 5; x < 26; x += 1) data.set([0, 0, 0, 255], (y * 40 + x) * 4);
+      }
+      await vectorizeImage(
+        { layerId: "img", mode: "line" },
+        { decodeImage: async () => ({ data, width: 40, height: 25 }) },
+      );
+      expect(created).toHaveLength(1);
+      expect(created[0].strokeWidth).toBeGreaterThan(1);
+      expect(created[0].fill).toBeUndefined();
+    });
+
     it("rejects line mode for the rustorizer method", async () => {
       installEditor({ nodes: [{ id: "img", kind: "image", src: "data:image/png;base64,xx", x: 0, y: 0, width: 8, height: 8 }] });
       await expect(

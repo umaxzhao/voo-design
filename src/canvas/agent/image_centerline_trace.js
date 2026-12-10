@@ -13,9 +13,12 @@
  *   2. downsample    — integer stride above maxPixels keeps the work bounded
  *   3. thinning      — Zhang-Suen skeletonization with an active-pixel list
  *   4. graph walk    — 8-connected skeleton -> chains between endpoints/junctions
- *   5. RDP simplify  — `detail` controls the tolerance and the minimum length
+ *   5. RDP simplify  — `detail` controls the tolerance; thin stems get a
+ *                       finer tolerance than thick bodies
  *   6. bridge / corner — join collinear stroke halves, restore cut corners
- *   7. cap / sort    — longest strokes first, maxPaths cap
+ *   7. width / split — per-path stroke width from the distance transform,
+ *                       splitting where the ink radius changes abruptly
+ *   8. cap / sort    — longest strokes first, maxPaths cap
  *
  * Output coordinates are in the original bitmap pixel space (`M`/`L`/`Z` only),
  * so the canvas tool can rescale them with `transformPathData()`. The result is
@@ -102,12 +105,23 @@ export function traceBitmapToCenterlines(input, options = {}) {
 
   const tolerance = simplifyTolerance(settings.detail);
   const minLength = settings.minLength ?? minimumLength(settings.detail);
+  const inkDistance = distanceToBackground(ink.mask, paddedWidth, sampleHeight + 2);
+  const radiusAt = (point) => {
+    const sx = Math.max(0, Math.min(sampleWidth - 1, Math.round(point[0] / stride - 0.5)));
+    const sy = Math.max(0, Math.min(sampleHeight - 1, Math.round(point[1] / stride - 0.5)));
+    return inkDistance[(sy + 1) * paddedWidth + sx + 1] * stride;
+  };
   const strokes = [];
   for (const chain of chains) {
+    // Thin stems carry less ink, so a lost pixel there is proportionally more
+    // visible. Keep them at a finer tolerance while thick bodies stay coarse.
+    const radii = chain.indices.map((index) => inkDistance[index] * stride).sort((a, b) => a - b);
+    const medianRadius = radii[Math.floor(radii.length / 2)] ?? 0;
+    const localTolerance = medianRadius <= 3 ? tolerance * 0.5 : tolerance;
     const points = simplifyChain(
       chain.indices.map((index) => skeletonPoint(index, paddedWidth, stride)),
       chain.closed,
-      tolerance / stride,
+      localTolerance / stride,
     );
     if (points.length < 2) continue;
     const length = polylineLength(points, chain.closed);
@@ -123,9 +137,16 @@ export function traceBitmapToCenterlines(input, options = {}) {
   );
   const paths = [];
   for (const stroke of bridged) {
-    const d = serializePath(stroke.points, stroke.closed);
-    if (!d) continue;
-    paths.push({ d, length: round(polylineLength(stroke.points, stroke.closed)), closed: stroke.closed });
+    for (const part of splitByRadius(stroke, radiusAt)) {
+      const d = serializePath(part.points, part.closed);
+      if (!d) continue;
+      paths.push({
+        d,
+        length: round(polylineLength(part.points, part.closed)),
+        closed: part.closed,
+        strokeWidth: estimateStrokeWidth(part.points, part.closed, radiusAt),
+      });
+    }
   }
   if (!paths.length) return result;
 
@@ -687,6 +708,103 @@ function bridgeStrokes(strokes, maxGap, simplifyTolerance) {
     }
   }
   return items;
+}
+
+/** Dense 1px samples along a stroke, carrying the local ink radius. */
+function sampleStroke(points, closed, radiusAt, spacing = 1) {
+  const samples = [];
+  const segments = closed ? points.length : points.length - 1;
+  for (let i = 0; i < segments; i += 1) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const steps = Math.max(1, Math.ceil(length / spacing));
+    for (let k = 0; k < steps; k += 1) {
+      const t = k / steps;
+      const point = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      samples.push({ point, radius: radiusAt(point), segment: i, t });
+    }
+  }
+  const last = closed ? points[0] : points[points.length - 1];
+  samples.push({ point: last.slice(), radius: radiusAt(last), segment: segments, t: 1 });
+  return samples;
+}
+
+/** Median ink diameter along a path, from the distance transform. */
+function estimateStrokeWidth(points, closed, radiusAt) {
+  const radii = sampleStroke(points, closed, radiusAt).map((sample) => sample.radius);
+  radii.sort((a, b) => a - b);
+  const medianRadius = radii[Math.floor(radii.length / 2)] ?? 1;
+  return Math.max(1, Math.round((2 * medianRadius - 0.5) * 10) / 10);
+}
+
+/**
+ * Splits an open stroke where the ink radius changes abruptly, so a hairline
+ * stem joined to a fat blob does not inherit the blob's width.
+ */
+function splitByRadius(stroke, radiusAt, depth = 0) {
+  if (stroke.closed || depth >= 3 || stroke.points.length < 2) return [stroke];
+  const samples = sampleStroke(stroke.points, false, radiusAt);
+  if (samples.length < 8) return [stroke];
+  const radii = samples.map((sample) => sample.radius);
+  // Robust percentiles: end-of-stroke distance-transform dips are not a real
+  // width change, and a split there would only add a dangling stub.
+  const sorted = radii.slice().sort((a, b) => a - b);
+  const smallest = sorted[Math.floor(sorted.length * 0.1)] ?? sorted[0];
+  const largest = sorted[Math.floor(sorted.length * 0.9)] ?? sorted[sorted.length - 1];
+  if (largest - smallest < 3 || largest / Math.max(0.5, smallest) < 2.5) return [stroke];
+  // Split where the radius crosses the geometric mean between the thin and
+  // thick halves; this follows a gradual taper better than a sliding window.
+  const target = Math.sqrt(smallest * largest);
+  let split = -1;
+  for (let i = 1; i < radii.length; i += 1) {
+    if (radii[i - 1] < target && radii[i] >= target) {
+      split = i;
+      break;
+    }
+  }
+  if (split < 0 || split >= samples.length - 1) return [stroke];
+  const cut = samples[split];
+  const first = stroke.points.slice(0, cut.segment + 1);
+  if (cut.t > 0) first.push(cut.point);
+  const second = cut.t < 1 ? [cut.point, ...stroke.points.slice(cut.segment + 1)] : stroke.points.slice(cut.segment);
+  if (first.length < 2 || second.length < 2) return [stroke];
+  return [
+    ...splitByRadius({ points: first, closed: false }, radiusAt, depth + 1),
+    ...splitByRadius({ points: second, closed: false }, radiusAt, depth + 1),
+  ];
+}
+
+function median(values) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? 0;
+}
+
+function distanceToBackground(mask, width, height) {
+  const INF = 1e9;
+  const distance = new Float64Array(width * height);
+  for (let i = 0; i < distance.length; i += 1) distance[i] = mask[i] ? INF : 0;
+  const straight = 1;
+  const diagonal = Math.SQRT2;
+  for (let y = 0; y < height; y += 1) {
+    for (let x = 0; x < width; x += 1) {
+      const i = y * width + x;
+      if (i > 0) distance[i] = Math.min(distance[i], distance[i - 1] + straight);
+      if (x > 0 && y > 0) distance[i] = Math.min(distance[i], distance[i - width - 1] + diagonal);
+      if (y > 0) distance[i] = Math.min(distance[i], distance[i - width] + straight);
+      if (x < width - 1 && y > 0) distance[i] = Math.min(distance[i], distance[i - width + 1] + diagonal);
+    }
+  }
+  for (let y = height - 1; y >= 0; y -= 1) {
+    for (let x = width - 1; x >= 0; x -= 1) {
+      const i = y * width + x;
+      if (x < width - 1) distance[i] = Math.min(distance[i], distance[i + 1] + straight);
+      if (x < width - 1 && y < height - 1) distance[i] = Math.min(distance[i], distance[i + width + 1] + diagonal);
+      if (y < height - 1) distance[i] = Math.min(distance[i], distance[i + width] + straight);
+      if (x > 0 && y < height - 1) distance[i] = Math.min(distance[i], distance[i + width - 1] + diagonal);
+    }
+  }
+  return distance;
 }
 
 /* --------------------------------------------------------------- geometry */

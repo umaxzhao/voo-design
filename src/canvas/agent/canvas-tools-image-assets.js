@@ -276,7 +276,7 @@ function vectorizeBitmapToLines(editor, bitmap, args, source) {
   const targetHeight = Math.max(1, finiteOrNull(args.height) ?? Math.round(traced.height / traced.width * targetWidth));
   const scaleX = targetWidth / traced.width;
   const scaleY = targetHeight / traced.height;
-  const strokeWidth = Math.max(0.25, (finiteOrNull(args.strokeWidth) ?? 1) * Math.sqrt(scaleX * scaleY));
+  const requestedStrokeWidth = finiteOrNull(args.strokeWidth);
   const origin = {
     x: finiteOrNull(args.x) ?? Math.round((finiteOrNull(source.x) ?? 0) + (finiteOrNull(source.width) ?? 0) + 40),
     y: finiteOrNull(args.y) ?? finiteOrNull(source.y) ?? 0
@@ -291,6 +291,7 @@ function vectorizeBitmapToLines(editor, bitmap, args, source) {
         scaleY
       });
       if (!d) continue;
+      const strokeWidth = Math.max(0.25, (requestedStrokeWidth ?? path.strokeWidth ?? 1) * Math.sqrt(scaleX * scaleY));
       const result = editor.addPenNode?.({
         svgD: d,
         stroke: traced.color,

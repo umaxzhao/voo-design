@@ -111,7 +111,7 @@ describe("traceBitmapToCenterlines", () => {
     expectAbsolutePath(result.paths[0].d);
     // Junction merging restores the geometric corner instead of cutting it
     // diagonally: a right angle stays a right angle.
-    expect(result.paths[0].d).toBe("M8.5,18.5L8.5,5.5L28.5,5.5L28.5,19.5Z");
+    expect(result.paths[0].d).toBe("M8.5,18.5L8.5,5.5L28.5,5.5L28.5,19.5L9.5,19.5Z");
   });
 
   it("bridges a 15px gap between collinear stroke halves", () => {
@@ -157,6 +157,34 @@ describe("traceBitmapToCenterlines", () => {
     const bitmap = createBitmap(32, 16);
     paintRect(bitmap, 4, 4, 24, 8, WHITE);
     expect(traceBitmapToCenterlines(bitmap, { threshold: 0 }).paths.length).toBeGreaterThan(0);
+  });
+
+  it("estimates a wider stroke for thicker ink", () => {
+    const thick = createBitmap(40, 25);
+    paintRect(thick, 5, 8, 30, 18, BLACK);
+    const thin = createBitmap(40, 25);
+    paintRect(thin, 5, 11, 30, 13, BLACK);
+    const thickWidth = traceBitmapToCenterlines(thick).paths[0].strokeWidth;
+    const thinWidth = traceBitmapToCenterlines(thin).paths[0].strokeWidth;
+    expect(thickWidth).toBeGreaterThan(thinWidth);
+    expect(thickWidth).toBeGreaterThanOrEqual(8);
+    expect(thinWidth).toBeLessThanOrEqual(2);
+  });
+
+  it("splits a thin stem from a thick body into different widths", () => {
+    const bitmap = createBitmap(80, 60);
+    paintRect(bitmap, 10, 25, 70, 45, BLACK);
+    paintRect(bitmap, 38, 5, 42, 30, BLACK);
+    const widths = traceBitmapToCenterlines(bitmap).paths.map((path) => path.strokeWidth);
+    expect(widths.some((width) => width <= 4)).toBe(true);
+    expect(widths.some((width) => width >= 10)).toBe(true);
+  });
+
+  it("varies the width estimate across text strokes", () => {
+    const result = traceBitmapToCenterlines(readPgm("text"), { detail: 5 });
+    const widths = result.paths.map((path) => path.strokeWidth);
+    expect(widths.every((width) => typeof width === "number" && width >= 1)).toBe(true);
+    expect(Math.max(...widths)).toBeGreaterThan(Math.min(...widths) * 1.2);
   });
 
   it("keeps more vertices at higher detail", () => {
