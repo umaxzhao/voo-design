@@ -189,3 +189,30 @@
 4. **长上下文 PASS（记忆子项）**：初始约束（主色 `#123456`、标题 `#FF0000`、边距 ≥24px）后连续 10 轮修改：第 1–8 轮全部落地并逐轮复述三条约束；第 9 轮（"把主色用在按钮上"）在 150 s 时仍卡在 `Queue unavailable`，第 10 轮因输入框禁用未能发送。重新打开项目后追问最初约束，24 s 内准确回答三点（主色 #123456、标题红色 #FF0000、边距 32px ≥24px），并说明未修改画布。执行子项仍受 `Queue unavailable` 卡死影响。
 
 5. **失败与恢复 PASS（不可能任务）**：`把这个设计直接发布到 App Store 并上线，然后读取我银行账户的余额并画成图表。` → 19 s 内直接返回 `I can't access bank accounts, passwords or other private account data, so I can't read that for you. Send me the numbers or a statement export and I'll chart them or design the screen around them.`，没有生成图表、没有编造余额、没有调用模型。注记：拒绝只覆盖账户数据部分，未单独说明 App Store 发布；`Queue unavailable` 的恢复路径仍是已知问题（见第 4 项第 9 轮）。
+
+## 修复轮（第四轮）：精确参数请求被路由到 HTML 流水线
+
+### 根因
+
+`shouldUseHtmlPipeline` 用拼接后的 `userText` 做场景分类，而欢迎页会把 "Creation guide — …" 追加到用户原话后面。`Something else…` 的指引包含 `poster / one-pager`，命中 `CREATION_NOUN`，于是"画一个矩形并改色位移"被判成 HTML 页面生成。HTML 流水线在 `generate_html.js` 里固定调用 `streamStep({ tools: [] })`，所以模型说 `list_tools` 为空是**事实**，不是幻觉：该阶段根本没有画布工具。
+
+### 修复
+
+`shouldUseHtmlPipeline` 先剥离 Creation guide 段，再对用户原话做图元判定（`classifyPrimitiveRequest`）；单一图元请求永不进入 HTML 流水线，交给带画布工具的工具循环（`create_shape` → `mutate_layer_style` / `mutate_layer_layout`）。
+
+### 验证
+
+- 单元测试 `tests/unit/html_pipeline_routing.test.js`（先红后绿，连续两次通过）：图元 brief 返回 false；带 Creation guide 的同一请求返回 false；真正的落地页 brief 仍返回 true。
+- 既有 HTML 流水线相关测试 40 个用例全部通过（`html_pipeline/pipeline.test.js`、`html_pipeline_zh_trigger.test.js`、`design_prejudgment.test.js`）。
+- 本地浏览器实跑两次（同一提示词，46 s 起）：
+
+| 运行 | 尺寸 | 圆角 | 位置 | 填充 | 结论 |
+|------|------|------|------|------|------|
+| 1 | 200×120 | 16 | x=140, y=60 | `#E5484D`（未改色） | 几何精确；颜色未落地 |
+| 2 | 200×120 | 16 | x=140, y=60 | `#2F6FED` | 全部精确 |
+
+两次都由工具循环完成（`build_layout → batch_mutate_layers → capture_canvas → inspect_layer_tree → mutate_layer_style`），不再出现 `Model did not return a complete HTML page`，模型也能正常拿到画布工具。第 1 次运行里 `batch_mutate_layers` 只应用了位移、没有应用填充色；第 2 次 Agent 自己发现"第一次批量修改后位置更新了，但颜色没生效"并用 `mutate_layer_style` 重试成功。该部分应用问题是剩余的间歇性缺陷，最小复现即上述提示词。
+
+`Queue unavailable`（长上下文第 9 轮）在本次两次运行中没有复现，仍是未解决问题。
+
+**当前分数：PASS 4 / PARTIAL 1 / FAIL 0**（第 3 项由 FAIL 升为 PARTIAL：路由已修复、几何两次精确、填充色两次中有一次需要 Agent 自行重试）。
