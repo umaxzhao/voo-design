@@ -90,6 +90,8 @@ Files added:
 - `src/shared/qwen_svg_local.js` - registry entry, switch, endpoint config/probe.
 - `src/canvas/agent/qwen_svg.js` - request, extraction, prompt, import, generation.
 - `tests/unit/qwen_svg.test.js`
+- `tests/unit/qwen_svg_endpoint_e2e.test.js` - a mock OpenAI-compatible HTTP
+  server serving the doraemon example, exercised through the UI command hook.
 - `tests/fixtures/qwen-svg/doraemon.svg` - the official README example
   (CodeImage + CodeLanguage + CodeAudio), kept verbatim with attribution.
 - `tests/fixtures/qwen-svg/animated-audio.svg` - a small fixture with
@@ -102,7 +104,10 @@ layer count, kinds, gradient/text/path counts, `sourceSvg` retention, and that
 insertion produces one undo commit. Other tests drive the opt-in generation
 entry with an injected SVG response, the `generate_vector` `qwen-svg` route, and
 the animation/audio/script fixture: that one imports only its static `path`
-(gradient) and `text` layers, with no crash and no script execution.
+(gradient) and `text` layers, with no crash and no script execution. The
+end-to-end test saves the mock server URL as `voo.local.qwen-svg`, runs the
+command, and checks both the imported layers and the success notice; a second
+case returns HTTP 500 and checks the readable failure notice.
 
 Run:
 

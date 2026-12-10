@@ -37,7 +37,11 @@ export function extractQwenSvg(text) {
   const end = raw.lastIndexOf("</svg>");
   if (start < 0 || end < start) throw failure("qwenSvgEmpty", "Qwen-SVG returned no complete SVG document.");
   const svg = raw.slice(start, end + "</svg>".length);
-  if (/<!DOCTYPE|<!ENTITY/i.test(svg) || !isSvgString(svg)) {
+  // Scripts and styles may legitimately contain the literal strings "<!DOCTYPE"
+  // or "<!ENTITY" (the doraemon example does); only real markup declarations
+  // outside those subtrees are unsafe.
+  const markup = svg.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/gi, "");
+  if (/<!DOCTYPE|<!ENTITY/i.test(markup) || !isSvgString(svg)) {
     throw failure("qwenSvgInvalid", "Qwen-SVG returned malformed SVG markup.");
   }
   return svg;
