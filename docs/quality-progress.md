@@ -1930,3 +1930,9 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 测试证据：`matting_error_surface` 2 项、相关 3 个文件 6 项通过。
 说明：线上模型文件齐全（HEAD/GET 200），`manifest.json` 只收录放大模型、与切图无关；
 下载提示仅在 `isModelCached()` 为 false 时出现，已有缓存的用户不会再次看到。
+
+### 已缓存模型推理失败后的重新下载入口
+
+切图推理失败（`matting:*` / `mattingNoBackend`）时，除了具体错误文案，还会重新打开下载对话框的
+`runFailed` 状态，提供“重试/重新下载”按钮；重试会先清除缓存权重再下载，然后继续原来的操作。
+测试证据：失败判定 `isMattingFailure` 2 项、对话框 `runFailed` 显示 Retry 1 项，相关 6 个文件 39 项通过。

@@ -73,13 +73,15 @@ export function useEditorRaster({ engine, selected, lasso, pendingObjectStroke, 
 
   const downloadMattingModel = async () => {
     const pending = mattingDownload;
-    if (!pending || !["required", "failed"].includes(pending.phase)) return false;
+    if (!pending || !["required", "failed", "runFailed"].includes(pending.phase)) return false;
     const downloadEpoch = ++downloadEpochRef.current;
     const current = () => mountedRef.current && downloadEpoch === downloadEpochRef.current;
     setMattingDownload({ ...pending, phase: "downloading", progress: 0 });
     try {
-      const { downloadModel } = await import("../../editor/local_matting.js");
+      const { deleteModel, downloadModel } = await import("../../editor/local_matting.js");
       if (!current()) return false;
+      // A failed run means the cached weights may be unusable: fetch them again.
+      if (pending.phase !== "required") await deleteModel().catch(() => {});
       await downloadModel(null, { onProgress: ({ phase, loaded, total }) => {
         if (!current() || phase !== "downloading") return;
         const progress = total > 0 ? Math.round((loaded / total) * 100) : 0;
@@ -123,6 +125,8 @@ export function useEditorRaster({ engine, selected, lasso, pendingObjectStroke, 
       ...Object.fromEntries(Object.entries(setters).map(([key, setter]) => [key, (...values) => {
         if (isCurrent()) setter(...values);
       }])),
+      onMattingRunFailed: (resume) =>
+        setMattingDownload({ phase: "runFailed", progress: 0, resume }),
       ensureMattingModel: async (resume) => {
         const { isModelCached } = await import("../../editor/local_matting.js");
         if (!isCurrent()) return false;
