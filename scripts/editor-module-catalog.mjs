@@ -548,7 +548,7 @@ export const EDITOR_MODULES = [
       "dialog-axe",
       "skill-removal-confirm",
       "skills-panel-a11y",
-      "app-error-recovery", "collab-undo", "undo-batch", "group-undo", "text-edit-history", "paste-undo-hierarchy", "lock-batch-undo", "batch-property-undo", "align-undo", "reparent-undo", "duplicate-selection-offset", "layer-search-batch", "nudge-undo-step", "delete-backspace-parity", "cross-page-cut-undo", "selection-export-empty", "paste-viewport-center", "media-import-failure", "export-resume-cache", "onboarding-once",
+      "app-error-recovery", "collab-undo", "undo-batch", "group-undo", "text-edit-history", "paste-undo-hierarchy", "lock-batch-undo", "batch-property-undo", "align-undo", "reparent-undo", "duplicate-selection-offset", "layer-search-batch", "nudge-undo-step", "delete-backspace-parity", "alt-drag-duplicate-undo", "cross-page-cut-undo", "selection-export-empty", "paste-viewport-center", "media-import-failure", "export-resume-cache", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
