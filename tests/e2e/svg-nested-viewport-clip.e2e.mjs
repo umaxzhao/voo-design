@@ -301,8 +301,9 @@ await withEditorBrowser(async ({ page }) => {
     const rotated = inkBox(open + '<text x="20" y="60" font-size="12"><tspan rotate="30">AB</tspan></text></svg>');
     const oneLine = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan></text></svg>');
     const twoLines = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>');
+    const mixed = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>One</tspan><tspan dy="20">Two</tspan><tspan dy="30">Three</tspan></text></svg>');
     return { flat: flat.height, rotated: rotated.height, oneLine: oneLine.height, twoLines: twoLines.height,
-      twoLineNodes: twoLines.textNodes };
+      twoLineNodes: twoLines.textNodes, mixed: mixed.height, mixedNodes: mixed.textNodes };
   });
   console.log("rotate pixels:", JSON.stringify(rotateEvidence));
   assert.ok(rotateEvidence.rotated > rotateEvidence.flat, `rotated height=${rotateEvidence.rotated} flat=${rotateEvidence.flat}`);

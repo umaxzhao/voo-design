@@ -100,3 +100,25 @@ describe("multi-line paragraphs", () => {
     expect(nodes[0].rotation).toBe(0);
   });
 });
+
+describe("paragraph line steps", () => {
+  it("does not merge lines whose dy differs", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>One</tspan><tspan dy="20">Two</tspan><tspan dy="30">Three</tspan></text></svg>',
+    );
+    // One text node has one lineHeight, so a different step must not be merged.
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].text).toBe("One\nTwo");
+    expect(nodes[1].text).toBe("Three");
+  });
+
+  it("keeps a uniform step merged", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>One</tspan><tspan dy="20">Two</tspan><tspan dy="20">Three</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].lineHeight).toBeCloseTo(2, 5);
+  });
+});

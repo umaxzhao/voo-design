@@ -1199,19 +1199,24 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             lastParagraph.styleKey === styleKey &&
             run.own.x === undefined &&
             run.own.y === undefined &&
-            lineDy > 0
+            lineDy > 0 &&
+            // One text node has one lineHeight: a different line step cannot
+            // be represented, so it starts a new node instead.
+            (lastParagraph.lineStep === null ||
+              Math.abs(lastParagraph.lineStep - lineDy) < 0.5)
           ) {
             lastParagraph.node.text += `\n${tContent}`;
             lastParagraph.lines += 1;
             lastParagraph.node.height = Math.ceil(tFontSize * 1.25 * lastParagraph.lines);
             lastParagraph.node.width = Math.max(lastParagraph.node.width, nodeWidth);
             // The renderer's line height must reproduce the SVG line step.
+            lastParagraph.lineStep = lineDy;
             lastParagraph.node.lineHeight = lineDy / tFontSize;
             cursorX = lastParagraph.startX + nodeWidth;
             continue;
           }
           nodes.push(textNode);
-          lastParagraph = { node: textNode, styleKey, lines: 1, startX: tx };
+          lastParagraph = { node: textNode, styleKey, lines: 1, startX: tx, lineStep: null };
           cursorX = tx + nodeWidth;
         }
         return;
