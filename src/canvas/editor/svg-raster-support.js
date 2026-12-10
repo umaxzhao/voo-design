@@ -21,9 +21,12 @@ export function needsSvgRaster(node) {
   const imagePaint = fill => isImageFill(fill) && !parseTextureFill(fill);
   const sizedImagePaint = Array.isArray(node.fills) && node.fills.some(paint => imagePaint(paint.fill)) || node.imageScaleMode && imagePaint(node.fill);
   // Effects stay on the compositor unless they are simple paint layers.
-  // Inner shadow, glow, bevel, satin, glass and texture need filter chains or
+  // Inner shadow, bevel, satin, glass and texture need filter chains or
   // backdrop reads the exporter does not reproduce exactly; background blur
-  // reads the backdrop, which a standalone SVG cannot do.
+  // reads the backdrop, which a standalone SVG cannot do. Bevel is a
+  // directional alpha difference plus box blur (bevel-alpha.js), not a
+  // standard lighting primitive: an SVG approximation would change the blur
+  // kernel and clamp order.
   return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
     Object.entries(node.effects ?? {}).some(([key, effect]) => effect?.enabled && key !== "glow") ||
     activeAdjustment ||
