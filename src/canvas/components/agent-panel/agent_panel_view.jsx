@@ -7,6 +7,7 @@ import AgentModelLabel from "./agent_model_label.jsx";
 import AgentModelMenu from "./agent_model_menu.jsx";
 import AgentContextChip from "./agent_context_chip.jsx";
 import PromptImageAttachments from "../prompt_image_attachments.jsx";
+import AgentAttachControl from "./agent_attach_control.jsx";
 import AgentSelectionSuggestions, { appendSuggestion } from "./agent_selection_suggestions.jsx";
 import ReasoningEffortControl from "./reasoning_effort_control.jsx";
 import { gpuQueueLabel, useGpuQueue } from "./use_gpu_queue.js";
@@ -55,6 +56,7 @@ export default function AgentPanelView({
   t, activeTitle, activeBot, botMenuOpen, setBotMenuOpen, handleSelectBot,
   historyOpen, setHistoryOpen, setModelMenuOpen,
   startNewSession, onClose, modelMenuOpen, modelGroups, currentModel,
+  shownModelId, imageInputSupported = true, imageInputMessage = "",
   reasoningEfforts, reasoningEffort, onSelectReasoningEffort,
   renamingSessionId, renameDraft, setRenamingSessionId, setRenameDraft,
   renameSession,
@@ -65,7 +67,6 @@ export default function AgentPanelView({
   error, configError, creditsError, onSubmit, input, onKeyDown, turnRef, references
 }) {
   const composerRef = useRef(null);
-  const fileInputRef = useRef(null);
   const modelTriggerRef = useRef(null);
   const botTriggerRef = useRef(null);
   const transcriptScrollRef = useRef(null);
@@ -318,7 +319,6 @@ export default function AgentPanelView({
       )}
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
-        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
@@ -343,6 +343,9 @@ export default function AgentPanelView({
             className="w-full resize-none bg-transparent pl-7 text-xs max-sm:text-[15px] leading-relaxed text-neutral-100 placeholder-neutral-400 focus:outline-none"
           />
         </div>
+        {references && !imageInputSupported && imageInputMessage ? (
+          <p role="note" className="pt-1 text-[10px] leading-4 text-neutral-500">{imageInputMessage}</p>
+        ) : null}
         <div className="flex items-center gap-2 pt-2">
           {currentModel && (
             <button
@@ -353,7 +356,7 @@ export default function AgentPanelView({
                 setBotMenuOpen?.(false);
               }}
               ref={modelTriggerRef}
-              title={currentModel}
+              title={shownModelId && shownModelId !== currentModel ? `${currentModel} → ${shownModelId}` : currentModel}
               aria-label={t("agent.panel.selectModel")}
               aria-haspopup="menu"
               aria-expanded={modelMenuOpen}
@@ -361,10 +364,10 @@ export default function AgentPanelView({
               data-testid="agent-composer-model-pill"
               className="max-w-[220px] truncate rounded-lg bg-white/[0.05] px-2 py-1 text-[11px] text-neutral-400 hover:bg-white/[0.1] hover:text-neutral-200 transition-colors"
             >
-              <AgentModelLabel modelId={currentModel} size={12} />
+              <AgentModelLabel modelId={shownModelId || currentModel} size={12} />
             </button>
           )}
-          {references && <button type="button" onClick={() => fileInputRef.current?.click()} aria-label={t("welcome.prompt.addAttachment")} title={t("welcome.prompt.addAttachment")} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-neutral-200"><Plus size={15} /></button>}
+          {references && <AgentAttachControl references={references} supported={imageInputSupported} message={imageInputMessage} t={t} />}
           <span className="min-w-0 flex-1" aria-hidden="true" />
           <ReasoningEffortControl
             efforts={reasoningEfforts}
@@ -407,6 +410,9 @@ export default function AgentPanelView({
 
 AgentPanelView.propTypes = {
   references: PropTypes.object,
+  shownModelId: PropTypes.string,
+  imageInputSupported: PropTypes.bool,
+  imageInputMessage: PropTypes.string,
   t: PropTypes.func.isRequired,
   activeTitle: PropTypes.string,
   activeBot: PropTypes.object,

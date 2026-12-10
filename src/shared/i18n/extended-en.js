@@ -2482,6 +2482,7 @@ export default {
   "agent.panel.failed": "The agent could not finish this request.",
   "agent.panel.close": "Close",
   "agent.panel.selectModel": "Select CLI Agent & Model",
+  "agent.panel.imageInputUnsupported": "The active local model is text-only, so images cannot be attached. Choose a vision-capable model.",
   "agent.tool.generateVideo.inTimeline": "Video added to the open timeline",
   "agent.tool.runBatch.call": "Run {count} nodes…",
   "agent.tool.runBatch.pending": "Run {count} nodes after confirmation",

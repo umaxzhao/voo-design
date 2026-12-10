@@ -2407,6 +2407,7 @@ export default {
   "agent.panel.failed": "Agent 未能完成本次请求。",
   "agent.panel.close": "关闭",
   "agent.panel.selectModel": "切换 CLI 助手与模型",
+  "agent.panel.imageInputUnsupported": "当前本地模型不支持图片输入，无法添加图片。请选择支持视觉的模型。",
   "agent.tool.generateVideo.inTimeline": "视频已加入当前时间线",
   "agent.tool.runBatch.call": "运行{count}个节点…",
   "agent.tool.runBatch.pending": "等待确认以运行{count}个节点",

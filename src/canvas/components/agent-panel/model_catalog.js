@@ -46,7 +46,7 @@ export const LOCAL_ENGINE_MODEL_GROUP = {
   models: [
     {
       id: "local::qwen3-4b-q4",
-      label: "Qwen3 4B (Local · compact)",
+      label: "Qwen3 4B (Compact)",
     },
     {
       id: "local::qwen4-35b-a3b-iq4xs",
