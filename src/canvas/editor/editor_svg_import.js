@@ -135,6 +135,45 @@ function applyTransformToPoint(x, y, matrix) {
   };
 }
 
+/**
+ * The viewport matrix of a nested `<svg>`: its x/y offset plus the viewBox
+ * mapping (with preserveAspectRatio, default xMidYMid meet). Without this a
+ * nested svg's whole subtree was silently dropped from the import.
+ */
+function nestedSvgViewportMatrix(attrs) {
+  const x = parseNum(attrs.x, 0);
+  const y = parseNum(attrs.y, 0);
+  const box = String(attrs.viewBox ?? attrs.viewbox ?? "")
+    .split(/[\s,]+/)
+    .map(Number)
+    .filter(Number.isFinite);
+  if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) {
+    return x || y ? [1, 0, 0, 1, x, y] : null;
+  }
+  const [vbx, vby, vbw, vbh] = box;
+  // A missing viewport dimension follows the viewBox aspect, as in SVG.
+  const width = attrs.width == null ? null : parseNum(attrs.width, 0);
+  const height = attrs.height == null ? null : parseNum(attrs.height, 0);
+  const w = width ?? (height != null ? (height * vbw) / vbh : vbw);
+  const h = height ?? (width != null ? (width * vbh) / vbw : vbh);
+  if (!(w > 0) || !(h > 0)) return x || y ? [1, 0, 0, 1, x, y] : null;
+  let sx = w / vbw;
+  let sy = h / vbh;
+  let ox = 0;
+  let oy = 0;
+  const preserve = String(attrs.preserveAspectRatio ?? "xMidYMid meet").trim();
+  if (!/^none\b/.test(preserve)) {
+    const scale = /\bslice\b/.test(preserve) ? Math.max(sx, sy) : Math.min(sx, sy);
+    sx = scale;
+    sy = scale;
+    const alignX = /\bxMax/.test(preserve) ? 1 : /\bxMid/.test(preserve) ? 0.5 : 0;
+    const alignY = /\bYMax/.test(preserve) ? 1 : /\bYMid/.test(preserve) ? 0.5 : 0;
+    ox = (w - vbw * scale) * alignX;
+    oy = (h - vbh * scale) * alignY;
+  }
+  return [sx, 0, 0, sy, x + ox - vbx * sx, y + oy - vby * sy];
+}
+
 /** A matrix with a turned or slanted axis is not the axis-aligned fast path. */
 function hasRotationOrSkew(matrix) {
   return Boolean(
@@ -856,6 +895,21 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             activeUseTargets.delete(target);
           }
         }
+      }
+      return;
+    }
+
+    if (tag === "svg") {
+      // A nested svg is its own viewport: x/y, viewBox and preserveAspectRatio
+      // compose with the outer transform for everything inside it.
+      const viewport = nestedSvgViewportMatrix(attrs);
+      const nextMatrix = viewport
+        ? matrix
+          ? multiplyMatrix(matrix, viewport)
+          : viewport
+        : matrix;
+      for (const child of children) {
+        walk(child, paint, nextMatrix, parentGroupId, effectiveClipId);
       }
       return;
     }
