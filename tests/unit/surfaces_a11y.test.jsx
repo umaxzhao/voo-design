@@ -17,6 +17,7 @@ vi.mock("react-dom", async (original) => ({
 import { WelcomeSidebar } from "../../src/canvas/components/welcome_dashboard/welcome_sidebar.jsx";
 import WelcomePromptTypes from "../../src/canvas/components/welcome_dashboard/welcome_prompt_types.jsx";
 import AgentPanelView from "../../src/canvas/components/agent-panel/agent_panel_view.jsx";
+import EditorCommentsPanel from "../../src/canvas/components/editor_comments_panel.jsx";
 
 const t = (key) => key;
 const noop = () => {};
@@ -102,6 +103,25 @@ describe("main surfaces accessibility", () => {
     const pill = attributesOf(renderAgent(), 'data-testid="agent-composer-model-pill"');
     const aria = /aria-label="([^"]*)"/.exec(pill)?.[1] ?? "";
     expect(aria).toContain("gpt-mock");
+  });
+
+  it("lets the visible thread content name the comment button", () => {
+    const model = {
+      openCount: 1, unreadCount: 0, list: [], filter: "open", setFilter: noop, selectedId: null,
+      threads: [{ id: "c1", author: { name: "You" }, createdAt: 1_700_000_000_000, messages: [{ body: "QA comment" }] }],
+      focusThread: noop, unreadIds: new Set(), replyBody: "", author: {},
+      cameraX: { current: 0 }, cameraY: { current: 0 }, setDraft: noop, setReplyBody: noop,
+      closeThread: noop, submitDraft: noop, submitReply: noop, handleDelete: noop,
+      handleResolve: noop, popoverStyle: () => ({}),
+    };
+    const html = renderToStaticMarkup(
+      <EditorCommentsPanel
+        open model={model} t={t} addMode={false} onClose={noop} onToggleAddMode={noop}
+      />,
+    );
+    const button = html.match(/<button[^>]*data-comment-id[\s\S]*?<\/button>/)?.[0] ?? "";
+    expect(button).not.toBe("");
+    expect(button).not.toMatch(/aria-label=/);
   });
 
   it("labels the agent attachment file input", () => {
