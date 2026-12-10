@@ -5,6 +5,7 @@ import zh from "../../src/shared/i18n/zh.js";
 import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
+  announcementText,
   classifyAgentSkills,
   clearExternalPackForSkill,
   exportSkillFileName,
@@ -18,6 +19,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   migrateSkillFile,
+  nextAnnouncement,
   nextCustomLimit,
   normalizeStoredSkills,
   pagingKeyAction,
@@ -1344,5 +1346,25 @@ describe("groupHeaderLabel / removeConfirmLabel", () => {
     const t = (key) => ({ "agent.mcp.remove": "Remove" })[key] ?? key;
     expect(removeConfirmLabel("Poster", t)).toBe("Remove Poster");
     expect(removeConfirmLabel("  ", t)).toBe("Remove");
+  });
+});
+
+describe("nextAnnouncement / announcementText", () => {
+  it("bumps the revision only when the same message repeats", () => {
+    const first = nextAnnouncement(undefined, "agent.skills.removed");
+    expect(first).toEqual({ message: "agent.skills.removed", revision: 0 });
+    expect(nextAnnouncement(first, "agent.skills.removed")).toEqual({ message: "agent.skills.removed", revision: 1 });
+    expect(nextAnnouncement(first, "agent.skills.removeCancelled")).toEqual({
+      message: "agent.skills.removeCancelled",
+      revision: 0,
+    });
+    expect(nextAnnouncement(first, "")).toEqual({ message: "", revision: 0 });
+  });
+
+  it("renders translated text and forces an update on repeats", () => {
+    const t = (key) => ({ "agent.skills.removed": "Skill removed" })[key] ?? key;
+    expect(announcementText({ message: "", revision: 0 }, t)).toBe("");
+    expect(announcementText({ message: "agent.skills.removed", revision: 0 }, t)).toBe("Skill removed");
+    expect(announcementText({ message: "agent.skills.removed", revision: 1 }, t)).toBe("Skill removed\u200B");
   });
 });

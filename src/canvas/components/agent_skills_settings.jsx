@@ -40,6 +40,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
+  announcementText,
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillFileImport,
@@ -59,6 +60,7 @@ import {
   setExternalSkillPackStatus,
   skillGroupCounts,
   skillRowLabel,
+  nextAnnouncement,
   nextCustomLimit,
   pagingKeyAction,
   sliceSkillsForRender,
@@ -157,7 +159,7 @@ function SkillSourceBadge({ source }) {
   );
 }
 
-function SkillRemoveButton({ id, label, onRemove }) {
+function SkillRemoveButton({ id, label, onRemove, onAnnounce }) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
   const removeRef = useRef(null);
@@ -198,6 +200,7 @@ function SkillRemoveButton({ id, label, onRemove }) {
           event.preventDefault();
           event.stopPropagation();
           setConfirming(false);
+          onAnnounce?.("agent.skills.removeCancelled");
         }
       }}
     >
@@ -209,6 +212,7 @@ function SkillRemoveButton({ id, label, onRemove }) {
         onClick={() => {
           setConfirming(false);
           onRemove();
+          onAnnounce?.("agent.skills.removed");
         }}
       >
         {t("agent.skills.confirmRemove")}
@@ -217,7 +221,10 @@ function SkillRemoveButton({ id, label, onRemove }) {
         type="button"
         data-testid={`agent-skill-remove-cancel-${id}`}
         className={LINK_BUTTON_CLASS}
-        onClick={() => setConfirming(false)}
+        onClick={() => {
+          setConfirming(false);
+          onAnnounce?.("agent.skills.removeCancelled");
+        }}
       >
         {t("agent.skills.cancelRemove")}
       </button>
@@ -735,7 +742,8 @@ export default function AgentSkillsSettings() {
   };
 
   const [confirmingId, setConfirmingId] = useState(null);
-  const [announcement, setAnnouncement] = useState("");
+  const [announcement, setAnnouncement] = useState({ message: "", revision: 0 });
+  const announce = (message) => setAnnouncement((prev) => nextAnnouncement(prev, message));
 
   const pendingFocusRef = useRef(null);
   useEffect(() => {
@@ -849,7 +857,7 @@ export default function AgentSkillsSettings() {
         )}
       </div>
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
-        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
+        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcementText(announcement, t)}</span>
         <div className="flex justify-end">
           <button
             type="button"
@@ -1044,6 +1052,7 @@ export default function AgentSkillsSettings() {
                   id={skill.id}
                   label={skill.name}
                   onRemove={() => handleRemove(skill.id)}
+                  onAnnounce={announce}
                 />
               </div>
             </div>
@@ -1108,6 +1117,7 @@ export default function AgentSkillsSettings() {
                       id={pack.id}
                       label={pack.name}
                       onRemove={() => handleRemove(installedSkill.id)}
+                      onAnnounce={announce}
                     />
                   </>
                 ) : packState.status === "pending" ? (

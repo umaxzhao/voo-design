@@ -183,6 +183,7 @@ await withEditorBrowser(
     const afterEnter = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
     await page.keyboard.press("Escape");
     const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
+    assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /cancelled|已取消/, "cancelling is announced");
 
     console.log(JSON.stringify({ row: { switchBox, removeBox, checkedBefore, checkedAfter, afterEnter, afterEscape } }, null, 2));
     if (width < 600) {
@@ -447,6 +448,7 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.waitForTimeout(200);
     assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
+    assert.match(await page.getByTestId("agent-skills-announcer").textContent(), /removed|已移除/, "removal is announced");
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

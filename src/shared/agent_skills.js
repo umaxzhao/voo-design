@@ -67,6 +67,23 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/**
+ * Live-region state. Repeating the same message bumps the revision so the
+ * rendered text changes (a zero-width space) and polite readers say it again.
+ */
+export function nextAnnouncement(previous, message) {
+  const prev = previous ?? { message: "", revision: 0 };
+  if (!message) return { message: "", revision: 0 };
+  return { message, revision: prev.message === message ? prev.revision + 1 : 0 };
+}
+
+/** Rendered live-region text; the alternating zero-width space forces updates. */
+export function announcementText(announcement, translate = (key) => key) {
+  const { message = "", revision = 0 } = announcement ?? {};
+  if (!message) return "";
+  return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
+}
+
 /** Spoken label for a group header: its title and how many entries it holds. */
 export function groupHeaderLabel(title, count) {
   return `${String(title ?? "").trim()} (${Number(count) || 0})`;
