@@ -31,6 +31,7 @@ import {
   EXTERNAL_SKILL_PACKS_KEY,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  exportSkillFileName,
   filterSkillsList,
   formatSkillMarkdown,
   groupHeaderEdgeKey,
@@ -391,6 +392,7 @@ export default function AgentSkillsSettings() {
   const [editingId, setEditingId] = useState(null);
   const [pendingImport, setPendingImport] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
+  const [exportedName, setExportedName] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
@@ -422,6 +424,13 @@ export default function AgentSkillsSettings() {
     if (!copyErrorPack) return;
     selectTextContent(commandRefs.current.get(copyErrorPack));
   }, [copyErrorPack]);
+
+  // The export confirmation is transient.
+  useEffect(() => {
+    if (!exportedName) return undefined;
+    const timer = setTimeout(() => setExportedName(null), 2000);
+    return () => clearTimeout(timer);
+  }, [exportedName]);
 
   // The imported row is scrolled into view and highlighted briefly.
   useEffect(() => {
@@ -537,15 +546,17 @@ export default function AgentSkillsSettings() {
   };
 
   const handleExport = (skill) => {
+    const fileName = exportSkillFileName(skill, skillsRef.current);
     const blob = new Blob([formatSkillMarkdown(skill)], { type: "text/markdown" });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
     anchor.href = url;
-    anchor.download = `${String(skill.name).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "skill"}.md`;
+    anchor.download = fileName;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     URL.revokeObjectURL(url);
+    setExportedName(fileName);
   };
 
   const startEdit = (skill) => {
@@ -1108,6 +1119,11 @@ export default function AgentSkillsSettings() {
         >
           {t(formOpen ? "agent.mcp.hideForm" : "agent.skills.add")}
         </button>
+        {exportedName && (
+          <span role="status" data-testid="agent-skills-export-notice" className="text-[11px] text-neutral-400">
+            {t("agent.skills.exported")} {exportedName}
+          </span>
+        )}
         <button
           type="button"
           data-testid="agent-skills-import-btn"

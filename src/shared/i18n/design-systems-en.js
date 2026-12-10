@@ -100,6 +100,7 @@ export default {
   "agent.skills.importDuplicate": "This skill already exists:",
   "agent.skills.overwrite": "Overwrite",
   "agent.skills.skip": "Skip",
+  "agent.skills.exported": "Exported:",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

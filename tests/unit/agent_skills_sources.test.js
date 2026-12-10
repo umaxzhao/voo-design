@@ -6,6 +6,7 @@ import {
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  exportSkillFileName,
   fetchSkillPackJson,
   filterSkillsList,
   formatSkillMarkdown,
@@ -471,7 +472,19 @@ describe("skills i18n", () => {
     expect(enKeys.every((key) => String(en[key] ?? "").trim() && String(zh[key] ?? "").trim())).toBe(true);
     expect(en["agent.skills.duplicateId"]).toBeTruthy();
     expect(zh["agent.skills.duplicateId"]).toBeTruthy();
-    for (const key of ["agent.skills.searchEmpty", "agent.skills.copying", "agent.skills.installPending", "agent.skills.retry", "agent.skills.storageFailed"]) {
+    for (const key of [
+      "agent.skills.searchEmpty",
+      "agent.skills.copying",
+      "agent.skills.installPending",
+      "agent.skills.retry",
+      "agent.skills.storageFailed",
+      "agent.skills.export",
+      "agent.skills.exported",
+      "agent.skills.importInvalid",
+      "agent.skills.importDuplicate",
+      "agent.skills.overwrite",
+      "agent.skills.skip",
+    ]) {
       expect(en[key], key).toBeTruthy();
       expect(zh[key], key).toBeTruthy();
     }
@@ -954,5 +967,28 @@ describe("planSkillImport", () => {
     expect(planSkillImport(skills, { name: "alpha" })).toEqual({ action: "duplicate", existingId: "a", skill: skills[0] });
     expect(planSkillImport(skills, { name: "Beta" })).toEqual({ action: "add", existingId: null, skill: null });
     expect(planSkillImport([], { name: "Alpha" })).toMatchObject({ action: "add" });
+  });
+});
+
+describe("exportSkillFileName", () => {
+  it("sanitises names and keeps unicode letters", () => {
+    expect(exportSkillFileName({ name: "My Skill!" })).toBe("my-skill.md");
+    expect(exportSkillFileName({ name: "海报 构图" })).toBe("海报-构图.md");
+    expect(exportSkillFileName({ name: "   " })).toBe("skill.md");
+  });
+
+  it("avoids Windows device names", () => {
+    expect(exportSkillFileName({ name: "CON" })).toBe("skill-con.md");
+    expect(exportSkillFileName({ name: "com1" })).toBe("skill-com1.md");
+  });
+
+  it("disambiguates a name collision", () => {
+    const skills = [
+      { id: "a", name: "Same" },
+      { id: "b", name: "Same" },
+    ];
+    expect(exportSkillFileName(skills[0], skills)).toBe("same-1.md");
+    expect(exportSkillFileName(skills[1], skills)).toBe("same-2.md");
+    expect(exportSkillFileName({ id: "c", name: "Solo" }, [{ id: "c", name: "Solo" }])).toBe("solo.md");
   });
 });

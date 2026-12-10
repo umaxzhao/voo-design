@@ -100,6 +100,7 @@ export default {
   "agent.skills.importDuplicate": "该 Skill 已存在：",
   "agent.skills.overwrite": "覆盖",
   "agent.skills.skip": "跳过",
+  "agent.skills.exported": "已导出：",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

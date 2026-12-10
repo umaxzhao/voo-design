@@ -297,6 +297,8 @@ await withEditorBrowser(
     const downloadPromise = page.waitForEvent("download");
     await page.getByTestId(`agent-skill-export-${id}`).click();
     const download = await downloadPromise;
+    assert.equal(download.suggestedFilename(), "renamed-skill.md", "the exported file name is sanitised");
+    await page.getByTestId("agent-skills-export-notice").waitFor({ timeout: 5_000 });
     const exported = fs.readFileSync(await download.path(), "utf8");
     assert.match(exported, /^---\nname: Renamed Skill\n/);
     assert.match(exported, /# Narrow/);

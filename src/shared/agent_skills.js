@@ -208,6 +208,23 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** File name for an exported skill: sanitised, Windows-safe and collision-free. */
+export function exportSkillFileName(skill, skills = []) {
+  const base =
+    String(skill?.name ?? "")
+      .replace(/[^\p{L}\p{N}._-]+/gu, "-")
+      .replace(/^-+|-+$/g, "")
+      .toLowerCase() || "skill";
+  const safe = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(base) ? `skill-${base}` : base;
+  const list = Array.isArray(skills) ? skills : [];
+  const sameName = list.filter((item) => String(item?.name ?? "") === String(skill?.name ?? ""));
+  if (sameName.length > 1) {
+    const index = sameName.findIndex((item) => item?.id === skill?.id);
+    return `${safe}-${index + 1}.md`;
+  }
+  return `${safe}.md`;
+}
+
 /** Decides whether an imported skill is new or duplicates an existing name. */
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];
