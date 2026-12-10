@@ -133,6 +133,7 @@ export default {
   "editor.props.selectionColors": "Selection colors",
   "editor.props.selectLayersUsingColour": "Select the layers using this color",
   "editor.props.exportTitle": "Export",
+  "editor.exportFormat": "Export format",
   "editor.exportFormatPng": "PNG",
   "editor.exportFormatJpeg": "JPEG",
   "editor.exportFormatWebp": "WebP",

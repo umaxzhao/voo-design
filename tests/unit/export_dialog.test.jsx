@@ -32,6 +32,8 @@ describe("export dialog transparency default", () => {
     );
     const checkbox = html.match(/<input[^>]*type="checkbox"[^>]*>/)[0];
     expect(checkbox.includes('checked=""')).toBe(transparent);
+    // The format fieldset must be named, not just grouped.
+    expect(html).toMatch(/<fieldset[^>]*>\s*<legend/);
   });
 
   it("does not dim the editor to a blank window behind the export panel", () => {

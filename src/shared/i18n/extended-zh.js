@@ -133,6 +133,7 @@ export default {
   "editor.props.selectionColors": "选中的颜色",
   "editor.props.selectLayersUsingColour": "选中使用此颜色的图层",
   "editor.props.exportTitle": "导出",
+  "editor.exportFormat": "导出格式",
   "editor.exportFormatPng": "PNG",
   "editor.exportFormatJpeg": "JPEG",
   "editor.exportFormatWebp": "WebP",

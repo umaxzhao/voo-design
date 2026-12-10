@@ -249,6 +249,7 @@ export default function EditorExportDialog({
           disabled={busy}
           className="flex min-w-0 flex-col gap-3 disabled:opacity-40"
         >
+          <legend className="sr-only">{t("editor.exportFormat")}</legend>
           {formatGroups.filter(([, formats]) => formats.length).map(([group, formats]) => (
             <div key={group} role="group" aria-label={t(group)} className="flex flex-wrap gap-1">
               <span className="w-full text-[11px] text-neutral-400">{t(group)}</span>
