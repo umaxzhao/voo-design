@@ -177,6 +177,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const narrowViewport = useIsNarrow();
   const compactRail = useIsCompactRail();
   const welcomeOpen = useDesignStore((state) => state.welcomeOpen);
+  const documentDirty = useDesignStore((state) => state.isDirty);
 
   const nodeIds = useDesignStore((state) => state.editingNodeIds);
   const focusedId = useDesignStore((state) => state.editingNodeId);
@@ -595,6 +596,27 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
    */
   const autoMaskSupported = true;
   const selectedIds = engine?.getSelectedIds() ?? [];
+  // Cursor readout updates the DOM directly: a React state write per pointer
+  // move would re-render the whole editor.
+  const cursorReadoutRef = useRef(null);
+  const cursorFrameRef = useRef(0);
+  const updateCursorReadout = useCallback(
+    (event) => {
+      if (cursorFrameRef.current) return;
+      const { clientX, clientY } = event;
+      cursorFrameRef.current = requestAnimationFrame(() => {
+        cursorFrameRef.current = 0;
+        const live = enginesRef.current.get(focusedId)?.engine ?? engine;
+        const point = live?.toDocPoint?.(clientX, clientY);
+        if (!cursorReadoutRef.current) return;
+        cursorReadoutRef.current.textContent =
+          point && Number.isFinite(point.x) && Number.isFinite(point.y)
+            ? `${Math.round(point.x)}, ${Math.round(point.y)}`
+            : "–";
+      });
+    },
+    [engine, enginesRef, focusedId],
+  );
   const canCombineSelection = engine?.canCombineSelection() ?? false;
   const backgroundSelected = engine?.isBackgroundSelected() ?? false;
   const isolationGroupId = engine?.getIsolationGroupId() ?? null;
@@ -1516,6 +1538,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
       onPointerMoveCapture={(event) => {
         mobileCanvasGestures.onPointerMoveCapture(event);
         onMobilePanelPointerMoveCapture(event);
+        updateCursorReadout(event);
       }}
       onPointerUpCapture={(event) => {
         mobileCanvasGestures.onPointerUpCapture(event);
@@ -3367,6 +3390,35 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           data-testid="editor-zoom-position"
           className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-0"
         >
+          <div
+            data-testid="editor-status-bar"
+            className="pointer-events-none absolute bottom-1 left-2 z-10 flex max-w-[45vw] items-center gap-3 overflow-hidden font-mono text-[10px] leading-none text-neutral-400"
+          >
+            <span
+              ref={cursorReadoutRef}
+              data-testid="editor-cursor-position"
+              aria-label={t("editor.status.cursor")}
+              title={t("editor.status.cursor")}
+              className="tabular-nums"
+            >
+              –
+            </span>
+            <span data-testid="editor-selection-status" className="truncate">
+              {selectedIds.length > 1
+                ? t("editor.props.multiSelected", { count: selectedIds.length })
+                : selected
+                  ? selected.name || selected.kind
+                  : t("editor.status.noSelection")}
+            </span>
+            <span
+              data-testid="editor-save-status"
+              role="status"
+              aria-live="polite"
+              className={documentDirty ? "text-amber-300" : ""}
+            >
+              {documentDirty ? t("editor.pages.unsaved") : t("common.saved")}
+            </span>
+          </div>
           <div className="pointer-events-auto relative h-0">
             <EditorZoom
               onAddCanvas={
