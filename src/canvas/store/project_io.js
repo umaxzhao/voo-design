@@ -46,6 +46,7 @@ import { importFigFile } from "../figma/figma_import_client.js";
 import {
   VOO_FILE_FORMAT,
   VOO_FILE_VERSION,
+  VOO_SUPPORTED_VERSIONS,
   imageIdsOfDocument,
   isValidVooFile,
   normalizeVooFile,
@@ -831,7 +832,10 @@ async function openVooSource({ store, bytes, name, path, handle }) {
   // those files open (and the next save writes the current tag).
   const parsed = normalizeVooFile(raw);
   if (!isValidVooFile(parsed)) {
-    throw new Error("Invalid .voo file format");
+    const version = parsed?.version;
+    throw new Error(typeof version === "number"
+      ? `Invalid .voo file format: version ${version} is not supported (this build reads versions ${VOO_SUPPORTED_VERSIONS.join(", ")})`
+      : "Invalid .voo file format");
   }
 
   await hydrateVooImages(parsed);

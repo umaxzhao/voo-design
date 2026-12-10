@@ -153,7 +153,10 @@ export default function App() {
               setOnboardingOpen(false);
             } catch (error) {
               console.error("Failed to open VOO document from Finder", error);
-              window.alert(t("editor.openFailed"));
+              // Keep the localized summary, but surface why the file was refused.
+              const reason = error?.message && error.message !== "voo-document-open-failed"
+                ? `\n${error.message}` : "";
+              window.alert(`${t("editor.openFailed")}${reason}`);
             }
           }
         }

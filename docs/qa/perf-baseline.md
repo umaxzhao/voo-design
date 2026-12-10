@@ -560,6 +560,20 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
 - 注意：本次复测时主机 load average > 50（其他 agent 在跑测试），绝对耗时不可信，
   因此引用同轮前后对照的百分比；字节数是确定值。
 
+### 5.17 后续：.voo 版本文档、错误文本与 Kiwi writer
+
+- 新增 [docs/voo-format.md](../voo-format.md)：二进制容器布局与版本 1/2/3 的差异；
+  v3 只表示 focused page 的节点数组共享根数组、旧解码器会拒绝。
+- 打开不支持版本的文件时，错误从 `Invalid .voo file format` 改为带版本与本构建
+  支持范围的说明（`version N is not supported (this build reads versions 1, 2, 3)`）；
+  Finder 打开失败的 alert 也会附上原因。旧应用无法修改，仍显示旧文本。
+- Kiwi writer（导出最大热点，75% 采样）：`ByteWriter` 从 JS number 数组改为可增长
+  `Uint8Array`；`writeVarFloat` 复用共享 `Float32Array/Int32Array`；字段循环去掉
+  `forEach` 闭包；ENUM 的 name→value 表按 definition 缓存。
+- 对照（10k FIG message，827,892 字节）：输出 SHA-256 前后完全一致
+  （`f6c44c2f…4dc4`）；`encodeKiwiMessage` 中位数 **136.4 → 87.4 ms（1.56×）**。
+  主机有负载，绝对值只作同会话参考，字节一致性和倍数更可信。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。

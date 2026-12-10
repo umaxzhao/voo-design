@@ -1,13 +1,30 @@
 const FIG_MAGIC = new TextEncoder().encode("fig-kiwi");
 const textEncoder = new TextEncoder();
 class ByteWriter {
-    bytes = [];
+    // A growable byte buffer instead of an array of JS numbers: the writer
+    // emits hundreds of thousands of bytes per document and array pushes plus
+    // the final conversion dominated its profile.
+    buffer = new Uint8Array(1024);
+    length = 0;
+    ensure(extra) {
+        const needed = this.length + extra;
+        if (needed <= this.buffer.length)
+            return;
+        let size = this.buffer.length * 2;
+        while (size < needed)
+            size *= 2;
+        const next = new Uint8Array(size);
+        next.set(this.buffer.subarray(0, this.length));
+        this.buffer = next;
+    }
     writeByte(value) {
-        this.bytes.push(value & 0xff);
+        this.ensure(1);
+        this.buffer[this.length++] = value & 0xff;
     }
     writeBytes(value) {
-        for (const byte of value)
-            this.bytes.push(byte);
+        this.ensure(value.length);
+        this.buffer.set(value, this.length);
+        this.length += value.length;
     }
     writeVarUint(value) {
         let remaining = value >>> 0;
@@ -41,8 +58,8 @@ class ByteWriter {
             this.writeByte(0);
             return;
         }
-        const float = new Float32Array([value]);
-        let bits = new Int32Array(float.buffer)[0];
+        floatView[0] = value;
+        let bits = intView[0];
         bits = (bits >>> 23) | (bits << 9);
         this.writeByte(bits);
         this.writeByte(bits >> 8);
@@ -54,9 +71,23 @@ class ByteWriter {
         this.writeByte(0);
     }
     toUint8Array() {
-        return new Uint8Array(this.bytes);
+        return this.buffer.slice(0, this.length);
     }
 }
+// One scratch pair for every float written, instead of two typed arrays per value.
+const floatView = new Float32Array(1);
+const intView = new Int32Array(floatView.buffer);
+// Enum names are looked up for every value; compile the name -> number table once.
+const enumTables = new WeakMap();
+function enumValueOf(definition, name) {
+    let table = enumTables.get(definition);
+    if (!table) {
+        table = new Map(definition.fields.map((field) => [field.name, field.value]));
+        enumTables.set(definition, table);
+    }
+    return table.get(name);
+}
+
 function writeSingle(writer, schema, type, value) {
     if (type === -1)
         writer.writeByte(value ? 1 : 0);
@@ -80,7 +111,7 @@ function writeSingle(writer, schema, type, value) {
             throw new Error(`fig-kiwi: bad type reference ${type}`);
         if (definition.kind === "ENUM") {
             const enumValue = typeof value === "string"
-                ? definition.fields.find((field) => field.name === value)?.value
+                ? enumValueOf(definition, value)
                 : Number(value);
             if (enumValue === undefined || !Number.isFinite(enumValue)) {
                 throw new Error(`fig-kiwi: invalid ${definition.name} enum value`);
@@ -105,7 +136,8 @@ function writeField(writer, schema, field, value) {
         throw new Error(`fig-kiwi: ${field.name} must be an array`);
     }
     writer.writeVarUint(value.length);
-    value.forEach((item) => writeSingle(writer, schema, field.type, item));
+    for (let index = 0; index < value.length; index += 1)
+        writeSingle(writer, schema, field.type, value[index]);
 }
 function valueRecord(value) {
     if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -115,23 +147,26 @@ function valueRecord(value) {
 }
 function writeDefinition(writer, schema, definition, value) {
     const record = valueRecord(value);
+    const fields = definition.fields;
     if (definition.kind === "STRUCT") {
-        definition.fields.forEach((field) => {
+        for (let index = 0; index < fields.length; index += 1) {
+            const field = fields[index];
             const fieldValue = record[field.name];
             if (fieldValue === undefined) {
                 throw new Error(`fig-kiwi: missing required ${definition.name}.${field.name}`);
             }
             writeField(writer, schema, field, fieldValue);
-        });
+        }
         return;
     }
-    definition.fields.forEach((field) => {
+    for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index];
         const fieldValue = record[field.name];
         if (fieldValue === undefined || fieldValue === null)
-            return;
+            continue;
         writer.writeVarUint(field.value);
         writeField(writer, schema, field, fieldValue);
-    });
+    }
     writer.writeVarUint(0);
 }
 export function encodeBinarySchema(schema) {
