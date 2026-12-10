@@ -158,3 +158,26 @@ Committed under `docs/qa-evidence/mobile-ux-qa/`:
 - `iphone-13-welcome.png`, `iphone-13-editor-initial.png`, `iphone-13-tools-sheet-empty.png`, `iphone-13-tools-sheet-selection.png`, `iphone-13-settings-drawer.png`, `iphone-13-export-dialog.png`, `iphone-13-export-sample.png`, `iphone-13-after-import.png`, `iphone-13-collapsed.png`, `iphone-13-double-tap-text.png`
 - Failure screenshots: `iphone-13-W3-fail.png`, `iphone-13-E4-fail.png`, `iphone-13-P3-fail.png`, `iphone-13-P9-fail.png`, `iphone-13-T7-fail.png`, `iphone-13-T8-partial.png`, `iphone-13-K1-fail.png`, `iphone-13-K2-fail.png`, `iphone-13-K5-fail.png`
 - Android spot check: `pixel-7-A1.png` ... `pixel-7-A5.png`
+
+## Responsive a11y re-runs (320px, landscape, notch)
+
+Re-run of `tests/e2e/mobile_a11y.e2e.mjs` and `tests/e2e/mobile_touch_targets.e2e.mjs`
+in the dark theme (asserted in every run), with notch insets applied through CDP
+`Emulation.setSafeAreaInsetsOverride`. Axe covers the long-press canvas menu, the
+mobile edit sheet, the settings drawer and the export dialog.
+
+| Scenario | Layout | Axe violations | Panel overflow | Touch targets |
+| --- | --- | ---: | --- | --- |
+| 390x844 portrait | mobile | 0 | 8/8 panels fit | pass (44px, unclipped) |
+| 320x844 portrait | mobile | 0 | 8/8 panels fit | pass (44px, unclipped) |
+| 844x390 landscape | desktop (breakpoint is 768px) | 0 | 5 mounted panels fit; edit sheet and bot menu are not mounted | titlebar and export chips pass; bot pins and edit sheet skipped |
+| 390x844 portrait, top 47 / bottom 34 notch | mobile | 0 | 8/8 panels fit | pass; panels stay inside the safe area |
+| 844x390 landscape, left 47 / right 47 / bottom 21 notch | desktop | 0 | mounted panels fit | titlebar and export chips pass |
+
+Observations: at 844px wide the app deliberately switches to the desktop layout,
+so the mobile edit sheet and bot menu do not exist there; the landscape audit covers
+the long-press menu, settings drawer, export dialog, titlebar and panel overflow
+instead. With the landscape notch the portalled settings drawer (`24..820`) and
+export dialog (`572..828`) still paint past the 797px right safe edge, while the
+titlebar itself respects the insets; the mobile chrome does respect top/bottom
+insets.
