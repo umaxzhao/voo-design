@@ -326,7 +326,7 @@ export const EDITOR_MODULES = [
       "src/shared/hy3d_swift_contract.js", "src/shared/hy3d_swift_client.js",
       "src/canvas/components/image_to_3d_modal.jsx", "src/canvas/components/model3d_preview_modal.jsx",
       "src/canvas/components/settings_hy3d_swift.jsx",
-      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx", "tests/e2e/image-document-roundtrip.e2e.mjs",
+      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx", "tests/e2e/image-document-roundtrip.e2e.mjs", "tests/e2e/image-multi-roundtrip.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector",
@@ -338,7 +338,7 @@ export const EDITOR_MODULES = [
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
-      "image-export-formats", "image-document-roundtrip",
+      "image-export-formats", "image-document-roundtrip", "image-multi-roundtrip",
     ],
     remaining: [
       "Real model/network and hardware memory/FPS gates are separate from offline browser checks; video is excluded from this audit.",
