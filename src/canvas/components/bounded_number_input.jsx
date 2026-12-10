@@ -1,6 +1,7 @@
 import { useScrubDrag } from "./use_scrub_drag.js";
 import PropTypes from "prop-types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useI18n } from "../use_i18n.js";
 import { createEditorGestureTransaction } from "../../shared/editor-gesture-transaction.js";
 
 const NUMBER_INPUT_GESTURE_KEY = "bounded-number-input";
@@ -50,6 +51,8 @@ export default function BoundedNumberInput({
 }) {
   const [draft, setDraft] = useState(String(value));
   const [invalid, setInvalid] = useState(false);
+  const errorId = useId();
+  const { t } = useI18n();
   const localInputRef = useRef(null);
   const setInputRef = (node) => {
     localInputRef.current = node;
@@ -163,6 +166,7 @@ export default function BoundedNumberInput({
   });
 
   return (
+    <>
     <input
       {...(!disabled && scrubbable ? scrub : {})}
       style={{ touchAction: "pan-y" }}
@@ -174,9 +178,10 @@ export default function BoundedNumberInput({
       ref={setInputRef}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
-      title={ariaLabel}
+      aria-errormessage={invalid ? errorId : undefined}
+      title={invalid ? t("editor.props.invalidNumber") : ariaLabel}
       disabled={disabled}
-      className={`${className} ${invalid ? "ring-1 ring-rose-500/70" : ""}`}
+      className={`${className ?? ""} ${invalid ? "ring-1 ring-rose-500/70" : ""}`}
       onFocus={(event) => {
         focusedRef.current = true;
         setInvalid(false);
@@ -267,6 +272,12 @@ export default function BoundedNumberInput({
         event.stopPropagation();
       }}
     />
+      {invalid ? (
+        <span id={errorId} role="alert" className="sr-only">
+          {t("editor.props.invalidNumber")}
+        </span>
+      ) : null}
+    </>
   );
 }
 

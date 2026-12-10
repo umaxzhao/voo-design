@@ -50,9 +50,14 @@ await withEditorBrowser(async ({ page }) => {
   const afterInvalid = await x();
   assert.equal(invalid, "true", "invalid draft is flagged");
   assert.equal(afterInvalid, 150, "invalid draft does not change geometry");
+  const errorId = await field.getAttribute("aria-errormessage");
+  assert.ok(errorId, "invalid input points at an error message");
+  assert.match(await page.locator(`[id="${errorId}"]`).innerText(), /valid number/, "error text is present");
+  assert.match(String(await field.getAttribute("title")), /valid number/, "hover title explains the error");
   await field.fill("200");
   await page.waitForTimeout(100);
   assert.equal(await field.getAttribute("aria-invalid"), null, "valid draft clears the flag");
+  assert.equal(await field.getAttribute("aria-errormessage"), null, "valid draft clears the error reference");
   await field.evaluate((el) => el.blur());
   await page.waitForTimeout(150);
   assert.equal(await x(), 200);
