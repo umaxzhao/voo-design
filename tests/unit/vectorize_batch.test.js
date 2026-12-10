@@ -1,16 +1,21 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { runVectorizeQueue } from "../../src/canvas/components/editor_hooks/use_vectorize_image_command.js";
+import {
+  applyVectorizeOutcome,
+  runVectorizeQueue,
+} from "../../src/canvas/components/editor_hooks/use_vectorize_image_command.js";
 
 describe("batch vectorize queue", () => {
   it("runs every selected layer in selection order", async () => {
     const calls = [];
-    const completed = await runVectorizeQueue({
+    const outcome = await runVectorizeQueue({
       layerIds: ["img-1", "img-2", "img-3"],
       run: async (layerId) => calls.push(layerId),
     });
     expect(calls).toEqual(["img-1", "img-2", "img-3"]);
-    expect(completed).toEqual(["img-1", "img-2", "img-3"]);
+    expect(outcome.succeeded).toEqual(["img-1", "img-2", "img-3"]);
+    expect(outcome.failed).toEqual([]);
+    expect(outcome.summary).toBe("3 succeeded, 0 failed");
   });
 
   it("reports progress before each layer", async () => {
@@ -24,6 +29,41 @@ describe("batch vectorize queue", () => {
       { index: 0, total: 2, layerId: "img-1" },
       { index: 1, total: 2, layerId: "img-2" },
     ]);
+  });
+
+  it("continues after a layer fails and summarises the outcome", async () => {
+    const failure = new Error("unsupported pixels");
+    const calls = [];
+    const outcome = await runVectorizeQueue({
+      layerIds: ["img-1", "img-2", "img-3"],
+      run: async (layerId) => {
+        calls.push(layerId);
+        if (layerId === "img-2") throw failure;
+      },
+    });
+    expect(calls).toEqual(["img-1", "img-2", "img-3"]);
+    expect(outcome.succeeded).toEqual(["img-1", "img-3"]);
+    expect(outcome.failed).toEqual([{ layerId: "img-2", error: failure }]);
+    expect(outcome.summary).toBe("2 succeeded, 1 failed");
+  });
+
+  it("selects the failed layers and reports a partial result", () => {
+    const engine = { selectExactly: vi.fn(), setRegionHint: vi.fn() };
+    const outcome = {
+      succeeded: ["img-1"],
+      failed: [{ layerId: "img-2", error: new Error("boom") }, { layerId: "img-3", error: new Error("boom") }],
+      summary: "1 succeeded, 2 failed",
+    };
+    expect(applyVectorizeOutcome(engine, outcome)).toEqual({ succeeded: 1, failed: 2 });
+    expect(engine.selectExactly).toHaveBeenCalledWith(["img-2", "img-3"]);
+    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.partial", "error");
+  });
+
+  it("reports success when nothing failed", () => {
+    const engine = { selectExactly: vi.fn(), setRegionHint: vi.fn() };
+    applyVectorizeOutcome(engine, { succeeded: ["img-1"], failed: [], summary: "1 succeeded, 0 failed" });
+    expect(engine.selectExactly).not.toHaveBeenCalled();
+    expect(engine.setRegionHint).toHaveBeenCalledWith("editor.vectorize.done");
   });
 
   it("stops the queue when cancelled mid-run", async () => {

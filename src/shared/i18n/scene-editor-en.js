@@ -381,6 +381,7 @@ export default {
   "editor.vectorize.mode.fill": "Fill",
   "editor.vectorize.mode.line": "Line",
   "editor.vectorize.advanced": "Advanced",
+  "editor.vectorize.partial": "Some layers could not be vectorized; the failed layers are selected.",
   "editor.vectorize.progress": "Vectorizing",
   "editor.vectorize.reset": "Reset",
   "editor.vectorize.threshold": "Threshold",

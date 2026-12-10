@@ -27,19 +27,41 @@ export function runVectorizeImageCommand({ vectorizeImage, layerId, mode = "fill
 }
 
 /**
- * Runs one trace per selected image, in selection order. `onProgress` fires
- * before each layer and the shared signal is checked between layers, so a
- * cancel stops the queue as well as the in-flight trace.
+ * Runs one trace per selected image, in selection order. A failed layer is
+ * recorded and the queue continues with the rest; a cancel, by contrast, stops
+ * the queue as well as the in-flight trace.
  */
 export async function runVectorizeQueue({ layerIds, run, signal, onProgress }) {
-  const completed = [];
+  const succeeded = [];
+  const failed = [];
   for (let index = 0; index < layerIds.length; index += 1) {
     signal?.throwIfAborted();
     onProgress?.({ index, total: layerIds.length, layerId: layerIds[index] });
-    await run(layerIds[index], index);
-    completed.push(layerIds[index]);
+    try {
+      await run(layerIds[index], index);
+      succeeded.push(layerIds[index]);
+    } catch (error) {
+      if (signal?.aborted) throw error;
+      failed.push({ layerId: layerIds[index], error });
+    }
   }
-  return completed;
+  return {
+    succeeded,
+    failed,
+    summary: `${succeeded.length} succeeded, ${failed.length} failed`,
+  };
+}
+
+/** Surfaces the batch outcome and leaves the failed layers selected for retry. */
+export function applyVectorizeOutcome(engine, outcome) {
+  const failed = outcome.failed.map((entry) => entry.layerId);
+  if (failed.length) {
+    engine?.selectExactly?.(failed);
+    engine?.setRegionHint?.("editor.vectorize.partial", "error");
+  } else {
+    engine?.setRegionHint?.("editor.vectorize.done");
+  }
+  return { succeeded: outcome.succeeded.length, failed: failed.length };
 }
 
 function selectedImageIds(engine, imageIds) {
@@ -80,7 +102,7 @@ export function useVectorizeImageCommand(engine, imageIds) {
     try {
       const { vectorizeImage } = await import("../../agent/canvas-tools-image-assets.js");
       controller.signal.throwIfAborted();
-      await runVectorizeQueue({
+      const outcome = await runVectorizeQueue({
         layerIds: targets,
         signal: controller.signal,
         onProgress: (entry) => {
@@ -106,9 +128,7 @@ export function useVectorizeImageCommand(engine, imageIds) {
             },
           }),
       });
-      if (!controller.signal.aborted) {
-        engine.setRegionHint?.("editor.vectorize.done");
-      }
+      if (!controller.signal.aborted) applyVectorizeOutcome(engine, outcome);
     } catch {
       if (controller.signal.aborted) return;
       engine.setRegionHint?.("editor.vectorize.failed", "error");

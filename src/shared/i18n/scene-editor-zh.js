@@ -377,6 +377,7 @@ export default {
   "editor.vectorize.mode.fill": "填充",
   "editor.vectorize.mode.line": "线条",
   "editor.vectorize.advanced": "高级",
+  "editor.vectorize.partial": "部分图层矢量化失败，已选中失败图层。",
   "editor.vectorize.progress": "正在矢量化",
   "editor.vectorize.reset": "重置",
   "editor.vectorize.threshold": "阈值",
