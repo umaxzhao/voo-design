@@ -86,8 +86,13 @@ export default function CommunityDiscussionsBbs({
   const threadTriggerIdRef = useRef(null);
   const backButtonRef = useRef(null);
   const replyInputRef = useRef(null);
+  const replyDeleteButtonRefs = useRef(new Map());
+  const replyDeleteCancelRef = useRef(null);
   const [submittingReply, setSubmittingReply] = useState(false);
   const [replyError, setReplyError] = useState("");
+  const [pendingDeleteReplyId, setPendingDeleteReplyId] = useState(null);
+  const [deletingReplyId, setDeletingReplyId] = useState(null);
+  const [replyDeleteError, setReplyDeleteError] = useState("");
 
   const categoryLabelMap = useMemo(
     () => Object.fromEntries(DISCUSSION_CATEGORIES.map((c) => [c.id, t(c.labelKey)])),
@@ -159,6 +164,9 @@ export default function CommunityDiscussionsBbs({
     if (activeThreadId) backButtonRef.current?.focus();
     setReplyError("");
     setSubmittingReply(false);
+    setPendingDeleteReplyId(null);
+    setDeletingReplyId(null);
+    setReplyDeleteError("");
   }, [activeThreadId]);
 
   const openThread = (thread) => {
@@ -209,6 +217,35 @@ export default function CommunityDiscussionsBbs({
         );
       } finally {
         setSubmittingReply(false);
+      }
+    };
+
+    const requestDeleteReply = (replyId) => {
+      setPendingDeleteReplyId(replyId);
+      setReplyDeleteError("");
+      requestAnimationFrame(() => replyDeleteCancelRef.current?.focus());
+    };
+
+    const cancelDeleteReply = (replyId) => {
+      setPendingDeleteReplyId(null);
+      setReplyDeleteError("");
+      requestAnimationFrame(() => replyDeleteButtonRefs.current.get(replyId)?.focus());
+    };
+
+    const confirmDeleteReply = async (replyId) => {
+      if (deletingReplyId) return;
+      setDeletingReplyId(replyId);
+      setReplyDeleteError("");
+      try {
+        await onDeleteComment?.(activeThread.id, replyId);
+        setPendingDeleteReplyId(null);
+        requestAnimationFrame(() => replyInputRef.current?.focus());
+      } catch (error) {
+        setReplyDeleteError(
+          error?.message?.trim() || t("welcome.community.commentDeleteFailed"),
+        );
+      } finally {
+        setDeletingReplyId(null);
       }
     };
 
@@ -302,39 +339,86 @@ export default function CommunityDiscussionsBbs({
         {/* Numbered BBS Replies */}
         <div className="overflow-hidden rounded-2xl bg-white/[0.03] divide-y divide-white/[0.05]">
           {replies.length > 0 ? (
-            replies.map((reply, idx) => (
-              <div
-                key={reply.id}
-                data-testid="bbs-reply-item"
-                className="flex items-start justify-between gap-3 px-4 py-3.5"
-              >
-                <div className="flex min-w-0 flex-1 items-start gap-2.5">
-                  <Avatar name={reply.author} />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex items-center gap-2 text-[11px]">
-                      <span className="font-medium text-neutral-200">{reply.author}</span>
-                      <span className="font-mono text-[10px] text-neutral-400">#{idx + 1}</span>
-                      {reply.createdAt ? (
-                        <span className="tabular-nums text-[10px] text-neutral-400">
-                          {formatBbsTime(reply.createdAt, locale)}
+            replies.map((reply, idx) => {
+              const confirming = pendingDeleteReplyId === reply.id;
+              const deleting = deletingReplyId === reply.id;
+              return (
+                <div
+                  key={reply.id}
+                  data-testid="bbs-reply-item"
+                  className="space-y-2 px-4 py-3.5"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <Avatar name={reply.author} />
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <div className="flex items-center gap-2 text-[11px]">
+                          <span className="font-medium text-neutral-200">{reply.author}</span>
+                          <span className="font-mono text-[10px] text-neutral-400">#{idx + 1}</span>
+                          {reply.createdAt ? (
+                            <span className="tabular-nums text-[10px] text-neutral-400">
+                              {formatBbsTime(reply.createdAt, locale)}
+                            </span>
+                          ) : null}
+                        </div>
+                        <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-neutral-300">
+                          {reply.text}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      ref={(node) => {
+                        if (node) replyDeleteButtonRefs.current.set(reply.id, node);
+                        else replyDeleteButtonRefs.current.delete(reply.id);
+                      }}
+                      data-testid={`bbs-reply-delete-${reply.id}`}
+                      aria-label={`${t("welcome.community.commentDelete")} #${idx + 1}`}
+                      onClick={() => requestDeleteReply(reply.id)}
+                      className="shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200"
+                    >
+                      <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
+                    </button>
+                  </div>
+                  {confirming ? (
+                    <div
+                      data-testid="bbs-reply-delete-confirm-row"
+                      onKeyDown={(event) => {
+                        if (event.key !== "Escape") return;
+                        event.preventDefault();
+                        cancelDeleteReply(reply.id);
+                      }}
+                      className="flex flex-wrap items-center gap-2 rounded-lg bg-rose-500/10 px-2.5 py-2 text-[11px] text-rose-200"
+                    >
+                      <span>{t("welcome.community.commentDeleteConfirm")}</span>
+                      <button
+                        type="button"
+                        ref={replyDeleteCancelRef}
+                        data-testid="bbs-reply-delete-cancel"
+                        onClick={() => cancelDeleteReply(reply.id)}
+                        className="rounded-md bg-white/10 px-2 py-0.5 text-white transition-colors hover:bg-white/20"
+                      >
+                        {t("welcome.community.commentDeleteCancel")}
+                      </button>
+                      <button
+                        type="button"
+                        data-testid="bbs-reply-delete-confirm"
+                        disabled={deleting}
+                        onClick={() => void confirmDeleteReply(reply.id)}
+                        className="rounded-md bg-rose-700 px-2 py-0.5 font-medium text-white transition-colors hover:bg-rose-600 disabled:opacity-40"
+                      >
+                        {deleting ? t("common.loading") : t("welcome.community.commentDeleteAction")}
+                      </button>
+                      {replyDeleteError ? (
+                        <span role="alert" data-testid="bbs-reply-delete-error" className="text-rose-300">
+                          {replyDeleteError}
                         </span>
                       ) : null}
                     </div>
-                    <p className="whitespace-pre-wrap break-words text-xs leading-relaxed text-neutral-300">
-                      {reply.text}
-                    </p>
-                  </div>
+                  ) : null}
                 </div>
-                <button
-                  type="button"
-                  aria-label={t("welcome.community.commentDelete")}
-                  onClick={() => onDeleteComment?.(activeThread.id, reply.id)}
-                  className="shrink-0 rounded-md p-1 text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-neutral-200"
-                >
-                  <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
-                </button>
-              </div>
-            ))
+              );
+            })
           ) : (
             <p className="px-4 py-6 text-center text-xs text-neutral-400">
               {t("welcome.community.commentEmpty")}

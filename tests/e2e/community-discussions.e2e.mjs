@@ -144,11 +144,53 @@ await withEditorBrowser(
       () =>
         document.activeElement?.getAttribute("data-testid") === "bbs-reply-input",
     );
-    assert.equal(await page.evaluate(() => window.__bbsReplyHarness.state.attempts), 2);
+    assert.equal(await page.evaluate(() => window.__bbsReplyHarness.state.addAttempts), 2);
     assert.deepEqual(
       await runAxe(page, '#bbs-reply-harness [data-testid="bbs-thread-detail"]'),
       [],
     );
+    // Deleting a reply asks first, can be cancelled with Escape, and keeps the
+    // error visible with a retry on failure.
+    const deleteButton = harness.getByTestId("bbs-reply-delete-reply-existing");
+    await deleteButton.click();
+    const confirmRow = harness.getByTestId("bbs-reply-delete-confirm-row");
+    await confirmRow.waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-testid") === "bbs-reply-delete-cancel",
+    );
+    await page.keyboard.press("Escape");
+    await confirmRow.waitFor({ state: "detached" });
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("data-testid") ===
+        "bbs-reply-delete-reply-existing",
+    );
+    await deleteButton.click();
+    await harness.getByTestId("bbs-reply-delete-confirm").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector(
+          '#bbs-reply-harness [data-testid="bbs-reply-delete-confirm"]',
+        )?.disabled === true,
+    );
+    const deleteError = harness.getByTestId("bbs-reply-delete-error");
+    await deleteError.waitFor();
+    assert.match(await deleteError.innerText(), /Delete failed/);
+    assert.deepEqual(
+      await runAxe(page, '#bbs-reply-harness [data-testid="bbs-thread-detail"]'),
+      [],
+    );
+    await harness.getByTestId("bbs-reply-delete-confirm").click();
+    await page.waitForFunction(
+      () =>
+        !document.querySelector(
+          '#bbs-reply-harness [data-testid="bbs-reply-delete-reply-existing"]',
+        ),
+    );
+    await page.waitForFunction(
+      () => document.activeElement?.getAttribute("data-testid") === "bbs-reply-input",
+    );
+    assert.equal(await page.evaluate(() => window.__bbsReplyHarness.state.deleteAttempts), 2);
     await page.evaluate(() => window.__bbsReplyHarness.close());
   },
   {
@@ -162,5 +204,5 @@ await withEditorBrowser(
   },
 );
 console.log(
-  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, reply busy/error/retry/focus, overflow and axe passed.",
+  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, reply busy/error/retry/focus, delete confirm/cancel/error, overflow and axe passed.",
 );

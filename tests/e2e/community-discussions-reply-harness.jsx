@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { createRoot } from "react-dom/client";
 import CommunityDiscussionsBbs from "../../src/canvas/components/community_discussions_bbs.jsx";
 
@@ -15,15 +15,52 @@ const COPY = {
   "welcome.community.discussionPinned": "Pinned",
   "welcome.community.commentEmpty": "No comments yet. Be the first to comment.",
   "welcome.community.commentDelete": "Delete comment",
+  "welcome.community.commentDeleteConfirm": "Delete this reply?",
+  "welcome.community.commentDeleteCancel": "Cancel",
+  "welcome.community.commentDeleteAction": "Delete",
+  "welcome.community.commentDeleteFailed": "Could not delete this reply. Try again.",
   "welcome.community.commentAuthorFallback": "Designer",
   "welcome.community.like": "Like",
   "welcome.community.all": "All",
+  "common.loading": "Loading…",
   "error.retry": "Retry",
 };
 
+const THREAD_ID = "bbs-welcome-voo";
+const INITIAL_REPLIES = [
+  { id: "reply-existing", author: "Designer", text: "An existing reply", createdAt: Date.now() },
+  { id: "reply-keep", author: "Designer", text: "A second reply", createdAt: Date.now() - 1000 },
+];
+
+function Harness({ state }) {
+  const [comments, setComments] = useState({ [THREAD_ID]: INITIAL_REPLIES });
+  return (
+    <CommunityDiscussionsBbs
+      t={(key) => COPY[key] ?? key}
+      locale="en"
+      commentsByPost={comments}
+      onAddComment={async () => {
+        state.addAttempts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (state.addAttempts === 1) throw new Error("Network unavailable");
+      }}
+      onDeleteComment={async (threadId, replyId) => {
+        state.deleteAttempts += 1;
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        if (state.deleteAttempts === 1) throw new Error("Delete failed");
+        setComments((previous) => ({
+          ...previous,
+          [threadId]: (previous[threadId] ?? []).filter((reply) => reply.id !== replyId),
+        }));
+      }}
+    />
+  );
+}
+
 /**
- * Isolated discussion feed for the reply state machine: the first submit fails
- * after a short delay, the retry succeeds, so busy/error/retry/focus are real.
+ * Isolated discussion feed for the reply state machine: the first add and the
+ * first delete fail after a short delay, the retries succeed, so busy, error,
+ * retry and focus states are real.
  */
 export function mountDiscussionReplyHarness() {
   const element = document.createElement("div");
@@ -32,18 +69,8 @@ export function mountDiscussionReplyHarness() {
     "position:fixed;inset:0;z-index:9999;overflow:auto;background:#0a0a0a;padding:16px;";
   document.body.append(element);
   const root = createRoot(element);
-  const state = { attempts: 0 };
-  root.render(
-    <CommunityDiscussionsBbs
-      t={(key) => COPY[key] ?? key}
-      locale="en"
-      onAddComment={async () => {
-        state.attempts += 1;
-        await new Promise((resolve) => setTimeout(resolve, 300));
-        if (state.attempts === 1) throw new Error("Network unavailable");
-      }}
-    />,
-  );
+  const state = { addAttempts: 0, deleteAttempts: 0 };
+  root.render(<Harness state={state} />);
   return {
     state,
     close() {
