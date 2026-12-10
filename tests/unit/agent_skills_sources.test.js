@@ -1266,7 +1266,9 @@ describe("sliceSkillsForRender", () => {
 
   it("renders a first page and reports what is hidden", () => {
     expect(sliceSkillsForRender(many)).toEqual({ rendered: many.slice(0, 100), hidden: 50 });
-    expect(sliceSkillsForRender(many, { showAll: true })).toEqual({ rendered: many, hidden: 0 });
+    expect(sliceSkillsForRender(many, { limit: 200 })).toEqual({ rendered: many, hidden: 0 });
+    expect(sliceSkillsForRender(many, { limit: 150 })).toEqual({ rendered: many, hidden: 0 });
+    expect(sliceSkillsForRender(many, { limit: Infinity })).toEqual({ rendered: many, hidden: 0 });
   });
 
   it("handles short and empty lists at the boundary", () => {

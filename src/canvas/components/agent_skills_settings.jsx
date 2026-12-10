@@ -416,7 +416,7 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
-  const [showAllCustom, setShowAllCustom] = useState(false);
+  const [customLimit, setCustomLimit] = useState(100);
   const [collapsedGroups, setCollapsedGroups] = useState(() =>
     resolveCollapsedGroups(getSetting("agent.skillGroupCollapsed")),
   );
@@ -772,7 +772,7 @@ export default function AgentSkillsSettings() {
   // Every row costs render time; 1000 stored skills would render the whole list
   // on each keystroke. Show the first page and let the user expand it.
   const { rendered: renderedCustomSkills, hidden: hiddenCustomSkills } = sliceSkillsForRender(visibleCustomSkills, {
-    showAll: showAllCustom,
+    limit: customLimit,
   });
 
 
@@ -1007,7 +1007,7 @@ export default function AgentSkillsSettings() {
               type="button"
               data-testid="agent-skills-show-more"
               className={LINK_BUTTON_CLASS}
-              onClick={() => setShowAllCustom(true)}
+              onClick={() => setCustomLimit((limit) => limit + 100)}
             >
               {t("agent.skills.showMore")} ({hiddenCustomSkills})
             </button>

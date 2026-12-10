@@ -68,9 +68,10 @@ export function clearExternalPackForSkill(storedPacks, skill) {
 }
 
 /** First page of a long list; `hidden` drives the "show more" affordance. */
-export function sliceSkillsForRender(skills, { showAll = false, limit = 100 } = {}) {
+export function sliceSkillsForRender(skills, { limit = 100 } = {}) {
   const list = Array.isArray(skills) ? skills : [];
-  const rendered = showAll ? list : list.slice(0, Math.max(0, limit));
+  const size = Number.isFinite(limit) ? Math.max(0, limit) : list.length;
+  const rendered = list.slice(0, size);
   return { rendered, hidden: list.length - rendered.length };
 }
 
