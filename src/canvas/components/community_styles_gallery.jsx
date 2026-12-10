@@ -422,7 +422,13 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           style={activeStyle}
           locale={locale}
           t={t}
-          onClose={() => setActiveStyle(null)}
+          onClose={() => {
+            const id = activeStyle?.id;
+            setActiveStyle(null);
+            requestAnimationFrame(() => {
+              document.querySelector(`[data-testid="community-style-card-${id}"]`)?.focus({ preventScroll: true });
+            });
+          }}
           onUse={handleUse}
         />
       )}

@@ -470,11 +470,34 @@ export default function AgentSkillsSettings() {
     }
   };
 
+  const [confirmingId, setConfirmingId] = useState(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const pendingFocusRef = useRef(null);
+  useEffect(() => {
+    const selector = pendingFocusRef.current;
+    if (!selector) return;
+    pendingFocusRef.current = null;
+    const target = document.querySelector(selector) ?? document.querySelector('[data-testid="agent-skills-unified"]');
+    target?.focus({ preventScroll: true });
+  }, [confirmingId, skills]);
+
+  const handleCancelRemove = (id) => {
+    pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;
+    setConfirmingId(null);
+    setAnnouncement(t("agent.skills.removeCancelled"));
+  };
+
   const handleRemove = (id) => {
     const removed = skills.find((item) => item.id === id);
+    const index = skills.findIndex((item) => item.id === id);
+    const next = skills[index + 1] ?? skills[index - 1] ?? null;
+    pendingFocusRef.current = next ? `[data-testid="agent-skill-item-${next.id}"]` : '[data-testid="agent-skills-list"]';
     try {
       save(skills.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
+      setConfirmingId(null);
+      setAnnouncement(t("agent.skills.removed"));
     } catch {
       setError("agent.skills.invalid");
     }
@@ -552,7 +575,8 @@ export default function AgentSkillsSettings() {
           </button>
         )}
       </div>
-      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified">
+      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
+        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
       <div
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
@@ -634,7 +658,7 @@ export default function AgentSkillsSettings() {
       </div>
 
       {customSkills.length > 0 && (
-        <div className="flex flex-col gap-2" data-testid="agent-skills-list">
+        <div className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
           {visibleCustomSkills.map((skill) => (
             <div
               key={skill.id}

@@ -151,10 +151,22 @@ export function sceneVideoFormatSupported(format) {
  * type at export size. Scale with pixels per second, bounded so 4K stays sane
  * and small canvases do not waste bytes.
  */
-export function sceneVideoBitrate(width, height, fps) {
+export function qualityBitrateMultiplier(quality) {
+  if (quality == null || !Number.isFinite(Number(quality))) return 1;
+  const q = Math.min(1, Math.max(0, Number(quality)));
+  if (q <= 0.6) return 0.5;
+  if (q <= 0.85) return 1;
+  return 1.5;
+}
+
+export function sceneVideoBitrate(width, height, fps, quality = null) {
   const pixels = Math.max(1, width) * Math.max(1, height);
   const rate = Math.max(1, fps);
-  return Math.round(Math.min(40_000_000, Math.max(4_000_000, pixels * rate * 0.12)));
+  const base = Math.min(40_000_000, Math.max(4_000_000, pixels * rate * 0.12));
+  if (quality == null) return Math.round(base);
+  return Math.round(
+    Math.min(60_000_000, Math.max(2_000_000, base * qualityBitrateMultiplier(quality))),
+  );
 }
 
 /** WebCodecs gives frame-exact MP4 output; audio is muxed when it can be decoded offline. */
@@ -307,7 +319,7 @@ export async function pickAvcCodec(config) {
  * Encode exact frames with WebCodecs and mux them into MP4. Returns null when
  * the codec or muxer is unavailable so the caller can keep the recorder path.
  */
-async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale }) {
+async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale, quality = null }) {
   if (!deterministicExportEligible(engine.getDocument(), format)) return null;
   if (typeof globalThis.VideoEncoder !== "function" || typeof globalThis.VideoFrame !== "function") return null;
   const doc = engine.getDocument();
@@ -428,10 +440,10 @@ function nextFrame(signal) {
 }
 
 /** Adapted from Voo Create's canvas/MediaRecorder exporter, using explicit frame times. */
-export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1 }) {
+export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1, quality = null }) {
   signal?.throwIfAborted();
   const deterministic = await exportDeterministicVideo(engine, {
-    format, resolveCanvas, onProgress, signal, scale,
+    format, resolveCanvas, onProgress, signal, scale, quality,
   }).catch((error) => {
     if (signal?.aborted) throw error;
     return null;
@@ -469,7 +481,7 @@ export async function exportSceneVideo(engine, { format, resolveCanvas, onProgre
   try {
     recorder = new MediaRecorder(stream, {
       mimeType,
-      videoBitsPerSecond: sceneVideoBitrate(canvas.width, canvas.height, frameRate),
+      videoBitsPerSecond: sceneVideoBitrate(canvas.width, canvas.height, frameRate, quality),
       ...(audio ? { audioBitsPerSecond: 192_000 } : {}),
     });
     const chunks = [];

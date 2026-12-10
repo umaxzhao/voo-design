@@ -84,6 +84,7 @@ warnings in a headless session are expected.
 | Web drag and drop | `video-file-import.e2e.mjs` drops real `DragEvent`/`DataTransfer` files on the artboard and passes on Linux (mixed extension-only drop and unsupported formats too) |
 | Chinese text input | `keyboard.insertText("中文海报测试")` in a text node, node value read back exactly; passes on Linux |
 | Chinese file name | `/tmp/中文海报.voo` opened through the AppImage command line; poster rendered (mean 0.38016, poster OCR) |
+| Native open dialog | Clicking Import (located by OCR) opens the GTK `Select File` window (723 colors); Escape closes it. Reproduce with `scripts/linux-native-dialog-smoke.sh <AppImage>` |
 | Export matrix | `presentation-export-full-matrix.e2e.mjs` on Linux: 22 pages, PPTX 166232 B / 22 slides / 22 notes / 4 media / 3 reported fallbacks, PDF 179971 B / 22 pages, SVG 916 B, PNG 9292 B, no hang |
 
 ## Follow-ups for the unverified items
@@ -98,7 +99,7 @@ warnings in a headless session are expected.
 
 Recorded so they are not mistaken for verified behavior:
 
-- native open/save dialogs on Linux
+- native save dialog on Linux (the open chooser is verified by `scripts/linux-native-dialog-smoke.sh`)
 - OS-level file drag-and-drop (the web-level drop path is verified)
 - window controls, title bar and maximize state under a real window manager
 - IME input (a committed Chinese string is verified; the IME composition UI is not), tray icon

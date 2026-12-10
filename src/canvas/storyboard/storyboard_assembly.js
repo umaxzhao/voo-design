@@ -163,6 +163,7 @@ export async function assembleStoryboardMp4({
   width,
   height,
   fps = 30,
+  quality = null,
   videoCodec = "avc",
   isPaused = null,
   drawFrame,
@@ -191,7 +192,7 @@ export async function assembleStoryboardMp4({
   const rate = Math.max(1, Number(fps) || 30);
   const plan = planStoryboardSegments(shots, rate);
   const totalFrames = plan.totalFrames;
-  const bitrate = sceneVideoBitrate(outWidth, outHeight, rate);
+  const bitrate = sceneVideoBitrate(outWidth, outHeight, rate, quality);
   let codec;
   if (videoCodec === "vp9") {
     const support = await VideoEncoder.isConfigSupported({

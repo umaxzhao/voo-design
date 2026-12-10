@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
+import { collectAudibleLayers, deterministicExportEligible, mediaEnvelopeAt, qualityBitrateMultiplier, sceneVideoBitrate, sceneVideoFormatSupported } from "../../src/canvas/editor/scene-video-export.js";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -30,6 +30,17 @@ describe("video export audio", () => {
     expect(deterministicExportEligible(silent, "mp4")).toBe(true);
     expect(deterministicExportEligible(audible, "mp4")).toBe(true);
     expect(deterministicExportEligible(silent, "webm")).toBe(false);
+  });
+
+  it("maps export quality to explicit bitrate multipliers", () => {
+    expect(qualityBitrateMultiplier(0.5)).toBe(0.5);
+    expect(qualityBitrateMultiplier(0.75)).toBe(1);
+    expect(qualityBitrateMultiplier(0.92)).toBe(1.5);
+    const low = sceneVideoBitrate(1920, 1080, 30, 0.5);
+    const medium = sceneVideoBitrate(1920, 1080, 30, 0.75);
+    const high = sceneVideoBitrate(1920, 1080, 30, 0.92);
+    expect(low).toBeLessThan(medium);
+    expect(medium).toBeLessThan(high);
   });
 
   it("fades audio in and out over the clip span", () => {

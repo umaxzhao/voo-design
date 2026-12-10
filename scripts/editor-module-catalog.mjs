@@ -4,6 +4,7 @@ export const EDITOR_MODULES = [
     id: "workspace",
     title: "Workspace and resources",
     paths: [
+      "tests/unit/generation_intent.test.js", "tests/unit/community_styles_gallery.test.jsx", "tests/unit/signature-design-systems.test.js", "tests/unit/onboarding_guide.test.jsx",
       "src/app_title_bar.jsx", "src/welcome_settings.css", "src/canvas/components/welcome*", "src/canvas/components/welcome_dashboard/*",
       "src/canvas/components/editor*resources*", "src/canvas/components/editor_layers_assets*", "src/canvas/components/titlebar*",
       "src/canvas/components/canvas_tab_bar.jsx", "src/canvas/components/canvas_tab_strip.jsx", "src/canvas/components/canvas_tab_label.js",
@@ -56,7 +57,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/editor_import_files.js", "src/canvas/media_export.js", "src/shared/media-export.js",
       "src/canvas/editor/editor_html_project.js", "src/canvas/editor/editor_html_clipboard.js",
       "src/canvas/editor/editor_html_export.js",
-      "src/canvas/editor/scene-video-export.js", "src/canvas/editor/editor_export_raster.js",
+      "src/canvas/editor/scene-video-export.js", "src/canvas/editor/mp4_audio_tracks.js", "tests/unit/mp4_audio_tracks.test.js", "src/canvas/editor/mp4_audio_decode.js", "tests/unit/mp4_audio_decode.test.js", "src/canvas/editor/editor_export_raster.js",
       "tests/e2e/editor-project-export.e2e.mjs",
       "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
@@ -71,7 +72,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-session", "version-history-setting", "image-assets-history", "image-file-clipboard", "image-generated-workflow", "nested-project-roundtrip", "pages_dnd",
-      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export", "model3d-pbr",
+      "multi_document_tabs", "qa3_roundtrip", "roundtrip", "video-file-import", "editor-project-export", "model3d-pbr", "svg-nested-viewport-clip",
     ],
     remaining: [
       "Interrupted native writes, signed installer recovery and every legacy document version are not certified by browser round trips.",
@@ -98,6 +99,8 @@ export const EDITOR_MODULES = [
     id: "canvas",
     title: "Canvas, camera and snapping",
     paths: [
+      "src/canvas/editor/editor_constants.js", "src/canvas/editor/workspace_grid_plan.js", "tests/unit/workspace_grid_plan.test.js", "tests/unit/zoom_snap.test.js",
+      "vendor/voo-canvas-core/dist/lib/skia/skia-renderer.js", "tests/unit/editor_panel_hover.test.js",
       "src/canvas/components/editor_free*", "src/canvas/components/editor_full*", "src/canvas/components/editor_page*",
       "src/canvas/editor/*viewport*", "src/canvas/editor/*snapp*", "src/canvas/editor/*tile*", "src/canvas/page_camera.js",
       "native/gpui-canvas/*", "scripts/gpui-canvas-*.mjs", "tests/unit/gpui-canvas-detail-sources.test.js",
@@ -132,13 +135,13 @@ export const EDITOR_MODULES = [
     features: [
       "canvas.camera", "canvas.world-coordinates", "canvas.snapping", "canvas.performance", "canvas.zoom-preview",
       "canvas.vector-scene-culling",
-      "canvas.motion-timeline",
+      "canvas.motion-timeline", "canvas.workspace-grid", "canvas.panel-hover-reveal",
       "canvas.gpui-camera-preview", "canvas.gpui-viewport-detail",
     ],
     suites: [
       "editor-canvas-navigation", "editor-snapping", "frame-negative-space", "frame-surface-camera", "frame-adjustment-space",
       "root-contextual-toolbar", "canvas-zoom-preview", "canvas-pan-modes", "canvas-drag-camera", "canvas-touch-pan", "canvas-touch-inertia", "canvas-large-document", "canvas-handle-boundary",
-      "editor-motion-timeline", "four-corner-handles",
+      "editor-motion-timeline", "four-corner-handles", "editor-grid-panels",
     ],
     remaining: [
       "Hardware FPS/memory gates run separately; passing geometry tests does not establish performance parity.",
@@ -255,7 +258,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/*pen*", "tests/unit/pen_overlay_color.test.js", "src/canvas/editor/*svg*", "src/canvas/editor/editor_export*", "src/canvas/figma/*", "src/canvas/pen/*",
       "src/canvas/codegen/*", "tests/unit/pen-midpoint-insertion.test.js", "tests/unit/pen_curve_math.test.js",
       "tests/unit/figma_worker_subscription.test.js",
-      "tests/unit/fill_none_and_svg_fidelity.test.js",
+      "tests/unit/fill_none_and_svg_fidelity.test.js", "tests/e2e/gradient-shape-svg-export.e2e.mjs", "tests/e2e/shape-gradient-image-blend.e2e.mjs", "tests/e2e/composite-shape-export.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector", "images",
@@ -268,7 +271,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "pen-midpoint-insertion", "boolean-stroke-export", "boolean-resize", "destructive-boolean", "image-svg-parity", "figma-import-fidelity",
-      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen",
+      "html2nodes", "pen_join_rotation", "pen_join_cold_reopen", "browser-html-root-background", "browser-html-root-background-cold-reopen", "gradient-shape-svg-export", "shape-gradient-image-blend", "composite-shape-export",
     ],
     remaining: [
       "Arbitrary third-party paths/fonts and every format round-trip loss require corpus expansion.",
@@ -286,7 +289,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
-      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs", "tests/e2e/text-multiline-edit.e2e.mjs",
+      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs", "tests/e2e/text-multiline-edit.e2e.mjs", "tests/e2e/text-stroke-shadow-export.e2e.mjs",
     ],
     related: [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
@@ -297,7 +300,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries", "text-ime-composition", "text-multiline-edit",
+      "agent-paint-text", "text-creation-boundaries", "text-ime-composition", "text-multiline-edit", "text-stroke-shadow-export",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",
@@ -326,7 +329,7 @@ export const EDITOR_MODULES = [
       "src/shared/hy3d_swift_contract.js", "src/shared/hy3d_swift_client.js",
       "src/canvas/components/image_to_3d_modal.jsx", "src/canvas/components/model3d_preview_modal.jsx",
       "src/canvas/components/settings_hy3d_swift.jsx",
-      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx", "tests/e2e/image-document-roundtrip.e2e.mjs", "tests/e2e/image-multi-roundtrip.e2e.mjs", "tests/e2e/image-mask-mixed-roundtrip.e2e.mjs", "tests/e2e/image-mask-combos-roundtrip.e2e.mjs",
+      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx", "tests/e2e/image-document-roundtrip.e2e.mjs", "tests/e2e/image-multi-roundtrip.e2e.mjs", "tests/e2e/image-mask-mixed-roundtrip.e2e.mjs", "tests/e2e/image-mask-combos-roundtrip.e2e.mjs", "tests/e2e/image-mask-text-export.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector",
@@ -338,7 +341,7 @@ export const EDITOR_MODULES = [
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
-      "image-export-formats", "image-document-roundtrip", "image-multi-roundtrip", "image-mask-mixed-roundtrip", "image-mask-combos-roundtrip",
+      "image-export-formats", "image-document-roundtrip", "image-multi-roundtrip", "image-mask-mixed-roundtrip", "image-mask-combos-roundtrip", "image-mask-text-export",
     ],
     remaining: [
       "Real model/network and hardware memory/FPS gates are separate from offline browser checks; video is excluded from this audit.",
@@ -425,6 +428,7 @@ export const EDITOR_MODULES = [
     id: "platform",
     title: "Agent, runtime and platform integration",
     paths: [
+      "src/shared/agent-defaults.js", "tests/unit/reference_image_placement.test.js",
       "tests/unit/collab_resource_security.test.js", "tests/unit/collab_undo.test.js", "tests/e2e/collab-undo.e2e.mjs",
       "tests/unit/agent_variants.test.js", "tests/unit/agent-design-system.test.js",
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
@@ -517,6 +521,9 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "dialog-axe",
+      "skill-removal-confirm",
+      "skills-panel-a11y",
       "app-error-recovery", "collab-undo", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
