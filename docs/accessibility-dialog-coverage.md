@@ -6,6 +6,7 @@ Audited dialogs and overlays. `axe` means axe-core WCAG 2A/2AA on the dialog ele
 | --- | --- | --- | --- | --- |
 | `community-style-dialog` | VOO Create → Community → Design Styles → style card | Yes | 0 violations | Escape closes; focus returns to the card |
 | Settings drawer | Settings button | Yes | Not run | Focus trap held (0 escapes); Escape returns to `Settings` |
+| Import | Import button | Yes (native chooser) | n/a | The button opens the OS file chooser, not an in-app dialog; axe cannot audit native chrome |
 | Export dialog | Export button | Yes | Not run | Focus trap held; Escape returns to `Export` |
 | Command palette | Cmd/Ctrl+K | Yes | Not run | Focus trap held; exact return verified from the stable `editor-pages` trigger; a transient opener falls back to the stage |
 | Skill removal confirmation (inline) | Settings → MCP & Skills → Skills → Remove | Yes | 0 violations | First click focuses Cancel; Cancel returns to Remove; Confirm moves focus to the next item/panel and announces via `aria-live` |
