@@ -365,7 +365,7 @@ export function WelcomeFileCollection({
                       title={item.starred ? t("welcome.actions.unstar") : t("welcome.actions.star")}
                       onClick={(e) => handleToggleStar(e, item.id)}
                       className={`p-1 rounded-xl transition-colors ${
-                        item.starred ? "text-neutral-100" : "text-neutral-500 hover:text-neutral-400"
+                        item.starred ? "text-neutral-100" : "text-neutral-400 hover:text-neutral-200"
                       }`}
                     >
                       <Star size={13} className={item.starred ? "fill-neutral-100" : ""} />
@@ -407,7 +407,7 @@ export function WelcomeFileCollection({
                       setSortMenuOpen(false);
                       setActiveMenuId(isMenuOpen ? null : item.id);
                     }}
-                    className="p-1 rounded-xl text-neutral-500 hover:text-white hover:bg-neutral-800 transition-colors"
+                    className="p-1 rounded-xl text-neutral-400 hover:text-white hover:bg-neutral-800 transition-colors"
                   >
                     <MoreHorizontal size={14} />
                   </button>

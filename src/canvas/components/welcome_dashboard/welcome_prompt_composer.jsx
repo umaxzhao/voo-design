@@ -146,7 +146,7 @@ export function WelcomePromptComposer({
               {attachments.map(attachment => <li key={attachment.id ?? `${attachment.kind}:${attachment.name}`} className="flex max-w-48 items-center gap-1 rounded-lg bg-white/[0.06] px-2 py-1 text-[11px] text-neutral-300">
                 {attachment.kind === "image" && attachment.dataUrl ? <img src={attachment.dataUrl} alt="" className="size-10 rounded-lg object-cover" /> : <span className="size-4 rounded-lg bg-white/10" aria-hidden="true" />}
                 <span className="truncate">{attachment.name}</span>
-                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-500 transition-colors hover:text-white">
+                <button type="button" onClick={() => onRemoveAttachment?.(attachment)} aria-label={t("welcome.prompt.removeAttachment")} className="text-neutral-400 transition-colors hover:text-white">
                   <X size={11} />
                 </button>
               </li>)}

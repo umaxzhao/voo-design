@@ -247,7 +247,7 @@ export function WelcomeSidebar({
                 aria-label={t("welcome.folders.manage", { name: folder.name })}
                 title={t("welcome.folders.manage", { name: folder.name })}
                 onClick={(event) => openFolderMenu(event, folder)}
-                className="shrink-0 rounded-lg p-1 text-neutral-500 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
+                className="shrink-0 rounded-lg p-1 text-neutral-400 hover:bg-neutral-700 hover:text-neutral-200 focus-visible:opacity-100 sm:opacity-0 group-hover:opacity-100 transition-opacity cursor-pointer"
               >
                 <MoreHorizontal size={14} />
               </button>

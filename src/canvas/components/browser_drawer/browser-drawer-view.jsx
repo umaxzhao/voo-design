@@ -154,7 +154,7 @@ export default function BrowserDrawerView({ model, onClose }) {
             type="submit"
             title={t("browser.navigate")}
             aria-label={t("browser.navigate")}
-            className="absolute right-1 flex size-6 items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-white/10 hover:text-neutral-200"
+            className="absolute right-1 flex size-6 items-center justify-center rounded-md text-neutral-400 transition-colors hover:bg-white/10 hover:text-neutral-200"
           >
             <Search size={12} />
           </button>
