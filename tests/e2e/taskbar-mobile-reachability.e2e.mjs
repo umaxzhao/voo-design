@@ -91,9 +91,45 @@ await withEditorBrowser(async ({ page, errors }) => {
     );
   }
 
+  // More is a roving menu: it focuses its first item on open, moves with
+  // Up/Down/Home/End, and Esc returns focus to the More trigger.
+  const moreIds = await page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid="editor-taskbar-more-menu"] [role="menuitem"]:not([disabled])')]
+      .map((item) => item.dataset.testid),
+  );
+  assert.ok(moreIds.length > 1, "More has several menu items");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    moreIds[0],
+    "More focuses its first item on open",
+  );
+  await page.keyboard.press("ArrowDown");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    moreIds[1],
+    "ArrowDown moves inside More",
+  );
+  await page.keyboard.press("End");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    moreIds[moreIds.length - 1],
+    "End moves to the last More item",
+  );
+  await page.keyboard.press("Home");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    moreIds[0],
+    "Home moves to the first More item",
+  );
+  await page.keyboard.press("Escape");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    "editor-taskbar-more",
+    "Esc returns focus to the More trigger",
+  );
+
   // The designer acceptance also covers a 320x640 window: the dock must stay
   // inside the viewport without pushing the page sideways.
-  await page.keyboard.press("Escape");
   await page.setViewportSize({ width: 320, height: 640 });
   const narrowBox = await taskbar.boundingBox();
   assert.ok(

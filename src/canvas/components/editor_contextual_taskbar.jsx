@@ -133,7 +133,7 @@ function MoreMenuItem({
   shortcut,
   hint = null,
   disabled = false,
-  tabIndex,
+  tabIndex = -1,
   onClick,
 }) {
   return (
@@ -547,6 +547,13 @@ function EditorContextualTaskBar({
   }, [aiToolsOpen, selectionKey, type]);
   // One tab stop for the face actions; arrow keys move it. The menus keep
   // their own roving model, so their items are excluded.
+  useLayoutEffect(() => {
+    if (!moreOpen) return;
+    const menu = barRef.current?.querySelector?.(
+      '[data-testid="editor-taskbar-more-menu"]',
+    );
+    menu?.querySelector?.('[role="menuitem"]:not([disabled])')?.focus?.();
+  }, [moreOpen]);
   useLayoutEffect(() => {
     const items = rovingActionElements(actionsRef.current);
     if (!items.length) return;
@@ -999,7 +1006,7 @@ function EditorContextualTaskBar({
   const aiContextLabel = aiContexts
     .map((context) => t(AI_CONTEXT_LABEL_KEYS[context]))
     .join(" · ");
-  const focusAiMenuItem = (root, direction) => {
+  const focusRovingMenuItem = (root, direction) => {
     const items = Array.from(
       root?.querySelectorAll?.('[role="menuitem"]:not([disabled])') ?? [],
     );
@@ -1009,9 +1016,9 @@ function EditorContextualTaskBar({
     const next = nextAiMenuIndex(items.length, current, direction);
     if (next >= 0) items[next]?.focus?.();
   };
-  const focusAiMenuItemSoon = (direction) => {
+  const focusRovingMenuItemSoon = (direction) => {
     const focus = () =>
-      focusAiMenuItem(
+      focusRovingMenuItem(
         barRef.current?.querySelector?.(
           '[data-testid="editor-taskbar-ai-tools-menu"]',
         ),
@@ -1042,7 +1049,7 @@ function EditorContextualTaskBar({
       event.preventDefault();
       button.click();
       if (button.dataset?.testid === "editor-taskbar-ai-menu") {
-        focusAiMenuItemSoon("first");
+        focusRovingMenuItemSoon("first");
       }
       return;
     }
@@ -1070,7 +1077,26 @@ function EditorContextualTaskBar({
     }[event.key];
     if (!direction) return;
     event.preventDefault();
-    focusAiMenuItem(event.currentTarget, direction);
+    focusRovingMenuItem(event.currentTarget, direction);
+  };
+  const handleMoreMenuKeyDown = (event) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setMoreOpen(false);
+      barRef.current
+        ?.querySelector?.('[data-testid="editor-taskbar-more"]')
+        ?.focus?.();
+      return;
+    }
+    const direction = {
+      ArrowDown: "next",
+      ArrowUp: "prev",
+      Home: "first",
+      End: "last",
+    }[event.key];
+    if (!direction) return;
+    event.preventDefault();
+    focusRovingMenuItem(event.currentTarget, direction);
   };
   const aiItemFactories = {
     [AI_ACTION.PIXEL_REPAINT]: () =>
@@ -1241,7 +1267,7 @@ function EditorContextualTaskBar({
           onContextMenu={(event) => {
             event.preventDefault();
             toggleAiMenu();
-            focusAiMenuItemSoon("first");
+            focusRovingMenuItemSoon("first");
           }}
           className={`${AI_SPLIT_MAIN} ${aiInputOpen ? "bg-white/15 text-white" : ""}`}
         >
@@ -2084,7 +2110,7 @@ function EditorContextualTaskBar({
         onClose={() => setImageTo3dOpen(false)}
       />
     ) : null}
-    {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
+    {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" onKeyDown={handleMoreMenuKeyDown} className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         {type === "image" ? <>
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
