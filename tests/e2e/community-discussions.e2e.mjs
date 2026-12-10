@@ -106,6 +106,50 @@ await withEditorBrowser(
         document.activeElement?.getAttribute("data-thread-id") === threadId,
       firstThreadId,
     );
+
+    // Reply composer state machine with a controlled failing/succeeding submit.
+    await page.evaluate(async () => {
+      const { mountDiscussionReplyHarness } = await import(
+        "/tests/e2e/community-discussions-reply-harness.jsx"
+      );
+      window.__bbsReplyHarness = mountDiscussionReplyHarness();
+    });
+    const harness = page.locator("#bbs-reply-harness");
+    await harness.getByTestId("bbs-thread-open").first().click();
+    await harness.getByTestId("bbs-thread-detail").waitFor();
+    const replyInput = harness.getByTestId("bbs-reply-input");
+    const replySubmit = harness.getByTestId("bbs-reply-submit");
+    assert.equal(await replyInput.evaluate((element) => element.tagName), "TEXTAREA");
+    assert.equal(await replyInput.getAttribute("aria-label"), "Write a reply…");
+    await replyInput.fill("Hello reply");
+    await replyInput.press("Control+Enter");
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('#bbs-reply-harness [data-testid="bbs-reply-submit"]')
+          ?.getAttribute("aria-busy") === "true",
+    );
+    assert.equal(await replySubmit.isDisabled(), true);
+    const replyError = harness.getByTestId("bbs-reply-error");
+    await replyError.waitFor();
+    assert.match(await replyError.innerText(), /Network unavailable/);
+    assert.equal(await replyInput.inputValue(), "Hello reply");
+    await harness.getByTestId("bbs-reply-retry").click();
+    await page.waitForFunction(
+      () =>
+        document.querySelector('#bbs-reply-harness [data-testid="bbs-reply-input"]')
+          ?.value === "",
+    );
+    await page.waitForFunction(
+      () =>
+        document.activeElement?.getAttribute("data-testid") === "bbs-reply-input",
+    );
+    assert.equal(await page.evaluate(() => window.__bbsReplyHarness.state.attempts), 2);
+    assert.deepEqual(
+      await runAxe(page, '#bbs-reply-harness [data-testid="bbs-thread-detail"]'),
+      [],
+    );
+    await page.evaluate(() => window.__bbsReplyHarness.close());
   },
   {
     openDocument: false,
@@ -118,5 +162,5 @@ await withEditorBrowser(
   },
 );
 console.log(
-  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, overflow and axe passed.",
+  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, reply busy/error/retry/focus, overflow and axe passed.",
 );

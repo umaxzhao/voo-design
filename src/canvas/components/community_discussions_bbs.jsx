@@ -85,6 +85,9 @@ export default function CommunityDiscussionsBbs({
   const threadButtonRefs = useRef(new Map());
   const threadTriggerIdRef = useRef(null);
   const backButtonRef = useRef(null);
+  const replyInputRef = useRef(null);
+  const [submittingReply, setSubmittingReply] = useState(false);
+  const [replyError, setReplyError] = useState("");
 
   const categoryLabelMap = useMemo(
     () => Object.fromEntries(DISCUSSION_CATEGORIES.map((c) => [c.id, t(c.labelKey)])),
@@ -154,6 +157,8 @@ export default function CommunityDiscussionsBbs({
 
   useEffect(() => {
     if (activeThreadId) backButtonRef.current?.focus();
+    setReplyError("");
+    setSubmittingReply(false);
   }, [activeThreadId]);
 
   const openThread = (thread) => {
@@ -188,12 +193,23 @@ export default function CommunityDiscussionsBbs({
     const replies = [...(commentsByPost[activeThread.id] || [])].reverse();
     const catLabel = categoryLabelMap[activeThread.discussionCategory || "general"] || "";
 
-    const submitReply = (event) => {
-      event.preventDefault();
+    const submitReply = async (event) => {
+      event?.preventDefault();
       const trimmed = replyDraft.trim();
-      if (!trimmed) return;
-      onAddComment?.(activeThread.id, trimmed);
-      setReplyDraft("");
+      if (!trimmed || submittingReply) return;
+      setSubmittingReply(true);
+      setReplyError("");
+      try {
+        await onAddComment?.(activeThread.id, trimmed);
+        setReplyDraft("");
+        requestAnimationFrame(() => replyInputRef.current?.focus());
+      } catch (error) {
+        setReplyError(
+          error?.message?.trim() || t("welcome.community.discussionReplyFailed"),
+        );
+      } finally {
+        setSubmittingReply(false);
+      }
     };
 
     return (
@@ -252,7 +268,7 @@ export default function CommunityDiscussionsBbs({
               <CheckCircle2 size={12} className="text-[#a7ffd4]" aria-hidden="true" />
             ) : null}
             {activeThread.createdAt ? (
-              <span className="tabular-nums text-[11px] text-neutral-500">
+              <span className="tabular-nums text-[11px] text-neutral-400">
                 · {formatBbsTime(activeThread.createdAt, locale)}
               </span>
             ) : null}
@@ -297,9 +313,9 @@ export default function CommunityDiscussionsBbs({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 text-[11px]">
                       <span className="font-medium text-neutral-200">{reply.author}</span>
-                      <span className="font-mono text-[10px] text-neutral-500">#{idx + 1}</span>
+                      <span className="font-mono text-[10px] text-neutral-400">#{idx + 1}</span>
                       {reply.createdAt ? (
-                        <span className="tabular-nums text-[10px] text-neutral-500">
+                        <span className="tabular-nums text-[10px] text-neutral-400">
                           {formatBbsTime(reply.createdAt, locale)}
                         </span>
                       ) : null}
@@ -327,26 +343,66 @@ export default function CommunityDiscussionsBbs({
         </div>
 
         {/* Reply Composer */}
-        <form onSubmit={submitReply} className="flex items-center gap-2">
-          <input
-            type="text"
-            data-testid="bbs-reply-input"
-            value={replyDraft}
-            onChange={(event) => setReplyDraft(event.target.value)}
-            maxLength={500}
-            placeholder={t("welcome.community.discussionReplyPlaceholder")}
-            aria-label={t("welcome.community.discussionReplyPlaceholder")}
-            className="min-w-0 flex-1 rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-xs text-white placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
-          />
-          <button
-            type="submit"
-            data-testid="bbs-reply-submit"
-            disabled={!replyDraft.trim()}
-            className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            <Send size={12} strokeWidth={1.8} aria-hidden="true" />
-            <span>{t("welcome.community.discussionReplySubmit")}</span>
-          </button>
+        <form onSubmit={submitReply} className="space-y-2">
+          {replyError ? (
+            <div
+              role="alert"
+              data-testid="bbs-reply-error"
+              className="flex items-center justify-between gap-2 rounded-xl bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200"
+            >
+              <span>{replyError}</span>
+              <button
+                type="button"
+                data-testid="bbs-reply-retry"
+                onClick={() => void submitReply()}
+                disabled={submittingReply}
+                className="shrink-0 rounded-md bg-white/10 px-2 py-0.5 font-medium text-white transition-colors hover:bg-white/20 disabled:opacity-40"
+              >
+                {t("error.retry")}
+              </button>
+            </div>
+          ) : null}
+          <div className="flex items-start gap-2">
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <textarea
+                ref={replyInputRef}
+                data-testid="bbs-reply-input"
+                rows={3}
+                value={replyDraft}
+                onChange={(event) => setReplyDraft(event.target.value)}
+                maxLength={500}
+                readOnly={submittingReply}
+                placeholder={t("welcome.community.discussionReplyPlaceholder")}
+                aria-label={t("welcome.community.discussionReplyPlaceholder")}
+                aria-describedby="bbs-reply-hint"
+                aria-keyshortcuts="Control+Enter Meta+Enter"
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+                    event.preventDefault();
+                    void submitReply();
+                  }
+                }}
+                className="min-h-20 min-w-0 flex-1 resize-y rounded-xl bg-white/[0.04] px-3.5 py-2.5 text-xs text-white placeholder:text-neutral-400 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              />
+              <span id="bbs-reply-hint" className="text-[10px] text-neutral-400">
+                {t("welcome.community.discussionReplyHint")}
+              </span>
+            </div>
+            <button
+              type="submit"
+              data-testid="bbs-reply-submit"
+              aria-busy={submittingReply}
+              disabled={!replyDraft.trim() || submittingReply}
+              className="mt-0.5 inline-flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-white px-4 text-xs font-medium text-black transition-colors hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <Send size={12} strokeWidth={1.8} aria-hidden="true" />
+              <span>
+                {submittingReply
+                  ? t("welcome.community.discussionReplySending")
+                  : t("welcome.community.discussionReplySubmit")}
+              </span>
+            </button>
+          </div>
         </form>
       </div>
     );
@@ -463,7 +519,7 @@ export default function CommunityDiscussionsBbs({
                     {excerpt ? (
                       <p className="line-clamp-1 text-xs text-neutral-400">{excerpt}</p>
                     ) : null}
-                    <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+                    <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
                       <span className="text-neutral-300">{author.name}</span>
                       {author.verified ? (
                         <CheckCircle2 size={11} className="text-[#a7ffd4]" aria-hidden="true" />
