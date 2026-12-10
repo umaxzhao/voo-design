@@ -424,6 +424,17 @@ it("reads an uncompressed container as well as a compressed one", async () => {
   expect((await serializeFigFile(parsed)).length).toBeLessThan(raw.length / 2);
 });
 
+it("falls back to a readable font and keeps the text layout", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 120, height: 20, text: "Hello", fontSize: 16, fill: "#000000",
+    fontFamily: "'MissingFontXYZ', serif", fontWeight: "700", italic: true, boxWidth: 120, align: "center", lineHeight: 1.5, letterSpacing: 1 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  // The requested family stays first in the stack, with a generic fallback after it.
+  expect(node.fontFamily.startsWith("'MissingFontXYZ'")).toBe(true);
+  expect(node.fontFamily.endsWith("sans-serif")).toBe(true);
+  expect(node).toMatchObject({ fontMissing: true, boxWidth: 120, align: "center", lineHeight: 1.5, letterSpacing: 1, fontSize: 16, fontWeight: "700", italic: true });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
