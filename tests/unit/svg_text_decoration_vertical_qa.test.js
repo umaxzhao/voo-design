@@ -66,17 +66,27 @@ describe("SVG text decoration and vertical writing QA", () => {
     expect(svg).toContain('text-decoration="underline"');
   });
 
-  it("pins what a round-trip loses: first column, vertical direction and underline", () => {
-    const exported = textElement(verticalCjk({ underline: true }), measureContext());
-    const { nodes } = parseSvgStringToNodes(
-      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">${exported}</svg>`,
-    );
-    expect(nodes).toHaveLength(1);
-    expect(nodes[0]).toMatchObject({
-      kind: "text",
-      text: "处处闻啼鸟",
-      direction: "horizontal",
-      underline: false,
+  for (const columnCount of [1, 2, 3, 4]) {
+    it(`round-trips ${columnCount} vertical CJK column(s), including underline`, () => {
+      const columns = ["春眠不觉晓", "处处闻啼鸟", "夜来风雨声", "花落知多少"].slice(0, columnCount);
+      const node = verticalCjk({ text: columns.join("\n"), underline: true });
+      const exported = textElement(node, measureContext());
+      const { nodes } = parseSvgStringToNodes(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300">${exported}</svg>`,
+      );
+      expect(nodes).toHaveLength(1);
+      const [imported] = nodes;
+      expect(imported).toMatchObject({
+        kind: "text",
+        text: columns.join("\n"),
+        direction: "vertical",
+        underline: true,
+        fontSize: 16,
+      });
+      expect(imported.x).toBeCloseTo(node.x, 5);
+      expect(imported.y).toBeCloseTo(node.y, 5);
+      expect(imported.width).toBe(columnCount * 20);
+      expect(imported.height).toBe(5 * 16);
     });
-  });
+  }
 });

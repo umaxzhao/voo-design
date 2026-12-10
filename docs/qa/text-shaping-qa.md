@@ -75,20 +75,22 @@ Baseline delta before the fix (canvas baseline is authoritative):
 
 Test: `tests/unit/svg_text_decoration_vertical_qa.test.js`.
 
-| Aspect | Canvas | SVG export before | SVG export now | SVG re-import |
-| --- | --- | --- | --- | --- |
-| underline | painted as a rect under each horizontal line | `text-decoration="underline"` | same | lost: the importer ignores `text-decoration` |
-| strikethrough | no node field, never painted | not exported | not exported | not representable |
-| 直排 CJK, one column | upright characters, top to bottom | `writing-mode="tb"` | `writing-mode="vertical-rl"` + `text-orientation="upright"` | lost: imports as horizontal |
-| 直排 CJK, several columns | columns advance right to left | first column at `node.x`, continuation `dx=-lineHeight` | first column at `node.x + (columns-1)*lineHeight`, continuation `dx=-lineHeight` | lost: the `<tspan>` becomes a separate horizontal text node; the head column disappears |
-| underline in 直排 | not painted by the vertical canvas branch | exported | exported | lost |
+| Aspect | Canvas | SVG export before | SVG export now | SVG re-import before | SVG re-import now |
+| --- | --- | --- | --- | --- | --- |
+| underline | painted as a rect under each horizontal line | `text-decoration="underline"` | same | lost | kept as `underline: true` |
+| strikethrough | no node field, never painted | not exported | not exported | not representable | not representable |
+| 直排 CJK, one column | upright characters, top to bottom | `writing-mode="tb"` | `writing-mode="vertical-rl"` + `text-orientation="upright"` | lost: imported as horizontal | one vertical column, x/y restored |
+| 直排 CJK, several columns | columns advance right to left | first column at `node.x`, continuation `dx=-lineHeight` | first column at `node.x + (columns-1)*lineHeight`, continuation `dx=-lineHeight` | lost: `<tspan>` became a separate horizontal node; head column disappeared | all columns rebuilt into one vertical node, x/y/width/height restored |
+| underline in 直排 | not painted by the vertical canvas branch | exported | exported | lost | kept on the node |
 
-Fixed mapping gaps: the modern `vertical-rl` value, upright orientation, and
-the first-column x offset that matches the canvas `colX` calculation.
+Fixed mapping gaps: the modern `vertical-rl` value, upright orientation, the
+first-column x offset that matches the canvas `colX` calculation, and the
+importer's reconstruction of all vertical columns plus `text-decoration:
+underline`.
 
-Known losses left in place: strikethrough has no scene-model field; the SVG
-importer does not read `text-decoration` or `writing-mode`; the vertical canvas
-branch does not paint underline.
+Known losses left in place: strikethrough has no scene-model field, the
+vertical canvas branch does not paint underline, and `text-orientation` is kept
+as a node field but the canvas always paints upright.
 
 ## Fixes
 

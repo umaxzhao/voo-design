@@ -21,6 +21,7 @@ import {
   calculateSvgTextAnchorOffset,
 } from "./editor_svg_text.js";
 import { estimatedBaselineOffset } from "./text_baseline.js";
+import { parseLineHeight, parseTextDecoration } from "./text_fidelity.js";
 
 /** Checks if a string contains valid SVG markup. */
 export function isSvgString(str) {
@@ -894,6 +895,67 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (tag === "text") {
+      const textStyle = parseInlineStyle(attrs.style);
+      const writingMode = String(
+        attrs["writing-mode"] ?? attrs.writingMode ?? textStyle["writing-mode"] ?? textStyle.writingMode ?? "",
+      ).toLowerCase();
+      if (/(?:^|\s)(?:vertical-rl|vertical-lr|tb|tb-rl)(?:\s|$)/.test(writingMode)) {
+        // 直排: the head run is the first column, every <tspan> the next ones.
+        const columns = [];
+        if ((element.text || "").trim()) columns.push(element.text.trim());
+        for (const child of children) {
+          if (child.tag !== "tspan") continue;
+          const column = (child.text || "").trim();
+          if (column) columns.push(column);
+        }
+        if (!columns.length) return;
+        const x = parseNum(attrs.x, 0);
+        const y = parseNum(attrs.y, 0);
+        const fontSize = parseNum(attrs["font-size"] ?? attrs.fontSize ?? textStyle["font-size"] ?? textStyle.fontSize, 16);
+        const fontFamily = attrs["font-family"] ?? attrs.fontFamily ?? textStyle["font-family"] ?? textStyle.fontFamily;
+        const cleanFontFamily = fontFamily ? fontFamily.replace(/['"]/g, "").trim() : "sans-serif";
+        const fontWeight = normalizeSvgFontWeight(attrs["font-weight"] ?? attrs.fontWeight ?? textStyle["font-weight"] ?? textStyle.fontWeight);
+        const fontStyle = attrs["font-style"] ?? attrs.fontStyle ?? textStyle["font-style"] ?? textStyle.fontStyle;
+        const letterSpacing = parseNum(attrs["letter-spacing"] ?? attrs.letterSpacing ?? textStyle["letter-spacing"] ?? textStyle.letterSpacing, 0);
+        const lineHeightRatio = parseLineHeight(
+          attrs["line-height"] ?? attrs.lineHeight ?? textStyle["line-height"] ?? textStyle.lineHeight,
+          fontSize,
+        );
+        const columnPitch = fontSize * lineHeightRatio;
+        const rightToLeft = !writingMode.includes("vertical-lr");
+        const pt = applyTransformToPoint(
+          x - (rightToLeft ? Math.max(0, columns.length - 1) * columnPitch : 0),
+          y - estimatedBaselineOffset(fontSize),
+          matrix,
+        );
+        const textNode = createTextNode({
+          x: pt.x,
+          y: pt.y,
+          text: columns.join("\n"),
+          fontSize,
+          fill: paint.fill !== "transparent" && paint.fill !== "none" ? paint.fill : "#000000",
+        });
+        textNode.direction = "vertical";
+        textNode.lineHeight = lineHeightRatio;
+        textNode.width = Math.ceil(columns.length * columnPitch);
+        textNode.height = Math.ceil(Math.max(...columns.map((column) => [...column].length)) * (fontSize + letterSpacing));
+        if (fontFamily) textNode.fontFamily = cleanFontFamily;
+        if (fontWeight != null) textNode.fontWeight = fontWeight;
+        if (fontStyle) textNode.fontStyle = fontStyle;
+        if (fontStyle === "italic") textNode.italic = true;
+        if (letterSpacing) textNode.letterSpacing = letterSpacing;
+        const decoration = attrs["text-decoration"] ?? attrs.textDecoration ?? textStyle["text-decoration"] ?? textStyle.textDecoration;
+        if (parseTextDecoration(decoration).underline) textNode.underline = true;
+        const orientation = String(
+          attrs["text-orientation"] ?? attrs.textOrientation ?? textStyle["text-orientation"] ?? textStyle.textOrientation ?? "",
+        ).toLowerCase();
+        if (orientation) textNode.textOrientation = orientation;
+        textNode.opacity = paint.opacity;
+        if (parentGroupId) textNode.parentId = parentGroupId;
+        if (effectiveClipId) textNode.clipTo = effectiveClipId;
+        nodes.push(textNode);
+        return;
+      }
       const positionedTspans = children.filter(
         (c) => c.tag === "tspan" && (c.attrs.x !== undefined || c.attrs.y !== undefined),
       );
