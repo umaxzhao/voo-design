@@ -670,4 +670,27 @@ await withEditorBrowser(async ({ page }) => {
   // The HTML document keeps its white page background outside the image.
   assert.ok(htmlImgEvidence.outside[0] > 240 && htmlImgEvidence.outside[1] > 240, `outside=${htmlImgEvidence.outside}`);
   console.log("PASS an HTML <img> data URL imports at its intrinsic size and paints");
+
+  // Marker arrow: pixels past the line end come from the marker, not the line.
+  const markerEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<defs><marker id="a" viewBox="0 0 10 10" markerWidth="20" markerHeight="20" refX="10" refY="5" orient="auto">' +
+      '<path d="M0 0 L10 5 L0 10 Z" fill="#e0483f"/></marker></defs>' +
+      '<line x1="10" y1="50" x2="60" y2="50" stroke="#000000" stroke-width="1" marker-end="url(#a)"/></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    await engine.open({ savedDoc: voo.document });
+    for (let attempt = 0; attempt < 100; attempt += 1) {
+      if (engine.getDocument().nodes.filter((node) => node.fill === "#e0483f").length) break;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { marker: at(50, 50), beyond: at(70, 50) };
+  });
+  console.log("marker pixels:", JSON.stringify(markerEvidence));
+  assert.ok(markerEvidence.marker[0] > 180 && markerEvidence.marker[3] > 200, `marker=${markerEvidence.marker}`);
+  assert.equal(markerEvidence.beyond[3], 0, `beyond=${markerEvidence.beyond}`);
+  console.log("PASS the marker arrow paints past the line end");
 }, { mcpLink: true });

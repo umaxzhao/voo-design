@@ -691,7 +691,36 @@ describe("inline HTML svg: more tags", () => {
       { x: 0, y: 0, width: 100, height: 100 },
       null,
     );
+    // The referencing path plus the arrow marker it asked for; the marker
+    // definition itself is not painted anywhere else.
     const paths = nodes.filter((node) => node.kind === "path");
-    expect(paths).toHaveLength(1);
+    expect(paths).toHaveLength(2);
+    expect(paths.filter((node) => node.fill === "#00ff00")).toHaveLength(1);
+  });
+});
+
+describe("markers", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`;
+  const marker = '<defs><marker id="a" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">' +
+    '<path d="M0 0 L10 5 L0 10 Z" fill="#ff0000"/></marker></defs>';
+
+  it("draws a marker-end arrow at the path end", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`${marker}<line x1="10" y1="50" x2="90" y2="50" stroke="#000000" marker-end="url(#a)"/>`),
+    );
+    const markerPaths = nodes.filter((node) => node.kind === "path" && !node.maskBase && node.fill === "#ff0000");
+    expect(markerPaths).toHaveLength(1);
+    // The tip is refX=10 of a 10-unit viewBox placed at the line end (90,50).
+    expect(markerPaths[0]).toMatchObject({ x: 80, y: 45 });
+  });
+
+  it("orients the marker along the segment", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`${marker}<line x1="50" y1="10" x2="50" y2="90" stroke="#000000" marker-end="url(#a)"/>`),
+    );
+    const arrow = nodes.find((node) => node.kind === "path" && !node.maskBase && node.fill === "#ff0000");
+    expect(arrow).toBeTruthy();
+    // Rotated 90 degrees: the 10x10 arrow now spans x 45..55, y 80..90.
+    expect(arrow).toMatchObject({ x: 45, y: 80, width: 10, height: 10 });
   });
 });

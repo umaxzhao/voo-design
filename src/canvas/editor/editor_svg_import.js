@@ -1034,6 +1034,96 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     return clip.id;
   }
 
+  /** The user-space vertices a marker can attach to, in paint order. */
+  function markerVertices(tag, attrs) {
+    if (tag === "line") {
+      return [
+        { x: parseNum(attrs.x1, 0), y: parseNum(attrs.y1, 0) },
+        { x: parseNum(attrs.x2, 0), y: parseNum(attrs.y2, 0) },
+      ];
+    }
+    if (tag === "polyline" || tag === "polygon") {
+      const values = String(attrs.points ?? "")
+        .split(/[\s,]+/)
+        .map(parseFloat)
+        .filter(Number.isFinite);
+      const points = [];
+      for (let index = 0; index + 1 < values.length; index += 2) {
+        points.push({ x: values[index], y: values[index + 1] });
+      }
+      return points;
+    }
+    if (tag === "path" && attrs.d) {
+      const anchors = parseSvgPath(attrs.d) ?? [];
+      return anchors.map((point) => ({ x: point.x, y: point.y }));
+    }
+    return [];
+  }
+
+  /**
+   * Minimal marker painting for marker-start/mid/end: orient=auto (or an
+   * angle), the marker viewBox mapped into markerWidth x markerHeight and
+   * refX/refY aligned to the vertex. markerUnits=strokeWidth is not applied.
+   */
+  function paintMarkers(element, matrix, groupId, hidden, viewport) {
+    const attrs = element.attrs ?? {};
+    const style = parseInlineStyle(attrs.style);
+    const vertices = markerVertices(element.tag, attrs);
+    if (!vertices.length) return;
+    const refOf = (name) => {
+      const raw = attrs[name] ?? style[name];
+      return /url\(\s*["']?#([^"')]+)/i.exec(String(raw ?? ""))?.[1] ?? null;
+    };
+    const entries = [];
+    const first = refOf("marker-start");
+    if (first && vertices.length > 1) entries.push([first, vertices[0], vertices[1]]);
+    const middle = refOf("marker-mid");
+    if (middle) {
+      for (let index = 1; index + 1 < vertices.length; index += 1) {
+        entries.push([middle, vertices[index], vertices[index + 1]]);
+      }
+    }
+    const last = refOf("marker-end");
+    if (last && vertices.length > 1) {
+      entries.push([last, vertices[vertices.length - 1], vertices[vertices.length - 2]]);
+    }
+    for (const [id, point, previous] of entries) {
+      const marker = defsMap.get(id);
+      if (!marker || marker.tag !== "marker") continue;
+      const markerAttrs = marker.attrs ?? {};
+      const orient = String(markerAttrs.orient ?? "auto").trim();
+      const angle = orient === "auto"
+        ? (Math.atan2(point.y - previous.y, point.x - previous.x) * 180) / Math.PI
+        : parseNum(orient, 0);
+      const box = String(markerAttrs.viewBox ?? "")
+        .split(/[\s,]+/)
+        .map(Number)
+        .filter(Number.isFinite);
+      const hasBox = box.length === 4 && box[2] > 0 && box[3] > 0;
+      const markerWidth = parseNum(markerAttrs.markerWidth, 3);
+      const markerHeight = parseNum(markerAttrs.markerHeight, 3);
+      const radians = (angle * Math.PI) / 180;
+      const cos = Math.cos(radians);
+      const sin = Math.sin(radians);
+      const scaleX = hasBox ? markerWidth / box[2] : 1;
+      const scaleY = hasBox ? markerHeight / box[3] : 1;
+      const refX = parseNum(markerAttrs.refX, 0) * scaleX;
+      const refY = parseNum(markerAttrs.refY, 0) * scaleY;
+      // matrix * translate(point) * rotate(angle) * scale * translate(-ref)
+      const local = [
+        scaleX * cos, scaleX * sin,
+        -scaleY * sin, scaleY * cos,
+        point.x - refX * cos + refY * sin,
+        point.y - refX * sin - refY * cos,
+      ];
+      const combined = matrix ? multiplyMatrix(matrix, local) : local;
+      const markerPaint = parsePaintProps(markerAttrs, {}, defsMap);
+      for (const child of marker.children ?? []) {
+        walk(child, markerPaint, combined, groupId, null, hidden, viewport);
+      }
+    }
+  }
+
   function walk(
     element,
     inheritedStyle = {},
@@ -1289,6 +1379,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         if (filterBlur > 0) node.layerBlur = filterBlur;
         nodes.push(node);
       }
+      paintMarkers(element, matrix, parentGroupId, hidden, viewport);
       return;
     }
 

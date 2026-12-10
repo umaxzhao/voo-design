@@ -1719,3 +1719,12 @@ AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24
 不会绘制：导入器的跳过列表也加入了它们。测试证据：`<image>` 以 1×1 PNG 导入到 30×40 盒子时按默认 meet
 拟合为 `(10,25,30,30)`；title/desc 与 rect 共存时只导入 1 个 rect；带 marker 定义的 path 只导入 1 个 path。
 相关 5 个 SVG 文件 127 项通过。
+
+### marker-start/mid/end 最小绘制
+
+引用 `marker-*` 的 path/line/polyline/polygon 现在会绘制对应 `<marker>`：`orient="auto"` 沿线段方向（或固定角度），
+`viewBox` 映射到 `markerWidth × markerHeight`，`refX/refY` 对齐顶点。
+像素证据：20×20 的箭头 marker 挂在 `(10,50)-(60,50)` 的线段末端，`(50,50)` 为红色 `[224,72,63,255]`，
+箭头之外的 `(70,50)` 为透明 `[0,0,0,0]`。
+已知限制：未应用 `markerUnits="strokeWidth"` 的缩放；切向角以用户空间计算。
+渐变定义元素这一项太大，本轮只保留现状：白名单仍不含 `<linearGradient>`/`<radialGradient>`。
