@@ -3410,7 +3410,7 @@ export default {
   "app.error.copied": "Copied",
   "app.error.unknown": "Unknown error",
   "app.crashRecovery.title": "Recover unsaved draft?",
-  "app.crashRecovery.body": "A newer local draft was found after an unexpected exit.",
+  "app.crashRecovery.body": "Local drafts from an unexpected exit were found. Restore or discard each one.",
   "app.crashRecovery.restore": "Restore draft",
   "app.crashRecovery.discard": "Discard",
   "app.imageTooLarge": "Image is too large to open safely",

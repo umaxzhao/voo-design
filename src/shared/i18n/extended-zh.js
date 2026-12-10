@@ -3276,7 +3276,7 @@ export default {
   "app.error.copied": "已复制",
   "app.error.unknown": "未知错误",
   "app.crashRecovery.title": "恢复未保存的草稿？",
-  "app.crashRecovery.body": "检测到异常退出后留下的更新本地草稿。",
+  "app.crashRecovery.body": "检测到异常退出后留下的本地草稿，可逐条恢复或丢弃。",
   "app.crashRecovery.restore": "恢复草稿",
   "app.crashRecovery.discard": "丢弃",
   "app.imageTooLarge": "图片过大，无法安全打开",

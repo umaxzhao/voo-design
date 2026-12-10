@@ -1,13 +1,14 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CrashRecoveryDialog, resolveCrashRecovery } from "../../src/canvas/components/crash_recovery_prompt.jsx";
-import { saveCrashDraft, loadCrashDraft, clearCrashDraft, loadLatestCrashDraft } from "../../src/shared/crash_recovery.js";
+import { CrashRecoveryDialog, formatDraftSavedAt, resolveCrashRecovery } from "../../src/canvas/components/crash_recovery_prompt.jsx";
+import { saveCrashDraft, loadCrashDraft, clearCrashDraft, listCrashDrafts, loadLatestCrashDraft } from "../../src/shared/crash_recovery.js";
 import { useDesignStore } from "../../src/store/design_store.js";
 import { loadLocale } from "../../src/shared/i18n.js";
 
 const draft = { id: "recovery-test", label: "Recovered.voo", document: { width: 540, height: 360, nodes: [{ id: "restored-shape" }] } };
-afterEach(async () => { await clearCrashDraft(draft.id); await clearCrashDraft("older-test"); });
+const EXTRA_IDS = ["older-test", "multi-a", "multi-b", "multi-c", "multi-r1", "multi-r2"];
+afterEach(async () => { await clearCrashDraft(draft.id); for (const id of EXTRA_IDS) await clearCrashDraft(id); });
 
 describe("crash recovery prompt", () => {
   it("stays hidden without a draft", () => {
@@ -54,6 +55,53 @@ describe("crash recovery prompt", () => {
     expect(store.restoreCrashDraft).not.toHaveBeenCalled();
     expect(await loadCrashDraft(draft.id)).toBeNull();
   });
+  it("lists several drafts newest first with names and saved times", async () => {
+    await loadLocale("en");
+    const items = [
+      { id: "multi-a", label: "Project One/old-page.voo", savedAt: Date.parse("2026-01-01T10:00:00Z"), document: { nodes: [] } },
+      { id: "multi-c", label: "Project Two/newest-page.voo", savedAt: Date.parse("2026-01-03T10:00:00Z"), document: { nodes: [] } },
+      { id: "multi-b", label: "Project One/middle-page.voo", savedAt: Date.parse("2026-01-02T10:00:00Z"), document: { nodes: [] } },
+    ];
+    const html = renderToStaticMarkup(<CrashRecoveryDialog drafts={items} onRestore={() => {}} onDiscard={() => {}} />);
+
+    expect(html.match(/data-draft-id=/g)).toHaveLength(3);
+    expect(html.indexOf("newest-page.voo")).toBeLessThan(html.indexOf("middle-page.voo"));
+    expect(html.indexOf("middle-page.voo")).toBeLessThan(html.indexOf("old-page.voo"));
+    expect(html).toContain("2026-01-03 10:00:00 UTC");
+    expect(html).toContain(formatDraftSavedAt(items[1].savedAt));
+  });
+
+  it("dismissing one draft keeps the others", async () => {
+    const document = (id) => ({ version: 2, width: 100, height: 100, nodes: [{ id }] });
+    await saveCrashDraft("multi-a", document("a"), { savedAt: 10, label: "A.voo" });
+    await saveCrashDraft("multi-b", document("b"), { savedAt: 20, label: "B.voo" });
+    await saveCrashDraft("multi-c", document("c"), { savedAt: 30, label: "C.voo" });
+    const close = vi.fn();
+
+    await resolveCrashRecovery({ id: "multi-b", savedAt: 20, document: document("b") }, false, useDesignStore.getState(), close);
+
+    expect(close).toHaveBeenCalledOnce();
+    expect(await loadCrashDraft("multi-b")).toBeNull();
+    expect(await loadCrashDraft("multi-a")).not.toBeNull();
+    expect(await loadCrashDraft("multi-c")).not.toBeNull();
+    expect((await listCrashDrafts()).map((item) => item.id)).toEqual(["multi-c", "multi-a"]);
+  });
+
+  it("recovering one draft restores it and keeps the others", async () => {
+    const document = (id) => ({ version: 2, width: 120, height: 90, nodes: [{ id }] });
+    await saveCrashDraft("multi-r1", document("r1"), { savedAt: 10, label: "R1.voo" });
+    await saveCrashDraft("multi-r2", document("r2"), { savedAt: 20, label: "R2.voo" });
+
+    await resolveCrashRecovery({ id: "multi-r2", savedAt: 20, label: "R2.voo", document: document("r2") }, true, useDesignStore.getState());
+
+    expect(await loadCrashDraft("multi-r2")).toBeNull();
+    expect(await loadCrashDraft("multi-r1")).not.toBeNull();
+    const state = useDesignStore.getState();
+    const page = state.nodes.find((node) => node.id === state.editingNodeId);
+    expect(page.data.editorDoc.nodes.some((node) => node.id === "r2")).toBe(true);
+    expect(page.data.editorDoc.nodes.some((node) => node.id === "r1")).toBe(false);
+  });
+
   it("disables both actions while resolving the draft", () => {
     const onRestore = vi.fn(), onDiscard = vi.fn();
     const tree = CrashRecoveryDialog;
