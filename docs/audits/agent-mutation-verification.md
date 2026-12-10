@@ -53,6 +53,14 @@ A separate `git archive` snapshot of commit `b985ebe`, with no working-tree sour
 
 This follow-up does not certify the entire editor. Linear gradient, drop shadow, layer blur, typography routing/readback, pressure control and the tested responsive/menu flows have the evidence listed above. Stroke dash and the rest of the effect schema have validation/routing tests, not exhaustive final-pixel certification. Full Auto Layout combinations, masks, Live Filters/adjustments, Boolean, alignment/distribution, Warp/Pin/Variants/arrays, every drawing/retouch tool, export settings and all history labels still require their own real-canvas scenarios. Neither a successful tool call nor a stored property is proof that all of those features render correctly.
 
+## 2026-12-10 cloud model routing
+
+The editor baseline was `4a0129fd`. The signed-in Chromium fixture `subq-cloud-model` selected SubQ Savant Latest (Official API) and displayed the separate OpenCode Test Model. Client unit checks cover authentication, provider selection, model labels and Responses function-call translation. The existing `agent-model-catalog` suite timed out locating the settings drawer on both the baseline and the candidate.
+
+On `la2`, a rollback-only gateway transaction confirmed HTTP 200 text streams and credit settlement for Gemini 4 Neon, GPT-6.2 Sol and SubQ Savant Latest. SubQ also returned HTTP 429 during testing. The gateway released the reservation without a debit. Upstream checks produced images for GPT Image 2.6 Sunburst, Nano Banana 3 and Seedream 5.0 Pro. DashScope returned a completed 480p HappyWan Prime video with three output seconds.
+
+Coverage is partial. Cloud images and video were verified at the upstream interface. The invoice and authenticated browser generation paths have not been exercised together. CoreCode requires an any-client credential. Ark reported `ModelNotOpen` for Seed Evolving, Seedream 5.5 and Seedance 2.5 Flash. DashScope reported that MiniMax M4 was not activated.
+
 ## Publication
 
 The clean verified release `b985ebe` was deployed directly through SSH alias `la2` to https://voo.run/editor/. The previous release is retained at `/srv/voo-run/editor-backups/b985ebe-20261026T183946Z`. Uncommitted source files from concurrent tasks were excluded from the release.

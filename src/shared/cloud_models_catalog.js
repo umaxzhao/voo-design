@@ -20,6 +20,18 @@ import {
 } from "./cloud_model_release.js";
 
 export const CLOUD_MODELS_CACHE_KEY = "voo.cloud_models.cached_catalog";
+export const SUBQ_CLOUD_MODEL_ID = "subq-savant-latest";
+export const CORECODE_CLOUD_MODELS = new Set([
+  "claude-fable-5-2",
+  "claude-opus-5-5",
+  "claude-sonnet-5-5",
+  "claude-haiku-5-5",
+]);
+export const OPENAI_RESPONSES_CLOUD_MODELS = new Set([
+  "gpt-6-luna",
+  "gpt-6.2-sol",
+  "gpt-6.2-astra",
+]);
 
 /**
  * Centrally maintained registry of model IDs that the client actually has adapters for
@@ -27,8 +39,11 @@ export const CLOUD_MODELS_CACHE_KEY = "voo.cloud_models.cached_catalog";
  * are filtered out so users cannot select a non-functional model.
  */
 export const SUPPORTED_CLOUD_MODEL_IDS = new Set([
-  // Text / Agent (Google, DeepSeek, 302, Ark, DashScope adapters)
+  // Text / Agent (Google, DeepSeek, SubQ, 302, Ark, DashScope adapters)
   "gemini-4-neon",
+  SUBQ_CLOUD_MODEL_ID,
+  ...CORECODE_CLOUD_MODELS,
+  ...OPENAI_RESPONSES_CLOUD_MODELS,
   "deepseek-v4-flash",
   "deepseek-v4-flash-vision-exp",
   "deepseek-v4-pro",
@@ -129,6 +144,12 @@ export function isSupportedCloudModel(modelOrId) {
   }
   const id = typeof modelOrId === "string" ? modelOrId : modelOrId.id;
   if (!id || typeof id !== "string") return false;
+  if (id === SUBQ_CLOUD_MODEL_ID && typeof modelOrId === "object") {
+    return modelOrId.upstream === "subq";
+  }
+  if (CORECODE_CLOUD_MODELS.has(id) && typeof modelOrId === "object") {
+    return modelOrId.upstream === "corecode";
+  }
   if (SUPPORTED_CLOUD_MODEL_IDS.has(id)) return true;
   if (isOpenAIImageModel(id)) return true;
   if (isGoogleModel(id)) return true;

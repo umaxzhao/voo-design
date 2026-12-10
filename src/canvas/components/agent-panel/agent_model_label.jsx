@@ -1,10 +1,14 @@
 import PropTypes from "prop-types";
 import { ProviderLogo } from "../provider_icons.jsx";
-import { getModelDisplayParts } from "./model_catalog.js";
+import { findModelGroup, getModelDisplayParts } from "./model_catalog.js";
 
 /** Compact model name: provider mark followed directly by model and tier. */
-export default function AgentModelLabel({ modelId, size = 12, className = "" }) {
-  const { providerId, platformName, modelName, tier } = getModelDisplayParts(modelId);
+export default function AgentModelLabel({ modelId, modelGroups, size = 12, className = "" }) {
+  const discovered = modelGroups && findModelGroup(modelId, modelGroups);
+  const { providerId, platformName, modelName, tier } = getModelDisplayParts(
+    modelId,
+    discovered ? [discovered.group] : undefined,
+  );
   const accessibleName = [platformName, modelName, tier].filter(Boolean).join(" ");
 
   return (
@@ -27,6 +31,7 @@ export default function AgentModelLabel({ modelId, size = 12, className = "" }) 
 
 AgentModelLabel.propTypes = {
   modelId: PropTypes.string,
+  modelGroups: PropTypes.array,
   size: PropTypes.number,
   className: PropTypes.string,
 };

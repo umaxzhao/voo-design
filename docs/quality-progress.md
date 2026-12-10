@@ -1,5 +1,9 @@
 # 项目检查总进度
 
+## 2026-12-10 付费云模型线路
+
+`platform.subq-cloud-chat` 和 `platform.cloud-model-routing` 已完成专项验证。Chromium 夹具验证了登录后的 SubQ 官方模型和 OpenCode 试用模型可分别选择。服务器候选通过真实 Vertex AI、OpenAI Responses 和 SubQ 流式调用及积分结算检查，测试账号与账本记录已回滚。现有模型目录浏览器套件在主线基准 `4a0129fd` 和候选上均停在设置抽屉定位，既有套件仍待修正。[模型、证据及未验证范围](audits/agent-mutation-verification.md#2026-12-10-cloud-model-routing)
+
 ## 2026-12-07 GPUI 放大后的矢量与原图细节
 
 `canvas.gpui-viewport-detail`、`compositing.detail-clip-sampling` 在主线基准 `8906d06c` 的 4,854 节点原稿上完成同稿检查。8.32 至 64 像素/文档单位的六个视口共 1,001,728 像素，与独立读取原稿的系统 WebKit 参考逐字节一致。矢量、文字、位图和普通蒙版已覆盖。冷导入、单视口像素预算、特殊空间滤镜及其他显示设备的限制见[实测与证据](performance/README.md#2026-12-07-gpui-高倍率视口清晰度)。

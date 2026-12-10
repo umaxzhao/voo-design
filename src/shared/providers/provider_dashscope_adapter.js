@@ -24,9 +24,20 @@ export const DASHSCOPE_IMAGE_MODELS = [
 export const DASHSCOPE_VIDEO_MODELS = [
   "wan3.0-video",
   "wan3.0-video-prime",
+  "happywan",
+  "happywan-prime",
+];
+
+export const DASHSCOPE_LATEST_CLOUD_TEXT_MODELS = [
+  "qwen4-max",
+  "glm-5.4",
+  "kimi-k3.1-pro",
+  "deepseek-v4.1-flash-1017",
+  "minimax/minimax-m4",
 ];
 
 export const DASHSCOPE_TEXT_MODELS = [
+  ...DASHSCOPE_LATEST_CLOUD_TEXT_MODELS,
   "qwen-plus",
   "qwen-max",
   "qwen-turbo",

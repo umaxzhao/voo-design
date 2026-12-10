@@ -1,6 +1,7 @@
 import { abortable } from "./abortable.js";
 import { supportsVision } from "../../shared/providers.js";
 import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
+import { buildOpenAIResponsesBody, openAIResponsesDelta } from "./openai_responses_protocol.js";
 
 /**
  * Streams one OpenAI-compatible chat completion and folds it into the reply
@@ -162,17 +163,15 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
     });
   }
   signal?.throwIfAborted();
-  const sanitizedMessages = sanitizeMessagesForModel(messages, config.model);
   const endpointBase = config.baseUrl.replace(/\/+$/, "");
-  const payload = JSON.stringify({
-    model: config.model,
-    messages: sanitizedMessages,
-    tools,
-    stream: true,
-  });
+  const responses = config.protocol === "openai-responses";
+  const url = `${endpointBase}${responses ? "/responses" : "/chat/completions"}`;
+  const payload = JSON.stringify(responses
+    ? buildOpenAIResponsesBody(config.model, normalizeToolMessageOrder(messages), tools)
+    : { model: config.model, messages: sanitizeMessagesForModel(messages, config.model), tools, stream: true });
   let response;
   try {
-    response = await fetch(`${endpointBase}/chat/completions`, {
+    response = await fetch(url, {
       method: "POST",
       headers: buildChatHeaders(config),
       body: payload,
@@ -191,7 +190,7 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
       const hsJson = hs?.ok ? await hs.json().catch(() => null) : null;
       if (hsJson?.token) {
         const refreshedConfig = { ...config, apiKey: hsJson.token };
-        response = await fetch(`${endpointBase}/chat/completions`, {
+        response = await fetch(url, {
           method: "POST",
           headers: buildChatHeaders(refreshedConfig),
           body: payload,
@@ -251,7 +250,7 @@ export async function streamChatTurn({ config, messages, tools, signal, onText }
   const toolCalls = [];
   for await (const event of readSseJson(response.body, signal)) {
     signal?.throwIfAborted();
-    const delta = event.choices?.[0]?.delta;
+    const delta = responses ? openAIResponsesDelta(event) : event.choices?.[0]?.delta;
     if (!delta) continue;
     if (typeof delta.content === "string" && delta.content) {
       text += delta.content;
