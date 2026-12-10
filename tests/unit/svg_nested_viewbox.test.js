@@ -115,3 +115,20 @@ describe("nested <svg> viewport clipping", () => {
     expect(clip).toMatchObject({ maskBase: true, x: 10, y: 20, width: 50, height: 50 });
   });
 });
+
+describe("nested <svg> viewport boundaries", () => {
+  // Known boundary: only axis-aligned viewports are clipped exactly. A rotated
+  // viewport keeps its content unclipped today. it.fails documents that gap and
+  // turns red once the exact clip lands, so this record must then be updated.
+  it.fails("clips a rotated nested svg viewport exactly", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g transform="rotate(30 50 50)">' +
+        '<svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10">' +
+        '<rect x="8" y="8" width="5" height="5"/></svg></g></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect).toBeTruthy();
+    expect(rect.clipTo).toBeTruthy();
+  });
+});

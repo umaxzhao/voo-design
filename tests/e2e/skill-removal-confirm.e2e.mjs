@@ -1,5 +1,8 @@
 // Skill removal needs a second click; cancel resets it.
+import fs from "node:fs";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+const axeSource = fs.readFileSync(new URL("./vendor/axe.min.js", import.meta.url), "utf8");
 
 await withEditorBrowser(async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).first().click();
@@ -27,6 +30,12 @@ await withEditorBrowser(async ({ page }) => {
     active: await active(),
   };
 
+  await page.addScriptTag({ content: axeSource });
+  out.axe = await page.evaluate(async () => {
+    const target = document.querySelector('[data-testid="agent-skills-unified"]');
+    const report = await window.axe.run(target, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa"] } });
+    return report.violations.map((violation) => ({ id: violation.id, impact: violation.impact, nodes: violation.nodes.length }));
+  });
   await page.getByTestId(`agent-skill-remove-cancel-${id}`).click();
   out.afterCancel = {
     rowPresent: (await row.count()) > 0,
@@ -48,6 +57,10 @@ await withEditorBrowser(async ({ page }) => {
   if (!out.afterFirstClick.rowPresent || out.afterFirstClick.confirm !== 1 || out.afterFirstClick.cancel !== 1) {
     throw new Error("The first click must only ask for confirmation");
   }
+  if (out.afterFirstClick.active !== `agent-skill-remove-cancel-${id}`) {
+    throw new Error(`The first click must focus the cancel button: ${out.afterFirstClick.active}`);
+  }
+  if (out.axe.length) throw new Error(`axe reported violations: ${JSON.stringify(out.axe)}`);
   if (!out.afterCancel.rowPresent || out.afterCancel.confirm !== 0 || out.afterCancel.remove !== 1) {
     throw new Error("Cancel must reset the confirmation state");
   }

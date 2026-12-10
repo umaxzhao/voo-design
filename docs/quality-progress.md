@@ -1432,3 +1432,15 @@ exportPngCanvasAsync(scale, resolveCanvas, {
 PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：PPTX 的备注已随保存/导出往返保留，PDF 每页只是
 整页图片，不携带备注。`.voo` 往返仍保留 7 页（所有者 + 6 页）、分组、文本、图片、备注与演示归属。
 相关单测 39 项通过；`presentation-export-matrix` e2e 通过。
+
+## 2026-12-10 SVG 嵌套视口裁切
+
+嵌套 `<svg>` 与 `<use>` 指向的 `<symbol>/<svg>` 现在按其视口（`x/y/width/height` + `viewBox` +
+`preserveAspectRatio`）映射坐标，并默认按 `overflow: hidden` 裁切；`overflow="visible|auto"` 不裁。
+浏览器像素证据（`svg-nested-viewport-clip` e2e）：视口 `(10,10,40,40)`，溢出矩形映射到 `(42..62)`，
+视口内 `(45,45)` 为红色 `[224,72,63,255]`，视口外 `(55,55)` 与 `(58,58)` 修复前为红色、修复后为透明
+`[0,0,0,0]`。
+
+已知边界：只有轴对齐视口能被精确裁切。旋转/倾斜视口目前不裁切，记录为 `it.fails`：
+`clips a rotated nested svg viewport exactly` → 实际 `rect.clipTo = null`，`mask nodes = 0`。
+实现精确裁切需要非矩形（旋转矩形）裁剪或几何求交，本轮不强行实现。
