@@ -326,7 +326,7 @@ export function StrokeSection({
                       className={`flex h-7 flex-1 items-center justify-center rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                         sideEnabled(side)
                           ? "bg-white/[0.12] text-white"
-                          : "bg-neutral-800 text-neutral-500 hover:text-neutral-300"
+                          : "bg-neutral-800 text-neutral-400 hover:text-neutral-300"
                       }`}
                     >
                       <StrokeSideIcon side={side} size={15} />

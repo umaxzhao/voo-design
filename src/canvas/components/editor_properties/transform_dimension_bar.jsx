@@ -67,7 +67,7 @@ export default function TransformDimensionBar({
           className={`flex h-7 w-6 shrink-0 items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 rounded-md ${
             lockRatio
               ? "text-neutral-200 hover:text-white"
-              : "text-neutral-500 hover:text-neutral-300"
+              : "text-neutral-400 hover:text-neutral-300"
           }`}
         >
           {lockRatio ? <IconLink size={12} /> : <IconUnlink size={12} />}

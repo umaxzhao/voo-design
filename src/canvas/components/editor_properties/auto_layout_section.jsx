@@ -210,7 +210,7 @@ export function AutoLayoutFields({
                       />
                     </svg>
                   ) : (
-                    <span className="size-1 rounded-full bg-neutral-500" />
+                    <span className="size-1 rounded-full bg-neutral-400" />
                   )}
                 </button>
               );

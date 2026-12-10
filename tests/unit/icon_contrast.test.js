@@ -74,6 +74,47 @@ const FIXED = [
     "ify-center rounded-md text-neutral-500 hover:bg-white/10 hove",
     "ify-center rounded-md text-neutral-400 hover:bg-white/10 hove",
   ],
+  // Batch 3: inspector property controls.
+  [
+    "src/canvas/components/editor_properties/adjustment_popover.jsx",
+    '                  : "text-neutral-500 hover:bg-white/10 hover:text-neutral-400"',
+    '                  : "text-neutral-400 hover:bg-white/10 hover:text-neutral-300"',
+  ],
+  [
+    "src/canvas/components/editor_properties/auto_layout_section.jsx",
+    'me="size-1 rounded-full bg-neutral-500" />',
+    'me="size-1 rounded-full bg-neutral-400" />',
+  ],
+  [
+    "src/canvas/components/editor_properties/colour_stroke_section.jsx",
+    '    : "bg-neutral-800 text-neutral-500 hover:text-neutral-300',
+    '    : "bg-neutral-800 text-neutral-400 hover:text-neutral-300',
+  ],
+  [
+    "src/canvas/components/editor_properties/layer_effects_section.jsx",
+    ' size={12} className="text-neutral-500" />',
+    ' size={12} className="text-neutral-400" />',
+  ],
+  [
+    "src/canvas/components/editor_properties/property_section.jsx",
+    'en ? "" : "-rotate-90 text-neutral-500"}`}',
+    'en ? "" : "-rotate-90 text-neutral-400"}`}',
+  ],
+  [
+    "src/canvas/components/editor_properties/transform_dimension_bar.jsx",
+    '              : "text-neutral-500 hover:text-neutral-300',
+    '              : "text-neutral-400 hover:text-neutral-300',
+  ],
+  [
+    "src/canvas/components/editor_properties/variables_panel.jsx",
+    'rue ? "bg-[#a7ffd4]" : "bg-neutral-500"',
+    'rue ? "bg-[#a7ffd4]" : "bg-neutral-400"',
+  ],
+  [
+    "src/canvas/components/editor_properties/variables_panel.jsx",
+    "ify-center rounded-lg text-neutral-500 hover:bg-white/10 hove",
+    "ify-center rounded-lg text-neutral-400 hover:bg-white/10 hove",
+  ],
 ];
 
 const source = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");

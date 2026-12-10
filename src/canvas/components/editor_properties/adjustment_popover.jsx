@@ -175,7 +175,7 @@ export default function AdjustmentPopover({
               className={`flex h-6 w-6 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                 isEnabled
                   ? "text-neutral-300 hover:bg-white/10 hover:text-white"
-                  : "text-neutral-500 hover:bg-white/10 hover:text-neutral-400"
+                  : "text-neutral-400 hover:bg-white/10 hover:text-neutral-300"
               }`}
               title={t(isEnabled ? "editor.hide" : "editor.show")}
               aria-label={t(isEnabled ? "editor.hide" : "editor.show")}

@@ -159,7 +159,7 @@ function ValueEditor({ variable, modeId, label, onCommit }) {
         <span
           aria-hidden="true"
           className={`h-4 w-4 rounded-full transition-colors ${
-            value === true ? "bg-[#a7ffd4]" : "bg-neutral-500"
+            value === true ? "bg-[#a7ffd4]" : "bg-neutral-400"
           }`}
         />
       </button>
@@ -413,7 +413,7 @@ export default function VariablesPanel({
                               }
                               aria-label={`${tv("editor.variables.panel.deleteMode")} ${mode.name}`}
                               title={tv("editor.variables.panel.deleteMode")}
-                              className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-500 hover:bg-white/10 hover:text-neutral-200"
+                              className="flex h-4 w-4 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-neutral-200"
                             >
                               <IconClose size={9} strokeWidth={2} />
                             </button>

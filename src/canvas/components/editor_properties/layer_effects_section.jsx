@@ -81,7 +81,7 @@ function EffectStackRow({
           {enabled ? (
             <IconEye size={12} />
           ) : (
-            <IconEyeOff size={12} className="text-neutral-500" />
+            <IconEyeOff size={12} className="text-neutral-400" />
           )}
         </button>
         <button
