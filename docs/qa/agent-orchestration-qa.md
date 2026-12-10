@@ -271,3 +271,15 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
   - `canvas_agent_panel.jsx` 的 Retry 会先中止卡住的运行，等 abort 落定（busy 变 false）后自动用同一请求重新发送，而不是让用户再点一次。
   - 新增 i18n：`agent.queue.unavailableError`（en/zh）。
 - 测试：`tests/unit/agent_queue_unavailable.test.jsx` 用 `vi.mock` 把 `useGpuQueue` 固定为 `{ known: false }`（不可用队列），断言错误条、Retry、Cancel 都存在；无运行时不显示。先红后绿，连续两次通过；`gpu_queue_label` 与 `agent_panel_model_selector` 共 20 个相关用例也通过。
+
+## 修复轮（第七轮）：浏览器级 Retry / Cancel e2e
+
+新增 `tests/e2e/agent_queue_recovery.e2e.mjs`，在真实编辑器浏览器 fixture 中挂载真实的 `CanvasAgentPanel`：
+
+- 用 `page.route` mock `agent_provider.js`：记录每次请求与提示词，第 1、3 次调用保持挂起直到 abort，第 2 次返回成功文本。
+- 把本地引擎端点指向一个假地址，并覆写 `fetch`：`__queueUp=false` 时 `/queue` 请求失败（队列不可达），`true` 时返回正常 JSON。
+- 断言：
+  1. 队列不可达时错误条 `agent-queue-unavailable` 出现，当前是第 1 次请求；
+  2. 队列恢复后点 Retry：原请求被中止并以同一提示词重发，第 2 次调用成功，出现 "Recovered after retry"，运行结束；
+  3. 队列再次不可达时发起第 3 次请求，点 Cancel 后运行停止，等待 2 s 没有新的请求。
+- 连续运行两次均通过（`Passed: queue-unavailable Retry re-sends and succeeds; Cancel stops with no further requests`）。
