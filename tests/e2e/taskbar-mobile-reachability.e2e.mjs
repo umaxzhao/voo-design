@@ -128,6 +128,25 @@ await withEditorBrowser(async ({ page, errors }) => {
     "Esc returns focus to the More trigger",
   );
 
+  // When a selection change removes the focused action, focus moves to the
+  // next action in the same segment, or to More when that segment is empty.
+  await page.evaluate(async () => {
+    const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
+    const e = window.__vooEditor;
+    const second = { ...createRectNode({ x: 220, y: 100, width: 80, height: 80 }), id: "rect-2" };
+    e.setDoc({ ...e.getDocument(), nodes: [...e.getDocument().nodes, second] });
+    e.selectExactly(["rect-1"]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page.getByTestId("editor-taskbar-frame-timeline").focus();
+  await page.evaluate(async () => {
+    window.__vooEditor.selectExactly(["rect-1", "rect-2"]);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page.waitForFunction(
+    () => document.activeElement?.dataset?.testid === "editor-taskbar-more",
+  );
+
   // The designer acceptance also covers a 320x640 window: the dock must stay
   // inside the viewport without pushing the page sideways.
   await page.setViewportSize({ width: 320, height: 640 });

@@ -198,6 +198,25 @@ export function nextRovingActionIndex(length, current, key) {
   return direction ? nextAiMenuIndex(length, current, direction) : current;
 }
 
+/**
+ * The action to focus after a selection change removed the focused one:
+ * stay in the same segment when possible, otherwise prefer More, then the
+ * first available action.
+ */
+export function chooseFallbackAction(items, previousSegmentId) {
+  if (!items?.length) return null;
+  const sameSegment = previousSegmentId
+    ? items.find((item) =>
+        item.closest?.(`[data-testid="${previousSegmentId}"]`),
+      )
+    : null;
+  if (sameSegment) return sameSegment;
+  return (
+    items.find((item) => item.dataset?.testid === "editor-taskbar-more") ??
+    items[0]
+  );
+}
+
 /** Face buttons in roving order; menu items are handled by their own menu. */
 export function rovingActionElements(lane) {
   if (!lane?.querySelectorAll) return [];
@@ -327,6 +346,7 @@ function EditorContextualTaskBar({
   const barRef = useRef(null);
   const actionsRef = useRef(null);
   const rovingActionIdRef = useRef(null);
+  const focusedActionRef = useRef(null);
   const aiPopoverRef = useRef(null);
   const fileRef = useRef(null);
   const node = selected ?? engine?.getSelected?.();
@@ -422,6 +442,11 @@ function EditorContextualTaskBar({
   useEffect(() => {
     const close = event => {
       if (event.type === "keydown" && event.key !== "Escape") return;
+      if (event.type === "pointerdown" && !barRef.current?.contains(event.target)) {
+        // A click outside means the user left the toolbar; do not pull focus
+        // back after the next selection change.
+        focusedActionRef.current = null;
+      }
       if (event.type === "pointerdown" && (barRef.current?.contains(event.target) || event.target.closest?.("[data-editor-adjustment-picker]"))) return;
       setAdjustOpen(false);
       setMoreOpen(false);
@@ -554,6 +579,25 @@ function EditorContextualTaskBar({
     );
     menu?.querySelector?.('[role="menuitem"]:not([disabled])')?.focus?.();
   }, [moreOpen]);
+  // A selection change can remove the action that had focus. Move focus to a
+  // predictable neighbour instead of dropping it on <body>, but only when the
+  // user was still in the toolbar (a click elsewhere clears the record).
+  useLayoutEffect(() => {
+    const previous = focusedActionRef.current;
+    if (!previous?.element || previous.element.isConnected) return;
+    focusedActionRef.current = null;
+    const lane = actionsRef.current;
+    if (!lane) return;
+    const active =
+      typeof document === "undefined" ? null : document.activeElement;
+    if (active && active !== document.body && !lane.contains(active)) return;
+    const fallback = chooseFallbackAction(
+      rovingActionElements(lane),
+      previous.segment,
+    );
+    fallback?.focus?.();
+    if (fallback) rovingActionIdRef.current = fallback.dataset?.testid ?? null;
+  }, [selectionKey, type, hasSelection]);
   useLayoutEffect(() => {
     const items = rovingActionElements(actionsRef.current);
     if (!items.length) return;
@@ -1040,6 +1084,18 @@ function EditorContextualTaskBar({
     const button = event.target.closest?.("button");
     if (!button || button.closest?.('[role="menu"]')) return;
     setRovingAction(button);
+    focusedActionRef.current = {
+      id: button.dataset?.testid ?? null,
+      segment:
+        button.closest?.('[data-testid$="-segment"]')?.dataset?.testid ?? null,
+      element: button,
+    };
+  };
+  const handleActionRowBlur = (event) => {
+    const next = event.relatedTarget;
+    if (next && !actionsRef.current?.contains(next)) {
+      focusedActionRef.current = null;
+    }
   };
   const handleActionRowKeyDown = (event) => {
     const button = event.target.closest?.("button");
@@ -2082,7 +2138,7 @@ function EditorContextualTaskBar({
       </div>
     </div>
     <div className="flex w-full min-w-0 items-center justify-center gap-0.5 whitespace-nowrap">
-    <div ref={actionsRef} onFocusCapture={handleActionRowFocus} onKeyDown={handleActionRowKeyDown} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" data-testid={`editor-taskbar-${type}-actions`}>
+    <div ref={actionsRef} onFocusCapture={handleActionRowFocus} onBlurCapture={handleActionRowBlur} onKeyDown={handleActionRowKeyDown} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" data-testid={`editor-taskbar-${type}-actions`}>
       {imageFileInput}
       {rowSegments.map((item, index) => (
         <Fragment key={item.key}>
