@@ -177,6 +177,12 @@ try {
     await page.waitForFunction(() => window.__vooEditor?.getWasmEngineStatus?.() === 'ready', null, { timeout: 30000 });
   }
   await page.waitForTimeout(1000);
+  if (process.env.VOO_FPS_HIDE) await page.evaluate((ids) => {
+    for (const id of ids.split(",")) {
+      const element = document.querySelector(`[data-testid="${id}"]`);
+      if (element) element.style.display = "none";
+    }
+  }, process.env.VOO_FPS_HIDE);
   if (process.env.VOO_FPS_DISABLE_BACKDROP === "1") {
     await page.addStyleTag({ content: "*,*::before,*::after{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}" });
   }

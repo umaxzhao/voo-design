@@ -449,6 +449,33 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
 - 预期收益：只对真正重绘场景的帧有效，对本次的平移弱项收益有限。建议先把
   软件合成的图层数/面积降下来（例如减少全视口透明画布），再决定是否值得做。
 
+### 5.13 后续：软件光栅的合成表面成本
+
+500 图层、软件光栅、平移 3 秒。逐个隐藏表面只用于测量（harness 新增
+`VOO_FPS_HIDE=<testid,...>` 诊断开关），不代表产品行为：
+
+| 配置 | FPS | p95 帧间隔 ms |
+| --- | ---: | ---: |
+| 基线 | 22.54–28.76 | 66.6–83.3 |
+| 隐藏 `workspace-chrome-canvas` | **53.67** | 16.8 |
+| 隐藏 `workspace-skia-canvas` | 29.34 | 50.1 |
+| 两者都隐藏 | 52.71 | 16.8 |
+
+- 表面清单（DPR 1）：`workspace-skia-canvas` 1436×1000、
+  `workspace-chrome-canvas` 1436×1000、`editor-free-pointer-surface`
+  CSS 1436×743 但 backing store 0×0（不参与合成）。也就是两个全视口表面。
+- chrome 表面是主要成本：隐藏它提升约 **+138%**，隐藏 skia 只有约 +29%，
+  两者都隐藏与只隐藏 chrome 几乎相同。软件合成的瓶颈是 chrome 表面的
+  重绘 + 合成，不是 Skia 画面。
+- 尝试的最小改动：相机只移动时跳过 chrome 重绘，静默后再精确重绘。该实验在
+  FPS harness 启动阶段反复 60 s 超时（未出现 `__vooEditor`），拿不到可信数据，
+  已回退，**没有保留产品代码改动**。
+- 成本估计：要真正降低 chrome 表面成本，需要在相机运动期间把 chrome 变成静态层
+  并用 CSS 变换跟随（与 5.12 的 Skia 变换实验同类，曾在弱项上变慢），或把 chrome
+  合并进 artwork 表面（2D chrome 与 CanvasKit 表面属于不同渲染上下文，涉及渲染
+  架构调整）。预计 100–200 行，并需要逐场景像素验收。建议先在真实 56k 文档上
+  确认 chrome 表面占比，再决定是否值得做。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
