@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { classifySaveError } from "../../src/canvas/store/save_error.js";
+import { classifySaveError, saveRecovery } from "../../src/canvas/store/save_error.js";
 
 const error = (fields) => Object.assign(new Error(fields.message ?? ""), fields);
 
@@ -12,6 +12,12 @@ describe("classifySaveError", () => {
 
   it("names a file that disappeared", () => {
     expect(classifySaveError(error({ code: "ENOENT", message: "no such file" }))).toBe("editor.saveMissing");
+  });
+
+  it("offers Save As only for a read-only target", () => {
+    expect(saveRecovery(error({ code: "EACCES" }))).toEqual({ key: "editor.saveReadOnly", retrySaveAs: true });
+    expect(saveRecovery(error({ code: "ENOENT" }))).toEqual({ key: "editor.saveMissing", retrySaveAs: false });
+    expect(saveRecovery(error({ code: "EIO" }))).toEqual({ key: "editor.saveFailed", retrySaveAs: false });
   });
 
   it("falls back to the generic failure", () => {

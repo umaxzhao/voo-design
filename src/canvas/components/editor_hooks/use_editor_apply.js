@@ -6,9 +6,10 @@
  *
  */
 import { useCallback, useEffect, useRef } from "react";
+import { useI18n } from "../../use_i18n.js";
 import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
-import { classifySaveError } from "../../store/save_error.js";
+import { classifySaveError, saveRecovery } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
 export { assertExportableDocument } from "./export_editor_image.js";
 import { isQuotaError } from "../../../shared/persistence_contract.js";
@@ -75,6 +76,7 @@ export function useEditorApply({
   onExportWarnings,
   setExportProgress,
 }) {
+  const { t } = useI18n();
   /** Pages with unsaved work, live or evicted. */
   const dirtyIds = nodeIds.filter((id) => {
     const live = enginesRef.current.get(id);
@@ -301,7 +303,26 @@ export function useEditorApply({
         return "cancelled";
       } catch (err) {
         console.error("save .voo failed", err);
-        setApplyError(classifySaveError(err));
+        const recovery = saveRecovery(err);
+        setApplyError(recovery.key);
+        if (recovery.retrySaveAs && window.confirm(t("editor.saveReadOnlyPrompt"))) {
+          try {
+            const retry = await saveVooProject({
+              store: useDesignStore.getState(),
+              enginesRef,
+              snapshotsRef,
+              saveAs: true,
+              pageTitle,
+            });
+            if (retry?.success) {
+              setSavedNotice(retry.fileName || true);
+              return "ok";
+            }
+          } catch (retryErr) {
+            console.error("save .voo as failed", retryErr);
+            setApplyError(classifySaveError(retryErr));
+          }
+        }
         return "failed";
       } finally {
         setBusy(false);

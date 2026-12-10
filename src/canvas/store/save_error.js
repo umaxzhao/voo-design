@@ -13,3 +13,9 @@ export function classifySaveError(error) {
   if (READ_ONLY.test(text)) return "editor.saveReadOnly";
   return "editor.saveFailed";
 }
+
+/** What the editor should offer after a failed save. */
+export function saveRecovery(error) {
+  const key = classifySaveError(error);
+  return { key, retrySaveAs: key === "editor.saveReadOnly" };
+}
