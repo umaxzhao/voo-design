@@ -11,6 +11,21 @@ export const SETTING_CHANGED_EVENT = "voo:setting-changed";
 export const EDITOR_AUTOSAVE_SETTING = "voo.editor.autoSaveDrafts";
 export const VERSION_HISTORY_SETTING = "voo.editor.versionHistory";
 export const AGENT_ENABLED_SETTING = "voo.agent.enabled";
+export const VECTORIZE_MODE_SETTING = "voo.editor.vectorizeMode";
+
+/** Fill is the default; anything else stored in settings falls back to it. */
+export function normalizeVectorizeMode(value) {
+  return value === "line" ? "line" : "fill";
+}
+
+/** The last Vectorize choice, persisted across editor sessions. */
+export function useVectorizeMode() {
+  const stored = useEditorSetting(VECTORIZE_MODE_SETTING, "fill");
+  return [
+    normalizeVectorizeMode(stored),
+    (next) => updateEditorSetting(VECTORIZE_MODE_SETTING, normalizeVectorizeMode(next)),
+  ];
+}
 
 export function isEditorAutoSaveEnabled() {
   return getSetting(EDITOR_AUTOSAVE_SETTING) !== false;

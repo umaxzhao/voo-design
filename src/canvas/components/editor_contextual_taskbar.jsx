@@ -27,7 +27,8 @@ import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
-import { useUnlimitedSvgCommand } from "./editor_hooks/use_unlimited_svg_command.js";
+import { VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
+import { useVectorizeMode } from "../use_editor_setting.js";
 import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
@@ -160,6 +161,18 @@ function MoreMenuItem({
   );
 }
 
+/** Vectorize row: the action plus its persisted Fill/Line choice. */
+function VectorizeMenuItemRow({ item, onSelect, mode, onModeChange, disabled }) {
+  return (
+    <div className="flex items-center gap-1" data-testid="editor-taskbar-vectorize-row">
+      <div className="min-w-0 flex-1">
+        <MoreMenuItem {...item} onClick={onSelect} />
+      </div>
+      <VectorizeModeToggle mode={mode} onChange={onModeChange} disabled={disabled} />
+    </div>
+  );
+}
+
 // Coordinates are in the editor overlay's viewport coordinate system.
 export function clampQuickbar(docRect, width, viewportWidth) {
   const half = Math.min(width, viewportWidth - 16) / 2;
@@ -194,6 +207,7 @@ function EditorContextualTaskBar({
   selectedIds = null,
   hasSelection = false,
   initialAiOpen = false,
+  initialMoreOpen = false,
   removeBackground,
   maskBusy = false,
   onRepaint,
@@ -226,7 +240,7 @@ function EditorContextualTaskBar({
   const [aiInputOpen, setAiInputOpen] = useState(initialAiOpen);
   const [aiInputMode, setAiInputMode] = useState(defaultAiInputMode);
   const [adjustOpen, setAdjustOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [storyboard, setStoryboard] = useState(null);
   const storyboardRef = useRef(storyboard);
@@ -335,10 +349,7 @@ function EditorContextualTaskBar({
   const active = Boolean(node || count || hasSelection || transforming || pen || selectionTool);
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
   const type = count > 1 ? "multi" : isSectionNode(node) ? "section" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
-  const { run: runUnlimitedSvg, running: unlimitedSvgBusy } = useUnlimitedSvgCommand(
-    engine,
-    type === "image" ? node?.id : null,
-  );
+  const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -920,13 +931,13 @@ function EditorContextualTaskBar({
         ...(onOutpaint ? [toolItem("ai-outpaint", <IconExpand size={14} strokeWidth={1.5} />, label("outpaint"), t("editor.taskbar.aiToolHints.outpaint"), () => { void onOutpaint(); }, { disabled: repaintBusy })] : []),
         ...(onUpscale ? [toolItem("ai-upscale", <IconImageUpscale size={14} strokeWidth={1.5} />, t("editor.upscale.2x"), t("editor.taskbar.aiToolHints.upscale"), () => { void onUpscale(2); }, { disabled: upscaleBusy })] : []),
         ...(onAutoEnhance ? [toolItem("ai-enhance", <IconWand size={14} strokeWidth={1.5} />, label("autoEnhance"), t("editor.taskbar.aiToolHints.enhance"), () => { void onAutoEnhance(); })] : []),
-        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, unlimitedSvgBusy ? t("editor.unlimitedSvg.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
+        ...(onVectorize ? [toolItem("ai-vectorize", <IconBend size={14} strokeWidth={1.5} />, vectorizeBusy ? t("editor.vectorize.cancel") : label("vectorize"), t("editor.taskbar.aiToolHints.vectorize"), () => {
           setMoreOpen(false);
           setAdjustOpen(false);
           setImageTo3dOpen(false);
           closeAiInput();
-          void runUnlimitedSvg();
-        })] : []),
+          void onVectorize(vectorizeMode);
+        }, { disabled: vectorizeBusy || type !== "image" })] : []),
         ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
           setImageTo3dOpen(true);
           setMoreOpen(false);
@@ -1059,9 +1070,20 @@ function EditorContextualTaskBar({
             </div>
             <div className="mx-1.5 mb-1 h-px bg-white/10" />
             <div className="flex flex-col gap-0.5">
-              {aiTools.map((item) => (
-                <MoreMenuItem key={item.id} {...item} />
-              ))}
+              {aiTools.map((item) =>
+                item.id === "ai-vectorize" ? (
+                  <VectorizeMenuItemRow
+                    key={item.id}
+                    item={item}
+                    onSelect={item.onClick}
+                    mode={vectorizeMode}
+                    onModeChange={setVectorizeMode}
+                    disabled={vectorizeBusy || type !== "image"}
+                  />
+                ) : (
+                  <MoreMenuItem key={item.id} {...item} />
+                ),
+              )}
             </div>
           </div>
       </div>
@@ -1783,16 +1805,30 @@ function EditorContextualTaskBar({
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         {type === "image" ? <>
-          {secondaryImageTools.map((item) => (
-            <MoreMenuItem
-              key={item.id}
-              {...item}
-              onClick={() => {
-                item.onClick();
-                setMoreOpen(false);
-              }}
-            />
-          ))}
+          {secondaryImageTools.map((item) =>
+            item.id === "ai-vectorize" ? (
+              <VectorizeMenuItemRow
+                key={item.id}
+                item={item}
+                onSelect={() => {
+                  item.onClick();
+                  setMoreOpen(false);
+                }}
+                mode={vectorizeMode}
+                onModeChange={setVectorizeMode}
+                disabled={vectorizeBusy}
+              />
+            ) : (
+              <MoreMenuItem
+                key={item.id}
+                {...item}
+                onClick={() => {
+                  item.onClick();
+                  setMoreOpen(false);
+                }}
+              />
+            ),
+          )}
           {secondaryImageTools.length ? <div className="my-1 h-px bg-white/10" /> : null}
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
           <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />

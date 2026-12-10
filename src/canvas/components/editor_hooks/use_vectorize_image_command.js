@@ -1,15 +1,36 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { normalizeVectorizeMode } from "../../use_editor_setting.js";
 
 /**
- * Runs local Rustorizer WASM image-to-SVG vectorization on the selected image
- * layer through the same domain operation (`vectorizeImage`) the Agent uses.
+ * The `vectorize_image` arguments for one toolbar choice. Fill keeps the
+ * existing Rustorizer path; line is a local-only centerline trace.
+ */
+export function vectorizeRequestForMode(layerId, mode = "fill") {
+  return normalizeVectorizeMode(mode) === "line"
+    ? { layerId, method: "local", mode: "line" }
+    : { layerId, method: "rustorizer" };
+}
+
+/**
+ * The actual `vectorize_image` call for one toolbar choice. Kept as a plain
+ * function so the arguments can be asserted without mounting React.
+ */
+export function runVectorizeImageCommand({ vectorizeImage, layerId, mode = "fill", editor, signal, onProgress }) {
+  return vectorizeImage(vectorizeRequestForMode(layerId, mode), { editor, signal, onProgress });
+}
+
+/**
+ * Runs local image-to-vector conversion on the selected image layer through the
+ * same domain operation (`vectorizeImage`) the Agent uses. `run(mode)` accepts
+ * the Fill/Line choice from the toolbar; omitting it keeps the historical fill
+ * behavior.
  */
 export function useVectorizeImageCommand(engine, imageId) {
   const job = useRef(null);
   const [running, setRunning] = useState(false);
   useEffect(() => () => { job.current?.abort(); }, [engine]);
 
-  const run = useCallback(async () => {
+  const run = useCallback(async (mode = "fill") => {
     if (job.current) {
       job.current.abort();
       engine?.setRegionHint?.("editor.vectorize.cancelled");
@@ -24,21 +45,21 @@ export function useVectorizeImageCommand(engine, imageId) {
     try {
       const { vectorizeImage } = await import("../../agent/canvas-tools-image-assets.js");
       controller.signal.throwIfAborted();
-      await vectorizeImage(
-        { layerId: targetId, method: "rustorizer" },
-        {
-          editor: engine,
-          signal: controller.signal,
-          onProgress: (progress) => {
-            if (controller.signal.aborted) return;
-            if (progress?.phase === "downloading") {
-              engine.setRegionHint?.("editor.vectorize.downloading");
-            } else if (progress?.phase === "running") {
-              engine.setRegionHint?.("editor.vectorize.working");
-            }
-          },
+      await runVectorizeImageCommand({
+        vectorizeImage,
+        layerId: targetId,
+        mode,
+        editor: engine,
+        signal: controller.signal,
+        onProgress: (progress) => {
+          if (controller.signal.aborted) return;
+          if (progress?.phase === "downloading") {
+            engine.setRegionHint?.("editor.vectorize.downloading");
+          } else if (progress?.phase === "running") {
+            engine.setRegionHint?.("editor.vectorize.working");
+          }
         },
-      );
+      });
       if (!controller.signal.aborted) {
         engine.setRegionHint?.("editor.vectorize.done");
       }
