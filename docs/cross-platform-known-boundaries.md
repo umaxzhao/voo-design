@@ -101,7 +101,7 @@ warnings in a headless session are expected.
 
 Recorded so they are not mistaken for verified behavior:
 
-- OS-level file drag-and-drop (the web-level drop path is verified)
+- OS-level file drag-and-drop: the Xdnd transport is verified (a GTK source offers `text/uri-list` and the app accepts the drop with `GDK_ACTION_COPY`), but the dropped file was not observed to be inserted (no canvas pixel change), so app-level handling of OS drops is unverified. The web-level drop path is covered by `tests/e2e/video-file-import.e2e.mjs`
 - window controls, title bar and maximize state under a real window manager
 - tray icon
 - hardware GPU rendering and real (non-software) FPS
