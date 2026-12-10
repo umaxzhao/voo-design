@@ -191,6 +191,16 @@ function decodeSingle(schema, reader, type) {
         }
     }
 }
+/** Message field id -> field, built once per definition instead of scanning it per field. */
+const fieldById = new WeakMap();
+function fieldByIdOf(definition) {
+    let fields = fieldById.get(definition);
+    if (!fields) {
+        fields = new Map(definition.fields.map((field) => [field.value, field]));
+        fieldById.set(definition, fields);
+    }
+    return fields;
+}
 function decodeDefinition(schema, reader, definition) {
     if (definition.kind === "ENUM") {
         const value = reader.readVarUint();
@@ -212,7 +222,7 @@ function decodeDefinition(schema, reader, definition) {
         const id = reader.readVarUint();
         if (id === 0)
             return result;
-        const field = definition.fields.find((f) => f.value === id);
+        const field = fieldByIdOf(definition).get(id);
         if (!field) {
             throw new Error(`fig-kiwi: unknown field id ${id} in message ${definition.name}`);
         }
