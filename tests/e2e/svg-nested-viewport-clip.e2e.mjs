@@ -636,4 +636,38 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(formatEvidence.pixels.center[0] > 180, `webp center=${formatEvidence.pixels.center}`);
   assert.equal(formatEvidence.pixels.topLeft[3], 0, `webp outside=${formatEvidence.pixels.topLeft}`);
   console.log("PASS JPEG and WebP fit by their header size and paint");
+
+  // HTML <img> with an embedded data URL uses its intrinsic size on the async path.
+  const htmlImgEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const source = document.createElement("canvas");
+    source.width = 100;
+    source.height = 40;
+    const sourceContext = source.getContext("2d");
+    sourceContext.fillStyle = "#e0483f";
+    sourceContext.fillRect(0, 0, 100, 40);
+    const dataUrl = source.toDataURL("image/png");
+    const { parseHtmlStringToAst } = await import("/src/canvas/editor/html_import_parser.js");
+    const { htmlTreeToDocument } = await import("/src/canvas/editor/html_import_document.js");
+    const { doc } = htmlTreeToDocument(parseHtmlStringToAst(`<img src="${dataUrl}">`), { width: 200, height: 200 });
+    const image = doc.nodes.find((node) => node.kind === "image");
+    await engine.open({ savedDoc: doc });
+    let bitmap = null;
+    for (let attempt = 0; attempt < 100 && !bitmap; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const node = engine.getDocument().nodes.find((candidate) => candidate.kind === "image");
+      bitmap = node ? engine.getNodeBitmap(node) : null;
+    }
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { size: { width: image.width, height: image.height }, hasBitmap: Boolean(bitmap), center: at(50, 20), outside: at(150, 20) };
+  });
+  console.log("html img pixels:", JSON.stringify(htmlImgEvidence));
+  assert.equal(htmlImgEvidence.size.width, 100);
+  assert.equal(htmlImgEvidence.size.height, 40);
+  assert.equal(htmlImgEvidence.hasBitmap, true);
+  assert.ok(htmlImgEvidence.center[0] > 180 && htmlImgEvidence.center[3] > 200, `center=${htmlImgEvidence.center}`);
+  // The HTML document keeps its white page background outside the image.
+  assert.ok(htmlImgEvidence.outside[0] > 240 && htmlImgEvidence.outside[1] > 240, `outside=${htmlImgEvidence.outside}`);
+  console.log("PASS an HTML <img> data URL imports at its intrinsic size and paints");
 }, { mcpLink: true });

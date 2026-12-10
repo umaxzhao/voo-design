@@ -6,6 +6,7 @@ import {
   createImageNode,
   createRectNode,
 } from "./scene_model.js";
+import { dataUrlImageSize } from "./image_header_size.js";
 import { cssAutoLayout } from "./html_import_autolayout.js";
 import { computeContainerLayout } from "./html_layout.js";
 import { importInlineSvg } from "./html_import_svg.js";
@@ -197,11 +198,16 @@ export function walkElement(
           layerParentId,
         );
     } else {
+      // With no CSS or attribute size, a data URL knows its own pixels.
+      const intrinsic =
+        el.attrs?.width == null && el.attrs?.height == null && !style.width && !style.height
+          ? dataUrlImageSize(src)
+          : null;
       const node = createImageNode({
         x: resolved.x,
         y: resolved.y,
-        width: resolved.width,
-        height: resolved.height,
+        width: intrinsic?.width ?? resolved.width,
+        height: intrinsic?.height ?? resolved.height,
         imageId: null,
         src,
       });
