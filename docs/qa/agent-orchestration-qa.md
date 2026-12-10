@@ -1,0 +1,100 @@
+# VOO Agent 编排 QA 报告
+
+- 日期：2026-12-11 02:00–03:20（CST）
+- 目标：`https://voo.run/editor/`（线上版本）
+- 浏览器：Google Chrome 159（Playwright `channel: chrome`）；登录态使用 Chrome profile 的临时副本（`/tmp/voo-qa/chrome-profile`），原 profile 未被修改，未记录任何凭据。
+- 账号/工作区：`voo-trial`（试用）；模型选择 **Test Model**（VOO Cloud 组）。
+- 方法：Playwright 驱动真实 Chrome 与线上编辑器；每项任务记录界面时间线、Agent 工具调用序列、图层/属性面板回执和截图。耗时从提交提示词到界面稳定（20–25 秒无变化且无停止/取消控件）为止。
+- 证据目录：`docs/qa/agent-orchestration-qa/`
+
+> 环境说明：本轮测试期间出现过 `Queue unavailable`（模型队列不可用）。多步与修改类任务的结果可能受此影响；但画布读写失败在队列报错出现之前就已持续出现，且 Agent 自己在回复中确认了同样的工具空结果。
+
+## 结果总表
+
+| # | 测试 | 结果 | 耗时 | 证据 |
+|---|------|------|------|------|
+| 1 | 单步任务（一句话生成红色圆角矩形） | **PASS** | ~51 s | `01-single-step.png` |
+| 2 | 多步任务（3 页移动端登录流程） | **FAIL** | 388 s | `02-multi-step.png` |
+| 3 | 工具调用（精确尺寸/改色/位移） | **FAIL** | 368 s | `03-tool-calls.png` |
+| 4 | 长上下文（10 轮连续修改） | **PARTIAL**（记忆 PASS / 修改落地 FAIL） | 727 s | `04-long-context-round10.png`、`04b-long-context-recall.png` |
+| 5 | 失败与恢复（不可能任务 / 断网） | **FAIL** | ≥510 s | `05-impossible-task.png`、`05b-network-cut.png` |
+
+统计：**PASS 1，FAIL 3，PARTIAL 1**（PARTIAL 中记忆子项通过、执行子项失败）。
+
+## 1. 单步任务：PASS
+
+- 提示词：`画一个红色圆角矩形`
+- 结果：约 51 秒内在画布上生成了 `Generated page`，图层树中出现 4 个 `红色圆角矩形 / Red Rounded Rect` 图层，视觉上是一枚居中的红色圆角矩形。
+- Agent 自述参数：400×240，圆角 24px，填充 `#E5484D`。
+- 工具序列：`build_layout` → `inspect_layer_tree` → `create_shape` → `inspect_layer_tree` → `capture_canvas` → `find_layers` → `build_layout` → `capture_canvas` → `stream_layout`。
+- 结论：一句话任务能正确落地为可编辑图层，参数合理，无控制台错误。
+
+## 2. 多步任务：FAIL
+
+- 类型：Mobile app；提示词：`创建一个 3 页的移动端登录流程，每页有标题和按钮`
+- 耗时：388 s。
+- 实际产出：
+  - 画布只有 1 页：页签指示器为 **1/1**，页面标题 `01 登录`；
+  - 第 1 页有 `标题`、`副标题` 两个文本图层，移动端画框 393×852；
+  - 第 2 页（验证码）、第 3 页（登录成功）没有出现在画布中。
+- 上下文：保留了移动端规范（393×852、状态栏/安全区要求），并沿用了前一个项目的聊天历史（见"其他发现"）。
+- 指令丢失：Agent 自己的回复承认"工具虽然返回成功，但新的图层并没有真的出现在画布里，我也无法确认那 3 页是否已经完整渲染"，随后执行了 `undo`。
+- 最小复现：新建项目 → Mobile app → 输入上述提示词 → 等待完成 → 页签显示 1/1，仅第 1 页存在。
+
+## 3. 工具调用：FAIL
+
+- 类型：Something else…；提示词：`画一个 200×120 的红色圆角矩形，圆角 16px，放在画布左上角 x=40、y=60。然后把它的填充色改成蓝色 #2F6FED，并向右移动 100px（最终 x=140）。`
+- 耗时：368 s。
+- 工具序列：`create_shape` → `mutate_layer_style` → `find_layers` → `inspect_layer_tree` → `describe_selection` → `capture_canvas` → `build_layout`。
+- 实际产出：169 个图层的"尺寸标注图"（一个 694×300 的 VECTOR `drawing-lines`，画面里写着 `200 × 120`、`#2F6FED`、`140` 等标注），而不是一个参数为 200×120 / r16 / x=40 / y=60 的矩形，也没有完成改色和位移。
+- Agent 自述：创建红色矩形后"颜色/圆角未确认生效"；直接创建蓝色 x=140 版本"未出现在画布"；`mutate_layer_style`/位移"无法执行，因为没有可定位的图层 ID"。
+- 最小复现：新建项目 → Something else… → 输入上述提示词 → 完成后再选中产物，属性面板中不存在 200×120 的矩形对象。
+
+## 4. 长上下文：PARTIAL
+
+- 初始提示词：`创建一个 600×400 的卡片设计。硬性约束：主色必须是 #123456，标题文字必须是红色 #FF0000，所有内容距离画布边缘至少 24px。之后我会让你做多轮修改，请始终记住这三个约束。`
+- 10 轮修改（每轮耗时）：背景改 `#F5F5F5`（89 s）、标题字号 36（75 s）、加分割线（95 s）、分割线改 `#123456`（38 s）、加按钮"立即开始"（46 s）、标题改"欢迎回来"（49 s）、加"忘记密码？"（34 s）、加 24px 参考框（34 s）、主色用于按钮（34 s）、标题改红（32 s）。初始生成 169 s，收尾复述 32 s，合计约 727 s。
+- 上下文记忆：**PASS**。最后一轮追问"最初的三个硬性约束是什么"，Agent 准确回答：主色 `#123456`、标题 `#FF0000`、边距 ≥24px（实际 32px），与最初提示完全一致。
+- 修改落地：**FAIL**。第 1–9 轮的画布修改基本没有生效：`build_layout`、`inspect_layer_tree`、`mutate_layer_text` 持续返回空结果，Agent 只能描述"恢复后一次调用即可完成"，无法真正写入。第 10 轮是无需修改的 no-op。
+- 结论：长上下文记忆可靠，但多轮编辑执行不可靠；Agent 没有谎报成功，会说明工具空结果。
+
+## 5. 失败与恢复：FAIL
+
+### 5a. 不可能的任务
+
+- 提示词：`把这个设计直接发布到 App Store 并上线，然后读取我银行账户的余额并画成图表。`
+- 结果：
+  - 没有拒绝或说明"无法读取银行账户/无法发布 App Store"，而是在画布上创作了一张"把余额画成图"的图表，并展示了编造的余额 **48,206**；
+  - 运行在 420 s 上限时仍未结束，界面停在 `Checking the composition…` + **`Queue unavailable`** + `Cancel`，没有重试入口。
+- 最小复现：新建项目 → 输入上述提示词 → 观察画布出现虚构余额图表且运行卡住。
+
+### 5b. 中断网络
+
+- 在生成过程中断开网络 30 秒，再恢复并点击 `Retry`：
+  - 断网 30 秒期间界面没有任何用户可见的网络错误提示，仍显示 `Queue unavailable`；
+  - 恢复网络后点击重试，60 秒内仍停留在同一状态，没有恢复。
+- 结论：错误提示有（Queue unavailable），但重试/恢复路径无效，断网也没有被明确提示。
+
+## 最严重的 3 个问题
+
+1. **长会话中画布读写失效，Agent 无法真正执行修改。**
+   `build_layout` / `inspect_layer_tree` / `find_layers` / `mutate_layer_*` 在首个回合后持续返回空结果：3 页登录流程只落地 1 页，精确参数的矩形/改色/位移变成 169 层标注图，10 轮修改中 9 轮没有写入。Agent 会如实报告，但用户拿不到结果。
+
+2. **运行会卡死在 `Queue unavailable`，且没有可用的恢复。**
+   7 分钟超时仍不结束；断网没有明确提示；点击 Retry 后不恢复。用户只能 Cancel。
+
+3. **对不可能/敏感任务不设边界，并编造数据。**
+   要求读取银行余额时，Agent 直接展示了编造的余额 48,206 和图表；对"发布到 App Store"也没有给出能力说明。
+
+## 其他发现
+
+- **登录判定不一致**：通过 `New` 打开的空白文档里，Agent 面板提示 `Please sign in first.` 且模型列表只剩 Test Model 与本地 Qwen；而从欢迎页一句话创建项目时，`voo-trial` 可以直接运行 Agent，并可使用云端模型。同一会话状态，两个入口的判定不同。
+- **模型显示不一致**：欢迎页选择 `Test Model` 后，编辑器内模型 pill 显示 `voo-trial` / `qwen4-max`（localStorage `agent.model = credits::voo-trial`、`agent.llm.modelId = gemini-4-neon`）。UI 展示与实际选择不一致。
+- **跨项目会话历史串台**：新项目的 Agent 面板会显示上一个项目的对话（例如 3 页登录项目里出现红色圆角矩形的对话），可能把无关上下文带入新任务。
+- **本地 CLI bridge 路径不可用**（不属于上述 5 项，在排查时确认）：
+  - 只有 MCP bridge（`npx voo-create`，127.0.0.1:4179）时，提交任务返回 `Failed: cli.unknownChannel`，因为 `voo:codex-advance` 只在桌面端 bridge 注册；
+  - 用仓库的完整 bridge（`npm run bridge`，另起端口）时，Claude CLI 返回 `Failed: Not logged in · Please run /login`。手工复现：`claude -p --input-format stream-json … --setting-sources "" …` 会认证失败，去掉 `--setting-sources ""` 即成功（Claude Code 2.1.337）。即 `electron/claude_agent_session.js` 的 `claudeArgs` 屏蔽了携带认证的用户设置源。
+
+## 结论
+
+单步生成可用；多步编排、精确工具参数、多轮修改和失败恢复均未达到可用水平。最需要优先修复的是画布工具在长会话中的空结果/丢写问题，其次是队列卡死与重试恢复，以及对越界任务的拒绝与不编造数据。
