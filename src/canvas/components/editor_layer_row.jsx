@@ -53,7 +53,7 @@ export default function EditorLayerRow({
   const isDropTarget = Boolean(draggedChip && draggedChip.sourceNodeId !== object.id && !isGroupNode(object) && !isBoolean && hoveredRowId === object.id);
   return <>
     <div
-      role="option"
+      role="treeitem"
       id={`layer-row-${object.id}`}
       aria-selected={rowSelected}
       {...draggable ? {
