@@ -400,6 +400,7 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
     for (let index = 0; index < totalFrames; index += 1) {
       signal?.throwIfAborted();
       await waitUntilVisible(signal);
+      if (engine.getDocument() !== doc) throw new Error("EXPORT_VIDEO_CHANGED");
       if (encoderError) throw encoderError;
       const renderStart = performance.now();
       paint(renderFrame(index / frameRate));
@@ -471,7 +472,7 @@ export async function exportSceneVideo(engine, { format, resolveCanvas, onProgre
   const deterministic = await exportDeterministicVideo(engine, {
     format, resolveCanvas, onProgress, signal, scale, quality, audioTrackIndex,
   }).catch((error) => {
-    if (signal?.aborted) throw error;
+    if (signal?.aborted || error?.message === "EXPORT_VIDEO_CHANGED") throw error;
     return null;
   });
   if (deterministic) return deterministic;
