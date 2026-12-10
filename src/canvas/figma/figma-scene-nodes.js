@@ -88,6 +88,10 @@ function buildLeaf(node, box, ctx) {
     if (asArray(textData?.characterStyleIDs).length > 0 || asArray(textData?.styleOverrideTable).length > 0) {
       note(ctx, "text-styles-dropped");
     }
+    // Nor a truncation mode: a truncated box is imported as a fixed box.
+    if (node.raw.textAutoResize === "TRUNCATE" || asNumber(node.raw.maxLines) > 0) {
+      note(ctx, "text-truncation-dropped");
+    }
     if (!text) {
       note(ctx, "text-content-missing");
       return null;

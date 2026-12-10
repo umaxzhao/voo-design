@@ -608,6 +608,14 @@ it("warns when a hyperlink or interaction cannot be kept", () => {
   expect(out.warnings.map((w) => w.message)).toEqual(expect.arrayContaining(["hyperlink-dropped", "interactions-dropped"]));
 });
 
+it("warns when text truncation cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(),
+    oldNode({ type: "TEXT", textData: { characters: "Hi" }, size: { x: 80, y: 20 }, textAutoResize: "TRUNCATE", maxLines: 2 })] }, new Map());
+  // The fixed box and the text survive; the truncation mode does not.
+  expect(out.pages[0].nodes[0]).toMatchObject({ text: "Hi", boxWidth: 80 });
+  expect(out.warnings.map((w) => w.message)).toContain("text-truncation-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
