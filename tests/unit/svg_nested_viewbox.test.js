@@ -824,6 +824,31 @@ describe("pattern fill", () => {
     // The tiles are clipped to the shape.
     const mask = nodes.find((node) => node.maskBase);
     expect(mask).toMatchObject({ x: 0, y: 0, width: 20, height: 20 });
-    expect(red.every((node) => node.clipTo === mask.id)).toBe(true);
+    // Each tile clips to the shape through its own tile mask.
+    expect(red.every((node) => {
+      const tileMask = nodes.find((candidate) => candidate.id === node.clipTo);
+      return tileMask?.clipTo === mask.id;
+    })).toBe(true);
+  });
+});
+
+describe("pattern tile clipping", () => {
+  it("clips pattern content to its own tile", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+        '<rect x="8" y="0" width="5" height="5" fill="#ff0000"/></pattern></defs>' +
+        '<rect x="0" y="0" width="20" height="20" fill="url(#p)"/></svg>',
+    );
+    const red = nodes.filter((node) => node.fill === "#ff0000" && !node.maskBase);
+    expect(red).toHaveLength(4);
+    const shapeMask = nodes.find((node) => node.maskBase && node.width === 20 && !node.clipTo);
+    for (const child of red) {
+      const tileMask = nodes.find((node) => node.id === child.clipTo);
+      // Each child is clipped to its tile, and the tile to the shape.
+      expect(tileMask).toBeTruthy();
+      expect(tileMask.width).toBe(10);
+      expect(tileMask.clipTo).toBe(shapeMask.id);
+    }
   });
 });

@@ -768,4 +768,25 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(patternEvidence.secondTile[0] > 180, `second=${patternEvidence.secondTile}`);
   assert.equal(patternEvidence.outside[3], 0, `outside=${patternEvidence.outside}`);
   console.log("PASS a pattern fill tiles inside the shape only");
+
+  // Tile overflow: the 8..13 child must not leak past its 10px tile.
+  const tileClipEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<defs><pattern id="p" patternUnits="userSpaceOnUse" width="10" height="10">' +
+      '<rect x="8" y="0" width="5" height="5" fill="#e0483f"/></pattern></defs>' +
+      '<rect x="0" y="0" width="20" height="20" fill="url(#p)"/></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { ownTile: at(9, 2), leakedIntoNextTile: at(12, 2), nextTileOwn: at(19, 2) };
+  });
+  console.log("tile clip pixels:", JSON.stringify(tileClipEvidence));
+  assert.ok(tileClipEvidence.ownTile[0] > 180 && tileClipEvidence.ownTile[3] > 200, `own=${tileClipEvidence.ownTile}`);
+  assert.equal(tileClipEvidence.leakedIntoNextTile[3], 0, `leaked=${tileClipEvidence.leakedIntoNextTile}`);
+  assert.ok(tileClipEvidence.nextTileOwn[0] > 180, `next=${tileClipEvidence.nextTileOwn}`);
+  console.log("PASS pattern content is clipped to its tile");
 }, { mcpLink: true });

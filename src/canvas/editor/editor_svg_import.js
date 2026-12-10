@@ -1092,13 +1092,34 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     node.strokeWidth = 0;
     nodes.push(node);
     const patternPaint = parsePaintProps(attrs, {}, defsMap);
+    const overflow = String(attrs.overflow ?? "hidden").trim();
     for (let row = 0; row < rows; row += 1) {
       for (let column = 0; column < columns; column += 1) {
-        const tile = [1, 0, 0, 1, firstX + column * tileWidth, firstY + row * tileHeight];
+        const tileX = firstX + column * tileWidth;
+        const tileY = firstY + row * tileHeight;
+        const tile = [1, 0, 0, 1, tileX, tileY];
         const placed = patternMatrix ? multiplyMatrix(tile, patternMatrix) : tile;
         const combined = matrix ? multiplyMatrix(matrix, placed) : placed;
+        // Each tile is its own viewport (overflow hidden): content of one tile
+        // must not leak into the next.
+        let tileClipId = node.id;
+        if (overflow !== "visible") {
+          const topLeft = applyTransformToPoint(tileX, tileY, matrix);
+          const bottomRight = applyTransformToPoint(tileX + tileWidth, tileY + tileHeight, matrix);
+          const tileClip = createRectNode({
+            x: Math.min(topLeft.x, bottomRight.x),
+            y: Math.min(topLeft.y, bottomRight.y),
+            width: Math.abs(bottomRight.x - topLeft.x),
+            height: Math.abs(bottomRight.y - topLeft.y),
+            fill: "#ffffff",
+          });
+          tileClip.maskBase = true;
+          tileClip.clipTo = node.id;
+          nodes.push(tileClip);
+          tileClipId = tileClip.id;
+        }
         for (const child of pattern.children) {
-          walk(child, patternPaint, combined, groupId, node.id, hidden, viewport);
+          walk(child, patternPaint, combined, groupId, tileClipId, hidden, viewport);
         }
       }
     }
