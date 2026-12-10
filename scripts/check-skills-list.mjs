@@ -15,8 +15,10 @@ import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
+  filterSkillsList,
   formatEnabledSkillsPrompt,
   getDefaultInstalledAgentSkills,
+  prepareSkillPreview,
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -169,6 +171,15 @@ check(
       userText: "优化选中区域的排版层次、间距和对齐",
     }).match(/### Skill:/g) || []
   ).length <= 4,
+);
+
+const filterResult = filterSkillsList({ query: "zzz-no-such-skill" });
+check("filter module reports the empty state", filterResult.empty === true);
+const previewResult = prepareSkillPreview({ title: "VOO", content: VOO_DESIGN_SKILL_CONTENT });
+check(
+  "preview module parses long content without truncation",
+  previewResult.blocks.length > 0 && previewResult.truncated === false,
+  `${previewResult.blocks.length} blocks`,
 );
 
 // 3) Index consistency

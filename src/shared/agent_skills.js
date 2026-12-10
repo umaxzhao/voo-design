@@ -1,3 +1,4 @@
+import { parseSkillPreview } from "./skill_preview.js";
 import { VOO_DESIGN_SKILL_CONTENT } from "./voo_design_skill.js";
 
 export const AGENT_SKILLS_KEY = "agent.skills";
@@ -96,6 +97,22 @@ export function filterSkillsList({
  */
 export function removeConfirmKeyAction(key) {
   return key === "Escape" ? "cancel" : null;
+}
+
+/** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
+export const MAX_SKILL_PREVIEW_CHARS = 12000;
+
+/** Normalises a list entry into what the preview modal renders. */
+export function prepareSkillPreview(entry, { maxChars = MAX_SKILL_PREVIEW_CHARS } = {}) {
+  const content = String(entry?.content ?? "");
+  const truncated = content.length > maxChars;
+  return {
+    title: entry?.title ?? entry?.name ?? "",
+    source: entry?.source ?? null,
+    description: entry?.description ?? "",
+    blocks: parseSkillPreview(truncated ? content.slice(0, maxChars) : content),
+    truncated,
+  };
 }
 
 /** The external pack a stored skill belongs to, matched by id or name. */

@@ -6,6 +6,7 @@ import {
   clearExternalPackForSkill,
   filterSkillsList,
   parseSkillMarkdown,
+  prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   resolveExternalSkillPacks,
@@ -368,5 +369,31 @@ describe("removeConfirmKeyAction", () => {
     expect(removeConfirmKeyAction("Escape")).toBe("cancel");
     expect(removeConfirmKeyAction("Enter")).toBeNull();
     expect(removeConfirmKeyAction(" ")).toBeNull();
+  });
+});
+
+describe("skills flow: search → select → preview → remove → cancel", () => {
+  it("keeps one entry through the whole flow", () => {
+    const filtered = filterSkillsList({ query: "appllama" });
+    expect(filtered.empty).toBe(false);
+    const pack = filtered.visiblePacks[0];
+    expect(pack.id).toBe(EXTERNAL_SKILL_PACKAGES[0].id);
+
+    const preview = prepareSkillPreview({
+      title: pack.name,
+      source: "installable",
+      content: "# Appllama\n```sh\nnpx skills add appllama/appllama-skills\n```",
+    });
+    expect(preview.title).toBe(pack.name);
+    expect(preview.blocks.map((block) => block.type)).toEqual(["text", "code"]);
+    expect(preview.truncated).toBe(false);
+
+    expect(removeConfirmKeyAction("Escape")).toBe("cancel");
+  });
+
+  it("caps very long preview content", () => {
+    const preview = prepareSkillPreview({ title: "Big", content: "x".repeat(500) }, { maxChars: 100 });
+    expect(preview.truncated).toBe(true);
+    expect(preview.blocks.reduce((sum, block) => sum + block.text.length, 0)).toBe(100);
   });
 });

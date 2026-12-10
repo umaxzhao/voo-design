@@ -34,6 +34,7 @@ import {
   filterSkillsList,
   matchExternalSkillPack,
   parseSkillMarkdown,
+  prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   resolveAgentSkills,
@@ -45,7 +46,7 @@ import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { selectTextContent } from "./select_text_content.js";
-import { parseSkillPreview } from "../../shared/skill_preview.js";
+
 
 const PRESET_SKILL_ICONS = {
   anthropic: Sparkle,
@@ -213,7 +214,7 @@ function SkillDetailsButton({ id, onClick }) {
 
 function SkillPreview({ entry, onClose }) {
   const { t } = useI18n();
-  const blocks = parseSkillPreview(entry.content);
+  const { blocks, truncated } = prepareSkillPreview(entry);
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== "Escape") return;
@@ -285,6 +286,11 @@ function SkillPreview({ entry, onClose }) {
                 )}
               </p>
             ),
+          )}
+          {truncated && (
+            <div data-testid="agent-skill-preview-truncated" className="mt-2 text-[11px] text-neutral-500">
+              …
+            </div>
           )}
         </div>
       </div>
