@@ -844,6 +844,34 @@ await withEditorBrowser(async ({ page }) => {
   }
   console.log("PASS clip-path and mask intersect in either order");
 
+  // fill-rule on the path and clip-rule on the clip both decide the hole.
+  const ruleEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const donut = "M 10 10 L 90 10 L 90 90 L 10 90 Z M 30 30 L 70 30 L 70 70 L 30 70 Z";
+    const sample = async (inner) => {
+      const voo = svgBytesToVooFile(new TextEncoder().encode(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const context = engine.exportPngCanvas(1).getContext("2d");
+      const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+      return { hole: at(50, 50), ring: at(20, 20) };
+    };
+    return {
+      nonzero: await sample(`<path d="${donut}" fill="#e0483f" fill-rule="nonzero"/>`),
+      evenodd: await sample(`<path d="${donut}" fill="#e0483f" fill-rule="evenodd"/>`),
+      clipEvenodd: await sample(`<defs><clipPath id="c" clip-rule="evenodd"><path d="${donut}"/></clipPath></defs>` +
+        '<rect width="100" height="100" fill="#e0483f" clip-path="url(#c)"/>'),
+    };
+  });
+  console.log("rule pixels:", JSON.stringify(ruleEvidence));
+  assert.ok(ruleEvidence.nonzero.hole[3] > 200, `nonzero hole=${ruleEvidence.nonzero.hole}`);
+  assert.equal(ruleEvidence.evenodd.hole[3], 0, `evenodd hole=${ruleEvidence.evenodd.hole}`);
+  assert.ok(ruleEvidence.evenodd.ring[3] > 200, `evenodd ring=${ruleEvidence.evenodd.ring}`);
+  assert.equal(ruleEvidence.clipEvenodd.hole[3], 0, `clip evenodd hole=${ruleEvidence.clipEvenodd.hole}`);
+  console.log("PASS fill-rule and clip-rule decide the hole");
+
   // textPath ink follows the arch instead of sitting on one baseline.
   const textPathEvidence = await page.evaluate(async () => {
     const engine = window.__vooEditor;

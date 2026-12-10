@@ -869,3 +869,22 @@ describe("pattern tile clipping under skew", () => {
     }
   });
 });
+
+describe("fill-rule and clip-rule", () => {
+  const donut = "M 10 10 L 90 10 L 90 90 L 10 90 Z M 30 30 L 70 30 L 70 70 L 30 70 Z";
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`;
+
+  it("keeps a path's fill-rule", () => {
+    expect(parseSvgStringToNodes(svg(`<path d="${donut}" fill-rule="evenodd"/>`)).nodes[0].fillRule).toBe("evenodd");
+    expect(parseSvgStringToNodes(svg(`<path d="${donut}" fill-rule="nonzero"/>`)).nodes[0].fillRule).toBe("nonzero");
+  });
+
+  it("applies clip-rule to the clip mask", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`<defs><clipPath id="c" clip-rule="evenodd"><path d="${donut}"/></clipPath></defs>` +
+        '<rect width="100" height="100" clip-path="url(#c)"/>'),
+    );
+    const mask = nodes.find((node) => node.maskBase);
+    expect(mask.fillRule).toBe("evenodd");
+  });
+});

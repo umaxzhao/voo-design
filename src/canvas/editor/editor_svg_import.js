@@ -732,6 +732,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       penNode.strokeCap = currentPaint.strokeCap;
       penNode.strokeJoin = currentPaint.strokeJoin;
       penNode.strokeDash = currentPaint.strokeDash;
+      const fillRule = attrs.fillRule ?? attrs["fill-rule"] ??
+        parseInlineStyle(attrs.style).fillRule ?? parseInlineStyle(attrs.style)["fill-rule"];
+      if (fillRule) penNode.fillRule = fillRule === "evenodd" ? "evenodd" : "nonzero";
       if (groupId) penNode.parentId = groupId;
       if (clipId) penNode.clipTo = clipId;
       return penNode;
@@ -903,6 +906,13 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
     collect(def.children, {}, defMatrix, parentClipId);
     if (shapes.length === 0) return null;
+    // clip-rule decides how overlapping/multi-contour clip shapes fill.
+    const rule = def.attrs?.["clip-rule"] ?? def.attrs?.clipRule;
+    if (rule && def.tag === "clippath") {
+      for (const shape of shapes) {
+        shape.fillRule = rule === "evenodd" ? "evenodd" : "nonzero";
+      }
+    }
 
     if (def.tag === "clippath") {
       if (shapes.length === 1) {

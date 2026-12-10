@@ -1825,3 +1825,9 @@ marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描�
 我尝试在文本变形前以 4× 超采样离屏画布，但与网格渲染器的源坐标契约冲突（输出宽度反而变小），
 已撤回，不在本轮落地。下一步应让 `renderWarpMesh` 接受逻辑源尺寸与物理纹理尺寸两个参数，
 或在拉伸时直接以最终宽度绘制文本。本轮只提交量化结论。
+
+### fill-rule 与 clip-rule
+
+路径的 `fill-rule` 现在写入节点的 `fillRule`（`evenodd`/`nonzero`），`<clipPath clip-rule>` 也应用到生成的裁切遮罩。
+像素证据（甜甜圈双轮廓、同向）：`nonzero` 中心为红色，`evenodd` 中心透明而外环红色；`clip-rule="evenodd"`
+的裁切中心透明、外环红色。
