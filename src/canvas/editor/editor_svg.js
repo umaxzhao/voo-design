@@ -89,7 +89,7 @@ export function documentToSvg(
     const imagePaint = (node.fills ?? []).find((paint) => paint?.visible !== false && paint?.imageId);
     return imagePaint ? { ...node, fill: `image:${imagePaint.imageId}` } : node;
   });
-  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)], { bitmapOf });
+  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)], { bitmapOf, bitmapSizeOf });
   const body = [];
   const frameClips = createSvgFrameClips(svgNodes, defs, page);
 
