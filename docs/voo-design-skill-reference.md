@@ -101,3 +101,27 @@ Variants:
   field, a drag handle and a keyboard alternative; it is a product decision, recorded
   here rather than built.
 - **Recently used** (not implemented): there is no usage timestamp on stored skills.
+
+## Skill error codes
+
+The UI never renders a raw code: every error is an i18n key passed to `t()`, so the
+dictionary is the single source of the wording. The doc table maps a stable code to that key.
+
+| Code | i18n key | When it happens |
+|---|---|---|
+| `storage_failed` | `agent.skills.storageFailed` | A write rejects (quota full or storage unavailable); the UI rolls back and offers retry |
+| `duplicate_id` | `agent.skills.duplicateId` | Two stored skills share an id |
+| `duplicate_name` | `agent.skills.duplicateName` | An edit renames a skill to another one's name |
+| `invalid_skill` | `agent.skills.invalid` | Empty name/content or a malformed stored value |
+| `invalid_frontmatter` | `agent.skills.importInvalid` | An imported SKILL.md cannot be parsed |
+| `migrate_failed` | `agent.skills.migrateFailed` | A migration produced no body |
+| `unknown_version` | `agent.skills.versionUnknown` | A SKILL.md version is unreadable |
+| `unsupported_version` | `agent.skills.versionFuture` | A SKILL.md version is newer than this app |
+| `name_too_long` | `agent.skills.nameTooLong` | A name is longer than 60 characters |
+| `description_too_long` | `agent.skills.descriptionTooLong` | A description is longer than 160 characters |
+| `pack_invalid_url` | `agent.skills.pack.invalidUrl` | A pack URL is not http(s) |
+| `pack_unavailable` | `agent.skills.pack.unavailable` | No fetch implementation exists |
+| `pack_timeout` | `agent.skills.pack.timeout` | A pack request timed out |
+| `pack_not_found` | `agent.skills.pack.notFound` | A pack URL returned 404 |
+| `pack_not_json` | `agent.skills.pack.notJson` | A pack URL did not return a JSON manifest |
+| `pack_request_failed` | `agent.skills.pack.requestFailed` | Any other pack request failure |

@@ -1368,3 +1368,38 @@ describe("nextAnnouncement / announcementText", () => {
     expect(announcementText({ message: "agent.skills.removed", revision: 1 }, t)).toBe("Skill removed\u200B");
   });
 });
+
+describe("skill error code documentation", () => {
+  const errorKeys = [
+    "agent.skills.storageFailed",
+    "agent.skills.duplicateId",
+    "agent.skills.duplicateName",
+    "agent.skills.invalid",
+    "agent.skills.importInvalid",
+    "agent.skills.migrateFailed",
+    "agent.skills.versionUnknown",
+    "agent.skills.versionFuture",
+    "agent.skills.nameTooLong",
+    "agent.skills.descriptionTooLong",
+    "agent.skills.pack.invalidUrl",
+    "agent.skills.pack.unavailable",
+    "agent.skills.pack.timeout",
+    "agent.skills.pack.notFound",
+    "agent.skills.pack.notJson",
+    "agent.skills.pack.requestFailed",
+  ];
+
+  it("documents every error key and every documented key exists in en/zh", () => {
+    const doc = fs.readFileSync(new URL("../../docs/voo-design-skill-reference.md", import.meta.url), "utf8");
+    const documented = new Set([...doc.matchAll(/`(agent\.skills\.[A-Za-z.]+)`/g)].map((match) => match[1]));
+    for (const key of errorKeys) {
+      expect(documented.has(key), key).toBe(true);
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+    }
+    for (const key of documented) {
+      expect(en[key], `stale doc key ${key}`).toBeTruthy();
+      expect(zh[key], `stale doc key ${key}`).toBeTruthy();
+    }
+  });
+});
