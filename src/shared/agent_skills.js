@@ -65,6 +65,11 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/** Badge counts for the three groups; they follow the filtered list while searching. */
+export function skillGroupCounts({ visiblePresets = [], visibleCustomSkills = [], visiblePacks = [] } = {}) {
+  return { builtin: visiblePresets.length, installed: visibleCustomSkills.length, external: visiblePacks.length };
+}
+
 export const SKILL_GROUP_IDS = Object.freeze(["builtin", "installed", "external"]);
 
 /** Keeps only known group ids from a stored value. */

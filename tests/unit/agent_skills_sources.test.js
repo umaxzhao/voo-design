@@ -15,6 +15,7 @@ import {
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   resolveCollapsedGroups,
+  skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillErrorMessage,
@@ -624,5 +625,21 @@ describe("group expansion state", () => {
     expect(isSkillGroupExpanded(["builtin"], "builtin", "   ")).toBe(false);
     expect(isSkillGroupExpanded(["builtin"], "builtin", "poster")).toBe(true);
     expect(isSkillGroupExpanded([], "builtin", "")).toBe(true);
+  });
+});
+
+describe("skillGroupCounts", () => {
+  it("reports match counts and zero for empty groups", () => {
+    const filtered = filterSkillsList({ query: "frontend" });
+    const counts = skillGroupCounts(filtered);
+    expect(counts.builtin).toBe(filtered.visiblePresets.length);
+    expect(counts.builtin).toBeGreaterThan(0);
+    expect(counts.installed).toBe(0);
+    expect(skillGroupCounts(filterSkillsList({ query: "zzz-no-such-skill" }))).toEqual({
+      builtin: 0,
+      installed: 0,
+      external: 0,
+    });
+    expect(skillGroupCounts({})).toEqual({ builtin: 0, installed: 0, external: 0 });
   });
 });

@@ -181,6 +181,15 @@ await withEditorBrowser(
       "true",
       "a search expands matching groups",
     );
+    const matching = await page
+      .getByTestId("agent-skills-presets")
+      .locator('[data-testid^="agent-skill-preset-preset-"]')
+      .count();
+    assert.equal(
+      Number(await page.getByTestId("agent-skills-group-count-builtin").textContent()),
+      matching,
+      "the badge shows the match count while searching",
+    );
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },

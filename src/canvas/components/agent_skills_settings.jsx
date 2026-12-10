@@ -43,6 +43,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  skillGroupCounts,
   skillErrorMessage,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
@@ -572,6 +573,8 @@ export default function AgentSkillsSettings() {
     visiblePacks,
     empty: skillsListEmpty,
   } = filterSkillsList({ query, customSkills, translate: t });
+  const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
+
 
   const togglePreset = (preset) => {
     if (preset.alwaysOn) return;
@@ -629,7 +632,7 @@ export default function AgentSkillsSettings() {
         <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
       {visiblePresets.length > 0 && (
         <>
-          <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={visiblePresets.length} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} />
+          <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={groupCounts.builtin} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} />
           {groupExpanded("builtin") && (
       <div
         id="agent-skills-group-body-builtin"
@@ -717,7 +720,7 @@ export default function AgentSkillsSettings() {
 
       {visibleCustomSkills.length > 0 && (
         <>
-          <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={visibleCustomSkills.length} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
+          <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={groupCounts.installed} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
           {groupExpanded("installed") && (
         <div id="agent-skills-group-body-installed" className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
           {visibleCustomSkills.map((skill) => (
@@ -776,7 +779,7 @@ export default function AgentSkillsSettings() {
 
       {visiblePacks.length > 0 && (
         <>
-          <SkillGroupHeader id="external" title={t("agent.skills.group.external")} count={visiblePacks.length} expanded={groupExpanded("external")} onToggle={() => toggleGroup("external")} />
+          <SkillGroupHeader id="external" title={t("agent.skills.group.external")} count={groupCounts.external} expanded={groupExpanded("external")} onToggle={() => toggleGroup("external")} />
           {groupExpanded("external") && (
       <div id="agent-skills-group-body-external" className="flex flex-col gap-2.5">
       {visiblePacks.map((pack) => {
