@@ -30,7 +30,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "project-picker", "titlebar-file-actions", "welcome-model-menu", "welcome-draft-trash", "ui-home-settings", "welcome-covers",
-      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows",
+      "editor-resources", "editor-resources-built", "editor-startup", "shortcut-catalog", "section-shortcut", "canvas-fit-shortcuts", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-recent-prune", "workspace-name-conflict", "image-delete-resource", "image-replace-undo", "video-delete-resource", "video-fixture-delete-resource", "export-document-change", "media-export-write-recovery", "close-unsaved-prompt", "welcome-import-references", "tab-close-shortcut", "toolbar-menu-a11y", "hide-panels", "bottom-bar", "left-toolbar", "toolbar-align", "qa_flows",
     ],
     remaining: [
       "Native OS picker behavior and physical touch devices require separate evidence.",

@@ -1695,9 +1695,9 @@ function EditorContextualTaskBar({
               if (file && id && engine?.replaceNodeBitmap) {
                 const reader = new FileReader();
                 reader.onload = () => {
-                  void engine.replaceNodeBitmap(id, reader.result, {
-                    resetCrop: true
-                  });
+                  // Keep the layer's size and crop: replacing the source
+                  // image must not reframe the composition.
+                  void engine.replaceNodeBitmap(id, reader.result);
                 };
                 reader.readAsDataURL(file);
               }
