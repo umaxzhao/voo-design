@@ -4,6 +4,7 @@ import { dataUrlToBlob } from "../../shared/db_wire.js";
 import { runImageJob } from "./image_generation.js";
 import { resolveLocalEngineImageConfig } from "../../shared/voo_engine_client.js";
 import { traceBitmapToPaths } from "./image_trace.js";
+import { traceBitmapToCenterlines } from "./image_centerline_trace.js";
 import { commitAssetExpansion } from "./agent-asset-transaction.js";
 import { TOOL_ERROR, SETTING, assetTargetGuard, requireEditor, nodeOf, toolError, invalidArgs, finiteOrNull, transformPathData, groupNodes } from "./canvas-asset-shared.js";
 /* ------------------------------------------------------------------ vectorize_image */
@@ -12,7 +13,7 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
   type: "function",
   function: {
     name: "vectorize_image",
-    description: "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, " + "marks, icons or posters. Method rustorizer runs the local Rustorizer WASM vectorizer for smooth curves, circles and gradients. Explicit unlimited-svg sends the image to the configured multimodal SVG provider.",
+    description: "Convert a raster layer to editable vector artwork. Local tracing is the default for flat logos, " + "marks, icons or posters. Method rustorizer runs the local Rustorizer WASM vectorizer for smooth curves, circles and gradients. Explicit unlimited-svg sends the image to the configured multimodal SVG provider. mode=line traces stroke centerlines (text, icons, line art) and emits editable stroked paths instead of filled outlines.",
     parameters: {
       type: "object",
       properties: {
@@ -21,6 +22,23 @@ export const VECTORIZE_IMAGE_SCHEMA = Object.freeze({
           description: "Image layer to trace."
         },
         method: { type: "string", enum: ["local", "rustorizer", "unlimited-svg"], description: "Vectorization method (default local)." },
+        mode: {
+          type: "string",
+          enum: ["fill", "line"],
+          description: "fill (default) traces closed filled outlines; line traces stroke centerlines for text, icons and line art. Line mode uses the local tracer."
+        },
+        threshold: {
+          type: "number",
+          description: "Line mode ink luminance cutoff 0-255 (default 128); transparent sources use alpha instead."
+        },
+        detail: {
+          type: "number",
+          description: "Line mode detail 1-10 (default 5); higher keeps more vertices and shorter strokes."
+        },
+        strokeWidth: {
+          type: "number",
+          description: "Line mode stroke width in bitmap pixels (default 1)."
+        },
         colors: {
           type: "number",
           description: "Palette size 2-16 (default 6)."
@@ -125,6 +143,9 @@ async function imageUrlToBytes(url, signal) {
 export async function vectorizeImage(args = {}, context = {}) {
   const method = args.method === undefined ? "local" : args.method;
   if (!["local", "rustorizer", "unlimited-svg"].includes(method)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization method.");
+  const mode = args.mode === undefined ? "fill" : args.mode;
+  if (!["fill", "line"].includes(mode)) invalidArgs(TOOL_ERROR.INVALID_ARGS, "Unsupported vectorization mode.");
+  if (mode === "line" && method !== "local") invalidArgs(TOOL_ERROR.INVALID_ARGS, "Line mode is only supported by the local tracer.");
   const editor = context.editor ?? requireEditor();
   const assertTarget = assetTargetGuard(editor, context.signal);
   const source = nodeOf(editor, args.layerId);
@@ -195,6 +216,7 @@ export async function vectorizeImage(args = {}, context = {}) {
     }
   }
   const bitmap = await decode();
+  if (mode === "line") return vectorizeBitmapToLines(editor, bitmap, args, source);
   const traced = traceBitmapToPaths(bitmap, {
     maxColors: Math.max(2, Math.min(16, finiteOrNull(args.colors) ?? 6)),
     minArea: Math.max(1, finiteOrNull(args.minArea) ?? 24)
@@ -241,6 +263,60 @@ export async function vectorizeImage(args = {}, context = {}) {
       warnings: traced.warnings
     };
   }, "AI: Vectorize image");
+}
+
+/** Centerline variant of the local tracer: editable pen strokes, no fills. */
+function vectorizeBitmapToLines(editor, bitmap, args, source) {
+  const traced = traceBitmapToCenterlines(bitmap, {
+    threshold: finiteOrNull(args.threshold) ?? undefined,
+    detail: finiteOrNull(args.detail) ?? undefined,
+  });
+  if (!traced.width || !traced.height) throw toolError(TOOL_ERROR.VECTOR_EMPTY, "The source image is empty.");
+  const targetWidth = Math.max(1, finiteOrNull(args.width) ?? traced.width);
+  const targetHeight = Math.max(1, finiteOrNull(args.height) ?? Math.round(traced.height / traced.width * targetWidth));
+  const scaleX = targetWidth / traced.width;
+  const scaleY = targetHeight / traced.height;
+  const strokeWidth = Math.max(0.25, (finiteOrNull(args.strokeWidth) ?? 1) * Math.sqrt(scaleX * scaleY));
+  const origin = {
+    x: finiteOrNull(args.x) ?? Math.round((finiteOrNull(source.x) ?? 0) + (finiteOrNull(source.width) ?? 0) + 40),
+    y: finiteOrNull(args.y) ?? finiteOrNull(source.y) ?? 0
+  };
+  return commitAssetExpansion(editor, () => {
+    const ids = [];
+    for (const path of traced.paths) {
+      const d = transformPathData(path.d, {
+        x: origin.x,
+        y: origin.y,
+        scaleX,
+        scaleY
+      });
+      if (!d) continue;
+      const result = editor.addPenNode?.({
+        svgD: d,
+        stroke: traced.color,
+        strokeWidth
+      });
+      if (result?.nodeId) {
+        editor.updateNode?.(result.nodeId, {
+          name: `Line ${ids.length + 1}`
+        });
+        ids.push(result.nodeId);
+      }
+    }
+    if (!ids.length) throw toolError(TOOL_ERROR.VECTOR_EMPTY, traced.warnings.join("; ") || "Nothing to trace as lines.");
+    const groupId = groupNodes(editor, ids, args.name ?? "Vectorized lines");
+    return {
+      ok: true,
+      mode: "line",
+      layerIds: ids,
+      groupId,
+      color: traced.color,
+      paths: ids.length,
+      width: targetWidth,
+      height: targetHeight,
+      warnings: traced.warnings
+    };
+  }, "AI: Vectorize image as lines");
 }
 
 /* ------------------------------------------------------------------ edit_image */
