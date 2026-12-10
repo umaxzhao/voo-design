@@ -386,6 +386,19 @@ it("keeps newlines, emoji and RTL text", async () => {
   expect(back.document.nodes.map((n) => n.text)).toEqual(samples);
 });
 
+it("reads a large document back whole", async () => {
+  const frames = 10, perFrame = 2000;
+  const nodes = [];
+  for (let f = 0; f < frames; f++) nodes.push({ id: "f" + f, name: "Frame" + f, kind: "group", isFrame: true, x: f * 100, y: 0, width: 2000, height: 2000 });
+  for (let i = 0; i < frames * perFrame; i++) nodes.push({ id: "n" + i, name: "N" + i, kind: "rect", parentId: "f" + (i % frames),
+    x: (i % 100) * 10, y: Math.floor(i / 100) * 10, width: 8, height: 8, fill: "#3478ed" });
+  const bytes = await serializeFigFile(buildFigContainer({ backgroundColor: "#ffffff", nodes }, await createFigmaExportTemplate()));
+  expect((await parseFigFile(bytes)).message.nodeChanges.length).toBe(nodes.length + 2);
+  const back = await figBytesToVooFileStreaming(bytes);
+  expect(back.vooFile.document.nodes.length).toBe(nodes.length);
+  expect(back.warnings).toEqual([]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
