@@ -28,7 +28,9 @@ export function needsSvgRaster(node) {
   // standard lighting primitive: an SVG approximation would change the blur
   // kernel and clamp order. Satin is an absolute alpha difference followed
   // by a box blur; SVG has no absolute-value primitive and its Gaussian blur
-  // would change the result.
+  // would change the result. Glass samples the backdrop, and texture is a
+  // procedural noise field blended with overlay: SVG feTurbulence produces a
+  // different field, so neither can match the compositor pixel for pixel.
   return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
     Object.entries(node.effects ?? {}).some(([key, effect]) => effect?.enabled && key !== "glow") ||
     activeAdjustment ||
