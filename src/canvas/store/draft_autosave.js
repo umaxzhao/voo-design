@@ -16,6 +16,13 @@ import { saveDraftBytes } from "./draft_store.js";
 /** Quiet period after the last change before a draft copy is written. */
 export const DRAFT_AUTOSAVE_DELAY_MS = 1500;
 
+/**
+ * Largest page that still gets a stored cover. The cover is cosmetic and its
+ * SVG+raster pass grows with layers; a 50k-layer page spent seconds per draft
+ * write on it. Bigger drafts skip it and the project list builds one lazily.
+ */
+export const DRAFT_COVER_NODE_LIMIT = 5000;
+
 /** Serialises the open pages the same way a manual save does, minus preview and engine flush. */
 function collectPages(store, enginesRef, snapshotsRef) {
   return (store.nodes || []).map((node) => {
@@ -63,7 +70,8 @@ export async function writeDraftSnapshot({ store, enginesRef, snapshotsRef, skip
       editingNodeId: focusedId,
     };
     const vooFile = await buildVooFile({ document, kind: "design", version: 2 });
-    if (!skipCover) {
+    const coverLayers = primary?.sceneDoc?.nodes?.length ?? 0;
+    if (!skipCover && coverLayers <= DRAFT_COVER_NODE_LIMIT) {
       try {
         const { createProjectCover } = await import("../previews/project_cover.js");
         vooFile.preview = await createProjectCover(vooFile, { preferEmbedded: false });

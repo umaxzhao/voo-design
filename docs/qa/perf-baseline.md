@@ -505,6 +505,32 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
 - 注意：这次崩塌发生在“编辑后的草稿自动保存”窗口，而不是平移渲染本身；
   真实文件若同时有绘制成本，需要真实文件才能进一步区分。
 
+### 5.15 后续：草稿自动保存的封面与编码
+
+- 草稿路径确实会生成封面（`writeDraftSnapshot` → `createProjectCover`）。封面只是
+  ≤512 px 的缩略图，但每次草稿写入都要对整页做 SVG 生成与栅格化。
+- 本次：超过 `DRAFT_COVER_NODE_LIMIT`（5,000 图层）的草稿跳过封面；小文档保持原
+  行为（`welcome-covers` e2e 的契约不变），项目列表在显示时按需生成，并受第 5.14
+  节的 4,000 节点采样上限约束。
+- 50k 真实感夹具复测：平移 **40.78 → 37.67 FPS**，缩放 **32.49 → 38.45 FPS**
+  （p95 16.7–16.8 ms）。差异在噪声内，封面已不是主要成本。
+- 剩余大项是 `encodeVooBinary`：profile 中 JS self 445 ms、原生 `encode`
+  （JSON header 的 UTF-8 编码）1,423 ms、IndexedDB 写入 254 ms。header 是整份文档
+  JSON，而且根 `document.nodes` 与 `pages[i].sceneDoc.nodes` 是同一个数组，会被
+  序列化两次。
+- 没有继续压缩/去重的原因：安全的去重需要改 `.voo` 二进制格式（解码端兼容），
+  或把编码移到 worker（仍要付一次结构化克隆）；单纯延长 debounce 只会把同一段
+  约 2 秒的主线程停顿推迟，不能消除。建议下一步单独评估 header 去重或 worker 编码。
+
+| 50k 真实感文档，一次草稿写入 | BEFORE | AFTER |
+| --- | ---: | ---: |
+| 封面 SVG + 栅格化（`projectCover` + `createProjectCover`） | ~1,002 ms | 0（>5,000 图层跳过） |
+| `encodeVooBinary` JS self | 445 ms | 未变（未重新 profile） |
+| 原生 UTF-8 `encode` | 1,423 ms | 未变 |
+| IndexedDB 草稿写入 | 254 ms | 未变 |
+| 平移 FPS / p95 | 3.88 / 3,616 ms | 37.67 / 16.8 ms |
+| 缩放 FPS | 29.83 | 38.45 |
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
