@@ -34,6 +34,7 @@ import {
   filterSkillsList,
   matchExternalSkillPack,
   parseSkillMarkdown,
+  persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
@@ -356,8 +357,21 @@ export default function AgentSkillsSettings() {
 
   // setSetting is async: a failed write rejects instead of throwing, so the
   // optimistic state is kept and the error is surfaced from the rejection.
+  // The failed write is kept so the user can retry it once storage recovers.
+  const [failedWrite, setFailedWrite] = useState(null);
   const persist = (key, value) => {
-    Promise.resolve(setSetting(key, value)).catch(() => setError("agent.skills.storageFailed"));
+    persistSkillSetting(setSetting, key, value).then((ok) => {
+      if (ok) {
+        setFailedWrite(null);
+        setError(null);
+      } else {
+        setFailedWrite({ key, value });
+        setError("agent.skills.storageFailed");
+      }
+    });
+  };
+  const retryPersist = () => {
+    if (failedWrite) persist(failedWrite.key, failedWrite.value);
   };
 
   const saveExternalPacks = (next) => {
@@ -859,6 +873,16 @@ export default function AgentSkillsSettings() {
       {error && (
         <p role="alert" data-testid="agent-skills-error" className="text-xs text-rose-400">
           {t(error)}
+          {failedWrite && (
+            <button
+              type="button"
+              data-testid="agent-skills-retry"
+              className="ml-2 underline underline-offset-2"
+              onClick={retryPersist}
+            >
+              {t("agent.skills.retry")}
+            </button>
+          )}
         </p>
       )}
       {notice && (

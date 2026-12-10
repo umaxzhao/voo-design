@@ -75,6 +75,7 @@ export default {
   "agent.skills.save": "保存 Skill",
   "agent.skills.invalid": "请填写技能名称和指令内容。",
   "agent.skills.duplicateId": "已存在相同 id 的 Skill。",
+  "agent.skills.retry": "重试",
   "settings.tabLocalModels": "本地模型管理",
   "settings.aiModels.modeLabel": "模型运行方式",
   "settings.aiModels.local": "本地模型",

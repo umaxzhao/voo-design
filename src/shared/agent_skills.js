@@ -99,6 +99,16 @@ export function removeConfirmKeyAction(key) {
   return key === "Escape" ? "cancel" : null;
 }
 
+/** Writes one skill setting and reports success, so a failed write can be retried. */
+export async function persistSkillSetting(setSetting, key, value) {
+  try {
+    await setSetting(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Keeps a translated skill error key, otherwise falls back to the generic message. */
 export function skillErrorMessage(error) {
   const message = String(error?.message ?? "");

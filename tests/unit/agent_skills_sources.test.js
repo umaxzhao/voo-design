@@ -8,6 +8,7 @@ import {
   clearExternalPackForSkill,
   filterSkillsList,
   parseSkillMarkdown,
+  persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
@@ -398,6 +399,19 @@ describe("skills flow: search → select → preview → remove → cancel", () 
     const preview = prepareSkillPreview({ title: "Big", content: "x".repeat(500) }, { maxChars: 100 });
     expect(preview.truncated).toBe(true);
     expect(preview.blocks.reduce((sum, block) => sum + block.text.length, 0)).toBe(100);
+  });
+});
+
+describe("persistSkillSetting", () => {
+  it("reports a failed write and succeeds when retried after storage recovers", async () => {
+    let attempts = 0;
+    const flaky = async () => {
+      attempts += 1;
+      if (attempts === 1) throw new Error("QuotaExceededError");
+    };
+    await expect(persistSkillSetting(flaky, "agent.skills", [])).resolves.toBe(false);
+    await expect(persistSkillSetting(flaky, "agent.skills", [])).resolves.toBe(true);
+    expect(attempts).toBe(2);
   });
 });
 
