@@ -70,16 +70,17 @@ it("keeps each paint's scale mode in a stacked image fill", async () => {
   const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
   const hashHex = Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join("");
   const image = { hash, hashHex, bytes, name: "cover" };
-  const paint = (imageScaleMode, extra = {}) => ({ fill: "transparent", imageId: "cover", imageScaleMode, opacity: 1, visible: true, blendMode: "source-over", ...extra });
+  const paint = (imageScaleMode, blendMode, extra = {}) => ({ fill: "transparent", imageId: "cover", imageScaleMode, opacity: 1, visible: true, blendMode, ...extra });
   const doc = { backgroundColor: "#ffffff", nodes: [
-    { id: "multi", kind: "image", imageId: "cover", name: "Multi", x: 0, y: 0, width: 80, height: 60, visible: true,
-      fills: [paint("fit"), paint("tile", { imageTileScale: 2 })] },
+    { id: "multi", kind: "image", imageId: "cover", name: "Multi", x: 0, y: 0, width: 80, height: 60, visible: true, blendMode: "screen",
+      fills: [paint("fit", "multiply"), paint("tile", "screen", { imageTileScale: 2 })] },
   ] };
   const container = buildFigContainer(doc, await createFigmaExportTemplate(), { imageAssets: new Map([["cover", image]]) });
-  expect(container.message.nodeChanges.at(-1).fillPaints.map((p) => [p.imageScaleMode, p.scale])).toEqual([["FIT", undefined], ["TILE", 2]]);
+  expect(container.message.nodeChanges.at(-1).fillPaints.map((p) => [p.imageScaleMode, p.blendMode, p.scale])).toEqual([["FIT", "MULTIPLY", undefined], ["TILE", "SCREEN", 2]]);
   const archive = await serializeFigArchive(container, { name: "Multi", images: new Map([["cover", image]]) });
   const back = (await figBytesToVooFileStreaming(archive)).vooFile;
-  expect(back.document.nodes[0].fills.map((p) => [p.imageScaleMode, p.imageTileScale])).toEqual([["fit", undefined], ["tile", 2]]);
+  expect(back.document.nodes[0]).toMatchObject({ blendMode: "screen" });
+  expect(back.document.nodes[0].fills.map((p) => [p.imageScaleMode, p.blendMode, p.imageTileScale])).toEqual([["fit", "multiply", undefined], ["tile", "screen", 2]]);
 });
 
 it.each(["union", "subtract", "intersect", "exclude"])("exports the %s Boolean result as path geometry", async (operation) => {
