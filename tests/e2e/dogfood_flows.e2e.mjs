@@ -51,13 +51,18 @@ await withEditorBrowser(async ({ page, errors }) => {
   await page.evaluate(async () => {
     const { useDesignStore } = await import("/src/store/design_store.js");
     window.__liveStore = useDesignStore;
+    // Opening a component master mounts another engine, and the last mount
+    // owns window.__vooEditor. Resolve the engine of the focused page instead.
+    window.__focusedEngine = () =>
+      window.__vooEditors?.[useDesignStore.getState().editingNodeId] ??
+      window.__vooEditor;
   });
 
   const canvas = page.locator("canvas").first();
   const canvasBox = await canvas.boundingBox();
   assert.ok(canvasBox && canvasBox.width > 500, "canvas must be visible");
   const state = () => page.evaluate(() => {
-    const engine = window.__vooEditor;
+    const engine = window.__focusedEngine?.() ?? window.__vooEditor;
     if (!engine) return null;
     const doc = engine.getDocument();
     return {
@@ -1026,7 +1031,65 @@ await withEditorBrowser(async ({ page, errors }) => {
       throw new Error(`reply was not stored: ${JSON.stringify((await commentList()).map((entry) => entry.messages?.map((message) => message.body)))}`);
     });
     const afterReply = (await commentList()).find((entry) => entry.id === created.id);
+    // Leave comment mode and close the thread so later flows get canvas input.
+    const addModeButton = page.getByTestId("editor-comments-add-mode");
+    if ((await addModeButton.getAttribute("aria-pressed").catch(() => "false")) === "true") await addModeButton.click();
+    await press("Escape");
     return { before: before.length, created: { x: created.x, y: created.y, messages: afterReply.messages.map((message) => message.body) } };
+  });
+
+  // ---------------------------------------------------------------- flow 13
+  await flow("13. component create and instance override", async () => {
+    await press("Escape");
+    // Earlier flows may have switched pages; the rectangle lives on one page
+    // and the shortcut hook only runs for the focused, visible page.
+    const ownerPage = await page.evaluate((rectId) => window.__liveStore.getState().nodes.find((node) => node.data?.editorDoc?.nodes?.some((entry) => entry.id === rectId))?.id, shapeIds.rect);
+    assert.ok(ownerPage, "the rectangle still belongs to an open page");
+    if (!(await page.locator("[data-page-id]").first().isVisible().catch(() => false))) {
+      await page.locator("[data-page-switcher-trigger]").click();
+    }
+    await page.locator(`[data-page-id="${ownerPage}"] button`).first().click();
+    await page.waitForFunction((id) => window.__liveStore.getState().editingNodeId === id, ownerPage, { timeout: 15000 });
+    await page.waitForFunction((rectId) => window.__focusedEngine().getDocument().nodes.some((entry) => entry.id === rectId), shapeIds.rect, { timeout: 15000 });
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    await clickNode(rect.id);
+    const beforeSnapshot = await page.evaluate(() => ({
+      pages: window.__liveStore.getState().nodes.length,
+      selected: window.__focusedEngine().getSelectedIds(),
+      components: Object.keys(window.__focusedEngine().getDocument().components ?? {}).length,
+      focusedLabel: window.__liveStore.getState().nodes.find((node) => node.id === window.__liveStore.getState().editingNodeId)?.data?.label,
+    }));
+    // The shortcut listener only sees the focused page, so give the click a
+    // beat to move focus before sending the chord.
+    await page.waitForTimeout(300);
+    await press("Meta+Alt+k");
+    await page.waitForFunction(() => window.__focusedEngine().getDocument().nodes.some((node) => node.kind === "canvasInstance"), null, { timeout: 30000 }).catch(async () => {
+      const after = await page.evaluate(() => ({
+        pages: window.__liveStore.getState().nodes.length,
+        selected: window.__focusedEngine().getSelectedIds(),
+        components: Object.keys(window.__focusedEngine().getDocument().components ?? {}).length,
+        kinds: window.__focusedEngine().getDocument().nodes.map((node) => node.kind),
+        focusedLabel: window.__liveStore.getState().nodes.find((node) => node.id === window.__liveStore.getState().editingNodeId)?.data?.label,
+        activeElement: { tag: document.activeElement?.tagName, label: document.activeElement?.getAttribute?.("aria-label") },
+      }));
+      throw new Error(`creating a component left no instance: before=${JSON.stringify(beforeSnapshot)} after=${JSON.stringify(after)}`);
+    });
+    const instance = (await state()).nodes.find((node) => node.kind === "canvasInstance");
+    const pagesAfter = await page.evaluate(() => window.__liveStore.getState().nodes.length);
+    assert.equal(pagesAfter, beforeSnapshot.pages + 1, "the component master gets its own page");
+
+    const rows = page.locator('[data-testid="editor-instance-override-row"]');
+    await rows.first().waitFor({ state: "visible", timeout: 20000 });
+    const rowCount = await rows.count();
+    await rows.first().locator('[data-testid="editor-instance-override-visible"]').click();
+    await page.waitForFunction((id) => Object.keys(window.__focusedEngine().getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
+    const overridden = await nodeById(instance.id);
+    await page.locator('[data-testid="editor-instance-reset-overrides"]').click();
+    await page.waitForFunction((id) => Object.keys(window.__focusedEngine().getNode(id)?.instance?.overrides?.nodes ?? {}).length === 0, instance.id, { timeout: 10000 });
+    await press("Meta+z");
+    await page.waitForFunction((id) => Object.keys(window.__focusedEngine().getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
+    return { instance: nodeSummary(instance), masterPagesAdded: pagesAfter - beforeSnapshot.pages, overrideRows: rowCount, overrides: overridden.instance?.overrides, afterUndoReset: (await nodeById(instance.id)).instance?.overrides };
   });
 
   // ---------------------------------------------------------------- flow 12
@@ -1096,33 +1159,6 @@ await withEditorBrowser(async ({ page, errors }) => {
       });
     });
     return { created: newPage, renamed: "Dogfood Renamed", reorderedToFront: true, deleteUndone: true };
-  });
-
-  // ---------------------------------------------------------------- flow 13
-  await flow("13. component create and instance override", async () => {
-    await press("v");
-    const rect = await nodeById(shapeIds.rect);
-    await clickNode(rect.id);
-    const pagesBefore = await page.evaluate(() => window.__liveStore.getState().nodes.length);
-    await press("Meta+Alt+k");
-    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some((node) => node.kind === "canvasInstance"), null, { timeout: 30000 }).catch(async () => {
-      throw new Error(`creating a component left no instance: ${JSON.stringify((await state()).nodes.map((node) => node.kind))}`);
-    });
-    const instance = (await state()).nodes.find((node) => node.kind === "canvasInstance");
-    const pagesAfter = await page.evaluate(() => window.__liveStore.getState().nodes.length);
-    assert.equal(pagesAfter, pagesBefore + 1, "the component master gets its own page");
-
-    const rows = page.locator('[data-testid="editor-instance-override-row"]');
-    await rows.first().waitFor({ state: "visible", timeout: 20000 });
-    const rowCount = await rows.count();
-    await rows.first().locator('[data-testid="editor-instance-override-visible"]').click();
-    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
-    const overridden = await nodeById(instance.id);
-    await page.locator('[data-testid="editor-instance-reset-overrides"]').click();
-    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length === 0, instance.id, { timeout: 10000 });
-    await press("Meta+z");
-    await page.waitForFunction((id) => Object.keys(window.__vooEditor.getNode(id)?.instance?.overrides?.nodes ?? {}).length > 0, instance.id, { timeout: 10000 });
-    return { instance: nodeSummary(instance), masterPagesAdded: pagesAfter - pagesBefore, overrideRows: rowCount, overrides: overridden.instance?.overrides, afterUndoReset: (await nodeById(instance.id)).instance?.overrides };
   });
 
   // ---------------------------------------------------------------- flow 6

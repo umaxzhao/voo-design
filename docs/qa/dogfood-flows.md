@@ -172,38 +172,32 @@ before=["Design 1","Page 1"] after=["Design 1","Page 1"]
 
 ## 第三轮: 组件、评论、原型、裁剪、锁定/隐藏、相机恢复
 
-同一 harness 扩展到 **27 个流程**: **24 PASS / 3 FAIL**（FAIL 为 12、13、18）。
+同一 harness 扩展到 **27 个流程**: 初次运行 **24 PASS / 3 FAIL**（12、13、18）。
+修复/复查后 **26 PASS / 1 FAIL**（只剩 flow 12；该能力已在另一分支实现，见问题 4）。
 新增流程:
 
 | # | 流程 | 结果 | 关键证据 |
 |---|------|------|----------|
-| 13 | 创建组件 + 实例 overrides | **FAIL** | `Cmd+Alt+K` 后确实新增了 Component 页面，store 里的 host `editorDoc` 也包含 `canvasInstance`，但 `window.__vooEditor` 仍是原来的 rect；切页再回来也不恢复，见问题 5 |
+| 13 | 创建组件 + 实例 overrides | **FAIL → PASS** | 初次误报：`window.__vooEditor` 在多页模式下指向最后挂载的组件 master engine；host engine 在 `window.__vooEditors[focusedId]` 中且文档确有 `canvasInstance`。harness 修正读取后 PASS：master 页面 +1，override row 1 个，override 写入后撤销可恢复 |
 | 14 | 评论 pin 添加 + 回复 | PASS | 点击画布 (300,650) 后 pin 落在 `(300, 650.0001)`；评论 `Dogfood comment`，回复 `Dogfood reply` 都写入 messages |
 | 15 | 原型链接创建 | PASS | 画两个 Frame 后选中第一个，添加 interaction；`sourceId` = 选中 Frame，`targetId` = 另一个 Frame，`trigger: click`, `action: navigate`；撤销后 interactions 为空 |
 | 16 | 图片裁剪 + 撤销 | PASS | 通过媒体选择器放入 160×120 PNG，按 C 进入图片裁剪（`isImageCrop: true`），拖角后 crop 变 96×72，Enter 后图层变 96×72 且带 `crop`；撤销恢复 160×120 且无 crop |
 | 17 | 图层隐藏/锁定 + 撤销 | PASS | 隐藏后 `visible:false`，撤销恢复；锁定后 `locked:true`，撤销恢复，图层仍在 |
-| 18 | 切页后 zoom/pan 恢复 | **FAIL** | Zoom in 两次后引擎 zoom `0.911`，切到另一页再回来变为 `0.583`（fit），见问题 6 |
+| 18 | 切页后 zoom/pan 恢复 | **FAIL → PASS** | 修复前：zoom `0.911`、camera `(234.875, 215.292)` → 切页回来 `0.583` / 另一页 camera。修复后（`5f79d049`）：camera 与 engine zoom 都精确恢复，见问题 6 |
 
-### 问题 5 - [Medium] 创建组件后实例只存在于 store，画布引擎看不到
+### 问题 5 - 撤回: 不是产品缺陷（harness 读错了 engine）
 
-**影响**: 用户选中图层按 `Cmd+Alt+K` 创建组件：组件主页面被创建了，但当前画布仍显示原图层，没有实例可选中，也就无法做实例 override。
-只有 store 中的 host `editorDoc` 被替换成含 `canvasInstance` 的版本，当前 engine 的文档没有变；切页回来时旧 session snapshot 还会覆盖 store 文档。
-
-**最小复现**:
-1. 新建文档，画一个矩形并选中。
-2. 按 `Cmd+Alt+K`（或右键 Components → Create component）。
-3. 观察画布：仍是矩形；左侧 Pages 里多了一个 “Component 1”。
-
-**证据**（创建后 1s，连续采样一致）:
+复查结论：组件创建本身是正确的。`window.__vooEditor` 只是“最后挂载的 engine”的全局指针；
+打开组件 master 页面后它指向 master engine（内容正好是原来的 rect），而 host 页面的 engine 在
+`window.__vooEditors[focusedId]` 中，其文档确实包含 `canvasInstance`：
 
 ```
-engineKinds: ["rect"]          // window.__vooEditor.getDocument()
-storeKinds:  ["canvasInstance"] // host node.data.editorDoc
-active:      host page
+editorsById: { "Design 1": ["canvasInstance"], "Component 1": ["rect"] }
+focusedEditorKinds: ["canvasInstance"]
 ```
 
-切到 Component 页再切回 host，engine 仍是 `["rect"]`；手动 `engine.setDoc(host.data.editorDoc)` 才会显示实例。
-该缺陷不是本 harness 的时序问题，100ms 到 1s 的采样都一样。
+harness 现在通过 `__focusedEngine()`（`__vooEditors[editingNodeId] ?? __vooEditor`）读取状态，
+flow 13 PASS。初始的 FAIL 是测试误报，不是同步路径的产品缺陷。
 
 ### 问题 6 - [Low] 切页后页面 zoom 不恢复
 
@@ -226,7 +220,7 @@ active:      host page
 
 **当前失败测试**: harness 的 flow 13、18（以及已记录的 flow 12）会让 `node tests/e2e/dogfood_flows.e2e.mjs` 以 exit code 1 结束，并打印每个 FAIL 的证据。
 
-### 问题 6 - 已修复: 切页后恢复页面 zoom/pan
+### 问题 6 - 修复记录: 切页后恢复页面 zoom/pan
 
 - **原因**: `focusEditorPage()` 已经把目标页的 camera 写回 `editorCamera`，但
   `use_editor_shared_camera` 的首次 fit effect 随后因为 page signature 变化又执行 `fitAll()`，
