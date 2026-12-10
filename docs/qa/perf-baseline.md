@@ -350,6 +350,35 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
   **49.67 → 50.72 FPS**（p95 16.8 ms，均值差仍在噪声内）。
 - Skia 可见区域 SHA-256 保持 `a97f1630…58d0` 不变。
 
+### 5.9 后续：free artwork 订阅者与 bitmap cache
+
+50k 混合平移的 artwork 订阅者（第 5.8 节为 90.6 ms）profile 分解：
+
+| 层级 | self ms | 说明 |
+| --- | ---: | --- |
+| `getArtworkStamp` | 1.2 | 每帧计算 artwork 指纹 |
+| └ `clippingResources` | 0.0 | 遍历所有资源图层 |
+| └ `getPaintBitmap` → `bitmapSourceOf` | 5.0 | 取图片位图 |
+| └ `bitmap_cache.get` | 17.6 | 每帧对每个图片做 LRU 访问 |
+| └ `touch` | 12.2 | `delete` + `set` 重排 LRU、重算字节数 |
+| └ `estimateImageBytes` | **24.4** | 每次读取图片宽高 |
+
+- 根因：`touch()` 对每个图片、每一帧都重排 LRU 并重新估算字节数，包括**已 pin**
+  的条目；pin 的条目永远不会被淘汰，LRU 顺序对它们没有意义。
+- 修复：当缓存里已经是同一张图片且该 key 已 pin 时，`touch()` 直接返回；
+  字节计数不变，淘汰行为不变。
+- 结果（50k 混合平移，两次运行）：
+
+| 指标 | BEFORE | AFTER（两次） |
+| --- | ---: | ---: |
+| free artwork 订阅者 | 90.6 ms | **51.5 / 62.4 ms**（−43% / −31%） |
+| 50k 平移 FPS | 50.72 | 51.05 / 51.38 |
+| p95 帧间隔 | 16.8 ms | 16.7 / 16.8 ms |
+| Skia 可见区域 SHA-256 | `a97f1630…58d0` | `a97f1630…58d0` |
+
+- 剩余 artwork 成本主要是 picture paint 与每帧重建 `clippingResources` 数组，
+  是下一个候选；本轮 FPS 均值差仍在噪声内，可复现的收益是订阅者耗时。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
@@ -422,6 +451,7 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 | P0 | 自动保存去重：未变化的页不重复序列化 | 匹配器已改身份判断（543.9 ms → 0），剩余 encode/collect 仍占约 3% | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
 | P2（已完成） | layout grid 候选与几何缓存 | `drawLayoutGrids` 90.5 ms → 0 | 每帧扫描成本 | 网格单测；50k profile |
 | P2（已完成） | Section/Region 候选缓存 | chrome 订阅者 95.7 → 16.1 ms | 每帧扫描成本 | 相关单测；50k 实测 |
+| P2（已完成） | pinned bitmap 跳过 LRU 重排与字节重算 | artwork 订阅者 90.6 → 51.5/62.4 ms | 每帧 bitmap 访问 | bitmap cache 单测；50k 实测 |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |

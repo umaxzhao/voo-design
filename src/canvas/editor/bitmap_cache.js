@@ -73,6 +73,10 @@ export function createBitmapCache({
 
   function touch(key, image) {
     const prev = bitmaps.get(key);
+    // Pinned entries can never be evicted, so their LRU position is irrelevant.
+    // Re-ordering them (and re-estimating their bytes) on every frame was pure
+    // overhead for the layers of the open page.
+    if (prev === image && pinnedKeys.has(key)) return;
     if (prev) {
       if (prev !== image) mipCache.invalidate(prev);
       totalBytes -= estimateImageBytes(prev);
