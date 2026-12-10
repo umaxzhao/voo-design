@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useDesignStore } from "../../../store/design_store.js";
 import { buildVooFile, exportSnapshotPackage, saveVooProject, openVooProject } from "../../store/project_io.js";
+import { classifySaveError } from "../../store/save_error.js";
 import { useEditorExport } from "./use_editor_export.js";
 export { assertExportableDocument } from "./export_editor_image.js";
 import { isQuotaError } from "../../../shared/persistence_contract.js";
@@ -300,7 +301,7 @@ export function useEditorApply({
         return "cancelled";
       } catch (err) {
         console.error("save .voo failed", err);
-        setApplyError("editor.saveFailed");
+        setApplyError(classifySaveError(err));
         return "failed";
       } finally {
         setBusy(false);

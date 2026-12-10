@@ -1215,6 +1215,8 @@ export default {
   "editor.hide": "隐藏图层",
   "editor.saved": "已保存",
   "editor.saveFailed": "保存失败",
+  "editor.saveMissing": "文件已被删除。再次保存即可重新创建。",
+  "editor.saveReadOnly": "文件是只读的。请另存为副本或修改文件权限。",
   "editor.tool.select": "选择",
   "editor.tool.frame": "画框",
   "editor.tool.section": "分区",

@@ -1238,6 +1238,8 @@ export default {
   "editor.hide": "Hide layer",
   "editor.saved": "Saved",
   "editor.saveFailed": "Save failed",
+  "editor.saveMissing": "The file no longer exists. Save it again to recreate it.",
+  "editor.saveReadOnly": "The file is read-only. Save a copy or change its permissions.",
   "editor.tool.select": "Select",
   "editor.tool.frame": "Frame",
   "editor.tool.section": "Section",
