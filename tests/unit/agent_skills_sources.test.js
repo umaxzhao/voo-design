@@ -22,6 +22,7 @@ import {
   skillPreviewMeta,
   skillWriteResult,
   uninstallSkill,
+  updateSkill,
   skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -876,5 +877,21 @@ describe("highlightMatches", () => {
     expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);
     expect(highlightMatches("", "x")).toEqual([{ text: "", match: false }]);
+  });
+});
+
+describe("updateSkill", () => {
+  it("updates only the target and keeps its id", () => {
+    const list = [
+      { id: "a", name: "A" },
+      { id: "b", name: "B" },
+    ];
+    const next = updateSkill(list, "b", { name: "B2", id: "hacked" });
+    expect(next).toEqual([
+      { id: "a", name: "A" },
+      { id: "b", name: "B2" },
+    ]);
+    expect(updateSkill(list, "zzz", { name: "X" })).toBe(list);
+    expect(list[1].name).toBe("B");
   });
 });

@@ -208,6 +208,13 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** Applies a patch to one skill; the id stays and an unknown id is a no-op. */
+export function updateSkill(skills, id, patch) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!list.some((skill) => skill?.id === id)) return list;
+  return list.map((skill) => (skill.id === id ? { ...skill, ...patch, id } : skill));
+}
+
 /** Removes a skill by id; removing an absent id keeps the list as it was. */
 export function uninstallSkill(skills, id) {
   const list = Array.isArray(skills) ? skills : [];

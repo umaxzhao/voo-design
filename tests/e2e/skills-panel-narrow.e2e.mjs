@@ -270,6 +270,23 @@ await withEditorBrowser(
         `expand all expands ${group}`,
       );
     }
+    // Edit a custom skill, then its validation error path.
+    await page.getByTestId(`agent-skill-edit-${id}`).click();
+    const editForm = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");
+    const nameInput = editForm.locator("input").first();
+    assert.equal(await nameInput.inputValue(), "Narrow Skill", "the edit form is prefilled");
+    await nameInput.fill("Renamed Skill");
+    await editForm.locator('button[type="submit"]').click();
+    await page.waitForTimeout(200);
+    assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 1, "editing keeps the id");
+    assert.match(await page.getByTestId(`agent-skill-item-${id}`).textContent(), /Renamed Skill/);
+    await page.getByTestId(`agent-skill-edit-${id}`).click();
+    await nameInput.fill("   ");
+    await editForm.locator('button[type="submit"]').click();
+    await page.getByTestId("agent-skills-error").waitFor({ timeout: 5_000 });
+    assert.match(await page.getByTestId(`agent-skill-item-${id}`).textContent(), /Renamed Skill/, "an invalid edit keeps the old name");
+    await page.getByTestId("agent-skills-form-toggle").click();
+
     // A toggle survives a restart; a failed write rolls the UI back and retries.
     const rowSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);
     const checkedBeforeReload = await rowSwitch.getAttribute("aria-checked");

@@ -46,6 +46,7 @@ import {
   removeConfirmKeyAction,
   resolveAgentSkills,
   uninstallSkill,
+  updateSkill,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
@@ -384,6 +385,7 @@ export default function AgentSkillsSettings() {
   const fileInputRef = useRef(null);
   const [skills, setSkills] = useState(() => resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
   const [formOpen, setFormOpen] = useState(false);
+  const [editingId, setEditingId] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
@@ -521,10 +523,45 @@ export default function AgentSkillsSettings() {
     persist(AGENT_SKILLS_KEY, validated, previous, setSkills);
   };
 
+  const startEdit = (skill) => {
+    setEditingId(skill.id);
+    setName(skill.name);
+    setDescription(skill.description ?? "");
+    setContent(skill.content ?? "");
+    setFormOpen(true);
+    setError(null);
+  };
+
+  const toggleForm = () => {
+    if (formOpen) {
+      setEditingId(null);
+      setName("");
+      setDescription("");
+      setContent("");
+    }
+    setFormOpen(!formOpen);
+  };
+
   const handleAdd = (event) => {
     event.preventDefault();
     try {
       const trimmedName = name.trim();
+      if (editingId) {
+        save((current) =>
+          updateSkill(current, editingId, {
+            name: trimmedName,
+            description: description.trim(),
+            content: content.trim(),
+          }),
+        );
+        setEditingId(null);
+        setName("");
+        setDescription("");
+        setContent("");
+        setError(null);
+        setFormOpen(false);
+        return;
+      }
       const existing = skills.find((item) => item.name.toLowerCase() === trimmedName.toLowerCase());
       save((current) =>
         existing
@@ -835,6 +872,14 @@ export default function AgentSkillsSettings() {
                     setPreview({ title: skill.name, source: "installed", description: skill.description, content: skill.content })
                   }
                 />
+                <button
+                  type="button"
+                  data-testid={`agent-skill-edit-${skill.id}`}
+                  className={LINK_BUTTON_CLASS}
+                  onClick={() => startEdit(skill)}
+                >
+                  {t("agent.skills.edit")}
+                </button>
                 <Switch
                   checked={skill.enabled}
                   onChange={(checked) => handleToggle(skill.id, checked)}
@@ -1001,7 +1046,7 @@ export default function AgentSkillsSettings() {
           aria-expanded={formOpen}
           aria-controls={formId}
           className={SECONDARY_BTN_CLASS}
-          onClick={() => setFormOpen((open) => !open)}
+          onClick={toggleForm}
         >
           {t(formOpen ? "agent.mcp.hideForm" : "agent.skills.add")}
         </button>

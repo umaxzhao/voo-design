@@ -91,6 +91,7 @@ export default {
   "agent.skills.pack.requestFailed": "The request failed. Check the address and try again.",
   "agent.skills.clearFilters": "Clear filters",
   "agent.skills.showAllSources": "Show all sources",
+  "agent.skills.edit": "Edit",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",
