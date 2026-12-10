@@ -210,53 +210,6 @@ function positionKey(index) {
 }
 
 /** The nearest ancestor that is written as a Figma frame, or null for the page root. */
-/**
- * Figma masks clip every sibling above them, while the editor names the mask per
- * layer. A layer that clips to a mask written later is moved above it (keeping
- * the order within each group), so the reopened mask clips exactly that layer
- * rather than every layer between them.
- */
-function maskOrderedChildren(list) {
-  // Nothing is clipped: keep the list as it is.
-  if (!list.some((node) => node.clipTo)) return list;
-  // Same order as repeatedly taking the first ready layer, without rescanning:
-  // a layer waits until the mask it names is placed, then becomes ready.
-  const position = new Map(list.map((node, index) => [node.id, index]));
-  const waiting = new Map();
-  const ready = new Uint8Array(list.length);
-  const placed = new Uint8Array(list.length);
-  let cursor = list.length;
-  const markReady = (index) => {
-    if (placed[index] || ready[index]) return;
-    ready[index] = 1;
-    if (index < cursor) cursor = index;
-  };
-  list.forEach((node, index) => {
-    const target = node.clipTo && position.get(node.clipTo);
-    if (target === undefined) markReady(index);
-    else {
-      const bucket = waiting.get(node.clipTo);
-      if (bucket) bucket.push(index);
-      else waiting.set(node.clipTo, [index]);
-    }
-  });
-  const out = [];
-  while (out.length < list.length) {
-    while (cursor < list.length && !ready[cursor]) cursor += 1;
-    if (cursor === list.length) {
-      // A clip cycle: break it at the first pending layer, as the scan did.
-      cursor = placed.indexOf(0);
-      ready[cursor] = 1;
-      continue;
-    }
-    const index = cursor;
-    ready[index] = 0;
-    placed[index] = 1;
-    out.push(list[index]);
-    for (const waiter of waiting.get(list[index].id) ?? []) markReady(waiter);
-  }
-  return out;
-}
 
 function writtenParentId(node, byId) {
   let id = node.parentId;
@@ -296,6 +249,46 @@ function effectsOf(node) {
   if (node.layerBlur > 0) effects.push({ type: "FOREGROUND_BLUR", visible: true, radius: node.layerBlur * 2 });
   if (node.backgroundBlur > 0) effects.push({ type: "BACKGROUND_BLUR", visible: true, radius: node.backgroundBlur });
   return effects;
+}
+
+/**
+ * One entry per layer, or per mask with the layers that clip to it.
+ *
+ * Figma masks clip every sibling above them, so when a layer clipping to a
+ * mask is not already the contiguous run above it (or an unrelated sibling
+ * sits between them), the mask and its layers share a group: the mask then
+ * clips exactly them, not the siblings around them.
+ */
+function clipEntries(list) {
+  const members = new Map();
+  for (const node of list) {
+    if (!node.clipTo) continue;
+    const bucket = members.get(node.clipTo);
+    if (bucket) bucket.push(node); else members.set(node.clipTo, [node]);
+  }
+  if (members.size === 0) return list.map((node) => ({ node }));
+  const position = new Map(list.map((node, at) => [node.id, at]));
+  const groupOf = new Map();
+  const combined = new Set();
+  for (const node of list) {
+    const clipped = members.get(node.id);
+    if (!clipped) continue;
+    const at = position.get(node.id);
+    const run = list.slice(at + 1, at + 1 + clipped.length);
+    const after = list[at + 1 + clipped.length];
+    // The mask's segment must hold exactly its layers: a following ordinary
+    // sibling would be clipped too, and a following mask ends the segment.
+    if (run.length === clipped.length && run.every((other, offset) => other === clipped[offset])
+      && (!after || after.maskBase === true)) continue;
+    combined.add(node);
+    for (const member of clipped) groupOf.set(member, node);
+  }
+  const entries = [];
+  for (const node of list) {
+    if (groupOf.has(node)) continue;
+    entries.push(combined.has(node) ? { group: node, members: members.get(node.id) } : { node });
+  }
+  return entries;
 }
 
 function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAssets, blobs }) {
@@ -543,13 +536,31 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   const layers = [];
   const blobs = new BlobStore();
   let nextLocalId = 1;
+  const nextGuid = () => {
+    const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
+    nextLocalId += 1;
+    return guid;
+  };
+  const emitLayer = (node, parentGuid, position, frame) => {
+    const guid = nextGuid();
+    const layer = layerRecord({ guid, parentGuid, position, node, frame, imageAssets, blobs });
+    layers.push(layer);
+    if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
+    return guid;
+  };
   const emitChildren = (parentKey, parentGuid, frame) => {
-    maskOrderedChildren(childrenOf.get(parentKey) ?? []).forEach((node, index) => {
-      const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
-      nextLocalId += 1;
-      const layer = layerRecord({ guid, parentGuid, position: positionKey(index), node, frame, imageAssets, blobs });
-      layers.push(layer);
-      if (node.kind === NODE_KIND.GROUP) emitChildren(node.id, guid, layer.type === "FRAME" ? node : frame);
+    clipEntries(childrenOf.get(parentKey) ?? []).forEach((entry, index) => {
+      if (!entry.group) {
+        emitLayer(entry.node, parentGuid, positionKey(index), frame);
+        return;
+      }
+      const groupGuid = nextGuid();
+      const groupNode = { id: `clip-${entry.group.id}`, name: "Clip", kind: NODE_KIND.GROUP,
+        x: entry.group.x ?? 0, y: entry.group.y ?? 0, width: entry.group.width ?? 1, height: entry.group.height ?? 1 };
+      layers.push(layerRecord({ guid: groupGuid, parentGuid, position: positionKey(index), node: groupNode, frame, imageAssets, blobs }));
+      [entry.group, ...entry.members].forEach((member, memberIndex) => {
+        emitLayer(member, groupGuid, positionKey(memberIndex), frame);
+      });
     });
   };
   emitChildren("", CANVAS_GUID, null);

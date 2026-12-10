@@ -173,6 +173,8 @@ it("keeps the exact clip set when a mask is written below its clipped layer", as
     { id: "photo", name: "Photo", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#00ff00", clipTo: "mask" },
     { id: "other", name: "Other", kind: "rect", parentId: "f", x: 70, y: 10, width: 50, height: 50, fill: "#0000ff" },
     { id: "mask", name: "Mask", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#000000", maskBase: true },
+    // above the mask but not clipped by it: it must stay unclipped
+    { id: "free", name: "Free", kind: "rect", parentId: "f", x: 130, y: 10, width: 30, height: 30, fill: "#ff0000" },
   ];
   const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
   const order = container.message.nodeChanges.map((n) => n.name);
@@ -181,8 +183,9 @@ it("keeps the exact clip set when a mask is written below its clipped layer", as
   const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
   expect(byName.Photo.clipTo).toBe(byName.Mask.id);
   expect(byName.Other.clipTo ?? null).toBeNull();
+  expect(byName.Free.clipTo ?? null).toBeNull();
   // Relative order of the unclipped layers is unchanged.
-  expect(back.document.nodes.filter((n) => n.name !== "Photo").map((n) => n.name)).toEqual(["Frame", "Other", "Mask"]);
+  expect(back.document.nodes.filter((n) => n.name !== "Photo").map((n) => n.name)).toEqual(["Frame", "Other", "Clip", "Mask", "Free"]);
 });
 
 it("keeps component instance overrides", async () => {
