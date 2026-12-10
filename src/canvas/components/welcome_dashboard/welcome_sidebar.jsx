@@ -258,6 +258,7 @@ export function WelcomeSidebar({
         <div role="separator" aria-orientation="horizontal" className="mx-2.5 my-1.5 h-px bg-white/[0.08]" />
 
         {folderMenu && createPortal(
+          <div role="region" aria-label={folderMenu.folder.name}>
           <div
             role="menu"
             data-testid="sidebar-folder-menu"
@@ -278,6 +279,7 @@ export function WelcomeSidebar({
               <Trash2 size={12} />
               <span>{t("welcome.folders.delete", { name: folderMenu.folder.name })}</span>
             </button>
+          </div>
           </div>,
           document.body,
         )}
