@@ -346,14 +346,33 @@ describe("mask units", () => {
     expect(nodes.find((node) => node.maskBase)).toMatchObject({ x: 10, y: 20, width: 50, height: 50 });
   });
 
-  it("records that the mask region itself is not imported", () => {
+  it("imports the mask region as its own mask", () => {
     const { nodes } = parseSvgStringToNodes(
       '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
         '<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20">' +
         '<rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
         '<rect width="50" height="50" mask="url(#m)"/></svg>',
     );
-    // Only the content shape is imported; the mask's own region is not a node.
-    expect(nodes.filter((node) => node.maskBase)).toHaveLength(1);
+    // The region and its content are both masks now.
+    const masks = nodes.filter((node) => node.maskBase);
+    expect(masks).toHaveLength(2);
+    expect(masks.find((node) => node.width === 20)).toBeTruthy();
+  });
+});
+
+describe("mask region", () => {
+  it("imports an explicit mask region and clips the content to it", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20">' +
+        '<rect width="40" height="40" fill="#ffffff"/></mask></defs>' +
+        '<rect width="50" height="50" fill="#ff0000" mask="url(#m)"/></svg>',
+    );
+    const masks = nodes.filter((node) => node.maskBase);
+    expect(masks).toHaveLength(2);
+    const region = masks.find((node) => node.width === 20);
+    expect(region).toMatchObject({ x: 0, y: 0, width: 20, height: 20 });
+    const content = masks.find((node) => node.width === 40);
+    expect(content.clipTo).toBe(region.id);
   });
 });

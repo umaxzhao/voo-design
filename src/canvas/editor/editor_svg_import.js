@@ -845,6 +845,39 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (def.tag === "mask") {
+      // An explicit mask region limits what the mask may reveal. It becomes a
+      // mask of its own and the content is clipped to it, so the effective
+      // mask is region x content.
+      const regionAttrs = def.attrs ?? {};
+      const hasRegion = ["x", "y", "width", "height"].some((name) => regionAttrs[name] !== undefined);
+      let regionId = null;
+      if (hasRegion && elementBounds) {
+        const units = regionAttrs.maskUnits === "userSpaceOnUse" ? "user" : "bbox";
+        const resolve = (name, fallback) => {
+          const raw = regionAttrs[name] ?? fallback;
+          // A percentage is a fraction of the element box in bounding-box units.
+          const value = String(raw ?? "").trim().endsWith("%")
+            ? parseNum(raw, 0) / 100
+            : parseNum(raw, 0);
+          if (units === "bbox") {
+            const base = name === "x" ? elementBounds.x : name === "y" ? elementBounds.y : 0;
+            const size = name === "width" ? elementBounds.width : name === "height" ? elementBounds.height : 1;
+            return base + value * size;
+          }
+          return value;
+        };
+        const region = createRectNode({
+          x: resolve("x", 0),
+          y: resolve("y", 0),
+          width: Math.max(0, resolve("width", elementBounds.width)),
+          height: Math.max(0, resolve("height", elementBounds.height)),
+          fill: "#ffffff",
+        });
+        region.maskBase = true;
+        if (parentClipId) region.clipTo = parentClipId;
+        nodes.push(region);
+        regionId = region.id;
+      }
       if (shapes.length === 1) {
         const maskBase = shapes[0];
         maskBase.maskBase = true;
@@ -852,6 +885,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         if (!maskBase.fill || maskBase.fill === "transparent" || maskBase.fill === "none") {
           maskBase.fill = "#ffffff";
         }
+        if (regionId) maskBase.clipTo = regionId;
+        else if (parentClipId) maskBase.clipTo = parentClipId;
         nodes.push(maskBase);
         return maskBase.id;
       }
@@ -862,7 +897,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (!booleanMask.fill || booleanMask.fill === "transparent" || booleanMask.fill === "none") {
         booleanMask.fill = "#ffffff";
       }
-      if (parentClipId) booleanMask.clipTo = parentClipId;
+      if (regionId) booleanMask.clipTo = regionId;
+      else if (parentClipId) booleanMask.clipTo = parentClipId;
       nodes.push(booleanMask);
       return booleanMask.id;
     }
