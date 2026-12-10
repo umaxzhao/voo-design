@@ -949,7 +949,7 @@ More actions
 | ≥ 640px | 图标 + 文本 | 最多 3 | 最多 3 | 显示 |
 | 480–639px | 仅图标 | 最多 2 | 最多 2 | 显示 |
 | < 480px | 隐藏 | 最多 1 | 最多 1 | 显示 |
-| `pointer: coarse` | 同宽度规则，但按钮 32px、容器高 40px | 最多 2 | 最多 2 | 显示 |
+| `pointer: coarse` | 同宽度规则，但按钮 40px、容器高 48px | 最多 2 | 最多 2 | 显示 |
 
 **移动端**
 
@@ -997,6 +997,8 @@ More actions
 - 成功：不弹 toast；动作完成后按钮恢复，必要的结果反馈由画布/属性面板承担。
 
 ### 5.14 与 `voo-bottom-ai-toolbar` 的交接与验收标准
+
+> 本节保留为设计摘要；实施签收以第 10 节的验收清单为准。
 
 **必须满足（可测）**
 
@@ -1256,6 +1258,399 @@ Instance
 | Q8 | 右侧 History/Comments 是否迁出 | 范围大 | 本文只提建议，不在 BAT 任务内实施 |
 
 ---
+
+## 8. 顶部工具栏设计规格（Top Toolbar Spec）
+
+### 8.1 目标
+
+1. 一行容纳全部工具，且每个工具在任何支持宽度都可达。
+2. 分组表达任务，而不是图标形状。
+3. 溢出按优先级收进 More，不横向滚动、不静默消失。
+4. 与 family 菜单、pie menu、快捷键共享同一份工具定义。
+
+非目标：不改工具行为、不改快捷键、不改 family 菜单内部的工具顺序。
+
+### 8.2 几何与解剖
+
+```
+[Select▾][Hand] │ [Frame▾][Shape▾][Pen▾][T] │ [Marquee▾][Brush▾][Eraser▾][Fill▾][Healing▾] │ [3D▾] [⋯]
+```
+
+| 元素 | 规格 |
+| --- | --- |
+| 容器 | 顶部居中浮动，`top-[14px] left-1/2 -translate-x-1/2 z-30`，`rounded-2xl bg-black/90 backdrop-blur-md px-1 py-1`，`max-w-[calc(100%-16px)]` |
+| 工具按钮 | `h-8 w-8 rounded-full`，默认 `text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100`；激活 `bg-white text-black` |
+| AI 工具激活 | `bg-[#E5B2FF] text-black`（与现有 marquee AI 态一致） |
+| Chevron | 9px，居中贴在按钮底部，`pointer-events-none`；表示该按钮有 family 菜单 |
+| 分隔线 | `h-4 w-px bg-white/10 mx-0.5`，只在组之间 |
+| More | 与工具按钮同尺寸，`IconMore`，`aria-haspopup="menu"`，仅在有溢出时渲染 |
+| 焦点环 | `focus-visible:ring-2 focus-visible:ring-[#a7ffd4] focus-visible:ring-offset-1 focus-visible:ring-offset-neutral-900` |
+| Tooltip | 工具名 + 快捷键，`side="top"`，11px |
+
+动作行不可滚动。Phase 4 完成后删除 `overflow-x-auto no-scrollbar`。
+
+### 8.3 分组与顺序
+
+目标顺序（从左到右）：
+
+| 组 | 成员 | 为什么 | 分隔线 |
+| --- | --- | --- | --- |
+| Select & transform | Select family, Hand | 指针与视图，最高频 | 组后 |
+| Create | Frame family, Shape family, Pen family, Text | 创建矢量对象 | 组后 |
+| Image | Marquee family, Brush family, Eraser family, Fill family, Healing family | 像素选区与绘制 | 组后 |
+| 3D | 3D object menu（beta） | 专门能力，放最后 | 无 |
+
+顺序理由：从通用指针到创建，再到像素处理，最后到 3D。相比现状，主要变化是把 `Text` 从 `Eraser` 后面移到 Create 组，把 `Frame` 放到 Create 组首位。
+
+### 8.4 优先级
+
+| 优先级 | Family | 规则 |
+| --- | --- | --- |
+| P0-core | Select, Hand, Shape, Pen | 任何支持宽度都保留 |
+| P0-tail | Frame, Text | < 360px 进 More |
+| P1 | Marquee, Brush, Eraser | < 480px 进 More |
+| P2 | Fill, Healing, 3D | < 640px 进 More |
+
+优先级只决定“是否在面上”，不改变 family 内部顺序。这里的 P 级只用于顶部工具栏，和 5.4 的 BAT P0/P1/P2 是两套独立优先级。
+
+### 8.5 溢出模型
+
+触发：测量 `toolbar.scrollWidth > toolbar.clientWidth`；不是单纯按断点猜测。断点只作为测试目标。
+
+```
+More tools
+├─ Select & transform
+│  ├─ Select ▸ ................ Select, Crop, Distort, Perspective, Puppet warp
+│  └─ Hand
+├─ Create
+│  ├─ Frame ▸ ................. Frame, Section
+│  ├─ Shape ▸ ................. Rectangle, Ellipse, Line, Polygon, Star, Arrow
+│  ├─ Pen ▸ ................... Pen, Curvature pen, Free pen
+│  └─ Text
+├─ Image
+│  ├─ Selection ▸ ............. Object select, Lasso, Rect, Ellipse, Polygon, Magnetic, Wand
+│  ├─ Paint ▸ ................. Normal, Smudge, Blur, Sharpen, Dodge, Burn, Sponge
+│  ├─ Eraser ▸ ................ Eraser, Remove background
+│  ├─ Fill ▸ .................. Fill, Gradient
+│  └─ Retouch ▸ ............... AI repair, Spot healing, Patch, Clone
+└─ 3D
+   └─ 3D object ▸ .............. Box, Sphere, Plane
+```
+
+规则：
+
+- **整个 family 进 More，不拆半个 family。** Family 按钮在面上时，chevron 已经能到达全部成员；不在面上时，整组进 More。
+- More 只渲染当前溢出的 family，按上面固定组顺序。
+- 单成员 family（Hand、Text）是直接菜单项；多成员 family 是带 `▸` 的子菜单。
+- 子菜单项显示图标、名称、快捷键、激活勾选；不可用项显示原因。
+- More 菜单 `max-h-[70vh] overflow-y-auto`，不允许把 More 自己挤出屏幕。
+- More 里不出现视图动作（Fit、Rulers、Guides、Grid）；那些属于缩放条的 View options。
+- 键盘：More `Enter`/`↓` 打开；`↑`/`↓` 移动；`→` 打开子菜单；`←` 关闭子菜单；`Esc` 关闭并回到 More。
+
+### 8.6 响应式断点
+
+容器查询，以工具栏可用宽度为准（不是 viewport）：
+
+| 容器宽度 | 面上 family | More 内容 |
+| --- | --- | --- |
+| ≥ 640px | 全部 12 个 | 不显示 More |
+| 480–639px | 9 个：Select, Hand, Frame, Shape, Pen, Text, Marquee, Brush, Eraser | Fill, Healing, 3D |
+| 360–479px | 6 个：Select, Hand, Frame, Shape, Pen, Text | Marquee, Brush, Eraser, Fill, Healing, 3D |
+| < 360px | 4 个：Select, Hand, Shape, Pen + More | Frame, Text, Marquee, Brush, Eraser, Fill, Healing, 3D |
+| `pointer: coarse` | 同优先级；按钮 40px、容器高 48px | 同上，按测量结果溢出 |
+
+说明：640 与现有紧凑断点对齐；480/360 是工具栏内容阈值。支持的最小宽度是 320px。
+
+### 8.7 交互与状态规则
+
+- 工具按钮是模式，**永不 disabled**；只有 family 菜单里的命令可以 disabled。
+- Family 主按钮执行该 family 的默认成员（现有行为）；chevron 只负责打开菜单。
+- 激活态同时表达“当前 tool”与“当前 family 成员”：按钮显示当前成员图标，`aria-pressed`。
+- 触屏：点按主按钮选默认成员；长按（450ms）或点 chevron 打开 family 菜单。
+- 键盘：工具条 roving tabindex；`←/→` 移动，`Home/End` 首尾，`↓` 打开 family 菜单，`Esc` 关闭并回到触发按钮。
+- Family 菜单打开后焦点进第一个可用项；`↑/↓/Home/End` 循环；`Enter` 选择；`Esc` 关闭。
+- 切换工具不抢焦点；菜单关闭后焦点回到触发按钮。
+- Tooltip 只在 hover/focus 显示；触屏不依赖 tooltip 获取信息。
+- Pie menu 与单键快捷键继续作为并行入口，不是可达性的唯一保障。
+
+### 8.8 现有动作分布（43 个子工具全部可达）
+
+| Family | 全部成员 | 组 | 优先级 | 溢出行为 |
+| --- | --- | --- | --- | --- |
+| Select | Select (V), Crop (C), Distort (Q), Perspective (Q), Puppet warp (Q) | Select & transform | P0-core | 永不出面溢出（最小宽度仍保留） |
+| Hand | Hand (H) | Select & transform | P0-core | 永不溢出 |
+| Frame | Frame (F), Section (⇧S) | Create | P0-tail | < 360px 进 More |
+| Shape | Rectangle (R), Ellipse (O), Line, Polygon, Star, Arrow (⇧L) | Create | P0-core | 永不溢出 |
+| Pen | Pen (P), Curvature pen (P), Free pen (⇧P) | Create | P0-core | 永不溢出 |
+| Text | Text (T) | Create | P0-tail | < 360px 进 More |
+| Marquee | Object select (Z), Lasso (L), Rect (M), Ellipse (M), Polygon (M), Magnetic (L), Magic wand (W) | Image | P1 | < 480px 进 More |
+| Brush | Normal, Smudge, Blur, Sharpen, Dodge, Burn, Sponge (B) | Image | P1 | < 480px 进 More |
+| Eraser | Eraser (E), Remove background | Image | P1 | < 480px 进 More |
+| Fill | Fill (G), Gradient (G) | Image | P2 | < 640px 进 More |
+| Healing | AI repair (J), Spot healing (J), Patch (J), Clone (S) | Image | P2 | < 640px 进 More |
+| 3D object | Box, Sphere, Plane（beta） | 3D | P2 | < 640px 进 More |
+
+合计：12 个 family，43 个子工具/模式。每一行都在面上或 More 里有唯一位置。
+
+未在顶部工具栏的现有工具（作为 Phase 4 的可选项）：
+
+- Dropper (I)：存在于快捷键、命令面板和移动端，但顶部没有按钮；建议加入 Image 组，若加入则总数变 44。
+- Select region (⌘T)：只由快捷键进入；建议并入 Select family 的 Transform 小节，或明确保留为快捷键专用。
+
+### 8.9 与现状的差异
+
+- **删除**横向滚动，改为 More 溢出。
+- **删除** `variant="motion"` 直接隐藏像素工具的规则；motion 只把 Image 组默认收进 More，工具仍可达。
+- **重排**为 Select & transform → Create → Image → 3D；Phase 4 之前保持旧顺序，避免和溢出改造同 PR。
+- **重命名** Select family 菜单内的分组：`Select` 与 `Transform`（Crop/Distort/Perspective/Puppet）。Family 本身不拆。
+- **保留**所有 family 菜单内部条目、快捷键、pie menu 与现有命令面板入口（不因本次改造减少）。
+
+### 8.10 顶部工具栏验收
+
+- [ ] 640/480/360/320px 容器宽度下，43 个子工具全部可达（面上或 More）。
+- [ ] 任何宽度都不出现横向滚动条。
+- [ ] More 只在有溢出时出现，且永远在最后一个位置。
+- [ ] Family 菜单、长按、chevron、键盘 `↓` 都能打开同一菜单。
+- [ ] `pointer: coarse` 下按钮至少 40px，快捷键与菜单仍然可用。
+- [ ] Pie menu、单键快捷键对同一工具仍然有效；命令面板现有条目不回归（palette 目前只覆盖部分工具，补齐是另一项工作）。
+
+---
+
+## 9. 五类结构问题的分阶段迁移计划
+
+### 9.0 排序原则
+
+按**风险从低到高**排序：先做表现层、可回滚的收益，再做跨 surface 的注册表，再做 AI 行为，最后做顶部工具栏和页面数据模型。每个 Phase 一个 PR、一个 flag、一次验收；1–4 不做数据迁移。
+
+| Phase | 问题 | 风险 | 依赖 | 预计 |
+| --- | --- | --- | --- | --- |
+| 1 | P2 底部两套工具条 / 两个 More | 低–中 | 无 | 1 周 |
+| 2 | P3 同一动作多入口 | 中 | Phase 1 的单一底部容器 | 2 周 |
+| 3 | P1 AI 入口碎裂 | 中–高 | Phase 2 的 action registry | 2 周 |
+| 4 | P4 顶部工具栏分组/溢出 | 高 | Phase 1–3 的容器与注册表 | 2–3 周 |
+| 5 | P5 文档/页面导航三套并存 | 最高 | Phase 4 完成、页面测试齐备 | 3–4 周 |
+
+通用规则：
+
+- 每个 Phase 默认用 flag 关闭，测试与验收通过后打开。
+- Rollback = 关 flag（或 revert 单个 PR）；不改用户数据、不做 schema 迁移。
+- 测试先行：每个 Phase 的“先行测试”必须先合入或在同一 PR 先提交。
+- 不合并 `main`，不强推，不部署。
+
+### 9.1 Phase 1（1 周）：底部只留一条 AI 工具条
+
+**移动**
+
+- 把 `EditorContextualTaskBar` 的挂载从 `EditorFullPage` / `EditorFreePage` 挪到编辑器 stage 的单一 dock（`EditorBottomDock`），用 focused page context 供数据。
+- 保留现有动作、AI 菜单和 More 的内容不变；本 Phase 只改位置与容器。
+- 缩放条的 More 改名为 “View options / 视图选项”，换 eye/sliders 图标。
+
+**移除**
+
+- 删除 `editor-page-toolbar` 包装层与每个画板的 `EditorContextualTaskBarSlot` 挂载。
+- 删除 `clampQuickbar` 的运行时定位依赖（保留函数到旧路径删除为止）。
+- 删除缩放条 More 上的 `editor.taskbar.more` aria-label 复用。
+
+**先行测试**
+
+- 现有：`tests/unit/selection_quickbar.test.jsx`、`editor_taskbar_fixed_controls.test.jsx`、`contextual_taskbar_bounds.test.js`、`bottom_toolbar.test.jsx`。
+- 新增单测：同一页面渲染 full + free 时只有一个 `editor-bottom-ai-toolbar`。
+- 新增单测：两个 More 的可访问名称不同。
+- 新增 e2e：`tests/e2e/bottom-bar-placement.e2e.mjs`，在 1440×900、768×600、320×640 下断言不重叠、不出视口、只有一个实例。
+
+**Rollback**
+
+- Flag `editorSingleBottomDock` 默认开；旧 slot 路径保留在 `!flag` 下。
+- 无持久化状态改动；revert PR 即可恢复。
+
+**退出标准**
+
+- 三种窗口尺寸全绿；旧路径在一个版本后删除。
+
+**一周排期**
+
+| 天 | 内容 |
+| --- | --- |
+| 1 | 写测试、加 flag、确认旧路径行为 |
+| 2–3 | 抽 `EditorBottomDock`、挪挂载、接 context |
+| 4 | 改名 View options、清理重复 label、修样式 |
+| 5 | e2e 三种尺寸、回归、PR |
+
+范围守卫：如果 focused page context 接入超过 3 天，Phase 1 只交付 full page / root canvas 的单一 dock 与 View options 改名，free canvas 留在旧路径并在 Phase 1b 收口；不把 Phase 1 拖成两周。
+
+### 9.2 Phase 2（2 周）：Action registry 与去重
+
+**移动**
+
+- 新建 action registry：每个动作声明 `id`、`labelKey`、`icon`、`availability(state)`、`surfaces`、`shortcut`。
+- BAT More、图层面板 footer、画布右键、命令面板逐步改为读 registry。
+- 锁定、只读、多选、忙碌的可用性集中到 registry 计算。
+
+**移除**
+
+- 删除 BAT More 与图层 footer 中重复的 Delete / Duplicate / Group / Arrange 项（右键菜单保留穷举）。
+- 删除 `editor_actions.jsx`、`editor_taskbar_action_menu.jsx` 等无引用组件，或真正接线后只留一套。
+
+**先行测试**
+
+- Registry contract：每个动作都有 id/labelKey/icon/availability/surfaces。
+- 每个 surface 的快照：BAT、右键、图层 footer、命令面板。
+- Locked / readOnly / multi 的可用性矩阵。
+- 重复检测：同一 action id 在同一 surface 只出现一次。
+- 右键菜单覆盖测试：BAT 有的动作，右键必须有或登记例外。
+
+**Rollback**
+
+- Registry 是新增层；旧组件在 `editorActionRegistry` flag 关闭时继续工作。无数据迁移。
+
+**退出标准**
+
+- 所有 surface 读同一可用性；无重复 testid；旧组件删除。
+
+### 9.3 Phase 3（2 周）：AI 入口收口
+
+**移动**
+
+- AI 主按钮改 split button：主按钮开 prompt，chevron 开 AI 菜单。
+- AI 菜单按 Generate / Edit / Enhance / Style 分组。
+- ChatGPT/Gemini 移到 More → Web AI。
+- 把 `suggestions` 真正渲染成 prompt island 的 3 个建议 chip。
+
+**移除**
+
+- 从 More 移除全部 AI 动作。
+- 删除无人引用的 `EditorAiMenuSection`、`imageAiActions` 死接线、AI input 的 `bot`/`bots` 死 props。
+
+**先行测试**
+
+- `bottom_ai_toolbar_matrix.test.jsx`（S0–S16）。
+- `bottom_ai_toolbar_dedupe.test.jsx`（同一 AI 动作只出现一次）。
+- `bottom_ai_prompt_modes.test.jsx`（立即执行 vs 打开 prompt）。
+- `bottom_ai_busy_disabled.test.jsx`。
+- 更新 `selection_quickbar.test.jsx`、`editor_taskbar_web_ai.test.jsx`。
+
+**Rollback**
+
+- Flag `bottomAiToolbarV2`；旧 taskbar AI 路径保留。无数据迁移。
+
+**退出标准**
+
+- 矩阵全绿；AI 不在 More 重复；Web AI 不在一级行。
+
+### 9.4 Phase 4（2–3 周）：顶部工具栏分组与 More 溢出
+
+**移动**
+
+- 按 8.3 重排为 4 组；按 8.4 定义优先级；按 8.5 实现 More。
+- Family 菜单保持不变；Select 菜单内部分为 Select / Transform 两个小节。
+
+**移除**
+
+- 删除工具栏横向滚动。
+- 删除 `variant="motion"` 直接隐藏像素工具的规则，改为默认收进 More。
+- 删除 3D 在窄屏无入口的状态。
+
+**先行测试**
+
+- `top_toolbar_reachability.test.jsx`：640/480/360/320 下 43 个工具全部可达。
+- `top_toolbar_keyboard.test.jsx`：roving、family 菜单、Esc。
+- `top_toolbar_order.test.jsx`：目标顺序快照。
+- e2e：四种宽度的截图/点击与无横向滚动断言。
+- Family 菜单回归：每个 family 的全部成员仍可选。
+
+**Rollback**
+
+- Flag `topToolbarV2`；旧 `EditorToolbar` 路径保留。纯表现层，无数据迁移。
+
+**退出标准**
+
+- 43/43 可达；无滚动；快捷键、pie menu、命令面板不受影响。
+
+### 9.5 Phase 5（3–4 周）：页面/文档导航收口
+
+**移动**
+
+- 把页面列表放进左侧面板 Layers 上方（Pages / Layers / Assets 三段或 Pages 折叠区）。
+- Add canvas 只保留一个入口（左侧 Pages 区）。
+- 移动端保留 page sheet，不复用桌面 PageSwitcher。
+
+**移除**
+
+- 删除桌面左下角 `PageSwitcher`。
+- 删除画板旁、缩放条里、移动端 More 中重复的 add-canvas 入口。
+- 消除 “page” 的歧义：文档 tab、Pages 列表、canvas pages 三层分别命名。
+
+**先行测试**
+
+- 页面 CRUD 对等：add / rename / duplicate / delete / reorder / focus。
+- 相机快照恢复：切换页面后视图恢复。
+- 空页面状态与删除最后一页。
+- 持久化 roundtrip：保存、重开、页面顺序与焦点不变。
+- e2e：页面切换、重命名、删除、拖拽排序。
+- `docs/pages-artboards.md` 的现有契约测试。
+
+**Rollback**
+
+- Flag `pagesInLayersPanel`；PageSwitcher 在关闭时继续挂载。
+- 不做 schema 迁移；现有存储字段不动。
+
+**退出标准**
+
+- 页面操作对等清单全绿；桌面只有一个 Add 入口；无页面丢失。
+
+---
+
+## 10. 底部工具栏验收清单（refines 5.14）
+
+> 范围：仅 BAT。签收以本节为准；5.14 保留为设计摘要。
+> 图例：`[ ]` 未验，`[x]` 通过，`[~]` 有理由豁免。
+
+| # | Area | Check | Pass criteria / evidence |
+| --- | --- | --- | --- |
+| BT-01 | Structure | 只有一个 BAT | `querySelectorAll('[data-testid="editor-bottom-ai-toolbar"]').length === 1`；full、free、root canvas 都断言；不再按画板挂载 |
+| BT-02 | Structure | 固定且不出视口 | 桌面 `bottom: 48px`；320×640 下与 `editor-bottom-toolbar` 不重叠、完整可见 |
+| BT-03 | Structure | 视图菜单改名 | 缩放条 More 的 aria-label 是 View options，不再等于 `editor.taskbar.more` |
+| BT-04 | Structure | 空选择不显示整条 | S0 返回 null；若产品保留入口，则只有一个 `✦ AI` |
+| BT-05 | State | S0–S16 矩阵 | 每一行有快照测试；`canvasInstance` 是 Instance，不是 Shape |
+| BT-06 | State | 多选区分 | 同类多选走该类交集动作；混合多选走通用 Redesign/Layout |
+| BT-07 | State | 模式优先级 | transform > pen > pixel selection > multi > single > idle |
+| BT-08 | State | 未知 kind 不静默 | 落到通用 shape 时开发模式有 warning，不允许 undefined 动作 |
+| BT-09 | AI | AI 不重复、Web AI 不在一级行 | 同一 AI action 在 AI 菜单与 More 最多一次；ChatGPT/Gemini 只在 More → Web AI |
+| BT-10 | AI | Split button 与文案约定 | 主按钮只开 prompt，chevron 只开菜单；prompt 项带 “…”，立即项不带 |
+| BT-11 | AI | 忙碌反馈 | 忙碌动作原位 spinner + `aria-busy`，不可重复点击 |
+| BT-12 | AI | AI 菜单分组与滚动 | Generate/Edit/Enhance/Style 分组；超高可滚动 |
+| BT-13 | AI | Prompt 建议 | 最多 3 个 chip；点击进入对应 prompt mode |
+| BT-14 | Overflow | 无横向滚动 | 任何宽度 `scrollWidth <= clientWidth` |
+| BT-15 | Overflow | P0 与 More | AI 主按钮、chevron、More 永远保留；有溢出时 More 在最后，无溢出时不渲染 |
+| BT-16 | Overflow | 收起顺序 | 640/480/360 三个容器宽度按 5.11 的规则收起 |
+| BT-17 | Overflow | 触控尺寸 | `pointer: coarse` 下按钮 ≥ 40px，菜单可点 |
+| BT-18 | Disabled | 禁用必有原因 | 每个 disabled 控件有 tooltip/hint；锁定图层时改文档动作禁用、Unlock 可用、Delete 禁用、身份 chip 显示 lock |
+| BT-19 | Disabled | 冲突忙碌 | 并发动作按规格禁用，原因文案正确 |
+| BT-20 | Error | 内联错误 | 动作行下方 `role="alert"`，有 Retry / Dismiss，2 行截断 |
+| BT-21 | Keyboard | 工具栏语义与 roving | `role="toolbar"`；单一 tab stop；`←/→/Home/End` 可用 |
+| BT-22 | Keyboard | 菜单键盘 | `↓` 打开；菜单内 `↑/↓/Home/End`；`Esc` 回 trigger |
+| BT-23 | Keyboard | 焦点回退 | 选择变化不抢焦点；聚焦控件消失时回同组下一个或 More；Tab 不被困 |
+| BT-24 | A11y | 可访问名称唯一 | 页面内没有两个 “More actions”；图标按钮都有 aria-label |
+| BT-25 | Visual | 设计 token | `npm run lint:design` 通过；颜色/字阶/圆角/焦点环合规 |
+| BT-26 | Visual | Reduced motion | `prefers-reduced-motion` 下无过渡动画 |
+| BT-27 | Visual | 对比度与层级 | 文本 ≥ 3:1；占位符 ≥ 4.5:1；无新阴影层级 |
+| BT-28 | Tests | 单测与 e2e 齐全 | matrix、overflow、keyboard、dedupe 四个单测文件 + 一个真实窗口 e2e 通过 |
+| BT-29 | Tests | 旧测试不回归 | `selection_quickbar`、`editor_taskbar_fixed_controls`、`bottom_toolbar` 全绿 |
+| BT-30 | Delivery | 证据与回滚 | PR 记录测试输出、截图/视频路径、flag 名称与回滚步骤 |
+
+豁免记录：
+
+| # | 理由 | 批准人 | 日期 |
+| --- | --- | --- | --- |
+|  |  |  |  |
+
+签收：
+
+| 角色 | 名字 | 日期 |
+| --- | --- | --- |
+| Implementer |  |  |
+| Designer |  |  |
+| Reviewer |  |  |
 
 ## 附录 A：代码坐标与证据索引
 
