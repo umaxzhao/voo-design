@@ -108,4 +108,33 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(roundedEvidence.edge[3], 0, `rounded edge=${roundedEvidence.edge}`);
   assert.ok(roundedEvidence.middle[3] > 200, `rounded middle=${roundedEvidence.middle}`);
   console.log("PASS rounded ancestor clip-path intersects the nested viewport");
+
+  // <use> of a <symbol>: its clip, transform and opacity must all reach pixels.
+  const symbolSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+    '<defs><clipPath id="sc"><rect x="0" y="0" width="10" height="10"/></clipPath></defs>' +
+    '<symbol id="s" clip-path="url(#sc)" transform="translate(5 5)" opacity="0.5">' +
+    '<rect x="0" y="0" width="30" height="30" fill="#e0483f"/></symbol>' +
+    '<use href="#s"/></svg>';
+  const symbolEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return {
+      insideClip: at(7, 7),
+      outsideClip: at(20, 20),
+      beforeTransform: at(2, 2),
+      nodes: voo.document.nodes.map((node) => ({ kind: node.kind, mask: node.maskBase ?? false, clip: node.clipTo ?? null, opacity: node.opacity })),
+    };
+  }, symbolSvg);
+  console.log("symbol pixels:", JSON.stringify(symbolEvidence));
+  assert.ok(symbolEvidence.insideClip[0] > 180, `inside=${symbolEvidence.insideClip}`);
+  // The symbol's opacity halves the alpha.
+  assert.ok(symbolEvidence.insideClip[3] > 100 && symbolEvidence.insideClip[3] < 160, `alpha=${symbolEvidence.insideClip[3]}`);
+  assert.equal(symbolEvidence.outsideClip[3], 0, `outside clip=${symbolEvidence.outsideClip}`);
+  assert.equal(symbolEvidence.beforeTransform[3], 0, `before transform=${symbolEvidence.beforeTransform}`);
+  console.log("PASS symbol clip, transform and opacity reach the pixels");
 }, { mcpLink: true });

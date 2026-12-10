@@ -1461,3 +1461,10 @@ PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：P
 symbol 自身的 `clip-path`/`mask` 现在也会应用（此前被忽略，内容溢出裁切区）。
 属性证据：`use fill=#ff0000` → 内容 `fill=#ff0000`；symbol `style="fill:#0000ff"` → `#0000ff`；
 symbol `clip-path` → 内容 `clipTo=<mask id>`。
+
+### <use> 引用 <symbol>：像素级验证
+
+`<symbol>` 自身的 `transform` 现在与 `<use>` 矩阵相乘（此前被忽略）。像素证据（`svg-nested-viewport-clip` e2e）：
+symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内容 30×30 红色矩形时，
+`(7,7)=[223,72,64,128]`（红色、alpha 减半），`(20,20)` 与 `(2,2)` 均为 `[0,0,0,0]`（裁切外/变换前区域透明）。
+已知未修：容器 opacity 与子节点自身 opacity 是替换而非相乘（`0.5 × 0.8` 得到 `0.8`）。

@@ -961,23 +961,26 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             );
             activeUseTargets.add(target);
             try {
+              // A symbol may carry its own transform; it composes with the use matrix.
+              const targetTransform = resolveTransformMatrix(parseTransform(target.attrs?.transform));
+              const targetMatrix = targetTransform ? (useMatrix ? multiplyMatrix(useMatrix, targetTransform) : targetTransform) : useMatrix;
               const targetPaint = parsePaintProps(target.attrs ?? {}, paint, defsMap);
               // The symbol's own clip-path/mask applies inside the use's clip.
               const targetStyle = parseInlineStyle(target.attrs?.style);
               const targetClip =
                 resolveMaskOrClip(
                   target.attrs?.["clip-path"] || targetStyle["clip-path"],
-                  useMatrix,
+                  targetMatrix,
                   useClip,
                 ) ?? useClip;
               const targetMask =
                 resolveMaskOrClip(
                   target.attrs?.mask || targetStyle.mask,
-                  useMatrix,
+                  targetMatrix,
                   targetClip,
                 ) ?? targetClip;
               for (const child of target.children) {
-                walk(child, targetPaint, useMatrix, parentGroupId, targetMask);
+                walk(child, targetPaint, targetMatrix, parentGroupId, targetMask);
               }
             } finally {
               activeUseTargets.delete(target);

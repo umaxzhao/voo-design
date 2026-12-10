@@ -217,3 +217,25 @@ describe("<use> of a <symbol>", () => {
     expect(rect.clipTo).toBeTruthy();
   });
 });
+
+describe("<use> of a <symbol>: transform and opacity", () => {
+  it("applies the symbol's own transform", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s" transform="translate(10 10)"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase);
+    expect(rect).toMatchObject({ x: 11, y: 11 });
+  });
+
+  it("applies the symbol's opacity to its content", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s" opacity="0.5"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase);
+    expect(rect.opacity).toBeCloseTo(0.5, 5);
+  });
+});
