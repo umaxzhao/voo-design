@@ -16,6 +16,7 @@
 ## Editor features
 - [editor-resources.md](editor-resources.md): Assets browser, workspace Resources directory, components and template insertion
 - [design-systems.md](design-systems.md): signature systems, welcome choice and agent contracts
+- [voo-design-skill-reference.md](voo-design-skill-reference.md): house skill context size, section bytes, redundancy and trim attempts
 - [properties-panel.md](properties-panel.md), [pages-artboards.md](pages-artboards.md), [export-quality.md](export-quality.md), [web-image-extension.md](web-image-extension.md)
 
 ## Release and deployment
