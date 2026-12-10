@@ -33,6 +33,7 @@ import { WelcomeCollapsibleSidebar } from "./welcome_dashboard/welcome_collapsib
 import { WelcomeHiddenInputs } from "./welcome_dashboard/welcome_hidden_inputs.jsx";
 import { WelcomeRecentsTab } from "./welcome_dashboard/welcome_recents_tab.jsx";
 import { WelcomeOpenNotice } from "./welcome_dashboard/welcome_open_notice.jsx";
+import { useImportWarnings, WelcomeImportNotice } from "./welcome_dashboard/welcome_import_notice.jsx";
 import { WelcomeFileCollection } from "./welcome_dashboard/welcome_file_collection.jsx";
 import {
   WelcomeDropOverlay,
@@ -48,6 +49,7 @@ export { AI_GEN_TYPES, CATEGORY_PILLS };
 
 export default function WelcomeDashboard() {
   const { t, locale } = useI18n();
+  const importWarnings = useImportWarnings();
   const modelGroups = useModelGroups();
 
   const [activeTab, setActiveTab] = useState("recents");
@@ -316,6 +318,7 @@ export default function WelcomeDashboard() {
         )}
 
         <WelcomeOpenNotice t={t} notice={openNotice} />
+        <WelcomeImportNotice t={t} warnings={importWarnings} />
 
         {/* =================== TAB 1: RECENTS =================== */}
         {activeTab === "recents" && (

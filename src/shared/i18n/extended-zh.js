@@ -673,6 +673,7 @@ export default {
   "editor.exportRange.slices": "全部切片",
   "editor.exportSlicesAction": "导出全部切片 ({count})",
   "editor.exportSlicesCount": "个切片",
+  "editor.importWarningReason.use-missing-target": "有一个 <use> 指向了不存在的元素。",
   "editor.importWarningReason.use-external-href": "已跳过一个外部 <use> 引用。",
   "editor.importWarning": "导入时有 {count} 项 SVG 内容被跳过。",
   "editor.exportWarning.html-export-three-runtime-required":

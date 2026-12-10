@@ -1873,3 +1873,10 @@ SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默�
 `<details>/<summary>`：摘要显示数量，展开后逐条列出原因（`editor.importWarningReason.<code>`，中英文均有）。
 测试证据：`svgBytesToVooFile` 返回 `use-external-href`；派发助手只对有警告的调用发一次事件；
 提示组件渲染 `<details>`、`<summary>` 与逐条原因；相关 6 个测试文件 108 项通过。
+
+### 欢迎页导入警告与新原因
+
+欢迎页新增 `WelcomeImportNotice`（`<details>` 逐条原因），监听同一个 `voo:import-warnings` 事件，
+因此编辑器未打开时也能看到。导入器新增真实原因 `use-missing-target`（`<use>` 指向不存在的 id），
+中英文文案均已补充。
+测试证据：两条警告的欢迎页提示包含 `<details>` 与两个原因键，无警告时为空；相关 7 个测试文件 105 项通过。

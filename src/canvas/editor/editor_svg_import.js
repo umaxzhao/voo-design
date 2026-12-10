@@ -1337,6 +1337,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       }
       if (href && href.startsWith("#")) {
         const target = defsMap.get(href.slice(1));
+        if (!target) warnings.add("use-missing-target");
         if (target && !activeUseTargets.has(target)) {
           // A used <symbol>/<svg> is a viewport: x/y/width/height from the
           // <use>, viewBox from the target, and hidden overflow by default.
