@@ -3,6 +3,13 @@ import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 await withEditorBrowser(async ({ page, errors }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // At 390px the mobile Bot split hides the contextual taskbar. Turning the
+  // agent off leaves the canvas toolbar as the only bottom bar, which is the
+  // layout this reachability test exercises.
+  await page.evaluate(async () => {
+    const { setAgentEnabled } = await import("/src/canvas/use_editor_setting.js");
+    setAgentEnabled(false);
+  });
 
   await page.evaluate(async () => {
     const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
