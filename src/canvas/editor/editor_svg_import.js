@@ -734,7 +734,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       penNode.strokeDash = currentPaint.strokeDash;
       const fillRule = attrs.fillRule ?? attrs["fill-rule"] ??
         parseInlineStyle(attrs.style).fillRule ?? parseInlineStyle(attrs.style)["fill-rule"];
-      if (fillRule) penNode.fillRule = fillRule === "evenodd" ? "evenodd" : "nonzero";
+      // SVG's default is nonzero; the renderer's own default differs, so write it.
+      penNode.fillRule = fillRule === "evenodd" ? "evenodd" : "nonzero";
       if (groupId) penNode.parentId = groupId;
       if (clipId) penNode.clipTo = clipId;
       return penNode;

@@ -863,6 +863,7 @@ await withEditorBrowser(async ({ page }) => {
       evenodd: await sample(`<path d="${donut}" fill="#e0483f" fill-rule="evenodd"/>`),
       clipEvenodd: await sample(`<defs><clipPath id="c" clip-rule="evenodd"><path d="${donut}"/></clipPath></defs>` +
         '<rect width="100" height="100" fill="#e0483f" clip-path="url(#c)"/>'),
+      defaultRule: await sample(`<path d="${donut}" fill="#e0483f"/>`),
     };
   });
   console.log("rule pixels:", JSON.stringify(ruleEvidence));
@@ -870,6 +871,8 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(ruleEvidence.evenodd.hole[3], 0, `evenodd hole=${ruleEvidence.evenodd.hole}`);
   assert.ok(ruleEvidence.evenodd.ring[3] > 200, `evenodd ring=${ruleEvidence.evenodd.ring}`);
   assert.equal(ruleEvidence.clipEvenodd.hole[3], 0, `clip evenodd hole=${ruleEvidence.clipEvenodd.hole}`);
+  // SVG's default is nonzero, so the same-winding donut stays solid in the middle.
+  assert.ok(ruleEvidence.defaultRule.hole[3] > 200, `default hole=${ruleEvidence.defaultRule.hole}`);
   console.log("PASS fill-rule and clip-rule decide the hole");
 
   // textPath ink follows the arch instead of sitting on one baseline.

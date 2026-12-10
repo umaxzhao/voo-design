@@ -1831,3 +1831,9 @@ marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描�
 路径的 `fill-rule` 现在写入节点的 `fillRule`（`evenodd`/`nonzero`），`<clipPath clip-rule>` 也应用到生成的裁切遮罩。
 像素证据（甜甜圈双轮廓、同向）：`nonzero` 中心为红色，`evenodd` 中心透明而外环红色；`clip-rule="evenodd"`
 的裁切中心透明、外环红色。
+
+### 默认 fill-rule 为 nonzero
+
+SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默认），不再落到渲染器的 `evenodd` 默认。
+像素证据（同向双轮廓甜甜圈、无 fill-rule）：中心为红色 `[224,72,63,255]`，与显式 `nonzero` 一致；
+`evenodd` 时中心仍透明。7 个相关 SVG 文件 159 项通过。

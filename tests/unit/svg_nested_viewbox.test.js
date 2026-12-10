@@ -879,6 +879,10 @@ describe("fill-rule and clip-rule", () => {
     expect(parseSvgStringToNodes(svg(`<path d="${donut}" fill-rule="nonzero"/>`)).nodes[0].fillRule).toBe("nonzero");
   });
 
+  it("defaults to nonzero like the SVG spec", () => {
+    expect(parseSvgStringToNodes(svg(`<path d="${donut}"/>`)).nodes[0].fillRule).toBe("nonzero");
+  });
+
   it("applies clip-rule to the clip mask", () => {
     const { nodes } = parseSvgStringToNodes(
       svg(`<defs><clipPath id="c" clip-rule="evenodd"><path d="${donut}"/></clipPath></defs>` +
