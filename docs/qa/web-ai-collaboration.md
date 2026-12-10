@@ -172,3 +172,17 @@ AssertionError: expected [] to deeply equal [ 'qa-dot' ]
 
 1. 在 Agent 面板发起 turn 时把当前 editor 放进 tool context（`canvas_agent_panel.jsx` 的 `liveEditor` → `runAgentTurn` → `toolContext.editor`）。
 2. 每个工具执行器统一用 `context.editor ?? requireEditor()`，多 engine 时用显式 target（当前 Bot 的 `sourceWorkflowNodeId`）通过 `resolveTargetEditorBridge` 解析，禁止静默退回全局单例；单 engine 时保留现有回退。
+
+## 9. 实施结果（before / after）
+
+### 9.1 Per-bot 模型（commit `4f56c4d2`）
+
+- **Before**：`agent.model` 是唯一模型键；切换 Bot 只换人格；Hex 改模型后 Voo 也显示同一模型。
+- **After**：新增 `agent.modelByBot` 与 `getModelForBot` / `setModelForBot`；Agent 面板按 `activeBot.id` 读写并订阅；欢迎页、onboarding、模型设置、本地 CLI 默认值和 unlimited-SVG client 都改为读取当前 Bot 的模型；`agent.model` 保留为未设置 Bot 的全局默认。
+- **测试**：`tests/unit/agent_model_per_bot.test.js`（3 个用例：两个 Bot 切换后各自保留模型、未设置的 Bot 使用全局默认、JSON 镜像格式也能读取）通过；相关 8 个文件 109 个用例通过。
+
+### 9.2 显式 editor target（commit `7867bc53`）
+
+- **Before**：`tests/unit/agent_multi_editor_targeting.test.js` 失败：`expected 0 to be 1`、`expected [] to deeply equal [ 'qa-dot' ]`；`inspect_layer_tree` / `find_layers` 忽略 `context.editor`，读 `window.__vooEditor`。
+- **After**：`executeCanvasTool` 按 `context.editor` → 当前编辑页的 bridge → 唯一打开的 bridge → 全局单例的顺序解析目标；全部 canvas 工具执行器改为读取 `context.editor`；Agent 面板把解析后的 editor 传入 turn。该测试 3 个用例全部通过（含新增的 bridge 解析用例）。
+- **回归**：agent/canvas tool/model3d 相关 42 个测试文件运行两次，第二次 452/452 通过；第一次在机器高负载下有 7 个超时，重跑后全部通过。
