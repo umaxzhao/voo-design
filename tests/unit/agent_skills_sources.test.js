@@ -1438,3 +1438,19 @@ describe("skills documentation", () => {
     }
   });
 });
+
+describe("source badges", () => {
+  it("has a translated, distinct text label for every source", () => {
+    const sources = ["builtin", "installed", "installable", "external"];
+    for (const source of sources) {
+      const key = `agent.skills.source.${source}`;
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+      expect(en[key], key).not.toBe(key);
+      expect(zh[key], key).not.toBe(key);
+    }
+    // The text alone must distinguish the sources, not just the colour.
+    expect(new Set(sources.map((source) => en[`agent.skills.source.${source}`])).size).toBe(sources.length);
+    expect(new Set(sources.map((source) => zh[`agent.skills.source.${source}`])).size).toBe(sources.length);
+  });
+});

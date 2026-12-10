@@ -145,13 +145,17 @@ function SkillSourceBadge({ source }) {
       ? t("agent.skills.source.builtin")
       : source === "installed"
         ? t("agent.skills.source.installed")
-        : t("agent.skills.source.installable");
+        : source === "external"
+          ? t("agent.skills.source.external")
+          : t("agent.skills.source.installable");
   const tone =
     source === "builtin"
       ? "bg-[#a7ffd4]/10 text-[#a7ffd4]"
       : source === "installed"
         ? "bg-emerald-400/10 text-emerald-300"
-        : "bg-amber-400/10 text-amber-300";
+        : source === "external"
+          ? "bg-sky-400/10 text-sky-300"
+          : "bg-amber-400/10 text-amber-300";
   return (
     <span
       data-testid={`agent-skill-source-${source}`}
