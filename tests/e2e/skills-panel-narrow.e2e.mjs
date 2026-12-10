@@ -193,6 +193,17 @@ await withEditorBrowser(
     const rowControls = await row.locator("button, a, input, [tabindex]").evaluateAll((els) => els.map((el) => el.tagName));
     assert.ok(rowControls.every((tag) => tag === "BUTTON"), `row controls are buttons: ${rowControls.join(",")}`);
 
+    // Each group header is keyboard operable.
+    for (const group of ["installed", "external"]) {
+      const header = page.getByTestId(`agent-skills-group-${group}`);
+      await header.focus();
+      const before = await header.getAttribute("aria-expanded");
+      await page.keyboard.press("Enter");
+      assert.notEqual(await header.getAttribute("aria-expanded"), before, `Enter toggles ${group}`);
+      await page.keyboard.press("Enter");
+      assert.equal(await header.getAttribute("aria-expanded"), before, `Enter restores ${group}`);
+    }
+
     const rowLabel = await row.getAttribute("aria-label");
     assert.match(rowLabel, /Narrow Skill/);
     assert.match(rowLabel, /Installed/);

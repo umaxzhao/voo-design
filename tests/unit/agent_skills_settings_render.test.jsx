@@ -42,6 +42,7 @@ it("renders the whole default catalog on first open", async () => {
 it("caps the rendered custom rows and offers to expand", async () => {
   const html = await renderWithStoredSkills(150);
   expect((html.match(/data-testid="agent-skill-item-/g) || []).length).toBe(100);
+  expect(html).toContain('data-testid="agent-skills-group-installed"');
   expect(html).toContain('data-testid="agent-skills-show-more"');
   expect(html).toContain("(50)");
   expect(html.replace(/<!--[^>]*-->/g, "")).toContain("100 / 150");
