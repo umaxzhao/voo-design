@@ -238,6 +238,7 @@ export function nodeReason(node) {
   if (node.gradient) {
     // Conic gradients have no DrawingML equivalent.
     const type = node.gradient.type;
+    if (type === "conic") return "conic-gradient";
     if (type !== "linear" && type !== "radial") return "gradient-type";
     const stops = node.gradient.stops;
     if (!Array.isArray(stops) || !stops.length || stops.some((stop) => !parseColor(stop.color))) {
@@ -278,6 +279,8 @@ export function nodeReason(node) {
       return "invalid-geometry";
   }
   if (node.kind === "image") {
+    // A picture part has no gradient paint of its own; falling back is honest.
+    if (node.gradient) return "image-gradient";
     if (typeof node.imageId !== "string" || !node.imageId)
       return "missing-image-id";
     if (

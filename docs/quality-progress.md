@@ -1423,6 +1423,12 @@ exportPngCanvasAsync(scale, resolveCanvas, {
 
 风险：前缀必须包含所有低于该层的节点，否则混合结果错误；契约需要由调用方保证并在测试中固定。
 
+### PDF 与 SVG 的混合模式
+
+- PDF：导出器本来就把每一页嵌入为整页图片（22/22 页），混合模式不会额外增加回退；区域内像素与渲染参考一致。要用区域策略减少 PDF 栅格化，需要先有矢量 PDF 写入器，目前不存在。
+- SVG：矢量图层原先会静默丢弃混合模式，现已输出 `mix-blend-mode` 并加 `isolation:isolate`；新增 `svg_blend_export` 单测。
+- 图片节点上的渐变现在返回 `image-gradient` 并明确回退；conic 渐变的原因改为更明确的 `conic-gradient`，均有单测。
+
 PDF 导出不含演讲者备注，确认为既有边界并记为明确限制：PPTX 的备注已随保存/导出往返保留，PDF 每页只是
 整页图片，不携带备注。`.voo` 往返仍保留 7 页（所有者 + 6 页）、分组、文本、图片、备注与演示归属。
 相关单测 39 项通过；`presentation-export-matrix` e2e 通过。

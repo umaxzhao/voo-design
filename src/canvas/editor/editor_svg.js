@@ -197,6 +197,13 @@ export function documentToSvg(
       default:
         break;
     }
+    // SVG can carry a leaf's blend mode directly; without this the mode was
+    // silently dropped for vector layers (only containers and rasters kept it).
+    if (node.blendMode && node.blendMode !== "source-over" && out.length) {
+      return [
+        `<g style="mix-blend-mode:${escapeXml(node.blendMode)};isolation:isolate">${out.join("")}</g>`,
+      ];
+    }
     return out;
   };
   const nodeMarkup = (node, isolated, ignoredFrames) => {

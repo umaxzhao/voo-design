@@ -427,7 +427,21 @@ describe("presentation PPTX", () => {
     const { warnings } = await build([conic], {
       renderPage: async () => ({ bytes: TINY_PNG, width: 1, height: 1, mimeType: "image/png" }),
     });
-    expect(warnings).toEqual([{ pageId: "p1", reason: "gradient-type" }]);
+    expect(warnings).toEqual([{ pageId: "p1", reason: "conic-gradient" }]);
+  });
+
+  it("reports an image gradient instead of dropping it", async () => {
+    const gradientImage = {
+      id: "i-gradient", kind: "image", imageId: "img1", x: 0, y: 0, width: 100, height: 80,
+      opacity: 1, rotation: 0,
+      gradient: { type: "linear", angle: 0, stops: [{ color: "#ffffff", position: 0 }, { color: "#000000", position: 100 }] },
+    };
+    expect(nodeReason(gradientImage)).toBe("image-gradient");
+    const { warnings } = await build([gradientImage], {
+      renderPage: async () => ({ bytes: TINY_PNG, width: 1, height: 1, mimeType: "image/png" }),
+      resolveImage: async () => ({ bytes: TINY_PNG, width: 1, height: 1, mimeType: "image/png" }),
+    });
+    expect(warnings).toEqual([{ pageId: "p1", reason: "image-gradient" }]);
   });
 
   it("fills text with a native gradient and keeps combined effects native", async () => {
