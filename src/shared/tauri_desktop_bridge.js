@@ -8,8 +8,8 @@
  * work identically to Electron.
  */
 
-function tauriInvoke(cmd, args = {}) {
-  return window.__TAURI_INTERNALS__.invoke(cmd, args);
+function tauriInvoke(cmd, args = {}, options) {
+  return window.__TAURI_INTERNALS__.invoke(cmd, args, options);
 }
 
 function detectPlatform() {
@@ -91,6 +91,9 @@ export function installTauriDesktopBridge() {
     },
     readFileBytes: async (filePath) => {
       const res = await tauriInvoke("workspace_read_file_bytes", { filePath });
+      if (res instanceof ArrayBuffer || ArrayBuffer.isView(res)) {
+        return { ok: true, bytes: new Uint8Array(res) };
+      }
       if (res?.ok && Array.isArray(res.bytes)) {
         return { ...res, bytes: new Uint8Array(res.bytes) };
       }
@@ -228,6 +231,16 @@ export function installTauriDesktopBridge() {
         },
         setStorageDir: (modelsRoot) => setLocalEngineStorageDir(modelsRoot),
       },
+      mcpGateway: {
+        status: () => tauriInvoke("mcp_gateway_request", { op: "status" }),
+        setEnabled: (enabled) => tauriInvoke("mcp_gateway_request", { op: "setEnabled", arg: enabled }),
+        setPort: (port) => tauriInvoke("mcp_gateway_request", { op: "setPort", arg: port }),
+        setScope: (scope) => tauriInvoke("mcp_gateway_request", { op: "setScope", arg: scope }),
+        rotateToken: () => tauriInvoke("mcp_gateway_request", { op: "rotateToken" }),
+        clearAudit: () => tauriInvoke("mcp_gateway_request", { op: "clearAudit" }),
+        exportAudit: () => tauriInvoke("mcp_gateway_request", { op: "exportAudit" }),
+        checkCanvas: () => tauriInvoke("mcp_gateway_request", { op: "checkCanvas" }),
+      },
       localCli: {
         checkAll: async () => {
           const raw = await tauriInvoke("cli_check_all");
@@ -329,11 +342,25 @@ export function installTauriDesktopBridge() {
         const bytes = await tauriInvoke("read_file_bytes", { filePath });
         return new Uint8Array(bytes);
       },
-      writeFileBytes: (filePath, bytes) =>
-        tauriInvoke("write_file_bytes", {
-          filePath,
-          bytes: Array.from(bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)),
-        }),
+      writeFileBytes: async (filePath, bytes, options = {}) => {
+        const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+        const chunkSize = options.chunkSize ?? 256 * 1024;
+        const id = await tauriInvoke("write_start", { filePath: String(filePath) });
+        try {
+          for (let offset = 0; offset < data.length; offset += chunkSize) {
+            if (options.signal?.aborted) throw Object.assign(new Error("write cancelled"), { code: "cancelled" });
+            await tauriInvoke(
+              "write_chunk",
+              data.subarray(offset, offset + chunkSize),
+              { headers: { "x-write-id": String(id) } },
+            );
+          }
+          return await tauriInvoke("write_finish", { id });
+        } catch (error) {
+          await tauriInvoke("write_abort", { id }).catch(() => {});
+          throw error;
+        }
+      },
       onMenuAction: () => () => {},
     };
   }

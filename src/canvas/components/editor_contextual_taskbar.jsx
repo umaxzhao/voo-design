@@ -1316,13 +1316,29 @@ function EditorContextualTaskBar({
         new Promise((resolve) => {
           const target = Math.min(Math.max(0, video.duration - 0.001), Math.max(0, seconds));
           if (Math.abs(video.currentTime - target) < 0.001) return resolve();
+          let settled = false;
+          let timer = 0;
           const done = () => {
-            video.removeEventListener("seeked", done);
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            video.removeEventListener("seeked", onSeeked);
             resolve();
           };
-          video.addEventListener("seeked", done);
+          // `seeked` fires when the decoder has the frame, not necessarily when
+          // the compositor has presented it. Waiting one presented frame keeps
+          // repeated exports bit-identical instead of occasionally drawing the
+          // previous frame.
+          const onSeeked = () => {
+            if (typeof video.requestVideoFrameCallback === "function") {
+              video.requestVideoFrameCallback(() => done());
+            } else {
+              requestAnimationFrame(() => done());
+            }
+          };
+          video.addEventListener("seeked", onSeeked, { once: true });
           video.currentTime = target;
-          setTimeout(done, 800);
+          timer = setTimeout(done, 1200);
         });
       const result = await assembleStoryboardMp4({
         shots: storyboard,

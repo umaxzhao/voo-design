@@ -53,6 +53,21 @@ describe("MCP gateway manager", () => {
     expect(status.url).toBe("http://127.0.0.1:9911/mcp");
   });
 
+  it("moves to the next free port when the configured one is occupied", async () => {
+    const file = stateFile();
+    const tried = [];
+    const startServer = vi.fn(async ({ port }) => {
+      tried.push(port);
+      if (port === 8787) throw Object.assign(new Error("busy"), { code: "EADDRINUSE" });
+      return fakeRuntime(port);
+    });
+    const manager = createMcpGatewayManager({ stateFile: file, startServer });
+    const status = await manager.setEnabled(true);
+    expect(tried).toEqual([8787, 8788]);
+    expect(status).toMatchObject({ running: true, port: 8788 });
+    expect(JSON.parse(fs.readFileSync(file, "utf8")).port).toBe(8788);
+  });
+
   it("restores an enabled gateway after a restart", async () => {
     const file = stateFile();
     const first = createMcpGatewayManager({ stateFile: file, startServer: async ({ port }) => fakeRuntime(port) });

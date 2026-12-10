@@ -39,13 +39,19 @@ Expected: `MCP audit export verified: N entries, fields at,durationMs,errorCode,
 
 ## Build and packaging
 
-1. Build the Windows candidate: `npm run electron:build` followed by `npx electron-builder --win --dir` (or `npm run dist:all` for the full installer set). The Stringers brand index and its generator are tracked (`acfeca78`), so a clean checkout builds without copying untracked files.
-2. Open `resources/app.asar` with `npx asar list` and confirm it contains:
-   - `electron/mcp_gateway_manager.js`
-   - `electron/mcp_server/stdio_server.js`
-   - `electron/mcp_server/tool_catalog.js`
-   - `scripts/mcp-http-server.mjs`
-3. In the renderer bundle (`dist/assets/*.js`) confirm the settings page and the `mcpGateway` preload API are present (`VOO MCP gateway` text, `mcpGateway:status` channel).
+The desktop mainline is Tauri. The Electron r7 Storyboard result is historical evidence only.
+
+1. Build the Windows Tauri candidate (tauri-cli is not a repository dependency):
+
+```powershell
+cargo install tauri-cli --version "^2"
+cd src-tauri
+cargo tauri build
+```
+
+2. In the installed app resources confirm `mcp/tauri-mcp-gateway.mjs`, `mcp/cli-bridge.mjs` and `mcp/mcp-server.mjs` are present (Tauri ships `src-tauri/resources/mcp/`).
+3. In the renderer bundle (`dist/assets/*.js`) confirm the settings page is present (`VOO MCP gateway` text).
+4. The Tauri shim maps `vooDesktop.mcpGateway.*` to the `mcp_gateway_request` Rust command; there is no Electron preload in this build.
 
 ## Settings
 

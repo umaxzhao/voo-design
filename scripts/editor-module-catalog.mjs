@@ -193,7 +193,7 @@ export const EDITOR_MODULES = [
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "src/shared/settings.js",
-      "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs", "tests/e2e/layer-canvas-hover.e2e.mjs",
+      "tests/unit/editor_layers_width.test.js", "tests/unit/layer-order-contracts.test.js", "tests/e2e/layer-order-contract-checks.mjs", "tests/e2e/layer-canvas-hover.e2e.mjs", "tests/e2e/cross-document-paste.e2e.mjs",
       "tests/e2e/duplicate-frame-drag-checks.mjs", "tests/e2e/multiframe-drag-checks.mjs", "tests/unit/frame_fit_to_content.test.js",
       "tests/unit/reparent-moved-roots.test.js", "src/canvas/editor/chrome_sections.js", "tests/unit/nested-group-commands.test.js",
       "src/canvas/editor/editor_engine.js", "src/canvas/editor/scene_model_groups.js",
@@ -207,7 +207,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "editor-layers-composition", "image-layer-window", "frame-alt-duplicate", "frame-reparent-contracts", "nested-placement",
-      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover",
+      "nested-object-lifecycle", "container-command-boundaries", "layers-panel-width", "input-focus-competition", "frame-tool-first-gesture", "layer-canvas-hover", "cross-document-paste",
     ],
     remaining: [
       "Browser File drops are injected DataTransfer events, not Finder/Explorer drag certification.",
@@ -286,7 +286,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_annotations.js", "src/canvas/editor/*text*", "src/canvas/editor/*font*", "src/canvas/editor/drawing_api_shapes.js",
       "src/canvas/components/editor_text*", "src/canvas/components/editor_properties/text*", "tests/unit/text_section_compact.test.jsx",
       "tests/unit/tools_text_pen_shape.test.jsx", "tests/unit/affinity_tool_properties_panel.test.jsx", "tests/unit/text_on_path_engine_ops.test.js",
-      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs",
+      "tests/unit/text-spacing-probe.test.js", "tests/e2e/text-ime-composition.e2e.mjs", "tests/e2e/text-multiline-edit.e2e.mjs",
     ],
     related: [
       "selection", "layout", "compositing", "documents", "platform", "vectors",
@@ -297,7 +297,7 @@ export const EDITOR_MODULES = [
       "text.edit", "text.box-sizing", "text.typography", "text.font-loading", "text.placement-transactions", "text.spacing-probe",
     ],
     suites: [
-      "agent-paint-text", "text-creation-boundaries", "text-ime-composition",
+      "agent-paint-text", "text-creation-boundaries", "text-ime-composition", "text-multiline-edit",
     ],
     remaining: [
       "Physical IME composition, installed-font differences, RTL and arbitrary variable fonts need dedicated acceptance.",
@@ -326,7 +326,7 @@ export const EDITOR_MODULES = [
       "src/shared/hy3d_swift_contract.js", "src/shared/hy3d_swift_client.js",
       "src/canvas/components/image_to_3d_modal.jsx", "src/canvas/components/model3d_preview_modal.jsx",
       "src/canvas/components/settings_hy3d_swift.jsx",
-      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx",
+      "tests/unit/hy3d_swift_manager.test.js", "tests/unit/hy3d_swift_ui.test.jsx", "tests/e2e/image-document-roundtrip.e2e.mjs", "tests/e2e/image-multi-roundtrip.e2e.mjs", "tests/e2e/image-mask-mixed-roundtrip.e2e.mjs", "tests/e2e/image-mask-combos-roundtrip.e2e.mjs",
     ],
     related: [
       "selection", "compositing", "documents", "inspector",
@@ -338,7 +338,7 @@ export const EDITOR_MODULES = [
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
-      "image-export-formats",
+      "image-export-formats", "image-document-roundtrip", "image-multi-roundtrip", "image-mask-mixed-roundtrip", "image-mask-combos-roundtrip",
     ],
     remaining: [
       "Real model/network and hardware memory/FPS gates are separate from offline browser checks; video is excluded from this audit.",
@@ -523,7 +523,7 @@ export const EDITOR_MODULES = [
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
       "agent_cancel_polish", "agent_tools", "agent_pencil_tools", "agent-selection-context", "agent-suggestions", "mint-frame",
-      "mcp_gateway",
+      "mcp_gateway", "html-sanitize", "nano-banana-editor",
     ],
     remaining: [
       "Paid endpoints, authenticated external clients, signed installers and skipped collaboration cases require separate evidence and cannot inherit an offline pass.",

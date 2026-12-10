@@ -51,8 +51,8 @@ describe("onboarding guide agent selection flow", () => {
   });
   afterEach(() => { hooks.active = false; setSetting(ONBOARDING_MODE_KEY, null); });
 
-  it("selects Local by default and restores a saved mode", () => {
-    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LOCAL);
+  it("selects Lightweight by default and restores a saved mode", () => {
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LIGHTWEIGHT);
     setSetting(ONBOARDING_MODE_KEY, ONBOARDING_MODE.LIGHTWEIGHT);
     hooks.values = [];
     draw();
@@ -60,7 +60,7 @@ describe("onboarding guide agent selection flow", () => {
   });
 
   it("shows mode + AI service on step 1, model settings on step 2 in Agent mode, and workspace on final step", () => {
-    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LOCAL);
+    expect(find(StepModeSelect).props.selectedMode).toBe(ONBOARDING_MODE.LIGHTWEIGHT);
     expect(find(StepModeSelect).props.compact).toBeFalsy();
 
     find(StepModeSelect).props.onSelectMode(ONBOARDING_MODE.AGENT);

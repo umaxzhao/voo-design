@@ -315,6 +315,10 @@ describe("VOO Local Engine unified daemon", () => {
     const firstGate = new Promise((resolve) => {
       releaseFirst = resolve;
     });
+    let signalFirstStarted;
+    const firstStarted = new Promise((resolve) => {
+      signalFirstStarted = resolve;
+    });
 
     const server = createLocalEngineServer({
       port: 0,
@@ -325,7 +329,10 @@ describe("VOO Local Engine unified daemon", () => {
       jobHandlers: {
         image: async (input, { jobId }) => {
           executionOrder.push(`start:${input.tag}`);
-          if (input.tag === "first") await firstGate;
+          if (input.tag === "first") {
+            signalFirstStarted();
+            await firstGate;
+          }
           executionOrder.push(`end:${input.tag}`);
           return { ok: true, jobId, tag: input.tag };
         },
@@ -358,7 +365,9 @@ describe("VOO Local Engine unified daemon", () => {
     expect(cancelRes.status).toBe(200);
     expect((await cancelRes.json()).job.status).toBe("cancelled");
 
-    // Only j1 should have started so far
+    // Only j1 should have started so far; wait for the queue to actually start it
+    // instead of assuming it has run by the time the HTTP calls return.
+    await firstStarted;
     expect(executionOrder).toEqual(["start:first"]);
     releaseFirst();
 

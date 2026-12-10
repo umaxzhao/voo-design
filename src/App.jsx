@@ -132,7 +132,7 @@ export default function App() {
   const { t } = useI18n();
   useEffect(() => {
     const desktop = window.vooDesktop;
-    if (!desktop?.takePendingVooFiles || desktop.platform !== "darwin") return undefined;
+    if (!desktop?.takePendingVooFiles) return undefined;
     let active = true;
     let draining = false;
     let requested = false;
