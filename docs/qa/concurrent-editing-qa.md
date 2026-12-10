@@ -1,10 +1,15 @@
-# 并发编辑 QA 报告（冲突提示修复后）
+# 并发编辑 QA 报告（冲突提示 + 剩余风险修复）
 
-范围：同一文档在两个编辑器实例中同时打开、分别编辑并保存时的持久化行为。未涉及导入导出、迁移、崩溃恢复或大文档性能。
+范围：同一文档在两个编辑器实例中同时打开、分别编辑并保存时的持久化行为，以及保存冲突修复留下的三个风险。未涉及导入导出、迁移、崩溃恢复。
 
 ## 结论
 
-**已修复静默覆盖**。保存到原路径前会比较“加载时的文件指纹”和“当前磁盘指纹”；不一致时给出三个选择：**覆盖 / 另存为冲突副本 / 取消**。不再无提示地丢弃先保存者的修改。
+- **静默覆盖已修复**：保存到原路径前比较“加载时的文件指纹”和“当前磁盘指纹”，不一致时提供
+  **覆盖 / 另存为冲突副本 / 取消** 三个选择。
+- **本轮处理了三个剩余风险**：写入期间的竞态（临时文件 + 重校验 + rename）、整文件哈希成本
+  （mtime+size 预检，仅在元数据变化时哈希）、其他打开路径的指纹记录。
+- 仍有一个物理上无法完全消除的小窗口（重校验到 rename 之间），以及 FSA 路径只能写后校验；
+  详见“剩余风险”。
 
 ## 修复前基线（提交 dfb48413）
 
@@ -16,70 +21,103 @@
 | A 保存后 | `alpha from A` / `Label A edited` | `beta original` |
 | B 基于旧副本保存后 | **`alpha original`（A 的编辑丢失）** | `beta from B` |
 
-旧测试连续两次 1/1 通过（775ms、725ms），`window.confirm` 从未被调用。该用例已改写为下表的选择分支测试。
+旧测试连续两次 1/1 通过（775ms、725ms），`window.confirm` 从未被调用。
 
-## 修复内容
+## 核心修复
 
-- 打开 `.voo` 时对实际字节计算 SHA-256 指纹（含长度），通过
-  `loadVooProject({ fileFingerprint })` 存入 `design_store.fileFingerprint`；
-  该字段加入标签页快照字段，切换文档不会丢失。
-- 保存到原路径时（Save As / 导出不检查）重新读取磁盘字节并比较指纹：
-  Electron 走 `window.electronAPI.readFileBytes`，File System Access 走
-  `handle.getFile()`，其余走 `workspaceStorage.readFileBytes`。
-- 指纹不一致时调用 `conflictResolver`（`saveVooProject` 可注入，测试即用此入口）：
-  - Electron 默认走新增的原生三按钮对话框：`dialog:saveConflict` IPC →
-    `preload.confirmSaveConflict`，文案在 `electron/native-messages.cjs`（中/英）。
+- 打开文件时对实际字节计算 SHA-256 指纹（含长度）并记录 mtime+size 戳，存入
+  `design_store.fileFingerprint` / `fileStamp`；两者都加入标签页快照字段。
+- 保存到原路径时（Save As / 导出不检查）先比较 mtime+size；相同则跳过哈希，不同才读取
+  磁盘字节并比较指纹。读取来源依次为 `electronAPI.readFileBytes`、FSA
+  `handle.getFile()`、`workspaceStorage.readFileBytes`。
+- 指纹不一致时调用 `conflictResolver`（`saveVooProject` 可注入）：
+  - Electron 默认走原生三按钮对话框：`dialog:saveConflict` IPC →
+    `preload.confirmSaveConflict`，文案在 `electron/native-messages.cjs`（中/英）；
   - 浏览器无原生对话框时用两次确认暴露三个结果。
-- 选择结果：
-  - `overwrite`：写入原路径，并更新已保存指纹；
-  - `copy`：写入同目录的 `<名称> (conflicted copy <时间戳>).voo`，当前会话切换到该副本；
-  - `cancel`：不写任何文件，文档保持 dirty。
+- `overwrite` 写回原路径；`copy` 写入 `<名称> (conflicted copy <时间戳>).voo` 并切换为当前文件；
+  `cancel` 不写文件并保持 dirty。
 
-## 修复后行为表
+## 本轮修复的三个风险
+
+### 1) 检查与写入之间的 TOCTOU
+
+- Electron 保存改为：把字节写到同目录临时文件 → 重新检查目标文件 → `rename` 覆盖。
+  新增 `fs:rename` / `fs:unlink` IPC（`electron/main.cjs`、`electron/preload.cjs`）。
+- 重校验同样先用 mtime+size，戳变化才哈希。若写入期间目标又被其他窗口修改，会再次弹出
+  三选一（参数带 `duringWrite: true`）；取消会删除临时文件并保留对方版本。
+- 测试：在临时文件写入的回调里模拟另一个窗口改写目标，resolver 第一次返回 overwrite、
+  第二次返回 cancel；断言第二次提示带 `duringWrite`，目标保留外部写入的字节，临时文件被删除。
+
+### 2) 整文件哈希成本
+
+- 在 20k 节点、130.9 MB 文档上实测：SHA-256 **54–56 ms**，stat **0.05–0.08 ms**
+  （约 700–1100 倍差距），且哈希还需要完整读取文件。
+- 因此加入 mtime+size 预检：戳未变时完全不读文件；戳变化时才哈希，避免“只是 touch”被误报冲突。
+- 测试：未变化时 `readFileBytes` 一次都没有调用；只改 mtime 不改内容时哈希执行一次、resolver
+  未被调用、保存成功。
+
+### 3) 其他打开路径的指纹
+
+- `openVooSource()` 现在在分支前统一计算指纹和戳，并传给 `.voo`、SVG、PSD、Figma、Pen 的
+  `loadVooProject`，不再只有 `.voo` 记录。
+- 测试：打开 SVG 后断言 store 中的 `fileFingerprint`（sha256）与 `fileStamp` 对应磁盘内容。
+- 仍未覆盖：位图导入（不是文档）、功能上线前已打开的旧会话（无指纹）、无路径的下载保存、
+  以及 FSA 路径只能写后校验（见下）。
+
+## 行为表
 
 | 场景 / 选择 | 原文件 | 冲突副本 | 当前 store | 测试断言 |
 | --- | --- | --- | --- | --- |
-| `overwrite` | B 的完整文档（A 的修改按用户选择被覆盖） | 无 | 仍指向原路径，`isDirty=false` | 原文件 node-a 回到 `alpha original`、node-b 为 `beta from B`；重开与 B 文档深度相等 |
-| `copy` | **保持不变，仍是 A 的版本** | 包含 B 的版本 | 指向副本路径，`isDirty=false` | 原文件与 A 保存后字节完全相同；副本中 node-a 为 `alpha original`、node-b 为 `beta from B`；重开副本与 B 文档深度相等 |
-| `cancel` | 保持不变，仍是 A 的版本 | 无 | 仍指向原路径，`isDirty=true` | 返回 `{canceled:true, conflict:true}`；没有第二次写入 |
-| 未发生外部修改 | 正常写入 | 无 | 正常更新 | resolver 未被调用 |
-| 未注入 resolver | 原生对话框 | — | — | `confirmSaveConflict` 收到 `{fileName:"concurrent.voo", filePath:"/shared/concurrent.voo"}`，返回 cancel 后不写入 |
+| `overwrite` | B 的完整文档（A 的修改按用户选择被覆盖） | 无 | 原路径，`isDirty=false` | 原文件 node-a 为 `alpha original`、node-b 为 `beta from B`；重开与 B 文档深度相等 |
+| `copy` | **保持不变，仍是 A 的版本** | 包含 B 的版本 | 副本路径，`isDirty=false` | 原文件与 A 保存后字节完全相同；副本重开与 B 文档深度相等 |
+| `cancel` | 保持不变，仍是 A 的版本 | 无 | 原路径，`isDirty=true` | `{canceled:true, conflict:true}`，没有第二次写入 |
+| mtime 被 touch、内容未变 | 正常写入 | 无 | 正常更新 | 哈希执行一次，resolver 未被调用 |
+| 写入期间文件再次变化 | 保留外部写入的版本 | 无（本次选择 cancel） | 保持 dirty | resolver 被调用两次，第二次 `duringWrite:true`；临时文件被删除 |
+| 未发生外部修改 | 正常写入 | 无 | 正常更新 | 不读取整文件，resolver 未被调用 |
+| 未注入 resolver | 原生对话框 | — | — | `confirmSaveConflict` 收到 `{fileName, filePath}`，cancel 后不写入 |
+| 非 `.voo` 打开（SVG） | — | — | 记录指纹与戳 | `fileFingerprint` 为 sha256，`fileStamp` 等于磁盘 mtime:size |
 
 ## 测试与两次结果
 
-`tests/unit/concurrent_editing_qa.test.js`（5 个用例）：两个实例是两套独立模块图和 Zustand store
-（显式断言不相等），共享同一个文件 Map。A 先保存，B 仍持有打开时的旧副本，再按不同选择保存。
+`tests/unit/concurrent_editing_qa.test.js`（8 个用例）：两个实例是两套独立模块图和 Zustand
+store（显式断言不相等），共享同一个文件 Map 与 stat 表。
 
 ```
-RUN 1: ✓ tests/unit/concurrent_editing_qa.test.js (5 tests) 1271ms
-       Tests 5 passed (5) | Duration 1.48s
+RUN 1: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1402ms
+       Tests 8 passed (8) | Duration 1.62s
 
-RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (5 tests) 1171ms
-       Tests 5 passed (5) | Duration 1.38s
+RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (8 tests) 1554ms
+       Tests 8 passed (8) | Duration 1.75s
 ```
 
-相关回归（本任务内运行，89 个既有用例全部通过）：`voo_file_save`(8)、`roundtrip`(16)、
-`multi_document_tabs`(8)、`snapshot_io`(5)、`open-project`(16)、
+相关回归（本任务内运行，97 个用例全部通过，含新增 8 个）：`voo_file_save`(8)、
+`roundtrip`(16)、`multi_document_tabs`(8)、`snapshot_io`(5)、`open-project`(16)、
 `workspace_dashboard_integration`(11)、`adversarial_workspace_file_actions_challenge`(24)、
-`large_document_qa`(1，峰值 RSS 增量 1646–1808 MB，仍低于其 2048 MB 预算)。
+`large_document_qa`(1)。
+
+20k 节点 / 130.9 MB 大文档的多次实测：保存 941–1191 ms、重开 667–1059 ms、
+峰值 RSS 增量 1598–1642 MB（预算 2048 MB）、SHA-256 54–56 ms、stat 0.05–0.08 ms。
 
 ## 剩余风险
 
-- 指纹在打开和保存时都要读取并哈希整个文件；大文档保存会多一次完整读取（本次大文档用例仍通过预算，但余量变小）。
-- 检查与写入之间仍有 TOCTOU 窗口；真正的原子比较写入需要存储层支持 CAS。
-- 只对 `.voo` 打开路径记录指纹；PSD/Fig/Pen 等“写回源文件”的保存仍不检查外部修改。
+- 重校验与 rename 之间仍有极小的 TOCTOU 窗口；真正的原子比较写入需要存储层 CAS 支持。
+- File System Access 路径没有原子 rename，只能在写完后重读校验；发现并发修改时返回
+  `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。
+- 首次保存到“已变化”的文件时仍需要一次完整哈希；无 stat 支持的主机也只能回退到哈希。
 
 ## 改动文件
 
 产品代码：
 
-- `src/canvas/store/project_io.js`（指纹、冲突比较、三种选择）
-- `src/store/design_store.js`（`fileFingerprint` 状态、标签页快照与重置）
-- `electron/main.cjs`、`electron/preload.cjs`、`electron/native-messages.cjs`（原生三按钮对话框）
+- `src/canvas/store/project_io.js`（指纹、戳、预检、临时文件 + 重校验、三种选择）
+- `src/store/design_store.js`（`fileFingerprint` / `fileStamp` 状态、标签页快照与重置）
+- `electron/main.cjs`、`electron/preload.cjs`（`fs:stat` / `fs:rename` / `fs:unlink` 与原生冲突对话框）
+- `electron/native-messages.cjs`（中/英文案）
 - `src/shared/i18n/extended-en.js`、`src/shared/i18n/extended-zh.js`（浏览器回退文案）
 
 测试与报告：
 
 - `tests/unit/concurrent_editing_qa.test.js`
+- `tests/unit/large_document_qa.test.js`（增加 SHA-256 / stat 计时）
 - `docs/qa/concurrent-editing-qa.md`（本报告）

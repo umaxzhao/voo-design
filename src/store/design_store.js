@@ -38,7 +38,7 @@ const DOCUMENT_FIELDS = [
   "nodes", "edges", "images", "editingNodeId", "editingNodeIds", "editingGroupId",
   "editorCamera", "editorArtboardLayouts", "editorPageCameras", "editorPageSession",
   "pendingArtboardFitId", "filePath", "fileHandle", "fileName", "fileFingerprint",
-  "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
+  "fileStamp", "figSource", "psdSource", "isDirty", "canvasBackgroundColor", "editingPresentationId",
   "undoStack", "redoStack",
 ];
 let documentCounter = 0;
@@ -79,7 +79,7 @@ export const useDesignStore = create((set, get) => {
     const id = `document-${++documentCounter}`;
     set(state => ({ activeDocumentId: id, openDocuments: [...state.openDocuments, { id }],
       edges: [], images: {}, figSource: null, psdSource: null, canvasBackgroundColor: WORKSPACE_BACKGROUND,
-      fileFingerprint: null, pendingEditorCameraRestore: false,
+      fileFingerprint: null, fileStamp: null, pendingEditorCameraRestore: false,
       streamingPreview: null, streamingPreviewNodeId: null, undoStack: [], redoStack: [] }));
   },
   switchDocument: (id) => {
@@ -120,6 +120,7 @@ export const useDesignStore = create((set, get) => {
         filePath: null,
         fileHandle: null,
         fileFingerprint: null,
+        fileStamp: null,
         isDirty: false,
         pendingEditorCameraRestore: false,
         undoStack: [],
@@ -162,6 +163,8 @@ export const useDesignStore = create((set, get) => {
   fileName: "Untitled.voo",
   /** Content fingerprint of the bytes last loaded from / written to disk. */
   fileFingerprint: null,
+  /** Cheap mtime+size pre-check for `fileFingerprint`; null when unavailable. */
+  fileStamp: null,
   canvasBackgroundColor: WORKSPACE_BACKGROUND,
   setCanvasBackgroundColor: (color) => set({ canvasBackgroundColor: color, isDirty: true }),
   /** The Figma envelope a `.fig` was opened from; saving writes back in the same schema. */
@@ -654,6 +657,7 @@ export const useDesignStore = create((set, get) => {
   setFilePath: (filePath) => set({ filePath }),
   setFileHandle: (fileHandle) => set({ fileHandle }),
   setFileFingerprint: (fileFingerprint) => set({ fileFingerprint }),
+  setFileStamp: (fileStamp) => set({ fileStamp }),
   setIsDirty: (isDirty) => set({ isDirty }),
   // With no open document there is no canvas to go back to, so the welcome page stays.
   setWelcomeOpen: (welcomeOpen) => set(state => (!welcomeOpen && !state.activeDocumentId ? {} : { welcomeOpen })),
@@ -715,7 +719,7 @@ export const useDesignStore = create((set, get) => {
     });
   },
 
-  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, fileFingerprint = null, figSource = null, psdSource = null }) => {
+  loadVooProject: ({ vooData, filePath = null, fileName = "Untitled.voo", fileHandle = null, fileFingerprint = null, fileStamp = null, figSource = null, psdSource = null }) => {
     const doc = vooData?.document;
     if (!doc) return;
     const incomingImages = {
@@ -793,6 +797,7 @@ export const useDesignStore = create((set, get) => {
         fileName,
         fileHandle,
         fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -821,6 +826,7 @@ export const useDesignStore = create((set, get) => {
         fileName,
         fileHandle,
         fileFingerprint,
+        fileStamp,
         isDirty: false,
         welcomeOpen: false,
       });
@@ -878,6 +884,7 @@ export const useDesignStore = create((set, get) => {
       filePath: null,
       fileHandle: null,
       fileFingerprint: null,
+      fileStamp: null,
       fileName,
       isDirty: false,
       welcomeOpen: false,

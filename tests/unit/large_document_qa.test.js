@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import {
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -187,6 +188,13 @@ describe("large-document persistence", () => {
         electronAPI: {
           saveFileDialog: async () => savedPath,
           writeFileBytes: async (path, data) => writeFileSync(path, data),
+          readFileBytes: async (path) => readFileSync(path),
+          statFile: async (path) => {
+            const info = statSync(path);
+            return { mtimeMs: info.mtimeMs, size: info.size };
+          },
+          renameFile: async (from, to) => renameSync(from, to),
+          deleteFile: async (path) => rmSync(path, { force: true }),
         },
       });
       const engine = {
@@ -211,6 +219,13 @@ describe("large-document persistence", () => {
       expect(saveResult.filePath).toBe(savedPath);
       const savedSize = statSync(savedPath).size;
       const savedBytes = readFileSync(savedPath);
+      // What the mtime+size pre-check avoids paying on an unchanged save.
+      const statStart = performance.now();
+      statSync(savedPath);
+      const statMs = performance.now() - statStart;
+      const hashStart = performance.now();
+      await globalThis.crypto.subtle.digest("SHA-256", savedBytes);
+      const hashMs = performance.now() - hashStart;
 
       // --- reopen and compare every field --------------------------------
       const reopenStart = performance.now();
@@ -259,7 +274,7 @@ describe("large-document persistence", () => {
       const heapUsedMb = process.memoryUsage().heapUsed / 1024 / 1024;
 
       console.log(
-        `large-document: nodes=${migratedDoc.nodes.length} size=${(savedSize / 1024 / 1024).toFixed(1)}MB save=${saveMs.toFixed(0)}ms reopen=${reopenMs.toFixed(0)}ms peakRSS=${peakMemoryMb.toFixed(0)}MB deltaRSS=${peakDeltaMb.toFixed(0)}MB heap=${heapUsedMb.toFixed(0)}MB (baseline heap ${(baselineHeap / 1024 / 1024).toFixed(0)}MB)`,
+        `large-document: nodes=${migratedDoc.nodes.length} size=${(savedSize / 1024 / 1024).toFixed(1)}MB save=${saveMs.toFixed(0)}ms reopen=${reopenMs.toFixed(0)}ms sha256=${hashMs.toFixed(0)}ms stat=${statMs.toFixed(2)}ms peakRSS=${peakMemoryMb.toFixed(0)}MB deltaRSS=${peakDeltaMb.toFixed(0)}MB heap=${heapUsedMb.toFixed(0)}MB (baseline heap ${(baselineHeap / 1024 / 1024).toFixed(0)}MB)`,
       );
 
       expect(savedSize).toBeGreaterThan(FILE_SIZE_MIN_BYTES);

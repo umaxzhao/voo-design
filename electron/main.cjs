@@ -196,6 +196,22 @@ ipcMain.handle("fs:writeFile", async (_, filePath, content) => {
   return true;
 });
 
+ipcMain.handle("fs:stat", async (_, filePath) => {
+  const stat = await fs.promises.stat(filePath);
+  return { size: stat.size, mtimeMs: stat.mtimeMs };
+});
+
+// Save-conflict handling stages bytes beside the target, then renames them in.
+ipcMain.handle("fs:rename", async (_, fromPath, toPath) => {
+  await fs.promises.rename(fromPath, toPath);
+  return true;
+});
+
+ipcMain.handle("fs:unlink", async (_, filePath) => {
+  await fs.promises.rm(filePath, { force: true });
+  return true;
+});
+
 // A save whose file changed on disk must ask before replacing the other copy.
 ipcMain.handle("dialog:saveConflict", async (event, { fileName } = {}) => {
   const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;

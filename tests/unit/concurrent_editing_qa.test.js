@@ -1,12 +1,12 @@
 /**
  * Concurrent-editing QA: the same document open in two app instances that
- * share one storage layer (the file map stands in for two windows sharing the
- * same workspace file).
+ * share one storage layer (the file map + stats stand in for two windows
+ * sharing the same workspace file).
  *
  * Each instance is a fresh module graph with its own Zustand store. Both open
  * the same bytes before either saves; A saves first, then B (still on its
- * stale copy) saves. The tests pin every answer to the conflict prompt:
- * overwrite, save-as-conflicted-copy, cancel, plus the no-conflict path.
+ * stale copy) saves. The tests pin every answer to the conflict prompt,
+ * the mtime+size pre-check, and the re-check that closes the write race.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeVooBinary } from "../../src/canvas/store/voo_binary.js";
@@ -14,7 +14,24 @@ import { decodeVooBinary } from "../../src/canvas/store/voo_binary.js";
 const SHARED_PATH = "/shared/concurrent.voo";
 
 let sharedFiles;
+let sharedStats;
+let clock;
 let writes;
+let renames;
+let deletions;
+
+function putFile(path, bytes, mtimeMs = ++clock) {
+  const data = new Uint8Array(bytes);
+  sharedFiles.set(path, data);
+  sharedStats.set(path, { mtimeMs, size: data.length });
+  return data;
+}
+
+function touchFile(path, mtimeMs = ++clock) {
+  const stat = sharedStats.get(path);
+  if (!stat) throw new Error(`touch: missing ${path}`);
+  sharedStats.set(path, { ...stat, mtimeMs });
+}
 
 function seedDocumentBytes() {
   const document = {
@@ -78,6 +95,14 @@ function seedDocumentBytes() {
   );
 }
 
+const seedSvgBytes = () =>
+  new TextEncoder().encode(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">' +
+      '<rect id="svg-rect" x="5" y="6" width="20" height="10" fill="#ff0000"/>' +
+      '<text id="svg-text" x="8" y="40" font-size="12" fill="#111111">hello svg</text>' +
+      "</svg>",
+  );
+
 /** One editor instance: its own module graph and store, no shared singletons. */
 async function createAppInstance() {
   vi.resetModules();
@@ -86,12 +111,12 @@ async function createAppInstance() {
   return { storeModule, projectIo };
 }
 
-async function openIn(instance, bytes) {
+async function openIn(instance, bytes, name = "concurrent.voo") {
   const result = await instance.projectIo.openVooProject({
     store: instance.storeModule.useDesignStore.getState(),
     pickedSource: {
       bytes,
-      name: "concurrent.voo",
+      name,
       path: SHARED_PATH,
       handle: null,
     },
@@ -169,6 +194,9 @@ async function twoWindowsWithStaleB() {
   expect(appB.storeModule.useDesignStore.getState().fileFingerprint).toBe(
     appA.storeModule.useDesignStore.getState().fileFingerprint,
   );
+  expect(appB.storeModule.useDesignStore.getState().fileStamp).toBe(
+    appA.storeModule.useDesignStore.getState().fileStamp,
+  );
 
   const docA = editNode(appA, openedA.pageId, openedA.doc, "node-a", {
     text: "alpha from A",
@@ -179,33 +207,61 @@ async function twoWindowsWithStaleB() {
   const afterA = sharedFiles.get(SHARED_PATH);
   expect(storedNode(afterA, "node-a").text).toBe("alpha from A");
   expect(storedNode(afterA, "node-b").text).toBe("beta original");
-  // B's loaded fingerprint still describes the pre-A file.
+  // B's loaded fingerprint/stamp still describe the pre-A file.
   expect(appB.storeModule.useDesignStore.getState().fileFingerprint).not.toBe(
     appA.storeModule.useDesignStore.getState().fileFingerprint,
+  );
+  expect(appB.storeModule.useDesignStore.getState().fileStamp).not.toBe(
+    appA.storeModule.useDesignStore.getState().fileStamp,
   );
 
   const docB = editNode(appB, openedB.pageId, openedB.doc, "node-b", {
     text: "beta from B",
     name: "Label B edited",
   });
+  // Later assertions describe B's save only.
+  writes.length = 0;
+  renames.length = 0;
+  deletions.length = 0;
   return { appA, appB, openedA, openedB, afterA, docA, docB };
 }
 
 beforeEach(() => {
-  sharedFiles = new Map([[SHARED_PATH, seedDocumentBytes()]]);
+  clock = 1000;
   writes = [];
+  renames = [];
+  deletions = [];
+  sharedFiles = new Map();
+  sharedStats = new Map();
+  putFile(SHARED_PATH, seedDocumentBytes());
   vi.stubGlobal("window", {
     confirm: vi.fn(() => true),
     electronAPI: {
       saveFileDialog: async () => SHARED_PATH,
-      writeFileBytes: async (path, data) => {
-        sharedFiles.set(path, new Uint8Array(data));
+      writeFileBytes: vi.fn(async (path, data) => {
+        putFile(path, data);
         writes.push(path);
-      },
-      readFileBytes: async (path) => {
+      }),
+      readFileBytes: vi.fn(async (path) => {
         if (!sharedFiles.has(path)) throw new Error(`ENOENT: ${path}`);
         return sharedFiles.get(path);
-      },
+      }),
+      statFile: vi.fn(async (path) => sharedStats.get(path) ?? null),
+      renameFile: vi.fn(async (from, to) => {
+        if (!sharedFiles.has(from)) throw new Error(`ENOENT: ${from}`);
+        const bytes = sharedFiles.get(from);
+        const stat = sharedStats.get(from);
+        sharedFiles.delete(from);
+        sharedStats.delete(from);
+        sharedFiles.set(to, bytes);
+        sharedStats.set(to, { ...stat, mtimeMs: ++clock });
+        renames.push([from, to]);
+      }),
+      deleteFile: vi.fn(async (path) => {
+        sharedFiles.delete(path);
+        sharedStats.delete(path);
+        deletions.push(path);
+      }),
     },
   });
 });
@@ -245,7 +301,7 @@ describe("concurrent editing of one document", () => {
     expect(saveB).toMatchObject({ success: true, conflictCopy: true });
     expect(saveB.filePath).not.toBe(SHARED_PATH);
     expect(saveB.filePath).toMatch(/\(conflicted copy .+\)\.voo$/);
-    expect(writes).toEqual([SHARED_PATH, saveB.filePath]);
+    expect(renames).toEqual([]);
 
     // The other window's file is untouched...
     expect(sharedFiles.get(SHARED_PATH)).toEqual(afterA);
@@ -278,7 +334,7 @@ describe("concurrent editing of one document", () => {
 
     expect(resolver).toHaveBeenCalledOnce();
     expect(saveB).toMatchObject({ canceled: true, conflict: true });
-    expect(writes).toEqual([SHARED_PATH]);
+    expect(writes).toEqual([]);
     expect(sharedFiles.size).toBe(1);
     expect(sharedFiles.get(SHARED_PATH)).toEqual(afterA);
     expect(storedNode(sharedFiles.get(SHARED_PATH), "node-a").text).toBe(
@@ -287,21 +343,70 @@ describe("concurrent editing of one document", () => {
     expect(appB.storeModule.useDesignStore.getState().isDirty).toBe(true);
   });
 
-  it("no conflict: saves normally without prompting when the file did not change", async () => {
+  it("no conflict: skips the hash when mtime+size is unchanged", async () => {
     const appA = await createAppInstance();
     const initial = sharedFiles.get(SHARED_PATH);
     const opened = await openIn(appA, initial);
     const edited = editNode(appA, opened.pageId, opened.doc, "node-b", {
       text: "beta only editor",
     });
+    window.electronAPI.readFileBytes.mockClear();
     const resolver = vi.fn(async () => "cancel");
     const saved = await saveFrom(appA, opened.pageId, edited, resolver);
 
     expect(resolver).not.toHaveBeenCalled();
     expect(saved).toMatchObject({ success: true, filePath: SHARED_PATH });
+    // The stat stamp matched, so the 100+ MB document was never re-read.
+    expect(window.electronAPI.readFileBytes).not.toHaveBeenCalled();
     expect(storedNode(sharedFiles.get(SHARED_PATH), "node-b").text).toBe(
       "beta only editor",
     );
+  });
+
+  it("touch only: a changed mtime falls back to the hash and finds no conflict", async () => {
+    const appA = await createAppInstance();
+    const initial = sharedFiles.get(SHARED_PATH);
+    const opened = await openIn(appA, initial);
+    touchFile(SHARED_PATH); // another process touched the file, content same
+    const edited = editNode(appA, opened.pageId, opened.doc, "node-b", {
+      text: "beta after touch",
+    });
+    window.electronAPI.readFileBytes.mockClear();
+    const resolver = vi.fn(async () => "cancel");
+    const saved = await saveFrom(appA, opened.pageId, edited, resolver);
+
+    expect(resolver).not.toHaveBeenCalled();
+    expect(window.electronAPI.readFileBytes).toHaveBeenCalledOnce();
+    expect(saved).toMatchObject({ success: true, filePath: SHARED_PATH });
+  });
+
+  it("write race: re-checks after staging and cancels when the file changes mid-write", async () => {
+    const { appB, openedB, docB } = await twoWindowsWithStaleB();
+    const injected = new TextEncoder().encode("external write during save");
+    const baseWrite = window.electronAPI.writeFileBytes.getMockImplementation();
+    window.electronAPI.writeFileBytes.mockImplementation(async (path, data) => {
+      await baseWrite(path, data);
+      if (path.endsWith(".tmp")) {
+        // Another window lands a write after our check, while we stage bytes.
+        putFile(SHARED_PATH, injected);
+      }
+    });
+    const resolver = vi
+      .fn()
+      .mockResolvedValueOnce("overwrite")
+      .mockResolvedValueOnce("cancel");
+    const saveB = await saveFrom(appB, openedB.pageId, docB, resolver);
+
+    expect(resolver).toHaveBeenCalledTimes(2);
+    expect(resolver.mock.calls[1][0]).toMatchObject({
+      filePath: SHARED_PATH,
+      duringWrite: true,
+    });
+    expect(saveB).toMatchObject({ canceled: true, conflict: true });
+    // The other window's bytes are not replaced, and our staged file is gone.
+    expect(sharedFiles.get(SHARED_PATH)).toEqual(injected);
+    expect(deletions).toHaveLength(1);
+    expect(deletions[0]).toMatch(/\.tmp$/);
   });
 
   it("uses the native three-choice dialog when no resolver is supplied", async () => {
@@ -316,5 +421,19 @@ describe("concurrent editing of one document", () => {
       }),
     );
     expect(saveB).toMatchObject({ canceled: true, conflict: true });
+  });
+
+  it("records the fingerprint for a non-.voo open path (SVG)", async () => {
+    const svgBytes = seedSvgBytes();
+    putFile(SHARED_PATH, svgBytes);
+    const app = await createAppInstance();
+    await openIn(app, svgBytes, "shape.svg");
+
+    const state = app.storeModule.useDesignStore.getState();
+    expect(state.filePath).toBe(SHARED_PATH);
+    expect(state.fileFingerprint).toMatch(/^sha256:/);
+    expect(state.fileStamp).toBe(
+      `${sharedStats.get(SHARED_PATH).mtimeMs}:${svgBytes.length}`,
+    );
   });
 });
