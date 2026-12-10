@@ -117,15 +117,84 @@ describe("VOO Cloud Vertex AI agent provider", () => {
     );
   });
 
+  it("requires sign-in for SubQ and routes it separately from the OpenCode trial", async () => {
+    const selection = "credits::subq-savant-latest";
+    await expect(resolveAgentProvider(selection)).rejects.toMatchObject({ code: "notSignedIn" });
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "tok_test_subq");
+    expect((await resolveAgentProvider(selection)).config).toMatchObject({
+      apiKey: "tok_test_subq",
+      baseUrl: "https://voo.run/v1/ai/subq/v1",
+      model: "subq-savant-latest",
+    });
+    expect(isSupportedCloudModel({ id: "subq-savant-latest", upstream: "subq" })).toBe(true);
+    expect(isSupportedCloudModel({ id: "subq-savant-latest", upstream: "opencode" })).toBe(false);
+  });
+
   it("resolves credits::gpt-6-luna to VOO Cloud OpenAI gateway and accepts it in cloud catalog", async () => {
     globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "tok_test_openai");
     const resolved = await resolveAgentProvider("credits::gpt-6-luna");
     expect(resolved.config.model).toBe("gpt-6-luna");
     expect(resolved.config.apiKey).toBe("tok_test_openai");
     expect(resolved.config.baseUrl).toBe("https://voo.run/v1/ai/openai/v1");
+    expect(resolved.config.protocol).toBe("openai-responses");
     expect(
       isSupportedCloudModel({ id: "gpt-6-luna", kind: "text", upstream: "openai" }),
     ).toBe(true);
+  });
+
+  it.each([
+    ["claude-fable-5-2", "corecode/v1"],
+    ["gpt-6.2-sol", "openai/v1"],
+    ["gpt-6.2-astra", "openai/v1"],
+    ["deepseek-v4.1-flash-1017", "dashscope/compatible-mode/v1"],
+    ["MiniMax/MiniMax-M4", "dashscope/compatible-mode/v1"],
+    ["doubao-seed-2-1-pro-260915", "ark/api/v3"],
+  ])("routes paid model %s through %s", async (model, route) => {
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "test-voo-session");
+    const resolved = await resolveAgentProvider(`credits::${model}`);
+    expect(resolved.config).toMatchObject({
+      apiKey: "test-voo-session",
+      baseUrl: `https://voo.run/v1/ai/${route}`,
+      model,
+    });
+  });
+
+  it("converts Codex tool turns and streams Responses text and function calls", async () => {
+    globalThis.localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, "test-voo-session");
+    const { config, streamStep } = await resolveAgentProvider("credits::gpt-6.2-astra");
+    const fetchMock = vi.fn(async () => new Response([
+      { type: "response.output_text.delta", delta: "Done" },
+      { type: "response.output_item.done", output_index: 2, item: {
+        type: "function_call", call_id: "call_new", name: "read", arguments: "{}",
+      } },
+      { type: "response.completed" },
+    ].map((event) => `data: ${JSON.stringify(event)}\n\n`).join("")));
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      const result = await streamStep({
+        config,
+        messages: [
+          { role: "user", content: "Read the canvas" },
+          { role: "assistant", tool_calls: [{ id: "call_old", function: { name: "read", arguments: "{}" } }] },
+          { role: "tool", tool_call_id: "call_old", content: "Ready" },
+        ],
+        tools: [{ type: "function", function: { name: "read", parameters: { type: "object" } } }],
+      });
+      expect(result).toEqual({ text: "Done", toolCalls: [{ id: "call_new", name: "read", arguments: "{}" }] });
+      const [[url, request]] = fetchMock.mock.calls;
+      expect(url).toBe("https://voo.run/v1/ai/openai/v1/responses");
+      expect(JSON.parse(request.body)).toMatchObject({
+        store: false,
+        input: [
+          { role: "user", content: "Read the canvas" },
+          { type: "function_call", call_id: "call_old" },
+          { type: "function_call_output", call_id: "call_old", output: "Ready" },
+        ],
+        tools: [{ type: "function", name: "read", strict: false }],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 
   it("converts OpenAI chat messages and tools into Vertex AI payload and streams SSE", async () => {

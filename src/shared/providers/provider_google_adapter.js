@@ -83,6 +83,7 @@ export function isGoogleImageModel(model) {
     lower === "gemini-2.5-flash-image" ||
     lower === "gemini-3.1-flash-lite-image" ||
     lower === "gemini-3.1-flash-image-preview" ||
+    lower === "gemini-nano-banana-3" ||
     lower.includes("gemini") && lower.includes("image")
   );
 }
@@ -230,6 +231,9 @@ export async function submitGoogleImageJob({
         parts,
       },
     ],
+    ...(model === "gemini-nano-banana-3" ? {
+      generationConfig: { responseModalities: ["IMAGE"] },
+    } : {}),
   };
 
   const controller = new AbortController();

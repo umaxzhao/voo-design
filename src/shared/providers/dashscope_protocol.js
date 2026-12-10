@@ -213,6 +213,20 @@ function buildVideoMedia(request) {
 function buildVideoBody(request) {
   const media = buildVideoMedia(request);
   const model = (request.model ?? "").toLowerCase();
+  if (model === "happywan" || model === "happywan-prime") {
+    return {
+      model: request.model,
+      input: compact({ prompt: request.prompt, media }),
+      parameters: compact({
+        reference_task_type: "auto",
+        resolution: videoResolution(request.resolution),
+        ratio: media ? "adaptive" : request.aspect_ratio,
+        duration: request.duration ?? 5,
+        audio: request.audio,
+        watermark: request.watermark,
+      }),
+    };
+  }
   const isReferenceToVideo = model.includes("r2v");
   const isWan3 = model.startsWith("wan3.0-video");
   return {

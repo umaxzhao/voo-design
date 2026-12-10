@@ -382,7 +382,7 @@ export default function AgentPanelView({
               data-testid="agent-composer-model-pill"
               className="max-w-[220px] truncate rounded-lg bg-white/[0.05] px-2 py-1 text-[11px] text-neutral-400 hover:bg-white/[0.1] hover:text-neutral-200 transition-colors"
             >
-              <AgentModelLabel modelId={currentModel} size={12} />
+              <AgentModelLabel modelId={currentModel} modelGroups={modelGroups} size={12} />
             </button>
           )}
           <ReasoningEffortControl

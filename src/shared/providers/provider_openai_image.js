@@ -96,6 +96,7 @@ export function isOpenAIImageModel(model) {
     lower === "gpt-image-2.5-sunburst" ||
     lower === "gpt-image-2.5-sunburst-t2i" ||
     lower === "gpt-image-2.5-sunburst-i2i" ||
+    lower === "gpt-image-2.6-sunburst" ||
     lower === "gpt-image"
   );
 }

@@ -22,7 +22,8 @@ import {
 } from '../../shared/providers/provider_credentials.js';
 import { isGoogleModel } from '../../shared/providers/provider_google_adapter.js';
 import { isArkModel } from '../../shared/providers/provider_ark_adapter.js';
-import { isDashScopeModel } from '../../shared/providers/provider_dashscope_adapter.js';
+import { DASHSCOPE_LATEST_CLOUD_TEXT_MODELS, isDashScopeModel } from '../../shared/providers/provider_dashscope_adapter.js';
+import { CORECODE_CLOUD_MODELS, OPENAI_RESPONSES_CLOUD_MODELS, SUBQ_CLOUD_MODEL_ID } from '../../shared/cloud_models_catalog.js';
 import { VOO_TRIAL_MODEL_ID } from '../components/onboarding/account_defaults.js';
 import { AGENT_SETTING } from './agent-settings.js';
 import { isCliAgentModel, streamCliStep } from './cli_agent_step.js';
@@ -149,7 +150,17 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
     }
     const lower = String(modelId || '').toLowerCase();
     let baseUrl = `${creditsApiBase('302')}/v1`;
-    if (lower.startsWith('deepseek-')) {
+    let protocol;
+    if (modelId === SUBQ_CLOUD_MODEL_ID) {
+      baseUrl = `${creditsApiBase('subq')}/v1`;
+    } else if (CORECODE_CLOUD_MODELS.has(modelId)) {
+      baseUrl = `${creditsApiBase('corecode')}/v1`;
+    } else if (OPENAI_RESPONSES_CLOUD_MODELS.has(modelId)) {
+      baseUrl = `${creditsApiBase('openai')}/v1`;
+      protocol = 'openai-responses';
+    } else if (DASHSCOPE_LATEST_CLOUD_TEXT_MODELS.includes(lower)) {
+      baseUrl = `${creditsApiBase('dashscope')}/compatible-mode/v1`;
+    } else if (lower.startsWith('deepseek-')) {
       baseUrl = creditsApiBase('deepseek');
     } else if (
       lower.startsWith('gpt-') ||
@@ -169,6 +180,7 @@ export async function resolveAgentProvider(selected, providers = getStoredCustom
         apiKey: token,
         baseUrl,
         model: modelId,
+        ...(protocol ? { protocol } : {}),
       },
     };
   }

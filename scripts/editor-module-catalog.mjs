@@ -406,6 +406,9 @@ export const EDITOR_MODULES = [
     paths: [
       "tests/unit/collab_resource_security.test.js", "tests/unit/collab_undo.test.js", "tests/e2e/collab-undo.e2e.mjs",
       "tests/unit/agent_variants.test.js", "tests/unit/agent-design-system.test.js",
+      "src/shared/cloud_models_catalog.js", "tests/unit/voo_cloud_defaults.test.js",
+      "src/canvas/components/agent-panel/agent_model_label.jsx", "src/canvas/components/agent-panel/agent_panel_view.jsx",
+      "tests/e2e/subq-cloud-model.e2e.mjs",
       "src/shared/app_error_boundary.jsx", "src/shared/app-error-boundary.module.css",
       "src/shared/cli_bridge_protocol.js", "electron/mcp_server/canvas_relay.js", "electron/mcp_server/stdio_server.js", "tests/unit/canvas-preview.test.js",
       "src/canvas/use_window_controls.js", "src/canvas/components/desktop_window_controls.jsx",
@@ -474,6 +477,7 @@ export const EDITOR_MODULES = [
       "platform.error-recovery", "platform.onboarding-default-mode", "platform.onboarding-once",
       "platform.desktop-window-chrome",
       "platform.agent-contracts", "platform.tauri-mcp-bridge", "platform.cancel-generated-preview", "platform.async-lifecycle", "platform.loading", "platform.native-collaboration", "platform.collab-asset-scope", "platform.collab-local-undo", "platform.browser-drawer",
+      "platform.subq-cloud-chat", "platform.cloud-model-routing",
       "platform.side-panel-exclusivity", "platform.local-service-discovery", "platform.live-preview", "platform.streaming-authoring",
       "platform.agent-generated-text-sizing", "platform.third-party-attribution", "platform.browser-fixture-lifecycle", "platform.desktop-release",
       "platform.desktop-close", "platform.macos-signing", "platform.native-view-aids", "platform.native-text-box",
@@ -494,6 +498,7 @@ export const EDITOR_MODULES = [
     suites: [
       "app-error-recovery", "collab-undo", "onboarding-once",
       "desktop-window-controls",
+      "subq-cloud-model",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
       "pending-integration", "agent-model-catalog", "editor-loading", "editor-optional-loading", "comments-loading", "comments-lifecycle", "keyboard-a11y", "hand-tool-and-large-canvas",
       "editor-refactor", "editor-context", "editor-page-composition", "local-service", "canvas-live-preview", "agent-authoring",
