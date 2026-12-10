@@ -1,13 +1,31 @@
 const FIG_MAGIC = new TextEncoder().encode("fig-kiwi");
 const textEncoder = new TextEncoder();
+const float32Scratch = new Float32Array(1);
+const int32Scratch = new Int32Array(float32Scratch.buffer);
 class ByteWriter {
-    bytes = [];
+    // A growable typed buffer: a byte array grows by reallocation, not by
+    // boxing every byte as a JS number.
+    buffer = new Uint8Array(1024);
+    length = 0;
+    reserve(extra) {
+        const needed = this.length + extra;
+        if (needed <= this.buffer.length)
+            return;
+        let size = this.buffer.length * 2;
+        while (size < needed)
+            size *= 2;
+        const next = new Uint8Array(size);
+        next.set(this.buffer.subarray(0, this.length));
+        this.buffer = next;
+    }
     writeByte(value) {
-        this.bytes.push(value & 0xff);
+        this.reserve(1);
+        this.buffer[this.length++] = value & 0xff;
     }
     writeBytes(value) {
-        for (const byte of value)
-            this.bytes.push(byte);
+        this.reserve(value.length);
+        this.buffer.set(value, this.length);
+        this.length += value.length;
     }
     writeVarUint(value) {
         let remaining = value >>> 0;
@@ -41,8 +59,9 @@ class ByteWriter {
             this.writeByte(0);
             return;
         }
-        const float = new Float32Array([value]);
-        let bits = new Int32Array(float.buffer)[0];
+        // Shared scratch: one allocation for the whole encode, not one per float.
+        float32Scratch[0] = value;
+        let bits = int32Scratch[0];
         bits = (bits >>> 23) | (bits << 9);
         this.writeByte(bits);
         this.writeByte(bits >> 8);
@@ -54,7 +73,7 @@ class ByteWriter {
         this.writeByte(0);
     }
     toUint8Array() {
-        return new Uint8Array(this.bytes);
+        return this.buffer.slice(0, this.length);
     }
 }
 function writeSingle(writer, schema, type, value) {
