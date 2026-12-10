@@ -1,0 +1,277 @@
+/**
+ * Trash and restore integrity for workspace documents.
+ *
+ * A page (single-page .voo) and a project (multi-page .voo) are written to the
+ * workspace, moved to trash, restored, and compared field by field. Permanent
+ * deletion is checked for both an active and an already-trashed file.
+ */
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { WebIdbWorkspaceDriver } from "../../src/services/workspace_storage.js";
+import trash from "../../electron/workspace-trash.cjs";
+import {
+  decodeVooBinary,
+  encodeVooBinary,
+} from "../../src/canvas/store/voo_binary.js";
+
+const PAGE_NAME = "Single Page.voo";
+const PROJECT_NAME = "Multi Page Project.voo";
+
+const STYLE_FIELDS = [
+  "fill",
+  "fills",
+  "stroke",
+  "strokes",
+  "strokeWidth",
+  "opacity",
+  "blendMode",
+  "cornerRadius",
+  "fontSize",
+  "fontFamily",
+  "fontWeight",
+  "italic",
+  "underline",
+  "align",
+  "letterSpacing",
+  "lineHeight",
+];
+
+const styleOf = (node) =>
+  Object.fromEntries(STYLE_FIELDS.map((key) => [key, node[key]]));
+
+function pageDocument(canvasId, text, color) {
+  return {
+    version: 2,
+    canvasId,
+    width: 640,
+    height: 480,
+    backgroundColor: "#ffffff",
+    nodes: [
+      {
+        id: `${canvasId}-text`,
+        kind: "text",
+        name: `${text} label`,
+        text,
+        x: 10,
+        y: 20,
+        width: 200,
+        height: 30,
+        fontSize: 24,
+        fontFamily: "Inter",
+        fontWeight: 700,
+        fill: color,
+        opacity: 0.9,
+        align: "left",
+      },
+      {
+        id: `${canvasId}-rect`,
+        kind: "rect",
+        name: "Card",
+        x: 0,
+        y: 0,
+        width: 100,
+        height: 50,
+        fill: "#ff0000",
+        stroke: "#00ff00",
+        strokeWidth: 2,
+        cornerRadius: 6,
+        blendMode: "multiply",
+      },
+    ],
+  };
+}
+
+const pageDoc = pageDocument("page-a", "Hello page", "#112233");
+const secondPageDoc = pageDocument("page-b", "Second page", "#445566");
+const projectDoc = {
+  ...pageDoc,
+  canvasId: "project",
+  pages: [
+    { id: "p1", label: "Page 1", canvasType: "design", sceneDoc: pageDoc },
+    { id: "p2", label: "Page 2", canvasType: "design", sceneDoc: secondPageDoc },
+  ],
+  editingNodeId: "p1",
+};
+
+const envelope = (document) => ({
+  format: "voo-editor",
+  version: 2,
+  kind: "design",
+  document,
+  assets: {},
+});
+
+const bytesFor = (document) => encodeVooBinary(envelope(document));
+
+/** Every node list a document carries: the page itself and each sub-page. */
+function nodeLists(document) {
+  const lists = [];
+  if (Array.isArray(document?.nodes)) lists.push(document.nodes);
+  for (const page of document?.pages ?? []) {
+    const scene = page?.sceneDoc ?? page?.document;
+    if (Array.isArray(scene?.nodes)) lists.push(scene.nodes);
+  }
+  return lists;
+}
+
+function expectSameDocument(before, after) {
+  // Whole-document equality already covers count, ids, names, text and styles.
+  expect(after).toEqual(before);
+  const beforeLists = nodeLists(before);
+  const afterLists = nodeLists(after);
+  expect(afterLists).toHaveLength(beforeLists.length);
+  beforeLists.forEach((nodes, index) => {
+    const restored = afterLists[index];
+    expect(restored).toHaveLength(nodes.length);
+    expect(restored.map((node) => node.id)).toEqual(nodes.map((node) => node.id));
+    for (const node of nodes) {
+      const next = restored.find((item) => item.id === node.id);
+      expect(next, `restored node ${node.id}`).toBeDefined();
+      expect(next.name).toBe(node.name);
+      expect(next.text).toBe(node.text);
+      expect(styleOf(next)).toEqual(styleOf(node));
+    }
+  });
+}
+
+describe("trash and restore integrity", () => {
+  let driver;
+
+  beforeEach(async () => {
+    driver = new WebIdbWorkspaceDriver();
+    await driver.init();
+  });
+
+  it("trashes and restores a page and a project without changing content", async () => {
+    const pageBytes = bytesFor(pageDoc);
+    const projectBytes = bytesFor(projectDoc);
+    await driver.writeFileBytes(PAGE_NAME, pageBytes);
+    await driver.writeFileBytes(PROJECT_NAME, projectBytes);
+
+    const pageBefore = decodeVooBinary(await driver.readFileBytes(PAGE_NAME));
+    const projectBefore = decodeVooBinary(
+      await driver.readFileBytes(PROJECT_NAME),
+    );
+
+    for (const name of [PAGE_NAME, PROJECT_NAME]) {
+      expect(await driver.moveToTrash(name)).toMatchObject({ ok: true });
+    }
+    expect(await driver.scanFiles()).toHaveLength(0);
+    expect(
+      (await driver.scanFiles({ trashOnly: true }))
+        .map((file) => file.name)
+        .sort(),
+    ).toEqual([PROJECT_NAME, PAGE_NAME].sort());
+
+    for (const name of [PAGE_NAME, PROJECT_NAME]) {
+      expect(await driver.restoreFromTrash(name)).toMatchObject({ ok: true });
+    }
+
+    expect(
+      (await driver.scanFiles()).map((file) => file.name).sort(),
+    ).toEqual([PROJECT_NAME, PAGE_NAME].sort());
+    // Restoring removes the trash entries.
+    expect(await driver.scanFiles({ trashOnly: true })).toEqual([]);
+
+    expect(new Uint8Array(await driver.readFileBytes(PAGE_NAME))).toEqual(
+      new Uint8Array(pageBytes),
+    );
+    expect(new Uint8Array(await driver.readFileBytes(PROJECT_NAME))).toEqual(
+      new Uint8Array(projectBytes),
+    );
+    expectSameDocument(
+      pageBefore,
+      decodeVooBinary(await driver.readFileBytes(PAGE_NAME)),
+    );
+    expectSameDocument(
+      projectBefore,
+      decodeVooBinary(await driver.readFileBytes(PROJECT_NAME)),
+    );
+  });
+
+  it("permanently deletes active and trashed files", async () => {
+    await driver.writeFileBytes("Active.voo", bytesFor(pageDoc));
+    await driver.writeFileBytes("Trashed.voo", bytesFor(projectDoc));
+    expect(await driver.moveToTrash("Trashed.voo")).toMatchObject({ ok: true });
+
+    expect(await driver.deletePermanently("Active.voo")).toMatchObject({
+      ok: true,
+    });
+    expect(await driver.deletePermanently("Trashed.voo")).toMatchObject({
+      ok: true,
+    });
+
+    expect(await driver.scanFiles()).toEqual([]);
+    expect(await driver.scanFiles({ trashOnly: true })).toEqual([]);
+    await expect(driver.readFileBytes("Active.voo")).rejects.toThrow(
+      /not found/i,
+    );
+    await expect(driver.readFileBytes("Trashed.voo")).rejects.toThrow(
+      /not found/i,
+    );
+  });
+});
+
+describe("desktop workspace trash", () => {
+  let sandbox;
+  let root;
+
+  beforeEach(() => {
+    sandbox = fs.mkdtempSync(path.join(os.tmpdir(), "voo-trash-integrity-"));
+    root = path.join(sandbox, "workspace");
+    fs.mkdirSync(root);
+  });
+
+  afterEach(() => {
+    fs.rmSync(sandbox, { recursive: true, force: true });
+  });
+
+  it("restores a page and a project byte-identically and deletes permanently", async () => {
+    const pagePath = path.join(root, PAGE_NAME);
+    const projectPath = path.join(root, PROJECT_NAME);
+    const pageBytes = bytesFor(pageDoc);
+    const projectBytes = bytesFor(projectDoc);
+    fs.writeFileSync(pagePath, pageBytes);
+    fs.writeFileSync(projectPath, projectBytes);
+    const pageBefore = decodeVooBinary(new Uint8Array(fs.readFileSync(pagePath)));
+    const projectBefore = decodeVooBinary(
+      new Uint8Array(fs.readFileSync(projectPath)),
+    );
+
+    for (const file of [pagePath, projectPath]) {
+      expect(await trash.moveToTrash(file, root)).toMatchObject({ ok: true });
+    }
+    expect(fs.existsSync(pagePath)).toBe(false);
+    expect(fs.existsSync(projectPath)).toBe(false);
+    expect(trash.listTrash(root)).toHaveLength(2);
+
+    for (const file of [pagePath, projectPath]) {
+      expect(await trash.restoreFromTrash(file, root)).toMatchObject({
+        ok: true,
+      });
+    }
+    expect(trash.listTrash(root)).toEqual([]);
+    expect(
+      new Uint8Array(fs.readFileSync(pagePath)),
+    ).toEqual(new Uint8Array(pageBytes));
+    expect(
+      new Uint8Array(fs.readFileSync(projectPath)),
+    ).toEqual(new Uint8Array(projectBytes));
+    expectSameDocument(
+      pageBefore,
+      decodeVooBinary(new Uint8Array(fs.readFileSync(pagePath))),
+    );
+    expectSameDocument(
+      projectBefore,
+      decodeVooBinary(new Uint8Array(fs.readFileSync(projectPath))),
+    );
+
+    expect(await trash.deletePermanently(projectPath, root)).toMatchObject({
+      ok: true,
+    });
+    expect(fs.existsSync(projectPath)).toBe(false);
+    expect(fs.existsSync(pagePath)).toBe(true);
+  });
+});
