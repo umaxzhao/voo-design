@@ -29,6 +29,7 @@ class ByteWriter {
     }
     writeVarUint(value) {
         let remaining = value >>> 0;
+        this.reserve(5);
         do {
             let byte = remaining & 0x7f;
             remaining >>>= 7;
@@ -69,8 +70,11 @@ class ByteWriter {
         this.writeByte(bits >> 24);
     }
     writeString(value) {
-        this.writeBytes(textEncoder.encode(value));
-        this.writeByte(0);
+        // encodeInto writes straight into the buffer: no intermediate array per string.
+        this.reserve(value.length * 3 + 1);
+        const { written } = textEncoder.encodeInto(value, this.buffer.subarray(this.length));
+        this.length += written;
+        this.buffer[this.length++] = 0;
     }
     toUint8Array() {
         return this.buffer.slice(0, this.length);

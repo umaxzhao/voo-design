@@ -67,6 +67,10 @@ describe("fig kiwi writer", () => {
         const parsed = decodeMessage(schema, "Message", encodeKiwiMessage(schema, "Message", big));
         expect(parsed).toEqual(big);
     });
+    it("writes non-ASCII strings as UTF-8", () => {
+        const unicode = { nodeChanges: [{ guid: { sessionID: 0, localID: 1 }, type: "FRAME", name: "标题 🙂 é" }] };
+        expect(decodeMessage(schema, "Message", encodeKiwiMessage(schema, "Message", unicode))).toEqual(unicode);
+    });
     it("fails fast when a required struct field is missing", () => {
         expect(() => encodeKiwiMessage(schema, "Message", {
             nodeChanges: [{ guid: { sessionID: 1 }, type: "FRAME" }],
