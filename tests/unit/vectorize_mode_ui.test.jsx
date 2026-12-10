@@ -68,6 +68,8 @@ describe("Vectorize fill/line choice", () => {
     expect(html).toContain('data-testid="vectorize-advanced"');
     expect(html).toMatch(/data-testid="vectorize-threshold-range"[^>]*value="192"/);
     expect(html).toMatch(/data-testid="vectorize-detail-range"[^>]*value="6"/);
+    // Reset is a no-op at the defaults, so it starts disabled.
+    expect(html).toMatch(/data-testid="vectorize-advanced-reset"[^>]*disabled=""/);
   });
 
   it("persists threshold and detail like the mode", () => {
@@ -81,6 +83,7 @@ describe("Vectorize fill/line choice", () => {
     );
     expect(html).toMatch(/data-testid="vectorize-threshold-range"[^>]*value="220"/);
     expect(html).toMatch(/data-testid="vectorize-detail-range"[^>]*value="9"/);
+    expect(html).not.toMatch(/data-testid="vectorize-advanced-reset"[^>]*disabled=""/);
   });
 
   it("remembers the last choice through editor settings", () => {

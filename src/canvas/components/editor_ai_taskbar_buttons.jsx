@@ -15,7 +15,7 @@ import InfoHint from "./info_hint.jsx";
 import ScrubField from "./scrub_field.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { useI18n } from "../use_i18n.js";
-import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
+import { VECTORIZE_DETAIL_DEFAULT, VECTORIZE_THRESHOLD_DEFAULT, useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { isHostAvailable } from "../rpc.js";
 import {
@@ -223,9 +223,24 @@ export function VectorizeAdvancedControls({
   const { t } = useI18n();
   return (
     <div data-testid="vectorize-advanced" className="flex flex-col gap-1 px-2.5 pb-1 pt-0.5">
-      <span className="text-[9px] uppercase tracking-wide text-neutral-500">
-        {t("editor.vectorize.advanced")}
-      </span>
+      <div className="flex items-center justify-between">
+        <span className="text-[9px] uppercase tracking-wide text-neutral-500">
+          {t("editor.vectorize.advanced")}
+        </span>
+        <button
+          type="button"
+          data-testid="vectorize-advanced-reset"
+          disabled={disabled || (threshold === VECTORIZE_THRESHOLD_DEFAULT && detail === VECTORIZE_DETAIL_DEFAULT)}
+          onClick={(event) => {
+            event.stopPropagation();
+            onThresholdChange(VECTORIZE_THRESHOLD_DEFAULT);
+            onDetailChange(VECTORIZE_DETAIL_DEFAULT);
+          }}
+          className="rounded px-1.5 py-0.5 text-[9px] font-medium text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200 disabled:opacity-40"
+        >
+          {t("editor.vectorize.reset")}
+        </button>
+      </div>
       <ScrubField
         prefix={t("editor.vectorize.threshold")}
         value={threshold}

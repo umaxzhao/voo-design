@@ -317,6 +317,7 @@ export const EDITOR_MODULES = [
       "src/canvas/agent/rustorizer-layers.js", "src/canvas/editor/local_vectorize.js", "src/canvas/editor/rustorizer_*.js",
       "src/canvas/components/editor_hooks/use_vectorize_image_command.js", "tests/unit/rustorizer-layers.test.js",
       "tests/unit/*unlimited-svg*", "tests/e2e/image-agent-*", "tests/e2e/unlimited-svg-vectorization.mjs",
+      "tests/e2e/centerline-line-mode.e2e.mjs",
       "src/canvas/editor/model_asset_loader.js", "src/canvas/editor/model_cache_names.js",
       "src/canvas/components/editor_local_weights.jsx", "tests/unit/model_asset_loader.test.js", "tests/unit/model-endpoints.test.js",
       "tests/unit/ai-repair-worker-client.test.js", "tests/unit/ai-repair-tool.test.js", "tests/unit/ai-repair-backend.test.js", "tests/unit/healing-tool-menu.test.jsx",
@@ -337,6 +338,7 @@ export const EDITOR_MODULES = [
     ],
     suites: [
       "ai-repair-mask", "healing-responsiveness", "drawing-retouch", "raster-loading", "image-action-loading", "image-interaction-boundaries", "image-adjustments-complete",
+      "centerline-line-mode",
       "image-selections-warp", "image-toolbar-complete", "image-agent-complete", "image-inspector-core", "gl-spatial-parity", "generated-output",
       "image-export-formats",
     ],
