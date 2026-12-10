@@ -476,3 +476,36 @@ describe("external pack pending state machine", () => {
     });
   });
 });
+
+describe("external pack display and cleanup", () => {
+  const pack = EXTERNAL_SKILL_PACKAGES[0];
+  const installed = { id: pack.id, name: pack.name, content: "x", enabled: false };
+
+  it("shows the pack once with its source and enabled state", () => {
+    const entries = classifyAgentSkills([installed], setExternalSkillPackStatus(undefined, pack.id, "pending"));
+    const packEntries = entries.filter((entry) => entry.id === pack.id);
+    expect(packEntries).toHaveLength(1);
+    expect(packEntries[0]).toMatchObject({ source: "installed", enabled: false });
+  });
+
+  it("clears the pack state when its skill is removed", () => {
+    const pending = setExternalSkillPackStatus(undefined, pack.id, "pending");
+    const cleared = clearExternalPackForSkill(pending, installed);
+    expect(cleared[pack.id]).toEqual({ status: "installable", requestedAt: null });
+    expect(classifyAgentSkills([], cleared).find((entry) => entry.id === pack.id)?.source).toBe("installable");
+  });
+
+  it("keeps a pending pack when a non-pack skill is removed", () => {
+    const pending = setExternalSkillPackStatus(undefined, pack.id, "pending");
+    const other = { id: "other", name: "Other", content: "x", enabled: true };
+    expect(clearExternalPackForSkill(pending, other)[pack.id].status).toBe("pending");
+  });
+
+  it("ignores stored state for packs that no longer exist", () => {
+    const state = {
+      ...setExternalSkillPackStatus(undefined, pack.id, "pending"),
+      "gone-pack": { status: "pending", requestedAt: 1 },
+    };
+    expect(Object.keys(resolveExternalSkillPacks(state))).toEqual([pack.id]);
+  });
+});
