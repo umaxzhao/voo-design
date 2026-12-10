@@ -16,7 +16,7 @@ export const EDITOR_MODULES = [
       "tests/unit/settings_workspace.test.js", "tests/unit/close_project_tab.test.jsx", "tests/unit/page-switch-unsaved.test.js", "tests/unit/page-delete-neighbour.test.js", "tests/unit/close_active_tab_action.test.js", "tests/unit/welcome_home_actions.test.js",
       "tests/unit/community_templates_and_new_project.test.jsx", "tests/unit/welcome_prompt_composer.test.jsx",
       "tests/unit/welcome_prompt_types.test.jsx", "tests/unit/welcome_dashboard_interactions.test.jsx", "tests/unit/open_recent_missing.test.js", "tests/unit/recent_file_prune.test.js", "tests/e2e/qa_flows.e2e.mjs",
-      "tests/unit/open-project.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
+      "tests/unit/open-project.test.js", "tests/unit/editor_readiness.test.js", "src/canvas/store/pick-project-source.js", "src/canvas/store/open-project.js", "src/canvas/store/save_error.js", "tests/unit/save_error.test.js",
       "src/canvas/components/welcome_dashboard/open_bitmap.js", "tests/unit/open_bitmap_project.test.js",
       "tests/e2e/empty-canvas-checks.mjs", "tests/e2e/editor-startup.e2e.mjs", "tests/e2e/authored-frame-fixture.mjs", "tests/e2e/toolbar-menu-a11y.e2e.mjs", "tests/e2e/hide-panels.e2e.mjs", "tests/e2e/bottom-bar.e2e.mjs", "tests/e2e/left-toolbar.e2e.mjs", "tests/unit/workspace-background.test.js",
     ],

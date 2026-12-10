@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { connect } from "../../electron/mcp_server/stdio_server.js";
 import { CLI_BRIDGE_CHANNEL as C } from "../../src/shared/cli_bridge_protocol.js";
 import { startEditorBrowserServer } from "./editor-browser-server.mjs";
+import { waitForStableEditor } from "./editor-readiness.mjs";
 
 const STARTUP_TIMEOUT_MS = 90_000;
 
@@ -79,8 +80,7 @@ export async function withEditorBrowser(run, pageOptions = {}) {
       const workspaceDeadline = Date.now() + STARTUP_TIMEOUT_MS;
       const remainingWorkspaceTime = () => Math.max(1, workspaceDeadline - Date.now());
       await tool("new_document", { width: 600, height: 400, name: "EffectsAudit", force: true });
-      await page.waitForFunction(() => window.__vooStore?.activeDocumentId && window.__vooEditor,
-        null, { timeout: remainingWorkspaceTime() });
+      await waitForStableEditor(page, { timeoutMs: remainingWorkspaceTime() });
       // Exercise normal stacking and hit testing, not the entry guard that
       // temporarily disables inspector pointer events during document opening.
       await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')
