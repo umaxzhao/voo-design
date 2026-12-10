@@ -535,6 +535,12 @@ it("keeps several inner shadows and their fields", async () => {
   expect(back.document.nodes[0].effects.innerShadow.blur).toBe(2);
 });
 
+it("keeps background blur with layer opacity", async () => {
+  const nodes = [{ id: "n", name: "Glass", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", opacity: 0.5, backgroundBlur: 3, layerBlur: 2 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ opacity: 0.5, backgroundBlur: 3, layerBlur: 2 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
