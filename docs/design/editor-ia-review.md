@@ -1921,6 +1921,8 @@ Layers · Home               ⌕  ⇄
 
 #### 5a：Pages section 进左侧面板
 
+> 实施规格见第 12 节。
+
 **移动**
 
 - 在 `EditorLayers` 顶部挂 `EditorPagesSection`，复用 `focusEditorPage`、`addEditorPage`、`duplicateEditorPage`、`deleteEditorPage`、`reorderEditorPage`、`renameEditorPage`。
@@ -1945,6 +1947,8 @@ Layers · Home               ⌕  ⇄
 - 页面操作对等清单全绿；键盘可用；两个入口同步。
 
 #### 5b：Layers 只显示 focused page
+
+> 实施规格见第 13 节。
 
 **移动**
 
@@ -2324,6 +2328,327 @@ UI 状态：
 - [ ] 折叠状态跨会话持久化。
 - [ ] 无文档 schema 或文档数据变更；只新增 UI 设置键。
 - [ ] `npm run lint:design` 通过；新旧单测与 e2e 全绿。
+
+## 13. Phase 5b 实施规格：Layers Focused Page Only
+
+> 范围：只做 5b。5a 的 Pages section 已存在；5c/5d 见 11.10。目标是把 Layers 从“所有 mounted page 的合成树”改为“只显示 focused page”。不改文档 schema，不删 Pages section，不删 PageSwitcher。
+
+### 13.1 目标与非目标
+
+**目标**
+
+- 无论画布上同时挂载多少 page，Layers 只显示 `editingNodeId` 对应的那一页。
+- 删除 Layers 里的 page 根行、page 折叠箭头、inactive canvas layer 区块。
+- 切页时恢复每页的滚动位置与行焦点；真实对象选择仍由各页 engine 拥有，Layers 不伪造选择。
+- 键盘模型在单页范围内保持完整：方向键、范围选择、组折叠、重命名、删除、背景行。
+- 整个能力在 `layersFocusedPageOnly` flag 后面，关闭时恢复现状。
+
+**非目标（5c/5d）**
+
+- 不删除 PageSwitcher。
+- 不合并 Add page 入口。
+- 不重命名 `pageSwitcher.*`。
+- 不改 `focusEditorPage` 的 `exclusive` 语义。
+- 不做跨 page 拖拽图层。
+
+### 13.2 术语与多页状态
+
+- **focused page**：`editingNodeId`。
+- **mounted page**：`editingNodeIds` 里的 page，画布上可能同时可见。
+- **active rows**：focused page 的 engine 当前产生的图层行。
+- **inactive page**：mounted 但非 focused。
+
+| 场景 | `editingNodeId` | `editingNodeIds` | Layers 显示 | 画布 | Pages 列表 |
+| --- | --- | --- | --- | --- | --- |
+| 单页 | A | [A] | A 的图层 | A | A active + mounted |
+| 多页挂载，A focused | A | [A,B,C] | 只看 A | A/B/C 可见 | A 实心点；B/C 空心点 |
+| 多页挂载，B focused | B | [A,B,C] | 只看 B | A/B/C 可见 | B 实心；A/C 空心 |
+| 点击 B 画板 | B | [A,B,C]（不 exclusive） | 只看 B | A/B/C | B 实心 |
+| 从 Pages 切到 B | B | [B]（exclusive） | 只看 B | 只剩 B | B 实心 |
+| 删除 focused B | 下一可用页或 null | 更新 | 下一页或空态 | 更新 | 更新 |
+| 0 个 page | null | [] | `Select a page` 空态 | 空画布 | 空态 |
+| 嵌套实例选中 | 不变 | 不变 | 仍是 focused page | 不变 | 不变 |
+| 搜索中 | 不变 | 不变 | 只搜 focused page | 不变 | 不变 |
+
+关键规则：
+
+- 多页挂载时，Layers 永远只有一个 page 的内容；其它页不是折叠，而是不显示。
+- 其它页仍在画布上可见、可点；点击它们的图层先切 focused page，再落到对应行。
+- 其它页的 engine 状态不被 5b 修改；它们的组折叠状态继续保存在 `collapsedGroupIdsByCanvas`。
+- Layers 不做跨页多选。需要跨页移动时用 cut/paste。
+
+### 13.3 Layers 显示什么
+
+目标 DOM：
+
+```
+<aside data-testid="editor-layers-panel">
+  <EditorPagesSection />                  // 5a
+  <EditorLayersHeader />                  // Layers | Assets tabs + search + swap
+  <EditorLayersResize />
+  <div data-layers-breadcrumb>Layers · Home</div>   // 5b 新增，Assets tab 时隐藏
+  <EditorLayersControls />                // opacity + blend，作用于 active object
+  <div role="listbox" ref={listRef}>
+    <EditorWindowedLayerRows />           // 只含 focused page 的行
+    <div id="layer-row-canvas-background" /> // background 伪行
+  </div>
+  <EditorLayersFooter />
+</aside>
+```
+
+明确不渲染：
+
+- `EditorCanvasTreeRow`（page 根行）
+- `EditorCanvasInactiveLayers`（非 focused page 的图层）
+- page 折叠 chevron
+- inactive page 的 `canvas-row-*` / `inactive-layer-*` DOM id
+
+布局：
+
+```
+┌ Layers · Home                  ⌕ ⇄ ┐
+│ ◉ 100%  ▾  Normal                 │
+│─────────────────────────────────│
+│ ▸ Frame A                         │
+│   ▸ Section hero                 │
+│     ▸ Image                      │
+│ ▸ Frame B                         │
+│ ● Canvas background  #525252      │
+│─────────────────────────────────│
+│ [mask][adj][+ layer][🗑]          │
+└─────────────────────────────────┘
+```
+
+- Breadcrumb 高度 20px，`text-[10px] text-neutral-500`，page 名 `truncate`；点击把焦点送到 Pages 列表的对应行。
+- Assets tab 激活时 breadcrumb 隐藏（Assets 是 document-wide）。
+- 行缩进从 0 开始：focused page 的顶层 frame/section 是 depth 0，不再为 page 根行加 +1。
+- Background 伪行保留在列表最底部。
+- Footer 动作只作用于 focused page。
+
+### 13.4 数据流与缓存
+
+数据源不变：
+
+```
+useDesignStore
+  ├ nodes
+  ├ editingNodeId
+  └ editingNodeIds
+       │
+       ▼
+useEditorComponentContext → canvasPages（mounted 子集的 Page 描述）
+       │
+       ├── Assets tab          （继续用完整 canvasPages）
+       └── Layers tree         （5b 只取 focusedPage）
+```
+
+`focusedPage` 解析：
+
+```js
+const focusedPage =
+  canvasPages.find(page => page.id === activeCanvasId) ??
+  (canvasPages.length === 1 ? canvasPages[0] : null);
+```
+
+模型字段：
+
+| 字段 | 5b 行为 |
+| --- | --- |
+| `canvasPages` | 不变；Assets 仍需要全部 mounted page |
+| `treeCanvasPages` | `layersFocusedPageOnly ? (focusedPage ? [focusedPage] : []) : canvasPages` |
+| `activeCanvasId` | `focusedPage?.id ?? null` |
+| `hideCanvasRows` | `layersFocusedPageOnly` |
+| `collapsedCanvasIds` | flag 开启时传空 Set；page 折叠不再存在 |
+| `selectedCanvasIds` | 保留 prop 但 tree 不再读；5d 清理 |
+| `collapsedGroupIdsByCanvas` | 保留 Map；只有 focused page 的 entry 被读 |
+
+树构建：
+
+- `buildVisibleTreeItems` 增加 `hideCanvasRows` 选项；为 true 时不 push `type: "canvas"` 项。
+- 只有一个 page 且它就是 active，所以 `inactive-layer` 分支不会进入。
+- `depth = row.depth`（不再 `+1`）。
+- `activeCanvasTitleMatches` 和 `checkCanvasMatch` 从 Layers 搜索路径移除；page 名搜索归 Pages。
+
+缓存：
+
+- `editor_layer_tree_cache.js` 的 `snapshot` 在 flag 开启时用 `treeCanvasPages` 而不是全部 `canvasPages`。
+- `canvases` 集合在 flag 开启时忽略（传空 Set），避免非 focused page 的折叠/选择状态导致重建。
+- 其它 page 的 `selectedIds` 改变不应重建 focused tree；`editor_layer_tree_cache.test.js` 要加这条断言。
+- Assets 不经此 cache，继续读 `canvasPages`。
+
+### 13.5 选择、焦点与滚动恢复
+
+**选择归属**
+
+- 真实对象选择由各 page 的 engine 拥有；5b 不在切页时调用 `selectExactly`、不改选择、不写历史。
+- `selectedIds`、`isBackgroundSelected`、`activeIndex` 仍来自 focused engine。
+- 若 focused page 有选择，Layers 的行光标优先落在选择上。
+- 若 page 因 `exclusive` 被卸载后重挂，engine 选择可能已不存在；5b 只恢复行光标，不伪造对象选择。
+
+**每页内存（session-only）**
+
+```js
+// useRef(new Map())，不持久化
+PageViewMemory = {
+  scrollTop: number,
+  focusedTreeKey: string | null,
+  anchorLayerId: string | null,
+}
+```
+
+流程：
+
+1. 滚动时（rAF 节流）把 `listRef.current.scrollTop` 写回当前 page 的 memory。
+2. `activeCanvasId` 变化时，在 layout effect 里先保存旧 page 的 `{ scrollTop, focusedTreeKey, anchorLayerId }`。
+3. `anchorIdRef.current = null`；范围选择的 anchor 不跨页。
+4. `validKeys = new Set(visibleTreeItems.map(item => item.key))`。
+5. `selectionKey = fallbackTreeKey`（由当前 engine 选择/背景/activeIndex 推导，不再回退到 canvas 行）。
+6. `nextKey = selectionKey ?? (validKeys.has(memory.focusedTreeKey) ? memory.focusedTreeKey : null) ?? firstVisibleKey ?? "canvas-background"`。
+7. `setFocusedTreeKey(nextKey)`；`setFocusedSelectionKey(getSelectionKey(nextPageId))`。
+8. 若 memory 有 `scrollTop`，在行渲染后恢复并 clamp 到 `[0, scrollHeight - clientHeight]`；否则把 `aria-activedescendant` 行 `scrollIntoView({ block: "nearest" })`。
+9. 删除 page 时：对比 `nodes` id，`memory.delete(id)`。
+
+纯函数接口（供单测）：
+
+```js
+resolvePageViewRestore({
+  memory,          // PageViewMemory 或 undefined
+  pageId,
+  fallbackKey,     // 由 engine 选择/背景/activeIndex 推导
+  visibleKeys,     // string[]
+  scrollHeight,
+  clientHeight,
+}) // → { focusedTreeKey, scrollTop }
+```
+
+**切页时必须取消的临时状态**
+
+| 状态 | 处理 |
+| --- | --- |
+| 行重命名 | `cancelRenameRef.current = true`；`setRenamingId(null)`；不提交到新页 |
+| 行菜单 / 调整 popover | 关闭 |
+| 拖拽 | `cancelDrag()`；不 drop |
+| 范围 anchor | 清空 |
+| 搜索 | 保留 query，应用到新 page（不自动清空） |
+
+**滚动恢复与 windowing**
+
+- `EditorWindowedLayerRows` 在 rows > 40 时启用；恢复 scrollTop 后它自己会收到 scroll 事件并重算窗口。
+- 若恢复值被 clamp，优先保证 active descendant 可见。
+- 不要在 windowing 测量前写入一个会回弹的旧值；在 `visibleTreeItems` 提交后的 layout effect 里写。
+
+### 13.6 键盘模型
+
+| 键 | 行为 | 备注 |
+| --- | --- | --- |
+| `↑` / `↓` | 上一行 / 下一行 | 只在 focused page 的行与 background 间移动 |
+| `Home` / `End` | 第一行 / 最后一行 | End 到 background（若显示） |
+| `Enter` | 图层：开始重命名；背景：选背景 | 与现状一致 |
+| `Space` | 选中当前行 | 与现状一致 |
+| `F2` | 开始重命名 | 5b 新增别名 |
+| `Shift+↑/↓` | 范围选择 | 不跨 page；只有一页所以天然成立 |
+| `←` | 组已展开：折叠；否则跳到父组 | 顶层行无父组时 no-op，不再找 canvas 行 |
+| `→` | 组已折叠：展开；否则进入第一个子行 | 与现状一致 |
+| `Delete` / `Backspace` | 删除选中图层 | 只在 layer 行生效 |
+| `Tab` | 进入行内控件 / 离开列表 | 保留现有 row controls 可达性 |
+| `Esc` | 清搜索 → 取消重命名 → 关闭菜单 | 不切页 |
+| 行菜单 | `↑/↓/Home/End`、`Enter`、`Esc` | 与全局菜单规范一致 |
+
+焦点规则：
+
+- 列表容器是单一 tab stop；`aria-activedescendant` 指向当前行。
+- 切页不改变键盘焦点：焦点在 Pages 就留在 Pages；焦点在 Layers 就留在 Layers，只更新 active descendant。
+- 如果切页导致当前聚焦的行控件（重命名 input、行菜单）卸载，焦点回到 Layers listRef。
+- 删除当前行后，光标落到同方向下一行；没有则上一行；没有则 background。
+- 背景行可被方向键到达，`Enter/Space` 选背景。
+
+### 13.7 搜索、空态与多页状态
+
+| 状态 | Layers UI | 行为 |
+| --- | --- | --- |
+| 无 focused page | `Select a page` + 页图标 | 列表和 background 不渲染；footer 禁用 |
+| Page 为空 | `This page is empty` + `Add layer` 按钮 + background 行 | Add 调 `onAddLayer` |
+| 搜索无匹配 | 现有 `editor.layers.noMatch` | 清搜索恢复 |
+| 正常 | 行 + background | windowed if > 40 |
+| 大量图层 | 窗口化（阈值 40 不变） | 滚动恢复仍有效 |
+| 搜索中切页 | query 保留 | 应用到新 page；无匹配显示 noMatch |
+| 多页挂载 | 只显示 focused | 其它页在画布与 Pages 中 |
+| Assets tab | 不受影响 | 仍显示所有 component pages |
+| Read-only page | 行可浏览 | 变更动作由 engine/现有禁用规则处理 |
+| 删除 active page | 下一 available page 或空态 | memory 清理 |
+
+搜索规则：
+
+- 范围 = focused page（含该页内 canvas instance 的 source 搜索，现有 `subtreeMatcher` 行为不变）。
+- 不再搜索其它 page 的 title 或 layers。
+- Breadcrumb 明确当前页；占位符可继续用 `editor.layers.search`。
+- 折叠组在搜索时临时展开，清空后恢复（现有行为）。
+
+### 13.8 测试先行
+
+| 文件 | 类型 | 必须断言 |
+| --- | --- | --- |
+| `tests/unit/layers_focused_page_only.test.jsx` | 新增 | 多 page 时只渲染 focused page 的行；无 canvas 根行、无 inactive-layer；depth 从 0；background 行存在 |
+| `tests/unit/layers_page_memory.test.js` | 新增 | `resolvePageViewRestore`：选择优先、有效 key 恢复、失效 key 丢弃、scroll clamp、无记录时回退首行/background；删除页清 memory |
+| `tests/unit/layers_keyboard_single_page.test.jsx` | 新增 | 方向键不跨页；Shift 范围不跨页；顶层 `←` no-op；`F2` 重命名；背景行可达 |
+| `tests/unit/editor_layer_tree_cache.test.js` | 现有更新 | 非 focused page 的 selectedIds 变化不触发 tree rebuild |
+| `tests/unit/nested-mask-layer-tree.test.js` | 现有 | focused page 内的嵌套 mask/clip 不回归 |
+| `tests/unit/editor_canvas_tree_row.test.js` | 现有 | 组件单元测试保留；EditorLayers 不再渲染它 |
+| `tests/unit/editor_layers_hit_targets.test.jsx` | 现有 | 单页行命中与 row controls 不回归 |
+| `tests/unit/editor_layer_focus.test.js` | 现有 | 重命名后焦点回列表的规则不变 |
+| `tests/e2e/editor-layers-composition.e2e.mjs` | 现有更新 | 多页场景改为单页断言；切页后树更新 |
+| `tests/e2e/layers_focused_page.e2e.mjs` | 新增 | 两页 mounted：切 A/B 时 Layers 只显示 active；breadcrumb；滚动/行焦点恢复；点另一画板切页；Pages 徽标不变 |
+| `tests/e2e/layer-canvas-hover.e2e.mjs` | 现有 | hover 高亮仍只作用于 active rows |
+
+测试数据：
+
+- A 页：3 个 frame、1 个 section、嵌套 5 层、总计 45 行（触发 windowing）。
+- B 页：2 个 frame、不同选择、不同滚动位置。
+- A 页选择 `frame-a`；B 页无选择。
+- 断言切回 A 时 scrollTop 与 `aria-activedescendant` 恢复；切到 B 时回退首行/background。
+
+### 13.9 Rollback flag
+
+- Setting：`voo.editor.layersFocusedPageOnly`，定义在 `editor_panel_preferences.js`。
+- 默认：5b 合入时 `true`；开发/QA 可用 `setSetting` 或 localStorage 设为 `false`。这不是远程 kill switch；生产回滚 = revert PR + 重新发布。
+- 读取：`layersFocusedPageOnlyEnabled = () => getSetting(LAYERS_FOCUSED_PAGE_ONLY_SETTING) !== false`。
+- 关闭时：`treeCanvasPages = canvasPages`、`hideCanvasRows = false`、`collapsedCanvasIds` 恢复原逻辑；page 根行与 inactive layers 全部回来。
+- PageViewMemory 与折叠状态残留无害；不写文档数据。
+- Rollback 步骤：1）设 flag=false 并重载；2）确认多页 Layers 与基线一致；3）跑 13.8 的现有测试与 e2e；4）必要时 revert 单个 PR。
+
+### 13.10 风险清单
+
+| 风险 | 影响 | 缓解 |
+| --- | --- | --- |
+| 跨页图层一览能力被移除 | 习惯在 Layers 管多页的用户失去入口 | Pages 列表 + 画布点击 + cut/paste；flag 可回滚；发布说明 |
+| `exclusive` 切页导致 engine 选择丢失 | 回到页面时没有原来的选择 | 不伪造选择；只恢复行光标与滚动；5c 再评估 non-exclusive |
+| 滚动恢复与 windowing 冲突 | 恢复位置被 clamp 或跳回 | layout effect 后写、clamp、active row 优先；单测纯函数 + e2e |
+| 旧 focusedTreeKey 指向已不存在的行 | `aria-activedescendant` 为空 | 恢复前用 validKeys 校验；回退选择/首行/background |
+| 搜索仍被当作全局 | 用户搜不到其它页 | Breadcrumb 显示页名；文档与提示；Pages 有自己的搜索 |
+| 切页时重命名/菜单/拖拽未取消 | 写错页或幽灵 drop | 13.5 的取消表；对应 e2e |
+| Cache 仍比较全部 canvasPages | 其它页选择变化导致重建 | `treeCanvasPages` + 空 collapsed set；缓存单测 |
+| Assets tab 误用 tree pages | 组件页消失 | `canvasPages` 与 `treeCanvasPages` 严格分开；Assets 快照测试 |
+| 现有测试/e2e 依赖 page 根行 | CI 大面积失败 | 先在 13.8 更新或替换；分 PR 提交；flag 默认关闭到全绿 |
+| Canvas instance open source 切页 | 行光标/滚动突然变页 | 走同一 memory 流程；关闭菜单后再切 |
+| 嵌套实例编辑 | 可能误判 page | 嵌套选择不改 `editingNodeId`；Layers 仍 active page |
+| 性能收益未验证 | 不知是否值得 | 用 `__vooTestLayerTreeBuilds` 对比多页时的 build 次数 |
+
+### 13.11 5b 验收清单
+
+- [ ] 多页 mounted 时 Layers 只显示 focused page。
+- [ ] 无 page 根行、无 inactive canvas layers、无 page 折叠 chevron。
+- [ ] Breadcrumb 显示 `Layers · <Page>`；Assets tab 时隐藏。
+- [ ] 顶层 frame/section 的 depth 从 0 开始。
+- [ ] 切页时保存并恢复 scrollTop 与行焦点；失效 key 有回退。
+- [ ] 切页不调用 `selectExactly`，不改 engine 选择。
+- [ ] 切页取消重命名、菜单、拖拽；anchor 清空。
+- [ ] 删除 page 时清理 memory。
+- [ ] 搜索只作用于 focused page；无匹配有现有 noMatch。
+- [ ] 空 page、无 page、50+ 图层、Assets tab 四种状态有测试。
+- [ ] 键盘：↑/↓、Home/End、Enter、Space、F2、Shift 范围、←/→、Delete、Esc 全部可用。
+- [ ] `layersFocusedPageOnly=false` 时多页 Layers 与基线一致。
+- [ ] 非 focused page 的选择变化不触发 tree rebuild。
+- [ ] 无文档 schema 或文档数据变更；PageViewMemory 只存在内存。
 
 ## 附录 A：代码坐标与证据索引
 
