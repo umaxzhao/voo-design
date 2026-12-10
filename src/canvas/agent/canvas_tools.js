@@ -1,4 +1,5 @@
 import { AGENT_SETTING, AGENT_DEFAULTS } from "./agent-settings.js";
+import { confirmImageGeneration } from "./image_confirm.js";
 /**
  * Canvas tools for bidirectional agent-canvas execution.
  * Allows local and cloud agents (Claude Code, Codex, Antigravity) to inspect
@@ -496,8 +497,8 @@ async function generateImage(args, { signal } = {}) {
   const reference = useSelection === false ? null : selectedReference(editor);
   const size = args.size || getSetting(AGENT_SETTING.DEFAULT_IMAGE_SIZE) || AGENT_DEFAULTS.defaultImageSize;
   const requiresConfirm = providerId !== "local" && getSetting(AGENT_SETTING.CONFIRM_BEFORE_IMAGE) !== false;
-  if (requiresConfirm && !window.confirm(`Generate image: "${args.prompt}"?`)) {
-    throw Object.assign(new Error(TOOL_ERROR.CANCELLED), { code: TOOL_ERROR.CANCELLED });
+  if (requiresConfirm) {
+    await confirmImageGeneration({ prompt: args.prompt, cancelledCode: TOOL_ERROR.CANCELLED });
   }
   const { taskId, urls } = await runImageJob({
     signal,
