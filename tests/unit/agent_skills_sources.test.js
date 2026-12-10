@@ -33,6 +33,7 @@ import {
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   removeConfirmLabel,
+  resultCountLabel,
   resolveCollapsedGroups,
   skillPreviewMeta,
   skillWriteResult,
@@ -1500,5 +1501,14 @@ describe("shouldApplySearchChange", () => {
   it("ignores text while composing", () => {
     expect(shouldApplySearchChange(true)).toBe(false);
     expect(shouldApplySearchChange(false)).toBe(true);
+  });
+});
+
+describe("resultCountLabel", () => {
+  it("reads the visible count with a translated unit", () => {
+    const t = (key) => ({ "agent.skills.resultCountUnit": "Skills" })[key] ?? key;
+    expect(resultCountLabel(3, t)).toBe("3 Skills");
+    expect(resultCountLabel(0, t)).toBe("0 Skills");
+    expect(resultCountLabel(undefined, t)).toBe("0 Skills");
   });
 });

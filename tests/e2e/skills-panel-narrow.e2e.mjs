@@ -310,6 +310,10 @@ await withEditorBrowser(
       "the badge shows the match count while searching",
     );
     assert.ok(
+      (await page.getByTestId("agent-skills-result-count").textContent()).startsWith(`${matching} `),
+      "the result count follows the search",
+    );
+    assert.ok(
       (await page.getByTestId("agent-skills-presets").locator("mark").count()) > 0,
       "matching text is highlighted",
     );
@@ -584,6 +588,10 @@ await withEditorBrowser(
       input.dispatchEvent(new CompositionEvent("compositionend", { bubbles: true, data: "海报" }));
     });
     assert.notEqual(await presetCards(), cardsBeforeIme, "the committed text filters");
+    assert.equal(await search.inputValue(), "海报", "the committed text stays in the field");
+    const imeCount = await presetCards();
+    await search.fill("海报");
+    assert.equal(await presetCards(), imeCount, "commit and direct typing agree");
     await search.fill("");
 
     console.log(`skills panel e2e passed at ${width}px`);

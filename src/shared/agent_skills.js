@@ -112,6 +112,11 @@ export function announcementText(announcement, translate = (key) => key) {
   return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
 }
 
+/** One spoken line for how many entries the current filter shows. */
+export function resultCountLabel(count, translate = (key) => key) {
+  return `${Number(count) || 0} ${translate("agent.skills.resultCountUnit")}`;
+}
+
 /** IME composition text must not filter the list; the committed value does. */
 export function shouldApplySearchChange(composing) {
   return !composing;

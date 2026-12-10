@@ -51,6 +51,7 @@ import {
   prepareSkillPreview,
   reconcileExternalSkillPacks,
   removeConfirmLabel,
+  resultCountLabel,
   resolveCollapsedGroups,
   SKILL_GROUP_IDS,
   removeConfirmKeyAction,
@@ -454,6 +455,7 @@ export default function AgentSkillsSettings() {
 
   const commandRefs = useRef(new Map());
   const searchRef = useRef(null);
+  const resultCountId = useId();
   const composingRef = useRef(false);
 
   // Select the command after the error state has rendered, so a React re-render
@@ -876,6 +878,7 @@ export default function AgentSkillsSettings() {
         <input
           ref={searchRef}
           data-testid="agent-skills-search"
+          aria-describedby={resultCountId}
           className={SETTINGS_INPUT_CLASS}
           value={query}
           onChange={(event) => {
@@ -909,6 +912,9 @@ export default function AgentSkillsSettings() {
         )}
       </div>
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
+        <span id={resultCountId} className="sr-only" data-testid="agent-skills-result-count">
+          {resultCountLabel(visiblePresets.length + visibleCustomSkills.length + visiblePacks.length, t)}
+        </span>
         <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcementText(announcement, t)}</span>
         <div className="flex justify-end">
           <button

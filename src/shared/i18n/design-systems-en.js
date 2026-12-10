@@ -111,6 +111,7 @@ export default {
   "agent.skills.packCurrent": "Already up to date.",
   "agent.skills.packUpdated": "Marked as updated.",
   "agent.skills.packUpdateFailed": "Update check failed.",
+  "agent.skills.resultCountUnit": "Skills",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",
