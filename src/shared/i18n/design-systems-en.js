@@ -82,6 +82,7 @@ export default {
   "agent.skills.previewVersion": "Version",
   "agent.skills.previewLocation": "Location / install command",
   "agent.skills.previewPermissions": "Prompt only: skills add instructions, they never run code.",
+  "agent.skills.source.external": "External pack",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

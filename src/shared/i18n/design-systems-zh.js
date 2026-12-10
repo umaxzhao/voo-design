@@ -82,6 +82,7 @@ export default {
   "agent.skills.previewVersion": "版本",
   "agent.skills.previewLocation": "位置 / 安装命令",
   "agent.skills.previewPermissions": "仅提示词：Skill 只添加指令，不会执行代码。",
+  "agent.skills.source.external": "外部包",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

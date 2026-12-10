@@ -695,4 +695,18 @@ describe("skillPreviewMeta", () => {
     const empty = skillPreviewMeta({ id: "c3", content: "x" });
     expect(empty).toMatchObject({ title: "", description: "", version: null, location: "agent.skills", packName: null });
   });
+
+  it("lists every applicable source once", () => {
+    const pack = EXTERNAL_SKILL_PACKAGES[0];
+    expect(skillPreviewMeta({ id: "c1", name: "Mine" }).sources).toEqual(["installed"]);
+    expect(skillPreviewMeta({ id: "c1", name: "Mine", source: "builtin" }).sources).toEqual(["builtin"]);
+    expect(skillPreviewMeta({ id: pack.id, name: pack.name, source: "installed" }).sources).toEqual([
+      "installed",
+      "external",
+    ]);
+    expect(skillPreviewMeta({ id: pack.id, name: pack.name, source: "installable" }).sources).toEqual([
+      "installable",
+      "external",
+    ]);
+  });
 });

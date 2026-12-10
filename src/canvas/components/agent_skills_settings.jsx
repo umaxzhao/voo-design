@@ -275,7 +275,9 @@ function SkillPreview({ entry, onClose }) {
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <span className="truncate text-xs font-medium text-neutral-100">{meta.title || t("agent.skills.untitled")}</span>
-              <SkillSourceBadge source={entry.source} />
+              {meta.sources.map((source) => (
+                <SkillSourceBadge key={source} source={source} />
+              ))}
             </div>
             {meta.description && (
               <div
@@ -287,9 +289,7 @@ function SkillPreview({ entry, onClose }) {
               </div>
             )}
             <div className="mt-1 space-y-0.5 text-[10px] text-neutral-500">
-              {meta.version && (
-                <div data-testid="agent-skill-preview-version">{t("agent.skills.previewVersion")}: {meta.version}</div>
-              )}
+              <div data-testid="agent-skill-preview-version">{t("agent.skills.previewVersion")}: {meta.version ?? "—"}</div>
               <div data-testid="agent-skill-preview-location">{t("agent.skills.previewLocation")}: {meta.location}</div>
               <div data-testid="agent-skill-preview-permissions">{t("agent.skills.previewPermissions")}</div>
             </div>

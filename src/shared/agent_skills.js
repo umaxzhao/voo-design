@@ -161,9 +161,11 @@ export function skillErrorMessage(error) {
 /** Facts the preview panel can show about one entry. */
 export function skillPreviewMeta(entry) {
   const pack = matchExternalSkillPack(entry);
+  const source = entry?.source ?? "installed";
   return {
     title: String(entry?.title ?? entry?.name ?? "").trim(),
-    source: entry?.source ?? "installed",
+    source,
+    sources: [...new Set([source, ...(pack ? ["external"] : [])])],
     description: String(entry?.description ?? "").trim(),
     version: String(entry?.version ?? "").trim() || null,
     location: pack ? pack.installCommand : AGENT_SKILLS_KEY,
