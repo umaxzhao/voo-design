@@ -123,6 +123,11 @@ multi-track shot and mixed its second (880Hz) audio track:
 - MP4 byte hashes can still differ because of H.264 encoder
   non-determinism, so acceptance uses decoded frames and audio, not the hash.
 
+The full GUI export could not be automated because the welcome document open
+path is unstable. `tests/e2e/resume-export.e2e.mjs` drives the same
+cancel → export sequence through the assembly in a real browser and asserts the
+cache reuse and decoded equivalence above.
+
 Export progress is now a one-way ratchet (`clampExportProgress`): late or
 repeated events cannot rewind the percentage. Cancelling aborts the attempt,
 clears busy/progress, closes the dialog and produces no file; the durable
