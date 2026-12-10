@@ -457,4 +457,35 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(nestedViewportEvidence.inside[3] > 200, `nested inside=${nestedViewportEvidence.inside}`);
   assert.equal(nestedViewportEvidence.outside[3], 0, `nested outside=${nestedViewportEvidence.outside}`);
   console.log("PASS nested svg mask percentages use the nearest viewport");
+
+  // skewX(20) shifts x with y: a point that is inside the unskewed region is
+  // outside the skewed quad.
+  const skewEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><mask id="m" maskUnits="userSpaceOnUse" x="25%" y="25%" width="50%" height="50%">' +
+      '<rect width="200" height="200" fill="#ffffff"/></mask></defs>' +
+      '<g transform="skewX(20)"><rect width="200" height="200" fill="#e0483f" mask="url(#m)"/></g></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    const region = voo.document.nodes.find((node) => node.maskBase && node.kind === "path");
+    return {
+      regionKind: region?.kind,
+      regionPoints: region?.points?.length,
+      // y=140 shifts the region by tan(20)*140 ~ 51px, so x=55 is left of it.
+      outsideSkewed: at(55, 140),
+      // (100,100) sits between the skewed left (86) and right (186) edges.
+      insideSkewed: at(100, 100),
+    };
+  });
+  console.log("skew pixels:", JSON.stringify(skewEvidence));
+  assert.equal(skewEvidence.regionKind, "path");
+  assert.equal(skewEvidence.regionPoints, 4);
+  assert.equal(skewEvidence.outsideSkewed[3], 0, `skewed outside=${skewEvidence.outsideSkewed}`);
+  assert.ok(skewEvidence.insideSkewed[3] > 200, `skewed inside=${skewEvidence.insideSkewed}`);
+  console.log("PASS skew maps the region to its parallelogram");
 }, { mcpLink: true });

@@ -417,3 +417,22 @@ describe("mask region inside a nested svg", () => {
     expect(region).toMatchObject({ x: 50, y: 50, width: 50, height: 50 });
   });
 });
+
+describe("skew transforms", () => {
+  it("applies skewX to geometry and to the mask region", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskUnits="userSpaceOnUse" x="25%" y="25%" width="50%" height="50%">' +
+        '<rect width="200" height="200" fill="#ffffff"/></mask></defs>' +
+        '<g transform="skewX(20)"><rect width="100" height="100" mask="url(#m)"/></g></svg>',
+    );
+    const path = nodes.find((node) => node.maskBase && node.kind === "path");
+    expect(path).toBeTruthy();
+    expect(path.points).toHaveLength(4);
+    // skewX(20): x grows with y, so the quad's top edge is left of its bottom edge.
+    const xs = path.points.map((point) => point.x);
+    const ys = path.points.map((point) => point.y);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(50);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(50);
+  });
+});

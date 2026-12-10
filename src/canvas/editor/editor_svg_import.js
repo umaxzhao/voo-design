@@ -261,6 +261,16 @@ function resolveTransformMatrix(transforms) {
       case "scale":
         next = [args[0] ?? 1, 0, 0, args[1] ?? args[0] ?? 1, 0, 0];
         break;
+      case "skewx": {
+        const rad = ((args[0] || 0) * Math.PI) / 180;
+        next = [1, 0, Math.tan(rad), 1, 0, 0];
+        break;
+      }
+      case "skewy": {
+        const rad = ((args[0] || 0) * Math.PI) / 180;
+        next = [1, Math.tan(rad), 0, 1, 0, 0];
+        break;
+      }
       case "rotate": {
         const rad = ((args[0] || 0) * Math.PI) / 180;
         const cos = Math.cos(rad);
