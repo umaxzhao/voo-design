@@ -39,13 +39,27 @@ const SCALAR_SIZES = Object.freeze({
   [GGUF_TYPE.FLOAT64]: 8,
 });
 
-function createReader(fd) {
+function createReader(fd, fileSize = Infinity) {
   let offset = 0;
   const read = (length) => {
+    if (offset + length > fileSize) {
+      throw Object.assign(
+        new Error(
+          `GGUF header is truncated: needs ${length} bytes at offset ${offset}, file is ${fileSize} bytes`,
+        ),
+        { code: "gguf_header_truncated" },
+      );
+    }
     const buffer = Buffer.alloc(length);
     const readBytes = fs.readSync(fd, buffer, 0, length, offset);
+    if (readBytes !== length) {
+      throw Object.assign(
+        new Error(`GGUF read stopped at ${offset + readBytes} of ${fileSize} bytes`),
+        { code: "gguf_header_truncated" },
+      );
+    }
     offset += readBytes;
-    return buffer.subarray(0, readBytes);
+    return buffer;
   };
   return {
     read,
@@ -116,7 +130,7 @@ function skipArray(reader, elementType, count) {
 export function readGgufMetadata(filePath, { wantedPrefixes = null } = {}) {
   const fd = fs.openSync(filePath, "r");
   try {
-    const reader = createReader(fd);
+    const reader = createReader(fd, fs.fstatSync(fd).size);
     const magic = reader.read(4).toString("ascii");
     if (magic !== GGUF_MAGIC) throw new Error(`Not a GGUF file: ${filePath}`);
     const version = reader.readU32();
@@ -145,6 +159,63 @@ export function readGgufMetadata(filePath, { wantedPrefixes = null } = {}) {
     return metadata;
   } finally {
     fs.closeSync(fd);
+  }
+}
+
+/**
+ * Cheap post-download integrity check: the magic/version must be valid and
+ * the file must be long enough for the metadata table and every tensor info
+ * record it declares. Catches corruption that keeps the byte length intact.
+ */
+export function validateGgufFile(filePath) {
+  let fd;
+  try {
+    fd = fs.openSync(filePath, "r");
+    const fileSize = fs.fstatSync(fd).size;
+    const reader = createReader(fd, fileSize);
+    const magic = reader.read(4).toString("ascii");
+    if (magic !== GGUF_MAGIC) {
+      return { ok: false, code: "gguf_bad_magic", message: `not a GGUF file (magic ${JSON.stringify(magic)})` };
+    }
+    const version = reader.readU32();
+    if (version < 2 || version > 3) {
+      return { ok: false, code: "gguf_unsupported_version", message: `unsupported GGUF version ${version}` };
+    }
+    const tensorCount = Number(reader.read(8).readBigUInt64LE(0));
+    const kvCount = Number(reader.read(8).readBigUInt64LE(0));
+    if (tensorCount > 1_000_000 || kvCount > 1_000_000) {
+      return { ok: false, code: "gguf_header_invalid", message: `implausible header counts (${tensorCount} tensors, ${kvCount} metadata)` };
+    }
+    for (let index = 0; index < kvCount; index += 1) {
+      reader.readString();
+      const type = reader.readU32();
+      if (type === GGUF_TYPE.ARRAY) {
+        const elementType = reader.readU32();
+        const count = reader.readU64();
+        skipArray(reader, elementType, count);
+      } else {
+        readScalar(reader, type);
+      }
+    }
+    for (let index = 0; index < tensorCount; index += 1) {
+      reader.readString();
+      const dimensions = reader.readU32();
+      if (dimensions > 8) {
+        return { ok: false, code: "gguf_header_invalid", message: `tensor ${index} declares ${dimensions} dimensions` };
+      }
+      for (let dim = 0; dim < dimensions; dim += 1) reader.read(8);
+      reader.readU32(); // tensor type
+      reader.read(8); // data offset
+    }
+    return { ok: true, version, tensorCount, kvCount, headerBytes: reader.offset, fileSize };
+  } catch (error) {
+    return {
+      ok: false,
+      code: error?.code || "gguf_invalid",
+      message: error?.message || String(error),
+    };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
 }
 

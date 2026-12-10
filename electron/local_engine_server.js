@@ -23,7 +23,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { createHy3dSwiftManager } from "./hy3d_swift_manager.js";
-import { llmShapeFromGgufMetadata, readGgufMetadata } from "./gguf_metadata.js";
+import {
+  llmShapeFromGgufMetadata,
+  readGgufMetadata,
+  validateGgufFile,
+} from "./gguf_metadata.js";
 import { createGpuLeaseScheduler } from "./gpu_lease.js";
 import { createGpuMemoryMonitor, gpuOutOfMemoryError, shouldWaitForGpuMemory } from "./gpu_memory.js";
 import { createRemoteServerManager } from "./remote_server_manager.js";
@@ -1456,6 +1460,21 @@ export function createLocalEngineServer({
           });
           baseDownloaded += res.bytes;
         }
+        // A GGUF can be the right length and still be corrupt: read the header
+        // and tensor table before calling the model installed.
+        for (const step of plan) {
+          if (!step.destPath.toLowerCase().endsWith(".gguf")) continue;
+          const integrity = validateGgufFile(step.destPath);
+          if (!integrity.ok) {
+            fs.rmSync(step.destPath, { force: true });
+            throw Object.assign(
+              new Error(
+                `download_corrupt: ${path.basename(step.destPath)} failed GGUF integrity check (${integrity.message}). The file was removed; retry the download.`,
+              ),
+              { code: "download_corrupt", retryable: true },
+            );
+          }
+        }
         state.status = "completed";
         state.percent = 100;
         state.downloadedBytes = baseDownloaded;
@@ -1470,7 +1489,7 @@ export function createLocalEngineServer({
         } else {
           state.status = "failed";
           state.error =
-            error?.code === "download_incomplete"
+            ["download_incomplete", "download_corrupt"].includes(error?.code)
               ? error.message
               : error?.code || error?.message || "download_failed";
           state.retryable = true;

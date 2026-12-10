@@ -385,6 +385,72 @@ describe("VOO Local Engine unified daemon", () => {
     expect(fs.readFileSync(finalPath).equals(payload)).toBe(true);
   });
 
+  it("rejects a corrupted GGUF with a valid length, removes it, and allows a retry", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const ggufHeader = (tensorCount) => {
+      const header = Buffer.alloc(24);
+      header.write("GGUF", 0, "ascii");
+      header.writeUInt32LE(3, 4);
+      header.writeBigUInt64LE(BigInt(tensorCount), 8);
+      header.writeBigUInt64LE(0n, 16);
+      return header;
+    };
+    const corrupt = ggufHeader(1); // claims a tensor table the file lacks
+    const valid = ggufHeader(0);
+    const corruptSource = await startRangeFileServer(corrupt);
+
+    const server = createLocalEngineServer({
+      port: 0,
+      stateDir,
+      modelsRoot,
+      allowCustomSourceUrls: true,
+    });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+    const modelId = "qwen4-35b-a3b-iq4xs";
+    const dest = path.join(
+      modelsRoot,
+      "llama-server",
+      modelId,
+      "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf",
+    );
+    const install = (sourceUrl) =>
+      fetch(`${started.endpoint}/models/${modelId}/install`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${started.token}`,
+        },
+        body: JSON.stringify({ sourceUrl, autoInstallRuntime: false }),
+      });
+    const waitProgress = async () => {
+      let progress;
+      for (let i = 0; i < 200; i += 1) {
+        const res = await fetch(`${started.endpoint}/models/${modelId}/progress`);
+        progress = (await res.json()).progress;
+        if (progress.status !== "downloading") break;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      return progress;
+    };
+
+    expect((await install(corruptSource.url)).status).toBe(202);
+    const failed = await waitProgress();
+    expect(failed.status).toBe("failed");
+    expect(failed.error).toContain("download_corrupt");
+    expect(failed.retryable).toBe(true);
+    expect(fs.existsSync(dest)).toBe(false);
+
+    // The retry with a valid GGUF header succeeds and keeps the file.
+    const validSource = await startRangeFileServer(valid);
+    expect((await install(validSource.url)).status).toBe(202);
+    const retried = await waitProgress();
+    expect(retried.status).toBe("completed");
+    expect(fs.existsSync(dest)).toBe(true);
+    expect(fs.readFileSync(dest).equals(valid)).toBe(true);
+  });
+
   it("serializes jobs in a single FIFO queue, supports cancellation, and unloads idle models", async () => {
     const stateDir = makeTempDir();
     const executionOrder = [];

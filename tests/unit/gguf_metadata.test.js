@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   llmShapeFromGgufMetadata,
   readGgufMetadata,
+  validateGgufFile,
 } from "../../electron/gguf_metadata.js";
 
 const cleanups = [];
@@ -118,5 +119,44 @@ describe("GGUF metadata reader", () => {
     const file = path.join(dir, "bad.gguf");
     fs.writeFileSync(file, "not a gguf");
     expect(() => readGgufMetadata(file)).toThrow(/Not a GGUF/);
+  });
+});
+
+describe("GGUF integrity check", () => {
+  it("accepts a well-formed header", () => {
+    const file = writeGguf([
+      ["general.architecture", 8, "qwen3"],
+      ["qwen3.block_count", 4, 36],
+    ]);
+    expect(validateGgufFile(file)).toMatchObject({ ok: true, version: 3, tensorCount: 0 });
+  });
+
+  it("rejects a corrupted header whose byte length is unchanged", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-gguf-corrupt-"));
+    cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "corrupt.gguf");
+    const header = Buffer.alloc(24);
+    header.write("GGUF", 0, "ascii");
+    header.writeUInt32LE(3, 4);
+    header.writeBigUInt64LE(0n, 8); // no tensors: valid
+    header.writeBigUInt64LE(0n, 16);
+    fs.writeFileSync(file, header);
+    expect(validateGgufFile(file)).toMatchObject({ ok: true, tensorCount: 0 });
+
+    // Same length, but the tensor count now claims a table that is not there.
+    header.writeBigUInt64LE(1n, 8);
+    fs.writeFileSync(file, header);
+    const result = validateGgufFile(file);
+    expect(result.ok).toBe(false);
+    expect(result.code).toBe("gguf_header_truncated");
+    expect(result.message).toContain("truncated");
+  });
+
+  it("rejects a file with a bad magic", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "voo-gguf-magic-"));
+    cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+    const file = path.join(dir, "bad.gguf");
+    fs.writeFileSync(file, Buffer.alloc(32, 7));
+    expect(validateGgufFile(file)).toMatchObject({ ok: false, code: "gguf_bad_magic" });
   });
 });
