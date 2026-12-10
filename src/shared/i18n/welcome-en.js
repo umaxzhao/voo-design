@@ -217,6 +217,7 @@ export default {
   "welcome.dialog.emptyTrashConfirm": "Are you sure you want to empty trash? All items will be permanently removed.",
   "welcome.recent.openFailed": "Could not open this document. {reason} Check that the file is a valid .voo project.",
   "welcome.notice.dismiss": "Dismiss",
+  "welcome.drop.unsupported": "This file type is not supported. Drop a .voo project or an image (PNG, JPG, WebP, GIF).",
   "app.skipToContent": "Skip to content",
   "welcome.recent.draftMissing": "This unsaved draft is no longer available.",
   "welcome.recents.remove": "Remove from recents",

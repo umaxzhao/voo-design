@@ -217,6 +217,7 @@ export default {
   "welcome.dialog.emptyTrashConfirm": "确定清空废纸篓吗？所有删除的文件将被永久移除。",
   "welcome.recent.openFailed": "无法打开此文档。{reason} 请确认文件是有效的 .voo 项目。",
   "welcome.notice.dismiss": "关闭",
+  "welcome.drop.unsupported": "不支持此文件类型。请拖入 .voo 项目或图片（PNG、JPG、WebP、GIF）。",
   "app.skipToContent": "跳到主要内容",
   "welcome.recent.draftMissing": "此未保存草稿已不可用。",
   "welcome.recents.remove": "从最近列表移除",
