@@ -436,3 +436,16 @@ describe("skew transforms", () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(50);
   });
 });
+
+describe("rounded clip under skew", () => {
+  it("keeps the corner radius and shear instead of squaring the corners", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><clipPath id="c"><rect x="40" y="40" width="80" height="80" rx="20"/></clipPath></defs>' +
+        '<g transform="skewX(20)"><rect width="200" height="200" clip-path="url(#c)"/></g></svg>',
+    );
+    const mask = nodes.find((node) => node.maskBase);
+    expect(mask.cornerRadius).toBe(20);
+    expect(mask.shear).toBeCloseTo(20, 5);
+  });
+});

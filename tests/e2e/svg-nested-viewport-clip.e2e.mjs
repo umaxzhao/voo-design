@@ -517,4 +517,23 @@ await withEditorBrowser(async ({ page }) => {
   console.log("skew text pixels:", JSON.stringify(skewTextEvidence));
   assert.ok(skewTextEvidence.ink.right <= skewTextEvidence.band.right + 2, `ink right=${skewTextEvidence.ink.right} band=${skewTextEvidence.band.right}`);
   console.log("PASS skewed text stays inside its skewed clip");
+
+  // A rounded clip keeps its arcs under skew: the bbox corner is still clipped.
+  const roundedSkewEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><clipPath id="c"><rect x="40" y="40" width="80" height="80" rx="20"/></clipPath></defs>' +
+      '<g transform="skewX(20)"><rect width="200" height="200" fill="#e0483f" clip-path="url(#c)"/></g></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { corner: at(55, 41), center: at(110, 80) };
+  });
+  console.log("rounded skew pixels:", JSON.stringify(roundedSkewEvidence));
+  assert.equal(roundedSkewEvidence.corner[3], 0, `corner=${roundedSkewEvidence.corner}`);
+  assert.ok(roundedSkewEvidence.center[3] > 200, `center=${roundedSkewEvidence.center}`);
+  console.log("PASS a rounded clip stays rounded under skew");
 }, { mcpLink: true });
