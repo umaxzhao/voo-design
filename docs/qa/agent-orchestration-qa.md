@@ -283,3 +283,16 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
   2. 队列恢复后点 Retry：原请求被中止并以同一提示词重发，第 2 次调用成功，出现 "Recovered after retry"，运行结束；
   3. 队列再次不可达时发起第 3 次请求，点 Cancel 后运行停止，等待 2 s 没有新的请求。
 - 连续运行两次均通过（`Passed: queue-unavailable Retry re-sends and succeeds; Cancel stops with no further requests`）。
+
+## 第八轮：多步任务 "3 页" = 同一画布页上的 3 个屏幕（设计意图确认）
+
+**结论：有意为之，不修复。** 证据：
+
+- `src/canvas/agent/design_quality/prompt.js` 明确要求："For presentation decks (PPT/slides) or multi-screen flows, create each slide/screen as an independent top-level root Frame side by side without any outer enclosing container. Never wrap separate slides inside a giant parent frame."
+- Agent 的画布工具集（`CANVAS_TOOL_SCHEMAS`）里没有任何页面管理工具（没有 create_page / set_page / list_pages）。编辑器页面（左下角 page list）是用户/工作区级概念，由页面列表面板管理（见 `docs/pages-artboards.md`），Agent 只能操作当前画布的图层。
+- 移动端 preset 就是 393×852 的单屏 frame（`welcome.guide.mobile`："Mobile app screens: 393x852 frames … cover primary screens"）。
+- 因此用户说的"3 页"在设计语义上对应 3 个并排屏幕，页签保持 1/1 是正确行为；实际运行也确实生成了 `01 · Sign in`、`02 · Verify code`、`03 · Welcome` 三个屏幕。
+
+观察（不属本议题）：`prejudgeDesignBrief("…移动端登录流程…按钮…")` 会因"按钮"命中 `CARD_RE` 且优先于 `MOBILE_RE` 返回 `card`(360×460)，与移动端 preset 的 393×852 不一致，建议另开一项处理。中文 `welcome.guide.mobile` 写作"主要页面"，与英文 "screens" 不一致，也是"页"歧义的来源之一，建议统一为"屏幕/界面"。
+
+测试：`tests/unit/agent_multiscreen_pages.test.js` 固定三点（工具集无页面工具、提示包含多屏并排规则、移动端 preset 为 393×852 单屏），连续两次运行通过。
