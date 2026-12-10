@@ -18,7 +18,6 @@ export function useWelcomePromptSubmit({
   locale,
   t,
   openAgentSettings,
-  handleCreateNew,
 }) {
   const handlePromptSubmit = async (event) => {
     event?.preventDefault();
@@ -60,40 +59,28 @@ export function useWelcomePromptSubmit({
         locale,
         t,
       });
-      if (intent) {
-        try {
-          const { resolveAgentProvider } = await import(
-            "../../agent/agent_provider.js"
-          );
-          await resolveAgentProvider(intent.modelId);
-        } catch {
-          setConfigNotice(t("welcome.prompt.configNeeded"));
-          openAgentSettings();
-          return;
-        }
+      try {
+        const { resolveAgentProvider } = await import(
+          "../../agent/agent_provider.js"
+        );
+        await resolveAgentProvider(intent.modelId);
+      } catch {
+        setConfigNotice(t("welcome.prompt.configNeeded"));
+        openAgentSettings();
+        return;
       }
-      if (intent) {
-        intent.label = docLabel;
-        intent.category = activePreset.category;
-        const store = useDesignStore.getState();
-        store.newVooProject({
-          label: docLabel,
-          width: size?.width ?? activePreset.width,
-          height: size?.height ?? activePreset.height,
-          canvasType: activePreset.type,
-        });
-        store.setPendingGeneration(intent);
-        setPromptText("");
-        references.clearAttachments();
-      } else {
-        await handleCreateNew({
-          label: docLabel,
-          width: size?.width ?? activePreset.width,
-          height: size?.height ?? activePreset.height,
-          type: activePreset.type,
-          category: activePreset.category,
-        });
-      }
+      intent.label = docLabel;
+      intent.category = activePreset.category;
+      const store = useDesignStore.getState();
+      store.newVooProject({
+        label: docLabel,
+        width: size?.width ?? activePreset.width,
+        height: size?.height ?? activePreset.height,
+        canvasType: activePreset.type,
+      });
+      store.setPendingGeneration(intent);
+      setPromptText("");
+      references.clearAttachments();
     } finally {
       setSubmitting(false);
     }
