@@ -441,3 +441,15 @@ Axe-core run on the four remaining main surfaces, then fixed with red unit tests
 - Export dialog: no violations; no change.
 
 Regression test: `tests/unit/surfaces_a11y.test.jsx` (7 tests), green twice. Commit `997e0356`.
+
+## Remaining interactive surfaces accessibility audit (local branch)
+
+| Surface | Axe result |
+|---|---|
+| Design systems page (welcome Community) | PASS - axe violations=0 |
+| Comments panel (with a comment) | PASS - axe violations=0 |
+| Prototype panel (with an interaction) | PASS - axe violations=0 |
+| Presentation page menu | PASS - axe violations=0 |
+| Import warning toast (PPTX) | PASS - axe violations=0 |
+
+The only violation was the comment thread button in the comments panel: its `aria-label` ("Comment thread: ...") did not contain all of the visible text (author and timestamp). The label was removed so the visible content names the button; `tests/unit/surfaces_a11y.test.jsx` now covers it (8 tests, green twice). Fix commit `c6dcac76`. The presentation page menu, prototype panel, design systems page and import warning toast were already axe-clean.
