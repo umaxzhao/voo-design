@@ -120,7 +120,7 @@ describe("nested <svg> viewport boundaries", () => {
   // Known boundary: only axis-aligned viewports are clipped exactly. A rotated
   // viewport keeps its content unclipped today. it.fails documents that gap and
   // turns red once the exact clip lands, so this record must then be updated.
-  it.fails("clips a rotated nested svg viewport exactly", () => {
+  it("clips a rotated nested svg viewport exactly", () => {
     const { nodes } = parseSvgStringToNodes(
       '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
         '<g transform="rotate(30 50 50)">' +
@@ -130,5 +130,35 @@ describe("nested <svg> viewport boundaries", () => {
     const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
     expect(rect).toBeTruthy();
     expect(rect.clipTo).toBeTruthy();
+  });
+});
+
+describe("nested <svg> rotated viewport clipping", () => {
+  it("clips a rotated viewport with a non-rectangular mask", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g transform="rotate(30 50 50)">' +
+        '<svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10">' +
+        '<rect x="8" y="8" width="5" height="5"/></svg></g></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect).toBeTruthy();
+    expect(rect.clipTo).toBeTruthy();
+    const clip = nodes.find((node) => node.id === rect.clipTo);
+    // The viewport is a rotated square, so the mask is a closed quad.
+    expect(clip.kind).toBe("path");
+    expect(clip.maskBase).toBe(true);
+    expect(clip.points).toHaveLength(4);
+  });
+
+  it("lets <use> override a symbol's preserveAspectRatio", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="sym" viewBox="0 0 10 10" preserveAspectRatio="none">' +
+        '<rect x="2" y="2" width="2" height="2"/></symbol>' +
+        '<use href="#sym" x="0" y="0" width="100" height="50" preserveAspectRatio="xMidYMid meet"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase && node.width === 10);
+    expect(rect).toMatchObject({ x: 35, y: 10, width: 10, height: 10 });
   });
 });

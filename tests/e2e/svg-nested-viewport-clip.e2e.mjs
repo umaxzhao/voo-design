@@ -47,4 +47,43 @@ await withEditorBrowser(async ({ page }) => {
   // Before the fix the same pixels were painted by the overflowing rect.
   assert.ok(evidence.before.outside[0] > 180 && evidence.before.outside[3] > 0, `before=${evidence.before.outside}`);
   assert.ok(evidence.before.far[0] > 180 && evidence.before.far[3] > 0, `before far=${evidence.before.far}`);
-  console.log("PASS nested svg viewport clips its overflow at 50px, content inside still paints");}, { mcpLink: true });
+  console.log("PASS nested svg viewport clips its overflow at 50px, content inside still paints");
+
+  // Rotated viewport: the mask is a quad, not an axis-aligned box.
+  const rotated = readFileSync(
+    new URL("../fixtures/roundtrip/nested-viewport-rotated.svg", import.meta.url),
+    "utf8",
+  );
+  const rotatedEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    const paint = () => {
+      engine.setDoc({ ...voo.document, isCanvasRoot: true });
+      engine.commitEditorDocument();
+      const context = engine.exportPngCanvas(1).getContext("2d");
+      return (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    };
+    const after = paint();
+    // Viewport-space (9,9) stays inside both; (12,12) is only inside the rect.
+    const inside = after(49, 45);
+    const outside = after(53, 61);
+    const clip = voo.document.nodes.find((node) => node.maskBase);
+    engine.setDoc({ ...voo.document, isCanvasRoot: true,
+      nodes: voo.document.nodes.filter((node) => !node.maskBase).map(({ clipTo, ...node }) => node) });
+    engine.commitEditorDocument();
+    const rawCtx = engine.exportPngCanvas(1).getContext("2d");
+    return {
+      inside,
+      outside,
+      beforeOutside: [...rawCtx.getImageData(53, 61, 1, 1).data],
+      clip: { kind: clip.kind, points: clip.points?.length },
+    };
+  }, rotated);
+  console.log("rotated pixels:", JSON.stringify(rotatedEvidence));
+  assert.deepEqual(rotatedEvidence.clip, { kind: "path", points: 4 });
+  assert.ok(rotatedEvidence.inside[0] > 180 && rotatedEvidence.inside[3] > 0, `rotated inside=${rotatedEvidence.inside}`);
+  assert.equal(rotatedEvidence.outside[3], 0, `rotated outside=${rotatedEvidence.outside}`);
+  assert.ok(rotatedEvidence.beforeOutside[0] > 180 && rotatedEvidence.beforeOutside[3] > 0, `rotated before=${rotatedEvidence.beforeOutside}`);
+  console.log("PASS rotated svg viewport clips to its quad mask");
+}, { mcpLink: true });

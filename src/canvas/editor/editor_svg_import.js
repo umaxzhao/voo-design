@@ -862,22 +862,37 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const mode = String(overflow ?? "").trim();
     if (mode === "visible" || mode === "auto") return parentClipId;
     if (!(viewport.width > 0) || !(viewport.height > 0)) return parentClipId;
-    if (matrix && (Math.abs(matrix[1]) > 1e-9 || Math.abs(matrix[2]) > 1e-9)) {
-      return parentClipId;
+    const skew = matrix && (Math.abs(matrix[1]) > 1e-9 || Math.abs(matrix[2]) > 1e-9);
+    let clip;
+    if (skew) {
+      // A rotated or skewed viewport is still a parallelogram: mask the chain
+      // with its four transformed corners instead of an axis-aligned box.
+      const corners = [
+        applyTransformToPoint(viewport.x, viewport.y, matrix),
+        applyTransformToPoint(viewport.x + viewport.width, viewport.y, matrix),
+        applyTransformToPoint(viewport.x + viewport.width, viewport.y + viewport.height, matrix),
+        applyTransformToPoint(viewport.x, viewport.y + viewport.height, matrix),
+      ].map((point) => ({ x: point.x, y: point.y }));
+      corners[corners.length - 1].close = true;
+      clip = createPenNode(corners, null, 0);
+      clip.fill = "#ffffff";
+      clip.stroke = null;
+      clip.strokeWidth = 0;
+    } else {
+      const topLeft = applyTransformToPoint(viewport.x, viewport.y, matrix);
+      const bottomRight = applyTransformToPoint(
+        viewport.x + viewport.width,
+        viewport.y + viewport.height,
+        matrix,
+      );
+      clip = createRectNode({
+        x: Math.min(topLeft.x, bottomRight.x),
+        y: Math.min(topLeft.y, bottomRight.y),
+        width: Math.abs(bottomRight.x - topLeft.x),
+        height: Math.abs(bottomRight.y - topLeft.y),
+        fill: "#ffffff",
+      });
     }
-    const topLeft = applyTransformToPoint(viewport.x, viewport.y, matrix);
-    const bottomRight = applyTransformToPoint(
-      viewport.x + viewport.width,
-      viewport.y + viewport.height,
-      matrix,
-    );
-    const clip = createRectNode({
-      x: Math.min(topLeft.x, bottomRight.x),
-      y: Math.min(topLeft.y, bottomRight.y),
-      width: Math.abs(bottomRight.x - topLeft.x),
-      height: Math.abs(bottomRight.y - topLeft.y),
-      fill: "#ffffff",
-    });
     clip.maskBase = true;
     if (parentClipId) clip.clipTo = parentClipId;
     nodes.push(clip);
@@ -928,6 +943,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
               y: attrs.y ?? target.attrs?.y,
               width: attrs.width ?? target.attrs?.width,
               height: attrs.height ?? target.attrs?.height,
+              // The <use> element's own preserveAspectRatio wins over the symbol's.
+              preserveAspectRatio:
+                attrs.preserveAspectRatio ?? target.attrs?.preserveAspectRatio,
             });
             const useMatrix = viewport.matrix
               ? matrix
