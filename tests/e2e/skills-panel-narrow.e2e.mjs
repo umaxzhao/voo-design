@@ -75,6 +75,47 @@ await withEditorBrowser(
         `${stop.label} must show a focus indicator (outline ${stop.outlineWidth} ${stop.outlineColor}, shadow ${stop.boxShadow})`,
       );
     }
+    // Add one custom skill so the row's switch and two-step remove can be
+    // driven from the keyboard at the same narrow width.
+    await page.getByTestId("agent-skills-form-toggle").click();
+    const form = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");
+    await form.locator("input").nth(0).fill("Narrow Skill");
+    await form.locator("textarea").fill("# Narrow\nkeyboard flow");
+    await form.locator('button[type="submit"]').click();
+    await page.getByTestId("agent-skills-list").waitFor({ timeout: 10_000 });
+    const rowTestid = await page
+      .getByTestId("agent-skills-list")
+      .locator('[data-testid^="agent-skill-item-"]')
+      .first()
+      .getAttribute("data-testid");
+    const id = String(rowTestid).replace("agent-skill-item-", "");
+    const row = page.getByTestId(`agent-skill-item-${id}`);
+    const active = () =>
+      page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
+
+    const switchControl = row.locator('[role="switch"]');
+    const switchBox = await switchControl.boundingBox();
+    const removeControl = page.getByTestId(`agent-skill-remove-${id}`);
+    const removeBox = await removeControl.boundingBox();
+    const checkedBefore = await switchControl.getAttribute("aria-checked");
+    await switchControl.focus();
+    await page.keyboard.press("Space");
+    const checkedAfter = await switchControl.getAttribute("aria-checked");
+
+    await removeControl.focus();
+    await page.keyboard.press("Enter");
+    const afterEnter = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
+    await page.keyboard.press("Escape");
+    const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
+
+    console.log(JSON.stringify({ row: { switchBox, removeBox, checkedBefore, checkedAfter, afterEnter, afterEscape } }, null, 2));
+    assert.ok(switchBox.width >= 44 && switchBox.height >= 44, "the row switch keeps a >=44px hit area");
+    assert.ok(removeBox.width >= 44 && removeBox.height >= 44, "the remove button keeps a >=44px hit area");
+    assert.notEqual(checkedBefore, checkedAfter, "Space toggles the row switch");
+    assert.equal(afterEnter.confirm, 1, "Enter opens the remove confirmation");
+    assert.equal(afterEnter.active, `agent-skill-remove-confirm-${id}`, "focus moves into the confirmation");
+    assert.equal(afterEscape.confirm, 0, "Escape cancels the remove confirmation");
+    assert.equal(afterEscape.active, `agent-skill-remove-${id}`, "Escape returns focus to the remove button");
     console.log("skills narrow-panel e2e passed");
   },
   { mcpLink: false, openDocument: false, viewport: { width: 390, height: 844 } },
