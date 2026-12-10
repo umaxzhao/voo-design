@@ -402,7 +402,7 @@ export const EDITOR_MODULES = [
       "src/shared/i18n/extended-zh.js", "src/canvas/icons.jsx",
       "src/canvas/components/editor_pen_subbar.jsx", "src/canvas/components/editor_properties/stroke_style_icons.jsx",
       "src/canvas/components/editor_export_dialog.jsx", "tests/unit/export_dialog.test.jsx",
-      "tests/e2e/inspector-export-formats.e2e.mjs", "tests/e2e/export-raster-hint.e2e.mjs",
+      "tests/e2e/inspector-export-formats.e2e.mjs", "tests/e2e/export-raster-hint.e2e.mjs", "tests/e2e/numeric-field-interactions.e2e.mjs",
       "src/index.css", "src/theme-light.css", "src/canvas/components/ui/*", "design/*", "eslint-rules/design-system.cjs", "scripts/check-design.mjs",
     ],
     related: [
@@ -418,7 +418,7 @@ export const EDITOR_MODULES = [
     suites: [
       "inspector-controls", "ui-inspector-interaction", "ui-responsive-editor", "ui-global-interaction", "settings-i18n", "locale-lifecycle",
       "taskbar-mobile-reachability", "mobile-bottom-spacing", "toolbar-hover-menu", "impeccable-polish", "mobile-control-targets", "command_palette",
-      "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats", "export-raster-hint", "comments-mobile", "comment-pan-renders",
+      "design_tokens", "parameter-sliders", "export-preview-bounds", "inspector-export-formats", "export-raster-hint", "numeric-field-interactions", "comments-mobile", "comment-pan-renders",
     ],
     remaining: [
       "Not every inspector control/value/input method is individually certified by the current representative scenarios.",
