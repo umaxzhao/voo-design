@@ -335,4 +335,24 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(unitsEvidence.inside[0] > 180 && unitsEvidence.inside[3] > 200, `inside=${unitsEvidence.inside}`);
   assert.equal(unitsEvidence.outside[3], 0, `outside=${unitsEvidence.outside}`);
   console.log("PASS objectBoundingBox clip maps to the element box");
+
+  // maskContentUnits=objectBoundingBox: the white mask covers half the box.
+  const maskEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="#ffffff"/></mask></defs>' +
+      '<rect x="10" y="20" width="100" height="50" fill="#e0483f" mask="url(#m)"/></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { inside: at(30, 40), outside: at(80, 40), mask: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })) };
+  });
+  console.log("mask pixels:", JSON.stringify(maskEvidence));
+  assert.deepEqual(maskEvidence.mask, [{ x: 10, y: 20, width: 50, height: 50 }]);
+  assert.ok(maskEvidence.inside[0] > 180 && maskEvidence.inside[3] > 200, `mask inside=${maskEvidence.inside}`);
+  assert.equal(maskEvidence.outside[3], 0, `mask outside=${maskEvidence.outside}`);
+  console.log("PASS objectBoundingBox mask content maps to the element box");
 }, { mcpLink: true });

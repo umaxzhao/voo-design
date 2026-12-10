@@ -335,3 +335,25 @@ describe("clipPath units and structure", () => {
     expect(nodes.find((node) => node.id === inner.clipTo)).toBeTruthy();
   });
 });
+
+describe("mask units", () => {
+  it("maps maskContentUnits=objectBoundingBox onto the element box", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="#ffffff"/></mask></defs>' +
+        '<rect x="10" y="20" width="100" height="50" fill="#ff0000" mask="url(#m)"/></svg>',
+    );
+    expect(nodes.find((node) => node.maskBase)).toMatchObject({ x: 10, y: 20, width: 50, height: 50 });
+  });
+
+  it("records that the mask region itself is not imported", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m" maskUnits="userSpaceOnUse" x="0" y="0" width="20" height="20">' +
+        '<rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
+        '<rect width="50" height="50" mask="url(#m)"/></svg>',
+    );
+    // Only the content shape is imported; the mask's own region is not a node.
+    expect(nodes.filter((node) => node.maskBase)).toHaveLength(1);
+  });
+});

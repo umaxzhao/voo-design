@@ -794,8 +794,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     let defMatrix = matrix && currentTransform ? multiplyMatrix(matrix, currentTransform) : currentTransform || matrix;
     // objectBoundingBox units are fractions of the element's own box, applied
     // inside its user space before the element transform.
+    const boundingBoxUnits =
+      (def.tag === "clippath" && def.attrs?.clipPathUnits === "objectBoundingBox") ||
+      (def.tag === "mask" && def.attrs?.maskContentUnits === "objectBoundingBox");
     if (
-      def.attrs?.clipPathUnits === "objectBoundingBox" &&
+      boundingBoxUnits &&
       elementBounds &&
       elementBounds.width > 0 &&
       elementBounds.height > 0
@@ -968,7 +971,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const filterBlur = preserveGaussianBlur ? resolveFilterBlur(filterAttr, defsMap) : 0;
     const bounds = elementUserBounds(tag, attrs);
     const elemClipId = resolveMaskOrClip(clipAttr, matrix, currentClipId, new Set(), bounds);
-    const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId);
+    const elemMaskId = resolveMaskOrClip(maskAttr, matrix, elemClipId || currentClipId, new Set(), bounds);
     const effectiveClipId = elemMaskId || elemClipId || currentClipId;
 
     if (tag === "use") {

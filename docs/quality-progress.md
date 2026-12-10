@@ -1540,3 +1540,10 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 像素证据：`rect (10,20,100,50)` + objectBoundingBox `0.5×1` 时裁切节点为 `(10,20,50,50)`，
 `(30,40)` 为红色 `[224,72,63,255]`，`(80,40)` 为透明 `[0,0,0,0]`。
 已知限制：`<g>`/`<text>`/`<use>` 没有简单边界框，仍按用户空间处理。
+
+### maskContentUnits
+
+`maskContentUnits="objectBoundingBox"` 现在与 `clipPathUnits` 一样映射到元素边界框；此前 mask 内容被当作
+用户单位。像素证据：`rect (10,20,100,50)` + 白色 mask `0.5×1` 时遮罩节点为 `(10,20,50,50)`，
+`(30,40)` 为红色 `[224,72,63,255]`，`(80,40)` 为透明 `[0,0,0,0]`。
+现状断言：mask 自身的区域（`maskUnits` 的 x/y/width/height）不会作为节点导入，只导入内容形状。
