@@ -418,6 +418,19 @@ function autoLayoutFields(layout) {
   };
 }
 
+/** Blobs are referenced by index, so identical bytes are stored once. */
+class BlobStore extends Array {
+  #byContent = new Map();
+  push(value) {
+    const key = bytesToBase64(value.bytes ?? value);
+    const at = this.#byContent.get(key);
+    if (at !== undefined) return at + 1;
+    const length = super.push(value);
+    this.#byContent.set(key, length - 1);
+    return length;
+  }
+}
+
 function newOriginFileKey() {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   return bytesToBase64(bytes).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
@@ -438,7 +451,7 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   }
 
   const layers = [];
-  const blobs = [];
+  const blobs = new BlobStore();
   let nextLocalId = 1;
   const emitChildren = (parentKey, parentGuid, frame) => {
     (childrenOf.get(parentKey) ?? []).forEach((node, index) => {

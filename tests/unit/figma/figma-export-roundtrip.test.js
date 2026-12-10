@@ -151,3 +151,14 @@ it("keeps a vector network's handles and a luminance image mask", async () => {
   expect(byName.Curve.points).toEqual([{ x: 0, y: 0, in: null, out: null, close: false },
     { x: 100, y: 0, in: null, out: [0, 50], close: false }, { x: 100, y: 80, in: [0, -30], out: null, close: true }]);
 });
+
+it("stores identical blob bytes once", async () => {
+  const curve = (id) => ({ id, name: id, kind: "path", x: 0, y: 0, width: 100, height: 80, fill: "#ff0000",
+    points: [{ x: 0, y: 0 }, { x: 100, y: 0, out: [0, 50] }, { x: 100, y: 80, in: [0, -30], close: true }] });
+  const container = buildFigContainer({ nodes: [curve("a"), curve("b"), curve("c")] }, await createFigmaExportTemplate());
+  const contents = container.message.blobs.map((b) => Buffer.from(b.bytes).toString("base64"));
+  expect(contents.length).toBe(2);
+  expect(new Set(contents).size).toBe(contents.length);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.map((n) => n.points.length)).toEqual([3, 3, 3]);
+});
