@@ -16,6 +16,8 @@ Audited dialogs and overlays. `axe` means axe-core WCAG 2A/2AA on the dialog ele
 
 ## Known gaps
 
+- Experimental, unverified changes are stashed as `wip dialog audits`: a Design System delete-confirm axe draft and an Empty Trash axe draft.
+
 - `afterFirstClick` in the skill removal test focuses Cancel by design; the delete button itself is gone at that point.
 - The design-system and trash confirmations need a seeded workspace, which the browser harness does not provide.
 - The unsaved-changes prompt needs a product decision: reconnect it or remove it.

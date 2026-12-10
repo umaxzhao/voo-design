@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "settings-dialog-focus",
       "dialog-axe",
       "skill-removal-confirm",
       "skills-panel-a11y",
