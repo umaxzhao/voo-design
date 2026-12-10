@@ -1,4 +1,5 @@
 import { abortable } from "./abortable.js";
+import { preflightChatRequest, reasoningEffortForTools } from "./agent_request_preflight.js";
 import { supportsVision } from "../../shared/providers.js";
 import { creditsBalanceFromResponse } from "../../shared/providers/provider_credentials.js";
 import {
@@ -179,11 +180,25 @@ async function streamChatTurnAttempt({ config, messages, tools, signal, onText, 
   const startedAt = Date.now();
   const sanitizedMessages = sanitizeMessagesForModel(messages, config.model);
   const endpointBase = config.baseUrl.replace(/\/+$/, "");
+  const reasoningEffort = reasoningEffortForTools(config.model, tools, config.reasoningEffort);
+  const preflight = preflightChatRequest({
+    model: config.model,
+    tools,
+    reasoningEffort: config.reasoningEffort,
+  });
+  if (!preflight.ok) {
+    const first = preflight.issues.find((issue) => issue.severity === "error");
+    throw Object.assign(new Error(first.message), {
+      code: first.code,
+      issues: preflight.issues,
+    });
+  }
   const payload = JSON.stringify({
     model: config.model,
     messages: sanitizedMessages,
     tools,
     stream: true,
+    ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
   });
   const requestChars = payload.length;
   const host = redactHost(endpointBase);
