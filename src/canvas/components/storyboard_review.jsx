@@ -478,7 +478,7 @@ export default function StoryboardReview({
                 title={t("storyboard.moveUp")}
                 disabled={index === 0}
                 onClick={() => onMove?.(index, index - 1)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
               >
                 <ChevronUp size={10} />
               </button>
@@ -489,7 +489,7 @@ export default function StoryboardReview({
                 title={t("storyboard.moveDown")}
                 disabled={index === shots.length - 1}
                 onClick={() => onMove?.(index, index + 1)}
-                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-white disabled:opacity-25"
+                className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-white disabled:opacity-25"
               >
                 <ChevronDown size={10} />
               </button>
@@ -513,7 +513,7 @@ export default function StoryboardReview({
                 data-testid={`storyboard-delete-${index}`}
                 aria-label={t("storyboard.rippleDelete")}
                 title={t("storyboard.rippleDelete")}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-500 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:bg-white/10 hover:text-rose-300 disabled:opacity-30"
               >
                 <Trash2 size={11} />
               </button>

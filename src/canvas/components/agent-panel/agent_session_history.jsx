@@ -61,7 +61,7 @@ export default function AgentSessionHistory({
                 }}
                 aria-label={t("agent.history.rename")}
                 title={t("agent.history.rename")}
-                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400"
+                className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white focus-visible:text-white group-hover:text-neutral-400"
               >
                 <Pencil size={13} aria-hidden="true" />
               </button>
@@ -71,7 +71,7 @@ export default function AgentSessionHistory({
               onClick={() => removeSession(session.id)}
               aria-label={t("agent.history.delete")}
               title={t("agent.history.delete")}
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-white/[0.08] hover:text-white"
+              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-white"
             >
               <X size={14} strokeWidth={1.5} aria-hidden="true" />
             </button>

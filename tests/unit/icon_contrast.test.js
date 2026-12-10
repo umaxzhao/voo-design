@@ -48,6 +48,32 @@ const FIXED = [
     "rink-0 rounded-lg p-1 text-neutral-500 hover:bg-neutral-700 h",
     "rink-0 rounded-lg p-1 text-neutral-400 hover:bg-neutral-700 h",
   ],
+  // Batch 2: agent panel and storyboard review.
+  [
+    "src/canvas/components/agent-panel/agent_panel_view.jsx",
+    "ify-center rounded-lg text-neutral-500 transition-colors hove",
+    "ify-center rounded-lg text-neutral-400 transition-colors hove",
+  ],
+  [
+    "src/canvas/components/agent-panel/agent_session_history.jsx",
+    "ify-center rounded-lg text-neutral-500 transition-colors hove",
+    "ify-center rounded-lg text-neutral-400 transition-colors hove",
+  ],
+  [
+    "src/canvas/components/agent-panel/assistant_message_copy.jsx",
+    "ify-center rounded-md text-neutral-500 transition-colors hove",
+    "ify-center rounded-md text-neutral-400 transition-colors hove",
+  ],
+  [
+    "src/canvas/components/agent-panel/design_bot_menu.jsx",
+    'ned ? "text-white" : "text-neutral-500 hover:text-neutral-200',
+    'ned ? "text-white" : "text-neutral-400 hover:text-neutral-200',
+  ],
+  [
+    "src/canvas/components/storyboard_review.jsx",
+    "ify-center rounded-md text-neutral-500 hover:bg-white/10 hove",
+    "ify-center rounded-md text-neutral-400 hover:bg-white/10 hove",
+  ],
 ];
 
 const source = (file) => readFileSync(new URL(`../../${file}`, import.meta.url), "utf8");
