@@ -158,6 +158,27 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
+/** Adds a skill once: by id it is a no-op, a same-name entry is updated in place. */
+export function installSkill(skills, entry) {
+  const list = Array.isArray(skills) ? skills : [];
+  if (!entry || list.some((skill) => skill?.id === entry.id)) return list;
+  const sameName = list.find(
+    (skill) => String(skill?.name ?? "").toLowerCase() === String(entry.name ?? "").toLowerCase(),
+  );
+  if (!sameName) return [...list, entry];
+  return list.map((skill) =>
+    skill.id === sameName.id
+      ? { ...skill, name: entry.name, description: entry.description ?? skill.description, content: entry.content }
+      : skill,
+  );
+}
+
+/** Removes a skill by id; removing an absent id keeps the list as it was. */
+export function uninstallSkill(skills, id) {
+  const list = Array.isArray(skills) ? skills : [];
+  return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
+}
+
 /** Resolves one optimistic skill write: keep it on success, roll back on failure. */
 export function skillWriteResult(ok, { previous, next } = {}) {
   return ok ? { value: next, errorKey: null } : { value: previous, errorKey: "agent.skills.storageFailed" };

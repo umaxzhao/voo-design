@@ -9,6 +9,7 @@ import {
   filterSkillsList,
   groupHeaderEdgeKey,
   groupSkillsBySource,
+  installSkill,
   isSkillGroupExpanded,
   parseSkillMarkdown,
   persistSkillSetting,
@@ -18,6 +19,7 @@ import {
   resolveCollapsedGroups,
   skillPreviewMeta,
   skillWriteResult,
+  uninstallSkill,
   skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -747,5 +749,32 @@ describe("settings restoration after restart", () => {
       vi.unstubAllGlobals();
       vi.resetModules();
     }
+  });
+});
+
+describe("installSkill / uninstallSkill", () => {
+  const preset = { id: "p1", name: "Frontend Design", description: "d", content: "new", enabled: true };
+
+  it("installs once and updates a same-name entry in place", () => {
+    const once = installSkill([], preset);
+    expect(once).toEqual([preset]);
+    expect(installSkill(once, preset)).toBe(once);
+
+    const custom = [{ id: "c1", name: "frontend design", description: "old", content: "old", enabled: false }];
+    expect(installSkill(custom, preset)).toEqual([
+      { id: "c1", name: "Frontend Design", description: "d", content: "new", enabled: false },
+    ]);
+  });
+
+  it("uninstalls once and is idempotent", () => {
+    const skills = [{ id: "a" }, { id: "b" }];
+    expect(uninstallSkill(skills, "a")).toEqual([{ id: "b" }]);
+    const remaining = [{ id: "b" }];
+    expect(uninstallSkill(remaining, "a")).toBe(remaining);
+  });
+
+  it("round-trips an install and uninstall", () => {
+    const installed = installSkill([], preset);
+    expect(uninstallSkill(installed, preset.id)).toEqual([]);
   });
 });

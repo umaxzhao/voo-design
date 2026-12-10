@@ -33,6 +33,7 @@ import {
   clearExternalPackForSkill,
   filterSkillsList,
   groupHeaderEdgeKey,
+  installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
   parseSkillMarkdown,
@@ -43,6 +44,7 @@ import {
   SKILL_GROUP_IDS,
   removeConfirmKeyAction,
   resolveAgentSkills,
+  uninstallSkill,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
@@ -631,20 +633,19 @@ export default function AgentSkillsSettings() {
     if (preset.alwaysOn) return;
     const existing = skills.find((item) => item.id === preset.id);
     if (existing) {
-      save((current) => current.filter((item) => item.id !== preset.id));
+      save((current) => uninstallSkill(current, preset.id));
       return;
     }
     try {
-      save((current) => [
-        ...current,
-        {
+      save((current) =>
+        installSkill(current, {
           id: preset.id,
           name: preset.name,
           description: t(preset.descriptionKey),
           content: preset.content,
           enabled: true,
-        },
-      ]);
+        }),
+      );
       setError(null);
     } catch (err) {
       setError(skillErrorMessage(err));
