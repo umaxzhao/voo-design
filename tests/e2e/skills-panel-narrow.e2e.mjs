@@ -161,6 +161,11 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     assert.notEqual(await builtinHeader.getAttribute("aria-expanded"), expandedBefore, "Enter toggles the group");
     if ((await builtinHeader.getAttribute("aria-expanded")) === "false") await builtinHeader.click();
+    const beforeSpace = await builtinHeader.getAttribute("aria-expanded");
+    await builtinHeader.focus();
+    await page.keyboard.press("Space");
+    assert.notEqual(await builtinHeader.getAttribute("aria-expanded"), beforeSpace, "Space toggles the group");
+    if ((await builtinHeader.getAttribute("aria-expanded")) === "false") await builtinHeader.click();
 
     // Collapse is remembered, and a search expands matching groups.
     const presetCount = await page
