@@ -159,7 +159,7 @@ appimage`, `patch:appimage`) and then run:
 | frontend build | PASS | vite production build |
 | `tauri build --bundles appimage` | PASS | 109,173,240 B AppImage |
 | `patch:appimage` | PASS | Categories/Comment patched, MIME XML kept |
-| native open dialog (`linux-native-dialog-smoke.sh`) | SKIP | `File > Open…` exists and is exposed through AT-SPI. With the native accelerator attached, Ctrl+O never reaches the WebView JS (marker absent); after removing the accelerator the JS handler receives Ctrl+O (marker present). Calling `electronAPI.openFileDialog` directly opens the native `Open file` dialog, but dispatching `voo:file-open` does not, so the remaining gap is the frontend event handler, not key delivery or the picker. The save dialog (below) works via Ctrl+Shift+S |
+| native open dialog (`linux-native-dialog-smoke.sh`) | SKIP | Stage markers (temporary, removed) show: Ctrl+O reaches the WebView keydown handler, but `onTriggerOpen` never runs, while a direct `electronAPI.openFileDialog` call opens the native `Open file` dialog. The stall is between the dispatched `voo:file-open` event and the page handler; key delivery and the picker work. The native menu accelerator had to be removed for Ctrl+O to reach JS at all. The save dialog (below) works via Ctrl+Shift+S |
 | native save dialog (`linux-native-save-dialog-smoke.sh`) | PASS | zenity chooser, 1296 colors, Escape closes it, document unchanged |
 | open a `.voo` from the command line | PASS | screenshot mean 0.371, poster OCR (3 lines) |
 | open a `.voo` with `gio open` | PASS | screenshot mean 0.371, poster OCR (3 lines) |
