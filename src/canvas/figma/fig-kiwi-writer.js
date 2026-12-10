@@ -136,6 +136,16 @@ function valueRecord(value) {
     }
     return value;
 }
+/** Field name -> { field, index }, built once per definition. */
+const fieldsByNameCache = new WeakMap();
+function fieldsByName(definition) {
+    let map = fieldsByNameCache.get(definition);
+    if (!map) {
+        map = new Map(definition.fields.map((field, index) => [field.name, { field, index }]));
+        fieldsByNameCache.set(definition, map);
+    }
+    return map;
+}
 function writeDefinition(writer, schema, definition, value) {
     const record = valueRecord(value);
     if (definition.kind === "STRUCT") {
@@ -148,13 +158,21 @@ function writeDefinition(writer, schema, definition, value) {
         });
         return;
     }
-    definition.fields.forEach((field) => {
-        const fieldValue = record[field.name];
-        if (fieldValue === undefined || fieldValue === null)
-            return;
+    // Visit only the fields the record has, in the schema's order: a node
+    // record has a few dozen keys, its definition a few hundred.
+    const byName = fieldsByName(definition);
+    const present = [];
+    for (const name of Object.keys(record)) {
+        const entry = byName.get(name);
+        const fieldValue = record[name];
+        if (entry && fieldValue !== undefined && fieldValue !== null)
+            present.push(entry);
+    }
+    present.sort((a, b) => a.index - b.index);
+    for (const { field } of present) {
         writer.writeVarUint(field.value);
-        writeField(writer, schema, field, fieldValue);
-    });
+        writeField(writer, schema, field, record[field.name]);
+    }
     writer.writeVarUint(0);
 }
 export function encodeBinarySchema(schema) {
