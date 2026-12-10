@@ -227,7 +227,7 @@ function effectsOf(node) {
   // Most layers have no effect; skip the closures and the list for them.
   const present = node.effects ?? {};
   if (!present.shadow && !present.shadows?.length && !present.innerShadow && !present.innerShadows?.length
-    && !(node.layerBlur > 0) && !(node.backgroundBlur > 0)) return [];
+    && !node.shadow?.enabled && !node.noise && !(node.layerBlur > 0) && !(node.backgroundBlur > 0)) return [];
   const effects = [];
   const color = (hex, opacity = 100) => {
     const value = parseHexColor(hex);
@@ -244,6 +244,9 @@ function effectsOf(node) {
         offset: { x: shadow.offsetX ?? 0, y: shadow.offsetY ?? 0 }, blendMode: "NORMAL" });
     }
   };
+  // Text carries its own shadow field, separate from the effect list.
+  if (node.shadow?.enabled) effects.push({ type: "DROP_SHADOW", visible: true, radius: node.shadow.blur ?? 0, spread: 0,
+    color: color(node.shadow.color), offset: { x: node.shadow.offsetX ?? 0, y: node.shadow.offsetY ?? 0 }, blendMode: "NORMAL" });
   shadows(node.effects?.shadow, node.effects?.shadows, "DROP_SHADOW");
   shadows(node.effects?.innerShadow, node.effects?.innerShadows, "INNER_SHADOW");
   if (node.noise) {

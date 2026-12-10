@@ -558,6 +558,18 @@ it("keeps a text's gradient fill and stroke", async () => {
   expect(node).toMatchObject({ stroke: "#00ff00", strokeWidth: 2 });
 });
 
+it("keeps a text shadow alongside its stroke", async () => {
+  const shadow = { enabled: true, color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 };
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", shadow, stroke: "#00ff00", strokeWidth: 2 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  expect(node.stroke).toBe("#00ff00");
+  expect(node.effects.shadows[0]).toMatchObject({ color: "#ff0000", blur: 4, offsetX: 2, offsetY: 3 });
+  // The shadow is written once, not added again on the next export.
+  const twice = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(back.document, await createFigmaExportTemplate()))))).vooFile;
+  expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
