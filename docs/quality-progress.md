@@ -1837,3 +1837,10 @@ marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描�
 SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默认），不再落到渲染器的 `evenodd` 默认。
 像素证据（同向双轮廓甜甜圈、无 fill-rule）：中心为红色 `[224,72,63,255]`，与显式 `nonzero` 一致；
 `evenodd` 时中心仍透明。7 个相关 SVG 文件 159 项通过。
+
+### 笔路径默认 fill-rule 与子元素 clip-rule
+
+- 笔路径（无 fillRule）继续使用渲染器的 `evenodd` 默认：改为 `nonzero` 会让 10 个既有测试失败（遮罩、位图笔副本等），说明该默认被依赖。SVG/Figma/PSD 导入都会显式写入自己的 fillRule。已在渲染器加注释并加现状断言。
+- `clip-rule` 现在也在 clipPath 的子元素上读取，并优先于 clipPath 根的值（继承语义）。
+测试证据：子元素 `clip-rule="evenodd"` 的路径遮罩得到 `fillRule="evenodd"`；相关 SVG 文件 144 项通过
+（`editor-svg-resources` 的 1 项失败在 origin 上已存在，与本次无关）。

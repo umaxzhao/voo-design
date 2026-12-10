@@ -883,6 +883,14 @@ describe("fill-rule and clip-rule", () => {
     expect(parseSvgStringToNodes(svg(`<path d="${donut}"/>`)).nodes[0].fillRule).toBe("nonzero");
   });
 
+  it("reads clip-rule from a clipPath child", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`<defs><clipPath id="c"><path d="${donut}" clip-rule="evenodd"/></clipPath></defs>` +
+        '<rect width="100" height="100" clip-path="url(#c)"/>'),
+    );
+    expect(nodes.find((node) => node.maskBase).fillRule).toBe("evenodd");
+  });
+
   it("applies clip-rule to the clip mask", () => {
     const { nodes } = parseSvgStringToNodes(
       svg(`<defs><clipPath id="c" clip-rule="evenodd"><path d="${donut}"/></clipPath></defs>` +
@@ -890,5 +898,15 @@ describe("fill-rule and clip-rule", () => {
     );
     const mask = nodes.find((node) => node.maskBase);
     expect(mask.fillRule).toBe("evenodd");
+  });
+});
+
+describe("pen path default fill rule", () => {
+  it("records the renderer's evenodd default for a plain pen node", async () => {
+    const { createPenNode } = await import("../../src/canvas/editor/scene_model.js");
+    const node = createPenNode([{ x: 0, y: 0 }, { x: 10, y: 0 }, { x: 10, y: 10 }], "#000000", 1);
+    // No fillRule is stored; the renderer keeps evenodd on purpose (masks and
+    // bitmap-backed copies depend on it), while every importer writes its own.
+    expect(node.fillRule).toBeUndefined();
   });
 });

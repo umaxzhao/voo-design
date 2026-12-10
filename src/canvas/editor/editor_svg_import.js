@@ -889,6 +889,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     const shapes = [];
+    const childRuled = new Set();
     function collect(children, inherited, transform, clipId) {
       for (const child of children) {
         const attrs = child.attrs;
@@ -901,7 +902,15 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         if (child.tag === "g") collect(child.children, paint, combined, mask);
         else {
           const shape = parseShapeNode(child, combined, paint, mask);
-          if (shape) shapes.push(shape);
+          if (shape) {
+            // clip-rule inherits, so a child's own value beats the clipPath's.
+            const childRule = attrs["clip-rule"] ?? attrs.clipRule ?? style["clip-rule"] ?? style.clipRule;
+            if (childRule) {
+              shape.fillRule = childRule === "evenodd" ? "evenodd" : "nonzero";
+              childRuled.add(shape);
+            }
+            shapes.push(shape);
+          }
         }
       }
     }
@@ -911,6 +920,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     const rule = def.attrs?.["clip-rule"] ?? def.attrs?.clipRule;
     if (rule && def.tag === "clippath") {
       for (const shape of shapes) {
+        if (childRuled.has(shape)) continue;
         shape.fillRule = rule === "evenodd" ? "evenodd" : "nonzero";
       }
     }
