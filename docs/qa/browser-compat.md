@@ -9,8 +9,13 @@ real-interaction flow in every configured browser profile through the shared
 3. **select** — press `V` and click the rectangle;
 4. **move** — drag it by +60/+40 and flush the transform;
 5. **undo** — `Cmd+Z` (`Ctrl+Z` elsewhere) restores the original position;
-6. **export** — title-bar Export (or the narrow-layout overflow menu), then
-   the primary Export button, saving the downloaded PNG.
+6. **export-png** — title-bar Export (or the narrow-layout overflow menu),
+   then the primary Export button, saving the downloaded PNG;
+7. **import-fig** — title-bar Import, feeding
+   `tests/fixtures/roundtrip/layout-1.fig` through the file chooser and
+   waiting for its `Card` frame;
+8. **export-svg** — reopen the export dialog, choose SVG, export and check
+   the downloaded file has an `<svg>` root.
 
 Profiles:
 
@@ -27,32 +32,28 @@ npm run test:e2e:browsers
 
 ## Matrix
 
-Playwright 1.64.1 on macOS (arm64), headless:
+Playwright 1.64.1 on macOS (arm64), headless. `pass` means the step completed
+with its real pointer/download assertions; errors are console and page errors
+collected for the whole session.
 
-### Desktop (1440×900)
+| Profile | Browser | Engine | open | draw | select | move | undo | export PNG | import FIG | export SVG | Errors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| desktop | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| desktop | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| desktop | Firefox | 157.0 | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| mobile-390 | Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
+| mobile-390 | WebKit | 27.2 | pass | pass | pass | pass | pass | pass | pass | pass | 0 |
 
-| Browser | Engine | Flow | Console/page errors | Screenshots |
-| --- | --- | --- | --- | --- |
-| Chromium | 156.0.8078.4 | pass | 0 | 4 |
-| WebKit | 27.2 | pass | 0 | 4 |
-| Firefox | 157.0 | pass | 0 | 4 |
-
-### Mobile (390×844, touch)
-
-| Browser | Engine | open | draw | select | move | undo | export | Console errors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Chromium | 156.0.8078.4 | pass | pass | pass | pass | pass | pass | 0 |
-| WebKit | 27.2 | pass | pass | pass | pass | pass | pass | 0 |
-
-No compatibility bug was found in either profile, so no fix or failing test
-was needed. The flow result is driven by the six steps; console errors and
-page errors are collected separately for the whole session.
+No compatibility bug was found in either profile. One trivial gap was fixed:
+SVG downloads start with an XML declaration, so the smoke matches the
+`<svg>` root instead of requiring the file to start with it.
 
 ## Evidence and limits
 
 Each run writes `<profile>-<browser>-drawn.png`,
-`<profile>-<browser>-moved.png`, `<profile>-<browser>-export-dialog.png` and
-`<profile>-<browser>-export.png` to `visual-report/browser-compat/`
+`<profile>-<browser>-moved.png`, `<profile>-<browser>-export-dialog.png`,
+`<profile>-<browser>-imported.png`, `<profile>-<browser>-export.png` and
+`<profile>-<browser>-export.svg` to `visual-report/browser-compat/`
 (gitignored; override with `VOO_BROWSER_COMPAT_OUTPUT_DIR`). The script exits
 1 if any engine fails a step, printing the failing step and the collected
 errors.

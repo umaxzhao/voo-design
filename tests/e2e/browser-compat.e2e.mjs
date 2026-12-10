@@ -9,13 +9,14 @@
 //
 // Exits 1 when any engine cannot finish the flow; the failing step and the
 // collected errors are printed so the bug can be filed instead of hidden.
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const OUTPUT_DIR = process.env.VOO_BROWSER_COMPAT_OUTPUT_DIR || join(ROOT, "visual-report/browser-compat");
+const FIG_FIXTURE = join(ROOT, "tests/fixtures/roundtrip/layout-1.fig");
 const UNDO = process.platform === "darwin" ? "Meta+z" : "Control+z";
 // Desktop engines plus the 390x844 touch layout used by mobile Safari.
 const PROFILES = [
@@ -39,6 +40,31 @@ const nodeById = (page, id) => page.evaluate((nodeId) => (
   window.__vooEditor.getDocument().nodes.find((node) => node.id === nodeId) ?? null
 ), id);
 
+/** Title-bar export, falling back to the overflow menu on narrow layouts. */
+async function openExportDialog(page) {
+  const desktopExport = page.getByTestId("titlebar-export");
+  if (await desktopExport.isVisible()) {
+    await desktopExport.click();
+  } else {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Export", exact: true }).click();
+  }
+  const dialog = page.getByTestId("design-export-dialog");
+  await dialog.waitFor();
+  return dialog;
+}
+
+/** Title-bar import, falling back to the overflow menu on narrow layouts. */
+async function openImport(page) {
+  const desktopImport = page.getByRole("button", { name: /^Import project file/ });
+  if (await desktopImport.isVisible()) {
+    await desktopImport.click();
+  } else {
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Import", exact: true }).click();
+  }
+}
+
 async function runFlow(page, { browserName, profileId }, screenshots) {
   const shot = async (label) => {
     const file = `${profileId}-${browserName}-${label}.png`;
@@ -52,6 +78,7 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
       steps[name] = "pass";
       return steps[name];
     } catch (error) {
+      error.steps = { ...steps, [name]: "fail" };
       error.message = `${name}: ${error.message}`;
       throw error;
     }
@@ -116,17 +143,8 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
     if (Math.abs(moved.x - drawn.x) <= 1) throw new Error("Move did not change x before undo");
   });
 
-  await step("export", async () => {
-    const desktopExport = page.getByTestId("titlebar-export");
-    if (await desktopExport.isVisible()) {
-      await desktopExport.click();
-    } else {
-      // Narrow layouts move export into the title-bar overflow menu.
-      await page.getByRole("button", { name: "More actions" }).click();
-      await page.getByRole("menuitem", { name: "Export", exact: true }).click();
-    }
-    const dialog = page.getByTestId("design-export-dialog");
-    await dialog.waitFor();
+  await step("export-png", async () => {
+    const dialog = await openExportDialog(page);
     await shot("export-dialog");
     const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
     await dialog.getByRole("button", { name: "Export", exact: true }).click();
@@ -134,6 +152,31 @@ async function runFlow(page, { browserName, profileId }, screenshots) {
     const file = `${profileId}-${browserName}-export.png`;
     await download.saveAs(join(OUTPUT_DIR, file));
     screenshots.push(file);
+  });
+
+  await step("import-fig", async () => {
+    // Force the <input type=file> path so Chromium behaves like the other
+    // engines instead of opening the native File System Access picker.
+    await page.evaluate(() => { window.showOpenFilePicker = undefined; });
+    const chooserReady = page.waitForEvent("filechooser");
+    await openImport(page);
+    const chooser = await chooserReady;
+    await chooser.setFiles(FIG_FIXTURE);
+    await page.waitForFunction(() => window.__vooEditor?.getDocument().nodes.some((node) => node.name === "Card"), null, { timeout: 60_000 });
+  });
+  await shot("imported");
+
+  await step("export-svg", async () => {
+    const dialog = await openExportDialog(page);
+    await dialog.getByRole("button", { name: "SVG", exact: true }).click();
+    const downloadReady = page.waitForEvent("download", { timeout: 60_000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadReady;
+    const file = `${profileId}-${browserName}-export.svg`;
+    await download.saveAs(join(OUTPUT_DIR, file));
+    screenshots.push(file);
+    const content = await readFile(join(OUTPUT_DIR, file), "utf8");
+    if (!/<svg[\s>]/.test(content)) throw new Error("SVG export did not produce an SVG document");
   });
 
   return steps;
@@ -160,6 +203,7 @@ for (const profile of PROFILES) {
         steps = await runFlow(page, { browserName, profileId: profile.id }, screenshots);
       }, { browserName, viewport: profile.viewport, ...profile.context });
     } catch (error) {
+      steps = error.steps ?? steps;
       failure = String(error).split("\n").slice(0, 6).join("\n");
     }
     results.push({
