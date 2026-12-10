@@ -279,8 +279,10 @@ await withEditorBrowser(
       );
     }
     // Edit a custom skill, then its validation error path.
-    await page.getByTestId(`agent-skill-edit-${id}`).click();
+    await page.getByTestId(`agent-skill-edit-${id}`).focus();
+    await page.keyboard.press("Enter");
     const editForm = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");
+    assert.equal(await active(), "agent-skill-name-input", "editing focuses the name field");
     const nameInput = editForm.locator("input").first();
     assert.equal(await nameInput.inputValue(), "Narrow Skill", "the edit form is prefilled");
     await nameInput.fill("Renamed Skill");
@@ -426,6 +428,14 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
     assert.equal(await page.getByTestId(toggleA).getAttribute("aria-pressed"), "false", "the first rapid toggle persisted");
     assert.equal(await page.getByTestId(toggleB).getAttribute("aria-pressed"), "false", "the second rapid toggle persisted");
+
+    // The remove confirmation can be completed with the keyboard alone.
+    await page.getByTestId(`agent-skill-remove-${id}`).focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId(`agent-skill-remove-confirm-${id}`).focus();
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(200);
+    assert.equal(await page.getByTestId(`agent-skill-item-${id}`).count(), 0, "keyboard removes the skill");
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

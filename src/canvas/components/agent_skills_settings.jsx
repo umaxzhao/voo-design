@@ -395,6 +395,11 @@ export default function AgentSkillsSettings() {
   const [skills, setSkills] = useState(() => resolveAgentSkills(getSetting(AGENT_SKILLS_KEY)));
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
+  const nameInputRef = useRef(null);
+  // Opening the form (add or edit) puts the keyboard on its first field.
+  useEffect(() => {
+    if (formOpen) nameInputRef.current?.focus();
+  }, [formOpen]);
   const [pendingImport, setPendingImport] = useState(null);
   const [highlightId, setHighlightId] = useState(null);
   const [exportedName, setExportedName] = useState(null);
@@ -1272,6 +1277,8 @@ export default function AgentSkillsSettings() {
         <form id={formId} onSubmit={handleAdd} className="flex flex-col gap-3 rounded-xl bg-white/[0.03] p-3.5">
           <SettingsField label={t("agent.skills.name")}>
             <input
+              ref={nameInputRef}
+              data-testid="agent-skill-name-input"
               className={SETTINGS_INPUT_CLASS}
               value={name}
               onChange={(e) => setName(e.target.value)}
