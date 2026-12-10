@@ -11,7 +11,7 @@ const BASE = "http://192.168.3.153:8765";
     const url = `${base}/rotated3.mp4`;
     const video = await new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.preload = "auto"; v.src = url; v.onloadeddata = () => resolve(v); v.onerror = reject; });
     const seek = (time) => new Promise((resolve) => { let settled = false; const finish = () => { if (settled) return; settled = true; requestAnimationFrame(() => requestAnimationFrame(resolve)); }; video.addEventListener("seeked", finish, { once: true }); video.currentTime = Math.min(video.duration - 0.001, time); setTimeout(finish, 1500); });
-    await seek(1);
+    await seek(1.1);
     const read = (source, width, height) => {
       const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext("2d", { willReadFrequently: true });
