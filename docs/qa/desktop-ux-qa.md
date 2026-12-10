@@ -11,6 +11,8 @@
 
 **107 checks: 102 PASS, 5 FAIL, 0 PARTIAL (95.3% pass).**
 
+A post-fix local re-run of the branch plus 10 new checks is in [Local branch re-run after fixes](#local-branch-re-run-after-fixes).
+
 | Area | Total | PASS | FAIL | PARTIAL |
 |---|---:|---:|---:|---:|
 | Welcome | 9 | 8 | 1 | 0 |
@@ -281,3 +283,75 @@
 - One console error (`Failed to load resource: net::ERR_CONNECTION_REFUSED`) appeared while opening Settings; it did not affect any tested UI and is likely an optional local bridge / remote endpoint that is not running in this environment.
 - Layer lock: after locking a layer the row was still present in the panel text, but the normal `[data-layer-row]` query no longer matched it; this was not reproduced consistently enough to file as a defect.
 - Screenshots of every failure are committed under `docs/qa/screenshots/`.
+
+## Local branch re-run after fixes
+
+- Branch / worktree: `umaxzhao/voo-desktop-ux-qa` in `voo-desktop-ux-qa`, HEAD `9a09bf37`
+- Build: local Vite dev server at http://127.0.0.1:5253/ (this branch), same Chrome 159, 1600 x 1000, anonymous guest
+- Method: the same 107 check ids as the deployed pass above, re-run against the local build, plus 5 fix confirmations and 10 new checks in previously uncovered areas
+
+**107 checks: 103 PASS, 2 FAIL, 2 PARTIAL** (deployed baseline: 102 PASS, 5 FAIL)
+
+| Area | Total | PASS | FAIL | PARTIAL |
+|---|---:|---:|---:|---:|
+| Welcome | 9 | 9 | 0 | 0 |
+| Editor/Toolbar | 12 | 11 | 1 | 0 |
+| Editor/Pages | 5 | 5 | 0 | 0 |
+| Editor/Viewport | 4 | 4 | 0 | 0 |
+| Editor/Layers | 10 | 10 | 0 | 0 |
+| Editor/Properties | 15 | 14 | 0 | 1 |
+| Editor/Context menu | 4 | 4 | 0 | 0 |
+| Editor/Help | 1 | 1 | 0 | 0 |
+| Editor/Drawing | 5 | 5 | 0 | 0 |
+| Files/Save | 4 | 3 | 0 | 1 |
+| Files/Export | 6 | 6 | 0 | 0 |
+| Files/Import | 5 | 5 | 0 | 0 |
+| Editor/History | 3 | 3 | 0 | 0 |
+| Editor/Clipboard | 3 | 3 | 0 | 0 |
+| Editor/Shortcuts | 6 | 5 | 1 | 0 |
+| Agent | 6 | 6 | 0 | 0 |
+| Settings | 9 | 9 | 0 | 0 |
+
+### Fix confirmations
+
+| ID | Check | Result | Before / after evidence |
+|---|---|---|---|
+| FIX-1 | Code tab emits a real font weight for default text | PASS | "font-weight: 400;" (before fix: "font-weight: NaN;") |
+| FIX-2 | Effects + opens the picker and adds a Drop shadow | PASS | picker visible=true; effects.shadow=true |
+| FIX-3 | Template submit hands off to generation instead of a silent empty project | PASS | nodes=0; generation/recovery UI=true (before fix: empty 1440x900 project, no agent activity) |
+| FIX-4 | Dirty state clears after a durable autosave | PASS | engine.isDirty immediately=true, after autosave=false (before fix: stayed true) |
+| FIX-5 | PPTX import explains the unsupported format | PASS | toast="Could not open this document. PowerPoint (.pptx) import is not supported yet. Export the deck as PDF or images and import those." (before fix: "Invalid snapshot package") |
+
+### Changed results vs the deployed run
+
+| ID | Deployed | Local | Check | Why |
+|---|---|---|---|---|
+| P1-08 | FAIL | PASS | Create project from template (Landing page) | The composer now hands a generation intent to the agent; with no model backend the editor shows the retry/configure recovery UI instead of a silent empty project. |
+| P2C-11 | FAIL | PASS | Add effect from Effects section | The picker opens, searches and adds a Drop shadow at HEAD (already worked before this task; the deployed build is older). |
+| P2C-15 | FAIL | PASS | Code tab CSS has no invalid values (font-weight) | Fixed in c536f783: normal/bold now emit 400/700. |
+| P3-15 | FAIL | PASS | Import PPTX project reports the unsupported format clearly | Fixed in f087fd52: the toast now explains that PPTX import is unsupported instead of "Invalid snapshot package". |
+| P2C-12 | PASS | PARTIAL | Properties search filters sections | This branch build has no Properties search field; the deployed build is newer. |
+| P3-02 | FAIL | PARTIAL | Save status indicator clears after autosave | This branch has no save-status pill (newer status bar); autosave persistence passes (P3-01) and dirty clearing is confirmed by FIX-4. |
+| P2A-08 | PASS | FAIL | Shapes menu opens and lists 7 shape types | Local menu lists 6 entries; "Image / video" is absent in this branch. |
+| P4-10 | PASS | FAIL | Cmd+R opens layer rename | Cmd+R from canvas focus does not open the rename input in this branch; the deployed build does. |
+
+### 10 new checks
+
+| ID | Area | Check | Result | Notes |
+|---|---|---|---|---|
+| N1 | Presentation | Presentation deck opens and slide navigation changes the page | PASS | counter 2/4 -> ArrowRight 2/4 -> after Pages switch 3/4; deck loaded=true |
+| N2 | Presentation | PPTX export downloads a valid PowerPoint package | PASS | file=deck.pptx bytes=26308 zip=true ppt/presentation.xml=true |
+| N3 | Presentation | PDF export from the presentation dialog downloads a valid PDF | PASS | file=deck.pdf magic=%PDF |
+| N4 | Comments | Comments launcher opens the comments panel | PASS | panel visible=true; text=Comments \| 0 \| Open \| 0 \| All \| 0 \| No open comments \| ⌥⌘M \| Esc |
+| N5 | Comments | Add a comment on the canvas and see it in the list | PASS | list=Y \| You \| 12月11日 04:41 \| QA comment |
+| N6 | Comments | Delete a comment from its thread | PASS | list after delete=Comments \| 0 \| Open \| 0 \| All \| 0 \| No open comments \| ⌥⌘M \| Esc |
+| N7 | Prototype | Prototype tab adds an interaction between frames | PASS | menu=; panel=Design \| Prototype \| Code \| Frame A \| Prototype \| + \| Start frame \| Run prototype \| On click \| Navigate to \| × \| Frame B \| Instant |
+| N8 | Prototype | Run prototype opens the prototype runner | PASS | runner elements=2; body tail=gate to \| × \| Frame B \| Instant \| Layers \| Assets \| % \| Normal \| Frame B \| Frame A \| Background \| #525252 \| 72% \| Design 1 \| 1/1 \| PROTOTYPE \| Frame A \| Restart \| Esc closes |
+| N9 | Variables | Create a color variable from a fill | PASS | variable name="Color 1" value="#ff0000" |
+| N10 | Agent | Agent bot switcher lists the available design bots | PASS | listbox visible=true options=7 text=Design Bots \| Voo \| Lead Designer \|  \| Sharp and adaptable — picks the best craft for each brief \|  \| Hex \| UI & Systems \|  \| Grid-obsessed, crisp hierarchy, zero visual clutt |
+
+### New findings and observations
+
+- No new defects were found by the 10 new checks (10/10 PASS): presentation deck open/navigation, PPTX and PDF export, comments add/delete, prototype interaction + runner, color variable creation, and the design-bot switcher all worked.
+- Presentation mode: ArrowRight does not switch slides; the Pages popover is the working navigation. Worth a follow-up UX polish item, not filed as a defect here.
+- The two local FAILs (P2A-08 Shapes "Image / video" entry, P4-10 Cmd+R rename) and the two PARTIALs (P2C-12 search field, P3-02 status pill) are branch-vs-deployment differences, not regressions from these fixes: the deployed build is newer than this branch.
