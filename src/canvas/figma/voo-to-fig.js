@@ -195,6 +195,8 @@ function positionKey(index) {
  * rather than every layer between them.
  */
 function maskOrderedChildren(list) {
+  // Nothing is clipped: keep the list as it is.
+  if (!list.some((node) => node.clipTo)) return list;
   const pending = [...list];
   const out = [];
   const placed = new Set();
@@ -466,7 +468,9 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   for (const node of nodes) {
     if (!isWritable(node)) continue;
     const key = writtenParentId(node, byId) ?? "";
-    childrenOf.set(key, [...(childrenOf.get(key) ?? []), node]);
+    const bucket = childrenOf.get(key);
+    if (bucket) bucket.push(node);
+    else childrenOf.set(key, [node]);
   }
 
   const layers = [];
