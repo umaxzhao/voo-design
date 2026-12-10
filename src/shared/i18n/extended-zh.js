@@ -3279,6 +3279,7 @@ export default {
   "app.crashRecovery.body": "检测到异常退出后留下的本地草稿，可逐条恢复或丢弃。",
   "app.crashRecovery.restore": "恢复草稿",
   "app.crashRecovery.discard": "丢弃",
+  "app.crashRecovery.discardConfirm": "丢弃“{name}”？此草稿将无法恢复。",
   "app.imageTooLarge": "图片过大，无法安全打开",
   "editor.frequencySeparation.action": "频率分离",
   "editor.frequencySeparation.radius": "半径（像素）",

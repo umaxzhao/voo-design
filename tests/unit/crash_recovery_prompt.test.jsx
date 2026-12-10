@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { CrashRecoveryDialog, formatDraftSavedAt, resolveCrashRecovery } from "../../src/canvas/components/crash_recovery_prompt.jsx";
+import { CrashRecoveryDialog, confirmDraftDiscard, draftEntryName, formatDraftSavedAt, resolveCrashRecovery } from "../../src/canvas/components/crash_recovery_prompt.jsx";
 import { saveCrashDraft, loadCrashDraft, clearCrashDraft, listCrashDrafts, loadLatestCrashDraft } from "../../src/shared/crash_recovery.js";
 import { useDesignStore } from "../../src/store/design_store.js";
 import { loadLocale } from "../../src/shared/i18n.js";
@@ -107,5 +107,40 @@ describe("crash recovery prompt", () => {
     const tree = CrashRecoveryDialog;
     const html = renderToStaticMarkup(React.createElement(tree, { draft, onRestore, onDiscard, busy: true }));
     expect(html.match(/disabled=""/g)).toHaveLength(2);
+  });
+
+  it("is a labelled dialog with a named, timestamped group per entry", async () => {
+    await loadLocale("en");
+    const items = [
+      { id: "multi-a", label: "Project One/old-page.voo", savedAt: Date.parse("2026-01-02T10:00:00Z"), document: { nodes: [] } },
+      { id: "multi-c", label: "Project Two/newest-page.voo", savedAt: Date.parse("2026-01-03T10:00:00Z"), document: { nodes: [] } },
+    ];
+    const html = renderToStaticMarkup(<CrashRecoveryDialog drafts={items} />);
+    const labelledBy = /aria-labelledby="([^"]+)"/.exec(html)?.[1];
+    const describedBy = /aria-describedby="([^"]+)"/.exec(html)?.[1];
+    expect(labelledBy).toBeTruthy();
+    expect(describedBy).toBeTruthy();
+    expect(html).toContain(`id="${labelledBy}"`);
+    expect(html).toContain(`id="${describedBy}"`);
+    for (const item of items) {
+      expect(html).toContain(`role="group"`);
+      expect(html).toContain(
+        `aria-label="${draftEntryName(item)}"`,
+      );
+      expect(html).toContain(`aria-label="Discard: ${draftEntryName(item)}"`);
+      expect(html).toContain(`aria-label="Restore draft: ${draftEntryName(item)}"`);
+    }
+    expect(draftEntryName(items[1])).toBe(
+      "Project Two/newest-page.voo, 2026-01-03 10:00:00 UTC",
+    );
+  });
+
+  it("only discards a draft after the confirmation is accepted", () => {
+    const target = { id: "multi-a", label: "A.voo" };
+    const declined = vi.fn(() => false);
+    const accepted = vi.fn(() => true);
+    expect(confirmDraftDiscard(target, declined)).toBe(false);
+    expect(declined).toHaveBeenCalledWith(expect.any(String));
+    expect(confirmDraftDiscard(target, accepted)).toBe(true);
   });
 });

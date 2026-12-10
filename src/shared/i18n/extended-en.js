@@ -3413,6 +3413,7 @@ export default {
   "app.crashRecovery.body": "Local drafts from an unexpected exit were found. Restore or discard each one.",
   "app.crashRecovery.restore": "Restore draft",
   "app.crashRecovery.discard": "Discard",
+  "app.crashRecovery.discardConfirm": "Discard \"{name}\"? It cannot be recovered.",
   "app.imageTooLarge": "Image is too large to open safely",
   "editor.frequencySeparation.action": "Frequency Separation",
   "editor.frequencySeparation.radius": "Radius (px)",
