@@ -159,7 +159,7 @@ appimage`, `patch:appimage`) and then run:
 | frontend build | PASS | vite production build |
 | `tauri build --bundles appimage` | PASS | 109,173,240 B AppImage |
 | `patch:appimage` | PASS | Categories/Comment patched, MIME XML kept |
-| native open dialog (`linux-native-dialog-smoke.sh`) | SKIP | OCR located only the body "Import" (811,477), not the title-bar control. AT-SPI can address the native File menu but not the WebKit DOM, and invoking `Save As…` through AT-SPI produces no dialog, so a non-OCR menu locator does not reach the app either. It passed on an earlier build; that result is not inherited. The save dialog (below) works via Ctrl+Shift+S |
+| native open dialog (`linux-native-dialog-smoke.sh`) | SKIP | `File > Open…` exists and is exposed through AT-SPI, but Ctrl+O never reaches the WebView JS (a marker written from the keydown handler never appeared) and invoking the menu item through AT-SPI opens no chooser. The failure is below the app layer (WebKitGTK / hidden Tauri menu delivery). The save dialog (below) works via Ctrl+Shift+S |
 | native save dialog (`linux-native-save-dialog-smoke.sh`) | PASS | zenity chooser, 1296 colors, Escape closes it, document unchanged |
 | open a `.voo` from the command line | PASS | screenshot mean 0.371, poster OCR (3 lines) |
 | open a `.voo` with `gio open` | PASS | screenshot mean 0.371, poster OCR (3 lines) |

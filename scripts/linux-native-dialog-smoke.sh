@@ -47,32 +47,18 @@ done
 [ -n "$WID" ] || { echo "FAIL: main window did not appear"; tail -5 "$WORK/app.log"; exit 1; }
 sleep 3
 
-import -window "$WID" "$WORK/main.png"
-OCR_LANG=eng
-tesseract --list-langs 2>/dev/null | grep -q chi_sim && OCR_LANG=eng+chi_sim
-TARGET=""
-for psm in 3 6; do
-  TARGET=$(tesseract "$WORK/main.png" stdout -l "$OCR_LANG" --psm "$psm" tsv 2>/dev/null \
-    | awk -F'\t' 'tolower($12)=="import" && $11+0 > 40 && ($8+0 < best || best=="") {best=$8; line=$7+$9/2" "$8+$10/2} END {print line}' || true)
-  [ -n "$TARGET" ] && break
-done
-if [ -z "$TARGET" ]; then
-  echo "FAIL: could not locate the Import control by OCR"
-  exit 1
-fi
-echo "Import control at: $TARGET"
-set -- $TARGET
-xdotool mousemove "$1" "$2" click 1
-sleep 2
-echo "windows after click: $(for w in $(xdotool search --name . 2>/dev/null); do echo -n \"[$(xdotool getwindowname $w 2>/dev/null)] \"; done)"
+# Trigger Open from the File menu accelerator (Ctrl+O); no OCR needed.
+xdotool windowactivate "$WID" 2>/dev/null || xdotool windowfocus "$WID" 2>/dev/null || true
+sleep 1
+xdotool key ctrl+o
 
 DIALOG=""
 for _ in $(seq 1 12); do
-  DIALOG=$(xdotool search --name "Select File|Open File|Choose File|打开|选择文件" 2>/dev/null | head -1 || true)
+  DIALOG=$(xdotool search --name "zenity|Select File|Open File|Choose File|打开|选择文件" 2>/dev/null | head -1 || true)
   [ -n "$DIALOG" ] && break
   sleep 1
 done
-[ -n "$DIALOG" ] || { echo "FAIL: no native file chooser after clicking Import"; exit 1; }
+[ -n "$DIALOG" ] || { echo "FAIL: no native file chooser after Ctrl+O"; exit 1; }
 
 TITLE=$(xdotool getwindowname "$DIALOG" 2>/dev/null || true)
 import -window "$DIALOG" "$WORK/dialog.png" 2>/dev/null || true
@@ -83,7 +69,7 @@ xdotool windowfocus "$DIALOG" 2>/dev/null || true
 sleep 1
 xdotool key Escape
 sleep 2
-if xdotool search --name "Select File|Open File|Choose File|打开|选择文件" > /dev/null 2>&1; then
+if xdotool search --name "zenity|Select File|Open File|Choose File|打开|选择文件" > /dev/null 2>&1; then
   echo "FAIL: file chooser did not close on Escape"
   exit 1
 fi

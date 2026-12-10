@@ -370,11 +370,13 @@ export function installTauriDesktopBridge() {
       "keydown",
       (event) => {
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-        if (String(event.key || "").toLowerCase() !== "s") return;
+        const key = String(event.key || "").toLowerCase();
+        let name = null;
+        if (key === "s") name = event.shiftKey ? "voo:file-save-as" : "voo:file-save";
+        else if (key === "o" && !event.shiftKey) name = "voo:file-open";
+        if (!name) return;
         event.preventDefault();
-        window.dispatchEvent(
-          new CustomEvent(event.shiftKey ? "voo:file-save-as" : "voo:file-save"),
-        );
+        window.dispatchEvent(new CustomEvent(name));
       },
       true,
     );
