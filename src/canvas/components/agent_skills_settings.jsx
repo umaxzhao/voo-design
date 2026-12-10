@@ -733,7 +733,7 @@ export default function AgentSkillsSettings() {
     pendingFocusRef.current = null;
     const target = document.querySelector(selector) ?? document.querySelector('[data-testid="agent-skills-unified"]');
     target?.focus({ preventScroll: true });
-  }, [confirmingId, skills]);
+  }, [confirmingId, skills, customLimit]);
 
   const handleCancelRemove = (id) => {
     pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;
@@ -950,13 +950,18 @@ export default function AgentSkillsSettings() {
             const action = pagingKeyAction(event.key, { limit: customLimit, total: visibleCustomSkills.length });
             if (!action) return;
             event.preventDefault();
-            if (action.type === "more" || action.type === "less") {
-              setCustomLimit(action.limit);
-              return;
-            }
-            const rows = [...event.currentTarget.querySelectorAll('[data-testid^="agent-skill-item-"]')];
-            const row = action.type === "first" ? rows[0] : rows.at(-1);
-            row?.querySelector("button, [tabindex]")?.focus();
+            setCustomLimit(action.limit);
+            if (action.type === "more" || action.type === "less") return;
+            // Home/End target the first/last entry of the whole list, not just
+            // the rendered page: focus now if the row exists, else after the
+            // page has grown (the pending-focus effect runs on customLimit).
+            const targetSkill = action.type === "first" ? visibleCustomSkills[0] : visibleCustomSkills.at(-1);
+            const selector = targetSkill
+              ? `[data-testid="agent-skill-details-${targetSkill.id}"]`
+              : '[data-testid="agent-skills-unified"]';
+            const target = document.querySelector(selector);
+            if (target) target.focus();
+            else pendingFocusRef.current = selector;
           }}
         >
           {renderedCustomSkills.map((skill) => (

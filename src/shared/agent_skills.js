@@ -69,8 +69,8 @@ export function clearExternalPackForSkill(storedPacks, skill) {
 
 /** Keyboard actions for the paged skill list: Home/End and PageUp/PageDown. */
 export function pagingKeyAction(key, { limit = 100, total = 0, pageSize = 100 } = {}) {
-  if (key === "Home") return { type: "first" };
-  if (key === "End") return { type: "last" };
+  if (key === "Home") return { type: "first", limit: Math.min(total, pageSize) || pageSize };
+  if (key === "End") return { type: "last", limit: Math.max(pageSize, total) };
   if (key === "PageDown") return { type: "more", limit: Math.min(total, limit + pageSize) };
   if (key === "PageUp") return { type: "less", limit: Math.max(pageSize, limit - pageSize) };
   return null;

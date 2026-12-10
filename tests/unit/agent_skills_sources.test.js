@@ -1307,8 +1307,9 @@ describe("nextCustomLimit", () => {
 
 describe("pagingKeyAction", () => {
   it("maps Home/End and PageUp/PageDown to list actions", () => {
-    expect(pagingKeyAction("Home")).toEqual({ type: "first" });
-    expect(pagingKeyAction("End")).toEqual({ type: "last" });
+    expect(pagingKeyAction("Home", { total: 150 })).toEqual({ type: "first", limit: 100 });
+    expect(pagingKeyAction("End", { total: 150 })).toEqual({ type: "last", limit: 150 });
+    expect(pagingKeyAction("End", { total: 40 })).toEqual({ type: "last", limit: 100 });
     expect(pagingKeyAction("PageDown", { limit: 100, total: 150 })).toEqual({ type: "more", limit: 150 });
     expect(pagingKeyAction("PageDown", { limit: 150, total: 150 })).toEqual({ type: "more", limit: 150 });
     expect(pagingKeyAction("PageUp", { limit: 200, total: 150 })).toEqual({ type: "less", limit: 100 });
