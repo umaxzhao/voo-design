@@ -385,20 +385,20 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
       },
     };
   }
+  // base is fresh per layer: fill in the type instead of copying it once more.
   if (node.kind === NODE_KIND.GROUP) {
     const isFrame = node.isFrame === true || node.frame === true || node.containerType === "frame";
-    return {
-      ...base,
-      type: isFrame ? "FRAME" : "GROUP",
-      ...(isFrame ? { frameMaskDisabled: node.clipContent === false, ...nativeCornerFields(node) } : {}),
-      ...autoLayoutFields(isFrame ? node.autoLayout : null),
-    };
+    base.type = isFrame ? "FRAME" : "GROUP";
+    if (isFrame) Object.assign(base, { frameMaskDisabled: node.clipContent === false }, nativeCornerFields(node));
+    return Object.assign(base, autoLayoutFields(isFrame ? node.autoLayout : null));
   }
   if (node.kind === NODE_KIND.ELLIPSE) {
-    return { ...base, type: "ELLIPSE" };
+    base.type = "ELLIPSE";
+    return base;
   }
   const corners = nativeCornerFields(node);
-  return { ...base, type: corners.cornerRadius ? "ROUNDED_RECTANGLE" : "RECTANGLE", ...corners };
+  base.type = corners.cornerRadius ? "ROUNDED_RECTANGLE" : "RECTANGLE";
+  return Object.assign(base, corners);
 }
 
 function encodeFigmaPath(path) {
