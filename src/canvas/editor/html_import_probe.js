@@ -17,6 +17,47 @@ const EXTERNAL = /^https?:/i;
 /** Enough bytes for any image header (PNG, GIF, JPEG SOF, WebP). */
 const HEADER_BYTES = 2048;
 
+/** A source's header never changes; one probe per session is enough. */
+const cache = new Map();
+
+/** Drops cached probes (tests, or after a source is known to have changed). */
+export function clearExternalImageProbeCache() {
+  cache.clear();
+}
+
+/**
+ * Up to HEADER_BYTES of the response. A server that ignores Range answers 200
+ * with the whole file, so read only what the header needs and cancel the rest
+ * instead of downloading the picture twice.
+ */
+async function readHeaderBytes(response) {
+  const reader = response.body?.getReader?.();
+  if (!reader) {
+    return new Uint8Array(await response.arrayBuffer()).slice(0, HEADER_BYTES);
+  }
+  const chunks = [];
+  let length = 0;
+  try {
+    while (length < HEADER_BYTES) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      const chunk = value.slice(0, HEADER_BYTES - length);
+      chunks.push(chunk);
+      length += chunk.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return bytes;
+}
+
 /** Every external <img src> in the markup, deduplicated. */
 export function externalImageSources(html) {
   const sources = new Set();
@@ -33,16 +74,24 @@ export function externalImageSources(html) {
 export async function probeExternalImageSizes(html, { fetchImpl = fetch, signal } = {}) {
   const results = new Map();
   for (const src of externalImageSources(html)) {
+    if (cache.has(src)) {
+      results.set(src, cache.get(src));
+      continue;
+    }
     try {
       const response = await fetchImpl(src, { method: "HEAD", signal });
       if (!response?.ok) {
-        results.set(src, { error: String(response?.status ?? "network") });
+        const failed = { error: String(response?.status ?? "network") };
+        results.set(src, failed);
+        cache.set(src, failed);
         continue;
       }
       const contentType = response.headers?.get("content-type") ?? "";
       const contentLength = Number(response.headers?.get("content-length")) || null;
       if (!contentType.startsWith("image/")) {
-        results.set(src, { error: "not-image" });
+        const notImage = { error: "not-image" };
+        results.set(src, notImage);
+        cache.set(src, notImage);
         continue;
       }
       // HEAD has no pixel size; a small ranged GET carries the file header.
@@ -52,17 +101,17 @@ export async function probeExternalImageSizes(html, { fetchImpl = fetch, signal 
           signal,
           headers: { Range: `bytes=0-${HEADER_BYTES - 1}` },
         });
-        if (ranged?.ok) {
-          size = imageHeaderSize(
-            new Uint8Array(await ranged.arrayBuffer()).slice(0, HEADER_BYTES),
-          );
-        }
+        if (ranged?.ok) size = imageHeaderSize(await readHeaderBytes(ranged));
       } catch {
         size = null;
       }
-      results.set(src, { contentType, contentLength, ...(size ?? {}) });
+      const probe = { contentType, contentLength, ...(size ?? {}) };
+      results.set(src, probe);
+      cache.set(src, probe);
     } catch {
-      results.set(src, { error: "network" });
+      const failed = { error: "network" };
+      results.set(src, failed);
+      cache.set(src, failed);
     }
   }
   return results;

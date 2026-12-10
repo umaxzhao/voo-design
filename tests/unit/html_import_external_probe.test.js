@@ -1,5 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  clearExternalImageProbeCache,
   externalImageSizeResolver,
   probeExternalImageSizes,
 } from "../../src/canvas/editor/html_import_probe.js";
@@ -7,6 +8,8 @@ import { parseHtmlStringToAst } from "../../src/canvas/editor/html_import_parser
 import { htmlTreeToDocument } from "../../src/canvas/editor/html_import_document.js";
 
 const external = "https://cdn.example.test/photo.png";
+
+beforeEach(() => clearExternalImageProbeCache());
 
 describe("external image probing", () => {
   it("HEADs only external img sources and keeps the headers", async () => {
@@ -29,6 +32,7 @@ describe("external image probing", () => {
     const notFound = vi.fn(async () => new Response(null, { status: 404 }));
     const offline = vi.fn(async () => { throw new TypeError("Failed to fetch"); });
     const missing = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl: notFound });
+    clearExternalImageProbeCache();
     const network = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl: offline });
     expect(externalImageSizeResolver(missing)(external)).toEqual({ error: "404" });
     expect(externalImageSizeResolver(network)(external)).toEqual({ error: "network" });
@@ -79,5 +83,46 @@ describe("range GET header parsing", () => {
     const impl = fetchImpl(() => { throw new TypeError("Failed to fetch"); });
     const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl: impl });
     expect(externalImageSizeResolver(probes)(external)).toEqual({ headOnly: true });
+  });
+});
+
+describe("servers that ignore Range", () => {
+  const pngBytes = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00,
+  ]);
+  it("parses the header of a full 200 response without draining it", async () => {
+    let sent = 0;
+    let canceled = false;
+    const body = new ReadableStream({
+      pull(controller) {
+        const chunk = pngBytes.slice(sent, Math.min(sent + 16, pngBytes.length));
+        sent += chunk.length;
+        if (chunk.length) controller.enqueue(chunk);
+        if (sent >= pngBytes.length) {
+          // Pretend the rest of a large file follows in later chunks.
+          controller.enqueue(new Uint8Array(64 * 1024));
+        }
+      },
+      cancel() { canceled = true; },
+    });
+    const fetchImpl = vi.fn(async (_url, options) =>
+      options?.method === "HEAD"
+        ? new Response(null, { status: 200, headers: { "content-type": "image/png" } })
+        : new Response(body, { status: 200, headers: { "content-type": "image/png" } }),
+    );
+    const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl });
+    expect(externalImageSizeResolver(probes)(external)).toEqual({ width: 8, height: 4 });
+    expect(canceled).toBe(true);
+  });
+
+  it("caches a probed source", async () => {
+    const fetchImpl = vi.fn(async () => new Response(null, { status: 404 }));
+    await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl });
+    const calls = fetchImpl.mock.calls.length;
+    await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl });
+    expect(fetchImpl.mock.calls.length).toBe(calls);
   });
 });

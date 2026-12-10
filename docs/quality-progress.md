@@ -1649,3 +1649,10 @@ HEAD 之后追加 `GET` 带 `Range: bytes=0-2047`，用共享的 `imageHeaderSiz
 得到真实像素尺寸；Range 请求失败或格式未知时仍回退 16:9 占位并保留原因提示。
 测试证据（mock fetch）：HEAD 只请求外链一次；Range GET 带 `Range: bytes=0-2047`，8×4 的 PNG 头解析为
 `{width:8,height:4}`；GET 抛错时解析器返回 `{headOnly:true}`，节点保持占位。
+
+### 外链图片：服务器忽略 Range 与探测缓存
+
+Range GET 现在只读取头部所需的字节：若服务器返回完整 200 响应，读取到 2048 字节后即取消剩余流，不再整张下载。
+探测结果（含失败原因）按源缓存，同一会话内重复导入不会重新请求。
+测试证据（mock fetch）：200 完整响应仍解析出 `8×4`，且流在 2048 字节后被取消（`canceled=true`）；
+同一源第二次探测不再发起请求；`clearExternalImageProbeCache()` 可在测试或源变化后清空。
