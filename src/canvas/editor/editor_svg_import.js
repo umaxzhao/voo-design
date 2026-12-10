@@ -849,9 +849,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       // mask of its own and the content is clipped to it, so the effective
       // mask is region x content.
       const regionAttrs = def.attrs ?? {};
-      const hasRegion = ["x", "y", "width", "height"].some((name) => regionAttrs[name] !== undefined);
       let regionId = null;
-      if (hasRegion && elementBounds) {
+      let regionNode = null;
+      if (elementBounds && elementBounds.width > 0 && elementBounds.height > 0) {
         const units = regionAttrs.maskUnits === "userSpaceOnUse" ? "user" : "bbox";
         const resolve = (name, fallback) => {
           const raw = regionAttrs[name] ?? fallback;
@@ -860,22 +860,24 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             ? parseNum(raw, 0) / 100
             : parseNum(raw, 0);
           if (units === "bbox") {
+            const horizontal = name === "x" || name === "width";
             const base = name === "x" ? elementBounds.x : name === "y" ? elementBounds.y : 0;
-            const size = name === "width" ? elementBounds.width : name === "height" ? elementBounds.height : 1;
+            const size = horizontal ? elementBounds.width : elementBounds.height;
             return base + value * size;
           }
           return value;
         };
+        // Per spec the default region is -10% / 120% of the element box.
         const region = createRectNode({
-          x: resolve("x", 0),
-          y: resolve("y", 0),
-          width: Math.max(0, resolve("width", elementBounds.width)),
-          height: Math.max(0, resolve("height", elementBounds.height)),
+          x: resolve("x", "-10%"),
+          y: resolve("y", "-10%"),
+          width: Math.max(0, resolve("width", "120%")),
+          height: Math.max(0, resolve("height", "120%")),
           fill: "#ffffff",
         });
         region.maskBase = true;
-        if (parentClipId) region.clipTo = parentClipId;
         nodes.push(region);
+        regionNode = region;
         regionId = region.id;
       }
       if (shapes.length === 1) {
@@ -885,8 +887,12 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         if (!maskBase.fill || maskBase.fill === "transparent" || maskBase.fill === "none") {
           maskBase.fill = "#ffffff";
         }
-        if (regionId) maskBase.clipTo = regionId;
-        else if (parentClipId) maskBase.clipTo = parentClipId;
+        if (regionId) {
+          // The region inherits the mask's own clip chain, so nesting is kept.
+          if (maskBase.clipTo) regionNode.clipTo = maskBase.clipTo;
+          else if (parentClipId) regionNode.clipTo = parentClipId;
+          maskBase.clipTo = regionId;
+        } else if (parentClipId) maskBase.clipTo = parentClipId;
         nodes.push(maskBase);
         return maskBase.id;
       }
@@ -897,8 +903,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (!booleanMask.fill || booleanMask.fill === "transparent" || booleanMask.fill === "none") {
         booleanMask.fill = "#ffffff";
       }
-      if (regionId) booleanMask.clipTo = regionId;
-      else if (parentClipId) booleanMask.clipTo = parentClipId;
+      if (regionId) {
+        if (booleanMask.clipTo) regionNode.clipTo = booleanMask.clipTo;
+        else if (parentClipId) regionNode.clipTo = parentClipId;
+        booleanMask.clipTo = regionId;
+      } else if (parentClipId) booleanMask.clipTo = parentClipId;
       nodes.push(booleanMask);
       return booleanMask.id;
     }

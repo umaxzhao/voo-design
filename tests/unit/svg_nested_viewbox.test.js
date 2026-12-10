@@ -343,7 +343,7 @@ describe("mask units", () => {
         '<defs><mask id="m" maskContentUnits="objectBoundingBox"><rect width="0.5" height="1" fill="#ffffff"/></mask></defs>' +
         '<rect x="10" y="20" width="100" height="50" fill="#ff0000" mask="url(#m)"/></svg>',
     );
-    expect(nodes.find((node) => node.maskBase)).toMatchObject({ x: 10, y: 20, width: 50, height: 50 });
+    expect(nodes.find((node) => node.maskBase && node.width === 50)).toMatchObject({ x: 10, y: 20, width: 50, height: 50 });
   });
 
   it("imports the mask region as its own mask", () => {
@@ -374,5 +374,18 @@ describe("mask region", () => {
     expect(region).toMatchObject({ x: 0, y: 0, width: 20, height: 20 });
     const content = masks.find((node) => node.width === 40);
     expect(content.clipTo).toBe(region.id);
+  });
+});
+
+describe("default mask region", () => {
+  it("imports the default -10% / 120% region around the element box", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        '<defs><mask id="m"><rect width="10" height="10" fill="#ffffff"/></mask></defs>' +
+        '<rect x="10" y="20" width="100" height="50" fill="#ff0000" mask="url(#m)"/></svg>',
+    );
+    const region = nodes.find((node) => node.maskBase && node.width === 120);
+    expect(region).toMatchObject({ x: 0, y: 15, width: 120, height: 60 });
+    expect(nodes.find((node) => node.maskBase && node.width === 10)?.clipTo).toBe(region.id);
   });
 });

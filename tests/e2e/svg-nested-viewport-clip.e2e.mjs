@@ -331,7 +331,7 @@ await withEditorBrowser(async ({ page }) => {
     return { inside: at(30, 40), outside: at(80, 40), clip: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })) };
   });
   console.log("units pixels:", JSON.stringify(unitsEvidence));
-  assert.deepEqual(unitsEvidence.clip, [{ x: 10, y: 20, width: 50, height: 50 }]);
+  assert.ok(unitsEvidence.clip.some((node) => node.x === 10 && node.y === 20 && node.width === 50 && node.height === 50), JSON.stringify(unitsEvidence.clip));
   assert.ok(unitsEvidence.inside[0] > 180 && unitsEvidence.inside[3] > 200, `inside=${unitsEvidence.inside}`);
   assert.equal(unitsEvidence.outside[3], 0, `outside=${unitsEvidence.outside}`);
   console.log("PASS objectBoundingBox clip maps to the element box");
@@ -351,7 +351,7 @@ await withEditorBrowser(async ({ page }) => {
     return { inside: at(30, 40), outside: at(80, 40), mask: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })) };
   });
   console.log("mask pixels:", JSON.stringify(maskEvidence));
-  assert.deepEqual(maskEvidence.mask, [{ x: 10, y: 20, width: 50, height: 50 }]);
+  assert.ok(maskEvidence.mask.some((node) => node.x === 10 && node.y === 20 && node.width === 50 && node.height === 50), JSON.stringify(maskEvidence.mask));
   assert.ok(maskEvidence.inside[0] > 180 && maskEvidence.inside[3] > 200, `mask inside=${maskEvidence.inside}`);
   assert.equal(maskEvidence.outside[3], 0, `mask outside=${maskEvidence.outside}`);
   console.log("PASS objectBoundingBox mask content maps to the element box");
@@ -376,4 +376,41 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(regionEvidence.inRegion[3] > 200, `region inside=${regionEvidence.inRegion}`);
   assert.equal(regionEvidence.outsideRegion[3], 0, `region outside=${regionEvidence.outsideRegion}`);
   console.log("PASS the explicit mask region limits the revealed area");
+
+  // The default region (-10% / 120%) caps an oversized mask content.
+  const defaultRegionEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+      '<defs><mask id="m"><rect width="200" height="200" fill="#ffffff"/></mask></defs>' +
+      '<rect width="20" height="20" fill="#e0483f" mask="url(#m)"/></svg>';
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    const paint = (document) => {
+      engine.setDoc({ ...document, isCanvasRoot: true });
+      engine.commitEditorDocument();
+      const context = engine.exportPngCanvas(1).getContext("2d");
+      return (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    };
+    const after = paint(voo.document);
+    // Same document without the default region: the oversized content is free.
+    const withoutRegion = { ...voo.document,
+      nodes: voo.document.nodes
+        .filter((node) => !(node.maskBase && node.width === 24))
+        .map((node) => (node.maskBase && node.width === 200 ? { ...node, clipTo: undefined } : node)) };
+    const before = paint(withoutRegion);
+    return {
+      inside: after(10, 10),
+      outsideRegion: after(30, 30),
+      beforeOutsideRegion: before(30, 30),
+      region: voo.document.nodes.filter((node) => node.maskBase).map((node) => ({ x: node.x, y: node.y, width: node.width, height: node.height })),
+    };
+  });
+  console.log("default region pixels:", JSON.stringify(defaultRegionEvidence));
+  assert.ok(defaultRegionEvidence.region.some((node) => node.width === 24 && node.height === 24), "the default region is 120% of the 20px box");
+  assert.ok(defaultRegionEvidence.inside[3] > 200, `region inside=${defaultRegionEvidence.inside}`);
+  assert.equal(defaultRegionEvidence.outsideRegion[3], 0, `region outside=${defaultRegionEvidence.outsideRegion}`);
+  // The default region always contains the element, so pixels on the element do
+  // not change; the region is structural fidelity for the mask content.
+  assert.deepEqual(defaultRegionEvidence.beforeOutsideRegion, defaultRegionEvidence.outsideRegion);
+  console.log("PASS the default mask region is imported without changing element pixels");
 }, { mcpLink: true });
