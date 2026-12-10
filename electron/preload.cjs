@@ -137,6 +137,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   readFileBytes: (filePath) => ipcRenderer.invoke("fs:readBinary", filePath),
   writeFile: (filePath, content) => ipcRenderer.invoke("fs:writeFile", filePath, content),
   writeFileBytes: (filePath, bytes) => ipcRenderer.invoke("fs:writeBinary", filePath, bytes),
+  confirmSaveConflict: (options) => ipcRenderer.invoke("dialog:saveConflict", options),
   isModelBundled: (modelName) => ipcRenderer.invoke("model:isBundled", modelName),
   loadModelBytes: (modelName) => ipcRenderer.invoke("model:loadBytes", modelName),
   onMenuAction: (callback) => {

@@ -2,6 +2,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session } = requ
 const path = require("node:path");
 const fs = require("node:fs");
 const { windowChromeOptions, attachWindowChrome, registerWindowControls } = require("./window-chrome.cjs");
+const { saveConflictMessages } = require("./native-messages.cjs");
 
 // Ensure desktop identity on Linux so window manager and dock associate the icon
 if (process.platform === "linux") {
@@ -193,6 +194,23 @@ ipcMain.handle("fs:writeBinary", async (_, filePath, bytes) => {
 ipcMain.handle("fs:writeFile", async (_, filePath, content) => {
   await fs.promises.writeFile(filePath, content, "utf-8");
   return true;
+});
+
+// A save whose file changed on disk must ask before replacing the other copy.
+ipcMain.handle("dialog:saveConflict", async (event, { fileName } = {}) => {
+  const win = BrowserWindow.fromWebContents(event.sender) ?? mainWindow;
+  const text = saveConflictMessages(app.getLocale?.() ?? "en");
+  const { response } = await dialog.showMessageBox(win, {
+    type: "warning",
+    title: text.title,
+    message: fileName ? `${text.message} (${fileName})` : text.message,
+    detail: text.detail,
+    buttons: [text.overwrite, text.copy, text.cancel],
+    defaultId: 1,
+    cancelId: 2,
+    noLink: true,
+  });
+  return ["overwrite", "copy", "cancel"][response] ?? "cancel";
 });
 
 // Export dialog: native save dialog with a clean title (fixes #13 blob: URL title)

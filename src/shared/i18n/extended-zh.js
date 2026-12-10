@@ -2317,6 +2317,8 @@ export default {
   "save.loss.intro": "以下内容无法完整保存：",
   "save.loss.pages": "只会保存当前页面，其他页面将不会写入",
   "save.loss.confirm": "仍要保存吗？",
+  "save.conflict.overwrite": "此文件在你打开后已被修改。要覆盖较新的版本吗？",
+  "save.conflict.copy": "改为将你的版本保存为冲突副本？",
   "psd.save.lossRasterized": "{count} 个文字或形状图层会保存为像素图层，之后无法再作为矢量编辑",
   "psd.save.lossDepth": "这份 {depth} 位 PSD 将保存为每通道 8 位。",
   "svg.save.lossKinds": "{kinds} 图层无法写入 SVG",

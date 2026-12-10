@@ -2392,6 +2392,8 @@ export default {
   "save.loss.intro": "These parts cannot be fully saved:",
   "save.loss.pages": "Only the current page is saved; other pages are not written",
   "save.loss.confirm": "Save anyway?",
+  "save.conflict.overwrite": "This file changed on disk since you opened it. Overwrite the newer version?",
+  "save.conflict.copy": "Save your version as a conflicted copy instead?",
   "psd.save.lossRasterized": "{count} text or shape layers will be saved as pixel layers and can no longer be edited as vectors",
   "psd.save.lossDepth": "This {depth}-bit PSD will be saved at 8 bits per channel.",
   "svg.save.lossKinds": "{kinds} layers cannot be written to SVG",

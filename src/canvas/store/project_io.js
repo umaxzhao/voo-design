@@ -52,6 +52,93 @@ import {
 } from "../../../electron/voo_format.js";
 import { flushEditorPendingWrites } from "../components/editor_hooks/editor-autosave.js";
 
+/** Outcomes of the save-conflict prompt when the file changed on disk. */
+export const SAVE_CONFLICT_CHOICE = Object.freeze({
+  OVERWRITE: "overwrite",
+  COPY: "copy",
+  CANCEL: "cancel",
+});
+
+/**
+ * Fingerprint of file bytes. Content-based, so it works for every host
+ * (Electron path, File System Access handle, workspace storage) without a
+ * stat API; the length is included so truncation is visible too.
+ */
+async function bytesFingerprint(bytes) {
+  const data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (globalThis.crypto?.subtle) {
+    const digest = new Uint8Array(
+      await globalThis.crypto.subtle.digest("SHA-256", data),
+    );
+    const hex = [...digest]
+      .map((byte) => byte.toString(16).padStart(2, "0"))
+      .join("");
+    return `sha256:${hex}:${data.length}`;
+  }
+  // Deterministic fallback for hosts without SubtleCrypto.
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < data.length; index++) {
+    hash ^= data[index];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `fnv1a:${(hash >>> 0).toString(16)}:${data.length}`;
+}
+
+/** Current on-disk fingerprint, or null when the file cannot be read. */
+async function readFileFingerprint(targetPath, handle = null) {
+  try {
+    if (handle && typeof handle.getFile === "function") {
+      const file = await handle.getFile();
+      return await bytesFingerprint(new Uint8Array(await file.arrayBuffer()));
+    }
+    if (typeof window !== "undefined" && window.electronAPI?.readFileBytes) {
+      const bytes = await window.electronAPI.readFileBytes(targetPath);
+      return bytes == null ? null : await bytesFingerprint(bytes);
+    }
+    const bytes = await workspaceStorage.readFileBytes(targetPath);
+    return bytes == null ? null : await bytesFingerprint(bytes);
+  } catch {
+    // Missing/unreadable file: keep the old write behaviour instead of blocking.
+    return null;
+  }
+}
+
+/** Name for the user's version when the original must not be overwritten. */
+function conflictedCopyPath(targetPath, now = new Date()) {
+  const slash = Math.max(
+    targetPath.lastIndexOf("/"),
+    targetPath.lastIndexOf("\\"),
+  );
+  const dot = targetPath.lastIndexOf(".");
+  const hasExtension = dot > slash;
+  const base = hasExtension ? targetPath.slice(0, dot) : targetPath;
+  const extension = hasExtension ? targetPath.slice(dot) : "";
+  const stamp = now.toISOString().replace(/[:.]/g, "-").slice(0, 23);
+  return `${base} (conflicted copy ${stamp})${extension}`;
+}
+
+/** Default three-way prompt: native dialog on desktop, confirmations in a browser. */
+async function defaultSaveConflictPrompt({ fileName, filePath }) {
+  if (typeof window !== "undefined" && window.electronAPI?.confirmSaveConflict) {
+    const choice = await window.electronAPI.confirmSaveConflict({
+      fileName,
+      filePath,
+    });
+    if (choice === SAVE_CONFLICT_CHOICE.OVERWRITE) return choice;
+    if (choice === SAVE_CONFLICT_CHOICE.COPY) return choice;
+    return SAVE_CONFLICT_CHOICE.CANCEL;
+  }
+  if (typeof window !== "undefined" && typeof window.confirm === "function") {
+    if (window.confirm(t("save.conflict.overwrite", { name: fileName }))) {
+      return SAVE_CONFLICT_CHOICE.OVERWRITE;
+    }
+    if (window.confirm(t("save.conflict.copy", { name: fileName }))) {
+      return SAVE_CONFLICT_CHOICE.COPY;
+    }
+  }
+  return SAVE_CONFLICT_CHOICE.CANCEL;
+}
+
 export async function readRequiredAsset(id, store = null) {
   // Check memory store first
   const memoryImage =
@@ -450,6 +537,7 @@ export async function saveVooProject({
   saveAs = false,
   formatOverride = null,
   pageTitle = null,
+  conflictResolver = defaultSaveConflictPrompt,
 } = {}) {
   const { vooFile, pages, primaryDoc, primaryPage, focusedEngine, primaryPreview } =
     await buildProjectVooFile({ store, enginesRef, snapshotsRef });
@@ -483,6 +571,7 @@ export async function saveVooProject({
   // 1. Electron Desktop
   if (window.electronAPI?.saveFileDialog && window.electronAPI?.writeFileBytes) {
     let targetPath = store.filePath;
+    let pickedNewTarget = false;
     if (saveAs || preserveWorkingDocument || !targetPath) {
       const defaultPath = await resolveWorkspaceDefaultSavePath(finalSuggestedName);
       targetPath = await window.electronAPI.saveFileDialog({
@@ -490,13 +579,43 @@ export async function saveVooProject({
         filters: [SAVE_FORMATS[format].electronFilter],
       });
       if (!targetPath) return { canceled: true };
+      pickedNewTarget = true;
     }
+
+    // Another window may have written the file since it was opened. Never
+    // replace that version without an explicit choice.
+    let conflictCopy = false;
+    if (
+      !pickedNewTarget &&
+      !preserveWorkingDocument &&
+      targetPath &&
+      store.fileFingerprint
+    ) {
+      const diskFingerprint = await readFileFingerprint(
+        targetPath,
+        store.fileHandle,
+      );
+      if (diskFingerprint && diskFingerprint !== store.fileFingerprint) {
+        const choice = await conflictResolver({
+          fileName: targetPath.split(/[/\\]/).pop(),
+          filePath: targetPath,
+        });
+        if (choice === SAVE_CONFLICT_CHOICE.COPY) {
+          conflictCopy = true;
+          targetPath = conflictedCopyPath(targetPath);
+        } else if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
+          return { canceled: true, conflict: true };
+        }
+      }
+    }
+
     await window.electronAPI.writeFileBytes(targetPath, fileBytes);
     const fileName = targetPath.split(/[/\\]/).pop();
     if (!preserveWorkingDocument) {
       store.setFilePath?.(targetPath);
       store.setFileName?.(fileName);
       store.setIsDirty?.(false);
+      store.setFileFingerprint?.(await bytesFingerprint(fileBytes));
     }
 
     if (!preserveWorkingDocument && enginesRef?.current) {
@@ -505,7 +624,12 @@ export async function saveVooProject({
       }
     }
     addRecentFile({ name: fileName, path: targetPath, preview: primaryPreview });
-    return { success: true, filePath: targetPath, fileName };
+    return {
+      success: true,
+      filePath: targetPath,
+      fileName,
+      ...(conflictCopy ? { conflictCopy: true } : {}),
+    };
   }
 
   // 2. Modern Web Browser (File System Access API)
@@ -514,6 +638,7 @@ export async function saveVooProject({
     typeof window.showSaveFilePicker === "function"
   ) {
     let handle = store.fileHandle;
+    let pickedNewHandle = false;
     if (saveAs || preserveWorkingDocument || !handle) {
       try {
         const pickerOptions = {
@@ -528,6 +653,7 @@ export async function saveVooProject({
           pickerOptions.startIn = driver.dirHandle;
         }
         handle = await window.showSaveFilePicker(pickerOptions);
+        pickedNewHandle = true;
       } catch (err) {
         if (err.name === "AbortError") return { canceled: true };
         console.warn(
@@ -537,14 +663,39 @@ export async function saveVooProject({
       }
     }
     if (handle) {
-      const writable = await handle.createWritable();
+      let targetHandle = handle;
+      let conflictCopy = false;
+      if (!pickedNewHandle && !preserveWorkingDocument && store.fileFingerprint) {
+        const diskFingerprint = await readFileFingerprint(null, handle);
+        if (diskFingerprint && diskFingerprint !== store.fileFingerprint) {
+          const choice = await conflictResolver({
+            fileName: handle.name,
+            filePath: null,
+          });
+          if (choice === SAVE_CONFLICT_CHOICE.COPY) {
+            const copyName = conflictedCopyPath(handle.name)
+              .split(/[/\\]/)
+              .pop();
+            targetHandle = await window.showSaveFilePicker({
+              suggestedName: copyName,
+              types: [SAVE_FORMATS[format].pickerType],
+            });
+            if (!targetHandle) return { canceled: true };
+            conflictCopy = true;
+          } else if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
+            return { canceled: true, conflict: true };
+          }
+        }
+      }
+      const writable = await targetHandle.createWritable();
       await writable.write(fileBytes);
       await writable.close();
 
       if (!preserveWorkingDocument) {
-        store.setFileHandle?.(handle);
-        store.setFileName?.(handle.name);
+        store.setFileHandle?.(targetHandle);
+        store.setFileName?.(targetHandle.name);
         store.setIsDirty?.(false);
+        store.setFileFingerprint?.(await bytesFingerprint(fileBytes));
       }
 
       if (!preserveWorkingDocument && enginesRef?.current) {
@@ -552,8 +703,12 @@ export async function saveVooProject({
           entry?.engine?.markApplied?.();
         }
       }
-      addRecentFile({ name: handle.name, path: null, preview: primaryPreview });
-      return { success: true, fileName: handle.name };
+      addRecentFile({ name: targetHandle.name, path: null, preview: primaryPreview });
+      return {
+        success: true,
+        fileName: targetHandle.name,
+        ...(conflictCopy ? { conflictCopy: true } : {}),
+      };
     }
   }
 
@@ -815,6 +970,7 @@ async function openVooSource({ store, bytes, name, path, handle }) {
   if (isBinaryDesignName(name)) {
     return openBinaryDesignSource({ store, bytes, sourceName: name, sourcePath: path, handle });
   }
+  const fileFingerprint = await bytesFingerprint(bytes);
   // Snapshot packages are a zip holding document.voo: unwrap before the
   // regular envelope validation so Open accepts both formats.
   if (isSnapshotZipName(name) || isZipBytes(bytes)) {
@@ -841,6 +997,7 @@ async function openVooSource({ store, bytes, name, path, handle }) {
     filePath: path,
     fileName: name || "Untitled.voo",
     fileHandle: handle,
+    fileFingerprint,
   });
 
   addRecentFile({

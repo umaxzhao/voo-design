@@ -3,9 +3,10 @@
  * share one storage layer (the file map stands in for two windows sharing the
  * same workspace file).
  *
- * Each instance is a fresh module graph with its own Zustand store, opened
- * from the same bytes before either saves. The test records what the
- * persistence layer actually does when both write.
+ * Each instance is a fresh module graph with its own Zustand store. Both open
+ * the same bytes before either saves; A saves first, then B (still on its
+ * stale copy) saves. The tests pin every answer to the conflict prompt:
+ * overwrite, save-as-conflicted-copy, cancel, plus the no-conflict path.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeVooBinary } from "../../src/canvas/store/voo_binary.js";
@@ -120,7 +121,7 @@ function editNode(instance, pageId, doc, nodeId, patch) {
   return nextDoc;
 }
 
-async function saveFrom(instance, pageId, doc) {
+async function saveFrom(instance, pageId, doc, conflictResolver = null) {
   const engine = {
     serialise: () => doc,
     exportPng: () => null,
@@ -133,6 +134,7 @@ async function saveFrom(instance, pageId, doc) {
   return instance.projectIo.saveVooProject({
     store: instance.storeModule.useDesignStore.getState(),
     enginesRef: { current: new Map([[pageId, { ready: true, engine }]]) },
+    ...(conflictResolver ? { conflictResolver } : {}),
   });
 }
 
@@ -145,6 +147,50 @@ function storedNode(bytes, nodeId) {
 
 const normalise = (value) => JSON.parse(JSON.stringify(value));
 
+/**
+ * Two windows open the same bytes; A edits node-a and saves, so B is stale.
+ */
+async function twoWindowsWithStaleB() {
+  const appA = await createAppInstance();
+  const appB = await createAppInstance();
+  // Fresh module graphs: two independent stores, one shared file map.
+  expect(appA.storeModule.useDesignStore).not.toBe(
+    appB.storeModule.useDesignStore,
+  );
+  const initial = sharedFiles.get(SHARED_PATH);
+  const openedA = await openIn(appA, initial);
+  const openedB = await openIn(appB, initial);
+  const contentIds = (doc) =>
+    doc.nodes.filter((node) => !node.frame).map((node) => node.id);
+  expect(contentIds(openedA.doc)).toEqual(contentIds(openedB.doc));
+  expect(
+    appA.storeModule.useDesignStore.getState().fileFingerprint,
+  ).toMatch(/^sha256:/);
+  expect(appB.storeModule.useDesignStore.getState().fileFingerprint).toBe(
+    appA.storeModule.useDesignStore.getState().fileFingerprint,
+  );
+
+  const docA = editNode(appA, openedA.pageId, openedA.doc, "node-a", {
+    text: "alpha from A",
+    name: "Label A edited",
+  });
+  const saveA = await saveFrom(appA, openedA.pageId, docA);
+  expect(saveA.success).toBe(true);
+  const afterA = sharedFiles.get(SHARED_PATH);
+  expect(storedNode(afterA, "node-a").text).toBe("alpha from A");
+  expect(storedNode(afterA, "node-b").text).toBe("beta original");
+  // B's loaded fingerprint still describes the pre-A file.
+  expect(appB.storeModule.useDesignStore.getState().fileFingerprint).not.toBe(
+    appA.storeModule.useDesignStore.getState().fileFingerprint,
+  );
+
+  const docB = editNode(appB, openedB.pageId, openedB.doc, "node-b", {
+    text: "beta from B",
+    name: "Label B edited",
+  });
+  return { appA, appB, openedA, openedB, afterA, docA, docB };
+}
+
 beforeEach(() => {
   sharedFiles = new Map([[SHARED_PATH, seedDocumentBytes()]]);
   writes = [];
@@ -156,6 +202,10 @@ beforeEach(() => {
         sharedFiles.set(path, new Uint8Array(data));
         writes.push(path);
       },
+      readFileBytes: async (path) => {
+        if (!sharedFiles.has(path)) throw new Error(`ENOENT: ${path}`);
+        return sharedFiles.get(path);
+      },
     },
   });
 });
@@ -166,55 +216,105 @@ afterEach(() => {
 });
 
 describe("concurrent editing of one document", () => {
-  it("silently keeps the last whole-document save (no merge, no conflict prompt)", async () => {
-    // Two windows open the same file before either writes.
-    const appA = await createAppInstance();
-    const appB = await createAppInstance();
-    // Fresh module graphs: two independent stores, one shared file map.
-    expect(appA.storeModule.useDesignStore).not.toBe(
-      appB.storeModule.useDesignStore,
+  it("overwrite: keeps B's whole document, discarding A's saved edit", async () => {
+    const { appB, openedB, docB } = await twoWindowsWithStaleB();
+    const resolver = vi.fn(async () => "overwrite");
+    const saveB = await saveFrom(appB, openedB.pageId, docB, resolver);
+
+    expect(resolver).toHaveBeenCalledOnce();
+    expect(saveB).toMatchObject({ success: true, filePath: SHARED_PATH });
+    expect(sharedFiles.size).toBe(1);
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-a").text).toBe(
+      "alpha original",
     );
-    const initial = sharedFiles.get(SHARED_PATH);
-    const openedA = await openIn(appA, initial);
-    const openedB = await openIn(appB, initial);
-    // The migration Frame gets a per-instance generated id; the content does not.
-    const contentIds = (doc) =>
-      doc.nodes.filter((node) => !node.frame).map((node) => node.id);
-    expect(contentIds(openedA.doc)).toEqual(contentIds(openedB.doc));
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-b").text).toBe(
+      "beta from B",
+    );
 
-    // A edits node-a and saves; storage now has A's document.
-    const docA = editNode(appA, openedA.pageId, openedA.doc, "node-a", {
-      text: "alpha from A",
-      name: "Label A edited",
-    });
-    const saveA = await saveFrom(appA, openedA.pageId, docA);
-    expect(saveA.success).toBe(true);
-    const afterA = sharedFiles.get(SHARED_PATH);
-    expect(storedNode(afterA, "node-a").text).toBe("alpha from A");
-    expect(storedNode(afterA, "node-b").text).toBe("beta original");
-
-    // B still holds the copy it opened before A saved; it edits a different
-    // node and saves its whole stale document over A's file.
-    const docB = editNode(appB, openedB.pageId, openedB.doc, "node-b", {
-      text: "beta from B",
-      name: "Label B edited",
-    });
-    const saveB = await saveFrom(appB, openedB.pageId, docB);
-    expect(saveB.success).toBe(true);
-    expect(writes).toEqual([SHARED_PATH, SHARED_PATH]);
-
-    // A third instance reopens what is actually on disk.
     const appC = await createAppInstance();
     const reopened = await openIn(appC, sharedFiles.get(SHARED_PATH));
-    const byId = new Map(reopened.doc.nodes.map((node) => [node.id, node]));
-
-    // Pin the observed behaviour: last writer wins, A's edit is gone.
-    expect(byId.get("node-b").text).toBe("beta from B");
-    expect(byId.get("node-a").text).toBe("alpha original");
-    expect(byId.get("node-a").name).toBe("Label A");
     expect(normalise(reopened.doc)).toEqual(normalise(docB));
+  });
 
-    // No merge and no conflict prompt happened anywhere in the flow.
-    expect(window.confirm).not.toHaveBeenCalled();
+  it("save as conflicted copy: keeps both versions in separate files", async () => {
+    const { appB, openedB, afterA, docB } = await twoWindowsWithStaleB();
+    const resolver = vi.fn(async () => "copy");
+    const saveB = await saveFrom(appB, openedB.pageId, docB, resolver);
+
+    expect(resolver).toHaveBeenCalledOnce();
+    expect(saveB).toMatchObject({ success: true, conflictCopy: true });
+    expect(saveB.filePath).not.toBe(SHARED_PATH);
+    expect(saveB.filePath).toMatch(/\(conflicted copy .+\)\.voo$/);
+    expect(writes).toEqual([SHARED_PATH, saveB.filePath]);
+
+    // The other window's file is untouched...
+    expect(sharedFiles.get(SHARED_PATH)).toEqual(afterA);
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-a").text).toBe(
+      "alpha from A",
+    );
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-b").text).toBe(
+      "beta original",
+    );
+    // ...and B's version lives in the copy, which becomes B's working file.
+    expect(storedNode(sharedFiles.get(saveB.filePath), "node-a").text).toBe(
+      "alpha original",
+    );
+    expect(storedNode(sharedFiles.get(saveB.filePath), "node-b").text).toBe(
+      "beta from B",
+    );
+    expect(appB.storeModule.useDesignStore.getState().filePath).toBe(
+      saveB.filePath,
+    );
+
+    const appC = await createAppInstance();
+    const reopened = await openIn(appC, sharedFiles.get(saveB.filePath));
+    expect(normalise(reopened.doc)).toEqual(normalise(docB));
+  });
+
+  it("cancel: writes nothing and keeps B dirty", async () => {
+    const { appB, openedB, afterA, docB } = await twoWindowsWithStaleB();
+    const resolver = vi.fn(async () => "cancel");
+    const saveB = await saveFrom(appB, openedB.pageId, docB, resolver);
+
+    expect(resolver).toHaveBeenCalledOnce();
+    expect(saveB).toMatchObject({ canceled: true, conflict: true });
+    expect(writes).toEqual([SHARED_PATH]);
+    expect(sharedFiles.size).toBe(1);
+    expect(sharedFiles.get(SHARED_PATH)).toEqual(afterA);
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-a").text).toBe(
+      "alpha from A",
+    );
+    expect(appB.storeModule.useDesignStore.getState().isDirty).toBe(true);
+  });
+
+  it("no conflict: saves normally without prompting when the file did not change", async () => {
+    const appA = await createAppInstance();
+    const initial = sharedFiles.get(SHARED_PATH);
+    const opened = await openIn(appA, initial);
+    const edited = editNode(appA, opened.pageId, opened.doc, "node-b", {
+      text: "beta only editor",
+    });
+    const resolver = vi.fn(async () => "cancel");
+    const saved = await saveFrom(appA, opened.pageId, edited, resolver);
+
+    expect(resolver).not.toHaveBeenCalled();
+    expect(saved).toMatchObject({ success: true, filePath: SHARED_PATH });
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-b").text).toBe(
+      "beta only editor",
+    );
+  });
+
+  it("uses the native three-choice dialog when no resolver is supplied", async () => {
+    const { appB, openedB, docB } = await twoWindowsWithStaleB();
+    window.electronAPI.confirmSaveConflict = vi.fn(async () => "cancel");
+    const saveB = await saveFrom(appB, openedB.pageId, docB);
+
+    expect(window.electronAPI.confirmSaveConflict).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileName: "concurrent.voo",
+        filePath: SHARED_PATH,
+      }),
+    );
+    expect(saveB).toMatchObject({ canceled: true, conflict: true });
   });
 });
