@@ -405,9 +405,17 @@ export function useEditorApply({
    * document open instead of offering routine discard/save decisions.
    */
   const requestExit = useCallback(() => {
+    // Unsaved work gets the explicit Save / Don't save / Cancel choice.
+    const hasUnsaved = dirtyIds.length > 0 ||
+      Boolean(engine?.isDirty?.()) ||
+      Boolean(useDesignStore.getState().isDirty);
+    if (hasUnsaved) {
+      setExitPrompt(true);
+      return undefined;
+    }
     setExitPrompt(false);
     return handleSaveAndExit();
-  }, [handleSaveAndExit, setExitPrompt]);
+  }, [dirtyIds.length, engine, handleSaveAndExit, setExitPrompt]);
 
   // Sync editor bridge events for TopBar / Menus / Shortcuts
   useEffect(() => {
