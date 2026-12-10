@@ -145,7 +145,13 @@ export default function CommunityDiscussionsBbs({
         <button
           type="button"
           data-testid="bbs-back-btn"
-          onClick={() => setActiveThreadId(null)}
+          onClick={() => {
+            const id = activeThread.id;
+            setActiveThreadId(null);
+            requestAnimationFrame(() => {
+              [...document.querySelectorAll("[data-thread-id]")].find((el) => el.dataset.threadId === id)?.focus();
+            });
+          }}
           className="inline-flex items-center gap-1.5 rounded-lg bg-white/[0.04] px-3 py-1.5 text-xs text-neutral-300 transition-colors hover:bg-white/[0.08] hover:text-white"
         >
           <ArrowLeft size={13} strokeWidth={1.8} aria-hidden="true" />
@@ -367,6 +373,7 @@ export default function CommunityDiscussionsBbs({
               >
                 <button
                   type="button"
+                  data-thread-id={thread.id}
                   onClick={() => setActiveThreadId(thread.id)}
                   className="flex min-w-0 flex-1 items-start gap-3 text-left focus-visible:outline-none"
                 >
