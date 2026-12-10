@@ -720,6 +720,12 @@ describe("skills list performance", () => {
     const burstMs = performance.now() - burst;
     console.log(`10-keystroke burst over 1000 skills: ${burstMs.toFixed(2)} ms`);
     expect(burstMs).toBeLessThan(50);
+
+    // The repeated work per keystroke is the row mapping, not the filter.
+    const all = filterSkillsList({ query: "", customSkills: huge });
+    const rows = all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length;
+    console.log(`rows mapped per keystroke: ${rows}`);
+    expect(rows).toBe(1034);
   });
 });
 
