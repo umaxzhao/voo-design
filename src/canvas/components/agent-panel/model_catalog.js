@@ -45,6 +45,10 @@ export const LOCAL_ENGINE_MODEL_GROUP = {
   name: "VOO Local Engine",
   models: [
     {
+      id: "local::qwen3-4b-q4",
+      label: "Qwen3 4B (Local · compact)",
+    },
+    {
       id: "local::qwen4-35b-a3b-iq4xs",
       label: "Qwen 4 35B A3B (Local)",
     },

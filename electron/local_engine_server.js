@@ -536,20 +536,78 @@ function findInstalledSdModelFiles(modelsRoot, requestedModelId = "") {
   return null;
 }
 
-function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
+const LLAMA_SERVER_START_TIMEOUT_MS = 600_000;
+const LLAMA_SERVER_MIN_START_TIMEOUT_MS = 60_000;
+const LLAMA_SERVER_MAX_START_TIMEOUT_MS = 30 * 60_000;
+
+/** Startup deadline for llama-server; override with VOO_LLAMA_START_TIMEOUT_MS. */
+export function llamaServerStartTimeoutMs(env = process.env) {
+  const raw = Number(env?.VOO_LLAMA_START_TIMEOUT_MS);
+  if (!Number.isFinite(raw) || raw <= 0) return LLAMA_SERVER_START_TIMEOUT_MS;
+  return Math.min(
+    LLAMA_SERVER_MAX_START_TIMEOUT_MS,
+    Math.max(LLAMA_SERVER_MIN_START_TIMEOUT_MS, Math.round(raw)),
+  );
+}
+
+/** Weights plus KV-cache/overhead headroom, used to decide what can run here. */
+function estimatedLlmMemoryBytes(sizeBytes) {
+  const bytes = Number(sizeBytes) || 0;
+  return bytes ? Math.round(bytes * 1.2) : 0;
+}
+
+/**
+ * Picks the installed LLM to run. An explicit request wins only when it fits in
+ * memory; otherwise the smallest installed model that fits is used, so a 31 GB
+ * model on a 24 GB machine degrades to the 2.5 GB Qwen3-4B instead of timing out.
+ */
+export function selectInstalledLlmCandidate(
+  candidates = [],
+  { totalMemoryBytes = 0, requestedModelId = "" } = {},
+) {
+  const installed = (Array.isArray(candidates) ? candidates : []).filter(
+    (candidate) => candidate?.modelPath,
+  );
+  if (!installed.length) return null;
+  const sizeOf = (candidate) => Number(candidate.sizeBytes) || 0;
+  const bySize = [...installed].sort(
+    (left, right) =>
+      sizeOf(left) - sizeOf(right) ||
+      String(left.modelId).localeCompare(String(right.modelId)),
+  );
+  const budget = Number(totalMemoryBytes) || 0;
+  const fits = (candidate) =>
+    !budget || estimatedLlmMemoryBytes(sizeOf(candidate)) <= budget;
+  const requested = requestedModelId
+    ? bySize.find((candidate) => candidate.modelId === requestedModelId)
+    : null;
+  if (requested && fits(requested)) return requested;
+  return bySize.find(fits) || bySize[0];
+}
+
+/** Readable replacement for the opaque 504 localEngine.runtimeTimeout payload. */
+export function llamaStartTimeoutMessage({
+  modelId = "local model",
+  modelBytes = 0,
+  totalMemoryBytes = 0,
+  timeoutMs = LLAMA_SERVER_START_TIMEOUT_MS,
+} = {}) {
+  const weightsGb = modelBytes ? (Number(modelBytes) / 1e9).toFixed(1) : "unknown";
+  // RAM is shown in GiB (the "24 GB" the product and hardware profile use);
+  // weights stay decimal GB, matching the download sizes.
+  const ramGb = totalMemoryBytes ? (Number(totalMemoryBytes) / 1024 ** 3).toFixed(0) : "unknown";
+  const seconds = Math.round((Number(timeoutMs) || 0) / 1000);
+  return `Local model ${modelId} did not start within ${seconds}s. It needs about ${weightsGb} GB of weights plus context, and this machine has ${ramGb} GB of memory; try a smaller model or close other apps.`;
+}
+
+export function findInstalledLlmModelFile(
+  modelsRoot,
+  requestedModelId = "",
+  { totalMemoryBytes = os.totalmem() } = {},
+) {
   const llmModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "llama-server");
-  const ordered = [];
-  if (requestedModelId) {
-    const clean = String(requestedModelId).replace(/^local::/i, "");
-    const exact = llmModels.find(
-      (m) => m.id === clean || (Array.isArray(m.aliases) && m.aliases.includes(clean)),
-    );
-    if (exact) ordered.push(exact);
-  }
-  for (const m of llmModels) {
-    if (!ordered.includes(m)) ordered.push(m);
-  }
-  for (const entry of ordered) {
+  const candidates = [];
+  for (const entry of llmModels) {
     const dir = path.join(modelsRoot, entry.subdir || entry.id);
     if (!isDirSafe(dir)) continue;
     let files;
@@ -566,23 +624,50 @@ function findInstalledLlmModelFile(modelsRoot, requestedModelId = "") {
       modelCandidates.find((f) => /-00001-of-\d+\.gguf$/i.test(f)) ||
       modelCandidates[0] ||
       null;
-    if (gguf) {
-      return {
-        modelId: entry.id,
-        modelPath: path.join(dir, gguf),
-        mmprojPath: mmproj ? path.join(dir, mmproj) : null,
-      };
-    }
+    if (!gguf) continue;
+    const modelPath = path.join(dir, gguf);
+    // Sum every shard (and the mmproj) so a multi-file model is not mistaken
+    // for its first shard when deciding whether it fits in memory.
+    const sizeBytes = ggufs.reduce((sum, file) => {
+      try {
+        return sum + fs.statSync(path.join(dir, file)).size;
+      } catch {
+        return sum;
+      }
+    }, 0);
+    candidates.push({
+      modelId: entry.id,
+      modelPath,
+      mmprojPath: mmproj ? path.join(dir, mmproj) : null,
+      sizeBytes,
+    });
   }
-  // Fallback: check companion Qwen3-4B GGUF if installed with FLUX.2 Klein 4B
-  const qwenCompanion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4", "Qwen3-4B-Q4_K_M.gguf");
+  // Companion Qwen3-4B shipped with FLUX.2 Klein: a real compact chat LLM.
+  const qwenCompanion = path.join(
+    modelsRoot,
+    "sd-server",
+    "flux2-klein-4b-q4",
+    "Qwen3-4B-Q4_K_M.gguf",
+  );
   if (isFileSafe(qwenCompanion)) {
-    return {
+    candidates.push({
       modelId: "qwen3-4b-q4",
       modelPath: qwenCompanion,
-    };
+      mmprojPath: null,
+      sizeBytes: fs.statSync(qwenCompanion).size,
+    });
   }
-  return null;
+  const cleanRequested = String(requestedModelId).replace(/^local::/i, "");
+  const selected = selectInstalledLlmCandidate(candidates, {
+    totalMemoryBytes,
+    requestedModelId: cleanRequested,
+  });
+  if (!selected) return null;
+  return {
+    ...selected,
+    substitutedFrom:
+      cleanRequested && cleanRequested !== selected.modelId ? cleanRequested : null,
+  };
 }
 
 function pickEphemeralPort() {
@@ -631,6 +716,21 @@ function hasAnyModelFile(dirPath, extensions = [".gguf", ".safetensors", ".onnx"
   } catch {
     return false;
   }
+}
+
+/**
+ * Error body for the loopback API. Keeps the machine-readable `error` code
+ * (clients branch on it) and adds the human-readable `message` so a startup
+ * timeout is no longer just `504 localEngine.runtimeTimeout`.
+ */
+export function localEngineErrorPayload(error) {
+  const code = error?.code || null;
+  const message = error?.message || null;
+  return {
+    ok: false,
+    error: code || message || "internal_error",
+    ...(code && message ? { message } : {}),
+  };
 }
 
 /**
@@ -1765,6 +1865,11 @@ export function createLocalEngineServer({
     if (external) return external.replace(/\/+$/, "");
 
     const found = findInstalledLlmModelFile(storageConfig.modelsRoot, requestedModelId);
+    if (found?.substitutedFrom) {
+      console.warn(
+        `[voo-local-engine] ${found.substitutedFrom} does not fit in memory; using ${found.modelId} (${(found.sizeBytes / 1e9).toFixed(1)} GB).`,
+      );
+    }
     if (!found) {
       const err = new Error("No local LLM GGUF weights are installed in VOO Local Engine.");
       err.statusCode = 503;
@@ -1851,7 +1956,8 @@ export function createLocalEngineServer({
         }
       });
 
-      const deadline = Date.now() + 120_000;
+      const startTimeoutMs = llamaServerStartTimeoutMs(env);
+      const deadline = Date.now() + startTimeoutMs;
       while (Date.now() < deadline) {
         if (child.exitCode !== null || child.killed) {
           const err = new Error("llama-server exited before becoming ready.");
@@ -1875,8 +1981,15 @@ export function createLocalEngineServer({
       }
 
       await stopLlamaLlmRuntime();
-      const err = new Error("Timed out waiting for llama-server to start.");
-      err.statusCode = 504;
+      const err = new Error(
+        llamaStartTimeoutMessage({
+          modelId: found.modelId,
+          modelBytes: found.sizeBytes,
+          totalMemoryBytes: os.totalmem(),
+          timeoutMs: startTimeoutMs,
+        }),
+      );
+      err.statusCode = 503;
       err.code = "localEngine.runtimeTimeout";
       throw err;
     })();
@@ -3596,10 +3709,7 @@ export function createLocalEngineServer({
 
       sendJson(res, 404, { ok: false, error: "not_found", path: pathname });
     } catch (error) {
-      sendJson(res, error?.statusCode || 500, {
-        ok: false,
-        error: error?.code || error?.message || "internal_error",
-      });
+      sendJson(res, error?.statusCode || 500, localEngineErrorPayload(error));
     }
   });
 

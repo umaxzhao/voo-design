@@ -151,8 +151,14 @@ export function resolveDefaultModelForCapability(capability, models = [], stored
   if (preferredId && capModels.some((m) => m.id === preferredId)) {
     return preferredId;
   }
-  const installed = capModels.find((m) => m.installed);
-  return installed?.id ?? capModels[0].id;
+  const installed = capModels.filter((m) => m.installed);
+  if (capability === "llm" && installed.length) {
+    // Smallest runnable LLM first: a 31 GB model on a 24 GB machine is not a
+    // default, it is a startup timeout. Users can still pin a bigger model.
+    const sizeOf = (m) => Number(m.sizeBytes ?? m.expectedBytes ?? Infinity);
+    return [...installed].sort((a, b) => sizeOf(a) - sizeOf(b))[0].id;
+  }
+  return installed[0]?.id ?? capModels[0].id;
 }
 
 export const VOO_LOCAL_ENGINE_IPC_CHANNEL = Object.freeze({
