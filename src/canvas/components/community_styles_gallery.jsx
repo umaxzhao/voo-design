@@ -477,7 +477,13 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
               </button>
             ))}
           </div>
-          <span className="text-[11px] font-mono text-neutral-400" data-testid="community-styles-count">
+          <span
+            className="text-[11px] font-mono text-neutral-400"
+            data-testid="community-styles-count"
+            role="status"
+            aria-live="polite"
+            aria-atomic="true"
+          >
             {filtered.length} / {COMMUNITY_STYLE_PRESETS.length}
           </span>
         </div>

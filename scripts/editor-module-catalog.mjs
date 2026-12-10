@@ -33,6 +33,7 @@ export const EDITOR_MODULES = [
       "community-style-images",
       "community-style-dialog",
       "community-style-grid",
+      "community-style-search",
       "editor-resources", "editor-resources-built", "top-tabs-overflow", "welcome-sidebar-toggle", "welcome-import-references", "tab-close-shortcut", "qa_flows",
     ],
     remaining: [

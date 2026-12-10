@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   Bookmark,
   Check,
@@ -43,6 +43,7 @@ import {
 import CommunityPostComposer from "./community_post_composer.jsx";
 import CommunityStylesGallery from "./community_styles_gallery.jsx";
 import CommunityDiscussionsBbs from "./community_discussions_bbs.jsx";
+import { debounce, SEARCH_DEBOUNCE_MS } from "../community_search.js";
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 
 const TEMPLATE_API_URL = `${VOO_RUN_ORIGIN}/api/v1/templates`;
@@ -497,6 +498,19 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortBy, setSortBy] = useState("popular");
   const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState("");
+  // The input stays immediate; the catalog re-filters after the debounce.
+  const commitSearch = useMemo(() => debounce(setSearchQuery, SEARCH_DEBOUNCE_MS), []);
+  useEffect(() => () => commitSearch.cancel(), [commitSearch]);
+  const updateSearch = (value) => {
+    setSearchInput(value);
+    commitSearch(value);
+  };
+  const clearSearch = () => {
+    commitSearch.cancel();
+    setSearchInput("");
+    setSearchQuery("");
+  };
   const [activeModalTemplate, setActiveModalTemplate] = useState(null);
   const [focusCommentsOnOpen, setFocusCommentsOnOpen] = useState(false);
   const [composerOpen, setComposerOpen] = useState(false);
@@ -747,7 +761,13 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <div className="relative min-w-0 flex-1 sm:w-56">
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-neutral-400" />
-            <input type="search" value={searchQuery} onChange={(event) => setSearchQuery(event.target.value)}
+            <input type="search" value={searchInput} data-testid="community-search-input"
+              onChange={(event) => updateSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key !== "Escape" || !searchInput) return;
+                event.preventDefault();
+                clearSearch();
+              }}
               aria-label={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : viewMode === "discussions" ? "welcome.community.discussionSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
               placeholder={t(viewMode === "styles" ? "welcome.community.styleSearchPlaceholder" : viewMode === "discussions" ? "welcome.community.discussionSearchPlaceholder" : isSkillMode ? "welcome.community.skillSearchPlaceholder" : isPromptMode ? "welcome.community.promptSearchPlaceholder" : "welcome.community.searchPlaceholder")}
               className="w-full rounded-lg bg-neutral-900 py-2 pl-9 pr-3 text-xs text-white placeholder:text-neutral-400 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40" />
@@ -861,7 +881,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           ) : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
-              <button type="button" onClick={() => { setSearchQuery(""); setSelectedCategory("all"); setSortBy("popular"); }}
+              <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
           )}
@@ -1101,7 +1121,7 @@ export default function CommunityTemplatesView({ onUseTemplate, onSelectDesignSt
           ) : (
             <div className="py-20 text-center">
               <p role="status" className="text-xs text-neutral-400">{t("welcome.community.empty")}</p>
-              <button type="button" onClick={() => { setSearchQuery(""); setSelectedCategory("all"); setSortBy("popular"); }}
+              <button type="button" onClick={() => { clearSearch(); setSelectedCategory("all"); setSortBy("popular"); }}
                 className="mt-3 text-xs text-neutral-300 hover:text-white hover:underline">{t("welcome.community.reset")}</button>
             </div>
           )}
