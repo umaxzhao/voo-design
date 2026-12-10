@@ -517,6 +517,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "skills-panel-a11y",
       "app-error-recovery", "collab-undo", "onboarding-once",
       "desktop-window-controls",
       "editor-fixture-startup", "browser-drawer", "browser-import-frame-resizer", "browser-import-wysiwyg-parity", "browser-topbar-actions",
