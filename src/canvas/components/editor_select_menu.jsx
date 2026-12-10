@@ -102,8 +102,7 @@ export default function EditorSelectMenu({ tool, onTool, imageEditing = false, c
             : IconCursor;
 
   const selectLabel = t("editor.tool.select");
-  const activeMode = items.find((item) => item.active)?.label ?? "";
-  const menuLabel = activeMode ? `${t("editor.toolOptions")} · ${activeMode}` : t("editor.toolOptions");
+  const menuLabel = `${t("editor.toolOptions")} · ${selectLabel}`;
   const touchTarget = useTouchToolTarget();
 
   const openMenu = () => {
