@@ -1568,6 +1568,8 @@ More tools
 
 ### 9.5 Phase 5（3–4 周）：页面/文档导航收口
 
+> 详细目标模型、键盘与子阶段见第 11 节；本节只保留风险级摘要。
+
 **移动**
 
 - 把页面列表放进左侧面板 Layers 上方（Pages / Layers / Assets 三段或 Pages 折叠区）。
@@ -1652,6 +1654,389 @@ More tools
 | Designer |  |  |
 | Reviewer |  |  |
 
+## 11. 文档/页面导航整合设计（P5）
+
+> 本节细化 9.5。如果 9.5 与本节冲突，以本节为准。
+
+### 11.1 问题与目标
+
+现状有三个“页面”来源：
+
+1. 顶部文档标签（`CanvasTabBar` / `CanvasTabStrip`）：打开的多个项目。
+2. 左下角页面切换器（`PageSwitcher`）：当前文档的页面列表。
+3. 图层面板里的 canvas pages（`EditorLayers` → `canvasPages`）：同一批页面又以图层树根节点出现。
+
+外加四个 “Add canvas” 入口：画板旁按钮、缩放条（3D）、页面切换器、移动端 More。
+
+注：`docs/pages-artboards.md` 把左下页面列表与 Layers 里的 canvas pages 描述为 “separate hierarchy”；源码里 `canvasPages` 是由 `editingNodeIds`（mounted 子集）映射而来（`use_editor_component_context.js:108-122`），所以它们是同一批 Page 的两种呈现。本节以源码为准，5d 修正文档。
+
+目标：
+
+- **一个页面导航面**：左侧面板纵向分为 `Pages` 与 `Layers`；桌面不再有左下角页面切换器。
+- **三个层级各司其职**：Document（顶部 tab）→ Page（左侧 Pages）→ Layer（左侧 Layers）。
+- **不丢能力**：页面的 add / rename / duplicate / delete / reorder / focus / camera restore 全部保留。
+- **不迁数据**：继续使用 `nodes`、`editingNodeId`、`editingNodeIds`、`editorPageCameras`；本设计不改 schema。
+
+### 11.2 术语与层级模型
+
+| 术语 | 定义（VOO 现状） | 存储 | 不叫什么 |
+| --- | --- | --- | --- |
+| Document | 一个打开的项目标签 | `openDocuments`, `activeDocumentId` | 不叫 page |
+| Page | `nodes` 里一个 `type: "imageEditor"` 的顶层画布节点；在 board view 里就是共享画布上的一块画板 | `nodes`, `editingNodeId`, `editingNodeIds`, `editorPageCameras` | 不叫 tab、不叫 frame |
+| Frame | 某个 page 文档内部的 `isFrame` 节点，可有子图层 | page doc 的 `nodes` | 不叫 page |
+| Section | page 文档内部的 `isSectionNode` 容器，可包 frame / 图层 | page doc 的 `nodes` | 不叫 page |
+| Group | 非 frame 的普通容器 | page doc 的 `nodes` | 不是导航层 |
+| Canvas instance | 引用另一个 page 的 `canvasInstance` 图层 | page doc 的 `nodes` | 不在 Pages 里重复出现 |
+| Focused page | 当前 `editingNodeId` 对应的 page；Layers 只跟随它 | `editingNodeId` | 不叫 active tab |
+| Board view | 共享画布上挂载一个或多个 page 的视图；`multi` 在 `editingNodeIds.length > 0` 时成立，多画板时最明显 | `editingNodeIds`, `editorCamera` | 不是另一套页面模型 |
+
+**关键澄清**：VOO 的 Page 是“顶层画布/画板”，不是 Figma 那种一次只看一个的 Page。board view 里多块画板可以同时可见，但任何时候只有一个 focused page，Layers 只显示它的内容。点击画布上的其它画板会切换 focused page。
+
+### 11.3 目标结构
+
+```
+Level 0  Document  ──  顶部 tab strip（唯一文档级入口）
+           │
+Level 1  Page      ──  左侧 Pages section（唯一页面级入口）
+           │
+Level 2  Layer     ──  左侧 Layers section（只显示 focused page）
+           ├─ Frame
+           ├─ Section
+           ├─ Group / image / text / shape / instance / background
+```
+
+硬性规则：
+
+- 页面只能在 Pages 里 add / delete / reorder / rename / focus。
+- 图层只能在 Layers 里 reorder / group / hide / lock / delete。
+- Layers 不出现 page 根行；Pages 不出现 frame 或 layer 行。
+- 桌面左下角不再有 PageSwitcher。
+- “Add page” 只出现在 Pages header。
+
+为什么 document 不搬进左侧：document 切换是窗口级、跨画布的状态，Figma 也用顶部文件 tab；把它和 Pages 放进同一列会让“关文档”与“删页面”两个破坏性动作相邻。这里的“一个导航面”指页面与图层合并到左侧同一个面，document 仍是顶部的唯一入口。
+
+桌面目标线框：
+
+```
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ VOO Create  [doc A ×] [doc B ×] [doc C]        avatars  💬  Open Export 🌐 ⚙ │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ ┌ Pages (5)          [+] ┐  ┌──────────── canvas ────────────┐ ┌ Inspector┐ │
+│ │ ⌕ Search pages…       │  │                                │ │ Design   │ │
+│ │ ▤ Home          ◉  ⋯  │  │        Page: Home              │ │          │ │
+│ │ ▤ Landing          ⋯  │  │        ┌ Frame A ────────────┐  │ │          │ │
+│ │ ▤ Components  ◇ 12 ⋯  │  │        │                    │  │ │          │ │
+│ │ ▤ 3D Scene     ◳   ⋯  │  │        └────────────────────┘  │ │          │ │
+│ ├──────────────────────┤  │                                │ │          │ │
+│ │ Layers · Home    ⌕ ⇄ │  │                                │ │          │ │
+│ │  ▸ Frame A            │  │                                │ │          │ │
+│ │    ▸ Section hero     │  │                                │ │          │ │
+│ │      ▸ Image          │  │                                │ │          │ │
+│ │  ▸ Frame B            │  │                                │ │          │ │
+│ │  [mask][adj][+][🗑]    │  │                                │ │          │ │
+│ └──────────────────────┘  └────────────────────────────────┘ └───────────┘ │
+│                                                    [− 100% + fit  ▾ View]     │
+└──────────────────────────────────────────────────────────────────────────────┘
+   ▲ 没有左下角 PageSwitcher；Pages 与 Layers 共用一个左侧面
+```
+
+### 11.4 各级表示规格
+
+| 级别 | Surface | 行内容 | 徽标 | 主要动作 | 绝不显示 |
+| --- | --- | --- | --- | --- | --- |
+| Document | 顶部 tab | 文件名、dirty 点、关闭 | active tab 底色 | switch、close、new、open | 页面名 / 图层 |
+| Page | 左侧 Pages | 图标 + 名称（可内联重命名） | focused 实心点；mounted 空心点；component 菱形 + uses 数 | add、rename、duplicate、delete、reorder、focus | frame / layer 子行 |
+| Frame | Layers 行 | frame 图标 + 名称 + 可选尺寸 | 锁 / 眼睛 / 子层数 | select、rename、reorder、group、hide、lock、delete | 页码、相机 |
+| Section | Layers 行 | section 图标 + 名称 + 子项数 | 折叠箭头 | 折叠、select、rename、reorder、delete | 页码、相机 |
+| Group | Layers 行（缩进） | 文件夹图标 + 名称 | 折叠箭头 | 折叠、select、rename、reorder | 页码 |
+| Canvas instance | Layers 行 | 实例图标 + 名称 | 源 page 徽标 / source 名称 | select、open source、detach | Pages 里再列一遍 |
+| Background | Layers 底部伪行 | 画布背景色块 + 文案 | 无 | select background | 页码 |
+
+Page 行解剖：
+
+```
+┌──────────────────────────────────────┐
+│ ▤ Home                      ◉     ⋯ │  focused
+│ ▤ Landing                         ⋯ │
+│ ▤ Components              ◇ 12    ⋯ │  component / uses
+│ ▤ 3D Scene                ◳      ⋯ │  type
+│ ▤ Page 5                  ○      ⋯ │  mounted, not focused
+└──────────────────────────────────────┘
+   ↑ 图标 + 名称          ↑ 徽标   ↑ hover/focus 菜单
+```
+
+规则：
+
+- 行高 28px（触屏 40px），`rounded-lg`，active 左侧 2px mint 条 + `text-white`。
+- 双击名称进入内联重命名；`Esc` 取消，`Enter` 提交，失焦提交。
+- 名称空白不允许提交；重名允许，但 tooltip 显示序号。
+- component/uses 徽标只在该 page 被实例引用时出现，含义与现有 `editor-component-uses` 一致。
+- type 图标目前 design = frame 图标；将来 3D = cube，motion = timer。
+
+### 11.5 Pages 面板规格
+
+```
+Pages (N)                    [+]  [⌄]
+⌕ Search pages…              （> 8 页时才出现）
+────────────────────────────────
+[page rows, 28px each, scroll]
+```
+
+- Header 高度 28px；`+` 是唯一 Add page 入口；chevron 折叠整个 Pages section。
+- 列表 `role="listbox"`、`aria-label="Pages"`、`aria-activedescendant`；行 `role="option"`、`aria-selected`。
+- 最大高度 `min(45%, 320px)`；超出滚动，active 行在 focus 变化时 `scrollIntoView({ block: "nearest" })`。
+- 搜索：页数 > 8 时显示；按名称过滤；`Esc` 清空；无结果时 `pages.noMatch`。
+- 页数 > 50 时窗口化渲染（固定 28px 行高）。
+- 行 hover/focus 显示 `⋯` 菜单：Rename、Duplicate、Delete、Move up、Move down、Focus。触屏常显。
+- 拖拽排序；拖到顶部/底部边缘自动滚动；drop indicator 与现有页面切换器一致。
+- 删除 focused page：焦点落到下一个 page；没有 page 时落到 “Create page”。
+- 点击 page 调用 `focusEditorPage(id, { rememberCamera: true, exclusive: true })`，保留现有相机恢复语义。
+- board view 里点击画布上的其他画板，Pages 的 focused 行同步更新，但不抢键盘焦点。
+- Read-only 文档：隐藏 add/rename/duplicate/delete/reorder，只保留 focus。
+
+### 11.6 Layers 面板规格
+
+```
+Layers · Home               ⌕  ⇄
+────────────────────────────────
+▸ Frame A
+  ▸ Section hero
+    ▸ Image
+▸ Frame B
+────────────────────────────────
+[mask][adjustment][+ layer][🗑]
+[background pseudo-row]
+```
+
+- Header 的 `Home` 是 breadcrumb，不是一行：点击它把焦点送到 Pages 里的对应行。
+- 只显示 focused page 的图层。其它 mounted page 不显示；要选它们，点画布或 Pages。
+- 删除 page 根行、page 折叠箭头、inactive canvas layer 区块。
+- 搜索范围是 focused page；结果不再跨页。
+- Layer 操作不变：rename、reorder、group、mask、hide、lock、delete、clip、instance source。
+- 跨 page 移动图层：不支持拖拽；用 cut / paste（与 Figma 一致）。
+- Canvas instance 行仍可双击 open source，source page 在 Pages 中被聚焦。
+- Background 伪行保留在最底部。
+
+### 11.7 键盘模型
+
+**全局**
+
+| 键 | 行为 | 状态 |
+| --- | --- | --- |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | 下一个 / 上一个 document | 新增 |
+| `⌘W` | 关闭 active document | 已存在（native menu） |
+| `⌘N` / `⌘O` | 新建 / 打开 document | 已存在（native menu） |
+| `⌥⌘N` | 新建 page | 新增；`⌘N` 已被 document 占用 |
+| `⌘K` | 命令面板 | 已存在 |
+
+**Document tab strip**
+
+| 键 | 行为 |
+| --- | --- |
+| `←` / `→` | 在 tab 间移动（roving tabindex） |
+| `Home` / `End` | 第一个 / 最后一个 tab |
+| `Enter` / `Space` | 切换到该 document |
+| `⌫` / `Delete` | 关闭该 tab（dirty 走现有确认） |
+| `Shift+F10` | tab 上下文菜单 |
+
+**Pages list**
+
+| 键 | 行为 |
+| --- | --- |
+| `↑` / `↓` | 在 page 行间移动 |
+| `Home` / `End` | 第一页 / 最后一页 |
+| `Enter` / `Space` | Focus 该 page |
+| `F2` | 重命名 |
+| `⌘D` | 复制当前 page（焦点在 Pages 时捕获并 `preventDefault`；否则仍是复制图层） |
+| `⌫` / `Delete` | 删除当前 page；有内容时确认 |
+| `⌘↑` / `⌘↓` | 上移 / 下移 page |
+| `/` | 聚焦 page 搜索（搜索可见时） |
+| `Esc` | 清空搜索 / 取消重命名 / 关闭菜单 |
+| `Shift+F10` | page 行菜单 |
+
+**Layers tree**
+
+- 保持现有 listbox 键盘：方向键、Home/End、Enter、Shift 范围、⌘ 多选、折叠、F2、Delete。
+- 新增：从 Pages 切页后，Layers 的 `aria-activedescendant` 重置到新 page 的第一行或 background；键盘焦点仍留在 Pages。
+
+**焦点与播报**
+
+- Tab 顺序：title bar → Pages list → Layers list → inspector → bottom bar。
+- 切页不抢焦点；页面变化通过 `aria-live="polite"` 播报 “Page 2 of 5: Landing”。
+- 删除 page 后焦点落到下一个 page；没有 page 时落到 Create page 按钮。
+- 重排后焦点跟随被移动的 page。
+
+### 11.8 空状态与多页状态
+
+| 状态 | Surface | UI | 动作 |
+| --- | --- | --- | --- |
+| 没有打开 document | 全局 | Welcome dashboard | Open / New |
+| Document 里 0 个 page | Pages | `No pages yet` + 主按钮 `Create page` | `+` / Create page |
+| 0 个 page | Layers | `Select a page`（禁用态） | 无 |
+| 0 个 page | Stage | 空网格 + 居中 `Create your first page` | Create page |
+| 1 个 page | Pages | 正常单行，不显示搜索 | rename / focus |
+| 2–8 个 page | Pages | 列表，不显示搜索 | 全部动作 |
+| 9–49 个 page | Pages | 搜索出现；列表滚动；active 自动可见 | 全部动作 |
+| 50+ 个 page | Pages | 窗口化；搜索 + 计数 | 全部动作 |
+| Page 里 0 个 layer | Layers | `This page is empty` + `Add layer` / `Import media` | 新增图层 |
+| 搜索无结果 | Pages / Layers | `No pages match` / 现有 `editor.layers.noMatch` | 清空搜索 |
+| 很多 document | Title bar | 现有 tab 溢出 chevron | 滚动 / 切换 |
+| Read-only document | Pages / Layers | 导航可用，变更动作隐藏 | focus / copy |
+| 删除最后一个 page | Pages / Stage | 回到 0 page 空状态 | Create page |
+
+多页时的规则：
+
+- Pages header 始终显示总数 `Pages (N)`。
+- 搜索框 sticky 在 header 下，不随列表滚动消失。
+- active 行必须始终在可视范围内；用户手动滚动后，只有再次切页才强制滚回。
+- 折叠 Pages section 后，header 仍显示当前 page 名与计数，例如 `Pages · Home (5) ⌄`。
+- 多选 page？不支持；Pages 是单焦点导航，不做多选。
+
+### 11.9 响应式与移动端
+
+| 宽度 | 布局 | Pages | Layers |
+| --- | --- | --- | --- |
+| ≥ 920px | 双面板 | 完整列表，最大 45% 高 | flex-1 |
+| 640–919px | 单列面板 | 折叠为 active page chip | 占满剩余高度 |
+| < 640px | 底部 sheet | 与 Documents、Layers 三段切换 | 同组件 |
+| `pointer: coarse` | 行高 40px | `⋯` 常显 | 同现有触控规则 |
+
+移动端：
+
+- 一个底部 sheet，segmented control：`Documents` / `Pages` / `Layers`。
+- 不再同时出现项目菜单、页面切换器、图层面板三套入口。
+- sheet 打开时保留画布上下文；关闭回到画布。
+- 安全区：`env(safe-area-inset-bottom)`。
+
+### 11.10 迁移计划（tests-first，带 rollback flag）
+
+> 本节把 9.5 拆成可独立回滚的四个子阶段。每个子阶段一个 PR、一个 flag、一次验收。不合并 main，不强推，不部署。
+
+| 子阶段 | 内容 | Flag | 风险 | 预计 |
+| --- | --- | --- | --- | --- |
+| 5a | Pages section 进左侧面板（additive） | `pagesInLeftPanel` | 低 | 1 周 |
+| 5b | Layers 只显示 focused page | `layersFocusedPageOnly` | 中 | 1 周 |
+| 5c | 退役桌面 PageSwitcher 与重复 Add 入口 | `desktopPageSwitcherRetired` | 中–高 | 1 周 |
+| 5d | 命名、i18n、文档与 flag 清理 | 无 | 低 | 2–3 天 |
+
+#### 5a：Pages section 进左侧面板
+
+**移动**
+
+- 在 `EditorLayers` 顶部挂 `EditorPagesSection`，复用 `focusEditorPage`、`addEditorPage`、`duplicateEditorPage`、`deleteEditorPage`、`reorderEditorPage`、`renameEditorPage`。
+- 把 PageSwitcher 的行样式、拖拽排序、内联重命名抽成共享组件。
+
+**移除**
+
+- 本阶段不删除任何东西；PageSwitcher 仍在左下角。
+
+**先行测试**
+
+- 现有 `tests/unit/pages_polish.test.js`、`tests/e2e/pages_dnd.e2e.mjs`。
+- 新增 `tests/unit/pages_panel.test.jsx`：CRUD、搜索、键盘、空状态、read-only。
+- 新增 e2e：Pages section 与 PageSwitcher 对同一状态同步；相机恢复一致。
+
+**Rollback**
+
+- Flag 关闭时左侧面板完全回到现状；无数据迁移。
+
+**退出标准**
+
+- 页面操作对等清单全绿；键盘可用；两个入口同步。
+
+#### 5b：Layers 只显示 focused page
+
+**移动**
+
+- `canvasPages` 从 Layers 根行数据改为 Pages section 数据；Layers 只拿 `activePage`。
+- Header 加 breadcrumb `Layers · <Page>`。
+
+**移除**
+
+- 删除 Layers 里的 page 根行、page 折叠箭头、inactive canvas layer 区块。
+- 不再为未聚焦 page 渲染图层行。
+
+**先行测试**
+
+- 现有 `tests/unit/editor_layer_tree_cache.test.js`、`tests/unit/nested-mask-layer-tree.test.js`、`tests/unit/editor_canvas_tree_row.test.js`、`tests/unit/editor-canvas-tree-index.test.js`。
+- 现有 `tests/e2e/editor-layers-composition.e2e.mjs`。
+- 新增：点击另一个 mounted artboard 会切换 focused page，Layers 跟随；跨 page 复制/粘贴仍工作。
+
+**Rollback**
+
+- `layersFocusedPageOnly` 关闭时恢复 page 根行与 inactive canvas 区块。
+
+**退出标准**
+
+- 任何图层都能通过画布或 Pages 到达；没有搜索跨页回归；图层操作测试全绿。
+
+#### 5c：退役桌面 PageSwitcher 与重复 Add 入口
+
+**移动**
+
+- 桌面所有页面切换、添加、删除、重排都走 Pages section。
+- 移动端保留一个 page sheet（或底部 sheet 的 Pages 段）。
+- Add page 唯一入口：Pages header 的 `+`。
+
+**移除**
+
+- 桌面左下角 `PageSwitcher`。
+- `editor-add-canvas-btn` 在画板旁、缩放条、移动端 More 中的重复实例；3D 专用 add canvas 也归 Pages header。
+
+**先行测试**
+
+- `tests/e2e/pages_dnd.e2e.mjs`、`tests/e2e/mobile-control-targets.e2e.mjs`。
+- 新增 `tests/e2e/pages_navigation.e2e.mjs`：桌面不存在 PageSwitcher；只有 Pages header 的 Add；移动端 sheet 可用。
+- 新增空状态测试：删到 0 page 后可创建。
+
+**Rollback**
+
+- `desktopPageSwitcherRetired` 关闭时重新挂载 PageSwitcher；Add 入口保持旧路径。
+
+**退出标准**
+
+- 桌面只有一个 Add 入口；所有页面操作从左侧完成；移动端不回归。
+
+#### 5d：命名与清理
+
+**移动**
+
+- UI 文案从 `pageSwitcher.*` 迁到 `pages.*`；旧 key 保留一个版本作为 alias。
+- 文档里的 “canvas page” 统一改为 “Page”；Layers 里的叫 “Layer / Frame / Section”。
+
+**移除**
+
+- 删除旧 PageSwitcher 组件、旧 CSS、三个 flag（发布一个版本后）。
+- 删除重复的 add-canvas i18n 与 testid。
+
+**先行测试**
+
+- i18n 快照；`grep` 不再有旧 testid；`docs/pages-artboards.md` 链接更新。
+
+**Rollback**
+
+- Revert 文档/i18n commit；不涉及数据。
+
+**退出标准**
+
+- 代码与文档只剩一套页面导航词汇。
+
+### 11.11 验收清单
+
+- [ ] 桌面上只有一个 page 导航面（左侧 Pages），没有 PageSwitcher。
+- [ ] Layers 中没有 page 根行；breadcrumb 显示 focused page。
+- [ ] 七个页面操作（add/rename/duplicate/delete/reorder/focus/camera restore）全部对等。
+- [ ] 0 page、1 page、8 pages、50+ pages 四种状态都有测试。
+- [ ] 0 layer 的 page 有空状态与 add/import 动作。
+- [ ] Pages 支持键盘全流程（↑/↓、Enter、F2、⌘D、⌫、⌘↑/↓、菜单键）。
+- [ ] 删除 active page 后焦点与 camera 有确定 fallback。
+- [ ] 点击画布上的其它 artboard 会切 focused page，但不抢键盘焦点。
+- [ ] 跨 page 通过 cut/paste 仍可移动图层。
+- [ ] Read-only 文档可导航但不可改页面。
+- [ ] 移动端只有一个 sheet，包含 Documents / Pages / Layers。
+- [ ] 没有 schema 迁移；`nodes`、`editingNodeId(s)`、`editorPageCameras` 字段不变。
+- [ ] 每个子阶段都有 flag、rollback 步骤和测试证据。
+
 ## 附录 A：代码坐标与证据索引
 
 | 主题 | 文件 | 关键位置 |
@@ -1674,6 +2059,11 @@ More tools
 | 面板布局 | `src/canvas/components/editor_panel_layout.js` | 断点/insets |
 | 面板可见性 | `src/canvas/components/image_editor.jsx` | `:666-710` |
 | 页面切换器 | `src/canvas/components/page_switcher.jsx` | 左下角 |
+| 页面 store 动作 | `src/store/design_store.js` | `:183-320` focus/add/delete/duplicate/rename/reorder |
+| Canvas pages 数据源 | `src/canvas/components/editor_hooks/use_editor_component_context.js` | `:108-122` |
+| Layers 页面根行 | `src/canvas/components/editor_layer_tree_model.js` | `:100-120` |
+| 文档标签 | `src/canvas/components/canvas_tab_bar.jsx` / `canvas_tab_strip.jsx` | 顶部 tab strip |
+| 页面测试 | `tests/unit/pages_polish.test.js` / `tests/e2e/pages_dnd.e2e.mjs` | 页面 CRUD、相机、拖拽 |
 | 页面/画板模型 | `docs/pages-artboards.md` | “separate hierarchy” |
 | 属性面板文档 | `docs/properties-panel.md` | 类型矩阵 |
 | 设计规范 | `Design.md` | 复杂度原则、颜色、字阶、交互 |
