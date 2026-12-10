@@ -91,6 +91,13 @@ await withEditorBrowser(async ({ page, errors }) => {
       const panel = await page.getByTestId("editor-properties-panel").innerText().catch(() => "");
       throw new Error(`Rotation input not visible for ${id}; panel=${panel.replace(/\s+/g, " ").slice(0, 300)}`);
     });
+    // The inspector re-renders after a selection change; typing into the old
+    // field would be discarded. Wait until it shows this node's value.
+    await page.waitForFunction((id) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      const field = document.querySelector('input[aria-label="Rotation"]');
+      return node && field && Math.abs(Number(field.value) - (node.rotation ?? 0)) < 0.01;
+    }, id, { timeout: 10000 });
     await input.fill(String(degrees));
     await input.press("Enter");
     await page.waitForFunction(({ id, degrees }) => {
@@ -633,6 +640,270 @@ await withEditorBrowser(async ({ page, errors }) => {
     assert.ok(ihdr.width >= Math.floor(aabb.width) && ihdr.height >= Math.floor(aabb.height),
       `selection export must cover the rotated AABB ${JSON.stringify({ ihdr, aabb, labelled, node: { width: rect.width, height: rect.height } })}`);
     return { ihdr, aabb, labelled };
+  });
+
+  // ---------------------------------------------------------------- flow 7
+  await flow("7. boolean union/subtract then undo", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    const originals = [rect.id, ellipse.id];
+    const selectBoth = async () => {
+      await press("v");
+      await clickNode(rect.id);
+      await page.keyboard.down("Shift");
+      await clickNode(ellipse.id);
+      await page.keyboard.up("Shift");
+      await page.waitForFunction(() => window.__vooEditor.getSelectedIds().length === 2);
+    };
+    const runBoolean = async (shortcut) => {
+      await selectBoth();
+      const before = (await state()).nodes;
+      await press(shortcut);
+      await page.waitForFunction(({ ids, count }) => {
+        const doc = window.__vooEditor.getDocument();
+        return doc.nodes.length === count - 1 && !doc.nodes.some((node) => ids.includes(node.id));
+      }, { ids: originals, count: before.length });
+      const after = (await state()).nodes;
+      const merged = after.find((node) => !before.some((old) => old.id === node.id));
+      assert.ok(merged, "boolean result replaces the two operands");
+      assert.ok(merged.width > 0 && merged.height > 0, `boolean result has a real box: ${JSON.stringify(nodeSummary(merged))}`);
+      await press("Meta+z");
+      await page.waitForFunction((ids) => ids.every((id) => window.__vooEditor.getDocument().nodes.some((node) => node.id === id)), originals);
+      return { before: before.length, merged: nodeSummary(merged), afterUndo: (await state()).nodes.filter((node) => originals.includes(node.id)).map(nodeSummary) };
+    };
+    const union = await runBoolean("Meta+Alt+u");
+    const subtract = await runBoolean("Meta+Alt+s");
+    return { union, subtract };
+  });
+
+  // ---------------------------------------------------------------- flow 8
+  await flow("8. clipping mask with an image then undo", async () => {
+    const before = (await state()).nodes.length;
+    const pngDataUrl = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 160; canvas.height = 120;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#2f9e8f"; ctx.fillRect(0, 0, 160, 120);
+      ctx.fillStyle = "#ffcc00"; ctx.beginPath(); ctx.arc(80, 60, 35, 0, Math.PI * 2); ctx.fill();
+      return canvas.toDataURL("image/png");
+    });
+    const png = Buffer.from(pngDataUrl.split(",")[1], "base64");
+    await page.getByTestId("editor-media-file-input").setInputFiles({ name: "dogfood-mask.png", mimeType: "image/png", buffer: png });
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length > count, before, { timeout: 15000 }).catch(async () => {
+      throw new Error(`picking a PNG did not place an image: ${JSON.stringify(await page.evaluate(() => ({ nodes: window.__vooEditor.getDocument().nodes.map((node) => node.kind), body: document.body.innerText.replace(/\s+/g, " ").slice(0, 200) })))}`);
+    });
+    const image = (await state()).nodes.filter((node) => node.kind === "image").at(-1);
+    assert.ok(image, "image layer was placed");
+    // The file input keeps focus after picking, which mutes single-key tool
+    // shortcuts; a real user would click the canvas first.
+    await page.evaluate(() => document.activeElement?.blur?.());
+    await press("v");
+    await clickDoc(1000, 700);
+    await press("r");
+    assert.equal(await page.evaluate(() => window.__vooEditor.getTool?.()), "rect", "rect tool is armed before drawing the mask shape");
+    const afterImage = (await state()).nodes.length;
+    await dragDoc(image.x + 10, image.y + 10, image.x + 90, image.y + 70);
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length === count + 1, afterImage, { timeout: 15000 }).catch(async () => {
+      throw new Error(`drawing the mask shape did not add a layer: ${JSON.stringify((await state()).nodes.map(nodeSummary))}`);
+    });
+    const rect = (await state()).nodes.at(-1);
+    await press("v");
+    await clickNode(rect.id);
+    const point = await screenOf(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.click(point.x, point.y, { button: "right" });
+    await page.locator('[data-testid="editor-menu-mask-submenu"]').click();
+    await page.locator('[data-testid="editor-menu-create-clip-mask"]').click();
+    await page.waitForFunction((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.clipTo, rect.id, { timeout: 15000 }).catch(async () => {
+      throw new Error(`clip mask was not created: ${JSON.stringify(await page.evaluate(() => window.__vooEditor.getDocument().nodes.map((node) => ({ kind: node.kind, name: node.name, clipTo: node.clipTo }))))}`);
+    });
+    const clipped = await nodeById(rect.id);
+    const evidence = { image: nodeSummary(image), rect: nodeSummary(rect), clipTo: clipped.clipTo };
+    await press("Meta+z");
+    await page.waitForFunction((id) => !window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.clipTo, rect.id);
+    assert.equal(clipped.clipTo, image.id, `the shape clips into the image below it: ${JSON.stringify(evidence)}`);
+    assert.equal((await nodeById(rect.id)).clipTo ?? null, null, "undo releases the clipping mask");
+    return evidence;
+  });
+
+  // ---------------------------------------------------------------- flow 9
+  await flow("9. auto layout add, resize and remove", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    await multiSelect(rect.id, ellipse.id);
+    const group = await groupSelected();
+    const segments = page.locator('[data-inspector-control="segments"]').first();
+    await segments.getByRole("button", { name: "Horizontal", exact: true }).click();
+    await page.waitForFunction((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.autoLayout?.direction === "horizontal", group.id);
+    const laid = await state();
+    const packed = laid.nodes.filter((node) => node.parentId === group.id).sort((a, b) => a.x - b.x);
+    assert.equal(packed.length, 2);
+    assert.ok(packed[1].x >= packed[0].x + packed[0].width - 0.5, `children pack horizontally: ${JSON.stringify(packed.map(nodeSummary))}`);
+
+    const widthInput = page.locator('[data-transform-dimensions] input[aria-label="W"]');
+    const targetWidth = Math.round(group.width + 140);
+    await widthInput.fill(String(targetWidth));
+    await widthInput.press("Enter");
+    await page.waitForFunction(({ id, width }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && Math.abs(node.width - width) < 0.6;
+    }, { id: group.id, width: targetWidth });
+    const resized = (await state()).nodes.find((node) => node.id === group.id);
+    const resizedChildren = (await state()).nodes.filter((node) => node.parentId === group.id);
+    assert.ok(resizedChildren.every((node) => node.x + node.width <= resized.x + resized.width + 0.5), "resize keeps children inside the layout box");
+
+    await segments.getByRole("button", { name: "None", exact: true }).click();
+    await page.waitForFunction((id) => !window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.autoLayout, group.id);
+    // Undo remove, resize and add, in that order, then ungroup.
+    await press("Meta+z");
+    await page.waitForFunction((id) => Boolean(window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.autoLayout), group.id);
+    await press("Meta+z");
+    await page.waitForFunction(({ id, width }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && Math.abs(node.width - width) < 0.6;
+    }, { id: group.id, width: group.width });
+    await press("Meta+z");
+    await page.waitForFunction((id) => !window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.autoLayout, group.id);
+    await press("Meta+Shift+g");
+    await page.waitForFunction(() => !window.__vooEditor.getDocument().nodes.some((node) => node.kind === "group"));
+    return { group: nodeSummary(group), packed: packed.map(nodeSummary), resized: nodeSummary(resized), resizedChildren: resizedChildren.map(nodeSummary) };
+  });
+
+  // ---------------------------------------------------------------- flow 10
+  await flow("10. text styles applied and undone", async () => {
+    await press("v");
+    const text = (await state()).nodes.filter((node) => node.kind === "text").at(-1);
+    await clickNode(text.id);
+    const original = { fontWeight: text.fontWeight ?? null, italic: Boolean(text.italic), fontSize: text.fontSize };
+    const weightTrigger = page.locator('button[data-inspector-control="select"][aria-label="Font weight"]');
+    await weightTrigger.waitFor({ state: "visible", timeout: 10000 }).catch(async () => {
+      const panel = await page.getByTestId("editor-properties-panel").innerText().catch(() => "");
+      const labels = await page.locator("[aria-label]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")).filter(Boolean).slice(0, 60));
+      throw new Error(`Font weight trigger missing; panel=${panel.replace(/\s+/g, " ").slice(0, 300)} labels=${JSON.stringify(labels)}`);
+    });
+    await weightTrigger.click();
+    await page.getByRole("option", { name: "Bold", exact: true }).click({ timeout: 10000 }).catch(async () => {
+      const options = await page.getByRole("option").allInnerTexts().catch(() => []);
+      throw new Error(`Bold option not found; options=${JSON.stringify(options)}`);
+    });
+    await page.waitForFunction((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.fontWeight === "700", text.id);
+    await page.getByRole("button", { name: "Italic", exact: true }).click({ timeout: 10000 }).catch(async () => {
+      const buttons = await page.locator("button[aria-label]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label")));
+      throw new Error(`Italic button not found; buttons=${JSON.stringify(buttons)}`);
+    });
+    await page.waitForFunction((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.italic === true, text.id);
+    const sizeInput = page.locator('input[aria-label^="Font size"]').first();
+    await sizeInput.fill("48");
+    await sizeInput.press("Enter");
+    await page.waitForFunction((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.fontSize === 48, text.id);
+    const styled = await nodeById(text.id);
+    await press("Meta+z");
+    await page.waitForFunction(({ id, size }) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.fontSize === size, { id: text.id, size: original.fontSize });
+    await press("Meta+z");
+    await page.waitForFunction((id) => !window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.italic, text.id);
+    await press("Meta+z");
+    await page.waitForFunction(({ id, weight }) => (window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.fontWeight ?? null) === weight, { id: text.id, weight: original.fontWeight });
+    return { original, styled: nodeSummary(styled), afterUndo: nodeSummary(await nodeById(text.id)) };
+  });
+
+  // ---------------------------------------------------------------- flow 11
+  await flow("11. export PDF", async () => {
+    const doc = await page.evaluate(() => ({ width: window.__vooEditor.getDocument().width, height: window.__vooEditor.getDocument().height }));
+    await press("Meta+Shift+e");
+    const dialog = page.getByTestId("design-export-dialog");
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("radio", { name: "Page / Entire frame" }).click();
+    await dialog.getByRole("button", { name: /PDF/ }).click();
+    const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadPromise;
+    const target = join(evidenceDir, download.suggestedFilename());
+    await download.saveAs(target);
+    const bytes = await readFile(target);
+    const text = bytes.toString("latin1");
+    assert.equal(text.slice(0, 5), "%PDF-", "PDF header");
+    assert.ok(text.trimEnd().endsWith("%%EOF"), "PDF trailer");
+    const mediaBox = /\/MediaBox\s*\[\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\s*\]/.exec(text);
+    assert.ok(mediaBox, `PDF has a MediaBox: ${text.slice(0, 400)}`);
+    const [, , , boxWidth, boxHeight] = mediaBox.map(Number);
+    // PDF user units are points: 96 CSS px per inch -> 72 pt per inch.
+    const expected = { width: doc.width * 0.75, height: doc.height * 0.75 };
+    assert.ok(Math.abs(boxWidth - expected.width) < 1 && Math.abs(boxHeight - expected.height) < 1, `PDF page is ${boxWidth}x${boxHeight}, expected ${expected.width}x${expected.height} pt for ${doc.width}x${doc.height} px`);
+    return { name: download.suggestedFilename(), bytes: bytes.length, mediaBox: [boxWidth, boxHeight], pages: (text.match(/\/Type\s*\/Page[^s]/g) ?? []).length };
+  });
+
+  // ---------------------------------------------------------------- flow 12
+  await flow("12. multi-page create/rename/reorder/delete with undo", async () => {
+    // window.__vooStore is a snapshot from when the engine mounted, so read
+    // the live store instead of a stale object after page mutations.
+    await page.evaluate(async () => {
+      const { useDesignStore } = await import("/src/store/design_store.js");
+      window.__liveStore = useDesignStore;
+    });
+    const pagesOf = () => page.evaluate(async () => {
+      const { useDesignStore } = await import("/src/store/design_store.js");
+      const state = useDesignStore.getState();
+      return {
+        list: state.nodes.map((node) => ({ id: node.id, label: node.data?.label })),
+        active: state.editingNodeId,
+        canUndo: state.canUndo(),
+      };
+    });
+    const step = async (name, run) => {
+      try { return await run(); } catch (error) { error.message = `${name}: ${error.message}`; throw error; }
+    };
+    const openSwitcher = async () => {
+      if (await page.locator("[data-page-id]").first().isVisible().catch(() => false)) return;
+      await page.locator("[data-page-switcher-trigger]").click();
+      await page.locator("[data-page-id]").first().waitFor({ state: "visible" });
+    };
+    const before = await pagesOf();
+    const newPage = await step("create page", async () => {
+      await openSwitcher();
+      await page.getByRole("button", { name: "+ New page" }).click();
+      await page.waitForFunction((count) => window.__vooStore.nodes.length === count + 1, before.list.length, { timeout: 10000 });
+      return (await pagesOf()).list.at(-1);
+    });
+    await step("rename page", async () => {
+      await openSwitcher();
+      const row = page.locator(`[data-page-id="${newPage.id}"]`);
+      await row.getByRole("button").first().dblclick();
+      const rename = page.locator('input[aria-label="Rename page"]');
+      await rename.fill("Dogfood Renamed");
+      await rename.press("Enter");
+      await page.waitForFunction((id) => window.__liveStore.getState().nodes.find((node) => node.id === id)?.data?.label === "Dogfood Renamed", newPage.id, { timeout: 10000 }).catch(async () => {
+        const now = await pagesOf();
+        const renameStillOpen = await page.locator('input[aria-label="Rename page"]').count();
+        throw new Error(`rename did not stick; pages=${JSON.stringify(now.list)} renameInput=${renameStillOpen}`);
+      });
+    });
+    const firstId = before.list[0].id;
+    await step("reorder page", async () => {
+      await openSwitcher();
+      const row = page.locator(`[data-page-id="${newPage.id}"]`);
+      const firstBox = await page.locator(`[data-page-id="${firstId}"]`).boundingBox();
+      const renamedBox = await row.boundingBox();
+      await page.mouse.move(renamedBox.x + 24, renamedBox.y + renamedBox.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(firstBox.x + 24, firstBox.y + 3, { steps: 12 });
+      await page.mouse.up();
+      await page.waitForFunction(({ id, firstId }) => {
+        const list = window.__liveStore.getState().nodes;
+        return list[0]?.id === id && list[1]?.id === firstId;
+      }, { id: newPage.id, firstId }, { timeout: 10000 });
+    });
+    await step("delete page", async () => {
+      await openSwitcher();
+      await page.locator(`[data-page-id="${newPage.id}"] button[aria-label*="Delete page"]`).click();
+      await page.waitForFunction((id) => !window.__liveStore.getState().nodes.some((node) => node.id === id), newPage.id, { timeout: 10000 });
+    });
+    await step("undo delete", async () => {
+      await press("Meta+z");
+      await page.waitForFunction((id) => window.__liveStore.getState().nodes.some((node) => node.id === id), newPage.id, { timeout: 5000 }).catch(async () => {
+        const now = await pagesOf();
+        throw new Error(`deleting a page is not undoable with Cmd+Z: before=${JSON.stringify(before.list.map((page) => page.label))} after=${JSON.stringify(now.list.map((page) => page.label))}`);
+      });
+    });
+    return { created: newPage, renamed: "Dogfood Renamed", reorderedToFront: true, deleteUndone: true };
   });
 
   // ---------------------------------------------------------------- flow 6

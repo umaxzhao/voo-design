@@ -133,3 +133,39 @@ harness 自己启动 Vite 和 CLI bridge，不需要外部 dev server；截图/�
 ### 问题 3 - 保持为已知限制
 
 PSD 文本图层仍以位图导入（`Caption` 为 `kind: "image"`、`text: null`），本次未改 PSD 导入器。
+
+## 第二轮: 更多真实流程
+
+同一 harness (`tests/e2e/dogfood_flows.e2e.mjs`) 扩展到 **21 个流程**: **20 PASS / 1 FAIL**。
+新增流程:
+
+| # | 流程 | 结果 | 关键证据 |
+|---|------|------|----------|
+| 7 | 布尔运算 union/subtract → 撤销 | PASS | union 结果为 path `(187, 99.96, 297, 180.04)`；`Cmd+Z` 后原始 rect/ellipse 按 id 恢复；subtract 同样通过 |
+| 8 | 图片裁剪蒙版 (clipping mask) → 撤销 | PASS | 通过真实媒体选择器放入 PNG image `(520,340,160,120)`；在其上画 80×60 矩形并右键 Masks → Create clipping mask，矩形 `clipTo` = image id；撤销后 `clipTo` 移除 |
+| 9 | 自动布局 添加/缩放/移除 | PASS | Layout = Horizontal 后两个子层横向排列（第二个 x = 第一个右边 + gap）；容器宽度 +140 后子层仍在盒内；移除后连按 3 次撤销恢复布局/宽度/无布局 |
+| 10 | 文本样式 Bold/Italic/48px → 撤销 | PASS | 原始 `normal / italic:false / 32px` → 设置后 176×120；逐级撤销回 32px、非斜体、normal，节点未丢失 |
+| 11 | 导出 PDF | PASS | `%PDF-` 头、`%%EOF` 尾、1 页；MediaBox `900×600 pt` = 1200×800 px（PDF 使用 72dpi 点，0.75 pt/px） |
+| 12 | 多页 create/rename/reorder/delete → 撤销 | **FAIL** | 新建、重命名为 “Dogfood Renamed”、拖拽到首位、删除都成功；但删除后 `Cmd+Z` 不能恢复页面，见问题 4 |
+
+### 问题 4 - [Medium] 页面操作不可撤销
+
+**影响**: 删除页面（以及重命名/排序）后按 `Cmd+Z` 不会恢复，用户会永久丢失整页内容；
+页面操作走的是 `src/store/design_store.js` 的普通 store mutation，没有进入
+`undoStack`。
+
+**最小复现**:
+1. 打开页面切换器，点 “+ New page”。
+2. 双击新页面名字改为 “Dogfood Renamed”。
+3. 拖动该页到列表首位。
+4. 点该页的 Delete page，然后按 `Cmd+Z`。
+
+**证据**:
+
+```
+undo delete: deleting a page is not undoable with Cmd+Z:
+before=["Design 1","Page 1"] after=["Design 1","Page 1"]
+```
+
+**失败测试**: `tests/unit/dogfood_page_undo.test.js`（`canUndo()` 在删除后仍为 false）。
+修复需要给页面增删改排序补上 store 级 history entry，不是一行改动，因此本轮未改产品代码。
