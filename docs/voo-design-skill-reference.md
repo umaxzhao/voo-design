@@ -109,6 +109,12 @@ Variants:
 - **Undo after removal** (not implemented): removing a skill is immediate and only announced;
   an undo would need to keep the removed entry and its external pack state for a few seconds
   and offer an Undo action in the notice.
+- **Custom group order** (not implemented): groups always render in the fixed order
+  `SKILL_GROUP_IDS` (builtin → installed → external) and only the collapsed state is
+  persisted. Minimal design: store an ordered id array under a new setting key, resolve it
+  against `SKILL_GROUP_IDS` (drop unknown ids, append missing ones), render groups in that
+  order, and reorder with up/down buttons on the group header (keyboard-reachable) rather
+  than drag.
 - **External pack update** (not implemented): the catalog has no version and nothing checks the
   remote. Minimal design: add `version` to each pack, store the installed version next to the
   pack state, compare it on open, show "update available" in the pack row and a manual
