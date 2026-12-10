@@ -29,7 +29,7 @@ await withEditorBrowser(async ({ page }) => {
   await page.evaluate(async () => {
     const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
     const e = window.__vooEditor;
-    e.setDoc({ ...e.getDocument(), nodes: [{ ...createRectNode({ x: 100, y: 100, width: 80, height: 60 }), id: "status-node", name: "Status node" }] });
+    e.setDoc({ ...e.getDocument(), nodes: [{ ...createRectNode({ x: 100, y: 100, width: 80, height: 60 }), id: "status-node", name: "Status node" }, { ...createRectNode({ x: 260, y: 100, width: 80, height: 60 }), id: "other-node", name: "Other node" }] });
     e.selectExactly(["status-node"]);
   });
   await page.waitForTimeout(200);
@@ -37,13 +37,15 @@ await withEditorBrowser(async ({ page }) => {
   await page.evaluate(() => window.__vooEditor.selectExactly([]));
   await page.waitForTimeout(200);
   assert.equal(await page.getByTestId("editor-selection-status").innerText(), "No selection");
+  await page.evaluate(() => window.__vooEditor.selectExactly(["status-node", "other-node"]));
+  await page.waitForTimeout(200);
+  assert.match(await page.getByTestId("editor-selection-status").innerText(), /2 selected/);
 
-  await page.evaluate(async () => { const { useDesignStore } = await import("/src/store/design_store.js"); useDesignStore.setState({ isDirty: true }); });
-  await page.waitForTimeout(150);
-  assert.equal(await page.getByTestId("editor-save-status").innerText(), "Unsaved");
-  await page.evaluate(async () => { const { useDesignStore } = await import("/src/store/design_store.js"); useDesignStore.setState({ isDirty: false }); });
-  await page.waitForTimeout(150);
-  assert.equal(await page.getByTestId("editor-save-status").innerText(), "Saved");
+  // A real document edit, not a store poke, must flip the dirty indicator.
+  await page.evaluate(() => window.__vooEditor.moveNodeBy("status-node", 10, 0, { commit: true }));
+  await page.waitForFunction(() => document.querySelector('[data-testid="editor-save-status"]')?.textContent === "Unsaved", null, { timeout: 5000 });
+  assert.equal(await page.getByTestId("editor-save-status").getAttribute("aria-live"), "polite");
+  // Returning to "Saved" needs a real save; this browser probe does not open a file dialog.
 
-  console.log(JSON.stringify({ passed: ["zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "cursor coordinates", "selection status", "save status"], initial, zoom: [before, after], cursor: expected }));
+  console.log(JSON.stringify({ passed: ["zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "cursor coordinates", "selection status", "multi-selection", "real dirty indicator"], initial, zoom: [before, after], cursor: expected }));
 });
