@@ -66,6 +66,7 @@ export function useEditorExport({
           transparent: options.transparent,
           format: exportFormat,
           quality: exportQuality,
+          audioTrack: options.audioTrack ?? 0,
           scale: exportScale,
           name: pageTitle(),
           title: t("editor.export"),

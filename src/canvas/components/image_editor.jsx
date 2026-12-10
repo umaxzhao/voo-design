@@ -298,8 +298,42 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   );
   // Tab hides both side panels so the canvas can fill the stage, as in Figma.
   const [panelsHidden, setPanelsHidden] = useState(false);
+  // Hovering a side edge reveals the panels; leaving them hides them again
+  // unless the button was clicked (keyboard/touch keeps them pinned).
+  const [hoverRevealedPanels, setHoverRevealedPanels] = useState(false);
+  const panelHoverTimerRef = useRef(null);
   const togglePanels = useCallback(
     () => setPanelsHidden((hidden) => !hidden),
+    [],
+  );
+  const revealPanelsOnHover = useCallback(() => {
+    if (panelHoverTimerRef.current) {
+      clearTimeout(panelHoverTimerRef.current);
+      panelHoverTimerRef.current = null;
+    }
+    setHoverRevealedPanels(true);
+    setPanelsHidden(false);
+  }, []);
+  const keepHoveredPanels = useCallback(() => {
+    if (panelHoverTimerRef.current) {
+      clearTimeout(panelHoverTimerRef.current);
+      panelHoverTimerRef.current = null;
+    }
+  }, []);
+  const scheduleHideHoveredPanels = useCallback(() => {
+    if (!hoverRevealedPanels) return;
+    keepHoveredPanels();
+    // A short delay bridges the gap between the edge strip and the panel.
+    panelHoverTimerRef.current = setTimeout(() => {
+      panelHoverTimerRef.current = null;
+      setHoverRevealedPanels(false);
+      setPanelsHidden(true);
+    }, 260);
+  }, [hoverRevealedPanels, keepHoveredPanels]);
+  useEffect(
+    () => () => {
+      if (panelHoverTimerRef.current) clearTimeout(panelHoverTimerRef.current);
+    },
     [],
   );
   const { editorWidth, editorRootRef } = useEditorWidth();
@@ -317,6 +351,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
   const renderInstanceAbortRef = useRef(null);
   const [exportFormat, setExportFormat] = useState("png");
   const [exportQuality, setExportQuality] = useState(0.92);
+  const [exportAudioTrack, setExportAudioTrack] = useState(0);
   const [exportScale, setExportScale] = useState(1);
   const [exportRange, setExportRange] = useState("frame");
   /** Cheatsheet sheet state. */
@@ -1495,6 +1530,24 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         setContextMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {panelsHidden || hoverRevealedPanels ? (
+        <>
+          <div
+            aria-hidden="true"
+            data-testid="editor-panels-hover-left"
+            onPointerEnter={revealPanelsOnHover}
+            onPointerLeave={scheduleHideHoveredPanels}
+            className="absolute left-0 top-0 z-20 h-full w-4 max-sm:hidden"
+          />
+          <div
+            aria-hidden="true"
+            data-testid="editor-panels-hover-right"
+            onPointerEnter={revealPanelsOnHover}
+            onPointerLeave={scheduleHideHoveredPanels}
+            className="absolute right-0 top-0 z-20 h-full w-4 max-sm:hidden"
+          />
+        </>
+      ) : null}
       {panelsHidden ? (
         <>
           <button
@@ -1502,7 +1555,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             data-testid="editor-show-panels-left"
             aria-label={t("editor.panels.show")}
             title={t("editor.panels.show")}
-            onClick={() => setPanelsHidden(false)}
+            aria-expanded={false}
+            onPointerEnter={revealPanelsOnHover}
+            onClick={() => {
+              setHoverRevealedPanels(false);
+              setPanelsHidden(false);
+            }}
             className="absolute left-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-r-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
@@ -1512,7 +1570,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             data-testid="editor-show-panels-right"
             aria-label={t("editor.panels.show")}
             title={t("editor.panels.show")}
-            onClick={() => setPanelsHidden(false)}
+            aria-expanded={false}
+            onPointerEnter={revealPanelsOnHover}
+            onClick={() => {
+              setHoverRevealedPanels(false);
+              setPanelsHidden(false);
+            }}
             className="absolute right-0 top-1/2 z-40 flex h-24 w-2.5 -translate-y-1/2 items-center justify-center rounded-l-md bg-neutral-900 text-neutral-500 outline-none transition-colors hover:bg-neutral-800 hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
           >
             <span aria-hidden="true" className="h-8 w-0.5 rounded-full bg-current" />
@@ -2170,10 +2233,12 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               exportProgress={exportProgress}
               onFormat={setExportFormat}
               onQuality={setExportQuality}
+              audioTrack={exportAudioTrack}
+              onAudioTrack={setExportAudioTrack}
               onScale={setExportScale}
               onExport={(options) => {
                 if (exportFormat === "fig") void exportProjectFormat("fig");
-                else void exportImage(options);
+                else void exportImage({ ...options, audioTrack: exportAudioTrack });
               }}
               onClose={cancelExport}
             />
@@ -2210,6 +2275,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
               onToggleSide={toggleSwapPanels}
               mobileExpanded={mobilePropertiesExpanded}
               onMobileToggleExpanded={toggleMobilePropertiesExpanded}
+              onPointerEnter={keepHoveredPanels}
+              onPointerLeave={scheduleHideHoveredPanels}
             >
               <Suspense fallback={null}>
                 <EditorCanvasInstanceProperties
@@ -2276,6 +2343,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             onToggleSide={toggleSwapPanels}
             mobileExpanded={mobilePropertiesExpanded}
             onMobileToggleExpanded={toggleMobilePropertiesExpanded}
+            onPointerEnter={keepHoveredPanels}
+            onPointerLeave={scheduleHideHoveredPanels}
           >
             <Suspense fallback={null}>
               <EditorCanvasInstanceProperties
@@ -2932,6 +3001,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
 
         {layersPanelShown ? (
           <EditorLayers
+            onPointerEnter={keepHoveredPanels}
+            onPointerLeave={scheduleHideHoveredPanels}
             assetEngine={engine}
             canvasPages={canvasPages}
             selectedCanvasIds={selectedCanvasIds}
@@ -3102,6 +3173,8 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
         {historyPanelOpen && !commentsOpen ? (
           <Suspense fallback={null}>
             <EditorHistoryPanel
+              onPointerEnter={keepHoveredPanels}
+              onPointerLeave={scheduleHideHoveredPanels}
               canUndo={engine?.canUndo() ?? false}
               canRedo={engine?.canRedo() ?? false}
               entries={engine?.getHistoryEntries?.() ?? []}

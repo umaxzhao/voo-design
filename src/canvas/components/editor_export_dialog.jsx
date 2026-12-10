@@ -152,6 +152,8 @@ export default function EditorExportDialog({
   exportProgress,
   onFormat,
   onQuality,
+  audioTrack = 0,
+  onAudioTrack = null,
   onScale,
   onExport,
   onClose,
@@ -300,6 +302,20 @@ export default function EditorExportDialog({
             </div>
           )}
         </fieldset>
+        {video ? (
+          <label className="flex items-center gap-2 text-[11px] text-neutral-400">
+            {t("editor.exportAudioTrack")}
+            <select
+              value={audioTrack}
+              aria-label={t("editor.exportAudioTrack")}
+              onChange={(event) => onAudioTrack?.(Number(event.currentTarget.value))}
+              className="h-8 rounded-lg bg-neutral-800 px-2 text-[11px] text-neutral-100 outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+            >
+              <option value={0}>{t("editor.exportAudioTrack.first")}</option>
+              <option value={1}>{t("editor.exportAudioTrack.second")}</option>
+            </select>
+          </label>
+        ) : null}
         {range !== "slices" && (
           <p className="break-all text-[11px] text-neutral-300" aria-live="polite" data-testid="design-export-filename">
             {exportFilename(exportName, format, scale)}
@@ -378,6 +394,8 @@ EditorExportDialog.propTypes = {
   exportProgress: PropTypes.number,
   onFormat: PropTypes.func.isRequired,
   onQuality: PropTypes.func.isRequired,
+  audioTrack: PropTypes.number,
+  onAudioTrack: PropTypes.func,
   onScale: PropTypes.func.isRequired,
   onExport: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,

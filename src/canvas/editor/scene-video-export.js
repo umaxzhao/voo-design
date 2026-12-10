@@ -209,7 +209,7 @@ async function waitUntilVisible(signal) {
 }
 
 /** Decode the document's audible layers into one offline mix. */
-async function renderExportAudio(doc, duration, signal) {
+async function renderExportAudio(doc, duration, signal, { audioTrackIndex = 0 } = {}) {
   const layers = collectAudibleLayers(doc);
   if (!layers.length) return null;
   const OfflineContext =
@@ -223,7 +223,17 @@ async function renderExportAudio(doc, duration, signal) {
     try {
       const response = await fetch(layer.src);
       if (!response.ok) continue;
-      const buffer = await context.decodeAudioData(await response.arrayBuffer());
+      const bytes = await response.arrayBuffer();
+      let buffer;
+      if (audioTrackIndex > 0) {
+        const { decodeMp4AudioTrack, framesToPcm } = await import("./mp4_audio_decode.js");
+        const decoded = await decodeMp4AudioTrack(new Uint8Array(bytes), audioTrackIndex);
+        const pcm = framesToPcm(decoded.frames);
+        buffer = context.createBuffer(pcm.channels.length, pcm.channels[0].length, pcm.sampleRate);
+        pcm.channels.forEach((data, channel) => buffer.copyToChannel(data, channel));
+      } else {
+        buffer = await context.decodeAudioData(bytes);
+      }
       const start = Math.max(0, layer.timing?.start ?? 0);
       if (start >= duration) continue;
       const speed = Math.max(0.01, layer.media?.speed ?? 1);
@@ -319,7 +329,7 @@ export async function pickAvcCodec(config) {
  * Encode exact frames with WebCodecs and mux them into MP4. Returns null when
  * the codec or muxer is unavailable so the caller can keep the recorder path.
  */
-async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale, quality = null }) {
+async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgress, signal, scale, quality = null, audioTrackIndex = 0 }) {
   if (!deterministicExportEligible(engine.getDocument(), format)) return null;
   if (typeof globalThis.VideoEncoder !== "function" || typeof globalThis.VideoFrame !== "function") return null;
   const doc = engine.getDocument();
@@ -335,7 +345,7 @@ async function exportDeterministicVideo(engine, { format, resolveCanvas, onProgr
   if (!codec) return null;
   const audible = collectAudibleLayers(doc);
   const audioBuffer = audible.length
-    ? await renderExportAudio(doc, duration, signal).catch(() => null)
+    ? await renderExportAudio(doc, duration, signal, { audioTrackIndex }).catch(() => null)
     : null;
   // Losing the document's sound to gain deterministic frames is not a win:
   // keep the recorder path when the mix cannot be decoded or encoded.
@@ -440,10 +450,10 @@ function nextFrame(signal) {
 }
 
 /** Adapted from Voo Create's canvas/MediaRecorder exporter, using explicit frame times. */
-export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1, quality = null }) {
+export async function exportSceneVideo(engine, { format, resolveCanvas, onProgress, signal, scale = 1, quality = null, audioTrackIndex = 0 }) {
   signal?.throwIfAborted();
   const deterministic = await exportDeterministicVideo(engine, {
-    format, resolveCanvas, onProgress, signal, scale, quality,
+    format, resolveCanvas, onProgress, signal, scale, quality, audioTrackIndex,
   }).catch((error) => {
     if (signal?.aborted) throw error;
     return null;
