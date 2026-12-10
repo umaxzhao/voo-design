@@ -20,6 +20,9 @@ export function needsSvgRaster(node) {
   // Texture tiles have native SVG patterns and retain vector silhouettes.
   const imagePaint = fill => isImageFill(fill) && !parseTextureFill(fill);
   const sizedImagePaint = Array.isArray(node.fills) && node.fills.some(paint => imagePaint(paint.fill)) || node.imageScaleMode && imagePaint(node.fill);
+  // Effects stay on the compositor unless they are simple paint layers.
+  // Inner shadow needs a filter chain the exporter does not implement, and
+  // background blur reads the backdrop, which a standalone SVG cannot do.
   return sizedImagePaint || node.kind === NODE_KIND.IMAGE && (Array.isArray(node.fills) || node.imageScaleMode || node.fill && node.fill !== "transparent") ||
     Object.values(node.effects ?? {}).some(effect => effect?.enabled) ||
     activeAdjustment ||
