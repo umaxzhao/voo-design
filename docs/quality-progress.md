@@ -1801,3 +1801,10 @@ marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描�
 `method="stretch"` 把运行段沿剩余路径均匀展开：起点为 `startOffset`，步长为
 `(路径总长 - 起点) / 字符数`，字符仍按切线角摆放。像素证据：180 长的路径上 16px "AB" 的墨迹宽度
 由精确步进的 21px 变为 100px，右边界从 30 变为 109。`spacing="auto"` 仍保持精确步进（现状断言）。
+
+### textPath stretch 拉伸字形
+
+`method="stretch"` 不再只拉开间距：每个字符节点带一个水平放大的透视盒
+（`perspectiveCorners` 的 x 因子 = 步长 / 字符宽），渲染器据此真正横向拉伸字形。
+像素证据：180 长路径上的 16px "A"，自然墨迹宽 11px，stretch 后为 186px。
+`spacing="auto"` 仍为现状（精确步进）。

@@ -120,6 +120,17 @@ describe("textPath side, method and spacing", () => {
     expect(chars[1].x).toBeCloseTo(55, 0);
   });
 
+  it("stretches the glyph itself with method=stretch", () => {
+    const chars = run(' method="stretch"');
+    // Each character is widened to its share of the path via a perspective box.
+    for (const char of chars) {
+      expect(Array.isArray(char.perspectiveCorners)).toBe(true);
+      const factor = char.perspectiveCorners[1].x;
+      expect(factor).toBeGreaterThan(1);
+    }
+    expect(run()[0].perspectiveCorners).toBeFalsy();
+  });
+
   it("records the current handling of spacing", () => {
     const base = run();
     expect(run(' spacing="auto"').map((node) => node.x)).toEqual(base.map((node) => node.x));

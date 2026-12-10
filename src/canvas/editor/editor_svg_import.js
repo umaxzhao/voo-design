@@ -1580,6 +1580,17 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             textNode.opacity = tpPaint.opacity;
             if (parentGroupId) textNode.parentId = parentGroupId;
             if (effectiveClipId) textNode.clipTo = effectiveClipId;
+            if (stretch && stretchStep > charWidth) {
+              // Real glyph stretch: the renderer warps text through a
+              // perspective box, so widen the box to the character's share.
+              const factor = stretchStep / Math.max(1e-6, charWidth);
+              textNode.perspectiveCorners = [
+                { x: 0, y: 0 },
+                { x: factor, y: 0 },
+                { x: factor, y: 1 },
+                { x: 0, y: 1 },
+              ];
+            }
             nodes.push(textNode);
             distance += stretch ? stretchStep : charWidth;
           }
