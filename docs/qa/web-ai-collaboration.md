@@ -186,3 +186,15 @@ AssertionError: expected [] to deeply equal [ 'qa-dot' ]
 - **Before**：`tests/unit/agent_multi_editor_targeting.test.js` 失败：`expected 0 to be 1`、`expected [] to deeply equal [ 'qa-dot' ]`；`inspect_layer_tree` / `find_layers` 忽略 `context.editor`，读 `window.__vooEditor`。
 - **After**：`executeCanvasTool` 按 `context.editor` → 当前编辑页的 bridge → 唯一打开的 bridge → 全局单例的顺序解析目标；全部 canvas 工具执行器改为读取 `context.editor`；Agent 面板把解析后的 editor 传入 turn。该测试 3 个用例全部通过（含新增的 bridge 解析用例）。
 - **回归**：agent/canvas tool/model3d 相关 42 个测试文件运行两次，第二次 452/452 通过；第一次在机器高负载下有 7 个超时，重跑后全部通过。
+
+### 9.3 剩余全局 `agent.model` 消费方迁移
+
+用 `rg 'AGENT_SETTING\.MODEL\b|"agent\.model"' src` 复查，仍直接读/写全局模型键的消费方有三处，全部改为 `getActiveBotModel()` / `setActiveBotModel()`：
+
+1. `src/canvas/components/onboarding/onboarding_agent_model.js`（`applyAgentModel` 写模型）。
+2. `src/canvas/components/onboarding/account_defaults.js`（`applyAccountCloudDefaults` 读当前模型并写云端默认值）。
+3. `src/canvas/components/onboarding/step_agent_mode_config.jsx`（自定义模型选择和 provider 卡片选择）。
+
+迁移后仍然引用全局键的位置是有意保留的：`src/shared/settings.js` 的存储键、`src/canvas/agent/agent-settings.js` 的常量、`agent-model-selection.js` 的默认回退与镜像，以及 Agent 面板 / 模型设置 / 欢迎页对 `onSettingChange(AGENT_SETTING.MODEL)` 的订阅（需要响应默认值变化）。
+
+新增测试 `tests/unit/agent_model_per_bot_surfaces.test.js`：激活第二个 Bot（Hex/`designer`）后调用 onboarding 的 `applyAgentModel("codex")`，断言模型写入 `designer` 自己的条目、且不会给 `general` 建条目；另一个用例断言没有条目的 Bot 仍使用存储的全局默认。Agent 测试集连续运行两次：20 个文件 / 141 个用例，两次全部通过。
