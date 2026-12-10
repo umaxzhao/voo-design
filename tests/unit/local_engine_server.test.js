@@ -746,5 +746,10 @@ describe("VOO Local Engine unified daemon", () => {
     expect(byId["qwen3-4b-q4"]).toMatchObject({ sizeBytes: 2_048, fits: true });
     expect(byId["qwen4-35b-a3b-iq4xs"].fits).toBe(false);
     expect(byId["qwen4-35b-a3b-iq4xs"].requiredBytes).toBeGreaterThan(body.totalMemoryBytes);
+    expect(byId["qwen4-35b-a3b-q4km"]).toMatchObject({
+      installed: false,
+      sizeEstimated: true,
+      sizeBytes: 36_083_870_000,
+    });
   });
 });

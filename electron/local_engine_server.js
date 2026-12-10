@@ -3193,6 +3193,7 @@ export function createLocalEngineServer({
           modelId: entry.id,
           sizeBytes: Number(entry.expectedBytes) || 0,
           installed: false,
+          sizeEstimated: true,
         }));
         sendJson(res, 200, {
           ok: true,
@@ -3211,6 +3212,7 @@ export function createLocalEngineServer({
               kvCacheBytes: candidate.kvCacheBytes ?? 0,
               requiredBytes,
               installed: candidate.installed,
+              sizeEstimated: Boolean(candidate.sizeEstimated),
               fits: !totalMemoryBytes || !candidate.sizeBytes || requiredBytes <= totalMemoryBytes,
             };
           }),

@@ -170,3 +170,30 @@ describe("KV-cache calibration", () => {
     expect(+(predicted / 1e9).toFixed(2)).toBe(34.46);
   });
 });
+
+describe("catalog-only rows", () => {
+  it("marks a not-installed model as a catalog size estimate, never as KV 0", () => {
+    const metadata = localFitMetadata(
+      { id: "local::qwen4-35b-a3b-q4km", sizeBytes: 36_083_870_000 },
+      {
+        totalMemoryBytes: 24 * 1024 ** 3,
+        plannedModelId: "qwen3-4b-q4",
+        candidates: [
+          {
+            modelId: "qwen4-35b-a3b-q4km",
+            sizeBytes: 36_083_870_000,
+            kvCacheBytes: 0,
+            requiredBytes: 36_233_870_000,
+            installed: false,
+            sizeEstimated: true,
+            fits: false,
+          },
+        ],
+      },
+    );
+    const text = localModelFitText(metadata);
+    expect(text).toBe("36.1 GB · Not installed - size estimate from catalog");
+    expect(text).not.toContain("0.0 GB");
+    expect(text).not.toContain("Will use");
+  });
+});

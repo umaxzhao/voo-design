@@ -59,6 +59,7 @@ export function localModelFitText(
 ) {
   if (!fit?.sizeBytes) return "";
   const size = formatGigabytes(fit.sizeBytes);
+  if (fit.installed === false) return `${size} · Not installed - size estimate from catalog`;
   if (fit.offline) return `${size} · Engine offline, fit unknown`;
   if (fit.fits) return `${size} · Fits`;
   const needed = formatGigabytes(fit.requiredBytes);
