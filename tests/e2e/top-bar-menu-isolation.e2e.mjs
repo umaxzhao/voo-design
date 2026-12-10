@@ -28,15 +28,27 @@ await withEditorBrowser(async ({ page }) => {
   const trigger = page.locator('button[aria-label="Page actions"]').first();
   if (!(await trigger.count())) throw new Error("Page actions trigger missing");
   for (let index = 0; index < 2; index += 1) {
+    // Put focus in the background first: making it inert must not lose focus.
+    const focusedBefore = await page.evaluate(() => {
+      const target = document.querySelector('[data-testid="editor-pages"]');
+      target?.focus();
+      return document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName;
+    });
+    if (focusedBefore !== "editor-pages") throw new Error(`Could not focus the background: ${focusedBefore}`);
     let opened = false;
     for (let attempt = 0; attempt < 4 && !opened; attempt += 1) {
-      await trigger.evaluate((node) => { node.focus(); node.click(); });
+      await trigger.evaluate((node) => node.click());
       await page.waitForTimeout(400);
       opened = (await state()).menus > 0;
     }
     if (!opened) throw new Error(`Menu ${index} did not open`);
     const open = await state();
     if (!open.isolated) throw new Error(`Menu ${index} did not isolate the background`);
+    const focusInside = await page.evaluate(() => {
+      const menu = document.querySelector('[role="menu"]');
+      return Boolean(menu && document.activeElement && menu.contains(document.activeElement) && document.activeElement.getAttribute("role") === "menuitem");
+    });
+    if (!focusInside) throw new Error(`Menu ${index} did not take focus from the inert background`);
     if (index === 0) {
       await page.keyboard.press("Escape");
     } else {
@@ -46,7 +58,7 @@ await withEditorBrowser(async ({ page }) => {
     const closed = await state();
     if (closed.menus !== 0) throw new Error(`Menu ${index} did not close`);
     if (closed.anyInert) throw new Error(`Menu ${index} left inert/aria-hidden behind`);
-    results.push({ index, open, closed });
+    results.push({ index, focusedBefore, focusInside, open, closed });
   }
   console.log(JSON.stringify(results));
   console.log("top bar menu isolation e2e passed");
