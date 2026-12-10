@@ -9,8 +9,15 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createRequire } from "node:module";
 import { WebIdbWorkspaceDriver } from "../../src/services/workspace_storage.js";
 import trash from "../../electron/workspace-trash.cjs";
+import { cleanupStaleSaveTemps } from "../../src/canvas/store/project_io.js";
+import {
+  clearCrashDraft,
+  loadCrashDraft,
+  saveCrashDraft,
+} from "../../src/shared/crash_recovery.js";
 import { restoreFsaFile } from "../../src/services/drivers/fsa-file-operations.js";
 import {
   decodeVooBinary,
@@ -248,6 +255,15 @@ describe("trash and restore integrity", () => {
   });
 });
 
+const nodeRequire = createRequire(import.meta.url);
+
+/** A fresh trash module instance, as if the app had restarted. */
+function loadFreshTrashModule() {
+  const id = nodeRequire.resolve("../../electron/workspace-trash.cjs");
+  delete nodeRequire.cache[id];
+  return nodeRequire(id);
+}
+
 describe("desktop workspace trash", () => {
   let sandbox;
   let root;
@@ -307,6 +323,99 @@ describe("desktop workspace trash", () => {
     });
     expect(fs.existsSync(projectPath)).toBe(false);
     expect(fs.existsSync(pagePath)).toBe(true);
+  });
+
+  it("keeps a trashed project listed across a restart and restores its content", async () => {
+    const projectPath = path.join(root, PROJECT_NAME);
+    const projectBytes = bytesFor(projectDoc);
+    fs.writeFileSync(projectPath, projectBytes);
+    const before = decodeVooBinary(new Uint8Array(fs.readFileSync(projectPath)));
+    expect(await trash.moveToTrash(projectPath, root)).toMatchObject({
+      ok: true,
+    });
+    expect(trash.listTrash(root)).toHaveLength(1);
+
+    // Restart: a fresh module instance reads only what persisted on disk.
+    const freshTrash = loadFreshTrashModule();
+    const listed = freshTrash.listTrash(root);
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({
+      name: PROJECT_NAME,
+      trashed: true,
+    });
+
+    expect(await freshTrash.restoreFromTrash(projectPath, root)).toMatchObject({
+      ok: true,
+    });
+    expect(freshTrash.listTrash(root)).toEqual([]);
+    expect(new Uint8Array(fs.readFileSync(projectPath))).toEqual(
+      new Uint8Array(projectBytes),
+    );
+    expectSameDocument(
+      before,
+      decodeVooBinary(new Uint8Array(fs.readFileSync(projectPath))),
+    );
+  });
+
+  it("keeps the trash list when crash drafts and stale temp files are cleaned", async () => {
+    const projectPath = path.join(root, PROJECT_NAME);
+    const projectBytes = bytesFor(projectDoc);
+    fs.writeFileSync(projectPath, projectBytes);
+    expect(await trash.moveToTrash(projectPath, root)).toMatchObject({
+      ok: true,
+    });
+
+    // A stale save temp beside a still-open document...
+    const openPath = path.join(root, "Open.voo");
+    fs.writeFileSync(openPath, bytesFor(pageDoc));
+    const orphan = `${openPath}.1000-orphan.tmp`;
+    fs.writeFileSync(orphan, "orphan");
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    fs.utimesSync(orphan, old, old);
+    expect(
+      await cleanupStaleSaveTemps({
+        targetPath: openPath,
+        listDir: async (dir) => fs.readdirSync(dir),
+        statFile: async (file) => {
+          const stat = fs.statSync(file);
+          return { mtimeMs: stat.mtimeMs, size: stat.size };
+        },
+        deleteFile: async (file) => fs.rmSync(file, { force: true }),
+      }),
+    ).toEqual([orphan]);
+
+    // ...and a crash draft that gets consumed and cleared.
+    const storage = new Map();
+    Object.defineProperty(globalThis, "localStorage", {
+      value: {
+        get length() {
+          return storage.size;
+        },
+        key: (index) => [...storage.keys()][index] ?? null,
+        getItem: (key) => storage.get(key) ?? null,
+        setItem: (key, value) => storage.set(key, String(value)),
+        removeItem: (key) => storage.delete(key),
+      },
+      configurable: true,
+    });
+    try {
+      await saveCrashDraft("page-cleanup", pageDoc, { label: "Open.voo" });
+      expect(await loadCrashDraft("page-cleanup")).not.toBeNull();
+      await clearCrashDraft("page-cleanup");
+      expect(await loadCrashDraft("page-cleanup")).toBeNull();
+    } finally {
+      delete globalThis.localStorage;
+    }
+
+    // The trash entry is untouched and still restores.
+    expect(trash.listTrash(root)).toHaveLength(1);
+    expect(await trash.restoreFromTrash(projectPath, root)).toMatchObject({
+      ok: true,
+    });
+    expect(trash.listTrash(root)).toEqual([]);
+    expect(new Uint8Array(fs.readFileSync(projectPath))).toEqual(
+      new Uint8Array(projectBytes),
+    );
   });
 
   it("refuses to restore over a recreated file", async () => {
