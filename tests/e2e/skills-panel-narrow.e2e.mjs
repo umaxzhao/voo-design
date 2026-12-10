@@ -630,6 +630,17 @@ await withEditorBrowser(
     assert.deepEqual(await headerOrder(), ["builtin"], "filtering hides groups without matches");
     await page.getByTestId("agent-skills-search").fill("");
     assert.deepEqual(await headerOrder(), ["external", "builtin", "installed"], "the custom order returns after clearing");
+    assert.equal(await page.getByTestId("agent-skills-groups-reset-order").count(), 1, "a non-default order offers a reset");
+    await page.getByTestId("agent-skills-groups-reset-order").click();
+    await page.waitForTimeout(150);
+    assert.deepEqual(await headerOrder(), ["builtin", "installed", "external"], "reset restores the catalog order");
+    assert.equal(await page.getByTestId("agent-skills-groups-reset-order").count(), 0, "the reset hides at the default");
+    await page.waitForFunction(
+      () => /reset|恢复默认/.test(document.querySelector('[data-testid="agent-skills-announcer"]')?.textContent ?? ""),
+      null,
+      { timeout: 5_000 },
+    );
+
 
     console.log(`skills panel e2e passed at ${width}px`);
   },

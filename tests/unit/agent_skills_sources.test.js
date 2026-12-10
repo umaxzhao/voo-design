@@ -17,6 +17,7 @@ import {
   groupSkillsBySource,
   highlightMatches,
   installSkill,
+  isDefaultGroupOrder,
   isSkillGroupExpanded,
   migrateSkillFile,
   namedAction,
@@ -1559,5 +1560,14 @@ describe("group order", () => {
     expect(moveGroup(order, "builtin", -1)).toEqual(order);
     expect(moveGroup(order, "external", 1)).toEqual(order);
     expect(moveGroup(order, "nope", -1)).toEqual(order);
+  });
+});
+
+describe("isDefaultGroupOrder", () => {
+  it("is true only for the catalog order", () => {
+    expect(isDefaultGroupOrder(undefined)).toBe(true);
+    expect(isDefaultGroupOrder(["builtin", "installed", "external"])).toBe(true);
+    expect(isDefaultGroupOrder(["external", "builtin", "installed"])).toBe(false);
+    expect(isDefaultGroupOrder(["nope"])).toBe(true);
   });
 });

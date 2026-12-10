@@ -190,6 +190,12 @@ export function resolveGroupOrder(stored) {
   return [...new Set([...known, ...SKILL_GROUP_IDS])];
 }
 
+/** True when the stored order is the catalog order. */
+export function isDefaultGroupOrder(order) {
+  const list = resolveGroupOrder(order);
+  return list.every((id, index) => id === SKILL_GROUP_IDS[index]);
+}
+
 /** Moves one group up (-1) or down (1); edges keep the order unchanged. */
 export function moveGroup(order, id, direction) {
   const list = resolveGroupOrder(order);

@@ -38,6 +38,7 @@ import {
   groupHeaderLabel,
   highlightMatches,
   installSkill,
+  isDefaultGroupOrder,
   isSkillGroupExpanded,
   matchExternalSkillPack,
   moveGroup,
@@ -582,6 +583,13 @@ export default function AgentSkillsSettings() {
     if (next.join() === groupOrder.join()) return;
     setGroupOrder(next);
     persist("agent.skillGroupOrder", next);
+    announce("agent.skills.groupOrderChanged");
+  };
+  const resetGroupOrder = () => {
+    const next = [...SKILL_GROUP_IDS];
+    setGroupOrder(next);
+    persist("agent.skillGroupOrder", next);
+    announce("agent.skills.groupOrderReset");
   };
   const toggleGroup = (id) => {
     const next = collapsedGroups.includes(id)
@@ -1317,7 +1325,17 @@ export default function AgentSkillsSettings() {
           {resultCountLabel(visiblePresets.length + visibleCustomSkills.length + visiblePacks.length, t)}
         </span>
         <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcementText(announcement, t)}</span>
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          {!isDefaultGroupOrder(groupOrder) && (
+            <button
+              type="button"
+              data-testid="agent-skills-groups-reset-order"
+              className={LINK_BUTTON_CLASS}
+              onClick={resetGroupOrder}
+            >
+              {t("agent.skills.resetGroupOrder")}
+            </button>
+          )}
           <button
             type="button"
             data-testid="agent-skills-groups-toggle-all"
