@@ -364,6 +364,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     base.textAlignHorizontal = ({ left: "LEFT", center: "CENTER", right: "RIGHT" })[curve?.align ?? node.align] ?? "LEFT";
     base.textAlignVertical = "TOP";
     base.textDecoration = node.underline ? "UNDERLINE" : "NONE";
+    base.textCase = ({ upper: "UPPER", lower: "LOWER", title: "TITLE" })[node.textCase] ?? "ORIGINAL";
     base.textAutoResize = node.boxWidth > 0 ? "HEIGHT" : "WIDTH_AND_HEIGHT";
     base.textUserLayoutVersion = 5;
     base.textExplicitLayoutVersion = 1;

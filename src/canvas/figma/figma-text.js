@@ -30,6 +30,8 @@ const WEIGHT_KEYWORDS = [
 ];
 
 const ALIGNMENTS = { LEFT: "left", CENTER: "center", RIGHT: "right", JUSTIFIED: "left" };
+/** Figma TextCase names the editor supports; small caps fall back to the original text. */
+const TEXT_CASES = { ORIGINAL: "original", UPPER: "upper", LOWER: "lower", TITLE: "title" };
 
 /** Weight the editor stores for a Figma style name ("Bold", "Semibold Italic", ...). */
 export function weightOfStyle(style) {
@@ -81,6 +83,7 @@ export function textStyleOf(raw, fontSize) {
     fontWeight: weightOfStyle(style),
     italic: /italic|oblique/i.test(style),
     align: ALIGNMENTS[raw.textAlignHorizontal] ?? "left",
+    textCase: TEXT_CASES[raw.textCase] ?? "original",
     lineHeight: lineHeightRatio(raw.lineHeight, fontSize),
     letterSpacing: letterSpacingPx(raw.letterSpacing, fontSize),
     ...(Number.isFinite(raw.paragraphSpacing) && raw.paragraphSpacing > 0

@@ -570,6 +570,14 @@ it("keeps a text shadow alongside its stroke", async () => {
   expect(twice.document.nodes[0].effects.shadows).toHaveLength(1);
 });
 
+it.each([["upper", "UPPER"], ["lower", "LOWER"], ["title", "TITLE"]])("keeps the %s text case and underline", async (textCase, native) => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "hi there", fontSize: 16, fill: "#000000", textCase, underline: true }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1)).toMatchObject({ textCase: native, textDecoration: "UNDERLINE" });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ textCase, underline: true });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
