@@ -112,6 +112,11 @@ export default function PropertiesPanelSections({
   // affordance; frames and adjustments have no array target.
   const showRepeatArray = !isBackground && eligible.modifiers;
   const show = (key) => eligible[key] && (hasContent[key] || revealed(key));
+  // Type-specific sections belong to a homogeneous selection; a mixed one
+  // shows only what every selected layer shares.
+  const allText =
+    object.kind === "text" &&
+    (selectedNodes.length <= 1 || selectedNodes.every((node) => node.kind === "text"));
   // Inline binding chips (Pen-style): resolve the bound variable/style names
   // once for the Fill/Stroke rows.
   const bindingDoc = engine?.getDocument?.();
@@ -262,7 +267,7 @@ export default function PropertiesPanelSections({
           commitNow={commitNow}
         />
       ) : null}
-      {!isWarpTool && object.kind === "text" ? (
+      {!isWarpTool && object.kind === "text" && allText ? (
         <TextSection
           object={object}
           edit={edit}

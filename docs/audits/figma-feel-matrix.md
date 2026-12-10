@@ -33,3 +33,10 @@ fixture; unit-only evidence is marked as such.
    assertions.
 
 No product behaviour was changed for the failing rows.
+
+## Open product question
+
+Should the inspector show disabled placeholder actions (mask, fill, stroke) when
+nothing is selected? The current contract hides them; `selection-gated-controls.e2e.mjs`
+pins that behaviour, so adding placeholders is a deliberate design decision, not a
+regression fix.
