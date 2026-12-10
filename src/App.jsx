@@ -325,7 +325,16 @@ export default function App() {
   }, [firstRunOpen]);
 
   return (
+    <>
+    <a
+      href="#main-workspace"
+      className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-[200] focus:rounded-lg focus:bg-white focus:px-3 focus:py-2 focus:text-xs focus:font-medium focus:text-black"
+    >
+      {t("app.skipToContent")}
+    </a>
     <main
+      id="main-workspace"
+      tabIndex={-1}
       data-embed={isEmbed ? "true" : undefined}
       className="app-root-frame relative flex h-full w-full select-none flex-col"
       style={{ background: "#000" }}
@@ -501,5 +510,6 @@ export default function App() {
         />
       </Suspense>
     </main>
+    </>
   );
 }

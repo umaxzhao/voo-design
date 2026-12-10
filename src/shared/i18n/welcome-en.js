@@ -215,6 +215,7 @@ export default {
   "welcome.dialog.emptyTrashConfirm": "Are you sure you want to empty trash? All items will be permanently removed.",
   "welcome.recent.openFailed": "Could not open this document. {reason}",
   "welcome.notice.dismiss": "Dismiss",
+  "app.skipToContent": "Skip to content",
   "welcome.recent.draftMissing": "This unsaved draft is no longer available.",
   "welcome.recents.remove": "Remove from recents",
   "welcome.edited": "Edited ",
