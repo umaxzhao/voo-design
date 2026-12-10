@@ -599,16 +599,16 @@ node scripts/verify-editor-release.mjs   # 干净提交的发布验证
 | :-- | --- | --- | --- | :-- | :-- |
 | B1 | 原生 GPU 画布 + 空闲帧复用（20s 空闲 0.01s CPU）+ 2048 单元空间索引 + 共享几何缓存；336MB / 207,601 节点可打开 | 大文档是 VOO 最大硬伤；架构思路（视口索引、共享网格、不重绘）可直接验证，但**它给的是空闲 CPU 与节点规模，不是平移 FPS**，不能直接比较 | **R1** | **P0** | L |
 | B2 | `.fig` 直接读写（容器 v106）、页面懒加载、未打开页面保存不丢、用 Figma 存储数据做保真记分板 | VOO 的 `.fig` 语义丢失是迁移阻塞；记分板方法正是 R2 的 AT1 | **R2** | **P0** | L |
-| B3 | 无头截图（GPU/CPU）+ `designos-diff`（SSIM、抗锯齿感知、阈值退出码） | R1/R2/R3 都需要可重复的视觉证据；VOO 有 Playwright 像素测试，但缺统一 CLI 与 SSIM 门禁 | **R1/R2/R3 的验收工具** | **P0** | S–M |
-| B4 | Agents 面板：真实 PTY + vt100 终端跑用户自己的 CLI（Claude/Codex/Grok/Antigravity/Gemini/自定义），会话按文件持久，选区 chip、@ 图层/页面/组件/变量/样式，每轮 receipt，**Keep/Revert 一步撤销**，停止单个/全部，审批模式 Ask / Ask when risky / Skip permissions | VOO 已有 Agent 面板、CLI agents 与 undo/redo 同步；缺的是“可审阅、可回滚、可授权”的信任闭环。这是 VOO 的相对优势区，补上 UX 比 Figma 对齐更值 | **新增 R8**（Agent 变更审阅与审批模式） | **P1** | M |
-| B5 | MCP 39 个类型化工具：风险等级/注解、`apply_batch` 原子事务 + `dry_run` + `idempotency_key`、`lint`/`lint_fix`、XPath 查询、`get_design_context`（代码 + Dev hints + 截图）、`get_app_state`、评论 CRUD、`error_kind`、`LOOP_SUSPECTED` | VOO 有 MCP server 与大量 Agent 工具；可借的是**工具契约的可靠性/可观测性**，降低 Agent 误操作与重复调用 | **新增 R9**（MCP 工具契约加固） | **P1** | M |
+| B3 | 无头截图（GPU/CPU）+ `designos-diff`（SSIM、抗锯齿感知、阈值退出码） | R1/R2/R3 都需要可重复的视觉证据；VOO 有 Playwright 像素测试，但缺统一 CLI 与 SSIM 门禁 | **R8**（可视化证据链；服务于 R1/R2/R3） | **P0** | S–M |
+| B4 | Agents 面板：真实 PTY + vt100 终端跑用户自己的 CLI（Claude/Codex/Grok/Antigravity/Gemini/自定义），会话按文件持久，选区 chip、@ 图层/页面/组件/变量/样式，每轮 receipt，**Keep/Revert 一步撤销**，停止单个/全部，审批模式 Ask / Ask when risky / Skip permissions | VOO 已有 Agent 面板、CLI agents 与 undo/redo 同步；缺的是“可审阅、可回滚、可授权”的信任闭环。这是 VOO 的相对优势区，补上 UX 比 Figma 对齐更值 | **新增 R9**（Agent 变更审阅与审批模式） | **P1** | M |
+| B5 | MCP 39 个类型化工具：风险等级/注解、`apply_batch` 原子事务 + `dry_run` + `idempotency_key`、`lint`/`lint_fix`、XPath 查询、`get_design_context`（代码 + Dev hints + 截图）、`get_app_state`、评论 CRUD、`error_kind`、`LOOP_SUSPECTED` | VOO 有 MCP server 与大量 Agent 工具；可借的是**工具契约的可靠性/可观测性**，降低 Agent 误操作与重复调用 | **新增 R10**（MCP 工具契约加固） | **P1** | M |
 | B6 | Dev Mode：8 语言 codegen（CSS/Tailwind/React/SwiftUI/UIKit/Compose/Android XML/HTML）、CSS box-model、解析后的变量、dev status/annotations/dev links、Code Connect stub | VOO 只有 Inspect + HTML/React/Tailwind 代码导出；原生端 codegen 与 Dev Mode 状态是开发交付缺口 | **#15 开发交付**（扩展矩阵） | **P2** | M |
-| B7 | 声明式 NodeSpec JSON：`--apply-spec` 应用、`designos_export_spec` 导出、Auto-Layout 5.0 求解 | VOO 的 Agent 直接调用画布工具；声明式 spec 可 diff、可回放、可测试，适合作为 Agent 与文档之间的稳定契约 | **新增 R10**（NodeSpec 契约，P2）或并入 R2 往返 | **P2** | M |
+| B7 | 声明式 NodeSpec JSON：`--apply-spec` 应用、`designos_export_spec` 导出、Auto-Layout 5.0 求解 | VOO 的 Agent 直接调用画布工具；声明式 spec 可 diff、可回放、可测试，适合作为 Agent 与文档之间的稳定契约 | **新增 R11**（NodeSpec 契约，P2）或并入 R2 往返 | **P2** | M |
 | B8 | 变量：集合/模式、Frame 按集合固定模式、extended collections（父/覆盖）、DTCG + Figma JSON 导入导出、别名、效果/尺寸/字体/动效绑定 | VOO 变量 v2 已有集合/模式/绑定，但别名/作用域/代码语法/Auto Layout 绑定明确 Deferred；DTCG 是行业标准 | **R5** + **#4 设计系统** | **P1** | M |
 | B9 | 库：本地/已启用库、pinned/latest、`update_available`、New/Changed 标签、disabled、扩展集合发布 | VOO 的 R5 正是要做库；这给出最小信息架构与更新语义 | **R5** | **P1** | M |
 | B10 | “Check designs”：低对比度、未绑定颜色、脱离样式/实例、硬编码数字匹配变量、逐项 Fix / Fix all、实例内部审计 | 可直接并入 R3 的对比度检查与 R5 的库治理；把“检查”变成“可修复工作流” | **R3 + R5** | **P1** | S–M |
 | B11 | Multi-Edit（Q）：跨 Frame/变体按“名称 + 类型”选中匹配层，批量编辑 | VOO 有组件/变体与样式；批量一致性编辑是设计系统日常。需先核对 VOO 是否已有等价入口 | **#3 组件变体 / #4 设计系统** | **P2** | S–M |
-| B12 | 统一无头 CLI：`--inspect-json`、`--export-fig`、`--scan-design-system`、`--codegen`、`--apply-spec`、`--screenshot`、`--comments-json`、`--import/export-variables` | VOO 有脚本与 MCP，但缺面向 Agent/CI 的统一文件工作流；也是 R1/R2/R3 自动化的载体 | **R1/R2/R3 工具链** + **#15** | **P1** | M |
+| B12 | 统一无头 CLI：`--inspect-json`、`--export-fig`、`--scan-design-system`、`--codegen`、`--apply-spec`、`--screenshot`、`--comments-json`、`--import/export-variables` | VOO 有脚本与 MCP，但缺面向 Agent/CI 的统一文件工作流；也是 R1/R2/R3 自动化的载体 | **R8** + **#15** | **P1** | M |
 | B13 | 插件入口 / 本地插件（README 提到 Plugins rail、插件从 GitHub 下载与 manifest） | VOO 的 R6 正是插件探针；同行先例降低不确定性，但不改变“先 RFC 后平台”的顺序 | **R6** | **P2** | M |
 | B14 | 评论经 MCP：list/add/reply/resolve | VOO 有评论模型；让 Agent 读写评论是低成本增强 | **#7 评论** | **P2** | S |
 
@@ -624,21 +624,574 @@ node scripts/verify-editor-release.mjs   # 干净提交的发布验证
 ### 8.4 对现有两周路线图的影响
 
 1. **不变**：R1、R2、R3 仍是 Top 3。B1/B2/B3 只是加强它们的验收方式。
-2. **R1 增加**：把 B3 的“无头截图 + SSIM diff”作为 AT 工具，不单独立项；把 B1 的“空闲不重绘 / 共享几何”作为优化假设，而不是直接照搬架构。
+2. **R8 承接 B3**：把“无头截图 + SSIM diff”做成 R1/R2/R3 共用的验收工具，而不是各自重复实现；把 B1 的“空闲不重绘 / 共享几何”作为 R1 的优化假设，而不是直接照搬架构。
 3. **R2 增加**：把 B2 的“保真记分板”写进 AT1；把“未打开页面不丢”加入往返测试。
 4. **R3 增加**：把 B10 的对比度/未绑定颜色检查并入 axe 之外的设计检查。
 5. **R5 增加**：B8（DTCG/Figma JSON、别名、extended collections）与 B9（库更新状态）。
 6. **R6 引用**：B13 作为插件 manifest 的先例，但仍只做 RFC。
-7. **新增 P1（下一冲刺候选）**：R8（Agent 变更审阅 + 审批模式）与 R9（MCP 契约加固）。两项都与 VOO 的 Agent 优势协同，且比追赶 Figma 的原型/插件更便宜。
-8. **P2 backlog**：R10 NodeSpec、Dev Mode 原生语言、Multi-Edit、MCP 评论。
+7. **新增 P1（下一冲刺候选）**：R9（Agent 变更审阅 + 审批模式）与 R10（MCP 契约加固）。两项都与 VOO 的 Agent 优势协同，且比追赶 Figma 的原型/插件更便宜。
+8. **P2 backlog**：R11 NodeSpec、Dev Mode 原生语言、Multi-Edit、MCP 评论。
 
 ### 8.5 一句话结论
 
-这个同行最值得 VOO 借的不是功能数量，而是**证明文化**：保真记分板、无头视觉 diff、Agent 变更 receipt 与单步回滚、带风险等级的类型化 MCP 工具。这些相对便宜、可测，且正好补在 R1/R2/R3 的验收和 R8/R9 的信任层上。
+这个同行最值得 VOO 借的不是功能数量，而是**证明文化**：保真记分板、无头视觉 diff、Agent 变更 receipt 与单步回滚、带风险等级的类型化 MCP 工具。这些相对便宜、可测，且正好补在 R1/R2/R3 的验收和 R9 的信任层上。
 
 ---
 
-## 9. 附录
+## 9. R8 实施设计：保真记分板 + 无头截图 + SSIM diff
+
+> 定位：这是**验收工具链**，不是产品功能。目标是在不新增任何产品 UI 的前提下，用一条命令回答“这次改动有没有改变画面”，并把证据、阈值、基线和分诊流程固定下来。R8 的“保真记分板”指**视觉保真**（fixture × 状态 × 指标）；`.fig` 的**语义保真**记分板属于 R2（§7.2 AT1），两者不重复。
+
+### 9.1 目标与非目标
+
+**目标**
+
+- 一条命令完成：启动编辑器 → 打开 fixture → 设定确定性状态 → 截图 → 与基线比较 → 输出像素差、SSIM、MAE、差异包围盒 → 非零退出码。
+- 复用仓库已有能力：`ui-screenshot-baseline.mjs` 的 PNG 编解码与基线约定、`canvas-pixel-comparison.mjs` 的 YIQ 感知比较、`editor-browser-fixture.mjs` 的 Vite + Playwright 启动。
+- 基线、manifest、报告、diff 图全部可追溯；失败可分诊、可复现、可 bisect。
+
+**非目标**
+
+- 不测 GPU FPS/帧时间（R1 负责）。
+- 不测 `.fig` 字段保留率（R2 负责）。
+- 不测 AI 生成结果（非确定性）。
+- 不引入新的渲染路径或产品控件。
+- 不做跨平台像素对比：不同平台的字体栅格化不同，基线必须按平台隔离（沿用现有 `ui-baselines/<platform>/` 约定）。
+
+### 9.2 现有可复用件
+
+| 现有资产 | 位置 | 复用方式 |
+| --- | --- | --- |
+| PNG 解码/编码（仅 zlib） | `tests/e2e/ui-screenshot-baseline.mjs` 的 `decodePng` / `encodePng` | 抽到 `scripts/lib/png.mjs`，原文件改为 re-export，避免重复实现 |
+| YIQ 感知像素比较 + 抗锯齿容忍 | `tests/e2e/canvas-pixel-comparison.mjs` 的 `compareRasterPixels` | 作为 `changedRatio` 的唯一像素判定；R8 自己算比例与包围盒 |
+| 基线比较与 diff 图 | `tests/e2e/ui-screenshot-baseline.mjs` 的 `compareScreenshot` | 保留；R8 的 CLI 调用同一套语义 |
+| 稳定截图方法 | `tests/e2e/ui-audit.e2e.mjs` 的 `stableScreenshot`（禁用动画、隐藏光标、掩膜、两帧一致） | 提取为共享 helper 并参数化 |
+| 编辑器浏览器 fixture | `tests/e2e/editor-browser-fixture.mjs` 的 `withEditorBrowser` | 作为 capture 的启动器 |
+| 证据目录规范 | `tests/e2e/editor-test-artifacts.mjs` | 报告与 diff 写入 `VOO_BROWSER_EVIDENCE_DIR` 或 `$RUNNER_TEMP` |
+| 现有 UI 基线 | `tests/e2e/ui-baselines/<platform>/` | 目录约定与平台隔离原则一致；R8 用独立 `tests/visual-baselines/` |
+| 单元测试风格 | `tests/unit/canvas-pixel-comparison.test.js` | 新增 `tests/unit/ssim.test.js` |
+
+### 9.3 文件与职责
+
+| 路径 | 状态 | 职责 |
+| --- | --- | --- |
+| `scripts/lib/png.mjs` | 新增（抽取） | `decodePng` / `encodePng` / `diffImage`；`tests/e2e/ui-screenshot-baseline.mjs` re-export 保持旧导入可用 |
+| `scripts/lib/ssim.mjs` | 新增 | 纯函数：`toLuma`、`boxBlur3`、`ssim`、`meanAbsError`、`diffBoundingBox`、`maskedRatio` |
+| `scripts/ssim-diff.mjs` | 新增 | 两张 PNG 的独立 CLI：指标、阈值、diff 图、JSON、退出码 |
+| `scripts/visual-proof.mjs` | 新增 | 读取 fixture 描述与 manifest、比较、汇总记分板、写报告、`--update` 基线 |
+| `tests/e2e/visual-proof.e2e.mjs` | 新增 | Playwright 捕获；解析参数；调用 `scripts/visual-proof.mjs` 做纯比较 |
+| `tests/visual-fixtures/*.json` | 新增 | fixture 描述（见 §9.5） |
+| `tests/visual-fixtures/setups.mjs` | 新增 | 具名 setup 注册表（JSON 不能执行任意代码） |
+| `tests/visual-baselines/<platform>/` | 新增 | PNG 基线 + `manifest.json` |
+| `tests/unit/ssim.test.js` | 新增 | 指标纯函数测试 |
+| `package.json` | 修改 | 四个 npm script |
+| `.github/workflows/deploy-editor.yml`、`.github/workflows/release.yml` | 修改 | CI 接线（见 §9.9） |
+| `scripts/editor-module-catalog.mjs` | 修改 | 先登记为独立检查，稳定后升级为模块套件（见 §9.9） |
+
+### 9.4 CLI 契约
+
+```bash
+# 快速组（PR）：3 个 fixture，约 2–4 分钟
+npm run visual:verify -- --suite smoke
+
+# 完整组（Release）：6 个 fixture，约 6–10 分钟
+npm run visual:verify -- --suite full --report "$RUNNER_TEMP/visual-proof.json"
+
+# 只捕获，不比较（调试用）
+npm run visual:capture -- --fixture V3-compositing --keep-artifacts
+
+# 接受基线：必须在干净树、规范平台、带理由
+npm run visual:update -- --fixture V2-typography --state fit-100 --reason "text style token changed in #1234"
+
+# 两张 PNG 的独立 diff
+npm run visual:diff -- --baseline a.png --actual b.png --out diff.png --json diff.json
+```
+
+`package.json`：
+
+```json
+{
+  "visual:capture": "node tests/e2e/visual-proof.e2e.mjs --capture",
+  "visual:verify": "node tests/e2e/visual-proof.e2e.mjs --verify",
+  "visual:update": "node tests/e2e/visual-proof.e2e.mjs --update",
+  "visual:diff": "node scripts/ssim-diff.mjs"
+}
+```
+
+| 参数 | 适用 | 默认 | 语义 |
+| --- | --- | --- | --- |
+| `--suite smoke` 或 `--suite full` | verify | `smoke` | 选择 fixture 组 |
+| `--fixture <id>` | 全部 | 无 | 可重复；指定 fixture |
+| `--state <id>` | 全部 | 全部状态 | fixture 内的状态 |
+| `--report <path>` | verify | `$TMPDIR/visual-proof-<rev>.json` | JSON 报告 |
+| `--update` | 仅 update | 否 | 写基线；CI 禁止 |
+| `--reason <text>` | update | 无 | **必填**；写入 manifest |
+| `--platform <name>` | 全部 | `process.platform` | update 只允许规范平台（`linux-x64`） |
+| `--gpu` | capture | 否 | 用 GPU 捕获；只做 CPU↔GPU 对照，不对比基线 |
+| `--keep-artifacts` | 全部 | 否 | 保留 actual/diff 到证据目录 |
+| `--fail-fast` | verify | 否 | 首个失败即退出 |
+
+**退出码**：
+
+- `0`：全部通过，或基线首次创建（报告为 `created`，**不是** `passed`）。
+- `1`：至少一个视觉回归或尺寸不一致。
+- `2`：参数错误、环境不匹配、基线缺失且非创建模式、更新被拒绝。
+
+### 9.5 Fixture 文档
+
+| ID | 文档 | 初始状态 | 视口 | 阈值档 | 保护什么 |
+| --- | --- | --- | --- | --- | --- |
+| `V1-frame-basics` | 新建空文档 | Frame + rect + ellipse，选中 rect | 1440×900 | strict | 几何、选中框、画布底色 |
+| `V2-typography` | `docs/examples/form-poster.voo` | fit zoom，无选择 | 1440×900 | text | 字阶、行高、字距、中英混排、字体加载 |
+| `V3-compositing` | 由 `setups.mjs` 生成 | 嵌套蒙版 + clip + 容器模糊 + 半透明 | 1440×900 | strict | 蒙版、裁剪、混合、效果栈 |
+| `V4-vectors` | 由 `setups.mjs` 生成 | 钢笔路径 + 布尔并/差 + 渐变描边 | 1440×900 | strict | 路径、布尔、描边、渐变 |
+| `V5-real-doc` | `docs/examples/pulse-dashboard.voo` | 100%，第 1 个 Frame | 1440×900 | text | 真实图层/图片/文字组合 |
+| `V6-ui-chrome` | 新建空文档 + 选中一个 Frame | 图层面板 + Inspector + 评论面板打开 | 1440×900 | chrome | 面板布局、工具条、Inspector 密度 |
+
+fixture 描述 schema（示例）：
+
+```json
+{
+  "id": "V2-typography",
+  "file": "docs/examples/form-poster.voo",
+  "setup": "openExample",
+  "viewport": { "width": 1440, "height": 900 },
+  "dpr": 1,
+  "locale": "en",
+  "theme": "dark",
+  "tier": "text",
+  "masks": [],
+  "states": [{ "id": "fit-100", "zoom": "fit", "pan": [0, 0], "selection": [] }]
+}
+```
+
+`setup` 只能取 `setups.mjs` 中已注册的键（例如 `newDocument`、`openExample`、`makeCompositeFixture`、`makeVectorFixture`、`openStyledDocument`），JSON 不执行任意代码。
+
+### 9.6 确定性规则
+
+基线必须在以下条件下生成，否则拒绝写入：
+
+- **渲染器**：无头 Chromium + SwiftShader（软件渲染）作为规范基线；`--gpu` 只用于 CPU↔GPU 对照，阈值放宽到 SSIM ≥0.99，且不写基线。理由是软件渲染跨平台更稳定，而 GPU 驱动差异属于 R1 的测量范围。
+- **视口/DPR/主题/语言**：由 fixture 固定；默认 1440×900、DPR 1、dark、en、UTC。
+- **网络**：全部阻断（沿用 fixture 的 offline 模式）；不使用 AI 生成；图片来自仓库。
+- **动效**：`animations: disabled`；`prefers-reduced-motion: reduce`；隐藏文本光标；鼠标停在窗口边缘。
+- **稳定帧**：连续两帧截图字节一致才保存（复用 `stableScreenshot` 的两帧逻辑）。
+- **字体**：只允许仓库自带/已声明的字体；manifest 记录 `document.fonts` 的字体清单哈希；若发生 fallback，测试失败而不是默默接受。
+- **时间**：评论时间戳等动态文本要么掩膜，要么在 fixture 中固定；禁止 `Date.now()` 直接进入画面。
+- **掩膜**：每个掩膜必须在 fixture JSON 中给出 `reason` 与 `issue`，且总面积 ≤5%；manifest 记录掩膜比例。
+- **平台隔离**：`tests/visual-baselines/<platform>/`；Linux 基线不得用于 macOS 比较，反之亦然。
+
+### 9.7 基线存储与 manifest
+
+- **目录**：`tests/visual-baselines/<platform>/<fixture-id>/<state-id>.png`。
+- **规范平台**：`linux-x64`（CI 的 `ubuntu-24.04`）。`darwin-arm64` 可供本地开发，但不进入门禁。
+- **manifest**：每个平台一个 `manifest.json`，按 fixture/state 记录：
+
+```json
+{
+  "schema": 1,
+  "platform": "linux-x64",
+  "createdAt": "2026-12-09T00:00:00.000Z",
+  "commit": "<sha>",
+  "renderer": "chromium-swiftshader",
+  "chromium": "<version>",
+  "viewport": { "width": 1440, "height": 900 },
+  "dpr": 1,
+  "fontManifestSha256": "<sha>",
+  "fixtures": {
+    "V2-typography": {
+      "file": "V2-typography/fit-100.png",
+      "sha256": "<sha>",
+      "width": 1440,
+      "height": 900,
+      "tier": "text",
+      "maskRatio": 0,
+      "thresholds": { "maxChangedRatio": 0.001, "minSsim": 0.99, "maxMae": 1.2, "maxBboxRatio": 0.1 }
+    }
+  }
+}
+```
+
+- **体积**：总数 ≤10MB。PNG 先优化；`.gitattributes` 目前只把 ONNX 送进 LFS，因此 PNG 默认普通 Git。超过预算再讨论是否引入 LFS（仓库策略变更，不在本设计内）。
+- **更新规则**：只在规范平台、干净工作树、带 `--reason` 时允许；更新必须在 PR 中附带 diff 图并由 reviewer 明确确认。
+
+### 9.8 指标与阈值
+
+**指标定义**
+
+- `changedRatio`：`compareRasterPixels` 判为 unmatched 的像素数 / 总像素数。
+- `ssim`：转 luma（`Y = 0.299R + 0.587G + 0.114B`，与现有 YIQ 代码一致）→ 3×3 box blur → 8×8 窗口、步长 4 → 标准常数 `C1=(0.01×255)²`、`C2=(0.03×255)²` → 所有有效窗口的均值。掩膜窗口跳过。
+- `mae`：所有未掩膜像素的通道平均绝对误差（0–255）。
+- `maxChannel`：单通道最大绝对差。
+- `bboxRatio`：所有失败像素的包围盒面积 / 图像面积。
+
+**阈值**
+
+| 档 | Fixture | `maxChangedRatio` | `minSsim` | `maxMae` | `maxBboxRatio` |
+| --- | --- | ---: | ---: | ---: | ---: |
+| strict | V1、V3、V4 | 0.0005 | 0.995 | 0.8 | 0.05 |
+| text | V2、V5 | 0.001 | 0.99 | 1.2 | 0.10 |
+| chrome | V6 | 0.002 | 0.985 | 1.5 | 0.15 |
+
+**硬失败（与阈值无关）**
+
+- 尺寸不一致；
+- alpha 不匹配像素 >0；
+- `maskRatio > 0.05`；
+- 基线缺失且不是显式 `--update`（报告 `created`，不得显示为通过）；
+- manifest 与 fixture 的 viewport/DPR/字体哈希不一致（环境漂移，退出码 2）。
+
+阈值依据：现有 `ui-audit` 的 `MAX_CHANGED_RATIO` 为 0.0005（0.05%），strict 档沿用；text/chrome 放宽是因为跨窗口的文字抗锯齿与面板滚动位置。SSIM 门槛先按经验设定，前两个 sprint 用实际分布校准后再收紧，校准记录写入 manifest 变更日志。
+
+### 9.9 CI 接线
+
+| 工作流 | 何时 | 新增步骤 | 证据 |
+| --- | --- | --- | --- |
+| `deploy-editor.yml`（PR → main、push main、手动） | 每次 | 在 `npm test` 后：`npx playwright install --with-deps chromium`（带缓存）→ `npm run visual:verify -- --suite smoke` | 失败时上传 report + actual/diff；保留 7 天 |
+| `release.yml` 的 `checks` job（tag `v*`、手动 dispatch） | 发布前 | 在 `verify-editor-release` 前：`npm run visual:verify -- --suite full --report "$RUNNER_TEMP/visual-proof.json"` | `if: always()` 上传 `visual-proof-evidence`，保留 14 天 |
+| 夜间 | 暂不 | 仓库现无 schedule；稳定性观察两周后再决定，不默认新增 | — |
+
+**模块目录登记**：先把 `visual-proof` 写入 `ADDITIONAL_BROWSER_CHECKS`（`owner: inspector`，`kind: audit`，理由：基线按平台隔离，需两个 sprint 稳定后再升级）。两个 sprint 全绿后移入 `inspector.suites` 或 `canvas.suites`，从 additional 列表删除，让它进入 `verify-editor-release` 的正式门禁。
+
+**时间预算**：smoke ≤4 分钟，full ≤10 分钟；若超出，先减少 fixture 状态，而不是降低阈值。
+
+### 9.10 失败分诊
+
+| 症状 | 最可能原因 | 动作 | 负责人 |
+| --- | --- | --- | --- |
+| manifest 环境不匹配（platform/chromium/font hash/dpr） | 基线不是同一环境生成 | 不更新；在规范平台重跑；差异记 infra issue | QA/工具 |
+| 尺寸不一致 | 布局或视口变化 | 检查 actual；视为产品回归，除非 fixture 本身改了 | 模块 owner |
+| `changedRatio` 超阈但 SSIM 高、bbox 小 | 抗锯齿/字体噪声 | 先复核掩膜是否合理（需 issue）；确为噪声才调阈值或加掩膜 | 模块 owner + QA |
+| 大面积差异且 SSIM 低 | 真实视觉回归 | 开 bug，附 report/diff；用 `git bisect run npm run visual:verify -- --fixture X` 定位 | 模块 owner |
+| 同一提交偶发失败 | flake | 只重跑一次；通过则报告 `flaky` 并开 issue；不得用更新基线掩盖 | QA |
+| 有意的视觉变更 | 设计/token 改动 | 同一 PR 内 `--update --reason`，附 diff 图，reviewer 确认 | PR 作者 + reviewer |
+
+**原则**：任何未分类的失败都阻塞发布；`--update` 永远由人执行，CI 不自动更新。
+
+### 9.11 负责人、规模、依赖
+
+- **负责人**：QA/工具工程师。
+- **协作**：画布 owner（V1–V5）、Inspector owner（V6）、设计师（阈值与掩膜复核）。
+- **规模**：**M，约 4–6 人日**（PNG/SSIM 抽取 1d、CLI 1d、capture fixture 1.5d、基线 0.5d、CI 0.5d、测试与文档 1d）。
+- **依赖**：现有 PNG codec/YIQ 比较/浏览器 fixture；CI 的 Playwright；规范平台基线必须在 CI 生成。
+- **风险**：跨平台文字抗锯齿（用平台隔离 + 软件渲染缓解）；基线膨胀（体积预算 + 只存关键状态）；flake（一次重试 + 记录）。
+
+### 9.12 Definition of Done
+
+- [ ] `npm run visual:verify -- --suite smoke` 在干净 checkout 通过，并生成报告。
+- [ ] 故意改一个颜色，命令以退出码 1 失败，报告含 fixture、指标、bbox、diff 路径。
+- [ ] `npm run visual:update` 在脏树被拒绝，在干净树带 `--reason` 成功并更新 manifest。
+- [ ] `tests/unit/ssim.test.js` 覆盖：相同图 =1、单像素噪声、整体平移、alpha 差异、掩膜跳过。
+- [ ] CI 两个工作流的步骤与 artifact 已接线（见 §9.9）。
+- [ ] 基线平台为 `linux-x64`，manifest 记录 commit/renderer/font hash。
+- [ ] 失败分诊表与负责人写入文档。
+
+---
+
+## 10. R9 实施设计：Agent 逐轮 Keep/Revert + 审批模式
+
+> 定位：把 Agent 的一次用户回合变成**可审阅、可回滚、可授权**的工作单元。核心不变量是“一轮 = 一个历史项”，这已经在现有代码里成立；本设计只补 UI、数据和权限，不重做历史系统。
+
+### 10.1 目标与非目标
+
+**目标**
+
+- 每个 Agent 回合显示一张 turn card：改了什么、几个图层、Keep / Revert / Restore。
+- Revert 在正常路径上**恰好一步**：一次 `undo` 回到回合前，不新增历史项。
+- 审批模式 **Ask**（默认）与 **Skip**，作用域为当前会话，重启重置。
+- 所有状态对用户可见：等待批准、已应用、已保留、已回退、已拒绝、已取消、已失败、历史已过期。
+
+**非目标**
+
+- 不回退多个回合之前的连锁修改（v1 只保证最近一轮一步回退；更早的回合只读）。
+- 不把 turn 元数据写进 `.voo` 文档。
+- 不做多人同时审批、服务端审计日志、企业策略。
+- 不做 CLI Agent 终端的完整 PTY 改造；审批与 Keep/Revert 先覆盖内置 Agent 回合，CLI Agent 收到的是同样的 turn receipt（阶段 2）。
+
+### 10.2 现有机制（可复用的部分）
+
+| 机制 | 证据 | 对 R9 的意义 |
+| --- | --- | --- |
+| 一轮 Agent 的所有变更共享一个 history batch，结束时提交一条 `AI: Agent turn` | `src/canvas/agent/canvas_agent.js` 的 `runAgentTurn`（`beginBatch`/`endBatch`、`editor.commit`） | “一轮 = 一个历史项”已经成立；Revert 只需一次 `undo` |
+| 历史是整文档快照，`MAX_HISTORY=50`，支持 `undo/redo/jumpTo/getEntries` | `src/canvas/editor/editor_history.js` | 回退天然精确；过期边界明确 |
+| 引擎暴露 `undo/redo/jumpToHistory/getHistoryEntries/getCurrentHistoryIndex` | `src/canvas/editor/editor_history_api.js` | 面板可以只调用公开 API，不碰内部数组 |
+| 历史随标签页切换保存/恢复 | `src/canvas/use_editor_engine.js` 的 `captureDocumentSession`/`restoreDocumentSession` | 同一次运行内切标签页后仍可回退；应用重启后不可 |
+| 会话消息持久化到 localStorage（最多 30 个会话） | `src/canvas/agent/session_history.js` | turn card 可以随会话恢复；历史快照不持久化，重启后 Revert 不可用 |
+| 当前没有通用审批模式，只有图片生成前确认 | `canvas_tools.js` 的 `window.confirm`、`agent.confirmBeforeImage` | Ask/Skip 是新增行为；图片确认保持独立 |
+
+### 10.3 术语与不变量
+
+- **Turn**：一次用户发送 → 一个或多个工具调用 → 至多一条历史项。
+- **Keep**：用户确认保留。只改 turn 状态，**不改文档**。
+- **Revert**：恢复到该回合开始前的文档状态。正常路径一次 `undo`。
+- **Restore**：Revert 之后的 `redo`，把该回合重新应用。
+
+不变量：
+
+1. 一个 Turn 最多对应一个历史项；不得出现“每工具一个历史项”。
+2. Revert 不得静默丢弃该回合之后的用户编辑。
+3. Keep 不产生历史项、不修改文档。
+4. turn 元数据只存在会话存储/内存，不写入 `.voo`。
+5. 审批模式只影响未来调用，不追溯已执行的调用。
+
+### 10.4 UI 状态机
+
+```
+idle
+  └─ send ──► running
+        ├─ needs approval ──► awaiting-approval
+        │      ├─ approve ──► running
+        │      └─ deny ─────► running (tool returns error) / denied
+        ├─ done ───────────► applied
+        │      ├─ Keep ────► kept
+        │      └─ Revert ──► reverted ──► Restore ──► applied
+        ├─ cancel ─────────► cancelled (如已有变更仍可 Keep/Revert)
+        └─ error ──────────► failed (同上)
+```
+
+| 状态 | turn card 显示 | 主操作 | 次操作 |
+| --- | --- | --- | --- |
+| `running` | spinner + 工具列表 + 已改图层数 | Stop | — |
+| `awaiting-approval` | 工具名、风险 pill、单行摘要、预计改动数 | Approve / Deny | Approve all in turn · Skip permissions |
+| `applied` | “N 个图层已变更”+ 摘要 | **Revert** | Keep · View diff |
+| `kept` | 勾选 + “Kept” | View diff | — |
+| `reverted` | “Reverted” | **Restore** | View diff |
+| `denied` | “Denied: <tool>” | Retry | View details |
+| `cancelled` | “Cancelled after N tools” | Keep / Revert（若有部分变更） | View diff |
+| `failed` | 错误 + “N tools applied” | Keep / Revert | View details |
+| `expired` | “History expired” + 原因 | — | View details |
+
+会话级控件：composer 旁的 `Ask` / `Skip` chip，带 tooltip；切换只影响下一次工具调用。
+
+### 10.5 数据结构与存储
+
+```ts
+TurnRecord {
+  id: string;                 // turn_<uuid>
+  sessionId: string;
+  documentId: string | null;
+  startedAt: number; endedAt: number | null;
+  status: "running" | "awaiting-approval" | "applied" | "kept" | "reverted"
+        | "denied" | "cancelled" | "failed" | "expired";
+  prompt: string;             // 已脱敏的用户输入（截断 2k）
+  model: string | null; botId: string | null;
+  toolCalls: Array<{
+    id: string; name: string; argsSummary: string; risk: "read"|"additive"|"modify"|"destructive";
+    status: "pending"|"approved"|"denied"|"running"|"completed"|"failed"|"cancelled";
+    startedAt: number; endedAt: number | null; errorCode: string | null;
+    changedNodeIds: string[];
+  }>;
+  historyEntryId: string | null;   // 匹配 editor.getHistoryEntries() 的 id
+  historyIndexBefore: number | null;
+  historyIndexAfter: number | null;
+  changedNodeIds: string[];
+  changeSummary: { created: number; updated: number; deleted: number };
+  approval: { mode: "ask" | "skip"; decisions: Array<{ toolCallId: string; decision: "approve"|"deny"; at: number }> };
+  revert: { available: boolean; reason: string | null; revertedAt: number | null; redoAvailable: boolean };
+  usage: { inputTokens?: number; outputTokens?: number } | null;
+}
+```
+
+**存储位置**
+
+- 内存：`useAgentTurns()`（面板级）保存当前会话的 turns，供 UI 读取。
+- 会话持久化：在现有 `persist({ id, messages, history, createdAt })` 中增加 `turns`，只存 `TurnRecord` 的**可序列化摘要**（不含文档快照、不含完整工具结果、不含图片 data URL），每会话最多 20 条，超出丢弃最旧。
+- 历史快照：只在编辑器历史里，`MAX_HISTORY=50`；turn 只存 `historyEntryId` 与索引。
+- 文档作用域：`documentId` 必须匹配当前标签页；切到别的文档时 Revert 禁用并显示原因。
+
+**变更归因**：工具执行结果若返回 `changedNodeIds` 则直接用；否则在回合前后比较节点 id 集合与序列化哈希，得到 created/updated/deleted 摘要（只用于展示，不作为回退依据）。
+
+### 10.6 权限模式
+
+| 模式 | 行为 | 默认 |
+| --- | --- | --- |
+| **Ask** | `read` 与 `additive` 自动执行；`modify` 与 `destructive` 先弹审批；外部/付费工具（`generate_image`、`generate_image_web`、`mcp__*`）始终审批 | 是 |
+| **Skip** | 所有 Agent 工具调用不弹审批；仍显示 receipt 与 Keep/Revert | 否 |
+
+边界：
+
+- Ask 模式下“Approve all in turn”只对当前 turn 生效，不改变会话模式。
+- “Skip permissions”按钮把会话切到 Skip，并显示持续 chip；新会话/重启恢复 Ask。
+- Skip 不绕过已有的 `agent.confirmBeforeImage` 付费图片确认；用户可在设置里单独关闭它。
+- Deny 不中止回合：工具返回 `{ error: "userDenied" }` 给模型，模型可改写方案；用户仍可 Stop。
+- 审批卡不自动超时；等待时不自动批准。
+
+### 10.7 一步 Revert 算法
+
+```js
+async function revertTurn(turn) {
+  const entries = editor.getHistoryEntries();
+  const index = entries.findIndex((entry) => entry.id === turn.historyEntryId);
+  if (index === -1) return setUnavailable(turn, "expired");
+  if (editor.getCurrentHistoryIndex() !== index) return setUnavailable(turn, "later-edits");
+  await editor.undo();            // 现有快捷键同一条路径
+  turn.status = "reverted";
+  turn.revert.revertedAt = Date.now();
+  turn.revert.redoAvailable = editor.canRedo();
+}
+```
+
+| 情况 | 行为 |
+| --- | --- |
+| 该回合是最新历史项 | 一次 `undo`；turn 变 `reverted`；`Restore` 可用 |
+| 之后有用户编辑或其他回合 | Revert 禁用，显示“有后续修改”；不提供静默丢弃 |
+| 该回合之后又撤销了一部分 | 同上，提示先用 Redo/历史面板回到该点 |
+| 已被手动 `undo` | 面板订阅渲染/历史变化后标记为 `reverted`（reason=`external-undo`）；可 `restore`（若 redo 可用） |
+| 历史项被 50 条上限淘汰 | `expired`；只显示 diff 摘要 |
+| 应用重启/历史未恢复 | `expired`（“历史不可恢复”）；turn card 仍可从会话记录显示 |
+| 切到另一文档 | 禁用（`documentId` 不匹配） |
+| Revert 后保存 | 文档为 dirty；提示“保存以持久化”，不自动保存 |
+
+**接线点**：`runAgentTurn` 在 `finally` 中完成 `editor.commit()` 后，panel 读取 `getHistoryEntries()` 的最后一条并写入 `historyEntryId`/`historyIndexAfter`（若失败/取消且有变更，也会提交带 `(failed)`/`(cancelled)` 的条目，同样记录）。`historyIndexBefore` 在发送前读取。面板通过 `editor.subscribeRender`（或 commit 回调）在每次渲染时同步当前索引，更新 turn 的 `revert.available`。
+
+### 10.8 无障碍与文案
+
+- 审批卡：`role="alertdialog"`、`aria-modal="true"`、标题为工具名、描述包含风险与改动摘要；初始焦点在 Approve；Tab 限制在卡内；Esc = Deny（需确认一次）。
+- turn card：`role="group"`、`aria-label="Turn N: <summary>"`；状态变化用 `aria-live="polite"`；Keep/Revert 是普通按钮，不使用单键快捷键以免与输入冲突。
+- i18n key（en/zh 同步）：`agent.turn.applied`、`agent.turn.kept`、`agent.turn.reverted`、`agent.turn.expired`、`agent.turn.laterEdits`、`agent.approval.title`、`agent.approval.approve`、`agent.approval.deny`、`agent.approval.approveAll`、`agent.approval.skip`、`agent.mode.ask`、`agent.mode.skip`。
+- 颜色遵循 `Design.md`：风险 pill 用语义色低饱和底，不用实心彩色徽章；焦点环必须可见。
+
+### 10.9 测试计划（证明“一步 Revert”）
+
+| # | 测试 | 文件 | 断言 |
+| 1 | 一轮两个变更工具 → 一个历史项 | `tests/unit/agent_turn_record.test.js` | history entries +1，名称为 `AI: Agent turn` |
+| 2 | Revert 精确恢复 | `tests/unit/agent_turn_revert.test.js` | 当前索引回到 turn 前；文档深比较等于发送前快照；entries 数量不变 |
+| 3 | Revert 只调一次 undo | 同上（spy `editor.undo`） | 调用次数 = 1 |
+| 4 | Keep 不改文档 | 同上 | 文档哈希不变；turn.status = kept |
+| 5 | Restore 重做 | 同上 | 文档等于 turn 后快照；status = applied |
+| 6 | 后续编辑禁止 Revert | 同上 | `available=false`，reason=`later-edits` |
+| 7 | 历史过期/重启 | 同上 | reason=`expired`；不崩 |
+| 8 | 两轮只回退后一轮 | `tests/e2e/agent-turn-keep-revert.e2e.mjs` | 第 2 轮 Revert 后第 1 轮仍在；再 Revert 第 1 轮回到初始 |
+| 9 | Ask 模式 Deny | `tests/unit/agent_approval_mode.test.js` | executor 未被调用；无历史项；模型收到 `userDenied` |
+| 10 | Ask 模式 read/additive 自动 | 同上 | 不弹审批；modify/destructive 弹 |
+| 11 | Skip 模式 | 同上 | 无审批；receipt 与 Revert 仍在 |
+| 12 | 付费图片确认独立 | 同上 | Skip 模式下仍弹 `confirmBeforeImage` |
+| 13 | 模式作用域 | 同上 | 同会话保持；新会话/重启恢复 Ask |
+| 14 | 会话持久化 | `tests/unit/agent_session_history.test.js` 扩展 | turns 恢复；不存快照；超 20 条淘汰最旧 |
+| 15 | 键盘/读屏 | `tests/e2e/agent-approval-a11y.e2e.mjs` | 焦点进入/限制/返还；Esc=Deny；aria-label 存在 |
+
+回归：现有 `agent_variants`、`agent-design-system`、`canvas_agent_build_layout`、`canvas_tools_build_layout`、`qa3_roundtrip` 必须全绿。
+
+### 10.10 负责人、规模、依赖、分期
+
+- **负责人**：Agent/前端工程师。
+- **协作**：历史/文档工程师（历史 API 与持久化）、QA（一步回退与审批 e2e）、设计师（卡片与状态）。
+- **规模**：**M，约 6–9 人日**。
+  - 阶段 1（2–3d）：TurnRecord、turn card、Keep/Revert/Restore（仅最新回合）。
+  - 阶段 2（2–3d）：Ask/Skip 审批、Approve all、Deny 语义。
+  - 阶段 3（2d）：会话持久化、过期/外部撤销状态、a11y、i18n。
+- **依赖**：现有 history batch 行为、`getHistoryEntries`/`getCurrentHistoryIndex`、会话存储、工具风险等级（§11）。
+- **风险**：历史索引在并发编辑下的漂移（用订阅同步 + 单测）；工具执行中途取消的部分变更（turn 结束时统一 Keep/Revert）；localStorage 体积（只存摘要）。
+
+---
+
+## 11. MCP 工具契约字段：风险等级、dry_run、idempotency
+
+> 目的：给 Agent 和审批 UI 一份**单一真相源**的工具契约。当前 `electron/mcp_server/tool_catalog.js` 只设置 `readOnlyHint` 和 `destructiveHint: !readOnly`，因此“创建一个矩形”也被标成 destructive，且没有 dry_run/idempotency。这是契约缺口，不是产品功能缺口。
+
+### 11.1 字段总表
+
+| 字段 | 形态 | 取值 | 适用范围 | 消费方 |
+| --- | --- | --- | --- | --- |
+| `risk` | 工具元数据（JSON Schema 扩展 `x-voo-risk`） | `read` / `additive` / `modify` / `destructive` | 每个工具 | 审批卡、MCP annotations、日志 |
+| `readOnlyHint` | MCP annotation | boolean | 每个工具 | MCP 客户端 |
+| `destructiveHint` | MCP annotation | boolean | 每个工具 | MCP 客户端 |
+| `idempotentHint` | MCP annotation | boolean | 支持幂等的工具 | MCP 客户端 |
+| `openWorldHint` | MCP annotation | boolean | 联网/付费/外部工具 | MCP 客户端 |
+| `dry_run` | 输入参数 | boolean（默认 false） | 可纯画布预演的写工具 | Agent 模型、MCP 客户端 |
+| `idempotency_key` | 输入参数 | string，1–128 字符 | 所有写工具 | Agent 模型、MCP 客户端 |
+| `error_kind` | 工具结果/错误内容 | `retryable` / `fatal` / `needs_person` | 所有工具失败 | Agent 模型、重试逻辑 |
+| `replayed` | 工具结果元数据 | boolean | 幂等重放 | Agent 模型、UI |
+
+标准 MCP annotations 只是提示，客户端可以忽略；`x-voo-risk`、`dry_run`、`idempotency_key`、`error_kind` 是 VOO 的契约扩展，`x-voo-contract: 1` 标记版本。
+
+### 11.2 风险等级：判定与审批策略
+
+| 等级 | 判定 | 例子 | Ask 模式 |
+| --- | --- | --- | --- |
+| `read` | 不改变文档/文件/外部状态 | `describe_selection`、`inspect_layer_tree`、`find_layers`、`list_*`、`get_*`、`capture_canvas`、`lint_design`、`inspect_layout`、`find_empty_space` | 自动 |
+| `additive` | 只新增，不覆盖/删除 | `create_shape`、`create_frame`、`place_image`、`duplicate_layer`、`fork_frame`、新增评论、新建变量/样式 | 自动（大批量可提示） |
+| `modify` | 修改已有对象 | `mutate_layer_*`、`mutate_auto_layout`、`batch_mutate_layers`、重命名、分组/取消分组、排序、绑定变量/样式、resolve 评论 | 审批 |
+| `destructive` | 删除或覆盖不可逆内容 | `delete_layers`、删除变量/样式/组件、清除覆盖、覆盖已有导出文件、保存覆盖 | 审批 + 二次确认 |
+| 外部/付费（`openWorldHint`） | 联网、付费、第三方 MCP | `generate_image`、`generate_image_web`、`mcp__*` | 始终审批（图片确认独立） |
+
+`tool_catalog.js` 的 `annotations(name)` 改为从契约读取：`destructiveHint = risk === "destructive"`，不再把所有写工具标成 destructive。
+
+两个现有不一致必须在本设计中修正：`generate_image` / `generate_image_web` 当前被 `EXCLUDED_TOOLS` 排除在 MCP catalog 之外，只存在于应用内 Agent，但审批 UI 与风险契约仍应覆盖它们；`export_layers` 当前列在 `READ_ONLY_TOOLS` 中，却会写文件，应归为 `additive`（若允许覆盖已有文件则 `destructive`）。
+
+### 11.3 `dry_run`
+
+**适用工具**（第一批，可纯画布预演）：`batch_mutate_layers`、`mutate_layer_layout`、`mutate_layer_style`、`mutate_layer_text`、`mutate_auto_layout`、`build_layout`、`delete_layers`、`group_layers`、`ungroup_layers`、组件/变量/样式的 apply 类工具。
+
+**不适用**：`generate_image`、`generate_image_web`（网络/付费/非确定）、保存/导出/写文件、外部 `mcp__*`（副作用不在 VOO 控制内）。
+
+**语义**：
+
+- `dry_run: true` 时执行同一验证与规划路径，但**不提交**、不写入历史、不触发持久化、不写文件。
+- 返回 `{ dryRun: true, planned: [...], wouldChange: { created, updated, deleted }, warnings: [...] }`。
+- 实现：在工具包装层 `captureDocumentSession()` → 执行 → 收集结果 → `restoreDocumentSession(session)`；确保 `restore` 不产生历史项，并禁止对带外部副作用的工具开启。
+- `dry_run` 与 `idempotency_key` 同时出现时，dry run 结果**不进入**幂等缓存。
+
+### 11.4 `idempotency_key`
+
+**适用**：所有写工具（`additive`/`modify`/`destructive`，含外部/付费），读工具忽略。
+
+**规则**：
+
+1. 第一次调用：执行，结果与 `{tool, argsHash, result}` 缓存。
+2. 同 key + 同 tool + 同 args：返回缓存结果，附 `replayed: true`，不再次执行。
+3. 同 key + 不同 args：返回 `error_kind: "fatal"`，消息 `idempotencyKeyReuse`，不执行。
+4. 同 key 在超时/断线后重试：返回缓存，避免重复创建。
+5. 生成类工具（`generate_image` 等）重放时返回第一次的产物引用，不重新生成、不再次计费。
+6. 缓存位置：`canvas_relay.js` 按 `documentId` 的内存 Map（上限 200 条，文档切换清空）；stdio 进程只做参数校验。跨进程重启的持久化是后续项，首版明确不支持。
+7. 不提供 key 时行为不变；不强制模型生成 key。
+
+### 11.5 `error_kind`
+
+| 值 | 何时 | Agent 应该 |
+| --- | --- | --- |
+| `retryable` | 网络/超时/临时断开/队列忙 | 可重试（带同一 `idempotency_key`） |
+| `fatal` | 参数错误、未知工具、`idempotencyKeyReuse`、用户拒绝 | 不重试；改写或停止 |
+| `needs_person` | 权限、审批、未登录、付费确认 | 请求用户处理 |
+
+MCP 错误仍走 JSON-RPC error 或 `isError: true` 的 content；VOO 在文本 content 中加 `{error, error_kind}` JSON，保持向后兼容。
+
+### 11.6 代码落点
+
+| 路径 | 改动 |
+| --- | --- |
+| `src/canvas/agent/canvas-tool-contracts.js` | 新增：`TOOL_CONTRACTS`（按工具名：risk、dryRun、idempotent、openWorld）+ `decorateToolSchema()` + `contractFor(name)` |
+| `src/canvas/agent/canvas_tools.js` | 组装 `CANVAS_TOOL_SCHEMAS` 时统一 `decorateToolSchema`，让内置 Agent 与 MCP 共用同一 schema |
+| `electron/mcp_server/tool_catalog.js` | annotations 改为读契约；不再 `destructiveHint: !readOnly` |
+| `electron/mcp_server/stdio_server.js` | `tools/call`：校验 `dry_run`/`idempotency_key`；错误映射 `error_kind`；重放标记 |
+| `electron/mcp_server/canvas_relay.js` | 按文档的幂等缓存；文档切换清空 |
+| `src/canvas/components/agent-panel/*` | 审批卡显示 risk pill、dry-run 预览、Approve/Deny（R9） |
+| `docs/mcp-server.md` | 契约文档与示例 |
+
+### 11.7 兼容性
+
+- 所有新输入字段都是**可选**的；旧客户端不传时行为完全不变。
+- annotations 只是提示；改进 `destructiveHint` 的准确性不会破坏协议。
+- 不重命名现有工具、不删除字段；`x-voo-contract: 1` 随契约演进递增。
+- 幂等缓存首版不跨进程持久化，文档必须写明这一限制，不能让调用方误以为重启后仍可重放。
+
+### 11.8 测试
+
+| 测试 | 文件 | 断言 |
+| --- | --- | --- |
+| 每个工具都有 risk | `tests/unit/mcp_tool_contract.test.js` | `buildMcpTools()` 全覆盖；无 `undefined` |
+| annotations 与 risk 一致 | 同上 | destructive 仅用于 destructive；readOnly 仅用于 read |
+| `dry_run` 不改文档 | 同上 + `tests/e2e/mcp_gateway.e2e.mjs` | 节点数/历史索引不变；返回 `dryRun: true` |
+| 幂等重放 | 同上 | 同 key 两次 → 只创建一次；第二次 `replayed: true` |
+| key 复用错误 | 同上 | 同 key 不同 args → `idempotencyKeyReuse` |
+| 生成类重放 | 单测 mock 生成器 | 第二次不调用生成器、不重复计费 |
+| `error_kind` 映射 | 单测 | timeout→retryable；denied→fatal；approval→needs_person |
+| schema 快照 | 单测 | 防止无意改坏工具参数 |
+
+---
+
+## 12. 附录
+
 
 ### A. 证据索引（本文件用到的主要锚点）
 
