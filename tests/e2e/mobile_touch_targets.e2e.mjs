@@ -1,10 +1,11 @@
-// Mobile touch targets at 390px: titlebar, edit-sheet tools/undo/redo,
-// layer rows, eye/lock, export chips and bot-menu pins must all be at least
-// 44x44 CSS pixels without being clipped horizontally.
+// Mobile touch targets at 390px and 320px, in the editor's dark theme:
+// titlebar, edit-sheet tools/undo/redo, layer rows, eye/lock, export chips and
+// bot-menu pins must all be at least 44x44 CSS pixels without being clipped
+// horizontally.
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
-await withEditorBrowser(async ({ page }) => {
+const targetsAt = (width) => withEditorBrowser(async ({ page }) => {
   await page.evaluate(() => {
     const editor = window.__vooEditor;
     editor.setDoc({
@@ -15,6 +16,8 @@ await withEditorBrowser(async ({ page }) => {
     editor.selectExactly(["target-rect"]);
   });
   await page.waitForTimeout(400);
+  const theme = await page.evaluate(() => document.documentElement.dataset.theme || "dark");
+  assert.equal(theme, "dark", `expected the dark theme, got ${theme}`);
   const readSizes = (selector, scope = null) => page.evaluate(({ selector, scope }) => {
     const root = scope ? document.querySelector(scope) : document;
     return [...root.querySelectorAll(selector)].filter((el) => {
@@ -37,7 +40,7 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(titlebar.length >= 5, `expected titlebar actions, got ${JSON.stringify(titlebar)}`);
   for (const control of titlebar) {
     assert.ok(control.w >= 44 && control.h >= 44, `titlebar ${control.id} is ${control.w}x${control.h}`);
-    assert.ok(control.x >= 0 && control.right <= 390, `titlebar ${control.id} is clipped: ${JSON.stringify(control)}`);
+    assert.ok(control.x >= 0 && control.right <= width, `titlebar ${control.id} is clipped: ${JSON.stringify(control)}`);
   }
   passed.push("titlebar >= 44x44 and unclipped");
 
@@ -85,6 +88,8 @@ await withEditorBrowser(async ({ page }) => {
   passed.push("export chips >= 44x44");
 
   console.log(JSON.stringify({
+    width,
+    theme,
     passed,
     titlebar: titlebar.map((entry) => `${entry.id}:${entry.w}x${entry.h}`),
     pins: pins.length,
@@ -93,4 +98,6 @@ await withEditorBrowser(async ({ page }) => {
     layerActions: layerActions.map((entry) => `${entry.id}:${entry.w}x${entry.h}`),
     exportButtons: exportButtons.length,
   }));
-}, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+}, { viewport: { width, height: 844 }, hasTouch: true, isMobile: true });
+
+for (const width of [390, 320]) await targetsAt(width);

@@ -306,12 +306,12 @@ export default function MobileEditSheet() {
           data-testid="mobile-edit-properties"
           className="col-span-6 flex min-h-0 flex-col"
         >
-          <div className="flex h-11 shrink-0 items-center justify-between px-2.5">
-            <span className="text-[10px] font-medium text-neutral-400">
+          <div className="flex h-11 shrink-0 items-center justify-between gap-2 px-2.5">
+            <span className="shrink-0 text-[10px] font-medium text-neutral-400">
               {t("mobile.edit.tabProps")}
             </span>
             {selectedNode ? (
-              <span className="max-w-[120px] truncate text-[10px] text-neutral-400">
+              <span className="min-w-0 max-w-[120px] truncate text-[10px] text-neutral-400">
                 {selectedNode.name || selectedNode.kind}
               </span>
             ) : null}

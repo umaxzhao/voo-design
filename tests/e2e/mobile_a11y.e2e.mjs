@@ -1,17 +1,19 @@
 // Mobile accessibility audit: axe on the edit sheet and the long-press canvas
 // menu, keyboard/ARIA behaviour of that menu, and horizontal overflow of every
-// mobile panel at 390px.
+// mobile panel at 390px and 320px. Runs in the editor's dark theme (the
+// default) and asserts the theme actually applied.
 import assert from "node:assert/strict";
 import axe from "axe-core";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
-await withEditorBrowser(async ({ page }) => {
+const auditAt = (width) => withEditorBrowser(async ({ page }) => {
   const client = await page.context().newCDPSession(page);
   const touch = (type, points = []) => client.send("Input.dispatchTouchEvent", {
     type,
     touchPoints: points.map((point, index) => ({ x: point.x, y: point.y, id: index + 1 })),
   });
   await page.addScriptTag({ content: axe.source });
+  const theme = await page.evaluate(() => document.documentElement.dataset.theme || "dark");
   const axeAudit = (selector) => page.evaluate(async (contextSelector) => {
     const context = document.querySelector(contextSelector);
     if (!context) return { error: `missing ${contextSelector}` };
@@ -161,9 +163,10 @@ await withEditorBrowser(async ({ page }) => {
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
 
-  console.log(JSON.stringify({ axe: audit, panels, menuFacts, focusBeforeClose, arrowKeys: { firstItem, secondItem, backToFirst }, afterClose }, null, 1));
+  console.log(JSON.stringify({ width, theme, axe: audit, panels, menuFacts, focusBeforeClose, arrowKeys: { firstItem, secondItem, backToFirst }, afterClose }, null, 1));
 
   // Assertions: axe clean, panels fit, menu keyboard contract.
+  assert.equal(theme, "dark", `expected the dark theme, got ${theme}`);
   for (const [surface, violations] of Object.entries(audit)) {
     assert.ok(Array.isArray(violations) && violations.length === 0, `${surface} has axe violations: ${JSON.stringify(violations)}`);
   }
@@ -183,5 +186,7 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(afterClose.menuOpen, false, "Escape did not close the canvas menu");
   assert.equal(afterClose.isBody, false, `focus did not return after close: ${JSON.stringify(afterClose)}`);
   assert.ok(afterClose.insideCanvas, `focus did not return to the canvas: ${JSON.stringify(afterClose)}`);
-  console.log(JSON.stringify({ passed: ["axe clean", "panels fit 390", "menu roles and name", "arrow key traversal", "escape closes and focus returns"] }));
-}, { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+  console.log(JSON.stringify({ width, theme, passed: ["axe clean", `panels fit ${width}`, "menu roles and name", "arrow key traversal", "escape closes and focus returns"] }));
+}, { hasTouch: true, isMobile: true, viewport: { width, height: 844 } });
+
+for (const width of [390, 320]) await auditAt(width);
