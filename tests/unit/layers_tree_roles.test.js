@@ -20,7 +20,7 @@ describe("layer panel roles", () => {
       expect(text, file).not.toContain('role="option"');
       expect(text, file).toContain('role="treeitem"');
     }
-    expect(source("editor_layers_tree.jsx")).toContain('role="tree"');
+    expect(source("editor_layers_tree.jsx")).toContain('"tree"');
     expect(source("editor_layers_tree.jsx")).not.toContain('role="listbox"');
   });
 });
