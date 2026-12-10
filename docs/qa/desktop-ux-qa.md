@@ -395,3 +395,29 @@ A post-fix local re-run of the branch plus 10 new checks is in [Local branch re-
 | 5 | moderate | Shortcuts | heading-order | `<h4>Tools</h4>` appears without a preceding h3. |
 
 No functional defects were found in the agent panel: both mocked providers replied and the model pill switched between them.
+
+## Settings accessibility fixes (local branch)
+
+Each defect was fixed one at a time with a red unit test first and two consecutive green runs.
+
+| # | Defect (axe) | Fix | Commit |
+|---:|---|---|---|
+| 1 | aria-allowed-role: `<main role="tabpanel">` | tabpanel is now a `div` | `aabe403d` |
+| 2 | label-content-name-mismatch: profile avatar | accessible name now includes the visible initials | `4daf7b95` |
+| 3 | label-content-name-mismatch: model / image-size selects | FlatSelect trigger name includes the visible selected value | `5c391296` |
+| 4 | color-contrast: Remote Server empty text and Design Systems "In use" badge | text-neutral-500→400 and neutral-400→300 | `a28a2767` |
+| 5 | heading-order in Shortcuts | group titles h4→h3 | `21465ad3` |
+
+### Axe re-run on all 7 Settings tabs
+
+| Tab | Violations before | Violations after | Result after |
+|---|---:|---:|---|
+| General | 2 | 0 | PASS |
+| AI Bot | 2 | 0 | PASS |
+| Models | 2 | 0 | PASS |
+| Remote Server | 2 | 0 | PASS |
+| MCP & Skills | 1 | 0 | PASS |
+| Design Systems | 2 | 0 | PASS |
+| Shortcuts | 2 | 0 | PASS |
+
+All 7 tabs now open, show their heading and are axe-clean (0 violations). Regression suite: tests/unit/settings_a11y.test.jsx (6 tests) plus settings_compact, settings-ui-i18n and adversarial_settings_workspace_challenge - 34 tests pass.
