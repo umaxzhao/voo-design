@@ -146,6 +146,28 @@ function fieldsByName(definition) {
     }
     return map;
 }
+/** Per definition: record key-set signature -> its fields in schema order. */
+const orderedFieldsCache = new WeakMap();
+function orderedFields(definition, record) {
+    const keys = Object.keys(record);
+    let cache = orderedFieldsCache.get(definition);
+    if (!cache) {
+        cache = new Map();
+        orderedFieldsCache.set(definition, cache);
+    }
+    const signature = keys.join("\u0000");
+    let fields = cache.get(signature);
+    if (!fields) {
+        const byName = fieldsByName(definition);
+        fields = keys
+            .map((name) => byName.get(name))
+            .filter(Boolean)
+            .sort((a, b) => a.index - b.index)
+            .map((entry) => entry.field);
+        cache.set(signature, fields);
+    }
+    return fields;
+}
 function writeDefinition(writer, schema, definition, value) {
     const record = valueRecord(value);
     if (definition.kind === "STRUCT") {
@@ -159,19 +181,14 @@ function writeDefinition(writer, schema, definition, value) {
         return;
     }
     // Visit only the fields the record has, in the schema's order: a node
-    // record has a few dozen keys, its definition a few hundred.
-    const byName = fieldsByName(definition);
-    const present = [];
-    for (const name of Object.keys(record)) {
-        const entry = byName.get(name);
-        const fieldValue = record[name];
-        if (entry && fieldValue !== undefined && fieldValue !== null)
-            present.push(entry);
-    }
-    present.sort((a, b) => a.index - b.index);
-    for (const { field } of present) {
+    // record has a few dozen keys, its definition a few hundred. Records of one
+    // kind repeat the same key set, so the ordered field list is cached by shape.
+    for (const field of orderedFields(definition, record)) {
+        const fieldValue = record[field.name];
+        if (fieldValue === undefined || fieldValue === null)
+            continue;
         writer.writeVarUint(field.value);
-        writeField(writer, schema, field, record[field.name]);
+        writeField(writer, schema, field, fieldValue);
     }
     writer.writeVarUint(0);
 }
