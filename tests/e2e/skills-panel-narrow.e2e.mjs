@@ -16,6 +16,17 @@ await withEditorBrowser(
     await page.keyboard.press("Enter");
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
 
+    const builtinGroup = page.getByTestId("agent-skills-group-builtin");
+    assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the built-in group starts expanded");
+    assert.ok(await builtinGroup.getAttribute("aria-controls"), "the group header controls a body");
+    assert.equal(await page.getByTestId("agent-skills-group-installed").count(), 0, "empty groups are hidden");
+    await builtinGroup.click();
+    assert.equal(await builtinGroup.getAttribute("aria-expanded"), "false", "the header collapses");
+    assert.equal(await page.getByTestId("agent-skills-presets").count(), 0, "the collapsed body is not rendered");
+    await builtinGroup.click();
+    assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the header expands again");
+    assert.equal(await page.getByTestId("agent-skills-presets").count(), 1, "the body is back");
+
     const packRow = page.getByTestId(`agent-skill-external-${EXTERNAL_SKILL_PACKAGES[0].id}`);
     await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).click();
     const packLink = packRow.locator("a").last();
@@ -81,9 +92,10 @@ await withEditorBrowser(
       assert.deepEqual(under44, [], "every skills control must keep a >=44px hit area on narrow screens");
     }
     assert.equal(new Set(tabOrder).size, tabOrder.length, "Tab must not revisit the same control");
-    assert.match(tabOrder[0], /^agent-skill-preset-link-preset-/, "the first Tab stop is the preset source link");
-    assert.match(tabOrder[1], /^agent-skill-details-preset-/, "the second Tab stop is the details button");
-    assert.match(tabOrder[2], /^agent-skill-preset-toggle-preset-/, "the third Tab stop is the preset toggle");
+    assert.equal(tabOrder[0], "agent-skills-group-builtin", "the first Tab stop is the built-in group header");
+    assert.match(tabOrder[1], /^agent-skill-preset-link-preset-/, "then the preset source link");
+    assert.match(tabOrder[2], /^agent-skill-details-preset-/, "then the details button");
+    assert.match(tabOrder[3], /^agent-skill-preset-toggle-preset-/, "then the preset toggle");
     for (const stop of focusStyles) {
       const outlineVisible =
         stop.outlineWidth !== "0px" && stop.outlineStyle !== "none" && !/rgba\(0, 0, 0, 0\)|transparent/.test(stop.outlineColor);
@@ -107,6 +119,7 @@ await withEditorBrowser(
       .first()
       .getAttribute("data-testid");
     const id = String(rowTestid).replace("agent-skill-item-", "");
+    assert.equal(await page.getByTestId("agent-skills-group-installed").count(), 1, "the installed group appears once it has entries");
     const row = page.getByTestId(`agent-skill-item-${id}`);
     const active = () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");

@@ -7,6 +7,7 @@ import {
   classifyAgentSkills,
   clearExternalPackForSkill,
   filterSkillsList,
+  groupSkillsBySource,
   parseSkillMarkdown,
   persistSkillSetting,
   prepareSkillPreview,
@@ -590,5 +591,21 @@ describe("skills list performance", () => {
     const all = filterSkillsList({ query: "", customSkills: many });
     expect(all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length).toBe(334);
     expect(perOp).toBeLessThan(5);
+  });
+});
+
+describe("groupSkillsBySource", () => {
+  it("groups by source and drops empty groups", () => {
+    const entries = [
+      { id: "p1", source: "builtin" },
+      { id: "i1", source: "installed" },
+      { id: "p2", source: "builtin" },
+    ];
+    expect(groupSkillsBySource(entries)).toEqual([
+      { source: "builtin", entries: [entries[0], entries[2]] },
+      { source: "installed", entries: [entries[1]] },
+    ]);
+    expect(groupSkillsBySource([])).toEqual([]);
+    expect(groupSkillsBySource(undefined)).toEqual([]);
   });
 });

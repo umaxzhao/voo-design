@@ -200,6 +200,22 @@ function SkillRemoveButton({ id, label, onRemove }) {
   );
 }
 
+function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
+  return (
+    <button
+      type="button"
+      data-testid={`agent-skills-group-${id}`}
+      aria-expanded={expanded}
+      aria-controls={`agent-skills-group-body-${id}`}
+      onClick={onToggle}
+      className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-[11px] font-medium uppercase tracking-wide text-neutral-400 outline-none hover:text-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+    >
+      <span>{title} ({count})</span>
+      <span aria-hidden="true">{expanded ? "−" : "+"}</span>
+    </button>
+  );
+}
+
 function SkillDetailsButton({ id, onClick }) {
   const { t } = useI18n();
   return (
@@ -339,6 +355,15 @@ export default function AgentSkillsSettings() {
   const [copyingPack, setCopyingPack] = useState(null);
   const [copyErrorPack, setCopyErrorPack] = useState(null);
   const [query, setQuery] = useState("");
+  const [collapsedGroups, setCollapsedGroups] = useState(() => new Set());
+  const toggleGroup = (id) =>
+    setCollapsedGroups((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  const groupExpanded = (id) => !collapsedGroups.has(id);
   const commandRefs = useRef(new Map());
 
   // Select the command after the error state has rendered, so a React re-render
@@ -595,7 +620,12 @@ export default function AgentSkillsSettings() {
       </div>
       <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
         <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
+      {visiblePresets.length > 0 && (
+        <>
+          <SkillGroupHeader id="builtin" title={t("agent.skills.group.builtin")} count={visiblePresets.length} expanded={groupExpanded("builtin")} onToggle={() => toggleGroup("builtin")} />
+          {groupExpanded("builtin") && (
       <div
+        id="agent-skills-group-body-builtin"
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
       >
@@ -674,9 +704,15 @@ export default function AgentSkillsSettings() {
           );
         })}
       </div>
+          )}
+        </>
+      )}
 
-      {customSkills.length > 0 && (
-        <div className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
+      {visibleCustomSkills.length > 0 && (
+        <>
+          <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={visibleCustomSkills.length} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
+          {groupExpanded("installed") && (
+        <div id="agent-skills-group-body-installed" className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
           {visibleCustomSkills.map((skill) => (
             <div
               key={skill.id}
@@ -727,8 +763,15 @@ export default function AgentSkillsSettings() {
             </div>
           ))}
         </div>
+          )}
+        </>
       )}
 
+      {visiblePacks.length > 0 && (
+        <>
+          <SkillGroupHeader id="external" title={t("agent.skills.group.external")} count={visiblePacks.length} expanded={groupExpanded("external")} onToggle={() => toggleGroup("external")} />
+          {groupExpanded("external") && (
+      <div id="agent-skills-group-body-external" className="flex flex-col gap-2.5">
       {visiblePacks.map((pack) => {
         const packState = externalPacks[pack.id] || { status: "installable" };
         const installedSkill = skills.find(
@@ -835,6 +878,10 @@ export default function AgentSkillsSettings() {
           </div>
         );
       })}
+      </div>
+          )}
+        </>
+      )}
       {skillsListEmpty && (
         <p data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
           {t("agent.skills.searchEmpty")}

@@ -65,6 +65,17 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+const SKILL_SOURCE_ORDER = Object.freeze(["builtin", "installed", "installable"]);
+
+/** Groups classified skills by source, dropping empty groups. */
+export function groupSkillsBySource(entries) {
+  const list = Array.isArray(entries) ? entries : [];
+  return SKILL_SOURCE_ORDER.map((source) => ({
+    source,
+    entries: list.filter((entry) => entry?.source === source),
+  })).filter((group) => group.entries.length > 0);
+}
+
 /** Case-insensitive match of a search query against any display field. */
 export function skillMatchesQuery(query, ...fields) {
   const tokens = String(query ?? "")
