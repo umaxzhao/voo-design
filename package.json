@@ -46,7 +46,8 @@
     "release:mac-signed": "node scripts/build-signed-mac.mjs",
     "release:smoke": "node scripts/smoke-desktop-release.mjs",
     "local-engine:start": "node scripts/voo-local-engine.mjs",
-    "local-engine:build:mac": "node scripts/build-local-engine-macos.mjs"
+    "local-engine:build:mac": "node scripts/build-local-engine-macos.mjs",
+    "check:indexes": "node scripts/check-design-indexes.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.9",
