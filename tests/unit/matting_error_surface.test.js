@@ -13,3 +13,14 @@ describe("matting failure surface", () => {
     expect(errorText({ code: "mattingRunFailed" })).toBe(t("editor.matting.runFailed"));
   });
 });
+
+describe("upscale failure surface", () => {
+  it("keeps a specific code for an upscale failure", () => {
+    expect(maskErrorCode(new Error("upscaleFailed"))).toBe("upscaleRunFailed");
+    expect(maskErrorCode(Object.assign(new Error("x"), { code: "upscaleTileGeometryMismatch" }))).toBe("upscaleRunFailed");
+  });
+
+  it("shows the upscale copy instead of a generic failure", () => {
+    expect(errorText({ code: "upscaleRunFailed" })).toBe(t("editor.upscale.runFailed"));
+  });
+});

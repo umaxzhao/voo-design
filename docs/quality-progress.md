@@ -1947,3 +1947,10 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 | 去噪 | 不是模型功能 | — | 不适用 |
 
 审计未发现新的缺口；本轮没有代码改动。
+
+### 放大失败的可见性
+
+`upscaleFailed`、`upscaleTileGeometryMismatch` 等放大失败此前与抠图一样退化为通用提示；现在映射为
+`upscaleRunFailed` 并显示 `editor.upscale.runFailed` 的具体文案（中英文）。
+测试证据：`matting_error_surface` 中放大 2 项通过，i18n 覆盖 16 项通过。
+另：`editor.importWarning*` 四条文案在并行合并中再次丢失，本轮已重新恢复。

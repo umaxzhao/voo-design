@@ -12,6 +12,7 @@ const ACTIONABLE_ERROR_CODES = new Set([
   "providerQuota",
   "noRepaintRouteAvailable",
   "mattingRunFailed",
+  "upscaleRunFailed",
 ]);
 
 export function maskErrorCode(error) {
@@ -30,6 +31,10 @@ export function maskErrorCode(error) {
   // they deserve their own sentence and a visible retry, not a generic toast.
   if (code.startsWith("matting:") || code === "mattingNoBackend") {
     return "mattingRunFailed";
+  }
+  // Upscale reports its own engine failures the same way.
+  if (code.startsWith("upscale")) {
+    return "upscaleRunFailed";
   }
   if (error?.status === 402 || error?.statusCode === 402) {
     return "insufficientCredits";
