@@ -520,9 +520,9 @@ it("keeps a Boolean result's id stable and its references intact", async () => {
 
 it("keeps a noise effect and the blur fields", async () => {
   const noise = { opacity: 0.5, size: 6, density: 0.25, seed: 7, color: "#112233", secondaryColor: "#445566", blendMode: "multiply" };
-  const nodes = [{ id: "n", name: "Noise", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", noise, layerBlur: 4, backgroundBlur: 3 }];
+  const nodes = [{ id: "n", name: "Noise", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", noise, layerBlur: 2.5, backgroundBlur: 1.5 }];
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
-  expect(back.document.nodes[0]).toMatchObject({ noise, layerBlur: 4, backgroundBlur: 3 });
+  expect(back.document.nodes[0]).toMatchObject({ noise, layerBlur: 2.5, backgroundBlur: 1.5 });
 });
 
 it("keeps several inner shadows and their fields", async () => {
