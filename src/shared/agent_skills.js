@@ -1,4 +1,4 @@
-import { parseSkillPreview } from "./skill_preview.js";
+import { isSafePreviewUrl, parseSkillPreview } from "./skill_preview.js";
 import { VOO_DESIGN_SKILL_CONTENT } from "./voo_design_skill.js";
 
 export const AGENT_SKILLS_KEY = "agent.skills";
@@ -177,6 +177,33 @@ export function installSkill(skills, entry) {
 export function uninstallSkill(skills, id) {
   const list = Array.isArray(skills) ? skills : [];
   return list.some((skill) => skill?.id === id) ? list.filter((skill) => skill?.id !== id) : list;
+}
+
+/**
+ * Fetches an external pack manifest and classifies the failure, so a caller can
+ * show a readable message for a bad URL, a timeout, a 404 or non-JSON content.
+ */
+export async function fetchSkillPackJson(url, { fetch: fetchImpl = globalThis.fetch, timeoutMs = 8000 } = {}) {
+  if (!isSafePreviewUrl(url)) return { ok: false, errorKey: "agent.skills.pack.invalidUrl" };
+  if (typeof fetchImpl !== "function") return { ok: false, errorKey: "agent.skills.pack.unavailable" };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetchImpl(url, { signal: controller.signal });
+    if (response.status === 404) return { ok: false, errorKey: "agent.skills.pack.notFound" };
+    if (!response.ok) return { ok: false, errorKey: "agent.skills.pack.requestFailed" };
+    const contentType = String(response.headers?.get?.("content-type") ?? "");
+    if (!contentType.includes("json")) return { ok: false, errorKey: "agent.skills.pack.notJson" };
+    try {
+      return { ok: true, data: await response.json() };
+    } catch {
+      return { ok: false, errorKey: "agent.skills.pack.notJson" };
+    }
+  } catch (error) {
+    return { ok: false, errorKey: error?.name === "AbortError" ? "agent.skills.pack.timeout" : "agent.skills.pack.requestFailed" };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Resolves one optimistic skill write: keep it on success, roll back on failure. */

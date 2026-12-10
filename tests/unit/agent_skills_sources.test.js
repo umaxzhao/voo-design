@@ -6,6 +6,7 @@ import {
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  fetchSkillPackJson,
   filterSkillsList,
   groupHeaderEdgeKey,
   groupSkillsBySource,
@@ -776,5 +777,62 @@ describe("installSkill / uninstallSkill", () => {
   it("round-trips an install and uninstall", () => {
     const installed = installSkill([], preset);
     expect(uninstallSkill(installed, preset.id)).toEqual([]);
+  });
+});
+
+describe("fetchSkillPackJson", () => {
+  const response = (body, type = "application/json", status = 200) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: { get: (name) => (name.toLowerCase() === "content-type" ? type : null) },
+    json: async () => body,
+  });
+
+  it("rejects a bad url without calling fetch", async () => {
+    let calls = 0;
+    const result = await fetchSkillPackJson("javascript:alert(1)", {
+      fetch: async () => {
+        calls += 1;
+      },
+    });
+    expect(result).toEqual({ ok: false, errorKey: "agent.skills.pack.invalidUrl" });
+    expect(calls).toBe(0);
+  });
+
+  it("classifies a timeout", async () => {
+    const hanging = (url, { signal }) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
+      });
+    await expect(fetchSkillPackJson("https://example.com/pack.json", { fetch: hanging, timeoutMs: 5 })).resolves.toEqual({
+      ok: false,
+      errorKey: "agent.skills.pack.timeout",
+    });
+  });
+
+  it("classifies 404, non-JSON and network failures", async () => {
+    expect(await fetchSkillPackJson("https://example.com/x", { fetch: async () => response({}, "application/json", 404) })).toEqual({
+      ok: false,
+      errorKey: "agent.skills.pack.notFound",
+    });
+    expect(await fetchSkillPackJson("https://example.com/x", { fetch: async () => response({}, "text/html") })).toEqual({
+      ok: false,
+      errorKey: "agent.skills.pack.notJson",
+    });
+    expect(
+      await fetchSkillPackJson("https://example.com/x", {
+        fetch: async () => {
+          throw new Error("offline");
+        },
+      }),
+    ).toEqual({ ok: false, errorKey: "agent.skills.pack.requestFailed" });
+  });
+
+  it("returns the parsed manifest", async () => {
+    const data = { id: "pack", skills: [] };
+    await expect(fetchSkillPackJson("https://example.com/x", { fetch: async () => response(data) })).resolves.toEqual({
+      ok: true,
+      data,
+    });
   });
 });
