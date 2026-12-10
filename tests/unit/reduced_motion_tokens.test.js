@@ -10,6 +10,12 @@ describe("motion preferences", () => {
     expect(css).toMatch(/\.animate-spin,\s*\n?\s*\.animate-pulse\s*\{\s*\n?\s*animation: none;/);
   });
 
+  it("prints the workspace without the chrome", () => {
+    expect(css).toMatch(/@media print/);
+    expect(css).toMatch(/header,\s*\n?\s*nav,\s*\n?\s*aside,\s*\n?\s*button/);
+    expect(css).toMatch(/display: none !important/);
+  });
+
   it("keeps a stronger focus ring for more contrast", () => {
     expect(css).toMatch(/@media \(prefers-contrast: more\)/);
   });

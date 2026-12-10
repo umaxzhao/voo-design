@@ -44,3 +44,29 @@
     animation: none;
   }
 }
+
+/* Printing shows the workspace, not the app chrome. */
+@media print {
+  html,
+  body,
+  #root {
+    background: #FFFFFF !important;
+    color: #000000 !important;
+  }
+
+  header,
+  nav,
+  aside,
+  button,
+  [role="toolbar"],
+  [data-testid*="taskbar"],
+  [data-testid*="titlebar"] {
+    display: none !important;
+  }
+
+  main {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+  }
+}
