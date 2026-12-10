@@ -6,10 +6,15 @@
 export function dataUrlImageSize(href) {
   const match = /^data:image\/([a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(String(href ?? "").trim());
   if (!match || typeof atob !== "function") return null;
+  // 2KB of base64 is far more than any header needs, and stays a whole quantum.
+  const binary = atob(match[2].slice(0, Math.floor(2048 / 4) * 4));
+  return imageHeaderSize(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+}
+
+/** The same header parse over raw bytes (a ranged GET of a remote picture). */
+export function imageHeaderSize(bytes) {
+  if (!(bytes instanceof Uint8Array) || bytes.length < 10) return null;
   try {
-    // 2KB of base64 is far more than any header needs, and stays a whole quantum.
-    const binary = atob(match[2].slice(0, Math.floor(2048 / 4) * 4));
-    const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
     const ascii = (offset, length) => String.fromCharCode(...bytes.slice(offset, offset + length));
     const be = (offset) => (bytes[offset] << 8) | bytes[offset + 1];
     const le = (offset) => bytes[offset] | (bytes[offset + 1] << 8);

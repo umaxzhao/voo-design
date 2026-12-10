@@ -1642,3 +1642,10 @@ HEAD 不含像素尺寸，因此成功时仍用 16:9 占位并提示 `img-size-h
 注入的 `imageSizeResolver` 返回真实尺寸时直接使用。
 测试证据：HEAD 只请求外链一次且带 `method: "HEAD"`；404 → `img-fetch-404`，网络异常 → `img-fetch-network`；
 可解析尺寸 → `120×80` 且无提示；占位保持 `200×113`。
+
+### 外链图片：Range GET 真实尺寸
+
+HEAD 之后追加 `GET` 带 `Range: bytes=0-2047`，用共享的 `imageHeaderSize(bytes)` 解析 PNG/GIF/JPEG/WebP 头部，
+得到真实像素尺寸；Range 请求失败或格式未知时仍回退 16:9 占位并保留原因提示。
+测试证据（mock fetch）：HEAD 只请求外链一次；Range GET 带 `Range: bytes=0-2047`，8×4 的 PNG 头解析为
+`{width:8,height:4}`；GET 抛错时解析器返回 `{headOnly:true}`，节点保持占位。

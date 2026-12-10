@@ -17,9 +17,11 @@ describe("external image probing", () => {
       `<img src="${external}"><img src="/local.png"><img src="data:image/png;base64,AA==">`,
       { fetchImpl },
     );
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0][0]).toBe(external);
-    expect(fetchImpl.mock.calls[0][1]).toMatchObject({ method: "HEAD" });
+    // One HEAD per external source, plus the ranged GET that reads its header.
+    const headCalls = fetchImpl.mock.calls.filter(([, options]) => options?.method === "HEAD");
+    expect(headCalls).toHaveLength(1);
+    expect(headCalls[0][0]).toBe(external);
+    expect(fetchImpl.mock.calls.filter(([src]) => src !== external)).toHaveLength(0);
     expect(probes.get(external)).toMatchObject({ contentType: "image/png", contentLength: 1234 });
   });
 
@@ -48,5 +50,34 @@ describe("external image probing", () => {
     const known = htmlTreeToDocument(ast, { width: 200, height: 200, imageSizeResolver: () => ({ width: 120, height: 80 }) });
     expect(known.doc.nodes.find((node) => node.kind === "image")).toMatchObject({ width: 120, height: 80 });
     expect(known.warnings).toEqual([]);
+  });
+});
+
+describe("range GET header parsing", () => {
+  // A PNG signature + IHDR carrying an 8x4 picture; only the header is read.
+  const pngBytes = Uint8Array.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0x04,
+    0x08, 0x06, 0x00, 0x00, 0x00,
+  ]);
+  const fetchImpl = (getResponse) => vi.fn(async (_url, options) =>
+    options?.method === "HEAD"
+      ? new Response(null, { status: 200, headers: { "content-type": "image/png", "content-length": "999999" } })
+      : getResponse(),
+  );
+
+  it("reads the real pixel size from a ranged GET", async () => {
+    const impl = fetchImpl(() => new Response(pngBytes, { status: 206, headers: { "content-type": "image/png" } }));
+    const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl: impl });
+    const getCall = impl.mock.calls.find(([, options]) => options?.method !== "HEAD");
+    expect(getCall[1].headers).toMatchObject({ Range: "bytes=0-2047" });
+    expect(externalImageSizeResolver(probes)(external)).toEqual({ width: 8, height: 4 });
+  });
+
+  it("falls back to the placeholder when the ranged GET fails", async () => {
+    const impl = fetchImpl(() => { throw new TypeError("Failed to fetch"); });
+    const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl: impl });
+    expect(externalImageSizeResolver(probes)(external)).toEqual({ headOnly: true });
   });
 });
