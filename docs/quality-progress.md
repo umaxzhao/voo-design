@@ -1502,3 +1502,10 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 `spacingAndGlyphs`），但真正的字形横向拉伸目前不受渲染器支持：两种情况都只把差值分配到字距，宽度等于 textLength。
 像素证据：`AB` 12px 基准墨迹高 9px，`rotate="30"` 后 14px；单行高 11px，`dy=20` 的第二行合计 31px。
 多行文本现状：每个 tspan 行导出一个独立文本节点，第二行 y 比第一行大 20。
+
+### 多行文本段落合并
+
+`tspan` 只带 `dy`（无 x/y）且样式相同时，不再生成独立节点，而是合并为一个多行文本节点（`Line\nNext`），
+并按 `dy / fontSize` 设置 `lineHeight`，使渲染行距与 SVG 一致；样式不同则仍分行。
+像素证据：单行墨迹高 11px，两行合并后 31px，且文档中只有 1 个文本节点。
+`rotate` 列表现状：只应用第一个角度（`rotate="0 15 30"` → 0），已加现状断言并记录为限制。

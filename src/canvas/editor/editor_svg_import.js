@@ -1120,6 +1120,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         // Runs flow from the previous one: x advances by its width, and dx/dy
         // shift the current position for this and every later run.
         let cursorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
+        let lastParagraph = null;
         let cursorY = attrs.y !== undefined ? parseNum(attrs.y, 0) : 0;
         for (const run of tspanRuns) {
           const tContent = run.text;
@@ -1181,11 +1182,37 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (isVerticalWriting(tAttrs["writing-mode"] ?? tStyle["writing-mode"])) {
             textNode.direction = "vertical";
           }
-          cursorX = tx + nodeWidth;
           textNode.opacity = tPaint.opacity;
           if (parentGroupId) textNode.parentId = parentGroupId;
           if (effectiveClipId) textNode.clipTo = effectiveClipId;
+          // A following tspan with only dy starts a new line of the same
+          // paragraph: keep one multi-line text node so the block stays editable.
+          const styleKey = JSON.stringify([
+            tFontSize, cleanTFontFamily, tFontWeight, tFontStyle, textNode.fill,
+            textAnchor, tLetterSpacing, runRotation, textNode.direction ?? "horizontal",
+            textNode.opacity, parentGroupId ?? null, effectiveClipId ?? null,
+            textLength > 0 ? lengthAdjust : null,
+          ]);
+          const lineDy = run.own.dy === undefined ? 0 : parseNum(run.own.dy, 0);
+          if (
+            lastParagraph &&
+            lastParagraph.styleKey === styleKey &&
+            run.own.x === undefined &&
+            run.own.y === undefined &&
+            lineDy > 0
+          ) {
+            lastParagraph.node.text += `\n${tContent}`;
+            lastParagraph.lines += 1;
+            lastParagraph.node.height = Math.ceil(tFontSize * 1.25 * lastParagraph.lines);
+            lastParagraph.node.width = Math.max(lastParagraph.node.width, nodeWidth);
+            // The renderer's line height must reproduce the SVG line step.
+            lastParagraph.node.lineHeight = lineDy / tFontSize;
+            cursorX = lastParagraph.startX + nodeWidth;
+            continue;
+          }
           nodes.push(textNode);
+          lastParagraph = { node: textNode, styleKey, lines: 1, startX: tx };
+          cursorX = tx + nodeWidth;
         }
         return;
       }

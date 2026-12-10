@@ -294,18 +294,19 @@ await withEditorBrowser(async ({ page }) => {
           bottom = Math.max(bottom, y);
         }
       }
-      return bottom - top + 1;
+      return { height: bottom - top + 1, textNodes: voo.document.nodes.filter((node) => node.text !== undefined).length };
     };
     const open = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">';
-    return {
-      flat: inkBox(open + '<text x="20" y="60" font-size="12">AB</text></svg>'),
-      rotated: inkBox(open + '<text x="20" y="60" font-size="12"><tspan rotate="30">AB</tspan></text></svg>'),
-      oneLine: inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan></text></svg>'),
-      twoLines: inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>'),
-    };
+    const flat = inkBox(open + '<text x="20" y="60" font-size="12">AB</text></svg>');
+    const rotated = inkBox(open + '<text x="20" y="60" font-size="12"><tspan rotate="30">AB</tspan></text></svg>');
+    const oneLine = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan></text></svg>');
+    const twoLines = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>');
+    return { flat: flat.height, rotated: rotated.height, oneLine: oneLine.height, twoLines: twoLines.height,
+      twoLineNodes: twoLines.textNodes };
   });
   console.log("rotate pixels:", JSON.stringify(rotateEvidence));
   assert.ok(rotateEvidence.rotated > rotateEvidence.flat, `rotated height=${rotateEvidence.rotated} flat=${rotateEvidence.flat}`);
   assert.ok(rotateEvidence.twoLines > rotateEvidence.oneLine + 10, `two lines=${rotateEvidence.twoLines} one=${rotateEvidence.oneLine}`);
+  assert.equal(rotateEvidence.twoLineNodes, 1, "both lines live in one paragraph node");
   console.log("PASS tspan rotate tilts the ink and dy stacks a second line");
 }, { mcpLink: true });

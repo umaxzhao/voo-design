@@ -62,12 +62,41 @@ describe("tspan lengthAdjust and rotate", () => {
     expect(nodes[0].rotation).toBeCloseTo(30, 5);
   });
 
-  it("records multi-line text as one node per line", () => {
+  it("records the merged multi-line paragraph", () => {
     const nodes = texts(
       `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
         '<tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>',
     );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].text).toBe("Line\nNext");
+    expect(nodes[0].lineHeight).toBeCloseTo(2, 5);
+  });
+});
+
+describe("multi-line paragraphs", () => {
+  it("merges a wrapped tspan line into the previous paragraph", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].text).toBe("Line\nNext");
+    expect(nodes[0].height).toBeGreaterThan(20);
+  });
+
+  it("does not merge lines with different styles", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>Line</tspan><tspan dy="20" fill="#ff0000">Next</tspan></text></svg>',
+    );
     expect(nodes).toHaveLength(2);
-    expect(nodes[1].y).toBe(nodes[0].y + 20);
+  });
+
+  it("records that a rotate list only applies its first angle", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
+        '<tspan rotate="0 15 30">ABC</tspan></text></svg>',
+    );
+    expect(nodes[0].rotation).toBe(0);
   });
 });
