@@ -172,7 +172,7 @@ describe("text shaping QA: canvas vs SVG export", () => {
 });
 
 describe("text shaping QA: PDF export and fallback widths", () => {
-  it("packages the canvas raster as an image-only PDF (no text objects to shape)", async () => {
+  it("packages the canvas raster as the image-only PDF fallback (no extractable text)", async () => {
     const jpeg = Uint8Array.from([
       0xff, 0xd8,
       0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03,
@@ -184,7 +184,11 @@ describe("text shaping QA: PDF export and fallback widths", () => {
     const pdf = Buffer.from(pdfUrl.split(",")[1], "base64").toString("latin1");
     expect(pdf).toContain("/DCTDecode");
     expect(pdf).toContain("/Im0");
+    // Vector text (embedded fonts + ToUnicode + text-showing ops) is not wired
+    // into this worktree; the raster fallback must stay explicit.
     expect(pdf).not.toContain("/Font");
+    expect(pdf).not.toContain("/ToUnicode");
+    expect(pdf).not.toMatch(/\bTj\b|\bTJ\b/);
   });
 
   for (const [name, text, expected] of [
