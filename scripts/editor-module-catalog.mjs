@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "presentation-page-menu-focus-cycle",
       "skills-panel-keyboard",
       "top-bar-menu-isolation",
       "presentation-page-menu-roving",
