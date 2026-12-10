@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { figBytesToVooFileStreaming } from "../../../src/canvas/figma/figma-to-voo.js";
 import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
-import { createFigmaExportTemplate } from "../../../src/canvas/figma/figma-schema.js";
+import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
 import { serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
@@ -179,6 +179,35 @@ it("keeps the exact clip set when a mask is written below its clipped layer", as
   expect(byName.Other.clipTo ?? null).toBeNull();
   // Relative order of the unclipped layers is unchanged.
   expect(back.document.nodes.filter((n) => n.name !== "Photo").map((n) => n.name)).toEqual(["Frame", "Other", "Mask"]);
+});
+
+it("keeps component instance overrides", async () => {
+  const guid = (localID) => ({ sessionID: 0, localID });
+  const change = (localID, parent, position, props) => ({ guid: guid(localID), ...(parent == null ? {} : { parentIndex: { guid: guid(parent), position } }), ...props });
+  const box = (x, y, w, h) => ({ transform: { m00: 1, m01: 0, m02: x, m10: 0, m11: 1, m12: y }, size: { x: w, y: h } });
+  const records = [
+    change(0, null, "", { type: "DOCUMENT", name: "Doc" }),
+    change(1, 0, "!", { type: "CANVAS", name: "Page 1" }),
+    change(10, 1, "!", { type: "SYMBOL", name: "Master", ...box(0, 0, 100, 60) }),
+    change(11, 10, "!", { type: "RECTANGLE", name: "Box", ...box(0, 0, 40, 30), fillPaints: [{ type: "SOLID", color: { r: 1, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }] }),
+    change(12, 10, "\"", { type: "TEXT", name: "Label", ...box(0, 40, 80, 16), fontSize: 12, textData: { characters: "Original" }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 0, a: 1 }, opacity: 1, visible: true }] }),
+    change(20, 1, "\"", { type: "INSTANCE", name: "Instance", ...box(200, 0, 100, 60), symbolData: { symbolID: guid(10), uniformScaleFactor: 1,
+      symbolOverrides: [
+        { guidPath: { guids: [guid(12)] }, textData: { characters: "Override" } },
+        { guidPath: { guids: [guid(11)] }, fillPaints: [{ type: "SOLID", color: { r: 0, g: 0, b: 1, a: 1 }, opacity: 1, visible: true }], opacity: 0.5, visible: false },
+      ] } }),
+  ];
+  const bytes = await serializeFigFile({ version: 106, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
+  const first = (await figBytesToVooFileStreaming(new Uint8Array(bytes))).vooFile;
+  const read = (doc) => {
+    const host = doc.nodes.find((n) => n.name === "Instance");
+    return Object.fromEntries(doc.nodes.filter((n) => ["Box", "Label"].includes(n.name) && n.parentId === host.id)
+      .map((n) => [n.name, { fill: n.fill, text: n.text, opacity: n.opacity, visible: n.visible }]));
+  };
+  const expected = { Box: { fill: "#0000ff", opacity: 0.5, visible: false }, Label: { text: "Override" } };
+  expect(read(first.document)).toMatchObject(expected);
+  const second = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer(first.document, await createFigmaExportTemplate()))))).vooFile;
+  expect(read(second.document)).toMatchObject(expected);
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
