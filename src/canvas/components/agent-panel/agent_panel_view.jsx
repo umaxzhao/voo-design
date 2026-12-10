@@ -94,7 +94,7 @@ export default function AgentPanelView({
             setHistoryOpen(false);
             setModelMenuOpen(false);
           }}
-          aria-label={t("agent.bot.switch")}
+          aria-label={`${t("agent.bot.switch")}: ${resolvedBot.bot.codename}`}
           title={`${resolvedBot.bot.codename} · ${getDesignBotRole(resolvedBot, t)}`}
           aria-haspopup="listbox"
           aria-expanded={Boolean(botMenuOpen)}
@@ -115,9 +115,13 @@ export default function AgentPanelView({
             aria-hidden="true"
           />
         </button>
-        <h2 className="min-w-0 flex-1 truncate text-[11px] text-neutral-400">
-          {activeTitle || ""}
-        </h2>
+        {activeTitle ? (
+          <h2 className="min-w-0 flex-1 truncate text-[11px] text-neutral-400">
+            {activeTitle}
+          </h2>
+        ) : (
+          <span className="min-w-0 flex-1" aria-hidden="true" />
+        )}
         <HeaderButton
           label={t("agent.history.title")}
           onClick={() => {
@@ -318,7 +322,7 @@ export default function AgentPanelView({
       )}
       <form ref={composerRef} onSubmit={onSubmit} onPaste={references?.onPaste} className="prompt-composer agent-composer relative mx-3 shrink-0 mb-3 rounded-2xl p-3">
         {references && <PromptImageAttachments references={references} t={t} />}
-        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
+        {references && <input ref={fileInputRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple aria-label={t("welcome.prompt.addAttachment")} className="sr-only" onChange={(event) => { void references.addFiles(event.target.files); event.target.value = ""; }} />}
         <AgentContextChip context={activeContext} onDetach={() => setActiveContext(null)} t={t} />
         {modelMenuOpen && (
           <AgentModelMenu currentModel={currentModel} groups={modelGroups}
@@ -354,7 +358,7 @@ export default function AgentPanelView({
               }}
               ref={modelTriggerRef}
               title={currentModel}
-              aria-label={t("agent.panel.selectModel")}
+              aria-label={`${t("agent.panel.selectModel")}: ${currentModel}`}
               aria-haspopup="menu"
               aria-expanded={modelMenuOpen}
               aria-controls={modelMenuOpen ? "agent-model-menu" : undefined}
