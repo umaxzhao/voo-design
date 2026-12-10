@@ -54,7 +54,7 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       opacity,
       visible,
       blendMode: blend,
-      transform: IDENTITY,
+      transform: matrix ? { m00: matrix[0], m01: matrix[1], m02: matrix[2], m10: matrix[3], m11: matrix[4], m12: matrix[5] } : IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
       imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
       imageShouldColorManage: true,
