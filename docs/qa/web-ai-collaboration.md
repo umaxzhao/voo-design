@@ -218,3 +218,5 @@ agent_multi_bot_models: PASS
 - 两个窗口分别把模型改成 `gpt-6-luna` / `qwen4-max` 并 reload 后，面板仍显示各自的新模型。
 
 同一 e2e 的第二个场景验证跨 Bot 交接：在同一个文档里让 Voo 创建 `Handoff-dot`（椭圆，#3b82f6），切到 Hex 后用 `inspect_layer_tree`（1 个图层）和 `find_layers`（按名字找到同一 id）读取，再由 Hex 用 `mutate_layer_style` 改成 #ef4444；随后分别以 Voo 和 Hex 身份 `inspect_layer_tree`，两者都读到 #ef4444；执行一次 `undo` 后，两者都恢复为 #3b82f6。两次运行均输出 `PASS cross-bot handoff: Hex read and recoloured Voo's shape, one undo restored it`。
+
+第三个场景验证两个 Bot 同时编辑（发出第二个工具调用前不等待第一个）。实测行为：对同一图层并发执行 `mutate_layer_style`（#ef4444）和 `mutate_layer_layout`（x=520），两个调用都返回 `ok`，最终图层同时具有 `fill=#ef4444` 和 `x=520`，没有冲突提示；两个并发 `create_shape`（Race-Voo / Race-Hex）也都落盘。补充观察：对同一属性并发写两次时两个调用都成功，但最终只保留一个值（实测后写的 #22c55e 胜出，即另一个变更被覆盖）。该 e2e 连续两次运行均输出 `PASS concurrent edits: both changes present, both creates landed, same-property race kept #22c55e`。

@@ -172,6 +172,71 @@ async function runCrossBotHandoff(page) {
   console.log("PASS cross-bot handoff: Hex read and recoloured Voo's shape, one undo restored it");
 }
 
+/**
+ * Both bots edit at once: two tool calls are fired without awaiting the first.
+ * Pins what the editor actually does: concurrent edits on different properties
+ * both survive (no conflict prompt), concurrent creates both land, and two
+ * writes to the same property end with one value (last writer wins).
+ */
+async function runConcurrentBotEdits(page) {
+  const targetId = await page.evaluate(async () => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const base = await executeCanvasTool(
+      "create_shape",
+      { kind: "rect", x: 200, y: 500, width: 70, height: 70, fill: "#3b82f6", name: "Race-target" },
+      { editor },
+    );
+    return base.layerId ?? base.id;
+  });
+
+  // Fire both without awaiting the first: A recolours, B moves.
+  const styleCall = page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    return executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, { editor: resolveToolEditor() });
+  }, targetId);
+  const layoutCall = page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    return executeCanvasTool("mutate_layer_layout", { layerId: id, patch: { x: 520 } }, { editor: resolveToolEditor() });
+  }, targetId);
+  const settledEdits = await Promise.allSettled([styleCall, layoutCall]);
+  for (const settled of settledEdits) {
+    assert.equal(settled.status, "fulfilled", "concurrent edit should not reject");
+    assert.equal(settled.value?.ok, true, "concurrent edit should not report a conflict");
+  }
+  const merged = await page.evaluate((id) => {
+    const node = window.__vooEditor.getNode(id);
+    return { fill: node?.fill, x: node?.x };
+  }, targetId);
+  assert.deepEqual(merged, { fill: "#ef4444", x: 520 }, "both concurrent changes should be present");
+
+  // Two creates fired together both land.
+  const createCall = (args) => page.evaluate(async (shape) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    return executeCanvasTool("create_shape", shape, { editor: resolveToolEditor() });
+  }, args);
+  const settledCreates = await Promise.allSettled([
+    createCall({ kind: "ellipse", x: 40, y: 620, width: 30, height: 30, fill: "#22c55e", name: "Race-Voo" }),
+    createCall({ kind: "ellipse", x: 90, y: 620, width: 30, height: 30, fill: "#f59e0b", name: "Race-Hex" }),
+  ]);
+  assert.ok(settledCreates.every((settled) => settled.status === "fulfilled" && settled.value?.ok));
+  const names = await layerNames(page);
+  assert.ok(names.includes("Race-Voo") && names.includes("Race-Hex"), "both concurrent creates should land");
+
+  // Same property twice: both calls succeed, one value remains (one change lost).
+  const sameProperty = await page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const first = executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, { editor });
+    const second = executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, { editor });
+    const settled = await Promise.allSettled([first, second]);
+    return { statuses: settled.map((entry) => entry.status), fill: editor.getNode(id)?.fill };
+  }, targetId);
+  assert.deepEqual(sameProperty.statuses, ["fulfilled", "fulfilled"]);
+  assert.ok(["#ef4444", "#22c55e"].includes(sameProperty.fill), "one of the two writes should win");
+  console.log(`PASS concurrent edits: both changes present, both creates landed, same-property race kept ${sameProperty.fill}`);
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -220,6 +285,9 @@ try {
 
   // 5. Cross-bot handoff on the same document.
   await runCrossBotHandoff(windowA.page);
+
+  // 6. Both bots edit at the same time.
+  await runConcurrentBotEdits(windowA.page);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
