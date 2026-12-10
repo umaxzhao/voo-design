@@ -1691,3 +1691,10 @@ AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24
 注入，默认取 `navigator.language`。
 测试证据：`systemLanguage="zz"` 后接 `"en"` 时只导入后者 `(20,2)`；`zh-CN` 在 `zh` 下匹配；
 未知 `requiredFeatures` 的节点仍被导入。
+
+### switch 使用编辑器语言
+
+`svgBytesToVooFile` 把 `getLocale()` 传给导入器，`<switch systemLanguage>` 按编辑器界面语言选择，
+`navigator.language` 仅在无界面语言时兜底。`requiredExtensions` 没有扩展注册表，保守视为支持（不丢弃内容）。
+测试证据：界面语言为 `zh` 时，`en` 在前的 switch 仍只导入 `zh` 分支 `(20,2)`；带未知 `requiredExtensions`
+的节点仍被导入 `(7,7)`。

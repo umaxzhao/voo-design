@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseSvgStringToNodes } from "../../src/canvas/editor/editor_svg_import.js";
 import { svgBytesToVooFile } from "../../src/canvas/store/svg_document_io.js";
+import { loadLocale } from "../../src/shared/i18n.js";
 
 const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">';
 
@@ -570,6 +571,32 @@ describe("switch conditions", () => {
   it("treats requiredFeatures conservatively as supported", () => {
     const { nodes } = parseSvgStringToNodes(
       svg('<switch><rect requiredFeatures="http://example.com/unknown" x="7" y="7" width="5" height="5"/></switch>'),
+      { language: "en" },
+    );
+    expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 7 });
+  });
+});
+
+describe("switch in the real import path", () => {
+  it("uses the editor language instead of navigator.language", async () => {
+    await loadLocale("zh");
+    try {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><switch>' +
+        '<rect systemLanguage="en" x="1" y="1" width="5" height="5"/>' +
+        '<rect systemLanguage="zh" x="20" y="2" width="6" height="6"/></switch></svg>';
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      const rects = voo.document.nodes.filter((node) => node.kind === "rect");
+      expect(rects).toHaveLength(1);
+      expect(rects[0]).toMatchObject({ x: 20, y: 2 });
+    } finally {
+      await loadLocale("en");
+    }
+  });
+
+  it("keeps a child with requiredExtensions (no registry)", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><switch>' +
+        '<rect requiredExtensions="http://example.com/unknown" x="7" y="7" width="5" height="5"/></switch></svg>',
       { language: "en" },
     );
     expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 7 });

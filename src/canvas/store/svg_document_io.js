@@ -27,10 +27,13 @@ export function isSvgFileName(fileName) {
  * Parses SVG bytes into a v1 `.voo` envelope with one design document.
  * Throws when the bytes are not a usable SVG: a silent empty canvas would hide the error.
  */
+import { getLocale } from "../../shared/i18n.js";
+
 export function svgBytesToVooFile(bytes) {
   const text = new TextDecoder().decode(bytes);
   if (!isSvgString(text)) throw new Error("invalid-svg-file");
-  const { nodes, width, height } = parseSvgStringToNodes(text);
+  // The editor language decides <switch systemLanguage>; navigator is only a fallback.
+  const { nodes, width, height } = parseSvgStringToNodes(text, { language: getLocale() || null });
   if (!(width > 0) || !(height > 0)) throw new Error("invalid-svg-file");
 
   const doc = createDocument(width, height, "transparent");
