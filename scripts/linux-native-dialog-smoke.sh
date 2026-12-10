@@ -36,10 +36,14 @@ trap cleanup EXIT
 
 if [ -z "${DISPLAY:-}" ]; then
   command -v Xvfb > /dev/null || { echo "missing Xvfb (no DISPLAY)" >&2; exit 1; }
-  Xvfb :97 -screen 0 1440x900x24 > "$WORK/xvfb.log" 2>&1 &
+  for _n in $(seq 90 130); do
+    if [ ! -e "/tmp/.X11-unix/X$_n" ] && [ ! -e "/tmp/.X$_n-lock" ]; then DISPLAY_NUM=":$_n"; break; fi
+  done
+  [ -n "${DISPLAY_NUM:-}" ] || { echo "no free X display between :90 and :130" >&2; exit 1; }
+  Xvfb "$DISPLAY_NUM" -screen 0 1440x900x24 > "$WORK/xvfb.log" 2>&1 &
   XVFB_PID=$!
-  export DISPLAY=:97
-  sleep 2
+  export DISPLAY=$DISPLAY_NUM
+  for _i in $(seq 1 20); do [ -e "/tmp/.X11-unix/X${DISPLAY_NUM#:}" ] && break; sleep 0.5; done
   if command -v fluxbox > /dev/null; then
     fluxbox > "$WORK/fluxbox.log" 2>&1 &
     WM_PID=$!
@@ -60,22 +64,25 @@ done
 [ -n "$WID" ] || { echo "FAIL: main window did not appear"; tail -5 "$WORK/app.log"; exit 1; }
 sleep 3
 
-# Trigger Open from the File menu accelerator (Ctrl+O); no OCR needed.
-xdotool windowactivate "$WID" 2>/dev/null || xdotool windowfocus "$WID" 2>/dev/null || true
-sleep 1
-xdotool key ctrl+o
-
+# Trigger Open from the WebView shortcut (Ctrl+O); no OCR needed. The first
+# press can land before the editor finishes mounting, so retry a few times.
 CHOOSER="zenity|Select File|Open File|Choose File|打开|选择文件"
 DIALOG=""
 COLORS=0
-for _ in $(seq 1 15); do
-  for w in $(xdotool search --name "$CHOOSER" 2>/dev/null || true); do
-    import -window "$w" "$WORK/dialog-$w.png" 2>/dev/null || continue
-    c=$(convert "$WORK/dialog-$w.png" -format "%k" info: 2>/dev/null || echo 0)
-    if [ "${c:-0}" -gt 10 ] && [ -z "$DIALOG" ]; then DIALOG=$w; COLORS=$c; fi
+xdotool windowactivate "$WID" 2>/dev/null || xdotool windowfocus "$WID" 2>/dev/null || true
+for _attempt in 1 2 3; do
+  sleep 1
+  xdotool key ctrl+o
+  for _ in $(seq 1 10); do
+    for w in $(xdotool search --name "$CHOOSER" 2>/dev/null || true); do
+      import -window "$w" "$WORK/dialog-$w.png" 2>/dev/null || continue
+      c=$(convert "$WORK/dialog-$w.png" -format "%k" info: 2>/dev/null || echo 0)
+      if [ "${c:-0}" -gt 10 ] && [ -z "$DIALOG" ]; then DIALOG=$w; COLORS=$c; fi
+    done
+    [ -n "$DIALOG" ] && break
+    sleep 1
   done
   [ -n "$DIALOG" ] && break
-  sleep 1
 done
 [ -n "$DIALOG" ] || { echo "FAIL: no non-blank native file chooser after Ctrl+O"; exit 1; }
 TITLE=$(xdotool getwindowname "$DIALOG" 2>/dev/null || true)

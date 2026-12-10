@@ -41,10 +41,14 @@ BEFORE=$(sha256sum "$WORK/document.voo" | cut -d' ' -f1)
 
 if [ -z "${DISPLAY:-}" ]; then
   command -v Xvfb > /dev/null || { echo "missing Xvfb (no DISPLAY)" >&2; exit 1; }
-  Xvfb :98 -screen 0 1440x900x24 > "$WORK/xvfb.log" 2>&1 &
+  for _n in $(seq 90 130); do
+    if [ ! -e "/tmp/.X11-unix/X$_n" ] && [ ! -e "/tmp/.X$_n-lock" ]; then DISPLAY_NUM=":$_n"; break; fi
+  done
+  [ -n "${DISPLAY_NUM:-}" ] || { echo "no free X display between :90 and :130" >&2; exit 1; }
+  Xvfb "$DISPLAY_NUM" -screen 0 1440x900x24 > "$WORK/xvfb.log" 2>&1 &
   XVFB_PID=$!
-  export DISPLAY=:98
-  sleep 2
+  export DISPLAY=$DISPLAY_NUM
+  for _i in $(seq 1 20); do [ -e "/tmp/.X11-unix/X${DISPLAY_NUM#:}" ] && break; sleep 0.5; done
   if command -v fluxbox > /dev/null; then
     fluxbox > "$WORK/fluxbox.log" 2>&1 &
     WM_PID=$!
