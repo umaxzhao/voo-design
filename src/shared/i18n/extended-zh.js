@@ -634,6 +634,7 @@ export default {
     "网页版导出暂不支持渲染画中画（PiP），请使用桌面端导出或移除画中画图层。",
   "editor.clip.dismissError": "关闭",
   "editor.properties": "属性",
+  "editor.canvas.label": "设计画布",
   "editor.saveVoo": "另存为.voo工程文件",
   "editor.exportTransparent": "透明背景",
   "editor.exportQuality": "质量",

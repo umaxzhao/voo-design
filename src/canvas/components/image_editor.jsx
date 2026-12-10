@@ -1521,6 +1521,7 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
             <canvas
               ref={workspaceCanvasRef}
               data-testid="workspace-skia-canvas"
+              aria-label={t("editor.canvas.label")}
               data-renderer-status={workspaceRendererStatus}
               hidden={workspaceRendererStatus !== "ready"}
               className="pointer-events-none absolute inset-0 h-full w-full"

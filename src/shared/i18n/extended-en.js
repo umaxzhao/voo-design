@@ -648,6 +648,7 @@ export default {
     "Picture-in-Picture overlays cannot be rendered in web export. Please use desktop or remove the PiP overlay.",
   "editor.clip.dismissError": "Dismiss",
   "editor.properties": "Properties",
+  "editor.canvas.label": "Design canvas",
   "editor.saveVoo": "Save this document as a .voo file",
   "editor.exportTransparent": "Transparent background",
   "editor.exportQuality": "Quality",
