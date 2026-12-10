@@ -44,6 +44,7 @@ import {
   VOO_LOCAL_ENGINE_VERSION,
   VOO_LOCAL_RUNTIMES,
   classifyHardwareForLocalModels,
+  estimateLocalLlmMemoryBytes,
   getCatalogModelById,
   getLocalRuntimeById,
   isAllowedEngineOrigin,
@@ -550,12 +551,6 @@ export function llamaServerStartTimeoutMs(env = process.env) {
   );
 }
 
-/** Weights plus KV-cache/overhead headroom, used to decide what can run here. */
-function estimatedLlmMemoryBytes(sizeBytes) {
-  const bytes = Number(sizeBytes) || 0;
-  return bytes ? Math.round(bytes * 1.2) : 0;
-}
-
 /**
  * Picks the installed LLM to run. An explicit request wins only when it fits in
  * memory; otherwise the smallest installed model that fits is used, so a 31 GB
@@ -577,7 +572,7 @@ export function selectInstalledLlmCandidate(
   );
   const budget = Number(totalMemoryBytes) || 0;
   const fits = (candidate) =>
-    !budget || estimatedLlmMemoryBytes(sizeOf(candidate)) <= budget;
+    !budget || estimateLocalLlmMemoryBytes(sizeOf(candidate)) <= budget;
   const requested = requestedModelId
     ? bySize.find((candidate) => candidate.modelId === requestedModelId)
     : null;
@@ -649,11 +644,7 @@ export function clearLlmModelDirCache() {
   llmModelDirCache.clear();
 }
 
-export function findInstalledLlmModelFile(
-  modelsRoot,
-  requestedModelId = "",
-  { totalMemoryBytes = os.totalmem() } = {},
-) {
+export function listInstalledLlmCandidates(modelsRoot) {
   const llmModels = VOO_ALL_CATALOG_MODELS.filter((m) => m.runtime === "llama-server");
   const candidates = [];
   for (const entry of llmModels) {
@@ -699,8 +690,17 @@ export function findInstalledLlmModelFile(
       sizeBytes: companionFile.size,
     });
   }
+  return candidates;
+}
+
+export function findInstalledLlmModelFile(
+  modelsRoot,
+  requestedModelId = "",
+  { totalMemoryBytes = os.totalmem(), candidates = null } = {},
+) {
+  const installed = candidates || listInstalledLlmCandidates(modelsRoot);
   const cleanRequested = String(requestedModelId).replace(/^local::/i, "");
-  const selected = selectInstalledLlmCandidate(candidates, {
+  const selected = selectInstalledLlmCandidate(installed, {
     totalMemoryBytes,
     requestedModelId: cleanRequested,
   });
@@ -3139,6 +3139,41 @@ export function createLocalEngineServer({
 
       if (method === "GET" && pathname === "/models") {
         sendJson(res, 200, getModelsSnapshot());
+        return;
+      }
+
+      if (method === "GET" && pathname === "/models/llm-candidates") {
+        const totalMemoryBytes = os.totalmem();
+        const installed = listInstalledLlmCandidates(storageConfig.modelsRoot);
+        const installedIds = new Set(installed.map((candidate) => candidate.modelId));
+        const planned = selectInstalledLlmCandidate(installed, { totalMemoryBytes });
+        // The picker also lists catalog LLMs that are not installed yet, so
+        // every visible row can show its size and fit verdict.
+        const catalogOnly = VOO_ALL_CATALOG_MODELS.filter(
+          (entry) => entry.runtime === "llama-server" && !installedIds.has(entry.id),
+        ).map((entry) => ({
+          modelId: entry.id,
+          sizeBytes: Number(entry.expectedBytes) || 0,
+          installed: false,
+        }));
+        sendJson(res, 200, {
+          ok: true,
+          totalMemoryBytes,
+          plannedModelId: planned?.modelId ?? null,
+          candidates: [
+            ...installed.map((candidate) => ({ ...candidate, installed: true })),
+            ...catalogOnly,
+          ].map((candidate) => {
+            const requiredBytes = estimateLocalLlmMemoryBytes(candidate.sizeBytes);
+            return {
+              modelId: candidate.modelId,
+              sizeBytes: candidate.sizeBytes,
+              requiredBytes,
+              installed: candidate.installed,
+              fits: !totalMemoryBytes || !candidate.sizeBytes || requiredBytes <= totalMemoryBytes,
+            };
+          }),
+        });
         return;
       }
 

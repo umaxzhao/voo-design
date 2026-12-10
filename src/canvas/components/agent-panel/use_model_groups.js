@@ -21,6 +21,7 @@ import { useProviderConfigs } from "../../use_provider_state.js";
 import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
 import { availableModelGroups } from "./model_catalog.js";
+import { useLocalLlmCandidates } from "./use_local_llm_candidates.js";
 import {
   modelCatalogRevision,
   refreshModelCatalog,
@@ -37,6 +38,7 @@ const NON_API_CLOUD_IDS = new Set([
 /** Both pickers share one capability-filtered catalog and discovery lifecycle. */
 export function useModelGroups() {
   const service = useLocalService();
+  const localLlmCandidates = useLocalLlmCandidates();
   const { configs: providerConfigs } = useProviderConfigs();
   const isVooCloudSignedIn = useUserStore((state) => Boolean(state.user?.isLoggedIn));
   const [onboardingMode, setOnboardingMode] = useState(
@@ -100,7 +102,31 @@ export function useModelGroups() {
     const disabled = new Set(getSetting(DISABLED_CLI_AGENTS_KEY, []) || []);
     const preferCloudOnly =
       isVooCloudSignedIn && !service.native && !service.available;
-    const baseGroups = availableModelGroups().filter((group) => {
+    const groupsWithLocalFit = localLlmCandidates
+      ? availableModelGroups().map((group) => {
+          if (group.cliId !== "local") return group;
+          const byId = new Map(
+            (localLlmCandidates.candidates || []).map((item) => [item.modelId, item]),
+          );
+          return {
+            ...group,
+            models: group.models.map((model) => {
+              const candidate = byId.get(String(model.id).replace(/^local::/, ""));
+              return candidate
+                ? {
+                    ...model,
+                    localFit: {
+                      ...candidate,
+                      totalMemoryBytes: localLlmCandidates.totalMemoryBytes,
+                    },
+                    localPlannedModelId: localLlmCandidates.plannedModelId,
+                  }
+                : model;
+            }),
+          };
+        })
+      : availableModelGroups();
+    const baseGroups = groupsWithLocalFit.filter((group) => {
       if (group.cliId && disabled.has(group.cliId)) return false;
       if (preferCloudOnly && group.cliId === PROVIDER_ID.LOCAL) return false;
       return (
@@ -161,5 +187,5 @@ export function useModelGroups() {
     }
 
     return [...vooCloudGroups, ...baseGroups, ...configuredCloudGroups];
-  }, [cloudItems, isVooCloudSignedIn, lightweightPlatform, onboardingMode, providerConfigs, service.available, service.native, service.statuses]);
+  }, [cloudItems, isVooCloudSignedIn, lightweightPlatform, localLlmCandidates, onboardingMode, providerConfigs, service.available, service.native, service.statuses]);
 }

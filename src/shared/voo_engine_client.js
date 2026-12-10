@@ -339,6 +339,17 @@ export async function fetchVooEnginePlannedLlm(
   });
 }
 
+/** Installed local LLM candidates with their size and whether they fit this machine. */
+export async function fetchVooEngineLlmCandidates(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  return localRequest(endpointUrl(endpoint, "/models/llm-candidates"), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
 /**
  * Resolves the unified Local Engine Unlimited-SVG endpoint when the engine is
  * connected and the `unlimited-svg` model + runtime are ready.

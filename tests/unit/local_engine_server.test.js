@@ -719,4 +719,32 @@ describe("VOO Local Engine unified daemon", () => {
     const defaultRes = await fetch(`${started.endpoint}/models/planned`);
     expect(await defaultRes.json()).toMatchObject({ requestedModelId: null, modelId: "qwen3-4b-q4" });
   });
+
+  it("lists local LLM candidates with size and memory fit for the picker", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const bigDir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(bigDir, { recursive: true });
+    const bigShard = path.join(bigDir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(bigShard, "");
+    fs.truncateSync(bigShard, 100 * 1024 ** 3);
+    const companion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4");
+    fs.mkdirSync(companion, { recursive: true });
+    fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(2_048));
+
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const res = await fetch(`${started.endpoint}/models/llm-candidates`);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ok).toBe(true);
+    expect(body.totalMemoryBytes).toBeGreaterThan(0);
+    expect(body.plannedModelId).toBe("qwen3-4b-q4");
+    const byId = Object.fromEntries(body.candidates.map((item) => [item.modelId, item]));
+    expect(byId["qwen3-4b-q4"]).toMatchObject({ sizeBytes: 2_048, fits: true });
+    expect(byId["qwen4-35b-a3b-iq4xs"].fits).toBe(false);
+    expect(byId["qwen4-35b-a3b-iq4xs"].requiredBytes).toBeGreaterThan(body.totalMemoryBytes);
+  });
 });

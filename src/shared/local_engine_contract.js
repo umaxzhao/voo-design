@@ -112,6 +112,15 @@ export const VOO_LOCAL_ENGINE_SETTING_KEY = Object.freeze({
   DEFAULT_MODELS_BY_CAPABILITY: "voo.localEngineDefaultModels",
 });
 
+/**
+ * Weights plus KV-cache/overhead headroom for a local LLM, shared by the engine
+ * (selection) and the picker (fit labels) so both agree on the numbers.
+ */
+export function estimateLocalLlmMemoryBytes(sizeBytes, headroom = 1.2) {
+  const bytes = Number(sizeBytes) || 0;
+  return bytes ? Math.round(bytes * headroom) : 0;
+}
+
 export function readLocalDefaultModels(storage = globalThis.localStorage) {
   try {
     const raw = storage?.getItem?.(VOO_LOCAL_ENGINE_SETTING_KEY.DEFAULT_MODELS_BY_CAPABILITY);
