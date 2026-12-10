@@ -216,3 +216,5 @@ agent_multi_bot_models: PASS
 - 每个面板显示自己 Bot 的模型；在同一窗口切换 Bot，pill 也跟着切换。
 - 在窗口 A 调用 `executeCanvasTool("create_shape", ..., { editor })` 后，A 的文档出现 `BotA-only`，B 的文档保持不变。
 - 两个窗口分别把模型改成 `gpt-6-luna` / `qwen4-max` 并 reload 后，面板仍显示各自的新模型。
+
+同一 e2e 的第二个场景验证跨 Bot 交接：在同一个文档里让 Voo 创建 `Handoff-dot`（椭圆，#3b82f6），切到 Hex 后用 `inspect_layer_tree`（1 个图层）和 `find_layers`（按名字找到同一 id）读取，再由 Hex 用 `mutate_layer_style` 改成 #ef4444；随后分别以 Voo 和 Hex 身份 `inspect_layer_tree`，两者都读到 #ef4444；执行一次 `undo` 后，两者都恢复为 #3b82f6。两次运行均输出 `PASS cross-bot handoff: Hex read and recoloured Voo's shape, one undo restored it`。

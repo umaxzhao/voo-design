@@ -106,6 +106,72 @@ const setModel = (page, botId, modelId) =>
 const layerNames = (page) =>
   page.evaluate(() => window.__vooEditor.getDocument().nodes.map((node) => node.name));
 
+
+/**
+ * Cross-bot handoff on one document: Voo creates a shape, Hex reads it with
+ * inspect_layer_tree/find_layers, recolours it, both bots see the result and
+ * one undo restores the original colour.
+ */
+async function runCrossBotHandoff(page) {
+  await setActiveBot(page, "general");
+  const created = await page.evaluate(async () => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const result = await executeCanvasTool(
+      "create_shape",
+      { kind: "ellipse", x: 140, y: 140, width: 64, height: 64, fill: "#3b82f6", name: "Handoff-dot" },
+      { editor },
+    );
+    return { result, id: result.layerId ?? result.id };
+  });
+  assert.ok(created.id, "Voo should create a shape");
+
+  await setActiveBot(page, "designer");
+  await page.waitForTimeout(800);
+  const readByHex = await page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const tree = await executeCanvasTool("inspect_layer_tree", { layerId: id }, { editor });
+    const found = await executeCanvasTool("find_layers", { name: "Handoff-dot" }, { editor });
+    return { count: tree.totalCount, ids: found.layers.map((layer) => layer.id) };
+  }, created.id);
+  assert.equal(readByHex.count, 1, "Hex should see one layer in the shared document");
+  assert.deepEqual(readByHex.ids, [created.id], "Hex should find Voo's layer by name");
+
+  const mutated = await page.evaluate(async (id) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const result = await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, { editor });
+    return { result, fill: editor.getNode(id)?.fill };
+  }, created.id);
+  assert.equal(mutated.result?.ok, true, "Hex should recolour the layer");
+  assert.equal(mutated.fill, "#ef4444");
+
+  const readFills = (id) => page.evaluate(async (layerId) => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    const editor = resolveToolEditor();
+    const tree = await executeCanvasTool("inspect_layer_tree", { layerId }, { editor });
+    return tree.root?.fills ?? [];
+  }, id);
+
+  for (const botId of ["general", "designer"]) {
+    await setActiveBot(page, botId);
+    await page.waitForTimeout(600);
+    assert.deepEqual(await readFills(created.id), ["#ef4444"], `${botId} should see the final colour`);
+  }
+
+  await page.evaluate(async () => {
+    const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+    await executeCanvasTool("undo", {}, { editor: resolveToolEditor() });
+  });
+  for (const botId of ["general", "designer"]) {
+    await setActiveBot(page, botId);
+    await page.waitForTimeout(600);
+    assert.deepEqual(await readFills(created.id), ["#3b82f6"], `${botId} should see the undone colour`);
+  }
+  console.log("PASS cross-bot handoff: Hex read and recoloured Voo's shape, one undo restored it");
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -151,6 +217,9 @@ try {
   assert.equal(await panelModel(windowA.page), NEXT_MODELS.general, "window A model should survive reload");
   assert.equal(await panelModel(windowB.page), NEXT_MODELS.designer, "window B model should survive reload");
   console.log(`PASS models survive reload: A=${await panelModel(windowA.page)} B=${await panelModel(windowB.page)}`);
+
+  // 5. Cross-bot handoff on the same document.
+  await runCrossBotHandoff(windowA.page);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
