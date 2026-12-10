@@ -620,14 +620,17 @@ it("warns when text truncation cannot be kept", () => {
 it("keeps space-around and stretch when the schema knows them", async () => {
   const schema = structuredClone(await loadFigmaSchema());
   schema.definitions.find((d) => d.name === "StackJustify").fields.push({ name: "SPACE_AROUND", type: 0, isArray: false, value: 6 });
+  schema.definitions.find((d) => d.name === "StackJustify").fields.push({ name: "SPACE_EVENLY_CSS", type: 0, isArray: false, value: 7 });
   schema.definitions.find((d) => d.name === "StackAlign").fields.push({ name: "STRETCH", type: 0, isArray: false, value: 4 });
-  const nodes = [{ id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
-    autoLayout: { direction: "horizontal", gap: 4, padding: 8, justifyContent: "space-around", alignItems: "stretch", widthMode: "fixed", heightMode: "fixed" } }];
+  const frame = (id, justifyContent) => ({ id, name: id, kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200,
+    autoLayout: { direction: "horizontal", gap: 4, padding: 8, justifyContent, alignItems: "stretch", widthMode: "fixed", heightMode: "fixed" } });
+  const nodes = [frame("Around", "space-around"), frame("Evenly", "space-evenly")];
   const template = await createFigmaExportTemplate({ version: 106, schema, message: {} });
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, template))))).vooFile;
   expect(back.document.nodes[0].autoLayout).toMatchObject({ justifyContent: "space-around", alignItems: "stretch" });
+  expect(back.document.nodes[1].autoLayout).toMatchObject({ justifyContent: "space-evenly" });
   // With the bundled (older) schema the nearest values are written instead of failing.
-  const raw = buildFigContainer({ nodes }, await createFigmaExportTemplate()).message.nodeChanges.find((n) => n.name === "Frame");
+  const raw = buildFigContainer({ nodes }, await createFigmaExportTemplate()).message.nodeChanges.find((n) => n.name === "Around");
   expect(raw.stackPrimaryAlignItems).toBe("SPACE_EVENLY");
   expect(raw.stackCounterAlignItems).toBe("MIN");
 });

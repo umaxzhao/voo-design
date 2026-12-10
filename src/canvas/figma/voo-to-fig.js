@@ -510,9 +510,10 @@ function autoLayoutFields(layout, schema) {
     : (layout.padding ?? {});
   // Older schemas lack SPACE_AROUND and STRETCH; fall back to the nearest value.
   const justifications = enumNames(schema, "StackJustify");
-  const wantedJustify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY", "space-around": "SPACE_AROUND" })[layout.justifyContent] ?? "MIN";
+  // SPACE_EVENLY_CSS includes the outer gaps; the legacy SPACE_EVENLY does not.
+  const wantedJustify = ({ start: "MIN", center: "CENTER", end: "MAX", "space-between": "SPACE_BETWEEN", "space-evenly": "SPACE_EVENLY_CSS", "space-around": "SPACE_AROUND" })[layout.justifyContent] ?? "MIN";
   const justify = justifications.size === 0 || justifications.has(wantedJustify) ? wantedJustify
-    : wantedJustify === "SPACE_AROUND" ? "SPACE_EVENLY" : "MIN";
+    : ["SPACE_AROUND", "SPACE_EVENLY_CSS"].includes(wantedJustify) && justifications.has("SPACE_EVENLY") ? "SPACE_EVENLY" : "MIN";
   const alignments = enumNames(schema, "StackAlign");
   const wantedAlign = ({ start: "MIN", center: "CENTER", end: "MAX", stretch: "STRETCH", baseline: "BASELINE" })[layout.alignItems] ?? "MIN";
   const align = alignments.size === 0 || alignments.has(wantedAlign) ? wantedAlign : "MIN";
