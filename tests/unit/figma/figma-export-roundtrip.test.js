@@ -456,6 +456,21 @@ it("keeps a layer's locked and hidden state", async () => {
   expect(byName.C2).toMatchObject({ visible: false });
 });
 
+it("keeps same-named layers as separate nodes", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 300 },
+    { id: "a", name: "Same", kind: "rect", parentId: "f", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000" },
+    { id: "b", name: "Same", kind: "rect", parentId: "f", x: 20, y: 0, width: 20, height: 20, fill: "#00ff00" },
+    { id: "g", name: "Group", kind: "group", parentId: "f", x: 0, y: 100, width: 50, height: 50 },
+    { id: "c", name: "Same", kind: "ellipse", parentId: "g", x: 0, y: 100, width: 30, height: 30, fill: "#0000ff" },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const same = back.document.nodes.filter((n) => n.name === "Same");
+  expect(same).toHaveLength(3);
+  expect(new Set(same.map((n) => n.id)).size).toBe(3);
+  expect(same.map((n) => [n.kind, n.width])).toEqual([["rect", 10], ["rect", 20], ["ellipse", 30]]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
