@@ -304,6 +304,13 @@ it("keeps text font, line height, letter and paragraph spacing", async () => {
   expect(back.document.nodes[0]).toMatchObject({ fontWeight: "700", italic: true, lineHeight: 1.5, letterSpacing: 2, paragraphSpacing: 12, underline: true });
 });
 
+it("keeps a fixed text box's width and horizontal align", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi there world", fontSize: 16, fill: "#000000", boxWidth: 200, align: "center" }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  // A fixed box exports as HEIGHT auto-resize, so its width comes back as the wrap width.
+  expect(back.document.nodes[0]).toMatchObject({ boxWidth: 200, align: "center" });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
