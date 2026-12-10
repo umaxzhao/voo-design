@@ -95,6 +95,19 @@ Known losses left in place: strikethrough has no scene-model field, and
 CJK stays upright). The canvas underline in 直排 is drawn on the left side of
 each column, matching the block-end side after rotating a horizontal underline.
 
+## CJK line breaking with mixed Latin
+
+Test: `tests/unit/cjk_line_breaking_qa.test.js`, mixed paragraph
+`这是一个 mixed 中文与 English 混排的句子，包含（括号）和标点。Hello world!`,
+box widths 20-200 px.
+
+| Rule | Before | After |
+| --- | --- | --- |
+| closing punctuation may not start a line (`，。、）」』！？：；`) | held by the glue rule | unchanged |
+| opening punctuation may not end a line (`（「『`) | violated when the opening mark was the only unit: a line contained just `（` | the mark is carried onto the next chunk |
+| Latin words stay whole when the box can hold them | already held (split only when the word itself overflows) | unchanged |
+| canvas vs SVG export with the same `measureCtx` | same `layoutTextLines` | identical lines |
+
 ## Fixes
 
 - `isWideChar` now recognises emoji presentation and regional indicators, and

@@ -202,6 +202,14 @@ function wrapTextLines(ctx, node) {
           ) {
             best -= 1;
           }
+          // A lone opening mark has nothing to back up into: carry it (and any
+          // following opening marks) onto the next chunk instead.
+          while (
+            NO_LINE_END.test(units[index + best - 1]) &&
+            index + best < units.length
+          ) {
+            best += 1;
+          }
           push(units.slice(index, index + best).join(""), paragraphIndex);
           index += best;
         }
