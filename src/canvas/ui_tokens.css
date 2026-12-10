@@ -34,3 +34,13 @@
   --voo-success: #b2ffd6;
   --voo-warning: #fcd34d; /* amber-300 */
 }
+
+/* Honour the motion preference for the looping indicators (spinners,
+ * pulsing dots). One-shot transitions already use motion-reduce where it
+ * matters, and no animation flashes faster than three times a second. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-spin,
+  .animate-pulse {
+    animation: none;
+  }
+}
