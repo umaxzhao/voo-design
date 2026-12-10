@@ -66,6 +66,8 @@ export default {
   "welcome.community.searchPlaceholder": "Search templates",
   "welcome.community.all": "All",
   "welcome.community.styleKinds": "Style type",
+  "welcome.community.sort": "Sort",
+  "welcome.community.sortNameAsc": "Name A-Z",
   "welcome.community.styleKindAll": "All types",
   "welcome.community.styleKindDesignStyle": "Styles",
   "welcome.community.styleKindDesignSystem": "Design systems",

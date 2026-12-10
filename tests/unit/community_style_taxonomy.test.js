@@ -8,8 +8,12 @@ import {
   nextCommunityStyleKind,
   nextCommunityStyleKindIndex,
   readCommunityStyleKind,
+  readCommunityStyleSort,
+  sortCommunityStyles,
+  syncCommunityStyleFiltersToUrl,
   syncCommunityStyleKindToUrl,
   withCommunityStyleKind,
+  withCommunityStyleSort,
 } from "../../src/canvas/community_style_taxonomy.js";
 
 /**
@@ -206,6 +210,39 @@ describe("community style taxonomy", () => {
     expect(readCommunityStyleKind(withCommunityStyleKind("?foo=1", "design-system"))).toBe(
       "design-system",
     );
+  });
+
+  it("round-trips the sort through the URL and sorts by the visible name", () => {
+    expect(readCommunityStyleSort("")).toBe("newest");
+    expect(readCommunityStyleSort("?styleSort=name-asc")).toBe("name-asc");
+    expect(readCommunityStyleSort("?styleSort=bogus")).toBe("newest");
+    expect(withCommunityStyleSort("?foo=1", "name-asc")).toBe("?foo=1&styleSort=name-asc");
+    expect(withCommunityStyleSort("?styleSort=name-asc&foo=1", "newest")).toBe("?foo=1");
+
+    const entries = [
+      { id: "b", name: "Beta" },
+      { id: "a", name: "Alpha" },
+      { id: "d", name: "Delta" },
+    ];
+    // "Newest" is the catalog order; the records carry no timestamps.
+    expect(sortCommunityStyles(entries, "newest").map((entry) => entry.id)).toEqual(["b", "a", "d"]);
+    expect(sortCommunityStyles(entries, "name-asc").map((entry) => entry.id)).toEqual(["a", "b", "d"]);
+    // The input is not mutated.
+    expect(entries.map((entry) => entry.id)).toEqual(["b", "a", "d"]);
+  });
+
+  it("persists kind and sort together", () => {
+    const location = { search: "?styleKind=design-style", pathname: "/canvas", hash: "#layer" };
+    const history = { state: { from: "test" }, replaceState: vi.fn() };
+    expect(
+      syncCommunityStyleFiltersToUrl({ kind: "design-system", sort: "name-asc" }, location, history),
+    ).toBe(true);
+    expect(history.replaceState).toHaveBeenCalledWith(
+      { from: "test" },
+      "",
+      "/canvas?styleKind=design-system&styleSort=name-asc#layer",
+    );
+    expect(syncCommunityStyleFiltersToUrl({}, location, history)).toBe(false);
   });
 
   it("writes the selected kind to the address bar without a history entry", () => {

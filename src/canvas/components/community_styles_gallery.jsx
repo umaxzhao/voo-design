@@ -13,7 +13,9 @@ import {
   filterCommunityStylesByKind,
   nextCommunityStyleKind,
   readCommunityStyleKind,
-  syncCommunityStyleKindToUrl,
+  readCommunityStyleSort,
+  sortCommunityStyles,
+  syncCommunityStyleFiltersToUrl,
 } from "../community_style_taxonomy.js";
 import CommunityCoverImage, { RetryableImage, coverImageProps } from "./community_cover_image.jsx";
 
@@ -271,6 +273,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [category, setCategory] = useState("all");
   const [mode, setMode] = useState("all");
   const [kind, setKind] = useState(() => readCommunityStyleKind(globalThis.location?.search));
+  const [sort, setSort] = useState(() => readCommunityStyleSort(globalThis.location?.search));
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [activeStyle, setActiveStyle] = useState(null);
   const dialogTriggerRef = useRef(null);
@@ -295,25 +298,29 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
     });
   };
 
+  const facetStyles = useMemo(
+    () => filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
+    [category, mode, searchQuery, t],
+  );
   const filtered = useMemo(
-    () =>
-      filterCommunityStylesByKind(
-        filterDesignSystems(COMMUNITY_STYLE_PRESETS, { category, mode, query: searchQuery, t }),
-        kind,
-      ),
-    [category, mode, kind, searchQuery, t],
+    () => filterCommunityStylesByKind(facetStyles, kind),
+    [facetStyles, kind],
   );
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE);
-  }, [category, mode, kind, searchQuery]);
+  }, [category, mode, kind, sort, searchQuery]);
 
-  // A reload restores the kind filter from the query string.
+  // A reload restores the kind and sort filters from the query string.
   useEffect(() => {
-    syncCommunityStyleKindToUrl(kind);
-  }, [kind]);
+    syncCommunityStyleFiltersToUrl({ kind, sort });
+  }, [kind, sort]);
 
-  const visible = filtered.slice(0, visibleCount);
+  const sortedStyles = useMemo(
+    () => sortCommunityStyles(filtered, sort, locale),
+    [filtered, sort, locale],
+  );
+  const visible = sortedStyles.slice(0, visibleCount);
   const visibleIds = useMemo(() => visible.map((style) => style.id), [visible]);
   // Roving tab stop: keep the remembered card while it is visible, otherwise
   // fall back to the first card after a filter change.
@@ -354,9 +361,13 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
     { id: "dark", label: t("designSystems.modeDark") },
   ];
   const kindCounts = useMemo(
-    () => countCommunityStylesByKind(COMMUNITY_STYLE_PRESETS),
-    [],
+    () => countCommunityStylesByKind(facetStyles),
+    [facetStyles],
   );
+  const sortOptions = [
+    { id: "newest", label: t("welcome.community.sortNewest") },
+    { id: "name-asc", label: t("welcome.community.sortNameAsc") },
+  ];
   const kindOptions = [
     { id: "all", label: t("welcome.community.styleKindAll"), count: kindCounts.all },
     {
@@ -439,6 +450,24 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <div
+            className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
+            role="group"
+            aria-label={t("welcome.community.sort")}
+          >
+            {sortOptions.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={sort === opt.id}
+                data-testid={`community-style-sort-${opt.id}`}
+                onClick={() => setSort(opt.id)}
+                className={sort === opt.id ? CHIP_ACTIVE : CHIP_IDLE}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
           <div
             className="flex items-center gap-1 rounded-xl bg-white/[0.04] p-0.5"
             role="group"

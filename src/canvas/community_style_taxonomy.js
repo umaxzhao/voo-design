@@ -135,10 +135,71 @@ export function syncCommunityStyleKindToUrl(
   location = globalThis.location,
   history = globalThis.history,
 ) {
+  return syncCommunityStyleFiltersToUrl({ kind }, location, history);
+}
+
+/** Gallery sort order. "newest" keeps the catalog's shipped order. */
+export const COMMUNITY_STYLE_SORT_IDS = Object.freeze(["newest", "name-asc"]);
+export const COMMUNITY_STYLE_SORT_QUERY = "styleSort";
+
+export function normalizeCommunityStyleSort(value) {
+  return value === "name-asc" ? "name-asc" : "newest";
+}
+
+export function readCommunityStyleSort(search = "") {
+  return normalizeCommunityStyleSort(
+    new URLSearchParams(search ?? "").get(COMMUNITY_STYLE_SORT_QUERY),
+  );
+}
+
+/** Rewrite only the sort parameter, keeping every other query parameter. */
+export function withCommunityStyleSort(search, sort) {
+  const params = new URLSearchParams(search ?? "");
+  const normalized = normalizeCommunityStyleSort(sort);
+  if (normalized === "newest") params.delete(COMMUNITY_STYLE_SORT_QUERY);
+  else params.set(COMMUNITY_STYLE_SORT_QUERY, normalized);
+  const query = params.toString();
+  return query ? `?${query}` : "";
+}
+
+/** Persist the kind and sort together in one replaceState call. */
+export function syncCommunityStyleFiltersToUrl(
+  { kind, sort } = {},
+  location = globalThis.location,
+  history = globalThis.history,
+) {
   if (!location || typeof history?.replaceState !== "function") return false;
-  const search = withCommunityStyleKind(location.search, kind);
+  let search = location.search;
+  if (kind !== undefined) search = withCommunityStyleKind(search, kind);
+  if (sort !== undefined) search = withCommunityStyleSort(search, sort);
   if (search === location.search) return false;
   const hash = location.hash ?? "";
   history.replaceState(history.state ?? null, "", `${location.pathname}${search}${hash}`);
   return true;
+}
+
+/** Locale-aware card title, matching the gallery's display name. */
+export function communityStyleDisplayName(style, locale = "en") {
+  if (locale === "zh" && style?.nameZh) return style.nameZh;
+  return style?.name || style?.nameZh || String(style?.id ?? "");
+}
+
+/**
+ * Sort a filtered page. "Newest" is the catalog order because the style
+ * records ship without timestamps; "name-asc" uses the visible title.
+ */
+export function sortCommunityStyles(entries, sort = "newest", locale = "en") {
+  const list = Array.isArray(entries) ? [...entries] : [];
+  if (normalizeCommunityStyleSort(sort) !== "name-asc") return list;
+  const collator = new Intl.Collator(locale === "zh" ? "zh" : "en", {
+    sensitivity: "base",
+    numeric: true,
+  });
+  return list.sort(
+    (a, b) =>
+      collator.compare(
+        communityStyleDisplayName(a, locale),
+        communityStyleDisplayName(b, locale),
+      ) || String(a?.id).localeCompare(String(b?.id)),
+  );
 }

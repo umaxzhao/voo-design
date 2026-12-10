@@ -66,6 +66,8 @@ export default {
   "welcome.community.searchPlaceholder": "搜索设计灵感",
   "welcome.community.all": "全部",
   "welcome.community.styleKinds": "类型",
+  "welcome.community.sort": "排序",
+  "welcome.community.sortNameAsc": "名称 A-Z",
   "welcome.community.styleKindAll": "全部类型",
   "welcome.community.styleKindDesignStyle": "设计风格",
   "welcome.community.styleKindDesignSystem": "设计系统",

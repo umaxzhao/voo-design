@@ -10,6 +10,7 @@ import CommunityStylesGallery from "../../src/canvas/components/community_styles
 import CommunityCoverImage, { RetryableImage } from "../../src/canvas/components/community_cover_image.jsx";
 import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
 import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
+import { sortCommunityStyles } from "../../src/canvas/community_style_taxonomy.js";
 import {
   buildGenerationIntent,
   designSystemOptions,
@@ -58,6 +59,9 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('data-testid="community-style-kind-all"');
     expect(html).toContain('data-testid="community-style-kind-design-style"');
     expect(html).toContain('data-testid="community-style-kind-design-system"');
+    expect(html).toContain('data-testid="community-style-sort-newest"');
+    expect(html).toContain('data-testid="community-style-sort-name-asc"');
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="community-style-sort-newest"/);
     expect(html).toContain('role="group" aria-label="welcome.community.styleKinds"');
     // Roving tabindex + pressed state: only the selected chip is in the tab order.
     expect(html).toMatch(
@@ -145,6 +149,21 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain('decoding="async"');
     expect(html).toContain('data-testid="community-cover-placeholder"');
     expect(html).not.toContain('data-testid="community-cover-fallback"');
+  });
+
+  it("keeps chip counts in step with the search and restores the sort from the URL", () => {
+    const searched = renderToStaticMarkup(<CommunityStylesGallery searchQuery="Figma" />);
+    expect(searched).toMatch(/data-testid="community-style-kind-all"[^>]*data-count="1"/);
+    expect(searched).toMatch(/data-testid="community-style-kind-design-style"[^>]*data-count="0"/);
+    expect(searched).toMatch(/data-testid="community-style-kind-design-system"[^>]*data-count="1"/);
+
+    const { html } = renderWithLocation(
+      "?styleSort=name-asc",
+      <CommunityStylesGallery searchQuery="" />,
+    );
+    expect(html).toMatch(/aria-pressed="true"[^>]*data-testid="community-style-sort-name-asc"/);
+    const firstByName = sortCommunityStyles(COMMUNITY_STYLE_PRESETS, "name-asc", "en")[0];
+    expect(html).toContain(`data-testid="community-style-card-${firstByName.id}"`);
   });
 
   it("renders a small responsive cover instead of the full-size desktop image", () => {
