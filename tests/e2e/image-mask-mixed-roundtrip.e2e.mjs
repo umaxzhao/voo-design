@@ -1,6 +1,7 @@
-// Image mask/corner-radius/stroke plus a mixed document (text, image, shape,
-// group) survive save and reopen with the same node attributes and painted
-// pixels. The mask is a second image asset referenced by maskId.
+// Two masked images (mask, corner radius, stroke) plus a mixed document
+// (text, shape, group) survive save and reopen with the same attributes and
+// painted pixels. Always re-read window.__vooEditor after reopening: the
+// previous engine is disposed and its bitmap cache silently drops loads.
 import assert from "node:assert/strict";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
@@ -10,16 +11,14 @@ await withEditorBrowser(async ({ page }) => {
     const { openVooProject } = await import("/src/canvas/store/open-project.js");
     const { buildVooFile } = await import("/src/canvas/store/project_io.js");
     const { useDesignStore } = await import("/src/store/design_store.js");
-    const solid = (colour, width = 40, height = 24) => {
-      const canvas = document.createElement("canvas"); canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext("2d"); ctx.fillStyle = colour; ctx.fillRect(0, 0, width, height);
-      return Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (char) => char.charCodeAt(0));
-    };
-    const halfMask = () => {
+    const picture = (paint) => {
       const canvas = document.createElement("canvas"); canvas.width = 40; canvas.height = 24;
-      const ctx = canvas.getContext("2d"); ctx.fillStyle = "#ffffff"; ctx.fillRect(20, 0, 20, 24);
+      paint(canvas.getContext("2d"));
       return Uint8Array.from(atob(canvas.toDataURL("image/png").split(",")[1]), (char) => char.charCodeAt(0));
     };
+    const solid = (colour) => picture((ctx) => { ctx.fillStyle = colour; ctx.fillRect(0, 0, 40, 24); });
+    const half = () => picture((ctx) => { ctx.fillStyle = "#ffffff"; ctx.fillRect(20, 0, 20, 24); });
+    const quarter = () => picture((ctx) => { ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, 20, 12); });
     const opaqueOf = async (url) => {
       if (!url) return null;
       const image = new Image(); image.src = url; await image.decode();
@@ -31,80 +30,61 @@ await withEditorBrowser(async ({ page }) => {
     };
     let editor = window.__vooEditor;
     editor.setDoc({ ...editor.getDocument(), isCanvasRoot: true, width: 800, height: 600, nodes: [] });
-    await editor.insertImage(new File([solid("#ff8800")], "base.png", { type: "image/png" }));
-    await editor.insertImage(new File([halfMask()], "mask.png", { type: "image/png" }));
-    await new Promise((resolve) => setTimeout(resolve, 400));
-    const [base, mask] = editor.getDocument().nodes.filter((node) => node.kind === "image");
-    editor.updateNode(mask.id, { visible: false });
-    editor.updateNode(base.id, { x: 60, y: 70, width: 160, height: 96, maskId: mask.imageId, cornerRadius: 12, stroke: "#00ff00", strokeWidth: 4 });
-    const text = { id: "mixed-text", kind: "text", text: "Mixed 中文", x: 300, y: 80, width: 180, height: 40, fontSize: 24, fontFamily: "sans-serif", fill: "#ffffff", visible: true };
-    const shape = { id: "mixed-shape", kind: "rect", x: 300, y: 150, width: 100, height: 80, fill: "#0000ff", visible: true };
-    const group = { id: "mixed-group", kind: "group", x: 300, y: 250, width: 160, height: 120, visible: true };
-    const child = { id: "mixed-child", kind: "rect", parentId: group.id, x: 320, y: 270, width: 60, height: 50, fill: "#00ff00", visible: true };
-    editor.setDoc({ ...editor.getDocument(), nodes: [...editor.getDocument().nodes, text, shape, group, child] });
+    for (const [bytes, name] of [[solid("#ff8800"), "base-1.png"], [half(), "mask-1.png"], [solid("#3388ff"), "base-2.png"], [quarter(), "mask-2.png"]]) {
+      await editor.insertImage(new File([bytes], name, { type: "image/png" }));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const images = editor.getDocument().nodes.filter((node) => node.kind === "image");
+    const [base1, mask1, base2, mask2] = images;
+    editor.updateNode(mask1.id, { visible: false });
+    editor.updateNode(mask2.id, { visible: false });
+    editor.updateNode(base1.id, { x: 60, y: 70, width: 160, height: 96, maskId: mask1.imageId, cornerRadius: 12, stroke: "#00ff00", strokeWidth: 4 });
+    editor.updateNode(base2.id, { x: 420, y: 80, width: 120, height: 72, maskId: mask2.imageId, cornerRadius: 4, stroke: "#0000ff", strokeWidth: 2 });
+    const extras = [
+      { id: "mixed-text", kind: "text", text: "Mixed 中文", x: 300, y: 260, width: 180, height: 40, fontSize: 24, fontFamily: "sans-serif", fill: "#ffffff", visible: true },
+      { id: "mixed-shape", kind: "rect", x: 300, y: 330, width: 100, height: 80, fill: "#0000ff", visible: true },
+      { id: "mixed-group", kind: "group", x: 300, y: 430, width: 160, height: 120, visible: true },
+      { id: "mixed-child", kind: "rect", parentId: "mixed-group", x: 320, y: 450, width: 60, height: 50, fill: "#00ff00", visible: true },
+    ];
+    editor.setDoc({ ...editor.getDocument(), nodes: [...editor.getDocument().nodes, ...extras] });
     await new Promise((resolve) => setTimeout(resolve, 300));
 
-    const maskInfo = (node) => {
-      const mask = editor.getNodeMask(node);
-      if (!mask) return null;
-      const canvas = document.createElement("canvas"); canvas.width = 1; canvas.height = 1;
-      const ctx = canvas.getContext("2d"); ctx.drawImage(mask, 0, 0, 1, 1);
-      return { width: mask.width ?? null, height: mask.height ?? null,
-        naturalWidth: mask.naturalWidth ?? null, naturalHeight: mask.naturalHeight ?? null,
-        sample: [...ctx.getImageData(0, 0, 1, 1).data] };
-    };
-    const attributes = () => Object.fromEntries(editor.getDocument().nodes.map((node) => [node.id, {
-      kind: node.kind, cornerRadius: node.cornerRadius ?? null, stroke: node.stroke ?? null,
-      strokeWidth: node.strokeWidth ?? null, maskId: node.maskId ?? null, parentId: node.parentId ?? null,
-    }]));
+    const baseIds = [base1.id, base2.id];
+    const attributes = () => Object.fromEntries(baseIds.map((id) => {
+      const node = editor.getNode(id);
+      return [id, { maskId: node.maskId ?? null, cornerRadius: node.cornerRadius ?? null, stroke: node.stroke ?? null, strokeWidth: node.strokeWidth ?? null }];
+    }));
     const sample = async () => {
-      window.__outputDebug = [];
-      const baseFirst = await opaqueOf(editor.exportSelectionPng([base.id])?.dataUrl);
-      const baseSecond = await opaqueOf(editor.exportSelectionPng([base.id])?.dataUrl);
-      const canvasOpaque = window.__outputDebug.map((entry) => entry.opaque);
-      const allIds = editor.getDocument().nodes.map((node) => node.id);
-      const wholeOpaque = await opaqueOf(editor.exportSelectionPng(allIds)?.dataUrl);
-      return { ids: allIds, attributes: attributes(), baseFirst, baseOpaque: baseSecond, canvasOpaque, maskBitmap: maskInfo(editor.getNode(base.id)), wholeOpaque };
+      const opaque = {};
+      for (const id of baseIds) {
+        await opaqueOf(editor.exportSelectionPng([id])?.dataUrl);
+        opaque[id] = await opaqueOf(editor.exportSelectionPng([id])?.dataUrl);
+      }
+      return { ids: editor.getDocument().nodes.map((node) => node.id), attributes: attributes(), opaque,
+        whole: await opaqueOf(editor.exportSelectionPng(editor.getDocument().nodes.map((node) => node.id))?.dataUrl) };
     };
     const before = await sample();
     const vooFile = await buildVooFile({ document: editor.serialise(), kind: "design", version: 2, store: useDesignStore.getState() });
-    const maskId = editor.getNode(base.id).maskId;
-    const maskInEnvelope = Object.hasOwn(vooFile.assets ?? {}, maskId);
-    const maskEnvelopeLength = String(vooFile.assets?.[maskId] ?? "").length;
+    const envelopeHasMasks = baseIds.every((id) => Object.hasOwn(vooFile.assets ?? {}, editor.getNode(id).maskId));
     const reopened = await openVooProject({ store: useDesignStore.getState(), fileOrPath: new File([encodeVooBinary(vooFile)], "mask-mixed.voo") });
     if (!reopened?.success) throw new Error(`reopen failed: ${JSON.stringify(reopened)}`);
     await new Promise((resolve) => setTimeout(resolve, 1500));
     editor = window.__vooEditor;
-    const { getImageBlobMap } = await import("/src/storage/db.js");
-    const maskBlob = (await getImageBlobMap([maskId])).get(maskId);
-    const maskDecode = await (async () => {
-      try { const bitmap = await createImageBitmap(maskBlob); return { width: bitmap.width, height: bitmap.height, type: maskBlob?.type ?? null }; }
-      catch (error) { return { error: String(error?.message || error), type: maskBlob?.type ?? null, size: maskBlob?.size ?? null }; }
-    })();
-    const maskTools = editor.getMaskTools?.();
-    const directMask = maskTools?.maskSourceOf?.(editor.getNode(base.id)) ?? null;
-    const maskRead = () => editor.getNodeMask(editor.getNode(base.id));
-    const maskFirst = maskRead();
-    let maskReady = maskFirst;
-    for (let attempt = 0; attempt < 50 && !maskReady; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
-      maskReady = maskRead();
-    }
-    const maskReadyInfo = maskReady ? { width: maskReady.width, height: maskReady.height, naturalWidth: maskReady.naturalWidth, naturalHeight: maskReady.naturalHeight } : null;
     const after = await sample();
-    const attributeDiffs = Object.keys(before.attributes).filter((key) => JSON.stringify(before.attributes[key]) !== JSON.stringify(after.attributes[key])).map((key) => ({ key, before: before.attributes[key], after: after.attributes[key] }));
-    return { attributeDiffs, before, after,
+    return {
+      envelopeHasMasks,
       idsSame: JSON.stringify(before.ids) === JSON.stringify(after.ids),
-      attributesSame: JSON.stringify(before.attributes[base.id]) === JSON.stringify(after.attributes[base.id]),
-      mask: { maskId, maskInEnvelope, maskEnvelopeLength, maskInStore: Object.hasOwn(useDesignStore.getState().images ?? {}, maskId), maskBlob: Boolean(maskBlob), maskBlobSize: maskBlob?.size ?? null, maskFirstNull: !maskFirst, maskReadyInfo, maskDecode, directMask: directMask ? { width: directMask.width, height: directMask.height } : null, disposeStacks: (window.__bitmapDisposeStacks ?? []).slice(-3), maskDebug: (window.__bitmapDebug ?? []).filter((entry) => entry.key === maskId).slice(-20) },
-      baseSame: before.baseOpaque === after.baseOpaque,
-      wholeSame: before.wholeOpaque === after.wholeOpaque,
-      baseOpaque: before.baseOpaque, baseFirstAfter: after.baseFirst, canvasBefore: before.canvasOpaque, canvasAfter: after.canvasOpaque, wholeOpaque: before.wholeOpaque, wholeAfter: after.wholeOpaque };
+      attributesSame: baseIds.every((id) => JSON.stringify(before.attributes[id]) === JSON.stringify(after.attributes[id])),
+      opaqueSame: baseIds.every((id) => before.opaque[id] === after.opaque[id] && before.opaque[id] > 0),
+      wholeSame: before.whole === after.whole && before.whole > 0,
+      beforeOpaque: Object.values(before.opaque), afterOpaque: Object.values(after.opaque),
+      whole: [before.whole, after.whole],
+    };
   });
+  assert.equal(result.envelopeHasMasks, true, "mask assets missing from the .voo envelope");
   assert.equal(result.idsSame, true, "node ids changed");
-  assert.equal(result.attributesSame, true, "mask/radius/stroke/group attributes changed");
-  assert.equal(result.baseSame, true, `masked image changed: ${JSON.stringify(result)}`);
+  assert.equal(result.attributesSame, true, "mask/radius/stroke attributes changed");
+  assert.equal(result.opaqueSame, true, `masked image render changed: ${JSON.stringify(result)}`);
   assert.equal(result.wholeSame, true, `mixed document render changed: ${JSON.stringify(result)}`);
-  assert.ok(result.baseOpaque > 0 && result.wholeOpaque > 0);
-  console.log(JSON.stringify({ passed: ["mask/radius/stroke attributes", "masked image render", "mixed document render"], baseOpaque: result.baseOpaque, wholeOpaque: result.wholeOpaque }));
+  console.log(JSON.stringify({ passed: ["two masks in envelope", "attributes", "masked renders", "mixed document"], beforeOpaque: result.beforeOpaque, afterOpaque: result.afterOpaque, whole: result.whole }));
 });
