@@ -115,6 +115,41 @@ export function skillMatchesQuery(query, ...fields) {
   return tokens.every((token) => haystack.some((field) => field.includes(token)));
 }
 
+/** Splits text into matched/unmatched segments for the search highlight. */
+export function highlightMatches(text, query) {
+  const source = String(text ?? "");
+  const tokens = [...new Set(String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean))];
+  if (!source || !tokens.length) return [{ text: source, match: false }];
+  const lower = source.toLowerCase();
+  const ranges = [];
+  for (const token of tokens) {
+    let from = 0;
+    for (;;) {
+      const index = lower.indexOf(token, from);
+      if (index === -1) break;
+      ranges.push([index, index + token.length]);
+      from = index + token.length;
+    }
+  }
+  if (!ranges.length) return [{ text: source, match: false }];
+  ranges.sort((a, b) => a[0] - b[0]);
+  const merged = [];
+  for (const range of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && range[0] <= last[1]) last[1] = Math.max(last[1], range[1]);
+    else merged.push([...range]);
+  }
+  const segments = [];
+  let cursor = 0;
+  for (const [start, end] of merged) {
+    if (start > cursor) segments.push({ text: source.slice(cursor, start), match: false });
+    segments.push({ text: source.slice(start, end), match: true });
+    cursor = end;
+  }
+  if (cursor < source.length) segments.push({ text: source.slice(cursor), match: false });
+  return segments;
+}
+
 /** Filters the unified skills list and reports whether the empty state should show. */
 export function filterSkillsList({
   query = "",

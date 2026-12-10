@@ -89,6 +89,8 @@ export default {
   "agent.skills.pack.notFound": "该地址没有内容（404）。",
   "agent.skills.pack.notJson": "该地址没有返回 JSON 清单。",
   "agent.skills.pack.requestFailed": "请求失败，请检查地址后重试。",
+  "agent.skills.clearFilters": "清除筛选",
+  "agent.skills.showAllSources": "查看全部来源",
   "agent.skills.group.builtin": "内置",
   "agent.skills.group.installed": "已安装",
   "agent.skills.group.external": "外部包",

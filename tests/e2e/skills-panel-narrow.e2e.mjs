@@ -233,6 +233,26 @@ await withEditorBrowser(
       matching,
       "the badge shows the match count while searching",
     );
+    assert.ok(
+      (await page.getByTestId("agent-skills-presets").locator("mark").count()) > 0,
+      "matching text is highlighted",
+    );
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
+    assert.equal(await page.getByTestId("agent-skills-clear-filters").count(), 1, "an empty search suggests clearing it");
+    assert.equal(await page.getByTestId("agent-skills-show-all").count(), 1, "an empty search suggests all sources");
+    await page.getByTestId("agent-skills-clear-filters").click();
+    assert.equal(await page.getByTestId("agent-skills-empty").count(), 0, "clearing the filter restores the list");
+    await page.getByTestId("agent-skills-group-builtin").click();
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
+    await page.getByTestId("agent-skills-show-all").click();
+    assert.equal(
+      await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"),
+      "true",
+      "showing all sources expands the groups",
+    );
+
     await page.getByTestId("agent-skills-search").fill("");
     await page.getByTestId("agent-skills-groups-toggle-all").click();
     for (const group of ["builtin", "installed", "external"]) {

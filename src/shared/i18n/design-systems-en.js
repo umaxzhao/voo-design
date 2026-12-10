@@ -89,6 +89,8 @@ export default {
   "agent.skills.pack.notFound": "Nothing was found at that address (404).",
   "agent.skills.pack.notJson": "The address did not return a JSON manifest.",
   "agent.skills.pack.requestFailed": "The request failed. Check the address and try again.",
+  "agent.skills.clearFilters": "Clear filters",
+  "agent.skills.showAllSources": "Show all sources",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",

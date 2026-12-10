@@ -10,6 +10,7 @@ import {
   filterSkillsList,
   groupHeaderEdgeKey,
   groupSkillsBySource,
+  highlightMatches,
   installSkill,
   isSkillGroupExpanded,
   parseSkillMarkdown,
@@ -846,5 +847,34 @@ describe("fetchSkillPackJson", () => {
       ok: true,
       data,
     });
+  });
+});
+
+describe("highlightMatches", () => {
+  it("splits matched fragments case-insensitively", () => {
+    expect(highlightMatches("Frontend Design", "front")).toEqual([
+      { text: "Front", match: true },
+      { text: "end Design", match: false },
+    ]);
+    expect(highlightMatches("海报构图", "海报")).toEqual([
+      { text: "海报", match: true },
+      { text: "构图", match: false },
+    ]);
+  });
+
+  it("merges multiple tokens and overlapping ranges", () => {
+    expect(highlightMatches("swiss grid poster", "grid swiss")).toEqual([
+      { text: "swiss", match: true },
+      { text: " ", match: false },
+      { text: "grid", match: true },
+      { text: " poster", match: false },
+    ]);
+    expect(highlightMatches("aaaa", "aa aaa").filter((segment) => segment.match).map((segment) => segment.text)).toEqual(["aaaa"]);
+  });
+
+  it("returns one plain segment without a query or match", () => {
+    expect(highlightMatches("Anything", "")).toEqual([{ text: "Anything", match: false }]);
+    expect(highlightMatches("Anything", "zzz")).toEqual([{ text: "Anything", match: false }]);
+    expect(highlightMatches("", "x")).toEqual([{ text: "", match: false }]);
   });
 });

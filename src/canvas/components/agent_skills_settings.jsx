@@ -33,6 +33,7 @@ import {
   clearExternalPackForSkill,
   filterSkillsList,
   groupHeaderEdgeKey,
+  highlightMatches,
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
@@ -206,6 +207,19 @@ function SkillRemoveButton({ id, label, onRemove }) {
         {t("agent.skills.cancelRemove")}
       </button>
     </span>
+  );
+}
+
+function HighlightedText({ text, query }) {
+  const segments = highlightMatches(text, query);
+  return segments.map((segment, index) =>
+    segment.match ? (
+      <mark key={index} className="bg-transparent font-semibold text-[#a7ffd4]">
+        {segment.text}
+      </mark>
+    ) : (
+      <span key={index}>{segment.text}</span>
+    ),
   );
 }
 
@@ -721,7 +735,7 @@ export default function AgentSkillsSettings() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-1.5">
                     <span title={preset.name} className="truncate text-xs font-medium text-neutral-100">
-                      {preset.name}
+                      <HighlightedText text={preset.name} query={query} />
                     </span>
                     <SkillSourceBadge source={classifiedById.get(preset.id)?.source ?? "builtin"} />
                     {preset.sourceUrl ? (
@@ -739,7 +753,7 @@ export default function AgentSkillsSettings() {
                     ) : null}
                   </div>
                   <div title={t(preset.descriptionKey)} className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-neutral-400">
-                    {t(preset.descriptionKey)}
+                    <HighlightedText text={t(preset.descriptionKey)} query={query} />
                   </div>
                 </div>
               </div>
@@ -866,10 +880,10 @@ export default function AgentSkillsSettings() {
                 />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
-                    <span title={pack.name} className="truncate font-medium text-neutral-100">{pack.name}</span>
+                    <span title={pack.name} className="truncate font-medium text-neutral-100"><HighlightedText text={pack.name} query={query} /></span>
                     <SkillSourceBadge source={source} />
                   </div>
-                  <div title={t(pack.descriptionKey)} className="truncate text-[11px] text-neutral-400">{t(pack.descriptionKey)}</div>
+                  <div title={t(pack.descriptionKey)} className="truncate text-[11px] text-neutral-400"><HighlightedText text={t(pack.descriptionKey)} query={query} /></div>
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
@@ -955,9 +969,28 @@ export default function AgentSkillsSettings() {
         </>
       )}
       {skillsListEmpty && (
-        <p data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
-          {t("agent.skills.searchEmpty")}
-        </p>
+        <div data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
+          <p>{t("agent.skills.searchEmpty")}</p>
+          {query.trim() && (
+            <div className="mt-1 flex flex-wrap gap-2">
+              <button type="button" data-testid="agent-skills-clear-filters" className={LINK_BUTTON_CLASS} onClick={() => setQuery("")}>
+                {t("agent.skills.clearFilters")}
+              </button>
+              <button
+                type="button"
+                data-testid="agent-skills-show-all"
+                className={LINK_BUTTON_CLASS}
+                onClick={() => {
+                  setQuery("");
+                  setCollapsedGroups([]);
+                  persist("agent.skillGroupCollapsed", []);
+                }}
+              >
+                {t("agent.skills.showAllSources")}
+              </button>
+            </div>
+          )}
+        </div>
       )}
       </div>
 
