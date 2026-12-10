@@ -104,9 +104,14 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       originalImageHeight: imageAsset.height ?? 0,
     }];
   }
-  if (!isCssGradient(fill)) return solidPaints(fill).map((paint) => ({
-    ...paint, opacity: paint.opacity * opacity, visible, blendMode: blend,
-  }));
+  if (!isCssGradient(fill)) {
+    // Build the paint once with its final opacity and blend, instead of
+    // constructing a default paint and copying it.
+    const color = parseHexColor(fill);
+    if (!color) return [];
+    return [{ type: "SOLID", color: { r: color.r, g: color.g, b: color.b, a: 1 },
+      opacity: color.a * opacity, visible, blendMode: blend }];
+  }
   const gradient = parseGradient(fill);
   // Native Figma paints have no representation for the SVG mesh composite.
   // Report this through figSaveLosses instead of failing on absent ramp stops.
