@@ -47,8 +47,8 @@ function mountShortcuts(onTogglePanels) {
   };
 }
 
-describe("editor Tab navigation", () => {
-  it("toggles the side panels from the canvas", () => {
+describe("editor Tab navigation stays native", () => {
+  it("does not claim Tab from the canvas body", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
     const target = Object.assign(new HTMLElement(), {
@@ -57,8 +57,8 @@ describe("editor Tab navigation", () => {
     });
     const event = shortcuts.dispatch(target);
 
-    expect(onTogglePanels).toHaveBeenCalledTimes(1);
-    expect(event.preventDefault).toHaveBeenCalled();
+    expect(onTogglePanels).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
     shortcuts.cleanup();
   });
 
@@ -76,7 +76,7 @@ describe("editor Tab navigation", () => {
     shortcuts.cleanup();
   });
 
-  it("takes Tab away from controls so it cannot select objects", () => {
+  it("does not take Tab away from controls", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
     const target = Object.assign(new HTMLElement(), {
@@ -88,8 +88,8 @@ describe("editor Tab navigation", () => {
     });
     const event = shortcuts.dispatch(target);
 
-    expect(onTogglePanels).toHaveBeenCalledTimes(1);
-    expect(event.preventDefault).toHaveBeenCalled();
+    expect(onTogglePanels).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
     shortcuts.cleanup();
   });
 

@@ -3332,6 +3332,9 @@ export default function ImageEditor({ agentVisible = false, visible = true }) {
           data-testid="editor-media-file-input"
           className="pointer-events-none absolute bottom-0 left-0 h-px w-px overflow-hidden opacity-0"
           aria-label={t("editor.menu.importMedia")}
+          // The menu drives the picker programmatically; an invisible input
+          // must not become a keyboard Tab stop.
+          tabIndex={-1}
           onChange={(event) => {
             const files = Array.from(event.target.files ?? []);
             event.target.value = "";

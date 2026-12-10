@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { isNonTextControlTarget, isTextEditingTarget } from "../shared/dom_targets.js";
 import { handleExportShortcut } from "./editor/export_shortcut.js";
 import { MAGNETIC_LASSO_SHORTCUT_ACTION, magneticLassoShortcutAction } from "../shared/editor-shortcut-pipeline.js";
 import { handleOverlayShortcut, shortcutTargetContext } from "./editor-shortcut-target.js";
@@ -19,28 +18,6 @@ const EDITOR_NATIVE_CONTROL_SELECTOR =
 // End keyboard previews before the engine's passive snapshot/dispose cleanup.
 const useShortcutLifecycle = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
-/**
- * Tab is reserved for showing/hiding the side panels on the editor page; it
- * must not walk focus into layers or other canvas objects. Text entry,
- * non-text controls, dialogs and menus keep their native keys.
- */
-function handlePanelTab(event, context) {
-  if (!context.onTogglePanels || context.modalOpen) return false;
-  if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return false;
-  if (event.key !== "Tab" || event.isComposing) return false;
-  if (
-    event.target.closest?.(
-      "[data-presentation-overlay], [data-modal-overlay], [data-floating-surface], [role='dialog'], [role='menu'], [data-settings-drawer], [data-testid='editor-layers-panel'], [data-testid='editor-properties-panel']",
-    )
-  )
-    return false;
-  if (isTextEditingTarget(event.target) || isNonTextControlTarget(event.target)) return false;
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (!event.repeat) context.onTogglePanels();
-  return true;
-}
-
 /** Ordered stages retain ownership: a handled key never falls into another tool. */
 function routeKeyDown(event, context) {
   if (!context.engine || context.enabled === false) return;
@@ -57,7 +34,7 @@ function routeKeyDown(event, context) {
 /** Register capture listeners once per engine, while callbacks stay current. */
 export function useEditorShortcuts(options) {
   const { engine, enabled = true, tool, canvasType: propCanvasType = null,
-    targetNodeId = null, modalOpen = false, onTogglePanels } = options;
+    targetNodeId = null, modalOpen = false } = options;
   const currentCanvasType = propCanvasType ?? engine?.doc?.canvasType ??
     (typeof engine?.getCanvasType === "function" ? engine.getCanvasType() : null) ??
     (typeof engine?.getDocument === "function" ? engine.getDocument()?.canvasType : null);
@@ -103,10 +80,10 @@ export function useEditorShortcuts(options) {
 
   useShortcutLifecycle(() => {
     if (!enabled) return undefined;
-    // One capture keydown listener owns every editor shortcut, including Tab.
-    // It reads the live engine so switching documents never re-registers it.
+    // One capture keydown listener owns every editor shortcut. Tab is never
+    // claimed here so an external keyboard can move focus through the chrome;
+    // it reads the live engine so switching documents never re-registers it.
     const onKeyDown = (event) => {
-      if (handlePanelTab(event, latestRef.current)) return;
       routeKeyDown(event, latestRef.current);
     };
     const onKeyUp = (event) => {
