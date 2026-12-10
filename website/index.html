@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>VOO Create: AI驱动的创意平台</title>
-<meta name="description" content="AI驱动的创意平台。召唤你的专属Design Bot，和你一起产出好的作品。">
+<title>VOO Create · 在画布上用 AI 做设计</title>
+<meta name="description" content="用 AI 在画布上设计。让 Design Bot 生成可编辑的图层，再继续调整文字和布局。">
 <meta property="og:type" content="website">
-<meta property="og:title" content="VOO Create: AI驱动的创意平台">
-<meta property="og:description" content="召唤你的专属Design Bot，和你一起产出好的作品。">
+<meta property="og:title" content="VOO Create · 在画布上用 AI 做设计">
+<meta property="og:description" content="用 AI 在画布上设计。让 Design Bot 生成可编辑的图层，再继续调整文字和布局。">
 <meta property="og:image" content="share.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/voo-mark.svg" type="image/svg+xml">
@@ -213,7 +213,7 @@
   background: #242424;
 }
 
-/* SCREEN 1: Centered Monumental Slogan + Crisp Framed Real VOO Editor */
+/* Hero message and product gallery */
 .hero--architect {
   --h: 1;
   --hm: 1;
@@ -221,14 +221,14 @@
   min-height: 100svh;
   background-color: #000000;
   overflow-x: clip;
-  padding-top: calc(var(--nav) + 96px);
+  padding-top: calc(var(--nav) + clamp(44px, 4vw, 64px));
   padding-bottom: 84px;
 }
 .hero--architect > .wrap > .hero-text {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 72px;
+  gap: 36px;
   height: auto;
 }
 .hero-masthead {
@@ -257,10 +257,6 @@
   color: var(--p-muted);
   text-wrap: pretty;
 }
-.hero-masthead p strong {
-  color: var(--p-ink);
-  font-weight: 400;
-}
 .hero-actions {
   display: flex;
   flex-wrap: wrap;
@@ -272,7 +268,7 @@
 
 /* One-click CLI install command bar (flat surface, no border stroke) */
 .cli-wrap {
-  margin-top: 20px;
+  margin: 36px auto 0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -338,10 +334,11 @@
   display: block;
   flex: none;
 }
-.hero-masthead .cli-note {
+.cli-note {
   margin: 0;
-  max-width: none;
-  white-space: nowrap;
+  max-width: 48ch;
+  text-align: center;
+  text-wrap: balance;
   font-size: 13px;
   line-height: 1.4;
   color: var(--p-muted);
@@ -351,123 +348,41 @@
   font-family: var(--font-mono);
 }
 
-/* Real VOO Editor Stage: tight aspect-ratio frame with radial-masked grid halo around the screenshot */
-.voo-real-stage {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.voo-real-stage::before {
-  content: "";
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: min(1320px, 120vw);
-  height: 158%;
-  min-height: 540px;
-  transform: translate(-50%, -50%);
-  pointer-events: none;
-  z-index: 0;
-  background-image:
-    linear-gradient(to right, rgba(255, 255, 255, 0.11) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(255, 255, 255, 0.11) 1px, transparent 1px),
-    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.065), transparent 62%);
-  background-size: 28px 28px, 28px 28px, 100% 100%;
-  background-position: center center;
-  -webkit-mask-image: radial-gradient(ellipse 50% 52% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.72) 52%, transparent 76%);
-  mask-image: radial-gradient(ellipse 50% 52% at 50% 50%, #000 0%, rgba(0, 0, 0, 0.72) 52%, transparent 76%);
-}
-.voo-frame {
-  position: relative;
-  z-index: 1;
+/* The editor anchors the gallery, with work examples alongside it. */
+.hero-gallery {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr);
+  gap: 12px;
   width: min(1160px, 100%);
-  aspect-ratio: 2478 / 1548;
-  overflow: visible;
-  background: transparent;
 }
-.voo-frame img {
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
+.hero-gallery img {
   display: block;
-  filter: drop-shadow(0 24px 64px rgba(0, 0, 0, 0.85));
+  width: 100%;
+  height: auto;
 }
-
-/* Collaborative AI Bot Cursors overlaid on the real canvas */
-.voo-cursors {
+.hero-gallery__editor {
+  align-self: start;
+}
+.hero-gallery__examples {
+  display: grid;
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  min-height: 0;
+}
+.hero-gallery__example {
+  position: relative;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 12px;
+  background: #171717;
+}
+.hero-gallery__example img {
   position: absolute;
   inset: 0;
-  pointer-events: none;
-  z-index: 3;
-}
-.ai-cursor {
-  position: absolute;
-  left: var(--cx);
-  top: var(--cy);
-  display: inline-flex;
-  align-items: flex-start;
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
-  will-change: transform;
-}
-.ai-cursor__arrow {
-  width: 16px;
-  height: 18px;
-  display: block;
-  flex: none;
-}
-.ai-cursor__tag {
-  margin-top: 12px;
-  margin-left: -2px;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 8px 3px 4px;
-  border-radius: 999px;
-  background: var(--cc);
-  color: #ffffff;
-  font: 500 11px/1 var(--font-mono);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-}
-.ai-cursor__tag svg {
-  width: 15px;
-  height: 15px;
-  display: block;
-  flex: none;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .ai-cursor--voo {
-    animation: cursor-voo 7.5s cubic-bezier(0.42, 0, 0.25, 1) infinite;
-  }
-  .ai-cursor--hex {
-    animation: cursor-hex 9s cubic-bezier(0.42, 0, 0.25, 1) infinite;
-  }
-  .ai-cursor--mint {
-    animation: cursor-mint 8.2s cubic-bezier(0.42, 0, 0.25, 1) infinite;
-  }
-}
-@keyframes cursor-voo {
-  0%, 100% { transform: translate(0, 0); }
-  35% { transform: translate(22px, -10px); }
-  70% { transform: translate(-12px, 8px); }
-}
-@keyframes cursor-hex {
-  0%, 100% { transform: translate(0, 0); }
-  40% { transform: translate(-24px, -12px); }
-  75% { transform: translate(14px, 6px); }
-}
-@keyframes cursor-mint {
-  0%, 100% { transform: translate(0, 0); }
-  45% { transform: translate(16px, 12px); }
-  80% { transform: translate(-10px, -8px); }
-}
-@media (max-width: 639px) {
-  .ai-cursor__arrow { width: 12px; height: 14px; }
-  .ai-cursor__tag { margin-top: 9px; padding: 2px 6px 2px 3px; font-size: 10px; }
-  .ai-cursor__tag svg { width: 12px; height: 12px; }
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
 }
 
 /* SCREEN 2: Clustered Organic Bot Ensemble (hover to reveal) + Concise Notes + Quiet Footer */
@@ -690,10 +605,6 @@ footer.closing.architect-screen-2 > .wrap {
     display: inline-grid !important;
     place-items: center;
   }
-  .voo-frame {
-    height: auto;
-    width: 100%;
-  }
   .squad-notes {
     grid-template-columns: 1fr;
     gap: 18px;
@@ -742,7 +653,7 @@ footer.closing.architect-screen-2 > .wrap {
   }
   .hero--architect > .wrap > .hero-text {
     height: auto;
-    gap: 44px;
+    gap: 28px;
   }
   .hero-masthead {
     align-items: center;
@@ -801,28 +712,24 @@ footer.closing.architect-screen-2 > .wrap {
     font-size: 12.5px;
     flex: none;
   }
-  .hero-masthead .cli-note {
+  .cli-note {
     font-size: 12.5px;
     line-height: 1.55;
     max-width: 34ch;
     white-space: normal;
   }
-  .voo-real-stage {
-    flex: none;
-    container-type: normal;
-    width: 100%;
+  .hero-gallery {
+    grid-template-columns: 1fr;
+    gap: 8px;
   }
-  .voo-real-stage::before {
-    width: 112vw;
-    height: 185%;
-    min-height: 270px;
-    background-size: 22px 22px, 22px 22px, 100% 100%;
-    -webkit-mask-image: radial-gradient(circle at 50% 50%, #000 0%, rgba(0, 0, 0, 0.65) 45%, transparent 72%);
-    mask-image: radial-gradient(circle at 50% 50%, #000 0%, rgba(0, 0, 0, 0.65) 45%, transparent 72%);
+  .hero-gallery__examples {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: none;
+    gap: 8px;
   }
-  .voo-frame {
-    width: 100%;
-    height: auto;
+  .hero-gallery__example {
+    aspect-ratio: 4 / 3;
+    border-radius: 8px;
   }
   footer.closing.architect-screen-2 {
     --hm: 1;
@@ -958,8 +865,6 @@ footer.closing.architect-screen-2 > .wrap {
 <script src="assets/backgrounds/backgrounds.js"></script>
 </head>
 <body>
-<!-- type: software
-     deal: Centered monumental slogan + framed real VOO Design editor + clustered hover-reveal Bot ensemble, Intel One Mono, 2 screens total -->
 
 <header class="nav" id="site-nav">
   <div class="wrap nav__bar">
@@ -982,55 +887,30 @@ footer.closing.architect-screen-2 > .wrap {
 </header>
 
 <main id="top">
-  <!-- SCREEN 1: MONUMENTAL SLOGAN + CRISP FRAMED REAL VOO EDITOR -->
+  <!-- Product introduction -->
   <section class="hero hero--architect" data-enter aria-labelledby="hero-h">
     <div class="wrap">
       <div class="hero-text">
         <div class="hero-masthead">
-          <h1 id="hero-h" data-i18n="heroTitle">AI驱动的创意平台</h1>
-          <p data-i18n="heroLead"><strong>召唤你的专属Design Bot，</strong>和你一起产出好的作品。</p>
+          <h1 id="hero-h" data-i18n="heroTitle">在画布上用 AI 做设计</h1>
+          <p data-i18n="heroLead">框选一块区域，让 Design Bot 生成可编辑的图层。文字、布局和样式都能接着改。</p>
           <div class="hero-actions">
-            <a class="btn btn--primary" data-download-cta href="/downloads/">下载客户端</a>
-            <a class="desktop-link" href="https://voo.run/editor/" data-i18n="ctaPrimary">在线体验</a>
-          </div>
-          <div class="cli-wrap">
-            <div class="cli-bar" role="group" aria-label="命令行安装插件">
-              <span class="cli-bar__prompt" aria-hidden="true">$</span>
-              <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
-              <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-                <span id="cli-copy-label">复制</span>
-              </button>
-            </div>
-            <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
+            <a class="btn btn--primary" href="https://voo.run/editor/" data-i18n="ctaPrimary">在线体验</a>
+            <a class="desktop-link" data-download-cta href="/downloads/">下载客户端</a>
           </div>
         </div>
 
-        <div class="voo-real-stage">
-          <div class="voo-frame">
-            <img src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" alt="VOO Create 真实编辑器界面：薄荷绿外框、深色图层树、属性面板、画布上的 Solaris Horizon 海报与右下角 Design Bot 交互坞站">
-            <div class="voo-cursors" aria-hidden="true">
-              <div class="ai-cursor ai-cursor--voo" style="--cx:45%;--cy:41%;--cc:#9B5CFF;">
-                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#9B5CFF" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                <span class="ai-cursor__tag">
-                  <svg viewBox="0 0 64 64" fill="none"><path d="M 32 4 C 52 4 60 12 60 32 C 60 52 52 60 32 60 C 12 60 4 52 4 32 C 4 12 12 4 32 4 Z" fill="rgba(0,0,0,0.22)"/><rect x="21" y="21" width="5.2" height="15" rx="2.6" fill="#FFFFFF" transform="rotate(-14 23.6 28.5)"/><rect x="37.8" y="21" width="5.2" height="15" rx="2.6" fill="#FFFFFF" transform="rotate(14 40.4 28.5)"/></svg>
-                  <span>Voo</span>
-                </span>
-              </div>
-              <div class="ai-cursor ai-cursor--hex" style="--cx:56%;--cy:64%;--cc:#FF6B00;">
-                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#FF6B00" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                <span class="ai-cursor__tag">
-                  <svg viewBox="0 0 64 64" fill="none"><path d="M 28.5 5.8 C 30.7 4.5 33.3 4.5 35.5 5.8 L 53.5 16.2 C 55.7 17.5 57 19.8 57 22.3 L 57 41.7 C 57 44.2 55.7 46.5 53.5 47.8 L 35.5 58.2 C 33.3 59.5 30.7 59.5 28.5 58.2 L 10.5 47.8 C 8.3 46.5 7 44.2 7 41.7 L 7 22.3 C 7 19.8 8.3 17.5 10.5 16.2 Z" fill="rgba(0,0,0,0.22)"/><rect x="21" y="27.5" width="6" height="6" rx="1.2" fill="#FFFFFF"/><rect x="37" y="27.5" width="6" height="6" rx="1.2" fill="#FFFFFF"/></svg>
-                  <span>Hex</span>
-                </span>
-              </div>
-              <div class="ai-cursor ai-cursor--mint" style="--cx:35%;--cy:52%;--cc:#0FA990;">
-                <svg class="ai-cursor__arrow" viewBox="0 0 18 20" fill="none"><path d="M2 1.5L16 10.2L9.2 11.4L6.2 18L2 1.5Z" fill="#0FA990" stroke="#0a0a0a" stroke-width="1.4" stroke-linejoin="round"/></svg>
-                <span class="ai-cursor__tag">
-                  <svg viewBox="0 0 64 64" fill="none"><circle cx="32" cy="32" r="27" fill="rgba(0,0,0,0.22)"/><circle cx="24" cy="29" r="3.5" fill="#FFFFFF"/><circle cx="40" cy="29" r="3.5" fill="#FFFFFF"/></svg>
-                  <span>Mint</span>
-                </span>
-              </div>
+        <div class="hero-gallery">
+          <img class="hero-gallery__editor" src="assets/voo-editor-real.png?v=4" width="2478" height="1548" fetchpriority="high" data-i18n-alt="altEditor" alt="带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报">
+          <div class="hero-gallery__examples">
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-poster.webp" width="720" height="540" decoding="async" data-i18n-alt="altPoster" alt="FORM 橙黑字体海报">
+            </div>
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-dashboard.webp" width="720" height="540" decoding="async" data-i18n-alt="altDashboard" alt="PULSE 绿色数据仪表盘">
+            </div>
+            <div class="hero-gallery__example">
+              <img src="assets/showcase-music.webp" width="720" height="450" decoding="async" data-i18n-alt="altMusic" alt="深色音乐发现界面和渐变专辑封面">
             </div>
           </div>
         </div>
@@ -1066,6 +946,17 @@ footer.closing.architect-screen-2 > .wrap {
           <h3 data-i18n="fact3Title">桌面和网页都能用</h3>
           <p data-i18n="fact3Desc">有macOS、Windows、Linux客户端，文件用.voo存在本地。</p>
         </div>
+      </div>
+      <div class="cli-wrap">
+        <div class="cli-bar" role="group" aria-label="命令行安装插件">
+          <span class="cli-bar__prompt" aria-hidden="true">$</span>
+          <code class="cli-bar__code" id="cli-cmd">npx -y voo-create install</code>
+          <button type="button" class="cli-bar__copy" id="cli-copy-btn" aria-label="复制安装命令">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+            <span id="cli-copy-label">复制</span>
+          </button>
+        </div>
+        <p class="cli-note" data-i18n="cliNote">也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用</p>
       </div>
     </div>
 
@@ -1185,8 +1076,12 @@ footer.closing.architect-screen-2 > .wrap {
       skip: "跳到主要内容",
       ctaPrimary: "在线体验",
       ctaDownload: "下载客户端",
-      heroTitle: "AI驱动的创意平台",
-      heroLead: "<strong>召唤你的专属Design Bot，</strong>和你一起产出好的作品。",
+      heroTitle: "在画布上用 AI 做设计",
+      heroLead: "框选一块区域，让 Design Bot 生成可编辑的图层。文字、布局和样式都能接着改。",
+      altEditor: "带薄荷绿外框的 VOO Create 编辑器，正在编辑 Solaris Horizon 海报",
+      altPoster: "FORM 橙黑字体海报",
+      altDashboard: "PULSE 绿色数据仪表盘",
+      altMusic: "深色音乐发现界面和渐变专辑封面",
       cliNote: "也可以安装在Claude Code、Codex、Antigravity里，输入 <code>/voo</code> 调用",
       squadTitle: "把画布交给它们",
       squadLead: "<strong>每个Bot都有自己的角色，</strong>它的职责由你定义。",
@@ -1206,8 +1101,12 @@ footer.closing.architect-screen-2 > .wrap {
       skip: "Skip to content",
       ctaPrimary: "Try online",
       ctaDownload: "Download app",
-      heroTitle: "The AI-powered creative platform",
-      heroLead: "<strong>Summon your own Design Bot</strong> to create great work together.",
+      heroTitle: "Design with AI on the canvas",
+      heroLead: "Select an area and let a Design Bot create editable layers. Keep refining the text, layout, and styling.",
+      altEditor: "VOO Create editor with a mint-green frame and the Solaris Horizon poster on canvas",
+      altPoster: "FORM typography poster in orange and black",
+      altDashboard: "PULSE analytics dashboard in green",
+      altMusic: "Dark music discovery interface with gradient album covers",
       cliNote: "Or install into Claude Code, Codex, or Antigravity and type <code>/voo</code>",
       squadTitle: "Hand off the canvas",
       squadLead: "<strong>Each Bot handles its own craft,</strong> or build your own anytime.",
@@ -1330,6 +1229,9 @@ footer.closing.architect-screen-2 > .wrap {
   function applyLang() {
     document.documentElement.lang = lang === "zh" ? "zh-CN" : "en";
     langBtn.textContent = lang === "zh" ? "EN" : "中文";
+    document.querySelectorAll("[data-i18n-alt]").forEach((img) => {
+      img.alt = COPY[lang][img.dataset.i18nAlt];
+    });
     document.querySelectorAll("[data-i18n]").forEach((el) => {
       const k = el.dataset.i18n;
       if (COPY[lang][k]) el.innerHTML = COPY[lang][k];

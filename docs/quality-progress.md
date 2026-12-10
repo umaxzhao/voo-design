@@ -1325,3 +1325,9 @@ Mac Intel/Apple Silicon 已签名、公证；Windows 未签名。
 `scripts/build-agent-plugin.mjs` 会因已安装的 `lucide-react` 1.59.0 不再导出 `__iconData` 而失败，属既有依赖漂移，
 本次产物用临时解析垫片构建。`docs/quality-progress.md` 顶部当时存在其他并行工作的合并冲突标记，本节只追加在文件末尾。
 详细证据见 [DSH 插件市场审查](dsh-plugin-market.md)。
+
+### 2026-12-10 · 官网首屏作品展示
+
+- 范围为独立官网 `website/`，编辑器模块目录不覆盖此入口。保留真实编辑器截图和薄荷绿外框，新增三张既有作品预览。桌面端使用侧栏，窄屏显示在主图下方。CLI 安装移至能力说明下方。
+- Chromium 从 HTTP 入口覆盖 1440、1024、768、390 和 320 px。修改前在四图断言处失败（实际一张）。修改后五个宽度均验证四张图片加载、页面无横向溢出、中英文切换、图片替代文本、两个主入口及 CLI 复制。1440×900 的四张图片都在首屏内。设计 lint 通过。
+- 本地证据为 `/tmp/voo-hero-before.log` 和 `/tmp/voo-hero-after.log`。验证首页 SHA-256 为 `311f027a4e1112bf48c8f7a8ae573eb66a294f3038d4767cc71d4b5dada460c6`，基础提交为 `4a0129fd`。本次未覆盖 Safari、原生移动设备、安装包实际下载与编辑器回归。
