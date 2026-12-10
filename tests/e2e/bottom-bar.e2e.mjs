@@ -45,7 +45,23 @@ await withEditorBrowser(async ({ page }) => {
   await page.evaluate(() => window.__vooEditor.moveNodeBy("status-node", 10, 0, { commit: true }));
   await page.waitForFunction(() => document.querySelector('[data-testid="editor-save-status"]')?.textContent === "Unsaved", null, { timeout: 5000 });
   assert.equal(await page.getByTestId("editor-save-status").getAttribute("aria-live"), "polite");
-  // Returning to "Saved" needs a real save; this browser probe does not open a file dialog.
+  // Drive the real save path: a fake File System Access handle captures the
+  // written bytes, and the save action clears the dirty flag.
+  await page.evaluate(() => {
+    window.__savedBytes = 0;
+    window.showSaveFilePicker = async () => ({
+      name: "bottom-bar-probe.voo",
+      createWritable: async () => ({
+        write: async (bytes) => { window.__savedBytes = bytes?.length ?? bytes?.byteLength ?? 0; },
+        close: async () => {},
+      }),
+    });
+    window.dispatchEvent(new CustomEvent("voo:file-save"));
+  });
+  await page.waitForFunction(() => document.querySelector('[data-testid="editor-save-status"]')?.textContent === "Saved", null, { timeout: 15000 });
+  assert.ok(await page.evaluate(() => window.__savedBytes) > 0, "save wrote bytes");
+  await page.waitForTimeout(1000);
+  assert.equal(await page.getByTestId("editor-save-status").innerText(), "Saved", "Saved state persists");
 
-  console.log(JSON.stringify({ passed: ["zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "cursor coordinates", "selection status", "multi-selection", "real dirty indicator"], initial, zoom: [before, after], cursor: expected }));
+  console.log(JSON.stringify({ passed: ["zoom percent text", "aria-live", "keyboard zoom", "keyboard reset", "cursor coordinates", "selection status", "multi-selection", "real dirty indicator", "real save clears it"], initial, zoom: [before, after], cursor: expected }));
 });
