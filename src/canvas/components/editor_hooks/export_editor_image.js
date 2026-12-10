@@ -281,12 +281,16 @@ export async function exportEditorImage({
       });
     } else if (format === "fig") {
       const selectedNodes = selectedExportNodes(editorDocument, selectedIds);
-      const [{ createFigmaExportTemplate }, { buildFigContainer }, { serializeFigArchive }] =
-        await Promise.all([import("../../figma/figma-schema.js"), import("../../figma/voo-to-fig.js"), import("../../figma/fig-file.js")]);
+      const [{ createFigmaExportTemplate }, { buildFigContainer }, { serializeFigArchive },
+        { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+        import("../../figma/figma-schema.js"), import("../../figma/voo-to-fig.js"), import("../../figma/fig-file.js"),
+        import("../../figma/figma-image-assets.js"), import("../../store/project_io.js")]);
       const template = await createFigmaExportTemplate();
       const targetName = exportTargetName(name, range, editorDocument.nodes, selectedIds);
-      const container = buildFigContainer({ ...editorDocument, nodes: selectedNodes }, template, { pageName: targetName });
-      const bytes = await serializeFigArchive(container, { name: targetName });
+      const scene = { ...editorDocument, nodes: selectedNodes };
+      const imageAssets = await collectFigmaImageAssets(scene, readRequiredAsset);
+      const container = buildFigContainer(scene, template, { pageName: targetName, imageAssets });
+      const bytes = await serializeFigArchive(container, { name: targetName, images: imageAssets });
       dataUrl = bytesToDataUrl(new Uint8Array(bytes), "application/octet-stream");
     } else {
       const exported = await (
@@ -328,11 +332,14 @@ export async function exportEditorImage({
     if (typeof engine.exportFig === "function") {
       bytes = await engine.exportFig();
     } else {
-      const [{ createFigmaExportTemplate }, { buildFigContainer }, { serializeFigArchive }] =
-        await Promise.all([import("../../figma/figma-schema.js"), import("../../figma/voo-to-fig.js"), import("../../figma/fig-file.js")]);
+      const [{ createFigmaExportTemplate }, { buildFigContainer }, { serializeFigArchive },
+        { collectFigmaImageAssets }, { readRequiredAsset }] = await Promise.all([
+        import("../../figma/figma-schema.js"), import("../../figma/voo-to-fig.js"), import("../../figma/fig-file.js"),
+        import("../../figma/figma-image-assets.js"), import("../../store/project_io.js")]);
       const template = await createFigmaExportTemplate();
-      const container = buildFigContainer(editorDocument, template, { pageName: name || "Page 1" });
-      bytes = await serializeFigArchive(container, { name });
+      const imageAssets = await collectFigmaImageAssets(editorDocument, readRequiredAsset);
+      const container = buildFigContainer(editorDocument, template, { pageName: name || "Page 1", imageAssets });
+      bytes = await serializeFigArchive(container, { name, images: imageAssets });
     }
     signal?.throwIfAborted();
     dataUrl = bytesToDataUrl(new Uint8Array(bytes), "application/octet-stream");
