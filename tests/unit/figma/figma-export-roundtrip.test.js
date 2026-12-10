@@ -665,6 +665,22 @@ it("keeps a layer's export presets", async () => {
   ]);
 });
 
+it("keeps blend and opacity per layer inside groups", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 300, opacity: 0.5, blendMode: "multiply" },
+    { id: "g", name: "Inner", kind: "group", parentId: "f", x: 0, y: 0, width: 100, height: 100, opacity: 0.5, blendMode: "screen" },
+    { id: "c1", name: "C1", kind: "rect", parentId: "g", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", opacity: 0.25, blendMode: "overlay" },
+    { id: "c2", name: "C2", kind: "rect", parentId: "g", x: 20, y: 0, width: 10, height: 10, fill: "#00ff00" },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
+  expect(byName.Frame).toMatchObject({ blendMode: "multiply", opacity: 0.5 });
+  expect(byName.Inner).toMatchObject({ blendMode: "screen", opacity: 0.5 });
+  // A child keeps its own values instead of inheriting the group's.
+  expect(byName.C1).toMatchObject({ blendMode: "overlay", opacity: 0.25 });
+  expect(byName.C2).toMatchObject({ blendMode: "source-over", opacity: 1 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
