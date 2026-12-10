@@ -416,7 +416,8 @@ function encodeFigmaPath(path) {
       if (index >= tokens.length || /^[A-Za-z]$/.test(tokens[index])) throw new Error("fig-path-command-incomplete");
       const buffer = new ArrayBuffer(4);
       new DataView(buffer).setFloat32(0, Number(tokens[index++]), true);
-      encoded.push(...new Uint8Array(buffer));
+      const bytes = new Uint8Array(buffer);
+      encoded.push(bytes[0], bytes[1], bytes[2], bytes[3]);
     }
   }
   return new Uint8Array(encoded);
@@ -427,7 +428,8 @@ function encodeVectorNetwork(contours, textStartSegment = -1) {
   const segments = [];
   for (const contour of contours) {
     const start = vertices.length;
-    vertices.push(...contour.anchors);
+    // A long contour cannot be spread into push: it overflows the call stack.
+    for (const anchor of contour.anchors) vertices.push(anchor);
     for (let index = 0; index < contour.anchors.length - 1; index += 1) {
       segments.push({ start: start + index, end: start + index + 1,
         startTangent: contour.anchors[index].out, endTangent: contour.anchors[index + 1].in });

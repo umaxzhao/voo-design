@@ -202,6 +202,14 @@ describe("VOO to Figma writer", () => {
     expect(canvas.backgroundColor.r).toBeCloseTo(16 / 255);
   });
 
+  it("writes a path with more anchors than a spread can carry", async () => {
+    const points = Array.from({ length: 150000 }, (_, i) => ({ x: i % 1000, y: Math.floor(i / 1000), close: i === 149999 }));
+    const container = buildFigContainer({ nodes: [{ id: "p", kind: NODE_KIND.PATH, name: "Long", x: 0, y: 0, width: 1000, height: 1000, fill: "#ff0000", points }] }, await createFigmaExportTemplate());
+    const layer = container.message.nodeChanges.find((node) => node.name === "Long");
+    expect(layer.type).toBe("VECTOR");
+    expect(layer.vectorData.normalizedSize).toEqual({ x: 1000, y: 1000 });
+  });
+
   it("reports text, lost fills and extra pages before a save", () => {
     const losses = figSaveLosses(SCENE, { pageCount: 2 });
     expect(losses.map((loss) => loss.key)).toEqual(["save.loss.pages"]);
