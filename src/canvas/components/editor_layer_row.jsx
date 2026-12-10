@@ -58,6 +58,7 @@ export default function EditorLayerRow({
       aria-selected={rowSelected}
       {...draggable ? {
         "data-layer-row": true,
+        "aria-keyshortcuts": "Meta+BracketRight Meta+BracketLeft Control+BracketRight Control+BracketLeft",
         "data-layer-row-id": object.id,
         "data-layer-row-position": position,
         "data-layer-parent-id": object.parentId ?? ""
