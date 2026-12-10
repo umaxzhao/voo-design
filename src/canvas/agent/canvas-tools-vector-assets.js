@@ -63,7 +63,7 @@ function extractSvg(text) {
   return source.slice(start, end + 6);
 }
 export async function generateVector(args = {}, context = {}) {
-  const editor = requireEditor();
+  const editor = requireEditor(context);
   const assertTarget = assetTargetGuard(editor, context.signal);
   const prompt = String(args.prompt ?? "").trim();
   if (!prompt) invalidArgs(TOOL_ERROR.INVALID_ARGS, "prompt is required.");

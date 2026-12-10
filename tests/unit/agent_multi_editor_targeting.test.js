@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { executeCanvasTool } from "../../src/canvas/agent/canvas_tools.js";
+import { useDesignStore } from "../../src/store/design_store.js";
 
 /**
  * Multi-bot / multi-artboard sessions can have more than one editor engine
@@ -55,6 +56,7 @@ describe("canvas tools read the explicitly targeted editor", () => {
 
   afterEach(() => {
     globalThis.window = previousWindow;
+    useDesignStore.setState({ editorBridges: {}, editingNodeId: null });
   });
 
   it("inspect_layer_tree inspects the editor passed in the tool context", async () => {
@@ -63,6 +65,17 @@ describe("canvas tools read the explicitly targeted editor", () => {
       {},
       { editor: activeEngine },
     );
+    expect(result.totalCount).toBe(1);
+    expect(result.layers?.[0]?.name).toBe("QA-dot");
+  });
+
+  it("resolves the bridge of the page being edited without an explicit editor", async () => {
+    const bridges = {
+      "page-active": { engine: activeEngine },
+      "page-other": { engine: globalThis.window.__vooEditor },
+    };
+    useDesignStore.setState({ editorBridges: bridges, editingNodeId: "page-active" });
+    const result = await executeCanvasTool("inspect_layer_tree", {});
     expect(result.totalCount).toBe(1);
     expect(result.layers?.[0]?.name).toBe("QA-dot");
   });

@@ -39,7 +39,7 @@ export const STOCK_IMAGE_SCHEMA = Object.freeze({
   }
 });
 export async function stockImage(args = {}, context = {}) {
-  const editor = requireEditor();
+  const editor = requireEditor(context);
   const assertTarget = assetTargetGuard(editor, context.signal);
   const query = String(args.query ?? "").trim();
   if (!query) invalidArgs(TOOL_ERROR.INVALID_ARGS, "query is required.");
@@ -162,7 +162,7 @@ export async function createIcon(args = {}, context = {}) {
   if (!iconData) {
     invalidArgs(TOOL_ERROR.INVALID_ARGS, `Unknown icon: "${iconName}". Available icons include: ${Object.keys(ICONS).slice(0, 15).join(", ")}...`);
   }
-  const editor = context.editor ?? requireEditor();
+  const editor = context.editor ?? requireEditor(context);
   const size = Math.max(8, Number(args.size) || 24);
   const color = typeof args.color === "string" ? args.color : "#ffffff";
   const strokeWidth = Number.isFinite(Number(args.strokeWidth)) ? Number(args.strokeWidth) : 2;

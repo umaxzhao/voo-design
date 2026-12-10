@@ -13,7 +13,7 @@ import { DEFAULT_AGENT_MODEL } from "../../shared/agent-defaults.js";
 import { runAgentTurn } from "../agent/canvas_agent.js";
 import { errorText } from "../error_text.js";
 import { abortable } from "../agent/abortable.js";
-import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool } from "../agent/canvas_tools.js";
+import { AGENT_DEFAULTS, AGENT_SETTING, CANVAS_TOOL_SCHEMAS, executeCanvasTool, resolveToolEditor } from "../agent/canvas_tools.js";
 import { CHAT_ERROR, streamChatTurn } from "../agent/chat_stream.js";
 import { isCliAgentModel, streamCliStep } from "../agent/cli_agent_step.js";
 import {
@@ -307,7 +307,7 @@ export default function CanvasAgentPanel({ onClose }) {
       const presenceOwner = Symbol("agent-turn");
       turnRef.current = controller;
       useDesignStore.setState({ agentGenerating: true });
-      const liveEditor = typeof window !== "undefined" ? window.__vooEditor : null;
+      const liveEditor = typeof window !== "undefined" ? resolveToolEditor() : null;
       if (liveEditor) {
         const wa = targetContext?.workArea;
         const hasWorkRect =
@@ -375,6 +375,7 @@ export default function CanvasAgentPanel({ onClose }) {
         controller.signal.throwIfAborted();
         const reply = await runAgentTurn({
           signal: controller.signal, ...provider,
+          editor: liveEditor,
           maxSteps: Number(getSetting(AGENT_SETTING.MAX_STEPS)) || AGENT_DEFAULTS.maxSteps,
           styleNote: getSetting(AGENT_SETTING.STYLE_NOTE) ?? AGENT_DEFAULTS.styleNote,
           personaPrompt: formatDesignBotPrompt(activeBot, locale, t),

@@ -4,8 +4,8 @@ import { createComponentVariantBatch as buildComponentVariantBatch } from "../ed
 import { invalidArgs, mapEngineError, requireEditor, requireId, getDocument, commitDocument, componentEntries, requireComponent } from "./canvas_tools_component_shared.js";
 import { normalizeInstanceResult, requireInstance, swapInstance } from "./canvas_tools_component_instances.js";
 
-export function createComponentVariant(args = {}) {
-  const editor = requireEditor();
+export function createComponentVariant(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const sourceComponentId = requireId(args.sourceComponentId, "sourceComponentId");
   const variantName = requireId(args.variantName, "variantName");
   if (args.name !== undefined && (typeof args.name !== "string" || args.name.trim() === "")) {
@@ -46,8 +46,8 @@ export function createComponentVariant(args = {}) {
   };
 }
 
-export function createComponentVariantMatrix(args = {}) {
-  const editor = requireEditor();
+export function createComponentVariantMatrix(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const sourceComponentId = requireId(args.sourceComponentId, "sourceComponentId");
   const source = requireComponent(editor, sourceComponentId);
   let result;
@@ -63,8 +63,8 @@ export function createComponentVariantMatrix(args = {}) {
   ] };
 }
 
-export function createComponentVariantsBatch(args = {}) {
-  const editor = requireEditor();
+export function createComponentVariantsBatch(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const sourceComponentId = requireId(args.sourceComponentId, "sourceComponentId");
   const source = requireComponent(editor, sourceComponentId);
   const host = getDocument(editor);
@@ -80,8 +80,8 @@ export function createComponentVariantsBatch(args = {}) {
   return { ok: true, sourceComponentId, variantGroupId: result.groupId, results: result.results };
 }
 
-export function listInstanceVariantProperties(args = {}) {
-  const editor = requireEditor();
+export function listInstanceVariantProperties(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
   const instance = requireInstance(editor, instanceId);
   const source = requireComponent(editor, instance.sourceCanvasId);
@@ -97,8 +97,8 @@ export function listInstanceVariantProperties(args = {}) {
   };
 }
 
-export function listComponentVariants(args = {}) {
-  const editor = requireEditor();
+export function listComponentVariants(args = {}, context = {}) {
+  const editor = requireEditor(context);
   if (args.componentId === undefined && args.variantGroupId === undefined) {
     invalidArgs('Invalid arguments: "componentId" or "variantGroupId" is required');
   }
@@ -133,8 +133,8 @@ export function listComponentVariants(args = {}) {
   return { ok: true, variantGroupId: variantGroupId ?? null, variants };
 }
 
-export function setInstanceVariant(args = {}) {
-  const editor = requireEditor();
+export function setInstanceVariant(args = {}, context = {}) {
+  const editor = requireEditor(context);
   const instanceId = requireId(args.instanceId, "instanceId");
   const hasName = typeof args.variantName === "string" && args.variantName.trim() !== "";
   const hasProperties = args.properties && typeof args.properties === "object" && !Array.isArray(args.properties);

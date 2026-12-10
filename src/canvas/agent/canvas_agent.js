@@ -206,6 +206,7 @@ export async function runAgentTurn({
   maxSteps = AGENT_DEFAULTS.maxSteps, styleNote = "", personaPrompt = "", styleId = null, sceneKind = null,
   designSystem = null, streamStep = streamChatTurn, htmlPipeline = true, onProgress,
   chooseDirection, onVariant, variantCount = 1, frame, visualReferences = [],
+  editor: targetEditor = null,
 }) {
   const promptParts = [SYSTEM_PROMPT];
   if (personaPrompt && personaPrompt.trim()) promptParts.push(personaPrompt.trim());
@@ -213,7 +214,7 @@ export async function runAgentTurn({
   const base = promptParts.join("\n\n");
   let qualityOff = globalThis.__VOO_DESIGN_QUALITY_OFF__ === true;
   try { qualityOff ||= globalThis.localStorage?.getItem("voo.designQuality") === "off"; } catch {}
-  const editor = activeEditor();
+  const editor = targetEditor ?? activeEditor();
   const initialDoc = editor?.getDocument?.() ?? editor?.getDoc?.() ?? null;
   const prejudgment = prejudgeDesignBrief(userText, initialDoc);
   // One signal per turn: CLI transports key their session on it and the HTML
@@ -397,7 +398,11 @@ export async function runAgentTurn({
         },
       }
     : null;
-  const toolContext = llm ? { signal: turnSignal, llm } : { signal: turnSignal };
+  const toolContext = {
+    signal: turnSignal,
+    ...(llm ? { llm } : {}),
+    ...(editor ? { editor } : {}),
+  };
 
   const turnTools = selectToolsForTurn(tools, userText);
   const runSteps = async () => {
