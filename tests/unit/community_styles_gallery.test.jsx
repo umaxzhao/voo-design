@@ -7,7 +7,7 @@ vi.mock("../../src/canvas/use_i18n.js", () => ({
 }));
 
 import CommunityStylesGallery from "../../src/canvas/components/community_styles_gallery.jsx";
-import CommunityCoverImage from "../../src/canvas/components/community_cover_image.jsx";
+import CommunityCoverImage, { RetryableImage } from "../../src/canvas/components/community_cover_image.jsx";
 import { COMMUNITY_STYLE_PRESETS } from "../../src/canvas/editor/design_system_presets.js";
 import { BRAND_REFERENCE_SETS } from "../../src/canvas/brand_reference_sets.js";
 import {
@@ -70,6 +70,10 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
       /aria-pressed="false"[^>]*tabindex="-1"[^>]*data-testid="community-style-kind-design-system"/,
     );
     expect(html).toMatch(/data-testid="community-style-kind-all"[^>]*focus-visible:ring-1/);
+    expect(html).toContain('data-testid="community-cover-placeholder"');
+    expect(html).toMatch(/loading="lazy"/);
+    expect(html).toMatch(/decoding="async"/);
+    expect(html).toContain("aspect-[4/5]");
     expect(html).toContain('data-style-kind="design-style"');
     expect(html).toContain("welcome.community.styleKindDesignStyle (329)");
     expect(html).toContain("welcome.community.styleKindDesignSystem (300)");
@@ -125,9 +129,28 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(noStyles).toContain("welcome.community.noDesignStyles");
   });
 
+  it("keeps the image box stable with lazy loading and a loading placeholder", () => {
+    const html = renderToStaticMarkup(
+      <RetryableImage
+        src="community/brand-references/thumbs/figma.png"
+        srcSet="community/brand-references/thumbs/webp/figma-320.webp 320w"
+        sizes="320px"
+        alt=""
+        loading="lazy"
+        decoding="async"
+        className="aspect-video w-full object-cover"
+      />,
+    );
+    expect(html).toContain('loading="lazy"');
+    expect(html).toContain('decoding="async"');
+    expect(html).toContain('data-testid="community-cover-placeholder"');
+    expect(html).not.toContain('data-testid="community-cover-fallback"');
+  });
+
   it("renders a small responsive cover instead of the full-size desktop image", () => {
     const figma = renderToStaticMarkup(<CommunityCoverImage style={{ id: "brand-figma" }} alt="" />);
     expect(figma).toContain("community/brand-references/thumbs/figma.png");
+    expect(figma).toContain('data-testid="community-cover-placeholder"');
     expect(figma).toContain("community/brand-references/thumbs/webp/figma-320.webp 320w");
     expect(figma).toContain("community/brand-references/thumbs/webp/figma-640.webp 640w");
     expect(figma).toContain('sizes="(min-width: 768px) 320px, 45vw"');
