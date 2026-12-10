@@ -22,6 +22,7 @@ import { TOOL } from "../editor/editor_constants.js";
 import { TOOL_SHORTCUTS } from "../editor/editor_shortcuts.js";
 import { useI18n } from "../use_i18n.js";
 import EditorTooltip from "./editor_tooltip.jsx";
+import { AlignIcon, DistributeIcon } from "./alignment_icon.jsx";
 
 /**
  * Pixel tools. They edit an existing image and do nothing on an empty
@@ -121,6 +122,8 @@ export default function EditorToolbar({
   onPlaceMedia = null,
   /** False when the comments entry is hosted by the mobile tools row. */
   commentsEnabled = true,
+  onAlign = null,
+  onDistribute = null,
 }) {
   const { t } = useI18n();
   const motionVariant = variant === "motion";
@@ -249,6 +252,29 @@ export default function EditorToolbar({
           <>
             <div className="mx-0.5 h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
 
+            {onAlign && (selectedNodes?.length ?? 0) >= 2 ? (
+              <>
+                {["left", "center", "right", "top", "middle", "bottom"].map((type) => (
+                  <EditorTooltip key={type} title={t(`editor.props.alignShapes.${type}`)} side="top">
+                    <button type="button" onClick={() => onAlign(type)} aria-label={t(`editor.props.alignShapes.${type}`)} className={toolButtonClass(false)}>
+                      <AlignIcon type={type} />
+                    </button>
+                  </EditorTooltip>
+                ))}
+                {["horizontal", "vertical"].map((axis) => {
+                  const available = (selectedNodes?.length ?? 0) >= 3;
+                  return (
+                    <EditorTooltip key={axis} title={available ? t(`editor.props.distribute.${axis}`) : t("editor.props.distribute.requiresThree")} side="top">
+                      <button type="button" aria-disabled={!available} aria-label={t(`editor.props.distribute.${axis}`)} onClick={() => { if (available) onDistribute?.(axis); }} className={`${toolButtonClass(false)} aria-disabled:cursor-not-allowed aria-disabled:opacity-30`}>
+                        <DistributeIcon axis={axis} />
+                      </button>
+                    </EditorTooltip>
+                  );
+                })}
+                <div className="mx-0.5 h-4 w-px bg-white/10 shrink-0" aria-hidden="true" />
+              </>
+            ) : null}
+
             <div className="relative flex items-center">
               <EditorFillMenu tool={tool} onTool={onTool} />
             </div>
@@ -294,6 +320,8 @@ EditorToolbar.propTypes = {
   onImageTo3d: PropTypes.func,
   onPlaceMedia: PropTypes.func,
   commentsEnabled: PropTypes.bool,
+  onAlign: PropTypes.func,
+  onDistribute: PropTypes.func,
 };
 
 export { EditorActions } from "./editor_actions.jsx";
