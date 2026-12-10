@@ -38,7 +38,11 @@ await withEditorBrowser(async ({ page }) => {
   await page.getByTestId(`agent-skill-remove-${id}`).click();
   await page.getByTestId(`agent-skill-remove-confirm-${id}`).click();
   await page.waitForTimeout(200);
-  out.afterConfirm = { rowPresent: (await row.count()) > 0, active: await active() };
+  out.afterConfirm = {
+    rowPresent: (await row.count()) > 0,
+    active: await active(),
+    announcer: await page.getByTestId("agent-skills-announcer").innerText(),
+  };
 
   console.log(JSON.stringify(out, null, 1));
   if (!out.afterFirstClick.rowPresent || out.afterFirstClick.confirm !== 1 || out.afterFirstClick.cancel !== 1) {
@@ -48,6 +52,15 @@ await withEditorBrowser(async ({ page }) => {
     throw new Error("Cancel must reset the confirmation state");
   }
   if (out.afterConfirm.rowPresent) throw new Error("The confirmed removal must delete the skill");
+  if (out.afterCancel.active !== `agent-skill-remove-${id}`) {
+    throw new Error(`Cancel must refocus the remove button: ${out.afterCancel.active}`);
+  }
+  if (!/^agent-skills-list$|^agent-skills-unified$|^agent-skill-item-/.test(String(out.afterConfirm.active))) {
+    throw new Error(`Confirm must move focus to the next item or the list: ${out.afterConfirm.active}`);
+  }
+  if (out.afterConfirm.announcer !== "Skill removed") {
+    throw new Error(`Removal was not announced: ${JSON.stringify(out.afterConfirm.announcer)}`);
+  }
   console.log("skill removal confirm e2e passed");
 }, {
   mcpLink: false,

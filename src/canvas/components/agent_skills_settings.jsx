@@ -232,10 +232,30 @@ export default function AgentSkillsSettings() {
   };
 
   const [confirmingId, setConfirmingId] = useState(null);
+  const [announcement, setAnnouncement] = useState("");
+
+  const pendingFocusRef = useRef(null);
+  useEffect(() => {
+    const selector = pendingFocusRef.current;
+    if (!selector) return;
+    pendingFocusRef.current = null;
+    const target = document.querySelector(selector) ?? document.querySelector('[data-testid="agent-skills-unified"]');
+    target?.focus({ preventScroll: true });
+  }, [confirmingId, skills]);
+
+  const handleCancelRemove = (id) => {
+    pendingFocusRef.current = `[data-testid="agent-skill-remove-${id}"]`;
+    setConfirmingId(null);
+    setAnnouncement(t("agent.skills.removeCancelled"));
+  };
 
   const handleRemove = (id) => {
+    const index = skills.findIndex((item) => item.id === id);
+    const next = skills[index + 1] ?? skills[index - 1] ?? null;
+    pendingFocusRef.current = next ? `[data-testid="agent-skill-item-${next.id}"]` : '[data-testid="agent-skills-list"]';
     save(skills.filter((item) => item.id !== id));
     setConfirmingId(null);
+    setAnnouncement(t("agent.skills.removed"));
   };
 
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
@@ -275,7 +295,8 @@ export default function AgentSkillsSettings() {
 
   return (
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
-      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified">
+      <div className="flex flex-col gap-2.5" data-testid="agent-skills-unified" tabIndex={-1}>
+        <span className="sr-only" role="status" aria-live="polite" data-testid="agent-skills-announcer">{announcement}</span>
       <div
         className="grid grid-cols-1 gap-2.5 sm:grid-cols-2"
         data-testid="agent-skills-presets"
@@ -349,7 +370,7 @@ export default function AgentSkillsSettings() {
       </div>
 
       {customSkills.length > 0 && (
-        <div className="flex flex-col gap-2" data-testid="agent-skills-list">
+        <div className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
           {customSkills.map((skill) => (
             <div
               key={skill.id}
@@ -391,7 +412,7 @@ export default function AgentSkillsSettings() {
                     <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-confirm-${skill.id}`} onClick={() => handleRemove(skill.id)}>
                       {t("agent.mcp.remove")}
                     </button>
-                    <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-cancel-${skill.id}`} onClick={() => setConfirmingId(null)}>
+                    <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-cancel-${skill.id}`} onClick={() => handleCancelRemove(skill.id)}>
                       {t("common.cancel")}
                     </button>
                   </>
