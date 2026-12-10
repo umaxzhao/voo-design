@@ -727,7 +727,7 @@ const MAX_SKILL_CONTENT = 12000;
 
 /** Parses optional YAML frontmatter (`name`, `description`) from a SKILL.md file. */
 export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
-  const text = String(raw ?? "").replace(/\r\n/g, "\n").trim();
+  const text = String(raw ?? "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").trim();
   if (!text) throw new Error("agent.skills.invalid");
   let name = String(fallbackName || "Untitled Skill").replace(/\.(md|markdown|skill)$/i, "").trim();
   let description = "";
@@ -744,8 +744,14 @@ export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
     if (!content) throw new Error("agent.skills.invalid");
   }
 
+  // A skill name is display-only, but never let path separators or control
+  // characters through: the name can come from an untrusted SKILL.md.
+  const safeName = String(name || "Untitled Skill")
+    .replace(/[\u0000-\u001f\\/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
   return {
-    name: (name || "Untitled Skill").slice(0, MAX_SKILL_NAME),
+    name: (safeName || "Untitled Skill").slice(0, MAX_SKILL_NAME),
     description: description.slice(0, MAX_SKILL_DESC),
     content: (content || text).slice(0, MAX_SKILL_CONTENT),
   };

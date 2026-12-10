@@ -227,6 +227,34 @@ describe("SKILL.md parsing", () => {
   it("rejects empty input", () => {
     expect(() => parseSkillMarkdown("", "empty.md")).toThrow();
   });
+
+  it("strips a UTF-8 BOM before parsing frontmatter", () => {
+    const parsed = parseSkillMarkdown("\uFEFF---\nname: Bom Skill\n---\nBody", "bom.md");
+    expect(parsed.name).toBe("Bom Skill");
+    expect(parsed.content).toBe("Body");
+  });
+
+  it("handles CRLF line endings", () => {
+    const parsed = parseSkillMarkdown("---\r\nname: Crlf Skill\r\n---\r\nBody", "crlf.md");
+    expect(parsed.name).toBe("Crlf Skill");
+    expect(parsed.content).toBe("Body");
+  });
+
+  it("caps an overly long name", () => {
+    const parsed = parseSkillMarkdown(`---\nname: ${"N".repeat(120)}\n---\nBody`, "long.md");
+    expect(parsed.name.length).toBe(60);
+  });
+
+  it("removes path separators and control characters from the name", () => {
+    const parsed = parseSkillMarkdown("---\nname: ../a\\\\b\u0000c\n---\nBody", "path.md");
+    expect(parsed.name).not.toMatch(/[\\\\/\u0000]/);
+  });
+
+  it("does not crash on malformed frontmatter", () => {
+    const parsed = parseSkillMarkdown("---\n: not yaml\nname [broken\n---\nBody", "broken.md");
+    expect(parsed.name).toBe("broken");
+    expect(parsed.content).toBe("Body");
+  });
 });
 
 describe("external pack reconciliation", () => {
