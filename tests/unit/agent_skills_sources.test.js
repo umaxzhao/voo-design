@@ -15,6 +15,7 @@ import {
   highlightMatches,
   installSkill,
   isSkillGroupExpanded,
+  migrateSkillFile,
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillImport,
@@ -32,6 +33,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  SKILL_FILE_VERSION,
   skillErrorMessage,
   skillMatchesQuery,
   validateAgentSkills,
@@ -952,7 +954,7 @@ describe("formatSkillMarkdown", () => {
 
   it("round-trips through parseSkillMarkdown", () => {
     const skill = { name: "My Skill", description: "Short desc", content: "# Body\nline" };
-    expect(parseSkillMarkdown(formatSkillMarkdown(skill))).toEqual(skill);
+    expect(parseSkillMarkdown(formatSkillMarkdown(skill))).toEqual({ ...skill, version: SKILL_FILE_VERSION });
   });
 
   it("omits an empty description and flattens newlines", () => {
@@ -1022,5 +1024,27 @@ describe("normalizeStoredSkills", () => {
     const legacy = loaded.find((skill) => skill.content === "legacy body");
     expect(legacy?.name).toBe("Untitled Skill");
     expect(loaded.some((skill) => skill.id === "preset-voo-design")).toBe(true);
+  });
+});
+
+describe("SKILL.md file version", () => {
+  it("exports the current version", () => {
+    expect(formatSkillMarkdown({ name: "A", content: "b" })).toContain(`version: ${SKILL_FILE_VERSION}`);
+  });
+
+  it("migrates a file written before versions existed", () => {
+    const parsed = parseSkillMarkdown("---\nname: Old\ndescription: Legacy\n---\nBody");
+    expect(parsed.version).toBe(1);
+    expect(migrateSkillFile(parsed)).toEqual({
+      name: "Old",
+      description: "Legacy",
+      content: "Body",
+      version: SKILL_FILE_VERSION,
+    });
+  });
+
+  it("round-trips a current file", () => {
+    const migrated = migrateSkillFile(parseSkillMarkdown(formatSkillMarkdown({ name: "New", content: "Body" })));
+    expect(migrated).toMatchObject({ name: "New", content: "Body", version: SKILL_FILE_VERSION });
   });
 });

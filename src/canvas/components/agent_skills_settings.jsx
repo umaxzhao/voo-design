@@ -39,6 +39,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
+  migrateSkillFile,
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillImport,
@@ -657,7 +658,7 @@ export default function AgentSkillsSettings() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = parseSkillMarkdown(text, file.name);
+      const parsed = migrateSkillFile(parseSkillMarkdown(text, file.name));
       const plan = planSkillImport(skillsRef.current, parsed);
       if (plan.action === "duplicate") {
         setPendingImport({ parsed, existingId: plan.existingId });

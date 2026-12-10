@@ -2,6 +2,8 @@ import { isSafePreviewUrl, parseSkillPreview } from "./skill_preview.js";
 import { VOO_DESIGN_SKILL_CONTENT } from "./voo_design_skill.js";
 
 export const AGENT_SKILLS_KEY = "agent.skills";
+/** Current SKILL.md file format written by formatSkillMarkdown. */
+export const SKILL_FILE_VERSION = 2;
 export const EXTERNAL_SKILL_PACKS_KEY = "agent.externalSkillPacks";
 
 /** External skill packs shown as "installable" in the unified Skills list. */
@@ -225,6 +227,17 @@ export function exportSkillFileName(skill, skills = []) {
   return `${safe}.md`;
 }
 
+/**
+ * Migrates a parsed SKILL.md to the current file format. v1 had no version
+ * field; its name/description/body already read the same, so v1 → v2 only
+ * stamps the version. Unknown newer versions are left for a future reader.
+ */
+export function migrateSkillFile(parsed) {
+  const version = Number(parsed?.version) || 1;
+  if (version >= SKILL_FILE_VERSION) return { ...parsed, version };
+  return { ...parsed, version: SKILL_FILE_VERSION };
+}
+
 /** Decides whether an imported skill is new or duplicates an existing name. */
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];
@@ -241,7 +254,16 @@ export function formatSkillMarkdown(skill) {
   const name = oneLine(skill?.name) || "Untitled Skill";
   const description = oneLine(skill?.description);
   const content = String(skill?.content ?? "").trim();
-  return ["---", `name: ${name}`, ...(description ? [`description: ${description}`] : []), "---", "", content, ""].join("\n");
+  return [
+    "---",
+    `name: ${name}`,
+    ...(description ? [`description: ${description}`] : []),
+    `version: ${SKILL_FILE_VERSION}`,
+    "---",
+    "",
+    content,
+    "",
+  ].join("\n");
 }
 
 /** Field-level validation shared by the add and edit forms. Returns an i18n key or null. */
@@ -1032,13 +1054,16 @@ export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
   let description = "";
   let content = text;
 
+  let version = 1;
   const fmMatch = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (fmMatch) {
     const [, frontmatter, body] = fmMatch;
     const nameMatch = frontmatter.match(/^\s*name\s*:\s*(.+?)\s*$/m);
     const descMatch = frontmatter.match(/^\s*description\s*:\s*(.+?)\s*$/m);
+    const versionMatch = frontmatter.match(/^\s*version\s*:\s*(\d+)\s*$/m);
     if (nameMatch?.[1]) name = nameMatch[1].replace(/^["']|["']$/g, "").trim();
     if (descMatch?.[1]) description = descMatch[1].replace(/^["']|["']$/g, "").trim();
+    if (versionMatch?.[1]) version = Number(versionMatch[1]);
     content = body.trim();
     if (!content) throw new Error("agent.skills.invalid");
   }
@@ -1053,6 +1078,7 @@ export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
     name: (safeName || "Untitled Skill").slice(0, MAX_SKILL_NAME),
     description: description.slice(0, MAX_SKILL_DESC),
     content: (content || text).slice(0, MAX_SKILL_CONTENT),
+    version,
   };
 }
 
