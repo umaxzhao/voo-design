@@ -122,8 +122,11 @@ function writeMirror(key, value) {
     } else {
       globalThis.localStorage?.setItem(key, JSON.stringify(value));
     }
-  } catch {
-    // The mirror is a convenience; storage denial only costs sync reads.
+  } catch (error) {
+    // With no authoritative store (standalone/Tauri) the mirror is the only
+    // persistence, so a denied write must reach the caller instead of being
+    // silently lost. With chrome.storage or a transport it stays a convenience.
+    if (!storageArea() && !transport) throw error;
   }
 }
 
