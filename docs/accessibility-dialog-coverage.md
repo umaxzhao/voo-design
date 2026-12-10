@@ -1,0 +1,21 @@
+# Accessibility dialog coverage
+
+Audited dialogs and overlays. `axe` means axe-core WCAG 2A/2AA on the dialog element.
+
+| Dialog / overlay | Entry | Reachable | axe | Keyboard |
+| --- | --- | --- | --- | --- |
+| `community-style-dialog` | VOO Create → Community → Design Styles → style card | Yes | 0 violations | Escape closes; focus returns to the card |
+| Settings drawer | Settings button | Yes | Not run | Focus trap held (0 escapes); Escape returns to `Settings` |
+| Export dialog | Export button | Yes | Not run | Focus trap held; Escape returns to `Export` |
+| Command palette | Cmd/Ctrl+K | Yes | Not run | Focus trap held; exact return verified from the stable `editor-pages` trigger; a transient opener falls back to the stage |
+| Skill removal confirmation (inline) | Settings → MCP & Skills → Skills → Remove | Yes | 0 violations | First click focuses Cancel; Cancel returns to Remove; Confirm moves focus to the next item/panel and announces via `aria-live` |
+| Design-system delete confirmation | Settings → Design Systems → a non-built-in system | No | Not run | Needs a non-built-in design system; a fresh profile has none |
+| Empty Trash confirmation | Trash → Empty trash | No | Not run | Needs a file in the trash; the workspace API that seeds it exists only in the Tauri shell |
+| Unsaved-changes exit prompt | Close a dirty document | No | Not run | Dead UI: `setExitPrompt(true)` is never called |
+| Folder delete | Welcome folder menu | Yes | n/a | Native `window.confirm`, not audit-able with axe |
+
+## Known gaps
+
+- `afterFirstClick` in the skill removal test focuses Cancel by design; the delete button itself is gone at that point.
+- The design-system and trash confirmations need a seeded workspace, which the browser harness does not provide.
+- The unsaved-changes prompt needs a product decision: reconnect it or remove it.
