@@ -198,3 +198,21 @@ AssertionError: expected [] to deeply equal [ 'qa-dot' ]
 迁移后仍然引用全局键的位置是有意保留的：`src/shared/settings.js` 的存储键、`src/canvas/agent/agent-settings.js` 的常量、`agent-model-selection.js` 的默认回退与镜像，以及 Agent 面板 / 模型设置 / 欢迎页对 `onSettingChange(AGENT_SETTING.MODEL)` 的订阅（需要响应默认值变化）。
 
 新增测试 `tests/unit/agent_model_per_bot_surfaces.test.js`：激活第二个 Bot（Hex/`designer`）后调用 onboarding 的 `applyAgentModel("codex")`，断言模型写入 `designer` 自己的条目、且不会给 `general` 建条目；另一个用例断言没有条目的 Bot 仍使用存储的全局默认。Agent 测试集连续运行两次：20 个文件 / 141 个用例，两次全部通过。
+
+### 9.4 真实浏览器 E2E：两个窗口、两个 Bot、两个模型
+
+新增 `tests/e2e/agent_multi_bot_models.e2e.mjs`，用仓库现有的 `editor-browser-server.mjs` 启动 Vite + CLI bridge，再用 Playwright（优先本机 Chrome，缺失时回退 Chromium）打开两个独立的浏览器 context 代表两个编辑器窗口。两个窗口预置同一份 `agent.modelByBot`（`general → credits::voo-trial`，`designer → credits::deepseek-v4-flash`）和 mock 的 `/v1/ai/models` 目录，不调用任何模型、不消耗积分。
+
+断言与结果（连续两次运行均通过）：
+
+```
+PASS each panel shows its own model: A=credits::voo-trial B=credits::deepseek-v4-flash
+PASS switching bots in one window switches the panel model
+PASS canvas tool edits window A only
+PASS models survive reload: A=credits::gpt-6-luna B=credits::qwen4-max
+agent_multi_bot_models: PASS
+```
+
+- 每个面板显示自己 Bot 的模型；在同一窗口切换 Bot，pill 也跟着切换。
+- 在窗口 A 调用 `executeCanvasTool("create_shape", ..., { editor })` 后，A 的文档出现 `BotA-only`，B 的文档保持不变。
+- 两个窗口分别把模型改成 `gpt-6-luna` / `qwen4-max` 并 reload 后，面板仍显示各自的新模型。
