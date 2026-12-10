@@ -647,6 +647,21 @@ it("keeps ruler guides and warns about layout grids", async () => {
   expect(grids.warnings.map((w) => w.message)).toContain("layout-grids-dropped");
 });
 
+it("keeps a layer's export presets", async () => {
+  const presets = [{ id: "p1", type: "image/png", scale: 2, suffix: "@2x" }, { id: "p2", type: "image/jpeg", scale: 1, quality: "0.8" }];
+  const nodes = [{ id: "n", name: "N", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", exportPresets: presets }];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  expect(container.message.nodeChanges.at(-1).exportSettings).toEqual([
+    { suffix: "@2x", imageType: "PNG", constraint: { type: "CONTENT_SCALE", value: 2 } },
+    { suffix: "", imageType: "JPEG", constraint: { type: "CONTENT_SCALE", value: 1 }, quality: 0.8 },
+  ]);
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes[0].exportPresets).toMatchObject([
+    { type: "image/png", scale: 2, suffix: "@2x" },
+    { type: "image/jpeg", scale: 1, quality: "0.8" },
+  ]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

@@ -83,6 +83,17 @@ function figmaBlendMode(blendMode = "source-over") {
   return name;
 }
 
+/** Editor export presets as native export settings; formats Figma lacks are skipped. */
+const EXPORT_IMAGE_TYPES = { "image/png": "PNG", "image/jpeg": "JPEG", "image/svg+xml": "SVG" };
+function exportSettingOf(preset) {
+  const imageType = EXPORT_IMAGE_TYPES[preset?.type];
+  if (!imageType) return null;
+  const quality = Number(preset.quality);
+  return { suffix: typeof preset.suffix === "string" ? preset.suffix : "", imageType,
+    constraint: { type: "CONTENT_SCALE", value: Number.isFinite(preset.scale) ? preset.scale : 1 },
+    ...(imageType === "JPEG" && preset.quality != null && Number.isFinite(quality) ? { quality } : {}) };
+}
+
 function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
   const blend = figmaBlendMode(blendMode);
   if (imageAsset) {
@@ -315,6 +326,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   const placed = ["x", "y", "width", "height"].every((field) => Number.isFinite(node[field]))
     ? node : { ...node, x: Number.isFinite(node.x) ? node.x : 0, y: Number.isFinite(node.y) ? node.y : 0,
       width: Number.isFinite(node.width) ? node.width : 0, height: Number.isFinite(node.height) ? node.height : 0 };
+  const exportSettings = (Array.isArray(node.exportPresets) ? node.exportPresets : []).map(exportSettingOf).filter(Boolean);
   const base = {
     guid,
     phase: "CREATED",
@@ -334,6 +346,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
+    ...(exportSettings.length ? { exportSettings } : {}),
   };
   // Optional fields are set only when present: no empty spread object per layer.
   if (node.strokeWidth > 0) Object.assign(base, nativeStrokeFields(node));

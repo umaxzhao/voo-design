@@ -64,7 +64,24 @@ export function figmaAutoLayout(raw) {
 }
 
 /** Preserve layout intent without reflowing the imported authored geometry. */
+/** Native export settings as the editor's presets; unsupported formats are skipped. */
+const EXPORT_MIME = { PNG: "image/png", JPEG: "image/jpeg", SVG: "image/svg+xml" };
+const EXPORT_SCALES = [1, 2, 3];
+function exportPresetOf(setting) {
+  const type = EXPORT_MIME[setting?.imageType];
+  if (!type) return null;
+  const scale = Math.round(Number(setting.constraint?.value) || 1);
+  const quality = Number(setting.quality);
+  return { id: crypto.randomUUID(), type, scale: EXPORT_SCALES.includes(scale) ? scale : 1,
+    suffix: typeof setting.suffix === "string" ? setting.suffix.slice(0, 32) : "",
+    ...(type === "image/jpeg" && Number.isFinite(quality) ? { quality: String(Math.round(quality * 100) / 100) } : {}) };
+}
+
 export function applyFigmaNodeProperties(raw, layer, { outlinedStroke = false } = {}) {
+  if (Array.isArray(raw.exportSettings)) {
+    const presets = raw.exportSettings.map(exportPresetOf).filter(Boolean);
+    if (presets.length) layer.exportPresets = presets;
+  }
   if (raw.locked === true) layer.locked = true;
   if (raw.horizontalConstraint || raw.verticalConstraint) {
     layer.constraints = { horizontal: HORIZONTAL[raw.horizontalConstraint] ?? "left", vertical: VERTICAL[raw.verticalConstraint] ?? "top" };
