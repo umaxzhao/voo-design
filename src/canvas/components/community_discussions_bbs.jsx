@@ -195,7 +195,7 @@ export default function CommunityDiscussionsBbs({
               <CheckCircle2 size={12} className="text-[#a7ffd4]" aria-hidden="true" />
             ) : null}
             {activeThread.createdAt ? (
-              <span className="tabular-nums text-[11px] text-neutral-500">
+              <span className="tabular-nums text-[11px] text-neutral-400">
                 · {formatBbsTime(activeThread.createdAt, locale)}
               </span>
             ) : null}
@@ -239,9 +239,9 @@ export default function CommunityDiscussionsBbs({
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 text-[11px]">
                       <span className="font-medium text-neutral-200">{reply.author}</span>
-                      <span className="font-mono text-[10px] text-neutral-500">#{idx + 1}</span>
+                      <span className="font-mono text-[10px] text-neutral-400">#{idx + 1}</span>
                       {reply.createdAt ? (
-                        <span className="tabular-nums text-[10px] text-neutral-500">
+                        <span className="tabular-nums text-[10px] text-neutral-400">
                           {formatBbsTime(reply.createdAt, locale)}
                         </span>
                       ) : null}
@@ -255,14 +255,14 @@ export default function CommunityDiscussionsBbs({
                   type="button"
                   aria-label={t("welcome.community.commentDelete")}
                   onClick={() => onDeleteComment?.(activeThread.id, reply.id)}
-                  className="shrink-0 rounded-md p-1 text-neutral-500 transition-colors hover:bg-white/[0.06] hover:text-neutral-200"
+                  className="shrink-0 rounded-md p-1 text-neutral-400 transition-colors hover:bg-white/[0.06] hover:text-neutral-200"
                 >
                   <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
                 </button>
               </div>
             ))
           ) : (
-            <p className="px-4 py-6 text-center text-xs text-neutral-500">
+            <p className="px-4 py-6 text-center text-xs text-neutral-400">
               {t("welcome.community.commentEmpty")}
             </p>
           )}
@@ -391,7 +391,7 @@ export default function CommunityDiscussionsBbs({
                     {excerpt ? (
                       <p className="line-clamp-1 text-xs text-neutral-400">{excerpt}</p>
                     ) : null}
-                    <div className="flex items-center gap-1.5 text-[11px] text-neutral-500">
+                    <div className="flex items-center gap-1.5 text-[11px] text-neutral-400">
                       <span className="text-neutral-300">{author.name}</span>
                       {author.verified ? (
                         <CheckCircle2 size={11} className="text-[#a7ffd4]" aria-hidden="true" />
@@ -429,7 +429,7 @@ export default function CommunityDiscussionsBbs({
                       type="button"
                       aria-label={t("welcome.community.deletePost")}
                       onClick={() => onDeletePost?.(thread.id)}
-                      className="rounded-md p-1 text-neutral-500 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                      className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
                     >
                       <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
                     </button>
