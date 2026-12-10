@@ -1,0 +1,690 @@
+// Real-user dogfooding flows through the actual editor UI.
+// Usage: node tests/e2e/dogfood_flows.e2e.mjs
+// Each flow is independent in intent but shares one document session: it only
+// uses real pointer/keyboard/menu input and reads engine state for assertions.
+import assert from "node:assert/strict";
+import { mkdtemp, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+const evidenceDir = await mkdtemp(join(tmpdir(), "voo-dogfood-"));
+const results = [];
+
+async function flow(name, run) {
+  const started = Date.now();
+  try {
+    const evidence = await run();
+    results.push({ name, status: "PASS", evidence: evidence ?? null, ms: Date.now() - started });
+    console.log(`PASS ${name}`, evidence ? JSON.stringify(evidence) : "");
+  } catch (error) {
+    results.push({ name, status: "FAIL", evidence: String(error?.message ?? error), stack: error?.stack, ms: Date.now() - started });
+    console.log(`FAIL ${name}: ${error?.message ?? error}`);
+  }
+}
+
+/** Fields a user sees in the properties panel and layers list. */
+const nodeSummary = (node) => node && ({
+  id: node.id, kind: node.kind, name: node.name,
+  x: Math.round(node.x * 100) / 100, y: Math.round(node.y * 100) / 100,
+  width: Math.round(node.width * 100) / 100, height: Math.round(node.height * 100) / 100,
+  parentId: node.parentId ?? null, rotation: node.rotation ?? 0,
+  text: node.text, fill: node.fill,
+});
+
+await withEditorBrowser(async ({ page, errors }) => {
+  page.setDefaultTimeout(60000);
+  await page.addInitScript(() => {
+    localStorage.setItem("ciw.locale", JSON.stringify("en"));
+    // Force the browser's own hidden <input type=file> fallback so Playwright
+    // can drive the same picker a user without the File System Access API sees.
+    window.showOpenFilePicker = undefined;
+    window.showSaveFilePicker = undefined;
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.waitForFunction(() => !!window.__vooEditor, null, { timeout: 90000 });
+  await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 90000 });
+  await page.waitForTimeout(600);
+
+  const canvas = page.locator("canvas").first();
+  const canvasBox = await canvas.boundingBox();
+  assert.ok(canvasBox && canvasBox.width > 500, "canvas must be visible");
+  const state = () => page.evaluate(() => {
+    const engine = window.__vooEditor;
+    if (!engine) return null;
+    const doc = engine.getDocument();
+    return {
+      docId: doc?.canvasId ?? doc?.id ?? null,
+      nodes: doc?.nodes ?? [],
+      selected: engine.getSelectedIds?.() ?? [],
+      tool: engine.getTool?.(),
+      zoom: engine.getViewport?.().zoom,
+      editingTextId: engine.getEditingTextId?.() ?? null,
+    };
+  });
+  const nodeById = async (id) => (await state()).nodes.find((node) => node.id === id) ?? null;
+  const screenOf = (x, y) => page.evaluate(([x, y]) => window.__vooEditor.toScreenPoint(x, y), [x, y]);
+  const dragDoc = async (x1, y1, x2, y2) => {
+    const a = await screenOf(x1, y1);
+    const b = await screenOf(x2, y2);
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    await page.mouse.move(b.x, b.y, { steps: 12 });
+    await page.mouse.up();
+  };
+  const clickDoc = async (x, y, options = {}) => {
+    const point = await screenOf(x, y);
+    await page.mouse.click(point.x, point.y, options);
+  };
+  const clickNode = async (id, options = {}) => {
+    const node = await nodeById(id);
+    assert.ok(node, `node ${id} exists`);
+    await clickDoc(node.x + node.width / 2, node.y + node.height / 2, options);
+  };
+  const waitForNode = (predicate, arg) => page.waitForFunction(predicate, arg);
+  const press = (keys) => page.keyboard.press(keys);
+  const setRotation = async (id, degrees) => {
+    await clickNode(id);
+    const input = page.locator('input[aria-label="Rotation"]').first();
+    await input.waitFor({ state: "visible", timeout: 10000 }).catch(async () => {
+      const panel = await page.getByTestId("editor-properties-panel").innerText().catch(() => "");
+      throw new Error(`Rotation input not visible for ${id}; panel=${panel.replace(/\s+/g, " ").slice(0, 300)}`);
+    });
+    await input.fill(String(degrees));
+    await input.press("Enter");
+    await page.waitForFunction(({ id, degrees }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && Math.abs((node.rotation ?? 0) - degrees) < 0.01;
+    }, { id, degrees }, { timeout: 10000 }).catch(async () => {
+      const actual = await page.evaluate((id) => window.__vooEditor.getDocument().nodes.find((node) => node.id === id)?.rotation, id);
+      throw new Error(`Rotation did not commit: wanted ${degrees}, got ${actual}, input=${await input.inputValue().catch(() => "?")}`);
+    });
+  };
+  const groupSelected = async () => {
+    await press("Meta+g");
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some((node) => node.kind === "group"));
+    return (await state()).nodes.find((node) => node.kind === "group");
+  };
+  const multiSelect = async (a, b) => {
+    await press("v");
+    await clickNode(a);
+    await page.keyboard.down("Shift");
+    await clickNode(b);
+    await page.keyboard.up("Shift");
+    await page.waitForFunction(() => window.__vooEditor.getSelectedIds().length === 2);
+  };
+
+  // ---------------------------------------------------------------- flow 1
+  let shapeIds = {};
+  await flow("1. create shapes, select, move, undo/redo", async () => {
+    const before = (await state()).nodes.length;
+    await press("r");
+    await dragDoc(100, 100, 260, 220);
+    await waitForNode((count) => window.__vooEditor.getDocument().nodes.length === count, before + 1);
+    const rect = (await state()).nodes.at(-1);
+
+    await press("o");
+    await dragDoc(320, 100, 480, 220);
+    await waitForNode((count) => window.__vooEditor.getDocument().nodes.length === count, before + 2);
+    const ellipse = (await state()).nodes.at(-1);
+
+    await press("p");
+    await clickDoc(120, 300);
+    await clickDoc(240, 260);
+    await clickDoc(300, 360);
+    await press("Enter");
+    await waitForNode((count) => window.__vooEditor.getDocument().nodes.length === count, before + 3);
+    const path = (await state()).nodes.at(-1);
+
+    await press("t");
+    await clickDoc(420, 320);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible" });
+    await page.keyboard.type("Hello dogfood 123");
+    const textDraft = await overlay.evaluate((el) => ({ value: el.value, caret: el.selectionStart }));
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    await waitForNode((count) => window.__vooEditor.getDocument().nodes.length === count, before + 4);
+    const text = (await state()).nodes.at(-1);
+
+    shapeIds = { rect: rect.id, ellipse: ellipse.id, path: path.id, text: text.id };
+    assert.equal(rect.kind, "rect");
+    assert.equal(ellipse.kind, "ellipse");
+    assert.equal(path.kind, "path");
+    assert.equal(text.kind, "text");
+    assert.equal(textDraft.value, "Hello dogfood 123");
+    assert.equal(textDraft.caret, "Hello dogfood 123".length, "caret stays at the end of the typed value");
+    assert.equal(text.text, "Hello dogfood 123");
+
+    // Select the rectangle with a real click, then move it by dragging.
+    await press("v");
+    await clickNode(rect.id);
+    await page.waitForFunction((id) => window.__vooEditor.getSelectedIds().length === 1 && window.__vooEditor.getSelectedIds()[0] === id, rect.id);
+    const start = await nodeById(rect.id);
+    await dragDoc(start.x + start.width / 2, start.y + start.height / 2, start.x + start.width / 2 + 80, start.y + start.height / 2 + 50);
+    const moved = await nodeById(rect.id);
+    assert.ok(moved.x > start.x + 1 && moved.y > start.y + 1, `drag moved the rectangle (${start.x},${start.y}) -> (${moved.x},${moved.y})`);
+
+    await press("Meta+z");
+    await page.waitForFunction(({ id, x, y }) => {
+      const n = window.__vooEditor.getDocument().nodes.find((n) => n.id === id);
+      return n && Math.abs(n.x - x) < 0.5 && Math.abs(n.y - y) < 0.5;
+    }, { id: rect.id, x: start.x, y: start.y });
+    const undone = await nodeById(rect.id);
+    await press("Meta+Shift+z");
+    await page.waitForFunction(({ id, x, y }) => {
+      const n = window.__vooEditor.getDocument().nodes.find((n) => n.id === id);
+      return n && Math.abs(n.x - x) < 0.5 && Math.abs(n.y - y) < 0.5;
+    }, { id: rect.id, x: moved.x, y: moved.y });
+    const redone = await nodeById(rect.id);
+    // Keyboard nudge is exact and snapping-independent.
+    await press("ArrowRight");
+    await press("ArrowRight");
+    await press("ArrowRight");
+    await page.waitForFunction(({ id, x }) => {
+      const n = window.__vooEditor.getDocument().nodes.find((n) => n.id === id);
+      return n && Math.abs(n.x - x - 3) < 0.01;
+    }, { id: rect.id, x: redone.x });
+    const nudged = await nodeById(rect.id);
+    await press("Meta+z");
+    await page.waitForFunction(({ id, x }) => {
+      const n = window.__vooEditor.getDocument().nodes.find((n) => n.id === id);
+      return n && n.x < x;
+    }, { id: rect.id, x: nudged.x });
+    const nudgeUndone = await nodeById(rect.id);
+    await press("Meta+Shift+z");
+    await page.waitForFunction(({ id, x }) => {
+      const n = window.__vooEditor.getDocument().nodes.find((n) => n.id === id);
+      return n && Math.abs(n.x - x) < 0.01;
+    }, { id: rect.id, x: nudged.x });
+    const nudgeRedone = await nodeById(rect.id);
+    const finalNodes = (await state()).nodes;
+    return { created: Object.fromEntries(Object.entries(shapeIds).map(([key, id]) => [key, nodeSummary(finalNodes.find((node) => node.id === id))])), moved: nodeSummary(moved), undone: nodeSummary(undone), redone: nodeSummary(redone), nudgeUndone: nodeSummary(nudgeUndone), nudgeRedone: nodeSummary(nudgeRedone), textDraft };
+  });
+
+  // ---------------------------------------------------------------- flow 2
+  await flow("2. multi-select, group bbox, ungroup", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    await clickNode(rect.id);
+    await page.keyboard.down("Shift");
+    await clickNode(ellipse.id);
+    await page.keyboard.up("Shift");
+    await page.waitForFunction(() => window.__vooEditor.getSelectedIds().length === 2, null, { timeout: 10000 }).catch(async () => {
+      const selected = await page.evaluate(() => window.__vooEditor?.getSelectedIds?.() ?? []);
+      throw new Error(`shift-click multi-select failed; selected=${JSON.stringify(selected)}`);
+    });
+    await press("Meta+g");
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.some((n) => n.kind === "group"));
+    const grouped = await state();
+    const group = grouped.nodes.find((n) => n.kind === "group");
+    const children = grouped.nodes.filter((n) => n.parentId === group.id);
+    const left = Math.min(...children.map((n) => n.x));
+    const top = Math.min(...children.map((n) => n.y));
+    const right = Math.max(...children.map((n) => n.x + n.width));
+    const bottom = Math.max(...children.map((n) => n.y + n.height));
+    const union = { x: left, y: top, width: right - left, height: bottom - top };
+    const layerRow = await page.locator(`[id="layer-row-${group.id}"]`).count();
+    const layerRowIds = await page.evaluate(() => [...document.querySelectorAll("[id^='layer-row-']")].map((el) => el.id));
+    assert.equal(children.length, 2, "group owns both children");
+    assert.ok(Math.abs(group.x - union.x) < 0.01 && Math.abs(group.y - union.y) < 0.01 &&
+      Math.abs(group.width - union.width) < 0.01 && Math.abs(group.height - union.height) < 0.01,
+      `group box ${JSON.stringify(nodeSummary(group))} must equal child union ${JSON.stringify(union)}`);
+    // The layers list is windowed, so a row can legitimately be off-screen;
+    // record it as evidence instead of treating virtualization as a bug.
+    const groupRowText = layerRow > 0 ? await page.locator(`[id="layer-row-${group.id}"]`).innerText() : null;
+    await press("Meta+Shift+g");
+    await page.waitForFunction(() => !window.__vooEditor.getDocument().nodes.some((n) => n.kind === "group"));
+    const ungrouped = await state();
+    assert.ok(ungrouped.nodes.some((n) => n.id === rect.id));
+    assert.ok(ungrouped.nodes.some((n) => n.id === ellipse.id));
+    return { group: nodeSummary(group), union, groupRowText, layerRowIds, children: children.map(nodeSummary), afterUngroup: ungrouped.nodes.map(nodeSummary) };
+  });
+
+  // ---------------------------------------------------------------- flow 2b
+  await flow("2b. group bounds with a rotated child", async () => {
+    const ellipse = await nodeById(shapeIds.ellipse);
+    const rect = await nodeById(shapeIds.rect);
+    await setRotation(ellipse.id, 45);
+    await multiSelect(rect.id, ellipse.id);
+    const group = await groupSelected();
+    const grouped = await state();
+    const children = grouped.nodes.filter((node) => node.parentId === group.id);
+    const boxes = [];
+    for (const child of children) {
+      boxes.push(await page.evaluate(async (node) => (await import("/src/canvas/editor/scene_geometry.js")).nodeAABB(node), child));
+    }
+    const union = {
+      x: Math.min(...boxes.map((box) => box.x)),
+      y: Math.min(...boxes.map((box) => box.y)),
+      width: 0, height: 0,
+    };
+    union.width = Math.max(...boxes.map((box) => box.x + box.width)) - union.x;
+    union.height = Math.max(...boxes.map((box) => box.y + box.height)) - union.y;
+    const evidence = { group: nodeSummary(group), children: children.map(nodeSummary), union };
+    const covers = Math.abs(group.x - union.x) < 0.5 && Math.abs(group.y - union.y) < 0.5 &&
+      Math.abs(group.width - union.width) < 0.5 && Math.abs(group.height - union.height) < 0.5;
+    // Clean up before asserting so a failure cannot poison later flows.
+    await press("Meta+Shift+g");
+    await page.waitForFunction(() => !window.__vooEditor.getDocument().nodes.some((node) => node.kind === "group"));
+    await page.evaluate((id) => window.__vooEditor.updateNode(id, { rotation: 0 }), ellipse.id);
+    assert.ok(covers, `group box must cover the rotated child AABB union: ${JSON.stringify(evidence)}`);
+    return evidence;
+  });
+
+  // ---------------------------------------------------------------- flow 2c
+  await flow("2c. nudging a group moves children once", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    await multiSelect(rect.id, ellipse.id);
+    const group = await groupSelected();
+    const before = (await state()).nodes.filter((node) => node.id === group.id || node.parentId === group.id);
+    for (let i = 0; i < 5; i += 1) await press("ArrowRight");
+    await page.waitForFunction((id) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && Math.abs(node.x - 5) < 0.6;
+    }, group.x).catch(() => {});
+    const after = (await state()).nodes.filter((node) => node.id === group.id || node.parentId === group.id);
+    const deltas = after.map((node) => Math.round((node.x - before.find((old) => old.id === node.id).x) * 100) / 100);
+    await press("Meta+z");
+    await page.waitForTimeout(300);
+    await press("Meta+Shift+g");
+    await page.waitForFunction(() => !window.__vooEditor.getDocument().nodes.some((node) => node.kind === "group"));
+    assert.deepEqual(deltas, [5, 5, 5], `group and both children must move by exactly 5, got ${JSON.stringify({ deltas, before: before.map(nodeSummary), after: after.map(nodeSummary) })}`);
+    return { deltas };
+  });
+
+  // ---------------------------------------------------------------- flow 4
+  await flow("4. mixed CJK/English text, caret, exit editing", async () => {
+    await press("t");
+    await clickDoc(700, 500);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible", timeout: 15000 });
+    const evidence = {};
+    try {
+      const typed = "你好 VOO 世界 123";
+      await page.keyboard.type(typed);
+      await page.waitForTimeout(300);
+      const endState = await overlay.evaluate((el) => ({ value: el.value, start: el.selectionStart, end: el.selectionEnd }));
+      evidence.typed = typed;
+      evidence.typedLength = typed.length;
+      evidence.endState = { ...endState, valueLength: endState.value.length };
+      assert.equal(endState.value, typed, `mixed CJK/English input reaches the textarea: ${JSON.stringify(evidence.endState)}`);
+      assert.equal(endState.start, typed.length, `caret sits at the end after typing: ${JSON.stringify(evidence.endState)}`);
+      await press("ArrowLeft");
+      await press("ArrowLeft");
+      const moved = await overlay.evaluate((el) => ({ start: el.selectionStart, end: el.selectionEnd }));
+      evidence.moved = moved;
+      assert.equal(moved.start, typed.length - 2, `arrow keys move the caret by one code point: ${JSON.stringify(moved)}`);
+      await page.keyboard.type("X");
+      await page.waitForTimeout(200);
+      const inserted = "你好 VOO 世界 1X23";
+      const afterInsert = await overlay.evaluate((el) => ({ value: el.value, start: el.selectionStart }));
+      evidence.afterInsert = afterInsert;
+      assert.equal(afterInsert.value, inserted, `typing inserts at the caret, not at the end: ${JSON.stringify(afterInsert)}`);
+      assert.equal(afterInsert.start, inserted.indexOf("X") + 1, `caret follows the inserted character: ${JSON.stringify(afterInsert)}`);
+      await press("Escape");
+      await overlay.waitFor({ state: "detached" });
+      const textNode = await page.evaluate(() => {
+        const nodes = window.__vooEditor.getDocument().nodes.filter((node) => node.kind === "text");
+        return nodes.at(-1);
+      });
+      evidence.committed = { text: textNode.text, width: textNode.width, height: textNode.height };
+      assert.equal(textNode.text, inserted, `committed text keeps the mixed-script value: ${JSON.stringify(evidence.committed)}`);
+      assert.ok(textNode.width > 0 && textNode.height > 0, `text box must be measured, got ${textNode.width}x${textNode.height}`);
+      return evidence;
+    } catch (error) {
+      await press("Escape").catch(() => {});
+      await overlay.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
+      error.message = `${error.message}\nevidence=${JSON.stringify(evidence)}`;
+      throw error;
+    }
+  });
+
+  // ---------------------------------------------------------------- flow 1b
+  await flow("1b. undo/redo a second text edit", async () => {
+    await press("v");
+    const textNode = (await state()).nodes.filter((node) => node.kind === "text").at(-1);
+    assert.ok(textNode, "a text layer exists");
+    const before = textNode.text;
+    const point = await screenOf(textNode.x + 20, textNode.y + textNode.height / 2);
+    await page.mouse.dblclick(point.x, point.y);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible", timeout: 15000 });
+    const onOpen = await overlay.evaluate((el) => ({ value: el.value, start: el.selectionStart, end: el.selectionEnd }));
+    await press("End");
+    await page.keyboard.type("!");
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    const edited = await nodeById(textNode.id);
+    assert.equal(edited.text, `${before}!`, "second edit commits");
+    await press("Meta+z");
+    await page.waitForFunction(({ id, text }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && node.text === text;
+    }, { id: textNode.id, text: before }).catch(async () => {
+      const node = await nodeById(textNode.id);
+      throw new Error(`undo of a text edit did not restore the old text: before=${JSON.stringify(before)} now=${JSON.stringify(node?.text)} nodeExists=${Boolean(node)}`);
+    });
+    await press("Meta+Shift+z");
+    await page.waitForFunction(({ id, text }) => {
+      const node = window.__vooEditor.getDocument().nodes.find((node) => node.id === id);
+      return node && node.text === text;
+    }, { id: textNode.id, text: `${before}!` }).catch(async () => {
+      const node = await nodeById(textNode.id);
+      throw new Error(`redo of a text edit did not restore the new text: expected=${JSON.stringify(`${before}!`)} now=${JSON.stringify(node?.text)} nodeExists=${Boolean(node)}`);
+    });
+    return { before, onOpen, afterUndoRedo: (await nodeById(textNode.id)).text };
+  });
+
+  // ---------------------------------------------------------------- flow 4b
+  await flow("4b. multi-line text and cancelling an empty text", async () => {
+    await press("t");
+    await clickDoc(900, 600);
+    const overlay = page.locator("textarea[data-canvas-text-overlay]");
+    await overlay.waitFor({ state: "visible", timeout: 15000 });
+    await page.keyboard.type("line one");
+    await press("Enter");
+    await page.keyboard.type("第二行");
+    const draft = await overlay.evaluate((el) => ({ value: el.value, start: el.selectionStart }));
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    const textNode = await page.evaluate(() => window.__vooEditor.getDocument().nodes.filter((node) => node.kind === "text").at(-1));
+    assert.equal(textNode.text, "line one\n第二行", `multi-line text commits: ${JSON.stringify({ draft, text: textNode.text })}`);
+    assert.ok(textNode.height >= 60, `multi-line text box grows, got ${textNode.height}`);
+
+    const count = (await state()).nodes.length;
+    await press("t");
+    await clickDoc(1000, 650);
+    await overlay.waitFor({ state: "visible", timeout: 15000 });
+    await press("Escape");
+    await overlay.waitFor({ state: "detached" });
+    await page.waitForTimeout(300);
+    const after = (await state()).nodes.length;
+    assert.equal(after, count, "cancelling an empty text leaves no empty layer");
+    return { draft, committed: nodeSummary(textNode), nodesBeforeEmpty: count, nodesAfterEmpty: after };
+  });
+
+  // ---------------------------------------------------------------- flow 3
+  await flow("3. copy/paste same page and cross page, then undo", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    await clickNode(rect.id);
+    const countBefore = (await state()).nodes.length;
+    await press("Meta+c");
+    await press("Meta+v");
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length === count + 1, countBefore);
+    const pastedState = await state();
+    const pastedNode = pastedState.nodes.find((n) => n.id !== rect.id && n.kind === "rect" && Math.abs(n.width - rect.width) < 0.01);
+    assert.ok(pastedNode, "pasted rectangle exists");
+    assert.notEqual(pastedNode.id, rect.id, "paste creates a new layer id");
+    await press("Meta+z");
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length === count, countBefore);
+
+    // Add a second page from the page switcher and paste the same clipboard there.
+    await page.locator("[data-page-switcher-trigger]").click();
+    await page.getByRole("button", { name: "+ New page" }).click();
+    await page.waitForFunction(() => window.__vooStore?.nodes?.length >= 2 && window.__vooEditor && window.__vooEditor.getDocument().nodes.length === 0, null, { timeout: 20000 }).catch(async () => {
+      throw new Error(`new page editor not empty/ready: ${JSON.stringify(await page.evaluate(() => ({ nodes: window.__vooEditor?.getDocument().nodes.length, pages: window.__vooStore?.nodes?.length })))}`);
+    });
+    await page.waitForFunction(() => document.querySelector('[data-testid="design-editor"] [data-open-guard]')?.getAttribute("data-open-guard") === "off", null, { timeout: 30000 }).catch(() => {});
+    // A real user clicks the empty canvas before pasting.
+    await clickDoc(600, 400);
+    await page.waitForTimeout(500);
+    await press("Meta+v");
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.length === 1, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`cross-page Cmd+V did not paste: ${JSON.stringify(await page.evaluate(() => ({ nodes: window.__vooEditor.getDocument().nodes.length, canPaste: window.__vooEditor.canPasteFromInternalClipboard?.(), selected: window.__vooEditor.getSelectedIds?.() })))}`);
+    });
+    const crossPasted = (await state()).nodes[0];
+    assert.equal(crossPasted.kind, "rect");
+    assert.equal(crossPasted.width, rect.width);
+    await press("Meta+z");
+    await page.waitForFunction(() => window.__vooEditor.getDocument().nodes.length === 0, null, { timeout: 10000 }).catch(async () => {
+      throw new Error(`undo of cross-page paste failed: nodes=${await page.evaluate(() => window.__vooEditor.getDocument().nodes.length)}`);
+    });
+    // Return to the first page for the remaining flows.
+    await page.locator("[data-page-switcher-trigger]").click();
+    await page.locator("[data-testid='page-switcher'] li").first().click();
+    await page.waitForFunction(() => window.__vooEditor && window.__vooEditor.getDocument().nodes.length > 0, null, { timeout: 20000 }).catch(async () => {
+      throw new Error(`did not return to page 1: ${JSON.stringify(await page.evaluate(() => ({ nodes: window.__vooEditor?.getDocument().nodes.length, pages: window.__vooStore?.nodes?.length })))}`);
+    });
+    return { pasted: nodeSummary(pastedNode), crossPage: nodeSummary(crossPasted) };
+  });
+
+  // ---------------------------------------------------------------- flow 3b
+  await flow("3b. copy/paste a group remaps its children", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    const ellipse = await nodeById(shapeIds.ellipse);
+    await multiSelect(rect.id, ellipse.id);
+    const group = await groupSelected();
+    const groupCount = (await state()).nodes.filter((node) => node.kind === "group").length;
+    await press("Meta+c");
+    await press("Meta+v");
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.filter((node) => node.kind === "group").length === count + 1, groupCount);
+    const pastedGroups = (await state()).nodes.filter((node) => node.kind === "group");
+    const copy = pastedGroups.find((node) => node.id !== group.id);
+    const copyChildren = (await state()).nodes.filter((node) => node.parentId === copy.id);
+    const evidence = { original: nodeSummary(group), copy: nodeSummary(copy), copyChildren: copyChildren.map(nodeSummary) };
+    await press("Meta+z");
+    await page.waitForTimeout(300);
+    await press("Meta+Shift+g");
+    await page.waitForFunction(() => !window.__vooEditor.getDocument().nodes.some((node) => node.kind === "group"));
+    assert.ok(Math.abs(copy.width - group.width) < 0.01 && Math.abs(copy.height - group.height) < 0.01, `pasted group keeps the source size: ${JSON.stringify(evidence)}`);
+    assert.equal(copyChildren.length, 2, `pasted group owns two children: ${JSON.stringify(evidence)}`);
+    assert.ok(copyChildren.every((node) => node.id !== rect.id && node.id !== ellipse.id), "pasted children are new layers");
+    return evidence;
+  });
+
+  // ---------------------------------------------------------------- flow 3c
+  await flow("3c. undo of a paste leaves no dangling selection", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    await clickNode(rect.id);
+    const count = (await state()).nodes.length;
+    await press("Meta+c");
+    await press("Meta+v");
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length === count + 1, count);
+    await press("Meta+z");
+    await page.waitForFunction((count) => window.__vooEditor.getDocument().nodes.length === count, count);
+    const snapshot = await page.evaluate(() => ({
+      selected: window.__vooEditor.getSelectedIds?.() ?? [],
+      ids: window.__vooEditor.getDocument().nodes.map((node) => node.id),
+    }));
+    const dangling = snapshot.selected.filter((id) => !snapshot.ids.includes(id));
+    assert.deepEqual(dangling, [], `selection must not reference undone layers: ${JSON.stringify(snapshot)}`);
+    // The editor still responds to a nudge after the undo.
+    await press("ArrowRight");
+    await page.waitForTimeout(200);
+    await press("Meta+z");
+    return { selected: snapshot.selected, dangling };
+  });
+
+  // ---------------------------------------------------------------- flow 5
+  await flow("5. export PNG and SVG, inspect pixels and attributes", async () => {
+    const doc = await page.evaluate(() => ({ width: window.__vooEditor.getDocument().width, height: window.__vooEditor.getDocument().height }));
+    const exportOnce = async (formatLabel) => {
+      await press("Meta+Shift+e");
+      const dialog = page.getByTestId("design-export-dialog");
+      await dialog.waitFor({ state: "visible" });
+      await dialog.getByRole("button", { name: formatLabel }).click();
+      const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const download = await downloadPromise;
+      const target = join(evidenceDir, download.suggestedFilename());
+      await download.saveAs(target);
+      await dialog.waitFor({ state: "detached" }).catch(() => {});
+      return { path: target, name: download.suggestedFilename(), bytes: await readFile(target) };
+    };
+    const png = await exportOnce(/PNG/);
+    const svg = await exportOnce(/SVG/);
+
+    assert.ok(png.bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])), "PNG signature");
+    const ihdr = { width: png.bytes.readUInt32BE(16), height: png.bytes.readUInt32BE(20) };
+    assert.equal(ihdr.width, doc.width);
+    assert.equal(ihdr.height, doc.height);
+    const rect = await nodeById(shapeIds.rect);
+    const pixels = await page.evaluate(async ({ b64, x, y }) => {
+      const blob = await (await fetch(`data:image/png;base64,${b64}`)).blob();
+      const bitmap = await createImageBitmap(blob);
+      const canvas = document.createElement("canvas");
+      canvas.width = bitmap.width; canvas.height = bitmap.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bitmap, 0, 0);
+      const pixel = (px, py) => [...ctx.getImageData(Math.round(px), Math.round(py), 1, 1).data];
+      return { size: [bitmap.width, bitmap.height], inside: pixel(x, y), outside: pixel(5, 5) };
+    }, { b64: png.bytes.toString("base64"), x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 });
+    assert.deepEqual(pixels.size, [doc.width, doc.height]);
+    assert.ok(pixels.inside[0] > 180 && pixels.inside[1] > 180 && pixels.inside[2] > 180, `exported rect pixel is the shape fill, got ${pixels.inside}`);
+    assert.notDeepEqual(pixels.inside, pixels.outside, "shape is distinguishable from the page background");
+    await page.screenshot({ path: join(evidenceDir, "05-export.png") });
+
+    const svgText = svg.bytes.toString("utf8");
+    assert.match(svgText, /<svg\b/, "SVG root");
+    assert.match(svgText, new RegExp(`width="${doc.width}"`), "SVG width");
+    assert.match(svgText, new RegExp(`height="${doc.height}"`), "SVG height");
+    assert.match(svgText, new RegExp(`viewBox="0 0 ${doc.width} ${doc.height}"`), "SVG viewBox");
+    assert.match(svgText, /<rect\b/, "SVG keeps the rectangle as vector");
+    assert.match(svgText, /<ellipse\b/, "SVG keeps the ellipse as vector");
+    assert.ok(svgText.includes("你好 VOO 世界 1X23") || /<path\b/.test(svgText), "SVG carries the text (editable text or outlined path)");
+    return {
+      png: { name: png.name, ihdr, bytes: png.bytes.length, pixels },
+      svg: { name: svg.name, bytes: svg.bytes.length, elements: { rect: (svgText.match(/<rect\b/g) ?? []).length, ellipse: (svgText.match(/<ellipse\b/g) ?? []).length, path: (svgText.match(/<path\b/g) ?? []).length, text: (svgText.match(/<text\b/g) ?? []).length } },
+    };
+  });
+
+  // ---------------------------------------------------------------- flow 5b
+  await flow("5b. export a selection as PNG at 1x and 2x", async () => {
+    await press("v");
+    const rect = await nodeById(shapeIds.rect);
+    await clickNode(rect.id);
+    const exportSelection = async (scale) => {
+      await press("Meta+Shift+e");
+      const dialog = page.getByTestId("design-export-dialog");
+      await dialog.waitFor({ state: "visible" });
+      await dialog.getByRole("radio", { name: "Selected layers" }).click();
+      await dialog.getByRole("button", { name: /PNG/ }).click();
+      if (scale === 2) await dialog.getByRole("button", { name: "2×", exact: true }).click();
+      const labelled = await dialog.getByTestId("design-export-dimensions").innerText();
+      const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+      await dialog.getByRole("button", { name: "Export", exact: true }).click();
+      const download = await downloadPromise;
+      const target = join(evidenceDir, `selection-${scale}x-${download.suggestedFilename()}`);
+      await download.saveAs(target);
+      const bytes = await readFile(target);
+      return { labelled, name: download.suggestedFilename(), ihdr: { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) }, bytes: bytes.length };
+    };
+    const one = await exportSelection(1);
+    const two = await exportSelection(2);
+    const expected = ` ${Math.round(rect.width * 1)} × ${Math.round(rect.height * 1)} px`;
+    assert.ok(one.labelled.replace(/\s+/g, " ").includes(`${Math.round(rect.width)} × ${Math.round(rect.height)} px`), `dialog label matches the selection: ${one.labelled} vs ${rect.width}x${rect.height}`);
+    assert.equal(one.ihdr.width, Math.round(rect.width), `1x PNG width matches the selected layer: ${JSON.stringify(one)}`);
+    assert.equal(one.ihdr.height, Math.round(rect.height), `1x PNG height matches the selected layer: ${JSON.stringify(one)}`);
+    assert.equal(two.ihdr.width, Math.round(rect.width) * 2, `2x PNG width: ${JSON.stringify(two)}`);
+    assert.equal(two.ihdr.height, Math.round(rect.height) * 2, `2x PNG height: ${JSON.stringify(two)}`);
+    return { one, two, rect: { width: rect.width, height: rect.height }, expected };
+  });
+
+  // ---------------------------------------------------------------- flow 5c
+  await flow("5c. rotated shape survives SVG export", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    await setRotation(rect.id, 30);
+    await press("Meta+Shift+e");
+    const dialog = page.getByTestId("design-export-dialog");
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("button", { name: /SVG/ }).click();
+    const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadPromise;
+    const target = join(evidenceDir, `rotated-${download.suggestedFilename()}`);
+    await download.saveAs(target);
+    const svgText = await readFile(target, "utf8");
+    await setRotation(rect.id, 0);
+    const rectElements = svgText.match(/<rect\b[^>]*>/g) ?? [];
+    const rotated = /rotate\(/.test(svgText) || /matrix\(/.test(svgText) || rectElements.some((element) => /transform=/.test(element));
+    assert.ok(rotated, `rotated rectangle must keep its rotation in SVG; exported markup: ${svgText.slice(0, 800)}`);
+    return { svgBytes: svgText.length, rectElements };
+  });
+
+  // ---------------------------------------------------------------- flow 5d
+  await flow("5d. selection export bounds of a rotated shape", async () => {
+    const rect = await nodeById(shapeIds.rect);
+    await setRotation(rect.id, 30);
+    const aabb = await page.evaluate(async (node) => (await import("/src/canvas/editor/scene_geometry.js")).nodeAABB(node), rect);
+    await press("Meta+Shift+e");
+    const dialog = page.getByTestId("design-export-dialog");
+    await dialog.waitFor({ state: "visible" });
+    await dialog.getByRole("radio", { name: "Selected layers" }).click();
+    await dialog.getByRole("button", { name: /PNG/ }).click();
+    const labelled = await dialog.getByTestId("design-export-dimensions").innerText();
+    const downloadPromise = page.waitForEvent("download", { timeout: 60000 });
+    await dialog.getByRole("button", { name: "Export", exact: true }).click();
+    const download = await downloadPromise;
+    const target = join(evidenceDir, `rotated-selection-${download.suggestedFilename()}`);
+    await download.saveAs(target);
+    const bytes = await readFile(target);
+    const ihdr = { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
+    await setRotation(rect.id, 0);
+    assert.ok(ihdr.width >= Math.floor(aabb.width) && ihdr.height >= Math.floor(aabb.height),
+      `selection export must cover the rotated AABB ${JSON.stringify({ ihdr, aabb, labelled, node: { width: rect.width, height: rect.height } })}`);
+    return { ihdr, aabb, labelled };
+  });
+
+  // ---------------------------------------------------------------- flow 6
+  await flow("6. import FIG and PSD fixtures, check layers and names", async () => {
+    page.on("dialog", (dialog) => dialog.accept().catch(() => {}));
+    const layerNames = () => page.evaluate(() => window.__vooEditor.getDocument().nodes.map((node) => node.name).filter(Boolean));
+    const waitForImport = async (fileName) => {
+      await page.waitForFunction((name) => window.__vooStore?.fileName === name && window.__vooEditor?.getDocument()?.nodes?.length > 0, fileName, { timeout: 120000 });
+      await page.getByTestId("loading-modal").waitFor({ state: "detached", timeout: 120000 }).catch(() => {});
+      await page.waitForTimeout(500);
+    };
+
+    const psdInput = page.getByTestId("editor-media-file-input");
+    await psdInput.setInputFiles("tests/fixtures/roundtrip/poster-1.psd");
+    await waitForImport("poster-1.psd");
+    const psdNames = await layerNames();
+    const psdNodes = await page.evaluate(() => window.__vooEditor.getDocument().nodes.length);
+    for (const expected of ["Artwork", "Accent", "Caption", "Masked"]) {
+      assert.ok(psdNames.includes(expected), `PSD layer ${expected} survives import; got ${JSON.stringify(psdNames)}`);
+    }
+    const psdCaptionNodes = await page.evaluate(() => window.__vooEditor.getDocument().nodes.filter((node) => node.name === "Caption").map((node) => ({ kind: node.kind, name: node.name, text: node.text, x: node.x, y: node.y, width: node.width, height: node.height })));
+    // The PSD importer currently rasterises text layers; record it as an
+    // observation instead of treating the documented importer shape as a bug.
+    const psdCaption = psdCaptionNodes[0]?.text ?? null;
+    await page.screenshot({ path: join(evidenceDir, "06-psd-import.png") });
+
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser", { timeout: 15000 }),
+      page.getByRole("button", { name: /Import project file/ }).click(),
+    ]);
+    await chooser.setFiles("tests/fixtures/roundtrip/layout-1.fig");
+    await page.waitForTimeout(8000);
+    await page.screenshot({ path: join(evidenceDir, "06-fig-after-import.png") });
+    await page.waitForFunction(() => window.__vooEditor?.getDocument()?.nodes?.some((node) => node.name === "Card"), null, { timeout: 120000 }).catch(async () => {
+      throw new Error(`FIG import did not produce the fixture layers: ${JSON.stringify(await page.evaluate(() => ({ fileName: window.__vooStore?.fileName, nodes: window.__vooEditor?.getDocument?.().nodes?.length, body: document.body.innerText.replace(/\s+/g, " ").slice(0, 300) })))}`);
+    });
+    const figNames = await layerNames();
+    const figNodeDetail = await page.evaluate(() => window.__vooEditor.getDocument().nodes.map((node) => ({ kind: node.kind, name: node.name, parentId: node.parentId ?? null, x: Math.round(node.x), y: Math.round(node.y), width: Math.round(node.width), height: Math.round(node.height), text: node.text })));
+    const figNodes = figNodeDetail.length;
+    for (const expected of ["Card", "Content", "Accent", "Badge", "Heading", "Triangle"]) {
+      assert.ok(figNames.includes(expected), `FIG layer ${expected} survives import; got ${JSON.stringify(figNames)}`);
+    }
+    const figHeading = await page.evaluate(() => window.__vooEditor.getDocument().nodes.find((node) => node.name === "Heading")?.text);
+    assert.equal(figHeading, "Design 1", "FIG editable text is preserved");
+    await page.screenshot({ path: join(evidenceDir, "06-fig-import.png") });
+    return { psd: { nodes: psdNodes, names: psdNames, caption: psdCaption }, fig: { nodes: figNodes, names: figNames, heading: figHeading, detail: figNodeDetail } };
+  });
+
+  console.log("\nSYNOPSIS", JSON.stringify(results.map(({ name, status, evidence }) => ({ name, status, evidence })), null, 2));
+  console.log("evidence dir", evidenceDir);
+  if (errors.length) console.log("page errors", errors);
+});
+
+const failed = results.filter((row) => row.status === "FAIL");
+console.log(`\n${results.length - failed.length}/${results.length} flows passed`);
+if (failed.length) {
+  console.log(failed.map((row) => `FAIL ${row.name}: ${row.evidence}`).join("\n"));
+  process.exitCode = 1;
+}
