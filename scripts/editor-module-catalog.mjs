@@ -192,7 +192,7 @@ export const EDITOR_MODULES = [
       "src/canvas/components/image_editor.jsx", "src/canvas/editor/*frame*", "src/canvas/editor/*reparent*", "src/canvas/editor/*duplicate*",
       "src/canvas/editor/*paste*", "src/canvas/editor/*clipboard*", "src/canvas/editor/group-structure.js", "src/canvas/editor/doc_ops_groups.js",
       "src/canvas/editor/editor_engine_groups.js", "src/canvas/editor/doc_ops_groups_helpers.js", "src/canvas/editor/reorder-layer-batch.js",
-      "src/canvas/components/editor_image_batch.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/batch-layer-reorder.test.js",
+      "src/canvas/components/editor_image_batch.js", "src/canvas/components/layer_drag_autoscroll.js", "tests/unit/layer_drag_autoscroll.test.js", "src/canvas/components/use_editor_dnd.js", "tests/unit/batch-layer-reorder.test.js",
       "tests/unit/layer-hierarchy-stack.test.js", "tests/unit/container-command-boundaries.test.js",
       "tests/unit/layer_row_indent.test.jsx",
       "src/canvas/components/editor_canvas_tree_model.js", "tests/unit/editor_layer_tree_cache.test.js", "tests/unit/editor_layer_focus.test.js", "src/shared/settings.js",
