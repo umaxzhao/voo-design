@@ -268,7 +268,7 @@ export default {
   "welcome.prompt.configNeeded": "尚未配置可用的智能体，请先完成设置；提示词会保留。",
   "welcome.prompt.openSettings": "配置智能体",
   "welcome.guide.landing": "单页落地页：首屏主视觉与一句价值主张，随后是社会证明、功能三栏与一个主 CTA；不要分页。",
-  "welcome.guide.mobile": "移动应用界面：393×852 画布，注意状态栏与底部安全区，列出主要页面、导航与空态。",
+  "welcome.guide.mobile": "移动应用界面：393×852 画布，注意状态栏与底部安全区，列出主要屏幕、导航与空态。",
   "welcome.guide.web": "Web 应用界面：包含侧栏/顶栏壳层、内容网格、数据列表与设置页；说明关键交互状态。",
   "welcome.guide.slides": "演示幻灯片：16:9，一页一个观点，标题两行以内、正文不超过三行；包含封面与结束页。",
   "welcome.guide.poster": "海报：围绕单一主视觉组织标题、产品信息与行动号召，保留清晰留白和阅读顺序。",

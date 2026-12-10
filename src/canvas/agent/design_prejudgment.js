@@ -60,14 +60,16 @@ export function prejudgeDesignBrief(userText, doc = null) {
   let width = 1440;
   let height = 960;
 
-  if (CARD_RE.test(text) && !PAGE_RE.test(text) && !BRAND_BOARD_RE.test(text)) {
-    archetype = DESIGN_ARCHETYPE.CARD;
-    width = 360;
-    height = 460;
-  } else if (MOBILE_RE.test(text)) {
+  // Mobile wins over a generic card word: "mobile login with a button" is a
+  // phone screen, not a 360x460 card.
+  if (MOBILE_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.MOBILE;
     width = 390;
     height = /(?:长页|详情页|feed|scroll|long page|product page)/i.test(text) && !SINGLE_VIEW_RE.test(text) ? 1400 : 844;
+  } else if (CARD_RE.test(text) && !PAGE_RE.test(text) && !BRAND_BOARD_RE.test(text)) {
+    archetype = DESIGN_ARCHETYPE.CARD;
+    width = 360;
+    height = 460;
   } else if (BRAND_BOARD_RE.test(text)) {
     archetype = DESIGN_ARCHETYPE.POSTER;
     width = 1440;

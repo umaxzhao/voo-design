@@ -296,3 +296,15 @@ patchMap.set(item.id, { ...(patchMap.get(item.id) ?? {}), ...patch });
 观察（不属本议题）：`prejudgeDesignBrief("…移动端登录流程…按钮…")` 会因"按钮"命中 `CARD_RE` 且优先于 `MOBILE_RE` 返回 `card`(360×460)，与移动端 preset 的 393×852 不一致，建议另开一项处理。中文 `welcome.guide.mobile` 写作"主要页面"，与英文 "screens" 不一致，也是"页"歧义的来源之一，建议统一为"屏幕/界面"。
 
 测试：`tests/unit/agent_multiscreen_pages.test.js` 固定三点（工具集无页面工具、提示包含多屏并排规则、移动端 preset 为 393×852 单屏），连续两次运行通过。
+
+## 第九轮：修复上轮记录的两个观察项
+
+1. **移动端登录流程被判成 card（360×460）**
+   - 原因：`prejudgeDesignBrief` 先判 `CARD_RE`，而"按钮"命中卡片关键词，且卡片分支带 `!PAGE_RE` 守卫，移动端分支排在后面。
+   - 修复：移动端分支优先于卡片分支（"移动端登录流程 + 按钮"是手机屏幕，不是 360×460 卡片）。
+   - 结果：`创建一个 3 页的移动端登录流程，每页有标题和按钮` → `mobile`、390×844（既有移动端屏幕几何；欢迎页 preset 为 393×852）。
+   - 测试：`tests/unit/design_prejudgment_mobile_priority.test.js`（先红后绿）：移动端流程 → mobile 且尺寸 ≥390×800；普通定价卡片仍是 card。连续两次通过，既有 `design_prejudgment.test.js` 9 个用例也通过。
+
+2. **中文移动端指引把 screens 写成"主要页面"**
+   - 修复：`welcome-zh.js` 的 `welcome.guide.mobile` 改为"列出主要屏幕、导航与空态"。
+   - 测试：`tests/unit/mobile_guidance_wording.test.js` 加载中文词典，断言包含"主要屏幕"且不包含"主要页面"；`i18n-lifecycle.test.js` 7 个用例通过。
