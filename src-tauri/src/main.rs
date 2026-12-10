@@ -979,9 +979,7 @@ where
 /// on Linux/Windows, but its accelerators keep working like the Electron menu.
 fn install_file_menu(app: &tauri::AppHandle) -> tauri::Result<()> {
     use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
-    let open = MenuItemBuilder::with_id("file:open", "Open…")
-        .accelerator("CmdOrCtrl+O")
-        .build(app)?;
+    let open = MenuItemBuilder::with_id("file:open", "Open…").build(app)?;
     let save = MenuItemBuilder::with_id("file:save", "Save")
         .accelerator("CmdOrCtrl+S")
         .build(app)?;
@@ -1047,6 +1045,7 @@ fn main() {
                 eprintln!("Native file menu unavailable: {error}");
             }
             app.handle().on_menu_event(|app, event| {
+                let _ = std::fs::write("/tmp/menu-event-seen", event.id().0.as_str());
                 let Some(name) = menu_event_for(event.id().0.as_str()) else { return };
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = window.eval(&format!(
