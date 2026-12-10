@@ -155,7 +155,14 @@ export default function AgentPanelView({
         renamingSessionId, renameDraft, setRenameDraft, setRenamingSessionId, renameSession,
       }} />}
 
-      <div ref={transcriptScrollRef} className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2">
+      <div
+        ref={transcriptScrollRef}
+        role="log"
+        aria-live="polite"
+        aria-relevant="additions text"
+        aria-label={t("agent.panel.title")}
+        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4 pt-2"
+      >
         {isEmpty ? (
           <div className="flex flex-1 flex-col justify-center gap-5">
             <div className="flex flex-col items-center gap-3 text-center">
