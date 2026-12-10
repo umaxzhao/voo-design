@@ -3,9 +3,11 @@
  * Fast, dependency-free checks for the unified skills list work.
  * Run: node scripts/check-skills-list.mjs
  *      node scripts/check-skills-list.mjs --context-size
+ *      node scripts/check-skills-list.mjs --json
  *
  * Covers: skill list classification, context size and index consistency.
  * --context-size only reports the house skill size against the 9-10KB target.
+ * --json prints a machine-readable report for CI.
  */
 import fs from "node:fs";
 import {
@@ -22,29 +24,49 @@ import { VOO_DESIGN_SKILL_CONTENT } from "../src/shared/voo_design_skill.js";
 import en from "../src/shared/i18n/en.js";
 import zh from "../src/shared/i18n/zh.js";
 
-if (process.argv.includes("--context-size")) {
+const args = new Set(process.argv.slice(2));
+const asJson = args.has("--json");
+
+const contextReport = () => {
   const bytes = VOO_DESIGN_SKILL_CONTENT.length;
   const targetMin = 9 * 1024;
   const targetMax = 10 * 1024;
   const assembled = formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
     userText: "优化选中区域的排版层次、间距和对齐",
   });
-  const delta = bytes > targetMax ? `+${bytes - targetMax} over` : bytes < targetMin ? `-${targetMin - bytes} under` : "0 in";
-  console.log("context-size");
-  console.log(`  house skill: ${bytes} bytes (${VOO_DESIGN_SKILL_CONTENT.split("\n").length} lines)`);
-  console.log(`  target: ${targetMin}-${targetMax} bytes (9-10 KiB)`);
-  console.log(`  gap to target: ${delta} the upper bound`);
-  console.log(`  assembled context (sample query): ${assembled.length} chars`);
-  console.log("  note: content is kept as-is; see docs/voo-design-skill-reference.md");
-  process.exit(bytes > 16000 ? 1 : 0);
+  return {
+    houseSkillBytes: bytes,
+    houseSkillLines: VOO_DESIGN_SKILL_CONTENT.split("\n").length,
+    targetMin,
+    targetMax,
+    deltaToTarget: bytes > targetMax ? bytes - targetMax : bytes < targetMin ? -(targetMin - bytes) : 0,
+    assembledChars: assembled.length,
+  };
+};
+
+if (args.has("--context-size")) {
+  const report = contextReport();
+  if (asJson) {
+    console.log(JSON.stringify({ contextSize: report }, null, 2));
+  } else {
+    const gap =
+      report.deltaToTarget > 0
+        ? `+${report.deltaToTarget} over`
+        : report.deltaToTarget < 0
+          ? `${report.deltaToTarget} under`
+          : "0 in";
+    console.log("context-size");
+    console.log(`  house skill: ${report.houseSkillBytes} bytes (${report.houseSkillLines} lines)`);
+    console.log(`  target: ${report.targetMin}-${report.targetMax} bytes (9-10 KiB)`);
+    console.log(`  gap to target: ${gap} the upper bound`);
+    console.log(`  assembled context (sample query): ${report.assembledChars} chars`);
+    console.log("  note: content is kept as-is; see docs/voo-design-skill-reference.md");
+  }
+  process.exit(report.houseSkillBytes > 16000 ? 1 : 0);
 }
 
-const failures = [];
-const rows = [];
-const check = (name, ok, detail) => {
-  rows.push(`${ok ? "ok  " : "FAIL"}  ${name}${detail ? `: ${detail}` : ""}`);
-  if (!ok) failures.push(name);
-};
+const checks = [];
+const check = (name, ok, detail) => checks.push({ name, ok: Boolean(ok), detail: detail ?? null });
 
 // 1) Skill list
 const presetIds = DESIGN_SKILL_PRESETS.map((preset) => preset.id);
@@ -56,32 +78,17 @@ check(
   defaults.every((skill) => presetIds.includes(skill.id)) && defaults.length > 0,
   `${defaults.length} default skills`,
 );
-check(
-  "every default skill is enabled",
-  defaults.every((skill) => skill.enabled === true),
-);
-check(
-  "resolveAgentSkills falls back to defaults on garbage",
-  resolveAgentSkills("not-an-array").length === defaults.length,
-);
+check("every default skill is enabled", defaults.every((skill) => skill.enabled === true));
+check("resolveAgentSkills falls back to defaults on garbage", resolveAgentSkills("not-an-array").length === defaults.length);
 
 const packs = EXTERNAL_SKILL_PACKAGES;
 check("external packs have unique ids", new Set(packs.map((pack) => pack.id)).size === packs.length, `${packs.length} pack(s)`);
-check(
-  "external pack descriptions are translated",
-  packs.every((pack) => en[pack.descriptionKey] && zh[pack.descriptionKey]),
-);
+check("external pack descriptions are translated", packs.every((pack) => en[pack.descriptionKey] && zh[pack.descriptionKey]));
 const packStates = resolveExternalSkillPacks(undefined);
-check(
-  "external pack index covers every pack",
-  packs.every((pack) => packStates[pack.id]?.status === "installable"),
-);
+check("external pack index covers every pack", packs.every((pack) => packStates[pack.id]?.status === "installable"));
 const pending = setExternalSkillPackStatus(undefined, packs[0].id, "pending");
 check("external pack status round-trips", resolveExternalSkillPacks(pending)[packs[0].id].status === "pending");
-check(
-  "no orphan external pack state",
-  Object.keys(pending).every((id) => packs.some((pack) => pack.id === id)),
-);
+check("no orphan external pack state", Object.keys(pending).every((id) => packs.some((pack) => pack.id === id)));
 
 const classified = classifyAgentSkills(
   [...defaults, { id: packs[0].id, name: packs[0].name, content: "x", enabled: true }],
@@ -96,13 +103,20 @@ check(
 );
 
 // 2) Context size
-const prompt = formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
-  userText: "优化选中区域的排版层次、间距和对齐",
-});
-check("context stays under 16 KB", prompt.length < 16000, `${prompt.length} chars`);
-check("universal skill is always in context", prompt.includes("### Skill: VOO Design"));
-check("at most 3 relevant skills are added", (prompt.match(/### Skill:/g) || []).length <= 4);
-rows.push(`info  house skill: ${VOO_DESIGN_SKILL_CONTENT.length} bytes; assembled context: ${prompt.length} chars (9-10KB target not met, see docs/voo-design-skill-reference.md)`);
+const context = contextReport();
+check("context stays under 16 KB", context.assembledChars < 16000, `${context.assembledChars} chars`);
+check(
+  "universal skill is always in context",
+  formatEnabledSkillsPrompt(resolveAgentSkills(undefined), { userText: "x" }).includes("### Skill: VOO Design"),
+);
+check(
+  "at most 3 relevant skills are added",
+  (
+    formatEnabledSkillsPrompt(resolveAgentSkills(undefined), {
+      userText: "优化选中区域的排版层次、间距和对齐",
+    }).match(/### Skill:/g) || []
+  ).length <= 4,
+);
 
 // 3) Index consistency
 const docsIndex = fs.readFileSync("docs/README.md", "utf8");
@@ -111,8 +125,26 @@ const usedKeys = [...fs.readFileSync("src/canvas/components/agent_skills_setting
   (match) => match[1],
 );
 const missing = [...new Set(usedKeys)].filter((key) => !en[key] || !zh[key]);
-check("skills settings i18n keys exist in en/zh", missing.length === 0, `${new Set(usedKeys).size} keys${missing.length ? `, missing: ${missing.join(", ")}` : ""}`);
+check(
+  "skills settings i18n keys exist in en/zh",
+  missing.length === 0,
+  `${new Set(usedKeys).size} keys${missing.length ? `, missing: ${missing.join(", ")}` : ""}`,
+);
 
-console.log(rows.join("\n"));
-console.log(`\n${failures.length ? `${failures.length} check(s) failed` : "all checks passed"}`);
+const failures = checks.filter((entry) => !entry.ok);
+if (asJson) {
+  console.log(
+    JSON.stringify(
+      { ok: failures.length === 0, context, checks, failures: failures.map((entry) => entry.name) },
+      null,
+      2,
+    ),
+  );
+} else {
+  for (const entry of checks) console.log(`${entry.ok ? "ok  " : "FAIL"}  ${entry.name}${entry.detail ? `: ${entry.detail}` : ""}`);
+  console.log(
+    `info  house skill: ${context.houseSkillBytes} bytes; assembled context: ${context.assembledChars} chars (9-10KB target not met, see docs/voo-design-skill-reference.md)`,
+  );
+  console.log(`\n${failures.length ? `${failures.length} check(s) failed` : "all checks passed"}`);
+}
 process.exit(failures.length ? 1 : 0);
