@@ -269,3 +269,7 @@ agent_multi_bot_models: PASS
 - **Own-save 不误报**：e2e 里在一个 turn 的 revision 基础上执行同一窗口的保存路径（`markApplied()` + `commitEditorDocument()`），断言 revision 不变、随后的 `mutate_layer_style` 正常成功且不出现 stale 提示。保存不推历史条目，因此不会把本窗口的保存误判成其他窗口的修改。
 - **关闭标签页不丢草稿**：新增 `src/canvas/components/agent-panel/composer_draft.js`，按 Bot 把未发送的输入存到 `localStorage["voo.agent.composerDraft.<botId>"]`，面板挂载/切换 Bot 时恢复，发送成功时清除，失败时保留。e2e 在冲突提示待处理时输入草稿，关闭页面后在同一次 context 重新打开，断言 textarea 恢复原文。
 - 相关单测连续两次 384/384 通过；e2e 连续两次 PASS（`PASS draft survives closing the tab while a conflict notice is pending`）。
+
+### 9.10 每个 Bot 的草稿隔离
+
+e2e 新增场景：同一窗口里 Voo 输入 `draft for Voo`，切到 Hex 时输入框为空、输入 `draft for Hex`，再切回 Voo 读回原草稿、切回 Hex 读回自己的草稿。随后以 Voo 身份发送（用被路由拦截的 SSE mock 代替云端模型，不消耗积分），断言输入框清空、只删除 `voo.agent.composerDraft.general`，Hex 的草稿仍在，切到 Hex 后面板仍显示 `draft for Hex`。e2e 连续两次 PASS（`PASS per-bot drafts stay isolated and sending clears only the sender`）。

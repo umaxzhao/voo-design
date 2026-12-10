@@ -434,6 +434,68 @@ async function runDraftRecovery(browser) {
   }
 }
 
+/** Two bots keep two drafts; a successful send clears only the sender's. */
+async function runDraftIsolation(browser) {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 1000 } });
+  try {
+    await context.addInitScript((user) => {
+      localStorage.setItem("voo.auth.token", "qa-mock-token");
+      localStorage.setItem("voo.credits.available", "true");
+      localStorage.setItem("voo.user.account", JSON.stringify(user));
+      localStorage.setItem("agent.modelByBot", JSON.stringify({ general: "credits::gpt-6-luna", designer: "credits::qwen4-max" }));
+      localStorage.setItem("voo.agent.activePersonaId", "general");
+      localStorage.setItem("voo.agent.dockBotIds", JSON.stringify(["general", "designer"]));
+    }, MOCK_USER);
+    await context.route("https://voo.run/**", (route) => route.fulfill({ status: 404, body: "" }));
+    // Mock the cloud model: no credits are spent and the turn still completes.
+    await context.route("https://voo.run/v1/ai/openai/**", (route) =>
+      route.fulfill({
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+        body: 'data: {"id":"mock","choices":[{"index":0,"delta":{"content":"mock reply"}}]}\n\ndata: [DONE]\n\n',
+      }),
+    );
+
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+    const textarea = page.locator('[data-testid="agent-panel"] textarea');
+
+    await textarea.fill("draft for Voo");
+    await setActiveBot(page, "designer");
+    await page.waitForTimeout(800);
+    assert.equal(await textarea.inputValue(), "", "Hex starts without Voo's draft");
+    await textarea.fill("draft for Hex");
+    await setActiveBot(page, "general");
+    await page.waitForTimeout(800);
+    assert.equal(await textarea.inputValue(), "draft for Voo", "Voo keeps its own draft");
+    await setActiveBot(page, "designer");
+    await page.waitForTimeout(800);
+    assert.equal(await textarea.inputValue(), "draft for Hex", "Hex keeps its own draft");
+    await setActiveBot(page, "general");
+    await page.waitForTimeout(800);
+
+    await page.locator('[data-testid="agent-panel"] form button[type="submit"]').click();
+    await page.waitForFunction(() => !document.querySelector('[data-testid="agent-cancel"]'), null, { timeout: 60000 });
+    await page.waitForTimeout(500);
+    const drafts = await page.evaluate(() => ({
+      general: localStorage.getItem("voo.agent.composerDraft.general"),
+      designer: localStorage.getItem("voo.agent.composerDraft.designer"),
+    }));
+    assert.equal(await textarea.inputValue(), "", "sending clears the composer");
+    assert.equal(drafts.general, null, "sending clears only the sender's draft");
+    assert.equal(drafts.designer, "draft for Hex", "the other bot keeps its draft");
+    await setActiveBot(page, "designer");
+    await page.waitForTimeout(800);
+    assert.equal(await textarea.inputValue(), "draft for Hex");
+    console.log("PASS per-bot drafts stay isolated and sending clears only the sender");
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -491,6 +553,9 @@ try {
 
   // 8. A pending-notice tab close keeps the composer draft.
   await runDraftRecovery(browser);
+
+  // 9. Drafts are per bot, and a send clears only its own.
+  await runDraftIsolation(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");
