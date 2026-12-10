@@ -40,6 +40,7 @@ import {
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  skillErrorMessage,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -435,8 +436,8 @@ export default function AgentSkillsSettings() {
       setError(null);
       setNotice(existing ? existing.name : null);
       setFormOpen(false);
-    } catch {
-      setError("agent.skills.invalid");
+    } catch (err) {
+      setError(skillErrorMessage(err));
     }
   };
 
@@ -462,8 +463,8 @@ export default function AgentSkillsSettings() {
       );
       setError(null);
       setNotice(existing ? existing.name : null);
-    } catch {
-      setError("agent.skills.invalid");
+    } catch (err) {
+      setError(skillErrorMessage(err));
     }
   };
 
@@ -471,8 +472,8 @@ export default function AgentSkillsSettings() {
     try {
       save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
       setError(null);
-    } catch {
-      setError("agent.skills.invalid");
+    } catch (err) {
+      setError(skillErrorMessage(err));
     }
   };
 
@@ -504,8 +505,8 @@ export default function AgentSkillsSettings() {
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
       setConfirmingId(null);
       setAnnouncement(t("agent.skills.removed"));
-    } catch {
-      setError("agent.skills.invalid");
+    } catch (err) {
+      setError(skillErrorMessage(err));
     }
   };
 
@@ -545,8 +546,8 @@ export default function AgentSkillsSettings() {
         },
       ]);
       setError(null);
-    } catch {
-      setError("agent.skills.invalid");
+    } catch (err) {
+      setError(skillErrorMessage(err));
     }
   };
 

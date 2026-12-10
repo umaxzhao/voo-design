@@ -99,6 +99,12 @@ export function removeConfirmKeyAction(key) {
   return key === "Escape" ? "cancel" : null;
 }
 
+/** Keeps a translated skill error key, otherwise falls back to the generic message. */
+export function skillErrorMessage(error) {
+  const message = String(error?.message ?? "");
+  return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
+}
+
 /** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
 export const MAX_SKILL_PREVIEW_CHARS = 12000;
 
@@ -809,7 +815,8 @@ export function validateAgentSkills(skills) {
     const id = String(skill.id ?? "").trim();
     const name = String(skill.name ?? "").trim();
     const content = String(skill.content ?? "").trim();
-    if (!id || ids.has(id) || !name || !content) throw new Error("agent.skills.invalid");
+    if (!id || !name || !content) throw new Error("agent.skills.invalid");
+    if (ids.has(id)) throw new Error("agent.skills.duplicateId");
     ids.add(id);
     return {
       id,

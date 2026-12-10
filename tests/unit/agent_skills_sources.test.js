@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import en from "../../src/shared/i18n/en.js";
+import zh from "../../src/shared/i18n/zh.js";
 import {
   DESIGN_SKILL_PRESETS,
   EXTERNAL_SKILL_PACKAGES,
@@ -11,6 +13,7 @@ import {
   removeConfirmKeyAction,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
+  skillErrorMessage,
   skillMatchesQuery,
   validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
@@ -272,7 +275,7 @@ describe("SKILL.md parsing", () => {
         { id: "dup", name: "A", content: "x" },
         { id: "dup", name: "B", content: "y" },
       ]),
-    ).toThrow();
+    ).toThrow("agent.skills.duplicateId");
   });
 
   it("caps oversized skill content", () => {
@@ -395,5 +398,27 @@ describe("skills flow: search → select → preview → remove → cancel", () 
     const preview = prepareSkillPreview({ title: "Big", content: "x".repeat(500) }, { maxChars: 100 });
     expect(preview.truncated).toBe(true);
     expect(preview.blocks.reduce((sum, block) => sum + block.text.length, 0)).toBe(100);
+  });
+});
+
+describe("skillErrorMessage", () => {
+  it("keeps translated skill keys and falls back otherwise", () => {
+    expect(skillErrorMessage(new Error("agent.skills.duplicateId"))).toBe("agent.skills.duplicateId");
+    expect(skillErrorMessage(new Error("agent.skills.storageFailed"))).toBe("agent.skills.storageFailed");
+    expect(skillErrorMessage(new Error("boom"))).toBe("agent.skills.invalid");
+    expect(skillErrorMessage(undefined)).toBe("agent.skills.invalid");
+  });
+});
+
+describe("skills i18n", () => {
+  it("has every agent.skills key in en and zh", () => {
+    const keys = (dict) => Object.keys(dict).filter((key) => key.startsWith("agent.skills."));
+    const enKeys = keys(en);
+    const zhKeys = keys(zh);
+    expect(enKeys.filter((key) => !zhKeys.includes(key))).toEqual([]);
+    expect(zhKeys.filter((key) => !enKeys.includes(key))).toEqual([]);
+    expect(enKeys.every((key) => en[key] && zh[key])).toBe(true);
+    expect(en["agent.skills.duplicateId"]).toBeTruthy();
+    expect(zh["agent.skills.duplicateId"]).toBeTruthy();
   });
 });

@@ -194,6 +194,18 @@ check(
   missing.length === 0,
   `${new Set(usedKeys).size} keys${missing.length ? `, missing: ${missing.join(", ")}` : ""}`,
 );
+const skillKeys = (dict) => Object.keys(dict).filter((key) => key.startsWith("agent.skills."));
+const enSkillKeys = skillKeys(en);
+const zhSkillKeys = skillKeys(zh);
+const parityMissing = [
+  ...enSkillKeys.filter((key) => !zhSkillKeys.includes(key)),
+  ...zhSkillKeys.filter((key) => !enSkillKeys.includes(key)),
+];
+check(
+  "agent.skills i18n keys exist in both languages",
+  parityMissing.length === 0,
+  `${enSkillKeys.length} keys${parityMissing.length ? `, missing: ${parityMissing.join(", ")}` : ""}`,
+);
 
 const failures = checks.filter((entry) => !entry.ok);
 if (asDiff) {

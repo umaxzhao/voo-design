@@ -74,6 +74,7 @@ export default {
   "agent.skills.content": "Skill instructions",
   "agent.skills.save": "Save Skill",
   "agent.skills.invalid": "Enter a skill name and instructions.",
+  "agent.skills.duplicateId": "A skill with this id already exists.",
   "settings.tabLocalModels": "Local models",
   "settings.aiModels.modeLabel": "Model execution mode",
   "settings.aiModels.local": "Local Models",
