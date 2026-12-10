@@ -114,3 +114,18 @@ it("keeps pin constraints of a frame child", async () => {
   expect(byName.Child).toEqual({ horizontal: "right", vertical: "bottom" });
   expect(byName.Stretch).toEqual({ horizontal: "leftRight", vertical: "topBottom" });
 });
+
+it("keeps stroke align/dash, shadows and corner smoothing", async () => {
+  const shadow = { enabled: true, color: "#123456", blur: 6, spread: 1, offsetX: 2, offsetY: 3, opacity: 40 };
+  const nodes = [
+    { id: "r", name: "Box", kind: "rect", x: 0, y: 0, width: 80, height: 40, fill: "#3478ed", stroke: "#00ff00", strokeWidth: 2,
+      strokeAlign: "outside", strokeDash: [5, 2], effects: { shadow },
+      effectsInner: undefined, cornerRadius: { tl: 6, tr: 4, br: 2, bl: 0 }, cornerSmoothing: 0.6 },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const node = back.document.nodes[0];
+  expect(node).toMatchObject({ strokeAlign: "outside", strokeDash: [5, 2], cornerRadius: { tl: 6, tr: 4, br: 2, bl: 0 } });
+  // Native smoothing is a float32, so compare it approximately.
+  expect(node.cornerSmoothing).toBeCloseTo(0.6, 5);
+  expect(node.effects.shadows[0]).toMatchObject({ color: "#123456", blur: 6, spread: 1, offsetX: 2, offsetY: 3, opacity: 40 });
+});

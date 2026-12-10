@@ -248,6 +248,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     // Figma serializes the blur radius. Canvas2D stores Gaussian sigma.
     ...(effects.length ? { effects } : {}),
     strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
+    ...(node.cornerSmoothing > 0 ? { cornerSmoothing: node.cornerSmoothing } : {}),
     // Pin constraints of a frame child, in Figma's ConstraintType vocabulary.
     ...(node.constraints ? { horizontalConstraint: CONSTRAINT_H[normalizeConstraints(node.constraints).horizontal],
       verticalConstraint: CONSTRAINT_V[normalizeConstraints(node.constraints).vertical] } : {}),
