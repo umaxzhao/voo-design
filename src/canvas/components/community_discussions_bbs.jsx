@@ -642,7 +642,7 @@ export default function CommunityDiscussionsBbs({
                       type="button"
                       aria-label={t("welcome.community.deletePost")}
                       onClick={() => onDeletePost?.(thread.id)}
-                      className="rounded-md p-1 text-neutral-500 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
+                      className="rounded-md p-1 text-neutral-400 transition-colors hover:bg-rose-500/15 hover:text-rose-300"
                     >
                       <Trash2 size={12} strokeWidth={1.7} aria-hidden="true" />
                     </button>

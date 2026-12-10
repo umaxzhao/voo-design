@@ -115,7 +115,21 @@ await withEditorBrowser(
       window.__bbsReplyHarness = mountDiscussionReplyHarness();
     });
     const harness = page.locator("#bbs-reply-harness");
-    await harness.getByTestId("bbs-thread-open").first().click();
+    // The user-post delete icon is the audited neutral-500 spot: axe on the
+    // list plus the resolved colour proves the contrast fix.
+    const postDelete = harness.getByRole("button", { name: "Delete post" });
+    await postDelete.waitFor();
+    assert.equal(
+      await postDelete.evaluate((element) => getComputedStyle(element).color),
+      "rgb(163, 163, 163)",
+    );
+    assert.deepEqual(
+      await runAxe(page, '#bbs-reply-harness [data-testid="community-discussions-bbs"]'),
+      [],
+    );
+    await harness
+      .locator('[data-testid="bbs-thread-open"][data-thread-id="bbs-welcome-voo"]')
+      .click();
     await harness.getByTestId("bbs-thread-detail").waitFor();
     const replyInput = harness.getByTestId("bbs-reply-input");
     const replySubmit = harness.getByTestId("bbs-reply-submit");
@@ -204,5 +218,5 @@ await withEditorBrowser(
   },
 );
 console.log(
-  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, reply busy/error/retry/focus, delete confirm/cancel/error, overflow and axe passed.",
+  "Community discussions at 390px: URL sort persistence, roving thread keyboard order, detail focus return, reply busy/error/retry/focus, delete confirm/cancel/error, post-delete contrast, overflow and axe passed.",
 );

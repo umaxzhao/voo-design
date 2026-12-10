@@ -15,6 +15,7 @@ const COPY = {
   "welcome.community.discussionPinned": "Pinned",
   "welcome.community.commentEmpty": "No comments yet. Be the first to comment.",
   "welcome.community.commentDelete": "Delete comment",
+  "welcome.community.deletePost": "Delete post",
   "welcome.community.commentDeleteConfirm": "Delete this reply?",
   "welcome.community.commentDeleteCancel": "Cancel",
   "welcome.community.commentDeleteAction": "Delete",
@@ -31,6 +32,17 @@ const INITIAL_REPLIES = [
   { id: "reply-existing", author: "Designer", text: "An existing reply", createdAt: Date.now() },
   { id: "reply-keep", author: "Designer", text: "A second reply", createdAt: Date.now() - 1000 },
 ];
+const USER_THREAD = {
+  id: "user-thread-a",
+  kind: "discussion",
+  discussionCategory: "general",
+  title: { en: "My own thread", zh: "我的帖子" },
+  body: { en: "A thread I posted.", zh: "我发布的帖子。" },
+  author: { name: "Designer" },
+  stats: { likes: 1 },
+  createdAt: Date.now(),
+  isUserPost: true,
+};
 
 function Harness({ state }) {
   const [comments, setComments] = useState({ [THREAD_ID]: INITIAL_REPLIES });
@@ -38,6 +50,7 @@ function Harness({ state }) {
     <CommunityDiscussionsBbs
       t={(key) => COPY[key] ?? key}
       locale="en"
+      userDiscussions={[USER_THREAD]}
       commentsByPost={comments}
       onAddComment={async () => {
         state.addAttempts += 1;
