@@ -108,10 +108,10 @@ export default function EditorFreePage({ page }) {
           ref={titleRef}
           data-testid="editor-page-title"
           data-editor-artboard-title
-          hidden={doc?.isCanvasRoot}
+          hidden={doc?.isCanvasRoot && !pageTitleActions}
           style={{
             top: -EDITOR_PAGE_HEADER_INSET,
-            display: doc?.isCanvasRoot ? "none" : undefined,
+            display: doc?.isCanvasRoot && !pageTitleActions ? "none" : undefined,
             // Drawing tools own the canvas, including the band above the
             // Frame that the title occupies. Only Select (and Hand) keep the
             // title as a pointer target.

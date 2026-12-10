@@ -38,5 +38,8 @@ await withEditorBrowser(async ({ page }) => {
   await page.waitForTimeout(300);
   if (await page.locator('[role="menu"]').isVisible().catch(() => false)) throw new Error("Escape did not close the menu");
   if ((await expanded()) !== "false") throw new Error("aria-expanded must be false after Escape");
+  const focusAfter = await page.evaluate(() => document.activeElement?.getAttribute("aria-label") || document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName);
+  console.log("FOCUS_AFTER", focusAfter);
+  if (focusAfter !== "Page actions") throw new Error(`Focus did not return to Page actions: ${focusAfter}`);
   console.log("presentation page menu aria e2e passed");
 }, { mcpLink: false, openDocument: false });
