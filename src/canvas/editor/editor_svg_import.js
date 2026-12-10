@@ -1111,7 +1111,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           child.attrs.dy !== undefined ||
           child.attrs.textLength !== undefined ||
           child.attrs.style ||
-          ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode"].some(
+          ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode", "rotate", "lengthAdjust", "textLength"].some(
             (name) => child.attrs[name] !== undefined,
           )
         );
@@ -1151,9 +1151,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           const rawTextLength = run.own.textLength ?? run.own.textlength;
           const textLength = rawTextLength === undefined ? null : parseNum(rawTextLength, 0);
           const adjustedWidth = textLength > 0 ? textLength : textWidth;
+          const lengthAdjust = String(tAttrs.lengthAdjust ?? tAttrs.lengthadjust ?? "spacing").trim();
           if (textLength > 0 && tContent.length > 1) {
             tLetterSpacing = (textLength - textWidth) / (tContent.length - 1);
           }
+          const runRotation = parseNum(String(tAttrs.rotate ?? "").trim().split(/[\s,]+/)[0], 0);
           const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, adjustedWidth);
 
           const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - tFontSize, matrix);
@@ -1174,6 +1176,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (tLetterSpacing) textNode.letterSpacing = tLetterSpacing;
           if (textAnchor === "middle") textNode.align = "center";
           else if (textAnchor === "end") textNode.align = "right";
+          if (runRotation) textNode.rotation = runRotation;
+          if (textLength > 0) textNode.lengthAdjust = lengthAdjust;
           if (isVerticalWriting(tAttrs["writing-mode"] ?? tStyle["writing-mode"])) {
             textNode.direction = "vertical";
           }

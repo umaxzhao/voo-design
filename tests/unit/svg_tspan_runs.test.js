@@ -43,3 +43,31 @@ describe("tspan runs", () => {
     expect(nodes[0].letterSpacing).toBeGreaterThan(0);
   });
 });
+
+describe("tspan lengthAdjust and rotate", () => {
+  it("stretches to textLength with lengthAdjust=spacingAndGlyphs", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
+        '<tspan textLength="100" lengthAdjust="spacingAndGlyphs">ABC</tspan></text></svg>',
+    );
+    expect(nodes[0].width).toBe(100);
+    expect(nodes[0].lengthAdjust).toBe("spacingAndGlyphs");
+  });
+
+  it("rotates a tspan run", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
+        '<tspan rotate="30">A</tspan></text></svg>',
+    );
+    expect(nodes[0].rotation).toBeCloseTo(30, 5);
+  });
+
+  it("records multi-line text as one node per line", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(2);
+    expect(nodes[1].y).toBe(nodes[0].y + 20);
+  });
+});

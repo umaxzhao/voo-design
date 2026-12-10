@@ -275,4 +275,37 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(runEvidence.dx.left >= runEvidence.plain.left + 35, `dx left=${runEvidence.dx.left}`);
   assert.ok(runEvidence.stretched.width > runEvidence.plain.width + 40, `textLength width=${runEvidence.stretched.width}`);
   console.log("PASS tspan dx and textLength move and stretch the ink");
+
+  // tspan rotate and multi-line runs.
+  const rotateEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const inkBox = (svg) => {
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      engine.setDoc({ ...voo.document, isCanvasRoot: true });
+      engine.commitEditorDocument();
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let top = Infinity, bottom = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
+        }
+      }
+      return bottom - top + 1;
+    };
+    const open = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120">';
+    return {
+      flat: inkBox(open + '<text x="20" y="60" font-size="12">AB</text></svg>'),
+      rotated: inkBox(open + '<text x="20" y="60" font-size="12"><tspan rotate="30">AB</tspan></text></svg>'),
+      oneLine: inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan></text></svg>'),
+      twoLines: inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>'),
+    };
+  });
+  console.log("rotate pixels:", JSON.stringify(rotateEvidence));
+  assert.ok(rotateEvidence.rotated > rotateEvidence.flat, `rotated height=${rotateEvidence.rotated} flat=${rotateEvidence.flat}`);
+  assert.ok(rotateEvidence.twoLines > rotateEvidence.oneLine + 10, `two lines=${rotateEvidence.twoLines} one=${rotateEvidence.oneLine}`);
+  console.log("PASS tspan rotate tilts the ink and dy stacks a second line");
 }, { mcpLink: true });

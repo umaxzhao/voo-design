@@ -1495,3 +1495,10 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 文本导入把 tspan 展开为运行段：`dx/dy` 平移当前位置并延续到后续段；嵌套 tspan 继承外层属性并可再用自身 style
 覆盖；`textLength`（默认 `lengthAdjust="spacing"`）把差值分配到字距上，节点宽度等于 textLength。
 像素证据：`AB` 12px 基准墨迹 `left=10,width=16`；`dx=40` 后 `left=50`；`textLength=100` 后 `width=100`。
+
+### tspan rotate 与 lengthAdjust
+
+`tspan rotate` 的首个角度现在应用到该段文本节点的 `rotation`。`lengthAdjust` 会被记录在节点上（`spacing` /
+`spacingAndGlyphs`），但真正的字形横向拉伸目前不受渲染器支持：两种情况都只把差值分配到字距，宽度等于 textLength。
+像素证据：`AB` 12px 基准墨迹高 9px，`rotate="30"` 后 14px；单行高 11px，`dy=20` 的第二行合计 31px。
+多行文本现状：每个 tspan 行导出一个独立文本节点，第二行 y 比第一行大 20。
