@@ -26,12 +26,12 @@ function mountShortcuts(onTogglePanels) {
   useEditorShortcuts({ engine: null, onTogglePanels });
   const cleanups = hooks.effects.map((effect) => effect());
   return {
-    dispatch(target, shiftKey = false) {
+    dispatch(target, modifiers = {}) {
       const event = {
         key: "Tab",
         code: "Tab",
         target,
-        shiftKey,
+        shiftKey: false,
         ctrlKey: false,
         altKey: false,
         metaKey: false,
@@ -39,6 +39,7 @@ function mountShortcuts(onTogglePanels) {
         repeat: false,
         preventDefault: vi.fn(),
         stopImmediatePropagation: vi.fn(),
+        ...modifiers,
       };
       listeners.get("keydown")?.(event);
       return event;
@@ -47,14 +48,11 @@ function mountShortcuts(onTogglePanels) {
   };
 }
 
-describe("editor Tab navigation stays native", () => {
+describe("editor keyboard ownership", () => {
   it("does not claim Tab from the canvas body", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
-    const target = Object.assign(new HTMLElement(), {
-      tagName: "BODY",
-      closest: () => null,
-    });
+    const target = Object.assign(new HTMLElement(), { tagName: "BODY", closest: () => null });
     const event = shortcuts.dispatch(target);
 
     expect(onTogglePanels).not.toHaveBeenCalled();
@@ -65,56 +63,57 @@ describe("editor Tab navigation stays native", () => {
   it("keeps Shift+Tab as native backward focus movement", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
-    const target = Object.assign(new HTMLElement(), {
-      tagName: "BODY",
-      closest: () => null,
-    });
-    const event = shortcuts.dispatch(target, true);
+    const target = Object.assign(new HTMLElement(), { tagName: "BODY", closest: () => null });
+    const event = shortcuts.dispatch(target, { shiftKey: true });
 
     expect(onTogglePanels).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
     shortcuts.cleanup();
   });
 
-  it("does not take Tab away from controls", () => {
+  it("toggles the side panels with Cmd/Ctrl+backslash", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
-    const target = Object.assign(new HTMLElement(), {
-      tagName: "BUTTON",
-      closest: (selector) =>
-        selector.includes("button")
-          ? { classList: { contains: () => false } }
-          : null,
-    });
-    const event = shortcuts.dispatch(target);
+    const target = Object.assign(new HTMLElement(), { tagName: "BODY", closest: () => null });
+    const event = shortcuts.dispatch(target, { key: "\\", code: "Backslash", metaKey: true });
 
-    expect(onTogglePanels).not.toHaveBeenCalled();
-    expect(event.preventDefault).not.toHaveBeenCalled();
+    expect(onTogglePanels).toHaveBeenCalledTimes(1);
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(event.stopImmediatePropagation).toHaveBeenCalled();
     shortcuts.cleanup();
   });
 
-  it("keeps Tab inside text entry", () => {
+  it("keeps Shift+Cmd+backslash for filling the foreground color", () => {
     const onTogglePanels = vi.fn();
     const shortcuts = mountShortcuts(onTogglePanels);
-    const target = Object.assign(new HTMLElement(), {
-      tagName: "INPUT",
-      type: "text",
-      closest: () => null,
-    });
-    const event = shortcuts.dispatch(target);
+    const target = Object.assign(new HTMLElement(), { tagName: "BODY", closest: () => null });
+    const event = shortcuts.dispatch(target, { key: "|", code: "Backslash", metaKey: true, shiftKey: true });
 
     expect(onTogglePanels).not.toHaveBeenCalled();
     expect(event.preventDefault).not.toHaveBeenCalled();
     shortcuts.cleanup();
   });
 
-  it("does not map Tab to save and exit in the shortcut catalog", () => {
+  it("does not steal Cmd/Ctrl+backslash from text entry", () => {
+    const onTogglePanels = vi.fn();
+    const shortcuts = mountShortcuts(onTogglePanels);
+    const target = Object.assign(new HTMLElement(), { tagName: "INPUT", type: "text", closest: () => null });
+    const event = shortcuts.dispatch(target, { key: "\\", code: "Backslash", ctrlKey: true });
+
+    expect(onTogglePanels).not.toHaveBeenCalled();
+    expect(event.preventDefault).not.toHaveBeenCalled();
+    shortcuts.cleanup();
+  });
+
+  it("documents the panel toggle and the shifted foreground fill", () => {
+    const viewGroup = DESIGN_SHORTCUT_GROUPS.find((group) => group.id === "view");
+    const panelToggle = viewGroup.shortcuts.find((shortcut) => shortcut.labelKey === "editor.shortcut.togglePanels");
     const editGroup = DESIGN_SHORTCUT_GROUPS.find((group) => group.id === "edit");
-    const saveAndExit = editGroup.shortcuts.find(
-      (shortcut) => shortcut.labelKey === "editor.shortcut.saveAndExit",
-    );
+    const fillForeground = editGroup.shortcuts.find((shortcut) => shortcut.labelKey === "editor.shortcut.fillForeground");
+    const saveAndExit = editGroup.shortcuts.find((shortcut) => shortcut.labelKey === "editor.shortcut.saveAndExit");
 
-    expect(saveAndExit.key).not.toBe("Tab");
+    expect(panelToggle.key).toBe("⌘\\");
+    expect(fillForeground.key).toBe("⇧⌘\\");
     expect(saveAndExit.key).toBe("⌃⌥⇧E");
   });
 });

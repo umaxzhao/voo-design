@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { isNonTextControlTarget, isTextEditingTarget } from "../shared/dom_targets.js";
 import { handleExportShortcut } from "./editor/export_shortcut.js";
 import { MAGNETIC_LASSO_SHORTCUT_ACTION, magneticLassoShortcutAction } from "../shared/editor-shortcut-pipeline.js";
 import { handleOverlayShortcut, shortcutTargetContext } from "./editor-shortcut-target.js";
@@ -17,6 +18,25 @@ const EDITOR_NATIVE_CONTROL_SELECTOR =
   'input, select, textarea, button, a[href], [contenteditable], [role="link"], [role="button"], [role="listbox"]';
 // End keyboard previews before the engine's passive snapshot/dispose cleanup.
 const useShortcutLifecycle = typeof window === "undefined" ? useEffect : useLayoutEffect;
+
+/**
+ * Chrome shortcuts stay outside the tool pipeline: Cmd/Ctrl+\ hides or shows
+ * the side panels (Tab is reserved for focus navigation), while text fields,
+ * native controls and open modals keep the key for themselves.
+ */
+function handleChromeShortcut(event, context) {
+  const isPanelToggle =
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    (event.code === "Backslash" || event.key === "\\");
+  if (!isPanelToggle || !context.onTogglePanels || context.modalOpen) return false;
+  if (isTextEditingTarget(event.target) || isNonTextControlTarget(event.target)) return false;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!event.repeat) context.onTogglePanels();
+  return true;
+}
 
 /** Ordered stages retain ownership: a handled key never falls into another tool. */
 function routeKeyDown(event, context) {
@@ -84,6 +104,7 @@ export function useEditorShortcuts(options) {
     // claimed here so an external keyboard can move focus through the chrome;
     // it reads the live engine so switching documents never re-registers it.
     const onKeyDown = (event) => {
+      if (handleChromeShortcut(event, latestRef.current)) return;
       routeKeyDown(event, latestRef.current);
     };
     const onKeyUp = (event) => {

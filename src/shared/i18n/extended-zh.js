@@ -1406,6 +1406,7 @@ export default {
   "editor.tool.fill": "填充",
   "editor.tool.gradient": "渐变",
   "editor.shortcut.fillForeground": "填充前景色",
+  "editor.shortcut.togglePanels": "显示/隐藏侧面板",
   "editor.shortcut.fillBackground": "填充背景色",
   "editor.tool.insertImage": "插入图片",
   "editor.regionLabel": "AI提示词",

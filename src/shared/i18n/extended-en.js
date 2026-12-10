@@ -1427,6 +1427,7 @@ export default {
   "editor.tool.fill": "Fill",
   "editor.tool.gradient": "Gradient",
   "editor.shortcut.fillForeground": "Fill Foreground Color",
+  "editor.shortcut.togglePanels": "Toggle Side Panels",
   "editor.shortcut.fillBackground": "Fill Background Color",
   "editor.tool.insertImage": "Insert image",
   "editor.regionLabel": "AI Prompt",

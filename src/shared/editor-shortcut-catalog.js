@@ -61,7 +61,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
       Object.freeze({ key: "⌘D", labelKey: "editor.menu.duplicate" }),
       Object.freeze({ key: "⌘X", labelKey: "editor.menu.cut" }),
       Object.freeze({ key: "X", labelKey: "editor.shortcut.swapColors" }),
-      Object.freeze({ key: "⌘\\", labelKey: "editor.shortcut.fillForeground" }),
+      Object.freeze({ key: "⇧⌘\\", labelKey: "editor.shortcut.fillForeground" }),
       Object.freeze({ key: "⌥\\", labelKey: "editor.shortcut.fillBackground" }),
       Object.freeze({ key: "⌘J", labelKey: "editor.menu.layerFromSelection" }),
       Object.freeze({ key: "⇧⌘I", labelKey: "editor.mask.invert" }),
@@ -97,6 +97,7 @@ export const DESIGN_SHORTCUT_GROUPS = Object.freeze([
     shortcuts: Object.freeze([
       Object.freeze({ key: "⌘K", labelKey: "commandPalette.title" }),
       Object.freeze({ key: "⌘F", labelKey: "findReplace.title" }),
+      Object.freeze({ key: "⌘\\", labelKey: "editor.shortcut.togglePanels" }),
       Object.freeze({ key: "⌘+ / ⌘-", labelKey: "editor.zoomTitle" }),
       Object.freeze({ key: "⇧0 / ⌘0", labelKey: "editor.shortcut.zoom100" }),
       Object.freeze({ key: "⇧1", labelKey: "editor.zoomFit" }),
