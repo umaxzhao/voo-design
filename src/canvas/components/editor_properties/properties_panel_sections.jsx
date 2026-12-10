@@ -209,7 +209,7 @@ export default function PropertiesPanelSections({
           count={selectionCount}
           onLayout={onLayout ?? ((layout, argument) => engine.layoutSelection(layout, argument))}
           selectedNodes={selectedNodes}
-          showQuickActions={false}
+          showQuickActions
         />
       ) : null}
 
