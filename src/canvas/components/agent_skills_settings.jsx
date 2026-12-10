@@ -798,6 +798,10 @@ export default function AgentSkillsSettings() {
     empty: skillsListEmpty,
   } = useMemo(() => filterSkillsList({ query, customSkills, translate: t }), [query, customSkills]);
   const groupCounts = skillGroupCounts({ visiblePresets, visibleCustomSkills, visiblePacks });
+  // A search that hides everything is announced, not just rendered.
+  useEffect(() => {
+    if (skillsListEmpty && query.trim()) announce("agent.skills.searchEmpty");
+  }, [skillsListEmpty, query]);
   // Every row costs render time; 1000 stored skills would render the whole list
   // on each keystroke. Show the first page and let the user expand it.
   const { rendered: renderedCustomSkills, hidden: hiddenCustomSkills } = sliceSkillsForRender(visibleCustomSkills, {

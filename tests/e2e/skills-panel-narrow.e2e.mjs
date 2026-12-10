@@ -47,7 +47,12 @@ await withEditorBrowser(
     const packBox = await packLink.boundingBox();
     assert.ok(packBox.width >= 44 && packBox.height >= 44, `the pack source link keeps a >=44px hit area (${packBox.width}x${packBox.height})`);
     await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
-    await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
+    const installButton = page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`);
+    await installButton.waitFor({ timeout: 5_000 });
+    await installButton.focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId(`agent-skill-external-status-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
+    await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
 
     const report = await page.evaluate(() => {
       const box = (el) => {
@@ -262,6 +267,11 @@ await withEditorBrowser(
     assert.equal(await page.getByTestId("agent-skills-search-clear").count(), 0, "the clear button hides when empty");
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
+    await page.waitForFunction(
+      () => /No matching|没有匹配/.test(document.querySelector('[data-testid="agent-skills-announcer"]')?.textContent ?? ""),
+      null,
+      { timeout: 5_000 },
+    );
     assert.equal(await page.getByTestId("agent-skills-clear-filters").count(), 1, "an empty search suggests clearing it");
     assert.equal(await page.getByTestId("agent-skills-show-all").count(), 1, "an empty search suggests all sources");
     await page.getByTestId("agent-skills-clear-filters").click();
