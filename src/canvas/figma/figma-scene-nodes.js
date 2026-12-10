@@ -94,6 +94,8 @@ function buildLeaf(node, box, ctx) {
     if (node.raw.textAutoResize === "TRUNCATE" || asNumber(node.raw.maxLines) > 0) {
       note(ctx, "text-truncation-dropped");
     }
+    // The editor has paragraph spacing but no first-line indent.
+    if (asNumber(node.raw.paragraphIndent) > 0) note(ctx, "paragraph-indent-dropped");
     if (!text) {
       note(ctx, "text-content-missing");
       return null;

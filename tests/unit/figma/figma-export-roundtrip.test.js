@@ -715,6 +715,14 @@ it("keeps every numeric font weight and italic", async () => {
   }
 });
 
+it("keeps line height and paragraph spacing together and warns about indent", async () => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 120, height: 20, text: "a\nb", fontSize: 16, fill: "#000000", lineHeight: 1.5, paragraphSpacing: 12, boxWidth: 120 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ lineHeight: 1.5, paragraphSpacing: 12, boxWidth: 120 });
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(), oldNode({ type: "TEXT", textData: { characters: "a\nb" }, paragraphIndent: 20 })] }, new Map());
+  expect(out.warnings.map((w) => w.message)).toContain("paragraph-indent-dropped");
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
