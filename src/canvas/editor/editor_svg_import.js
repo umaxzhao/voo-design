@@ -1562,6 +1562,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             nodes.push(textNode);
             continue;
           }
+          // method="stretch" spreads the run evenly over the rest of the path.
+          const stretch = String(textPath.attrs.method ?? "align").trim() === "stretch";
+          const stretchStep = stretch
+            ? Math.max(0, pathTotalLength(samples) - distance) / Math.max(1, cleanContent.length)
+            : 0;
           // One node per character, each on the curve at its own distance.
           for (const character of cleanContent) {
             const charWidth = measureSvgTextWidth(character, fontSize, "sans-serif", null, 0);
@@ -1576,7 +1581,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             if (parentGroupId) textNode.parentId = parentGroupId;
             if (effectiveClipId) textNode.clipTo = effectiveClipId;
             nodes.push(textNode);
-            distance += charWidth;
+            distance += stretch ? stretchStep : charWidth;
           }
         }
         return;

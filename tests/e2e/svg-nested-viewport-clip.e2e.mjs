@@ -941,4 +941,35 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(flipEvidence.left.cx < 0.5 && flipEvidence.left.cy < 0.5, `left=${JSON.stringify(flipEvidence.left)}`);
   assert.ok(flipEvidence.right.cx > 0.5 && flipEvidence.right.cy > 0.5, `right=${JSON.stringify(flipEvidence.right)}`);
   console.log("PASS side=right turns the glyphs around");
+
+  // method=stretch spreads a short run across the whole path.
+  const stretchEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const measure = async (extra) => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">' +
+        '<defs><path id="p" d="M 10 50 L 190 50"/></defs>' +
+        `<text font-size="16" fill="#e0483f"><textPath href="#p"${extra}>AB</textPath></text></svg>`;
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let left = Infinity, right = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          left = Math.min(left, x);
+          right = Math.max(right, x);
+        }
+      }
+      return { left, right, width: right - left + 1 };
+    };
+    return { align: await measure(""), stretch: await measure(' method="stretch"') };
+  });
+  console.log("stretch pixels:", JSON.stringify(stretchEvidence));
+  assert.ok(stretchEvidence.stretch.width > stretchEvidence.align.width * 3,
+    `stretch=${stretchEvidence.stretch.width} align=${stretchEvidence.align.width}`);
+  assert.ok(stretchEvidence.stretch.right > 100, `stretch right=${stretchEvidence.stretch.right}`);
+  console.log("PASS method=stretch spreads the ink across the path");
 }, { mcpLink: true });

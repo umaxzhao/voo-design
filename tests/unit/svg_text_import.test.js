@@ -113,12 +113,15 @@ describe("textPath side, method and spacing", () => {
     expect(run()[0].rotation ?? 0).toBeCloseTo(0, 5);
   });
 
-  it("records the current handling of method and spacing", () => {
+  it("spreads the run over the path with method=stretch", () => {
+    const chars = run(' method="stretch"');
+    // The path is 90 long and holds "AB": 45 apart from its start.
+    expect(chars[0].x).toBeCloseTo(10, 0);
+    expect(chars[1].x).toBeCloseTo(55, 0);
+  });
+
+  it("records the current handling of spacing", () => {
     const base = run();
-    for (const extra of [' method="stretch"', ' spacing="auto"']) {
-      const chars = run(extra);
-      // Both currently keep the exact per-character advances.
-      expect(chars.map((node) => node.x)).toEqual(base.map((node) => node.x));
-    }
+    expect(run(' spacing="auto"').map((node) => node.x)).toEqual(base.map((node) => node.x));
   });
 });
