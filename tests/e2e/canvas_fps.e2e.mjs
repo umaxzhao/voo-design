@@ -3,7 +3,7 @@
 // Usage: `node tests/e2e/canvas_fps.e2e.mjs` (or `npm run test:e2e:fps`).
 // VOO_FPS_NODES=1000,5000,20000 selects sizes; VOO_FPS_MS=2000 sets each sample.
 // VOO_FPS_COMPLEX_SCENE=1 mixes imported PNGs, effects and nested Frames.
-// VOO_FPS_SCENARIOS=zoom,drag isolates interactions for profiling.
+// VOO_FPS_SCENARIOS=zoom,drag,select isolates interactions for profiling.
 // VOO_FPS_PROFILE=/tmp/canvas.cpuprofile captures a Chrome CPU profile.
 // VOO_FPS_SCREENSHOT_DIR=/tmp/canvas-fps saves settled full-page PNGs.
 // Uses Playwright chromium and the `?voo-test=1` engine hook. If no dev server
@@ -31,7 +31,7 @@ const NODE_COUNTS = (process.env.VOO_FPS_NODES || "1000,5000,20000").split(",").
 const COMPLEX_SCENE = process.env.VOO_FPS_COMPLEX_SCENE === "1";
 if (NODE_COUNTS.some(n => !Number.isInteger(n) || n < 1)) throw new Error("Invalid VOO_FPS_NODES");
 const SCENARIOS = (process.env.VOO_FPS_SCENARIOS || "pan,zoom,drag").split(",");
-if (SCENARIOS.some(s => !["pan", "zoom", "drag"].includes(s))) throw new Error("Invalid VOO_FPS_SCENARIOS");
+if (SCENARIOS.some(s => !["pan", "zoom", "drag", "select"].includes(s))) throw new Error("Invalid VOO_FPS_SCENARIOS");
 const MINIMUM_FPS = fpsThreshold(process.env.VOO_FPS_MIN);
 const SAMPLE_MS = Number(process.env.VOO_FPS_MS || 2000);
 if (!Number.isFinite(SAMPLE_MS) || SAMPLE_MS <= 0) throw new Error("Invalid VOO_FPS_MS");
@@ -269,6 +269,7 @@ try {
           attributes: sampleCanvas.getContext("2d").getContextAttributes?.() } : null;
         let previous;
         let started;
+        let selectIds;
         await new Promise(resolve => {
           function loop(now) {
             if (started === undefined) started = now;
@@ -284,6 +285,12 @@ try {
             if (scenario === "drag") editor.updateNodes([{ id: node.id,
               x: node.x + Math.sin(phase) * 60, y: node.y + Math.cos(phase) * 40 }],
               { commit: false, preview: true });
+            // Cycle the selection through the first layers while the panel and
+            // canvas chrome re-render; about 33 changes per second.
+            if (scenario === "select") {
+              const ids = selectIds ??= editor.getDocument().nodes.slice(0, 100).map(item => item.id);
+              editor.selectExactly([ids[Math.floor((now - started) / 30) % ids.length]]);
+            }
             editor.requestRender();
             timings.push(performance.now() - t);
             if (now - started < sampleMs) requestAnimationFrame(loop);

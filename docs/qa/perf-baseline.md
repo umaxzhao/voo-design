@@ -8,7 +8,8 @@
 >
 > **同日后续更新**：FPS harness 的 Skia 预览像素差异改为有依据的容差，harness 现在以 0 退出；
 > FIG 导入改为共享一条冻结的中性 adjustments 记录，10,000 节点导入完成时的结构化克隆
-> 从 **254.1 ms 降到 13.5 ms**。详见第 3、5、7、8 节。
+> 从 **254.1 ms 降到 13.5 ms**。随后补充了 500 图层选中压力、50,000 图层复测，并把
+> 选中任务栏的每帧强制布局优化掉。详见第 3、5、7、8 节。
 
 ## 结论摘要
 
@@ -174,6 +175,74 @@ Kiwi 解码有约 30 ms 的固定成本（schema 编译），节点映射随规�
   帧间隔 p50 16.7 / p95 50 / max 83.3 ms，长任务 3 个（p95 92 ms，max 92 ms），
   事件到帧 p95 32 ms / max 55.8 ms。大文档拖拽仍有可感知卡顿。
 
+### 5.1 选中 500 图层的 FPS 与优化
+
+在 FPS harness 中新增 `select` 场景（约每秒 33 次切换选中前 100 个图层），
+500 图层、每次 3 秒、headless Chromium：
+
+| 场景 | 硬件 GPU BEFORE | 硬件 GPU AFTER | 软件光栅 BEFORE | 软件光栅 AFTER |
+| --- | ---: | ---: | ---: | ---: |
+| 500 图层 · 选中切换 | 59.33 FPS (p95 16.8 ms) | 58.34 FPS (p95 16.8 ms) | 4.52 FPS (p95 516.6 ms) | 4.35 FPS (p95 466.7 ms) |
+
+- 硬件路径接近 vsync 上限，前后差异在噪声内；软件光栅由原生重绘主导，JS 优化不影响。
+- 硬件 3 秒选中压力的 CPU profile 中，`updateScrollState` 的 self time 为
+  **137.5 ms**，是最大的应用代码单项。它原来在没有依赖数组的 `useLayoutEffect`
+  里每次 render 都读 `scrollWidth/clientWidth`，强制同步布局。
+- 优化：改为 `useCallback`，并用 `ResizeObserver` / `MutationObserver` /
+  `scroll` / `resize` 事件驱动，只在动作列表内容、尺寸或滚动位置可能变化时读取。
+  优化后该函数从 profile 顶部消失（self time 0）。
+- 像素一致性：在 1440 / 1100 / 900 / 700 / 520 五个视口宽度下，对任务栏容器
+  截图取 SHA-256；优化前后五次哈希完全一致（`17cc7e46…`、`2d454099…`、
+  `b3a3cbe1…`、`c8b183a4…`、`1ebc477e…`），优化后两次复跑也一致。
+
+### 5.2 50,000 图层（PM 回归目标）
+
+PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS harness 构造
+50,000 个矩形的合成文档（`VOO_FPS_NODES=50000`），另跑混合场景
+（图片、嵌套 Frame、阴影）：
+
+| 场景 | FPS（多次运行） | p95 帧间隔 ms |
+| --- | --- | ---: |
+| 50k 矩形 · 平移 | 45.42（另一次 profile 运行 59.67） | 16.8 |
+| 50k 矩形 · 缩放 | 42.10 | 16.8 |
+| 50k 混合 · 平移 | 31.16 / 29.84 / 32.16 / 48.07 | 16.7–33.4 |
+| 50k 混合 · 缩放 | 52.38 / 51.72 / 52.05 / 51.71 | 16.7–16.8 |
+
+- **合成夹具没有复现 0.5–1.3 FPS。** 真实 `.fig` 的文本、矢量、蒙版、效果和
+  图片回退路径远比矩形网格重，必须用真实文件才能复现 PM 的数字。
+- 50k 的平移均值波动很大（29.8–48.1 FPS），但 p95 帧间隔仍是 16.7 ms：
+  少数长停顿拉低了均值，而不是每帧都慢。本次唯一的画布改动（选中任务栏）
+  不在平移/缩放路径上，50k 的前后 FPS 差异完全是噪声，不能声称提升。
+- 50k 混合平移的 CPU profile（4.3 s 采样）应用代码热点：
+
+| 函数 | self ms | 占比 | 调用链 |
+| --- | ---: | ---: | --- |
+| `default-value-matcher` 匿名函数 | 531.9 | 12.4% | `isDefaultAdjustments` ← `serializeSceneNode` ← `serialiseDocument` ← autosave `save` |
+| `use_workspace_chrome` `paint` | 448.7 | 10.4% | 每帧读 `stage.clientWidth/clientHeight`（第 15 行）强制布局 |
+| `editor_engine` `render` | 148.6 | 3.7% | 画布绘制 |
+| `drawLayoutGrids` | 83.9 | 2.1% | 每帧扫描全部节点 |
+| `collectDocumentAssets` | 66.4 | 1.5% | 自动保存 |
+| `serializeSceneNode` | 65.5 | 1.6% | 自动保存 |
+| `encodeVooBinary` | 33.7 | 0.8% | 自动保存 |
+| `drawSections` | 43.6 | 1.0% | 每帧扫描全部节点 |
+
+- **额外发现（本次未修复）**：`editor-pages` 的高度会随 canvas backing store
+  反馈增长。500 图层时实测 `editor-pages` 可达 1,552,500 px、chrome canvas
+  1,230,950 px；继续运行会触到 Chromium 的 2^25 像素上限。原因链是画布以
+  `stage.clientHeight` 设置自身高度，而 stage 的高度又由内容驱动的（绝对定位 +
+  `h-full` 在 auto 高度下回退到内在尺寸），因此互相撑大。这比任何 JS 微优化都
+  更可能解释真实大文档的 FPS 崩溃，建议作为下一个 P0。
+
+### 5.3 验证记录
+
+- FIG/画布相关单测：`npx vitest run tests/unit/figma tests/unit/figma_worker_subscription.test.js tests/unit/adversarial_figma_streaming_corruption.test.js tests/unit/voo_to_fig.test.js tests/unit/voo_file_save.test.js`
+  跑两次，均为 **27 文件 / 222 项通过**。
+- `node tests/e2e/figma-import-fidelity.e2e.js` 跑两次均通过；`node tests/e2e/canvas-large-document.e2e.mjs`
+  跑两次均通过（5000 图层拖拽，后一次帧间隔 p95 33.4 ms、最长长任务 61 ms）。
+- FPS harness：多次运行 exit 0，包括一次默认 30 FPS 门限的 500 图层 pan/zoom/drag。
+- 全量单测：10 项失败（4 个文件，缺失 `dist/` 构建产物的环境问题），在未应用本次改动的 HEAD 上复跑得到完全相同的 10 项失败，与本次改动无关。
+- `npm run build` 通过。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
@@ -242,6 +311,8 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 
 | 优先级 | 目标 | 依据 | 预期收益 | 验证 |
 | --- | --- | --- | --- | --- |
+| P0 | 断开 canvas ↔ stage 尺寸反馈循环（确定高度 / 限制 backing store） | 50k chrome canvas 触到 2^25 上限；500 层已 1.2M px 高 | 大文档 FPS 与内存 | 记录 canvas/pages 尺寸；FPS 复测 |
+| P0 | 自动保存去重：未变化的页不重复序列化，并加速 `isDefaultAdjustments` | 50k 平移 profile 里 537 ms（13%） | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |
@@ -249,6 +320,7 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 | P1 | 画布 5k/20k 真实混合文档的拖拽/缩放压测（含软件回退） | 500 层硬件已封顶；拖拽 p95 50 ms | 找出真正的绘制瓶颈 | FPS harness、long task、p95 |
 | P2 | 把剩余逐节点更新改为批量 `updateNodes` | 20k 批量快 34× | 编辑/Agent 多选操作 | 引擎单测 + 交互 |
 | P2（已完成） | 修复 FPS harness 的 Skia 预览像素不一致 | 每次 FPS 运行退出码 1 | 后续 Skia A/B 可信 | 连续两次 harness exit 0 |
+| P2（已完成） | 选中任务栏滚动状态改为事件驱动 | `updateScrollState` 137.5 ms self | 选中压力下的 CPU | 截图哈希一致；profile 复测 |
 
 ## 9. 已知问题与缺口
 
@@ -264,6 +336,9 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
   环境对照，不代表用户机器。没有做 Canvas2D vs Skia 的对照。
 - 内存是进程 RSS 高水位与 GC 后堆，不是完整内存剖析；不构成泄漏证明。
 - 只有一台主机（M4 Pro），没有跨平台复测。
+- 50k 合成夹具不能复现 PM 的真实 56k `.fig` 0.5–1.3 FPS；需要真实文件才能定位
+  剩余差距。50k 平移单次运行波动 29.8–48.1 FPS，任何小于该范围的“提升”都不可信。
+- canvas ↔ stage 尺寸反馈循环、自动保存重复序列化仍待修复（第 5.2、8 节）。
 
 ## 10. 复现
 
