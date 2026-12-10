@@ -81,7 +81,7 @@ export function encodePng({ width, height, pixels }) {
 }
 
 /** Red marks every pixel that differs; the baseline is dimmed underneath. */
-function diffImage(expected, actual) {
+export function diffImage(expected, actual) {
   const pixels = new Uint8Array(expected.pixels.length);
   for (let i = 0; i < pixels.length; i += 4) {
     const same = expected.pixels[i] === actual.pixels[i] && expected.pixels[i + 1] === actual.pixels[i + 1]
