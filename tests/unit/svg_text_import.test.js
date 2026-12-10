@@ -42,3 +42,24 @@ describe("SVG text features", () => {
     expect(nodes.find((node) => node.kind === "text").direction).toBe("horizontal");
   });
 });
+
+describe("textPath", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">${inner}</svg>`;
+  it("places the text at the start of its path", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<defs><path id="p" d="M 50 20 C 60 20 70 30 80 40"/></defs>' +
+        '<text font-size="10"><textPath href="#p">Hello</textPath></text>'),
+    );
+    const text = nodes.find((node) => node.kind === "text");
+    expect(text.text).toBe("Hello");
+    expect(text.x).toBeCloseTo(50, 0);
+    expect(text.y).toBeCloseTo(10, 0);
+  });
+
+  it("does not crash when the referenced path is missing", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<text font-size="10"><textPath href="#missing">Hello</textPath></text>'),
+    );
+    expect(nodes.filter((node) => node.kind === "text")).toHaveLength(1);
+  });
+});

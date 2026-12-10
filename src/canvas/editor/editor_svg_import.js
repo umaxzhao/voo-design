@@ -1477,6 +1477,53 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (tag === "text") {
+      // <textPath> lays its content along a path. Minimal support: the whole run
+      // is placed at the path start, turned to its initial direction.
+      const textPaths = children.filter((child) => child.tag === "textpath");
+      if (textPaths.length) {
+        const ownStyle = parseInlineStyle(attrs.style);
+        for (const textPath of textPaths) {
+          const content = collectElementText(textPath) || "";
+          if (!content.trim()) continue;
+          const href = textPath.attrs.href || textPath.attrs["xlink:href"];
+          const target = href && href.startsWith("#") ? defsMap.get(href.slice(1)) : null;
+          const anchors = target?.tag === "path" && target.attrs?.d ? parseSvgPath(target.attrs.d) : null;
+          const tpStyle = parseInlineStyle(textPath.attrs.style);
+          const tpPaint = parsePaintProps(textPath.attrs, paint, defsMap);
+          const fontSize = parseNum(
+            tpStyle["font-size"] ?? textPath.attrs["font-size"] ?? attrs["font-size"] ?? ownStyle["font-size"],
+            16,
+          );
+          let tx = parseNum(attrs.x, 0);
+          let ty = parseNum(attrs.y, 0);
+          let angle = 0;
+          if (anchors?.length) {
+            const start = anchors[0];
+            const next = anchors[1] ?? start;
+            tx = start.x;
+            ty = start.y;
+            angle = (Math.atan2(next.y - start.y, next.x - start.x) * 180) / Math.PI;
+          }
+          const cleanContent = content.trim();
+          const textWidth = measureSvgTextWidth(cleanContent, fontSize, "sans-serif", null, 0);
+          const pt = applyTransformToPoint(tx, ty - fontSize, matrix);
+          const textNode = createTextNode({
+            x: pt.x,
+            y: pt.y,
+            text: cleanContent,
+            fontSize,
+            fill: tpPaint.fill !== "transparent" && tpPaint.fill !== "none" ? tpPaint.fill : "#000000",
+          });
+          textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
+          textNode.height = Math.ceil(fontSize * 1.25);
+          if (angle) textNode.rotation = angle;
+          textNode.opacity = tpPaint.opacity;
+          if (parentGroupId) textNode.parentId = parentGroupId;
+          if (effectiveClipId) textNode.clipTo = effectiveClipId;
+          nodes.push(textNode);
+        }
+        return;
+      }
       // An inline tspan run (style, font/paint override, dx/dy, nesting or
       // textLength) needs its own text node so nothing is silently flattened.
       const tspanRuns = (() => {
