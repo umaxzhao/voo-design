@@ -1936,3 +1936,14 @@ SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶�
 切图推理失败（`matting:*` / `mattingNoBackend`）时，除了具体错误文案，还会重新打开下载对话框的
 `runFailed` 状态，提供“重试/重新下载”按钮；重试会先清除缓存权重再下载，然后继续原来的操作。
 测试证据：失败判定 `isMattingFailure` 2 项、对话框 `runFailed` 显示 Retry 1 项，相关 6 个文件 39 项通过。
+
+### 模型功能的失败体验审计
+
+| 功能 | 失败时 | 重试/重新下载入口 | 结论 |
+|---|---|---|---|
+| 抠图（去除背景） | 具体文案 `editor.matting.runFailed` | `runFailed` 对话框，重试前清缓存（b63a2ae5） | 本轮前已修 |
+| AI 修补（ai-repair） | `runFailed` 状态 | 已存在：重试时 `deleteAiRepairModel` 后再下载（`ai-repair-tool.js`） | 无需改动 |
+| 放大（upscale） | 回退到双三次插值并提示 `editor.upscale.interpolationFallback` | 不阻塞用户，可再次点击 | 无需改动 |
+| 去噪 | 不是模型功能 | — | 不适用 |
+
+审计未发现新的缺口；本轮没有代码改动。
