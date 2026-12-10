@@ -71,6 +71,11 @@ function ReferenceSet({ style, all = false }) {
   }, [style.id]);
   const shots = all ? style.previews : [style.cardPreview ? { label: "Card", src: style.cardPreview } : style.previews[0]];
   const current = Math.min(activeShot, shots.length - 1);
+  const shotLabel = (label) => {
+    const key = `welcome.community.shot.${String(label).toLowerCase()}`;
+    const translated = t(key);
+    return translated === key ? label : translated;
+  };
   const visible = all ? [shots[current]] : shots;
   if (!visible.length || !visible[0]) return null;
   return (
@@ -93,7 +98,7 @@ function ReferenceSet({ style, all = false }) {
             }}
             className="aspect-video w-full object-cover"
           />
-          {failedSrc === shot.src && (
+          {all && failedSrc === shot.src && (
             <div role="alert" className="flex items-center gap-2 px-2 py-1.5 text-[11px] text-neutral-400">
               <span>{t("welcome.community.imageFailed")}</span>
               <button
@@ -112,7 +117,7 @@ function ReferenceSet({ style, all = false }) {
             </div>
           )}
           {all && (
-            <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shot.label}</figcaption>
+            <figcaption className="px-2 py-1 text-[10px] text-neutral-400">{shotLabel(shot.label)}</figcaption>
           )}
         </figure>
       ))}
@@ -139,7 +144,7 @@ function ReferenceSet({ style, all = false }) {
                 index === current ? "bg-white/15 text-white" : "text-neutral-400 hover:bg-white/5 hover:text-white"
               }`}
             >
-              {shot.label}
+              {shotLabel(shot.label)}
             </button>
           ))}
         </div>
