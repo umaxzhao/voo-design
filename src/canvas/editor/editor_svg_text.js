@@ -185,7 +185,7 @@ export function textElement(node, measureCtx, idOf = () => null) {
     node.underline ? ' text-decoration="underline"' : "",
     // 直排: columns right-to-left, every glyph upright like the canvas painter.
     node.direction === "vertical" ? ' writing-mode="vertical-rl"' : "",
-    node.direction === "vertical" ? ' text-orientation="upright"' : "",
+    node.direction === "vertical" ? ` text-orientation="${node.textOrientation === "mixed" ? "mixed" : "upright"}"` : "",
     node.fillOpacity != null && node.fillOpacity < 1 ? ` fill-opacity="${number(node.fillOpacity)}"` : "",
     node.strokeOpacity != null && node.strokeOpacity < 1 ? ` stroke-opacity="${number(node.strokeOpacity)}"` : "",
     strokeParts,

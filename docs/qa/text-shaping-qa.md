@@ -81,16 +81,19 @@ Test: `tests/unit/svg_text_decoration_vertical_qa.test.js`.
 | strikethrough | no node field, never painted | not exported | not exported | not representable | not representable |
 | 直排 CJK, one column | upright characters, top to bottom | `writing-mode="tb"` | `writing-mode="vertical-rl"` + `text-orientation="upright"` | lost: imported as horizontal | one vertical column, x/y restored |
 | 直排 CJK, several columns | columns advance right to left | first column at `node.x`, continuation `dx=-lineHeight` | first column at `node.x + (columns-1)*lineHeight`, continuation `dx=-lineHeight` | lost: `<tspan>` became a separate horizontal node; head column disappeared | all columns rebuilt into one vertical node, x/y/width/height restored |
-| underline in 直排 | not painted by the vertical canvas branch | exported | exported | lost | kept on the node |
+| underline in 直排 | now painted as a vertical rule left of each column | exported | exported | lost | kept on the node |
+| Latin in 直排, `text-orientation: mixed` | now rotated 90° clockwise; CJK stays upright | `upright` hard-coded | `text-orientation="mixed"` | orientation lost | `textOrientation: "mixed"` kept |
+| Latin in 直排, `text-orientation: upright` or unset | upright (historical default) | `upright` hard-coded | `text-orientation="upright"` | orientation lost | `textOrientation: "upright"` kept |
 
 Fixed mapping gaps: the modern `vertical-rl` value, upright orientation, the
 first-column x offset that matches the canvas `colX` calculation, and the
 importer's reconstruction of all vertical columns plus `text-decoration:
 underline`.
 
-Known losses left in place: strikethrough has no scene-model field, the
-vertical canvas branch does not paint underline, and `text-orientation` is kept
-as a node field but the canvas always paints upright.
+Known losses left in place: strikethrough has no scene-model field, and
+`text-orientation` is only honoured for Latin/Number glyphs (mixed rotates them;
+CJK stays upright). The canvas underline in 直排 is drawn on the left side of
+each column, matching the block-end side after rotating a horizontal underline.
 
 ## Fixes
 

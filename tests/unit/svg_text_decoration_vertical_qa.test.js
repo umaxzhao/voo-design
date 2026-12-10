@@ -64,6 +64,9 @@ describe("SVG text decoration and vertical writing QA", () => {
     expect(svg).toContain('<text x="30"');
     expect(svg).toContain('春眠不觉晓<tspan dx="-20" y="34.8">处处闻啼鸟</tspan>');
     expect(svg).toContain('text-decoration="underline"');
+    expect(textElement(verticalCjk({ textOrientation: "mixed" }), measureContext())).toContain(
+      'text-orientation="mixed"',
+    );
   });
 
   for (const columnCount of [1, 2, 3, 4]) {
