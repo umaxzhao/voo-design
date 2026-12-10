@@ -7,8 +7,8 @@
  *
  * The gate drives the real editor through the shared Playwright fixture, takes
  * a fixed set of screenshots from one fixed document (desktop plus a 390px
- * mobile page), and compares them with the PNG baselines in
- * tests/visual-baselines/.
+ * mobile page) in both editor themes, and compares them with the PNG
+ * baselines in tests/visual-baselines/.
  *
  * Reuse is deliberate: PNG decoding/encoding and the YIQ pixel comparison come
  * from the existing e2e helpers, so this script only adds the gate policy
@@ -30,6 +30,8 @@ const FIXTURE_PATH = join(ROOT, "tests/fixtures/visual-regression/document.json"
 
 const VIEWPORT = { width: 1440, height: 900 };
 const MOBILE_VIEWPORT = { width: 390, height: 844 };
+const THEMES = ["dark", "light"];
+const startedAt = process.hrtime.bigint();
 
 // The YIQ comparison already ignores per-pixel antialiasing within its 0.2
 // threshold. These limits sit on top of it: at most 0.5% of pixels may still
@@ -246,6 +248,30 @@ async function prepareEditor(page) {
   await page.evaluate(() => document.fonts.ready.then(() => true));
 }
 
+/** Apply the editor chrome theme and wait until the document reflects it. */
+async function setTheme(page, theme) {
+  await page.evaluate(async (value) => {
+    const { setEditorTheme } = await import("/src/canvas/use_editor_theme.js");
+    setEditorTheme(value);
+  }, theme);
+  await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme);
+}
+
+/**
+ * Capture one screen in every theme (dark first, the app default) and leave
+ * the editor in dark theme so the next state starts from a known look.
+ */
+async function captureThemes(page, name, capture, captured) {
+  for (const theme of THEMES) {
+    await setTheme(page, theme);
+    captured.push({
+      name: `${name}.${theme}`,
+      screenshot: await settleScreenshot(page, capture, `${name}.${theme}`),
+    });
+  }
+  await setTheme(page, "dark");
+}
+
 async function captureDesktop(fixture, captured) {
   await withEditorBrowser(async ({ page, tool }) => {
     await prepareEditor(page);
@@ -255,51 +281,36 @@ async function captureDesktop(fixture, captured) {
     const parkPointer = () => page.mouse.move(VIEWPORT.width - 2, Math.round(VIEWPORT.height / 2));
     await parkPointer();
 
-    captured.push({
-      name: "editor-main",
-      screenshot: await settleScreenshot(page, () => page.screenshot(SCREENSHOT_OPTIONS), "editor-main"),
-    });
+    await captureThemes(page, "editor-main", () => page.screenshot(SCREENSHOT_OPTIONS), captured);
 
     await selectByName(page, "Fixture card");
     const panel = page.getByTestId("editor-properties-panel");
     await panel.getByText("Fixture card").waitFor();
-    captured.push({
-      name: "properties-panel",
-      screenshot: await settleScreenshot(page, () => panel.screenshot(SCREENSHOT_OPTIONS), "properties-panel"),
-    });
+    await captureThemes(page, "properties-panel", () => panel.screenshot(SCREENSHOT_OPTIONS), captured);
 
     await page.getByTestId("editor-taskbar-ai-tools").click();
     const toolbar = page.getByTestId("editor-contextual-taskbar");
     await toolbar.waitFor();
-    captured.push({
-      name: "contextual-ai-toolbar",
-      screenshot: await settleScreenshot(page, () => toolbar.screenshot(SCREENSHOT_OPTIONS), "contextual-ai-toolbar"),
-    });
+    await captureThemes(page, "contextual-ai-toolbar", () => toolbar.screenshot(SCREENSHOT_OPTIONS), captured);
     await page.keyboard.press("Escape");
 
     await page.getByRole("button", { name: "Settings", exact: true }).click();
     const drawer = page.getByTestId("settings-drawer");
     await drawer.waitFor();
-    captured.push({
-      name: "settings-drawer",
-      // Guest avatars are generated per profile, so they are masked rather
-      // than baked into the baseline.
-      screenshot: await settleScreenshot(page, () => drawer.screenshot({
-        ...SCREENSHOT_OPTIONS,
-        mask: [page.getByTestId("profile-avatar")],
-        maskColor: "#262626",
-      }), "settings-drawer"),
-    });
+    // Guest avatars are generated per profile, so they are masked rather
+    // than baked into the baseline.
+    await captureThemes(page, "settings-drawer", () => drawer.screenshot({
+      ...SCREENSHOT_OPTIONS,
+      mask: [page.getByTestId("profile-avatar")],
+      maskColor: "#262626",
+    }), captured);
     await page.keyboard.press("Escape");
     await drawer.waitFor({ state: "detached" });
 
     await page.getByTestId("titlebar-export").click();
     const dialog = page.getByTestId("design-export-dialog");
     await dialog.waitFor();
-    captured.push({
-      name: "export-dialog",
-      screenshot: await settleScreenshot(page, () => dialog.screenshot(SCREENSHOT_OPTIONS), "export-dialog"),
-    });
+    await captureThemes(page, "export-dialog", () => dialog.screenshot(SCREENSHOT_OPTIONS), captured);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 
@@ -310,10 +321,7 @@ async function captureDesktop(fixture, captured) {
     await page.getByTestId("community-styles-gallery").waitFor();
     await page.getByTestId("community-style-stage").first().waitFor();
     await parkPointer();
-    captured.push({
-      name: "community-gallery",
-      screenshot: await settleScreenshot(page, () => page.screenshot(SCREENSHOT_OPTIONS), "community-gallery"),
-    });
+    await captureThemes(page, "community-gallery", () => page.screenshot(SCREENSHOT_OPTIONS), captured);
   }, sessionOptions(VIEWPORT));
 }
 
@@ -326,10 +334,7 @@ async function captureMobile(fixture, captured) {
     await page.waitForTimeout(300);
     await selectByName(page, null);
     await page.mouse.move(MOBILE_VIEWPORT.width - 2, Math.round(MOBILE_VIEWPORT.height / 2));
-    captured.push({
-      name: "editor-mobile-390",
-      screenshot: await settleScreenshot(page, () => page.screenshot(SCREENSHOT_OPTIONS), "editor-mobile-390"),
-    });
+    await captureThemes(page, "editor-mobile-390", () => page.screenshot(SCREENSHOT_OPTIONS), captured);
   }, sessionOptions(MOBILE_VIEWPORT));
 }
 
@@ -346,7 +351,7 @@ async function main() {
     const metrics = result.ratio === undefined
       ? result.reason ?? result.baselinePath ?? ""
       : `pixel ${(result.ratio * 100).toFixed(3)}%  ssim ${result.ssim.toFixed(4)}`;
-    process.stdout.write(`${result.name.padEnd(22)} ${result.status.toUpperCase().padEnd(8)} ${metrics}\n`);
+    process.stdout.write(`${result.name.padEnd(30)} ${result.status.toUpperCase().padEnd(8)} ${metrics}\n`);
   }
   const failed = results.filter((result) => result.status === "changed" || result.status === "missing");
   if (failed.length) {
@@ -358,9 +363,13 @@ async function main() {
     process.stdout.write(`\n${results.length} screenshot(s) ${update ? "updated" : "passed"}.\n`);
   }
   await mkdir(OUTPUT_DIR, { recursive: true });
+  const runtimeSeconds = Number(process.hrtime.bigint() - startedAt) / 1e9;
+  process.stdout.write(`Total runtime: ${runtimeSeconds.toFixed(1)}s for ${results.length} screenshot(s).\n`);
   await writeFile(join(OUTPUT_DIR, "report.json"), JSON.stringify({
     viewports: { desktop: VIEWPORT, mobile: MOBILE_VIEWPORT },
+    themes: THEMES,
     thresholds: { maxPixelDiffRatio: MAX_PIXEL_DIFF_RATIO, minSsim: MIN_SSIM },
+    runtimeSeconds: Number(runtimeSeconds.toFixed(1)),
     results,
   }, null, 2));
   if (failed.length) process.exitCode = 1;

@@ -6,17 +6,19 @@ for the key editor surfaces (R8 phase 1).
 ## What is captured
 
 One fixed fixture document (`tests/fixtures/visual-regression/document.json`)
-at a fixed desktop viewport (1440×900), plus one 390×844 mobile page:
+at a fixed desktop viewport (1440×900), plus one 390×844 mobile page. Every
+screen is captured in both editor themes (`dark` is the app default, `light`
+is the chrome option), so the suite has 14 baselines:
 
-| Baseline | Surface |
+| Surface | Baselines |
 | --- | --- |
-| `editor-main.png` | Editor with the fixture document, nothing selected |
-| `properties-panel.png` | Properties inspector with the fixture card selected |
-| `contextual-ai-toolbar.png` | Contextual AI toolbar with the AI prompt expanded |
-| `settings-drawer.png` | Settings drawer (guest avatar masked) |
-| `export-dialog.png` | Export dialog opened from the title bar |
-| `community-gallery.png` | Community gallery, Design Styles tab |
-| `editor-mobile-390.png` | Editor at a 390px-wide mobile viewport |
+| Editor with the fixture document, nothing selected | `editor-main.{dark,light}.png` |
+| Properties inspector with the fixture card selected | `properties-panel.{dark,light}.png` |
+| Contextual AI toolbar with the AI prompt expanded | `contextual-ai-toolbar.{dark,light}.png` |
+| Settings drawer (guest avatar masked) | `settings-drawer.{dark,light}.png` |
+| Export dialog opened from the title bar | `export-dialog.{dark,light}.png` |
+| Community gallery, Design Styles tab | `community-gallery.{dark,light}.png` |
+| Editor at a 390px-wide mobile viewport | `editor-mobile-390.{dark,light}.png` |
 
 The mobile state runs in its own browser page at 390×844: changing the
 viewport of a loaded page leaves the WebGL canvas surface stale, so a resize
@@ -34,9 +36,24 @@ npm run test:visual:update   # accept the current look and rewrite baselines
 ```
 
 The gate prints the pixel difference rate and the windowed SSIM for every
-screenshot. On failure it writes `<name>.actual.png`, `<name>.diff.png` and
-`report.json` to `$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory). CI
-uploads that directory as an artifact when the PR smoke fails.
+screenshot, then the total runtime (about 20 seconds locally). On failure it
+writes `<name>.actual.png`, `<name>.diff.png` and `report.json` to
+`$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory). CI uploads that
+directory as an artifact when the PR smoke fails.
+
+## When and how to update
+
+Update only for an intentional visual change:
+
+1. Make the UI change and review it in the running editor.
+2. `npm run test:visual` and confirm the failures are the screens you meant
+   to change.
+3. `npm run test:visual:update` to rewrite the affected baselines.
+4. `npm run test:visual` twice in a row: both runs must pass.
+5. Commit the baselines with the code change and mention them in the PR.
+
+Never update a baseline just to make a red gate green: diff the image first
+and decide whether the old or new look is correct.
 
 ## Thresholds and cross-platform drift
 
@@ -55,15 +72,6 @@ bundled Inter file and hides platform scrollbars before capturing, which
 removes the two largest sources of drift. A real layout regression moves or
 resizes whole elements and is far above these limits.
 
-If a legitimate rendering change pushes a screenshot over the threshold (for
-example a Chromium update), regenerate the baselines on the machine that runs
-the gate and commit them in the same PR that explains the change:
-
-```sh
-npm run test:visual:update
-npm run test:visual   # must pass twice in a row before committing
-```
-
-The CI job in `.github/workflows/deploy-editor.yml` currently runs on
-`macos-latest` because these baselines were captured on macOS. If you move the
-job to another platform, regenerate the baselines there first.
+The CI job in `.github/workflows/deploy-editor.yml` runs on `macos-latest`
+because these baselines were captured on macOS. If you move the job to
+another platform, regenerate the baselines there first.
