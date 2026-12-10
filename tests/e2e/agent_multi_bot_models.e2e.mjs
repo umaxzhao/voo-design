@@ -247,6 +247,7 @@ async function runConcurrentBotEdits(page) {
     const vooContext = { editor, documentRevision: base };
     const hexContext = { editor, documentRevision: base };
     await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, vooContext);
+    const entriesBeforeConflict = editor.getHistoryEntries().length;
     let conflict = null;
     try {
       await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
@@ -254,14 +255,31 @@ async function runConcurrentBotEdits(page) {
       conflict = { code: error.code, message: error.message };
     }
     const afterConflict = editor.getNode(id)?.fill;
+    const entriesAfterConflict = editor.getHistoryEntries().length;
     const actualRevision = hexContext.documentRevision;
     await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
-    return { base, conflict, afterConflict, actualRevision, final: editor.getNode(id)?.fill };
+    const entriesAfterRetry = editor.getHistoryEntries().length;
+    // One undo goes back to the state before the retried write, not to a
+    // duplicate entry left by the rejected attempt.
+    await executeCanvasTool("undo", {}, { editor });
+    const afterUndo = editor.getNode(id)?.fill;
+    const canRedo = Boolean(editor.canRedo?.());
+    await executeCanvasTool("redo", {}, { editor });
+    return {
+      base, conflict, afterConflict, actualRevision,
+      entriesBeforeConflict, entriesAfterConflict, entriesAfterRetry,
+      afterUndo, canRedo, afterRedo: editor.getNode(id)?.fill, final: editor.getNode(id)?.fill,
+    };
   }, targetId);
   assert.equal(guarded.conflict?.code, "agentStaleDocument", "the second bot should get a readable conflict");
   assert.match(guarded.conflict?.message ?? "", /Re-inspect the layer tree/);
   assert.equal(guarded.afterConflict, "#ef4444", "the conflicting write must not overwrite");
   assert.equal(guarded.final, "#22c55e", "the retry after the conflict should apply");
+  assert.equal(guarded.entriesAfterConflict, guarded.entriesBeforeConflict, "the rejected write must not add a history entry");
+  assert.equal(guarded.entriesAfterRetry, guarded.entriesBeforeConflict + 1, "the retry should add exactly one history entry");
+  assert.equal(guarded.afterUndo, "#ef4444", "one undo should return to the state before the retried write");
+  assert.equal(guarded.canRedo, true, "the retried write should still be redoable");
+  assert.equal(guarded.afterRedo, "#22c55e", "redo should restore the retried write");
 
   const notice = page.locator('[data-testid="agent-stale-document-notice"]');
   await notice.waitFor({ timeout: 5000 });
@@ -269,7 +287,7 @@ async function runConcurrentBotEdits(page) {
   assert.match(await notice.innerText(), /document changed|文档已被其他窗口修改/i);
   await notice.getByRole("button").click();
   await notice.waitFor({ state: "detached", timeout: 5000 });
-  console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported with a dismissible notice");
+  console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported with a dismissible notice and one clean undo entry");
 }
 
 /**

@@ -259,3 +259,7 @@ agent_multi_bot_models: PASS
 - 390×844 视口实测：提示条宽 340px，完整落在视口内（x≥0，右边界≤390），文本使用 `break-words` 换行而不是水平裁切。
 - 连续派发 3 个 `voo:agent-stale-document` 事件后 DOM 中仍只有 1 个提示条，`data-revision` 为最后一个 revision（后到的冲突替换前一个，不堆叠）。
 - 测试：`agent_stale_document_notice.test.jsx` 增加 role/aria-live/aria-atomic/关闭按钮 label/无 tabindex-autofocus 断言；e2e 新增第七个场景（390px 下真实冲突 → 提示出现 → 可访问性断言 → 重复事件不堆叠 → 关闭）。相关单测连续两次 384/384 通过，e2e 连续两次 PASS（`PASS stale notice accessibility at 390px: ... single notice (340px wide)`）。
+
+### 9.8 冲突前后的历史正确性
+
+在 e2e 的 stale-base 场景中补充历史断言：被拒绝的写请求不新增历史条目（`entriesAfterConflict === entriesBeforeConflict`），成功重试只新增一个条目（`entriesAfterRetry === entriesBeforeConflict + 1`）；随后一次 `undo` 回到重试写之前的状态（#ef4444），`canRedo` 为 true，`redo` 又回到 #22c55e。也就是说冲突没有留下悬挂的历史条目，一次撤销正好回退重试的那次写。e2e 连续两次 PASS（`... stale base reported with a dismissible notice and one clean undo entry`）。
