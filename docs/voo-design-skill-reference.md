@@ -101,6 +101,8 @@ Variants:
   field, a drag handle and a keyboard alternative; it is a product decision, recorded
   here rather than built.
 - **Recently used** (not implemented): there is no usage timestamp on stored skills.
+- **Search history / recent searches** (not implemented): the query is component state only;
+  keeping a recent-search list needs a persisted key and a UI to pick from it.
 
 ## Skill error codes
 

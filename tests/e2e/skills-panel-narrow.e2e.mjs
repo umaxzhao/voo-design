@@ -257,6 +257,9 @@ await withEditorBrowser(
       (await page.getByTestId("agent-skills-presets").locator("mark").count()) > 0,
       "matching text is highlighted",
     );
+    await page.getByTestId("agent-skills-search-clear").click();
+    assert.equal(await page.getByTestId("agent-skills-search").inputValue(), "", "the clear button empties the search");
+    assert.equal(await page.getByTestId("agent-skills-search-clear").count(), 0, "the clear button hides when empty");
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
     assert.equal(await page.getByTestId("agent-skills-clear-filters").count(), 1, "an empty search suggests clearing it");
