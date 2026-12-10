@@ -231,8 +231,11 @@ export default function AgentSkillsSettings() {
     save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
   };
 
+  const [confirmingId, setConfirmingId] = useState(null);
+
   const handleRemove = (id) => {
     save(skills.filter((item) => item.id !== id));
+    setConfirmingId(null);
   };
 
   const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
@@ -380,15 +383,23 @@ export default function AgentSkillsSettings() {
                 <Switch
                   checked={skill.enabled}
                   onCheckedChange={(checked) => handleToggle(skill.id, checked)}
+                  onChange={(checked) => handleToggle(skill.id, checked)}
                   label={skill.name}
                 />
-                <button
-                  type="button"
-                  className={LINK_BUTTON_CLASS}
-                  onClick={() => handleRemove(skill.id)}
-                >
-                  {t("agent.mcp.remove")}
-                </button>
+                {confirmingId === skill.id ? (
+                  <>
+                    <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-confirm-${skill.id}`} onClick={() => handleRemove(skill.id)}>
+                      {t("agent.mcp.remove")}
+                    </button>
+                    <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-cancel-${skill.id}`} onClick={() => setConfirmingId(null)}>
+                      {t("common.cancel")}
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" className={LINK_BUTTON_CLASS} data-testid={`agent-skill-remove-${skill.id}`} onClick={() => setConfirmingId(skill.id)}>
+                    {t("agent.mcp.remove")}
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -428,6 +439,7 @@ export default function AgentSkillsSettings() {
                   <Switch
                     checked={packEntry?.enabled ?? false}
                     onCheckedChange={(checked) => handleToggle(installedSkill.id, checked)}
+                    onChange={(checked) => handleToggle(installedSkill.id, checked)}
                     label={pack.name}
                   />
                 ) : packState.status === "pending" ? (
