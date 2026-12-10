@@ -9,7 +9,7 @@ export function WelcomeDropOverlay({ t, isDragOver }) {
   return (
     <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-black/85 backdrop-blur-md m-4 rounded-3xl pointer-events-none transition-all">
       <div className="flex size-16 items-center justify-center rounded-2xl bg-neutral-800 text-neutral-400 mb-3 animate-pulse">
-        <svg className="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+        <svg aria-hidden="true" className="size-8" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
           <polyline points="7 10 12 15 17 10" />
           <line x1="12" y1="15" x2="12" y2="3" />
