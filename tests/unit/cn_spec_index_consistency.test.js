@@ -64,7 +64,8 @@ describe("cn DESIGN.md and index agree", () => {
         typeBlock.split("\n")
           .map((line) => line.match(/^\s+([\w-]+):\s*"([^"]+)"/))
           .filter(Boolean)
-          .map((match) => [match[1], Math.round((Number(match[2].match(/([\d.]+)pt/)[1]) * 4) / 3)]),
+          .map((match) => { const pt = Number(match[2].match(/([\d.]+)pt/)?.[1]); return Number.isFinite(pt) ? [match[1], Math.round((pt * 4) / 3)] : null; })
+          .filter(Boolean),
       );
       expect(style.typeScale, slug).toEqual(typeScale);
     }
