@@ -1158,10 +1158,6 @@ function EditorContextualTaskBar({
       ? allAiTools.filter((item) => imagePrimaryIds.has(item.id))
       : [];
   const visibleImageTools = primaryImageTools.slice(0, quickAiLimit);
-  const secondaryImageTools =
-    aiContext === AI_CONTEXT.IMAGE
-      ? allAiTools.filter((item) => !imagePrimaryIds.has(item.id))
-      : [];
   // The AI menu is the single home for every AI action; the face only shows
   // the quick subset that fits. Hidden quick actions stay reachable here.
   const aiTools = allAiTools;
@@ -2043,17 +2039,6 @@ function EditorContextualTaskBar({
     {moreOpen && <div role="menu" data-testid="editor-taskbar-more-menu" className="absolute bottom-full right-0 z-50 mb-2 max-h-[70vh] w-56 overflow-y-auto rounded-xl bg-neutral-900 p-2 shadow-pop">
       <div className="flex flex-col gap-0.5">
         {type === "image" ? <>
-          {secondaryImageTools.map((item) => (
-            <MoreMenuItem
-              key={item.id}
-              {...item}
-              onClick={() => {
-                item.onClick();
-                setMoreOpen(false);
-              }}
-            />
-          ))}
-          {secondaryImageTools.length ? <div className="my-1 h-px bg-white/10" /> : null}
           <MoreMenuItem id="crop" label={label("crop")} icon={<IconCrop size={14} strokeWidth={1.5} />} onClick={() => { engine?.setTool?.(TOOL.CROP); setMoreOpen(false); }} />
           <MoreMenuItem id="replace" label={label("replace")} icon={<IconSwap size={14} strokeWidth={1.5} />} onClick={() => { fileRef.current?.click(); setMoreOpen(false); }} />
           <MoreMenuItem id="adjust" label={label("adjust")} icon={<IconAdjust size={14} strokeWidth={1.5} />} onClick={() => { setAdjustOpen(true); setMoreOpen(false); }} />

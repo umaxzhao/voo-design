@@ -60,6 +60,25 @@ await withEditorBrowser(async ({ page, errors }) => {
     );
   }
 
+  // The designer acceptance also covers a 320x640 window: the dock must stay
+  // inside the viewport without pushing the page sideways.
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 320, height: 640 });
+  const narrowBox = await taskbar.boundingBox();
+  assert.ok(
+    narrowBox.x >= 0 && narrowBox.x + narrowBox.width <= 320,
+    `320px dock fits horizontally: ${JSON.stringify(narrowBox)}`,
+  );
+  assert.ok(
+    narrowBox.y >= 0 && narrowBox.y + narrowBox.height <= 640,
+    `320px dock fits vertically: ${JSON.stringify(narrowBox)}`,
+  );
+  assert.equal(
+    await page.evaluate(() => document.documentElement.scrollWidth > innerWidth),
+    false,
+    "The 320px toolbar does not push the page horizontally",
+  );
+
   assert.deepEqual(errors, []);
-  console.log("390px priority-overflow taskbar keeps every action reachable.");
+  console.log("390px/320px priority-overflow taskbar keeps every action reachable.");
 });

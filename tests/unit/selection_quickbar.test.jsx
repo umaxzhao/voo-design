@@ -171,9 +171,13 @@ describe("selection quickbar", () => {
     const moreMenu = find(tree, "editor-taskbar-more-menu");
     expect(moreMenu).toBeTruthy();
     const moreHtml = renderToStaticMarkup(moreMenu);
-    expect(moreHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
-    expect(moreHtml).toContain('data-testid="editor-taskbar-image-to-video"');
-    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-remove-bg"');
+    // AI actions have one home: the AI menu, never More.
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(moreHtml).not.toContain('data-testid="editor-taskbar-image-to-video"');
+    expect(moreHtml).toContain('data-testid="editor-taskbar-crop"');
+    const aiMenuHtml = renderToStaticMarkup(find(tree, "editor-taskbar-ai-tools-menu"));
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-ai-enhance"');
+    expect(aiMenuHtml).toContain('data-testid="editor-taskbar-image-to-video"');
   });
 
   it("clamps horizontally without pushing the bar over a frame near the viewport bottom", () => {
