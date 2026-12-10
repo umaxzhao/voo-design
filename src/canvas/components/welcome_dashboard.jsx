@@ -19,6 +19,7 @@ const CommunityTemplatesView = lazy(() => import("./community_templates_view.jsx
 import { AI_GEN_TYPES, CATEGORY_PILLS } from "./welcome_dashboard/welcome_constants.js";
 import { useWelcomeMenuDismiss } from "./welcome_dashboard/use_welcome_menu_dismiss.js";
 import { useWelcomeFiles } from "./welcome_dashboard/use_welcome_files.js";
+import ConfirmDialog from "./welcome_dashboard/confirm_dialog.jsx";
 import { useWelcomeFolders } from "./welcome_dashboard/use_welcome_folders.js";
 import { useWelcomeCreate } from "./welcome_dashboard/use_welcome_create.js";
 import { useWelcomeOpen } from "./welcome_dashboard/use_welcome_open.js";
@@ -107,6 +108,9 @@ export default function WelcomeDashboard() {
     setFolderError,
     handleCreateFolder,
     handleDeleteFolder,
+    pendingDeleteFolder,
+    confirmDeleteFolder,
+    cancelDeleteFolder,
   } = useWelcomeFolders({ t, activeFolder, setActiveFolder, setActiveTab });
 
   const { handleCreateNew, handleUseTemplate } = useWelcomeCreate({
@@ -406,6 +410,16 @@ export default function WelcomeDashboard() {
         handleConfirmRename={handleConfirmRename}
       />
 
+      <ConfirmDialog
+        open={Boolean(pendingDeleteFolder)}
+        title={t("welcome.folders.deleteConfirm", { name: pendingDeleteFolder?.name ?? "" })}
+        body=""
+        confirmLabel={t("welcome.dialog.confirm")}
+        cancelLabel={t("welcome.dialog.cancel")}
+        onCancel={cancelDeleteFolder}
+        onConfirm={confirmDeleteFolder}
+        testId="delete-folder-dialog"
+      />
       <WelcomeEmptyTrashModal
         t={t}
         confirmEmptyTrashOpen={confirmEmptyTrashOpen}
