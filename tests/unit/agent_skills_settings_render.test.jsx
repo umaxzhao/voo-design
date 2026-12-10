@@ -31,6 +31,13 @@ const renderWithStoredSkills = async (count) => {
   }
 };
 
+it("renders the whole default catalog on first open", async () => {
+  const html = await renderWithStoredSkills(0);
+  expect((html.match(/data-testid="agent-skill-preset-preset-/g) || []).length).toBe(33);
+  expect(html).toContain('data-testid="agent-skill-external-external-appllama-skills"');
+  expect(html).toContain('data-testid="agent-skills-group-builtin"');
+});
+
 it("caps the rendered custom rows and offers to expand", async () => {
   const html = await renderWithStoredSkills(150);
   expect((html.match(/data-testid="agent-skill-item-/g) || []).length).toBe(100);
