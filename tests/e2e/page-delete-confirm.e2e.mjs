@@ -76,6 +76,14 @@ await withEditorBrowser(async ({ page, tool }) => {
   }, nodeId);
   console.log(JSON.stringify({ before, after: await pageCount(), deletedNodeStillPresent: stillThere }));
   if (stillThere) throw new Error("Confirm did not delete the page node");
+  const afterUndo = await page.evaluate(async (id) => {
+    const { useDesignStore } = await import("/src/store/design_store.js");
+    useDesignStore.getState().undo();
+    const state = useDesignStore.getState();
+    return { present: state.nodes.some((node) => node.id === id), active: state.editingNodeId };
+  }, nodeId);
+  console.log("UNDO_DELETE", JSON.stringify(afterUndo));
+  if (!afterUndo.present) throw new Error("Undo did not restore the deleted page");
   console.log("page delete confirm e2e passed");
 
 });

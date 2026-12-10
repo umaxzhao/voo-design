@@ -261,12 +261,21 @@ export const useDesignStore = create((set, get) => {
     cameraBatcher.flush();
     forgetPageCamera(pageCameraCache(get().editorPageSession), id);
     set((state) => {
+      const before = {
+        nodes: state.nodes,
+        editingNodeIds: state.editingNodeIds,
+        editingNodeId: state.editingNodeId,
+        editorPageCameras: state.editorPageCameras,
+        editorArtboardLayouts: state.editorArtboardLayouts,
+        editorCamera: state.editorCamera,
+        pendingArtboardFitId: state.pendingArtboardFitId,
+      };
       const nextIds = state.editingNodeIds.filter((pId) => pId !== id);
       const nextNodes = state.nodes.filter((n) => n.id !== id);
       const nextFocused = state.editingNodeId === id ? (nextIds[0] || nextNodes[0]?.id || null) : state.editingNodeId;
       const { [id]: removedCamera, ...editorPageCameras } = state.editorPageCameras;
       const { [id]: removedLayout, ...editorArtboardLayouts } = state.editorArtboardLayouts;
-      return {
+      const next = {
         editingNodeIds: nextIds.length ? nextIds : (nextFocused ? [nextFocused] : []),
         editorPageCameras,
         editorArtboardLayouts,
@@ -275,6 +284,15 @@ export const useDesignStore = create((set, get) => {
         nodes: nextNodes,
         editingNodeId: nextFocused,
         isDirty: true,
+      };
+      return {
+        ...next,
+        redoStack: [],
+        undoStack: [...(state.undoStack || []), {
+          actionId: "page.delete",
+          undo: () => set(before),
+          redo: () => set(next),
+        }],
       };
     });
   },
