@@ -162,3 +162,32 @@ it("stores identical blob bytes once", async () => {
   const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
   expect(back.document.nodes.map((n) => n.points.length)).toEqual([3, 3, 3]);
 });
+
+it("writes a connected graph with no orphan nodes or unused blobs", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
+    { id: "empty", name: "Empty", kind: "group", parentId: "f", x: 0, y: 100, width: 0, height: 0 },
+    { id: "mask", name: "Mask", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#000000", maskBase: true },
+    { id: "photo", name: "Photo", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#00ff00", clipTo: "mask" },
+    { id: "path", name: "Path", kind: "path", parentId: "f", x: 200, y: 0, width: 50, height: 50, fill: "#0000ff", points: [{ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 25, y: 50, close: true }] },
+    { id: "loose", name: "LooseChild", kind: "rect", parentId: "missing-parent", x: 0, y: 0, width: 5, height: 5, fill: "#123456" },
+  ];
+  const changes = buildFigContainer({ nodes }, await createFigmaExportTemplate()).message.nodeChanges;
+  const key = (guid) => `${guid.sessionID}:${guid.localID}`;
+  const byKey = new Map(changes.map((n) => [key(n.guid), n]));
+  expect(byKey.size).toBe(changes.length);
+  expect(changes.filter((n) => n.parentIndex && !byKey.has(key(n.parentIndex.guid)))).toEqual([]);
+  const seen = new Set();
+  const walk = (n) => { if (seen.has(key(n.guid))) return; seen.add(key(n.guid));
+    for (const other of changes) if (other.parentIndex && key(other.parentIndex.guid) === key(n.guid)) walk(other); };
+  walk(changes[0]);
+  expect(changes.filter((n) => !seen.has(key(n.guid)))).toEqual([]);
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const referenced = new Set();
+  for (const n of container.message.nodeChanges) {
+    for (const g of n.fillGeometry ?? []) if (g.commandsBlob !== undefined) referenced.add(g.commandsBlob);
+    if (n.vectorData?.vectorNetworkBlob !== undefined) referenced.add(n.vectorData.vectorNetworkBlob);
+  }
+  expect([...referenced].filter((i) => i >= container.message.blobs.length)).toEqual([]);
+  expect(container.message.blobs.map((_, i) => i).filter((i) => !referenced.has(i))).toEqual([]);
+});
