@@ -37,9 +37,8 @@ export function useWelcomePromptSubmit({
     setSubmitting(true);
     setConfigNotice("");
     try {
-      const { buildGenerationIntent, designSystemById } = userPrompt
-        ? await import("./generation_intent.js")
-        : {};
+      const { composerGenerationIntent, designSystemById } =
+        await import("./generation_intent.js");
       let designMdOverride = null;
       if (userPrompt && designSystemById) {
         const picked = designSystemById(designSystemId);
@@ -48,21 +47,19 @@ export function useWelcomePromptSubmit({
           designMdOverride = await loadStringersCardMd(picked);
         }
       }
-      const intent = userPrompt
-        ? buildGenerationIntent({
-            preset: activePreset,
-            prompt: userPrompt,
-            styleId,
-            designSystemId,
-            designMdOverride,
-            modelId,
-            size,
-            attachments,
-            candidates,
-            locale,
-            t,
-          })
-        : null;
+      const intent = composerGenerationIntent({
+        preset: activePreset,
+        prompt: userPrompt,
+        styleId,
+        designSystemId,
+        designMdOverride,
+        modelId,
+        size,
+        attachments,
+        candidates,
+        locale,
+        t,
+      });
       if (intent) {
         try {
           const { resolveAgentProvider } = await import(

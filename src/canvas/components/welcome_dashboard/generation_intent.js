@@ -56,6 +56,15 @@ export function buildGenerationPrompt({ preset, prompt, styleId, designSystem, t
 }
 
 /**
+ * The intent a welcome-composer submit hands to the agent. A selected design
+ * type is itself a request: its creation guide is part of the prompt, so an
+ * empty composer must not fall back to opening an empty project.
+ */
+export function composerGenerationIntent({ prompt, ...options } = {}) {
+  return buildGenerationIntent({ ...options, prompt: String(prompt ?? "").trim() });
+}
+
+/**
  * Builds the one-shot intent consumed by the agent panel.
  * `preset` is an AI_GEN_TYPES entry; `size` defaults to the preset's frame.
  */
