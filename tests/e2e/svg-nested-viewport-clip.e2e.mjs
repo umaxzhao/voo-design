@@ -584,11 +584,12 @@ await withEditorBrowser(async ({ page }) => {
       }
       return { top, bottom, center: (top + bottom) / 2 };
     };
-    return { alphabetic: await inkRows(""), middle: await inkRows(' dominant-baseline="middle"'), hanging: await inkRows(' dominant-baseline="hanging"') };
+    return { alphabetic: await inkRows(""), middle: await inkRows(' dominant-baseline="middle"'), hanging: await inkRows(' dominant-baseline="hanging"'), afterEdge: await inkRows(' dominant-baseline="text-after-edge"') };
   });
   console.log("baseline pixels:", JSON.stringify(baselineEvidence));
   assert.ok(baselineEvidence.middle.center > baselineEvidence.alphabetic.center + 3, "middle sits lower");
   assert.ok(baselineEvidence.hanging.center > baselineEvidence.middle.center, "hanging sits lowest");
+  assert.ok(baselineEvidence.afterEdge.center < baselineEvidence.alphabetic.center, "text-after-edge sits highest");
   console.log("PASS dominant-baseline moves the ink");
 
   // Real async open path: the engine loads the bitmap before it is sampled.

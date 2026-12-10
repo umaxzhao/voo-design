@@ -1910,3 +1910,8 @@ store 保留全部合并条目，界面显示前 10 条，其余放入可折叠�
 SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶放在 y - 半个字号，`hanging`/`text-before-edge`
 把盒顶放在 y，其余（含默认 alphabetic）保持 y - 字号；与 `text-anchor` 的横向偏移独立组合，tspan 同样适用。
 像素证据（20px 文本）：alphabetic 墨迹中心 42，middle 52，hanging 62（逐级下移）。相关 4 个测试文件 106 项通过。
+
+### 少见 dominant-baseline 值
+
+补上 `text-after-edge`、`ideographic`（盒底，y - 1.25 字号）与 `mathematical`（数学轴，y - 0.75 字号）。
+像素证据（20px）：墨迹中心 text-after-edge 37、alphabetic 42、middle 52、hanging 62；相关 4 个测试文件 108 项通过。

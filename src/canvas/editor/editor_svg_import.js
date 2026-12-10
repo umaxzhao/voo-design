@@ -89,6 +89,10 @@ function baselineTopOffset(value, fontSize) {
   const mode = String(value ?? "").trim();
   if (mode === "middle" || mode === "central") return fontSize * 0.5;
   if (mode === "hanging" || mode === "text-before-edge") return 0;
+  // The box is 1.25 em tall, so its bottom edge is below the baseline.
+  if (mode === "text-after-edge" || mode === "ideographic") return fontSize * 1.25;
+  // The math axis sits a quarter em above the baseline.
+  if (mode === "mathematical") return fontSize * 0.75;
   return fontSize;
 }
 

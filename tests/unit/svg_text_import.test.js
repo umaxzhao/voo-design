@@ -158,3 +158,19 @@ describe("text-anchor with dominant-baseline", () => {
     expect(only().y).toBeCloseTo(40, 0);
   });
 });
+
+describe("rare dominant-baseline values", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">${inner}</svg>`;
+  const only = (extra) => parseSvgStringToNodes(
+    svg(`<text x="50" y="50" font-size="10"${extra}>Hi</text>`),
+  ).nodes.find((node) => node.kind === "text");
+
+  it("maps the after edge and ideographic baselines to the box bottom", () => {
+    expect(only(' dominant-baseline="text-after-edge"').y).toBeCloseTo(37.5, 1);
+    expect(only(' dominant-baseline="ideographic"').y).toBeCloseTo(37.5, 1);
+  });
+
+  it("maps the mathematical baseline to the math axis", () => {
+    expect(only(' dominant-baseline="mathematical"').y).toBeCloseTo(42.5, 1);
+  });
+});
