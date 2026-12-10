@@ -1611,3 +1611,12 @@ mask 自身的嵌套裁切链保留在区域节点之下。
 
 `preserveAspectRatio` 现在对已知内在尺寸的 PNG data URL 生效：默认 `xMidYMid meet` 会把 1×1 图片放进
 `100×50` 盒子的 `(25,0,50,50)`，`none` 保持 `(0,0,100,50)`。未知尺寸（JPEG、外链）仍按盒子拉伸。
+
+### <image> 内在尺寸：GIF / JPEG / WebP
+
+`dataUrlImageSize` 现在只读文件头即可识别 PNG（IHDR）、GIF（逻辑屏幕）、JPEG（SOF 标记）、
+WebP（VP8/VP8L/VP8X），无需解码；未知格式或外链仍按盒子拉伸。
+顺带修正 `preserveAspectRatio` 的 Y 轴对齐：`xMidYMid` 里的 `YMid` 之前因 `\b` 边界不成立而总是 0，
+嵌套视口与图片都受影响。
+像素证据（真实 `canvas.toDataURL` 生成的 8×4 JPEG/WebP）：两者都拟合为 `(0,25,100,50)`；
+WebP 打开后中心 `(50,50)` 为红色，左上 `(5,5)` 透明。

@@ -493,3 +493,26 @@ describe("<image> preserveAspectRatio", () => {
     expect(nodes.find((node) => node.kind === "image")).toMatchObject({ x: 0, y: 0, width: 100, height: 50 });
   });
 });
+
+describe("<image> intrinsic size of other formats", () => {
+  const dataUrl = (mime, bytes) => `data:image/${mime};base64,${Buffer.from(bytes).toString("base64")}`;
+  const gif = dataUrl("gif", [0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 8, 0, 4, 0]);
+  const jpeg = dataUrl("jpeg", [0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x04, 0x00, 0x08, 0x03]);
+  const webp = dataUrl("webp", [
+    0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+    0x56, 0x50, 0x38, 0x58, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    7, 0, 0, 3, 0, 0,
+  ]);
+  for (const [name, href, expected] of [
+    ["GIF", gif, { x: 0, y: 25, width: 100, height: 50 }],
+    ["JPEG", jpeg, { x: 0, y: 25, width: 100, height: 50 }],
+    ["WebP", webp, { x: 0, y: 25, width: 100, height: 50 }],
+  ]) {
+    it(`fits a ${name} by its header size`, () => {
+      const { nodes } = parseSvgStringToNodes(
+        `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200"><image href="${href}" x="0" y="0" width="100" height="100"/></svg>`,
+      );
+      expect(nodes.find((node) => node.kind === "image")).toMatchObject(expected);
+    });
+  }
+});

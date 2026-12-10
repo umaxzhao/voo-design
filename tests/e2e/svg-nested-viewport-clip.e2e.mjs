@@ -593,4 +593,47 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(asyncImageEvidence.outsideLeft[3], 0, `outside left=${asyncImageEvidence.outsideLeft}`);
   assert.equal(asyncImageEvidence.outsideRight[3], 0, `outside right=${asyncImageEvidence.outsideRight}`);
   console.log("PASS a skewed <image> clip is verified on the async open path");
+
+  // Real JPEG and WebP data URLs are fitted by their header size.
+  const formatEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const source = document.createElement("canvas");
+    source.width = 8;
+    source.height = 4;
+    const sourceContext = source.getContext("2d");
+    sourceContext.fillStyle = "#e0483f";
+    sourceContext.fillRect(0, 0, 8, 4);
+    const result = {};
+    for (const mime of ["image/jpeg", "image/webp"]) {
+      const dataUrl = source.toDataURL(mime);
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200">' +
+        `<image href="${dataUrl}" x="0" y="0" width="100" height="100"/></svg>`;
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      const image = voo.document.nodes.find((node) => node.kind === "image");
+      result[mime] = { x: image.x, y: image.y, width: image.width, height: image.height };
+      if (mime === "image/webp") {
+        await engine.open({ savedDoc: voo.document });
+        let bitmap = null;
+        for (let attempt = 0; attempt < 100 && !bitmap; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+          const node = engine.getDocument().nodes.find((candidate) => candidate.kind === "image");
+          bitmap = node ? engine.getNodeBitmap(node) : null;
+        }
+        const context = engine.exportPngCanvas(1).getContext("2d");
+        result.pixels = { hasBitmap: Boolean(bitmap), center: [...context.getImageData(50, 50, 1, 1).data], topLeft: [...context.getImageData(5, 5, 1, 1).data] };
+      }
+    }
+    return result;
+  });
+  console.log("format pixels:", JSON.stringify(formatEvidence));
+  for (const mime of ["image/jpeg", "image/webp"]) {
+    assert.equal(formatEvidence[mime].width, 100, `${mime} width`);
+    assert.equal(formatEvidence[mime].height, 50, `${mime} height`);
+    assert.equal(formatEvidence[mime].y, 25, `${mime} y`);
+  }
+  assert.equal(formatEvidence.pixels.hasBitmap, true);
+  assert.ok(formatEvidence.pixels.center[0] > 180, `webp center=${formatEvidence.pixels.center}`);
+  assert.equal(formatEvidence.pixels.topLeft[3], 0, `webp outside=${formatEvidence.pixels.topLeft}`);
+  console.log("PASS JPEG and WebP fit by their header size and paint");
 }, { mcpLink: true });
