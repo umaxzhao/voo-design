@@ -39,6 +39,7 @@ import {
   SKILL_FILE_VERSION,
   skillErrorMessage,
   skillMatchesQuery,
+  skillRelevance,
   validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
@@ -205,11 +206,41 @@ describe("skillMatchesQuery", () => {
 });
 
 describe("skills search ordering", () => {
-  it("keeps the catalog order instead of ranking by relevance", () => {
-    const { visiblePresets } = filterSkillsList({ query: "design" });
-    const indexes = visiblePresets.map((preset) => DESIGN_SKILL_PRESETS.indexOf(preset));
-    expect(indexes.length).toBeGreaterThan(1);
-    expect(indexes).toEqual([...indexes].sort((a, b) => a - b));
+  it("ranks exact names before prefixes, name hits and description hits", () => {
+    const customSkills = [
+      { id: "desc", name: "Unrelated", description: "design notes", content: "x", enabled: true },
+      { id: "contains", name: "Frontend Design", description: "", content: "x", enabled: true },
+      { id: "prefix", name: "Design Systems", description: "", content: "x", enabled: true },
+      { id: "exact", name: "Design", description: "", content: "x", enabled: true },
+    ];
+    expect(filterSkillsList({ query: "design", customSkills }).visibleCustomSkills.map((skill) => skill.id)).toEqual([
+      "exact",
+      "prefix",
+      "contains",
+      "desc",
+    ]);
+  });
+
+  it("keeps the input order for equal relevance", () => {
+    const customSkills = [
+      { id: "z", name: "Alpha One", description: "", content: "x", enabled: true },
+      { id: "a", name: "Alpha Two", description: "", content: "x", enabled: true },
+    ];
+    expect(filterSkillsList({ query: "alpha", customSkills }).visibleCustomSkills.map((skill) => skill.id)).toEqual([
+      "z",
+      "a",
+    ]);
+  });
+});
+
+describe("skillRelevance", () => {
+  it("scores exact, prefix, name and description matches", () => {
+    expect(skillRelevance({ name: "Design" }, "design")).toBe(3);
+    expect(skillRelevance({ name: "Design Systems" }, "design")).toBe(2);
+    expect(skillRelevance({ name: "Frontend Design" }, "design")).toBe(1);
+    expect(skillRelevance({ name: "Swiss International Grid" }, "swiss grid")).toBe(2);
+    expect(skillRelevance({ name: "Other" }, "design")).toBe(0);
+    expect(skillRelevance({ name: "Design" }, "")).toBe(0);
   });
 });
 

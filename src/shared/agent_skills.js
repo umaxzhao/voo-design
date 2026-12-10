@@ -152,6 +152,18 @@ export function highlightMatches(text, query) {
   return segments;
 }
 
+/** 3 exact name, 2 prefix / all tokens in the name, 1 name hit, 0 description-only. */
+export function skillRelevance(skill, query) {
+  const tokens = String(query ?? "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return 0;
+  const name = String(skill?.name ?? "").toLowerCase();
+  const joined = tokens.join(" ");
+  if (name === joined) return 3;
+  if (name.startsWith(joined) || (tokens.length > 1 && tokens.every((token) => name.includes(token)))) return 2;
+  if (tokens.some((token) => name.includes(token))) return 1;
+  return 0;
+}
+
 /** Filters the unified skills list and reports whether the empty state should show. */
 export function filterSkillsList({
   query = "",
@@ -163,11 +175,16 @@ export function filterSkillsList({
   const visiblePresets = presets.filter((preset) => skillMatchesQuery(query, preset.name, translate(preset.descriptionKey)));
   const visibleCustomSkills = customSkills.filter((skill) => skillMatchesQuery(query, skill.name, skill.description));
   const visiblePacks = packs.filter((pack) => skillMatchesQuery(query, pack.name, translate(pack.descriptionKey)));
+  const rank = (list) =>
+    String(query ?? "").trim() ? [...list].sort((a, b) => skillRelevance(b, query) - skillRelevance(a, query)) : list;
+  const rankedPresets = rank(visiblePresets);
+  const rankedCustomSkills = rank(visibleCustomSkills);
+  const rankedPacks = rank(visiblePacks);
   return {
-    visiblePresets,
-    visibleCustomSkills,
-    visiblePacks,
-    empty: visiblePresets.length + visibleCustomSkills.length + visiblePacks.length === 0,
+    visiblePresets: rankedPresets,
+    visibleCustomSkills: rankedCustomSkills,
+    visiblePacks: rankedPacks,
+    empty: rankedPresets.length + rankedCustomSkills.length + rankedPacks.length === 0,
   };
 }
 
