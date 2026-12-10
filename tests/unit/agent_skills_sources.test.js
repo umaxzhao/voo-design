@@ -509,3 +509,19 @@ describe("external pack display and cleanup", () => {
     expect(Object.keys(resolveExternalSkillPacks(state))).toEqual([pack.id]);
   });
 });
+
+describe("external pack update status", () => {
+  // Gap: there is no remote version check, no "update available" state and no
+  // manual update action yet. This test pins the current shape so adding one is
+  // a deliberate change.
+  it("has no update state yet", () => {
+    const pack = EXTERNAL_SKILL_PACKAGES[0];
+    expect(resolveExternalSkillPacks(undefined)[pack.id]).toEqual({ status: "installable", requestedAt: null });
+    expect(() => setExternalSkillPackStatus(undefined, pack.id, "outdated")).toThrow("agent.skills.invalid");
+    expect(() => setExternalSkillPackStatus(undefined, pack.id, "updating")).toThrow("agent.skills.invalid");
+    for (const entry of EXTERNAL_SKILL_PACKAGES) {
+      expect(entry).not.toHaveProperty("version");
+      expect(entry).not.toHaveProperty("latestVersion");
+    }
+  });
+});
