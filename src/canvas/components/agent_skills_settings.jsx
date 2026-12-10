@@ -28,17 +28,17 @@ import { getSetting, setSetting } from "../../shared/settings.js";
 import {
   AGENT_SKILLS_KEY,
   DESIGN_SKILL_PRESETS,
-  EXTERNAL_SKILL_PACKAGES,
   EXTERNAL_SKILL_PACKS_KEY,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  filterSkillsList,
   matchExternalSkillPack,
   parseSkillMarkdown,
   reconcileExternalSkillPacks,
+  removeConfirmKeyAction,
   resolveAgentSkills,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
-  skillMatchesQuery,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -166,7 +166,7 @@ function SkillRemoveButton({ id, label, onRemove }) {
     <span
       className="inline-flex items-center gap-1"
       onKeyDown={(event) => {
-        if (event.key === "Escape") {
+        if (removeConfirmKeyAction(event.key) === "cancel") {
           event.preventDefault();
           event.stopPropagation();
           setConfirming(false);
@@ -513,15 +513,12 @@ export default function AgentSkillsSettings() {
   const classifiedById = new Map(
     classifyAgentSkills(skills, externalPacks).map((entry) => [entry.id, entry]),
   );
-  const visiblePresets = DESIGN_SKILL_PRESETS.filter((preset) =>
-    skillMatchesQuery(query, preset.name, t(preset.descriptionKey)),
-  );
-  const visibleCustomSkills = customSkills.filter((skill) =>
-    skillMatchesQuery(query, skill.name, skill.description),
-  );
-  const visiblePacks = EXTERNAL_SKILL_PACKAGES.filter((pack) =>
-    skillMatchesQuery(query, pack.name, t(pack.descriptionKey)),
-  );
+  const {
+    visiblePresets,
+    visibleCustomSkills,
+    visiblePacks,
+    empty: skillsListEmpty,
+  } = filterSkillsList({ query, customSkills, translate: t });
 
   const togglePreset = (preset) => {
     if (preset.alwaysOn) return;
@@ -817,7 +814,7 @@ export default function AgentSkillsSettings() {
           </div>
         );
       })}
-      {visiblePresets.length === 0 && visibleCustomSkills.length === 0 && visiblePacks.length === 0 && (
+      {skillsListEmpty && (
         <p data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
           {t("agent.skills.searchEmpty")}
         </p>

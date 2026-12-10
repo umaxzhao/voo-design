@@ -4,8 +4,10 @@ import {
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  filterSkillsList,
   parseSkillMarkdown,
   reconcileExternalSkillPacks,
+  removeConfirmKeyAction,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillMatchesQuery,
@@ -335,5 +337,36 @@ describe("unified list i18n coverage", () => {
       expect(en[key], key).toBeTruthy();
       expect(zh[key], key).toBeTruthy();
     }
+  });
+});
+
+describe("filterSkillsList", () => {
+  it("reports the empty state when no skill matches the query", () => {
+    const result = filterSkillsList({ query: "zzz-no-such-skill" });
+    expect(result.empty).toBe(true);
+    expect(result.visiblePresets).toHaveLength(0);
+    expect(result.visibleCustomSkills).toHaveLength(0);
+    expect(result.visiblePacks).toHaveLength(0);
+  });
+
+  it("keeps the list visible for an empty or matching query", () => {
+    expect(filterSkillsList({ query: "" }).empty).toBe(false);
+    const matched = filterSkillsList({ query: "appllama" });
+    expect(matched.empty).toBe(false);
+    expect(matched.visiblePacks.map((pack) => pack.id)).toEqual([EXTERNAL_SKILL_PACKAGES[0].id]);
+  });
+
+  it("filters custom skills by name and description", () => {
+    const customSkills = [{ id: "c1", name: "Mine", description: "hand drawn", enabled: true }];
+    expect(filterSkillsList({ query: "hand", customSkills }).visibleCustomSkills).toHaveLength(1);
+    expect(filterSkillsList({ query: "zzz", customSkills }).empty).toBe(true);
+  });
+});
+
+describe("removeConfirmKeyAction", () => {
+  it("cancels on Escape and leaves Enter/Space to the native button", () => {
+    expect(removeConfirmKeyAction("Escape")).toBe("cancel");
+    expect(removeConfirmKeyAction("Enter")).toBeNull();
+    expect(removeConfirmKeyAction(" ")).toBeNull();
   });
 });

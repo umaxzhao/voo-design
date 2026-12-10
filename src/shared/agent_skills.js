@@ -71,6 +71,33 @@ export function skillMatchesQuery(query, ...fields) {
   return fields.some((field) => String(field ?? "").toLowerCase().includes(q));
 }
 
+/** Filters the unified skills list and reports whether the empty state should show. */
+export function filterSkillsList({
+  query = "",
+  presets = DESIGN_SKILL_PRESETS,
+  customSkills = [],
+  packs = EXTERNAL_SKILL_PACKAGES,
+  translate = (key) => key,
+} = {}) {
+  const visiblePresets = presets.filter((preset) => skillMatchesQuery(query, preset.name, translate(preset.descriptionKey)));
+  const visibleCustomSkills = customSkills.filter((skill) => skillMatchesQuery(query, skill.name, skill.description));
+  const visiblePacks = packs.filter((pack) => skillMatchesQuery(query, pack.name, translate(pack.descriptionKey)));
+  return {
+    visiblePresets,
+    visibleCustomSkills,
+    visiblePacks,
+    empty: visiblePresets.length + visibleCustomSkills.length + visiblePacks.length === 0,
+  };
+}
+
+/**
+ * Keyboard action for the two-step remove control. The first step is the
+ * trigger button's native Enter/Space activation; only cancelling needs code.
+ */
+export function removeConfirmKeyAction(key) {
+  return key === "Escape" ? "cancel" : null;
+}
+
 /** The external pack a stored skill belongs to, matched by id or name. */
 export function matchExternalSkillPack(skill) {
   if (!skill || typeof skill !== "object") return null;
