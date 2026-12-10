@@ -136,27 +136,27 @@ function applyTransformToPoint(x, y, matrix) {
 }
 
 /**
- * The viewport matrix of a nested `<svg>`: its x/y offset plus the viewBox
- * mapping (with preserveAspectRatio, default xMidYMid meet). Without this a
- * nested svg's whole subtree was silently dropped from the import.
+ * The viewport of a nested `<svg>` or a used `<symbol>`: its rectangle in the
+ * parent space plus the matrix that maps viewBox content onto it.
+ * A missing viewport dimension follows the viewBox aspect, as in SVG.
  */
-function nestedSvgViewportMatrix(attrs) {
+function nestedSvgViewport(attrs) {
   const x = parseNum(attrs.x, 0);
   const y = parseNum(attrs.y, 0);
   const box = String(attrs.viewBox ?? attrs.viewbox ?? "")
     .split(/[\s,]+/)
     .map(Number)
     .filter(Number.isFinite);
-  if (box.length !== 4 || !(box[2] > 0) || !(box[3] > 0)) {
-    return x || y ? [1, 0, 0, 1, x, y] : null;
-  }
-  const [vbx, vby, vbw, vbh] = box;
-  // A missing viewport dimension follows the viewBox aspect, as in SVG.
+  const hasBox = box.length === 4 && box[2] > 0 && box[3] > 0;
   const width = attrs.width == null ? null : parseNum(attrs.width, 0);
   const height = attrs.height == null ? null : parseNum(attrs.height, 0);
-  const w = width ?? (height != null ? (height * vbw) / vbh : vbw);
-  const h = height ?? (width != null ? (width * vbh) / vbw : vbh);
-  if (!(w > 0) || !(h > 0)) return x || y ? [1, 0, 0, 1, x, y] : null;
+  const [vbx, vby, vbw, vbh] = hasBox ? box : [0, 0, 1, 1];
+  const w = width ?? (height != null ? (height * vbw) / vbh : hasBox ? vbw : 0);
+  const h = height ?? (width != null ? (width * vbh) / vbw : hasBox ? vbh : 0);
+  if (!(w > 0) || !(h > 0)) {
+    return { x, y, width: 0, height: 0, matrix: x || y ? [1, 0, 0, 1, x, y] : null };
+  }
+  if (!hasBox) return { x, y, width: w, height: h, matrix: [1, 0, 0, 1, x, y] };
   let sx = w / vbw;
   let sy = h / vbh;
   let ox = 0;
@@ -171,7 +171,13 @@ function nestedSvgViewportMatrix(attrs) {
     ox = (w - vbw * scale) * alignX;
     oy = (h - vbh * scale) * alignY;
   }
-  return [sx, 0, 0, sy, x + ox - vbx * sx, y + oy - vby * sy];
+  return {
+    x,
+    y,
+    width: w,
+    height: h,
+    matrix: [sx, 0, 0, sy, x + ox - vbx * sx, y + oy - vby * sy],
+  };
 }
 
 /** A matrix with a turned or slanted axis is not the axis-aligned fast path. */
@@ -846,6 +852,38 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
 
   const activeUseTargets = new Set();
 
+  /**
+   * Clips a subtree to its viewport. SVG defaults `overflow` to hidden for
+   * nested viewports, so content outside the viewport must not leak out.
+   * Only an axis-aligned viewport maps to an exact rect clip; a skewed one is
+   * left unclipped rather than clipped to a wrong box.
+   */
+  function viewportClipId(viewport, matrix, overflow, parentClipId) {
+    const mode = String(overflow ?? "").trim();
+    if (mode === "visible" || mode === "auto") return parentClipId;
+    if (!(viewport.width > 0) || !(viewport.height > 0)) return parentClipId;
+    if (matrix && (Math.abs(matrix[1]) > 1e-9 || Math.abs(matrix[2]) > 1e-9)) {
+      return parentClipId;
+    }
+    const topLeft = applyTransformToPoint(viewport.x, viewport.y, matrix);
+    const bottomRight = applyTransformToPoint(
+      viewport.x + viewport.width,
+      viewport.y + viewport.height,
+      matrix,
+    );
+    const clip = createRectNode({
+      x: Math.min(topLeft.x, bottomRight.x),
+      y: Math.min(topLeft.y, bottomRight.y),
+      width: Math.abs(bottomRight.x - topLeft.x),
+      height: Math.abs(bottomRight.y - topLeft.y),
+      fill: "#ffffff",
+    });
+    clip.maskBase = true;
+    if (parentClipId) clip.clipTo = parentClipId;
+    nodes.push(clip);
+    return clip.id;
+  }
+
   function walk(
     element,
     inheritedStyle = {},
@@ -881,6 +919,39 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (href && href.startsWith("#")) {
         const target = defsMap.get(href.slice(1));
         if (target && !activeUseTargets.has(target)) {
+          // A used <symbol>/<svg> is a viewport: x/y/width/height from the
+          // <use>, viewBox from the target, and hidden overflow by default.
+          if (target.tag === "symbol" || target.tag === "svg") {
+            const viewport = nestedSvgViewport({
+              ...target.attrs,
+              x: attrs.x ?? target.attrs?.x,
+              y: attrs.y ?? target.attrs?.y,
+              width: attrs.width ?? target.attrs?.width,
+              height: attrs.height ?? target.attrs?.height,
+            });
+            const useMatrix = viewport.matrix
+              ? matrix
+                ? multiplyMatrix(matrix, viewport.matrix)
+                : viewport.matrix
+              : matrix;
+            const style = parseInlineStyle(attrs.style);
+            const useClip = viewportClipId(
+              viewport,
+              matrix,
+              attrs.overflow ?? style.overflow,
+              effectiveClipId,
+            );
+            activeUseTargets.add(target);
+            try {
+              const targetPaint = parsePaintProps(target.attrs ?? {}, paint, defsMap);
+              for (const child of target.children) {
+                walk(child, targetPaint, useMatrix, parentGroupId, useClip);
+              }
+            } finally {
+              activeUseTargets.delete(target);
+            }
+            return;
+          }
           const useX = parseNum(attrs.x, 0);
           const useY = parseNum(attrs.y, 0);
           let useMatrix = matrix;
@@ -902,14 +973,20 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     if (tag === "svg") {
       // A nested svg is its own viewport: x/y, viewBox and preserveAspectRatio
       // compose with the outer transform for everything inside it.
-      const viewport = nestedSvgViewportMatrix(attrs);
-      const nextMatrix = viewport
+      const viewport = nestedSvgViewport(attrs);
+      const nextMatrix = viewport.matrix
         ? matrix
-          ? multiplyMatrix(matrix, viewport)
-          : viewport
+          ? multiplyMatrix(matrix, viewport.matrix)
+          : viewport.matrix
         : matrix;
+      const nextClip = viewportClipId(
+        viewport,
+        matrix,
+        attrs.overflow ?? style.overflow,
+        effectiveClipId,
+      );
       for (const child of children) {
-        walk(child, paint, nextMatrix, parentGroupId, effectiveClipId);
+        walk(child, paint, nextMatrix, parentGroupId, nextClip);
       }
       return;
     }

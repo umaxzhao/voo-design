@@ -9,7 +9,8 @@ const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="10
 function firstRect(svg) {
   const { nodes } = parseSvgStringToNodes(svg);
   expect(nodes.length).toBeGreaterThan(0);
-  const node = nodes[0];
+  const node = nodes.find((candidate) => !candidate.maskBase);
+  expect(node).toBeTruthy();
   return { x: node.x, y: node.y, width: node.width, height: node.height };
 }
 
@@ -74,5 +75,43 @@ describe("nested <svg> viewport", () => {
     expect(voo.document.nodes.some((node) =>
       node.kind === "ellipse" && node.x === 90 && node.y === 60,
     )).toBe(true);
+  });
+});
+
+describe("nested <svg> viewport clipping", () => {
+  const doc = (svg) => parseSvgStringToNodes(svg).nodes;
+
+  it("clips overflow of a nested svg viewport", () => {
+    const nodes = doc(
+      `${SVG_OPEN}<svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10">` +
+        '<rect x="8" y="8" width="5" height="5"/></svg></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect).toBeTruthy();
+    expect(rect.clipTo).toBeTruthy();
+    const clip = nodes.find((node) => node.id === rect.clipTo);
+    expect(clip).toMatchObject({ maskBase: true, x: 10, y: 10, width: 40, height: 40 });
+  });
+
+  it("does not clip when overflow is visible", () => {
+    const nodes = doc(
+      `${SVG_OPEN}<svg x="10" y="10" width="40" height="40" viewBox="0 0 10 10" overflow="visible">` +
+        '<rect x="8" y="8" width="5" height="5"/></svg></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 20);
+    expect(rect.clipTo).toBeFalsy();
+  });
+
+  it("maps and clips a <symbol> used with width/height", () => {
+    const nodes = doc(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="sym" viewBox="0 0 10 10"><rect x="2" y="2" width="2" height="2"/></symbol>' +
+        '<use href="#sym" x="10" y="20" width="50" height="50"/></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && node.width === 10);
+    expect(rect).toMatchObject({ x: 20, y: 30, width: 10, height: 10 });
+    expect(rect.clipTo).toBeTruthy();
+    const clip = nodes.find((node) => node.id === rect.clipTo);
+    expect(clip).toMatchObject({ maskBase: true, x: 10, y: 20, width: 50, height: 50 });
   });
 });
