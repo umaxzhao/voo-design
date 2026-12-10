@@ -12,20 +12,24 @@ await withEditorBrowser(async ({ page }) => {
     document.activeElement?.textContent?.trim().slice(0, 30) ||
     document.activeElement?.tagName);
 
-  // Arrow key moves selection and focus inside the tab strip.
+  // Arrow keys walk through at least three sections, selection follows focus.
   const selected = page.locator('[role="tab"][aria-selected="true"]').first();
   await selected.focus();
-  const beforeArrow = await active();
-  await page.keyboard.press("ArrowRight");
-  await page.waitForTimeout(200);
-  const afterArrow = await page.evaluate(() => ({
-    active: document.activeElement?.textContent?.trim(),
-    selected: document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim(),
-    tabIndex: document.activeElement?.getAttribute("tabindex"),
-  }));
-  console.log(JSON.stringify({ beforeArrow, afterArrow }));
-  if (afterArrow.active !== afterArrow.selected) throw new Error("Arrow key did not move focus with selection");
-  if (afterArrow.tabIndex !== "0") throw new Error("Selected tab is not the roving tab stop");
+  const walked = [await active()];
+  for (let step = 0; step < 2; step += 1) {
+    await page.keyboard.press("ArrowRight");
+    await page.waitForTimeout(200);
+    const state = await page.evaluate(() => ({
+      active: document.activeElement?.textContent?.trim(),
+      selected: document.querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim(),
+      tabIndex: document.activeElement?.getAttribute("tabindex"),
+    }));
+    console.log(JSON.stringify(state));
+    if (state.active !== state.selected) throw new Error("Arrow key did not move focus with selection");
+    if (state.tabIndex !== "0") throw new Error("Selected tab is not the roving tab stop");
+    walked.push(state.active);
+  }
+  if (new Set(walked).size < 3) throw new Error(`Expected 3 distinct sections, got ${JSON.stringify(walked)}`);
 
   // Tab leaves the tab strip.
   await page.keyboard.press("Tab");
@@ -53,6 +57,10 @@ await withEditorBrowser(async ({ page }) => {
   console.log(JSON.stringify({ expandedBefore, expandedAfter, controls }));
   if (expandedBefore !== "false" || expandedAfter !== "true") throw new Error("Collapsible did not toggle with aria-expanded");
   if (!controls.id || !controls.exists) throw new Error(`aria-controls target is missing: ${JSON.stringify(controls)}`);
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const collapsedAgain = await toggle.getAttribute("aria-expanded");
+  if (collapsedAgain !== "false") throw new Error(`Collapsible did not collapse again: ${collapsedAgain}`);
 
   // Escape closes and focus returns to the trigger.
   await page.keyboard.press("Escape");
