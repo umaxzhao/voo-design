@@ -12,10 +12,14 @@ await withEditorBrowser(async ({ page }) => {
     await mod.openVooProject({ fileOrPath: new File([data], name) });
   }, { b64: bytes.toString("base64"), name: "form-poster.voo" });
   await page.waitForTimeout(800);
-  // At 390px the title-bar Export button is hidden, so invoke it directly.
+  // At 390px the title-bar Export button is hidden; the "more" menu is the entry.
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(300);
-  await page.evaluate(() => document.querySelector('[data-testid="titlebar-export"]')?.click());
+  const more = page.locator(".app-title-mobile-more > button").first();
+  await more.waitFor({ timeout: 10_000 });
+  const moreLabel = await more.getAttribute("aria-label");
+  await more.click();
+  await page.getByRole("menuitem", { name: /^Export$|^导出$/ }).first().click();
   await page.waitForTimeout(700);
 
   const metrics = await page.evaluate(() => {
@@ -67,7 +71,6 @@ await withEditorBrowser(async ({ page }) => {
   }));
   console.log("AFTER", JSON.stringify(after));
   if (after.open) throw new Error("Escape did not close the Export dialog");
-  // Focus return is not asserted here: at 390px the Export trigger is hidden,
-  // so the dialog cannot hand focus back to it (tracked separately).
+  if (after.active !== moreLabel) throw new Error(`Focus did not return to the More trigger: ${after.active} != ${moreLabel}`);
   console.log("export dialog narrow e2e passed");
 }, { mcpLink: false, openDocument: false });

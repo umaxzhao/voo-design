@@ -279,6 +279,9 @@ export default function AppTitleBar() {
                   role="menuitem"
                   onClick={() => {
                     setMoreOpen(false);
+                    // The menu item unmounts: focus the persistent trigger so
+                    // the Export dialog has somewhere to return focus to.
+                    moreRef.current?.querySelector("button")?.focus();
                     handleNewOrExport();
                   }}
                   className="flex min-h-11 items-center gap-2 rounded-lg px-3 text-neutral-200 hover:bg-white/10"
