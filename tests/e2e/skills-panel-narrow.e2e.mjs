@@ -164,6 +164,13 @@ await withEditorBrowser(
     await page.keyboard.press("Escape");
     await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
 
+    // Only the row's controls are interactive; the row body is not a button.
+    assert.equal(await row.getAttribute("tabindex"), null, "the row is not in the tab order");
+    await row.click({ position: { x: 8, y: 8 } });
+    assert.equal(await page.getByTestId("agent-skill-preview").count(), 0, "clicking the row body does nothing");
+    const rowControls = await row.locator("button, a, input, [tabindex]").evaluateAll((els) => els.map((el) => el.tagName));
+    assert.ok(rowControls.every((tag) => tag === "BUTTON"), `row controls are buttons: ${rowControls.join(",")}`);
+
     const rowLabel = await row.getAttribute("aria-label");
     assert.match(rowLabel, /Narrow Skill/);
     assert.match(rowLabel, /Installed/);
