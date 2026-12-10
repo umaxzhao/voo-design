@@ -92,7 +92,7 @@ export default function BrowserDrawerView({ model, onClose }) {
         role="separator"
         tabIndex={0}
         aria-orientation="vertical"
-        aria-label="Resize browser drawer"
+        aria-label={t("browser.drawer.resize")}
         aria-valuenow={Math.round(drawerWidth)}
         data-testid="browser-drawer-resizer"
         onPointerDown={handlePointerDown}

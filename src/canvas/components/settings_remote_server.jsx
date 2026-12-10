@@ -377,7 +377,7 @@ export default function SettingsRemoteServer() {
                 {/* Transport selector: LAN / Tailscale / Cloudflare */}
                 <div
                   role="tablist"
-                  aria-label="Remote access mode"
+                  aria-label={t("settings.remoteServer.accessMode")}
                   className="relative flex items-center rounded-xl bg-white/[0.04] p-0.5"
                 >
                   <span

@@ -913,7 +913,7 @@ function EditorContextualTaskBar({
       <button
         type="button"
         data-testid="editor-taskbar-scroll-left"
-        aria-label="Scroll taskbar left"
+        aria-label={t("editor.taskbar.scrollLeft")}
         onClick={() => scrollByAmount(-180)}
         className="flex h-7 w-5 shrink-0 items-center justify-center rounded-l-full text-neutral-400 hover:bg-white/10 hover:text-white"
       >
@@ -1014,7 +1014,7 @@ function EditorContextualTaskBar({
       <button
         type="button"
         data-testid="editor-taskbar-scroll-right"
-        aria-label="Scroll taskbar right"
+        aria-label={t("editor.taskbar.scrollRight")}
         onClick={() => scrollByAmount(180)}
         className="flex h-7 w-5 shrink-0 items-center justify-center rounded-r-full text-neutral-400 hover:bg-white/10 hover:text-white"
       >
