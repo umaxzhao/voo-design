@@ -5,6 +5,14 @@ import { createSvgSceneRasterResolver } from "./svg-scene-raster.js";
 /** SVG images must own their bytes rather than depend on a live cache or blob URL. */
 export function exportSvgNodes(nodes, { cache = null, maskTools = null, measureCtx = null } = {}) {
   const images = new Map(), sizes = new Map(), masks = new Map();
+  // The raster resolvers ask for the same node again; one lookup keeps the
+  // bitmap identity stable so its bytes are encoded once.
+  const nodeBitmaps = new Map();
+  const bitmapOfNode = node => {
+    if (!node) return null;
+    if (!nodeBitmaps.has(node)) nodeBitmaps.set(node, cache?.get(node) ?? null);
+    return nodeBitmaps.get(node);
+  };
   const encoded = new WeakMap();
   const encode = bitmap => {
     if (encoded.has(bitmap)) return encoded.get(bitmap);
@@ -25,7 +33,6 @@ export function exportSvgNodes(nodes, { cache = null, maskTools = null, measureC
     const imageIds = new Set();
     if (node.imageId) imageIds.add(node.imageId);
     for (const paint of node.fills ?? []) if (paint?.imageId) imageIds.add(paint.imageId);
-    if (node.maskId) imageIds.add(node.maskId);
     for (const id of imageIds) {
       const bitmap = cache?.get({ imageId: id });
       if (bitmap) {
@@ -40,11 +47,11 @@ export function exportSvgNodes(nodes, { cache = null, maskTools = null, measureC
     bitmapOf: id => images.get(id), bitmapSizeOf: id => sizes.get(id),
     maskOf: id => masks.get(id), measureCtx,
     rasterSceneOf: createSvgSceneRasterResolver({
-      bitmapOf: node => cache?.get(node),
+      bitmapOf: bitmapOfNode,
       maskOf: node => maskTools?.maskSourceOf?.(node) ?? cache?.getMask?.(node),
     }),
     rasterOf: createSvgRasterResolver({
-      bitmapOf: node => cache?.get(node),
+      bitmapOf: bitmapOfNode,
       maskOf: node => maskTools?.maskSourceOf?.(node) ?? cache?.getMask?.(node),
     }),
   });

@@ -1844,3 +1844,10 @@ SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默�
 - `clip-rule` 现在也在 clipPath 的子元素上读取，并优先于 clipPath 根的值（继承语义）。
 测试证据：子元素 `clip-rule="evenodd"` 的路径遮罩得到 `fillRule="evenodd"`；相关 SVG 文件 144 项通过
 （`editor-svg-resources` 的 1 项失败在 origin 上已存在，与本次无关）。
+
+### editor-svg-resources 的既有失败
+
+失败断言：`retains masks for bitmap-backed copies` 期望 `href="data:image/png;base64,2"`，实际遮罩是第三份编码。
+根因：maskId 被同时当作图片 id 编码一次，mask 源又被编码一次，且缓存每次返回新对象使 WeakMap 去重失效。
+修法：mask 只从其 mask 源编码一次；同一节点的位图查询在导出过程中记忆化，保持对象身份稳定。
+测试证据：该文件 3 项全部通过（此前 1 项失败），相关 4 个 SVG 文件 32 项通过。
