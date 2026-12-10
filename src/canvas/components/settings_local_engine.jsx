@@ -127,6 +127,38 @@ function defaultModelList() {
   }));
 }
 
+/** True when the engine has a concrete source to download from. */
+export function hasAutoInstallPlan(model) {
+  return Boolean(
+    model?.sourceUrl ||
+      (model?.repo && Array.isArray(model?.files) && model.files.length > 0),
+  );
+}
+
+/** Best-known on-disk location for a model, for manual placement instructions. */
+export function manualPlacementPath(model, modelsRoot = "") {
+  if (model?.path) return model.path;
+  const subdir = model?.subdir || model?.id || "";
+  const root = String(modelsRoot ?? "").replace(/\/+$/, "");
+  return root && subdir ? `${root}/${subdir}` : subdir;
+}
+
+/** Turns an install failure into an actionable notice instead of a raw code. */
+export function installFailureNotice(model, result, t, modelsRoot = "") {
+  if (result?.error === "source_url_not_configured") {
+    const params = {
+      model: model?.name || model?.id || "",
+      path: manualPlacementPath(model, modelsRoot),
+    };
+    return model?.repo
+      ? t("localEngine.panel.manualPlacementNoticeRepo", { ...params, repo: model.repo })
+      : t("localEngine.panel.manualPlacementNotice", params);
+  }
+  return t("localEngine.panel.installFailedReason", {
+    reason: result?.error || result?.detail || "unknown",
+  });
+}
+
 export default function SettingsLocalEngine() {
   const { t } = useI18n();
   const [endpoint, setEndpoint] = useState(VOO_LOCAL_ENGINE_DEFAULT_ENDPOINT);
@@ -227,10 +259,14 @@ export default function SettingsLocalEngine() {
             clearInterval(pollTimerRef.current);
             pollTimerRef.current = null;
             if (progress.status === "failed") {
+              const model = state.models.find((entry) => entry.id === modelId) ?? { id: modelId };
               setNotice(
-                t("localEngine.panel.installFailedReason", {
-                  reason: progress.error || "unknown",
-                }),
+                installFailureNotice(
+                  model,
+                  { error: progress.error || "unknown" },
+                  t,
+                  storageDir,
+                ),
               );
             }
             void refresh({ targetEndpoint: endpoint });
@@ -241,7 +277,7 @@ export default function SettingsLocalEngine() {
         }
       }, 600);
     },
-    [endpoint, refresh, t],
+    [endpoint, refresh, t, state.models, storageDir],
   );
 
   async function handleStartOrReconnect() {
@@ -299,6 +335,7 @@ export default function SettingsLocalEngine() {
 
   async function handleInstall(modelId) {
     if (busy) return;
+    const model = state.models.find((entry) => entry.id === modelId) ?? { id: modelId };
     setBusy(`install:${modelId}`);
     setNotice("");
     try {
@@ -338,17 +375,16 @@ export default function SettingsLocalEngine() {
         }));
         pollDownload(modelId);
       } else {
-        setNotice(
-          t("localEngine.panel.installFailedReason", {
-            reason: res?.error || res?.detail || "unknown",
-          }),
-        );
+        setNotice(installFailureNotice(model, res, t, storageDir));
       }
     } catch (error) {
       setNotice(
-        t("localEngine.panel.installFailedReason", {
-          reason: error?.code || error?.message || "unknown",
-        }),
+        installFailureNotice(
+          model,
+          { error: error?.code || error?.message || "unknown" },
+          t,
+          storageDir,
+        ),
       );
     } finally {
       setBusy("");
@@ -697,7 +733,9 @@ export default function SettingsLocalEngine() {
                                   ? `${t("localEngine.panel.ready")} · ${formatSize(model.sizeBytes || model.expectedBytes)}`
                                   : model.configurableSource
                                     ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.sourceConfigurable")}`
-                                    : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
+                                    : !hasAutoInstallPlan(model)
+                                      ? `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.manualPlacement")}`
+                                      : `${formatSize(model.expectedBytes)} · ${t("localEngine.panel.downloadable")}`}
                             </div>
                           </div>
                         </div>

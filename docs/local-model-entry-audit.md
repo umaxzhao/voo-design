@@ -21,8 +21,8 @@ entry is also checked for a public source and an install plan. Tests live in
 | rustorizer | vectorize | bundled WASM | worker rejects with a readable message | OK |
 | shape-small | 3d | HF repo + files, download button | snapshot says not installed; 3D resolver returns no model | OK |
 | shape-large | 3d | HF repo + files | same | OK |
-| paint-small | 3d | HF repo, **no files** | install returns explicit `source_url_not_configured`; readiness expects a different layout | GAP |
-| paint-large | 3d | HF repo, **no files** | same | GAP |
+| paint-small | 3d | HF repo, **no files** | install returns explicit `source_url_not_configured`; the UI now names the repo and the manual path; readiness expects a different layout | GAP (actionable) |
+| paint-large | 3d | HF repo, **no files** | same | GAP (actionable) |
 | ben3-fp16 | matting | HF source URL | download button | OK |
 | flux2-klein-4b-q4 | image | HF source URL + repo | image resolver returns null; caller throws `noImageModel` or uses an explicitly configured cloud provider | OK |
 | flux1-schnell-q4 | image | HF source URL + repo | same | OK |
@@ -36,8 +36,8 @@ entry is also checked for a public source and an install plan. Tests live in
 | unlimited-svg | vectorize | HF repo + files | resolver returns null; client shows the configure hint; auto vector no longer falls back after a ready engine fails | FIXED |
 | Qwen-SVG (experimental) | vectorize | toggle + endpoint, weights unreleased | `qwenSvgModelNotAvailable` with readable text; menu is gated | OK |
 
-Totals: 22 catalog entries + 1 experimental entry. 19 OK, 1 FIXED group
-(3 entries), 2 GAP entries.
+Totals: 22 catalog entries + 1 experimental entry. 18 OK, 3 FIXED
+(qwen4 x2, unlimited-svg), 2 GAP (paint x2).
 
 ## Fixes
 
@@ -54,5 +54,7 @@ Totals: 22 catalog entries + 1 experimental entry. 19 OK, 1 FIXED group
 the install endpoint answers `source_url_not_configured`. Their upstream repos
 are diffusers-style MLX layouts, while `hasPaintWeights` expects the older
 Hunyuan3D layout (or a top-level `.safetensors`). This is an explicit error, not
-a silent failure, but there is no working re-download path until the expected
-layout is pinned.
+a silent failure. The install notice now says the model is unavailable for
+automatic download, names the Hugging Face repo and gives the exact directory
+for manual placement. There is still no working automatic re-download path
+until the expected layout is pinned.
