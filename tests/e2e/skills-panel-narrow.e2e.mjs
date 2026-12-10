@@ -274,8 +274,15 @@ await withEditorBrowser(
     );
     assert.equal(await page.getByTestId("agent-skills-clear-filters").count(), 1, "an empty search suggests clearing it");
     assert.equal(await page.getByTestId("agent-skills-show-all").count(), 1, "an empty search suggests all sources");
-    await page.getByTestId("agent-skills-clear-filters").click();
+    await page.getByTestId("agent-skills-clear-filters").focus();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByTestId("agent-skills-search").inputValue(), "", "Escape clears the search from the empty state");
+    assert.equal(await active(), "agent-skills-search", "Escape returns focus to the search field");
     assert.equal(await page.getByTestId("agent-skills-empty").count(), 0, "clearing the filter restores the list");
+    await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
+    await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
+    await page.getByTestId("agent-skills-clear-filters").click();
+    assert.equal(await page.getByTestId("agent-skills-empty").count(), 0, "the clear button also restores the list");
     await page.getByTestId("agent-skills-group-builtin").click();
     await page.getByTestId("agent-skills-search").fill("zzz-no-such-skill");
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });

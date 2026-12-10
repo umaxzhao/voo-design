@@ -448,6 +448,7 @@ export default function AgentSkillsSettings() {
   }, [query, collapsedGroups]);
 
   const commandRefs = useRef(new Map());
+  const searchRef = useRef(null);
 
   // Select the command after the error state has rendered, so a React re-render
   // cannot clear the selection.
@@ -836,6 +837,7 @@ export default function AgentSkillsSettings() {
     <SettingsSection title={t("agent.skills.title")} hint={t("agent.skills.hint")} flush>
       <div className="relative">
         <input
+          ref={searchRef}
           data-testid="agent-skills-search"
           className={SETTINGS_INPUT_CLASS}
           value={query}
@@ -1193,7 +1195,17 @@ export default function AgentSkillsSettings() {
         </>
       )}
       {skillsListEmpty && (
-        <div data-testid="agent-skills-empty" className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400">
+        <div
+          data-testid="agent-skills-empty"
+          className="rounded-xl bg-white/[0.03] px-3 py-2 text-xs text-neutral-400"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape" || !query) return;
+            event.preventDefault();
+            event.stopPropagation();
+            setQuery("");
+            searchRef.current?.focus();
+          }}
+        >
           <p>{t("agent.skills.searchEmpty")}</p>
           {query.trim() && (
             <div className="mt-1 flex flex-wrap gap-2">
