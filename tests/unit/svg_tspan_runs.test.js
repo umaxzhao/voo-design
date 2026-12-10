@@ -122,3 +122,33 @@ describe("paragraph line steps", () => {
     expect(nodes[0].lineHeight).toBeCloseTo(2, 5);
   });
 });
+
+describe("rotate lists", () => {
+  it("rotates each character by its own angle", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
+        '<tspan rotate="0 45">AB</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(2);
+    expect(nodes[0].rotation).toBe(0);
+    expect(nodes[1].rotation).toBeCloseTo(45, 5);
+    expect(nodes[1].x).toBeGreaterThan(nodes[0].x);
+  });
+
+  it("keeps a single angle on the whole run", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="30" font-size="10">` +
+        '<tspan rotate="30">AB</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(1);
+    expect(nodes[0].rotation).toBeCloseTo(30, 5);
+  });
+
+  it("records that mixed-style lines stay separate nodes", () => {
+    const nodes = texts(
+      `${SVG_OPEN}<text x="10" y="20" font-size="10">` +
+        '<tspan>Line</tspan><tspan dy="20" fill="#ff0000" font-size="20">Next</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(2);
+  });
+});

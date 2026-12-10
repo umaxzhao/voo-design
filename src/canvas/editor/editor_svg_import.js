@@ -1157,6 +1157,45 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             tLetterSpacing = (textLength - textWidth) / (tContent.length - 1);
           }
           const runRotation = parseNum(String(tAttrs.rotate ?? "").trim().split(/[\s,]+/)[0], 0);
+          const rotateList = String(tAttrs.rotate ?? "")
+            .trim()
+            .split(/[\s,]+/)
+            .map(Number)
+            .filter(Number.isFinite);
+          // A rotate list gives each character its own angle; one node can only
+          // carry one rotation, so such a run becomes one node per character.
+          if (rotateList.length > 1 && tContent.length > 1) {
+            let prefix = 0;
+            for (let index = 0; index < tContent.length; index += 1) {
+              const character = tContent[index];
+              const charWidth = measureSvgTextWidth(character, tFontSize, cleanTFontFamily, tFontWeight, tLetterSpacing);
+              if (character.trim()) {
+                const charPoint = applyTransformToPoint(tx + prefix, ty - tFontSize, matrix);
+                const charNode = createTextNode({
+                  x: charPoint.x,
+                  y: charPoint.y,
+                  text: character,
+                  fontSize: tFontSize,
+                  fill: tPaint.fill !== "transparent" && tPaint.fill !== "none" ? tPaint.fill : "#000000",
+                });
+                charNode.width = Math.ceil(Math.round(charWidth * 1000) / 1000);
+                charNode.height = Math.ceil(tFontSize * 1.25);
+                if (tFontFamily) charNode.fontFamily = cleanTFontFamily;
+                if (tFontWeight != null) charNode.fontWeight = tFontWeight;
+                if (tFontStyle) charNode.fontStyle = tFontStyle;
+                if (tFontStyle === "italic") charNode.italic = true;
+                if (tLetterSpacing) charNode.letterSpacing = tLetterSpacing;
+                charNode.rotation = rotateList[Math.min(index, rotateList.length - 1)];
+                charNode.opacity = tPaint.opacity;
+                if (parentGroupId) charNode.parentId = parentGroupId;
+                if (effectiveClipId) charNode.clipTo = effectiveClipId;
+                nodes.push(charNode);
+              }
+              prefix += charWidth;
+            }
+            cursorX = tx + prefix;
+            continue;
+          }
           const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, adjustedWidth);
 
           const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - tFontSize, matrix);

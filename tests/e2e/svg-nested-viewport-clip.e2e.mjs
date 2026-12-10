@@ -302,12 +302,17 @@ await withEditorBrowser(async ({ page }) => {
     const oneLine = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan></text></svg>');
     const twoLines = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>Line</tspan><tspan dy="20">Next</tspan></text></svg>');
     const mixed = inkBox(open + '<text x="20" y="40" font-size="12"><tspan>One</tspan><tspan dy="20">Two</tspan><tspan dy="30">Three</tspan></text></svg>');
+    const rotateList = inkBox(open + '<text x="20" y="60" font-size="12"><tspan rotate="0 45">AB</tspan></text></svg>');
+    const rotateNone = inkBox(open + '<text x="20" y="60" font-size="12"><tspan>AB</tspan></text></svg>');
     return { flat: flat.height, rotated: rotated.height, oneLine: oneLine.height, twoLines: twoLines.height,
-      twoLineNodes: twoLines.textNodes, mixed: mixed.height, mixedNodes: mixed.textNodes };
+      twoLineNodes: twoLines.textNodes, mixed: mixed.height, mixedNodes: mixed.textNodes,
+      rotateList: rotateList.height, rotateListNodes: rotateList.textNodes, rotateNone: rotateNone.height };
   });
   console.log("rotate pixels:", JSON.stringify(rotateEvidence));
   assert.ok(rotateEvidence.rotated > rotateEvidence.flat, `rotated height=${rotateEvidence.rotated} flat=${rotateEvidence.flat}`);
   assert.ok(rotateEvidence.twoLines > rotateEvidence.oneLine + 10, `two lines=${rotateEvidence.twoLines} one=${rotateEvidence.oneLine}`);
   assert.equal(rotateEvidence.twoLineNodes, 1, "both lines live in one paragraph node");
+  assert.equal(rotateEvidence.rotateListNodes, 2, "each character of a rotate list is its own node");
+  assert.ok(rotateEvidence.rotateList > rotateEvidence.rotateNone, `rotated list=${rotateEvidence.rotateList} flat=${rotateEvidence.rotateNone}`);
   console.log("PASS tspan rotate tilts the ink and dy stacks a second line");
 }, { mcpLink: true });
