@@ -214,9 +214,12 @@ export function WelcomeSidebar({
                 }}
                 placeholder={t("welcome.folders.placeholder")}
                 aria-label={t("welcome.folders.placeholder")}
+                aria-required="true"
+                aria-invalid={folderError ? "true" : undefined}
+                aria-describedby={folderError ? "folder-name-error" : undefined}
                 className="w-full h-7 px-2 text-xs rounded-lg bg-neutral-900/80 text-neutral-200 placeholder-neutral-400 focus:outline-none focus:bg-neutral-800 transition-colors"
               />
-              {folderError && <p className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
+              {folderError && <p id="folder-name-error" role="alert" className="px-1 pt-1 text-[11px] text-rose-400">{folderError}</p>}
             </form>
           )}
 

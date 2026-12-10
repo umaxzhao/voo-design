@@ -91,6 +91,7 @@ export function WelcomeRenameModal({
         <input
           type="text"
           aria-label={t("welcome.dialog.renamePlaceholder")}
+          aria-required="true"
           value={renameInput}
           onChange={(e) => setRenameInput(e.target.value)}
           onKeyDown={(e) => {
