@@ -517,6 +517,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "page-delete-confirm",
       "confirm-action-close-tab",
       "app-error-recovery", "collab-undo", "onboarding-once",
       "desktop-window-controls",
