@@ -19,6 +19,11 @@ describe("stale document notice", () => {
     expect(markup).toContain('data-testid="agent-stale-document-notice"');
     expect(markup).toContain(REQUIRED_COPY);
     expect(markup).toContain('data-revision="h_2"');
+    expect(markup).toContain('role="status"');
+    expect(markup).toContain('aria-live="polite"');
+    expect(markup).toContain('aria-atomic="true"');
+    expect(markup).toContain('aria-label="关闭"');
+    expect(markup).not.toMatch(/tabindex|autofocus/i);
   });
 
   it("renders nothing when there is no conflict", () => {

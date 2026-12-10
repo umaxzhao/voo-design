@@ -77,8 +77,22 @@ async function openWindow(botId) {
 }
 
 async function openEditorAndPanel(page) {
-  const newButton = page.getByRole("button", { name: "New", exact: true });
-  if (await newButton.count()) await newButton.click();
+  const ready = () => page.evaluate(() => Boolean(window.__vooEditor));
+  if (!(await ready())) {
+    const newButton = page.getByRole("button", { name: "New", exact: true });
+    if (await newButton.isVisible().catch(() => false)) {
+      await newButton.click({ timeout: 60000 });
+    } else {
+      // Narrow layouts hide New behind the project switcher; open the
+      // workspace through the same store action the welcome screen uses.
+      await page.evaluate(async () => {
+        const { useDesignStore } = await import("/src/store/design_store.js");
+        const store = useDesignStore.getState();
+        if (store?.welcomeOpen) store.newVooProject?.({ label: "QA" });
+        else store?.setWelcomeOpen?.(false);
+      });
+    }
+  }
   await page.waitForFunction(() => Boolean(window.__vooEditor), null, { timeout: 90000 });
   await page.waitForTimeout(2000);
   if (!(await page.locator('[data-testid="agent-panel"]').count())) {
@@ -258,6 +272,97 @@ async function runConcurrentBotEdits(page) {
   console.log("PASS concurrent edits: both changes present, both creates landed, stale base reported with a dismissible notice");
 }
 
+/**
+ * The stale-document notice on a 390px viewport: polite live region, no focus
+ * steal, readable without horizontal clipping, labelled dismiss button and a
+ * single notice when several conflicts arrive.
+ */
+async function runStaleNoticeAccessibility(browser) {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  try {
+    const page = await context.newPage();
+    page.on("pageerror", (error) => pageErrors.push(error.stack ?? String(error)));
+    await page.goto(`${origin}/?voo-test=1`, { waitUntil: "domcontentloaded", timeout: 120000 });
+    await page.waitForTimeout(2500);
+    await openEditorAndPanel(page);
+
+    const targetId = await page.evaluate(async () => {
+      const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+      const editor = resolveToolEditor();
+      const result = await executeCanvasTool(
+        "create_shape",
+        { kind: "rect", x: 40, y: 40, width: 60, height: 60, fill: "#3b82f6", name: "A11y-target" },
+        { editor },
+      );
+      return result.layerId ?? result.id;
+    });
+
+    const focusBefore = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName);
+    const conflict = await page.evaluate(async (id) => {
+      const { executeCanvasTool, resolveToolEditor } = await import("/src/canvas/agent/canvas_tools.js");
+      const { readDocumentRevision } = await import("/src/canvas/agent/document_revision.js");
+      const editor = resolveToolEditor();
+      const base = readDocumentRevision(editor);
+      const vooContext = { editor, documentRevision: base };
+      const hexContext = { editor, documentRevision: base };
+      await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#ef4444" } }, vooContext);
+      try {
+        await executeCanvasTool("mutate_layer_style", { layerId: id, patch: { fill: "#22c55e" } }, hexContext);
+        return { code: null, actualRevision: hexContext.documentRevision };
+      } catch (error) {
+        return { code: error.code, actualRevision: hexContext.documentRevision };
+      }
+    }, targetId);
+    assert.equal(conflict.code, "agentStaleDocument");
+
+    const notice = page.locator('[data-testid="agent-stale-document-notice"]');
+    await notice.waitFor({ timeout: 5000 });
+    assert.equal(await notice.count(), 1);
+    const a11y = await notice.evaluate((element) => {
+      const button = element.querySelector("button");
+      const text = element.querySelector("span");
+      const box = element.getBoundingClientRect();
+      return {
+        role: element.getAttribute("role"),
+        live: element.getAttribute("aria-live"),
+        atomic: element.getAttribute("aria-atomic"),
+        revision: element.getAttribute("data-revision"),
+        dismissLabel: button?.getAttribute("aria-label") ?? "",
+        buttonVisible: Boolean(button && button.getBoundingClientRect().width > 0),
+        box: { x: box.x, width: box.width, height: box.height },
+        textClipped: text ? text.scrollWidth > text.clientWidth + 1 : true,
+        textHeight: text?.getBoundingClientRect().height ?? 0,
+      };
+    });
+    assert.equal(a11y.role, "status");
+    assert.equal(a11y.live, "polite");
+    assert.equal(a11y.atomic, "true");
+    assert.equal(a11y.revision, conflict.actualRevision);
+    assert.ok(a11y.dismissLabel, "dismiss button should be labelled");
+    assert.ok(a11y.buttonVisible, "dismiss button should be visible");
+    assert.ok(a11y.box.x >= 0 && a11y.box.x + a11y.box.width <= 390.5, `notice should fit 390px, got ${JSON.stringify(a11y.box)}`);
+    assert.equal(a11y.textClipped, false, "notice text should wrap instead of clipping");
+    const focusAfter = await page.evaluate(() => document.activeElement?.getAttribute("data-testid") ?? document.activeElement?.tagName);
+    assert.equal(focusAfter, focusBefore, "the notice must not steal focus");
+
+    // Several conflicts replace each other instead of stacking.
+    await page.evaluate(() => {
+      for (const actualRevision of ["h_many_1", "h_many_2", "h_many_3"]) {
+        window.dispatchEvent(new CustomEvent("voo:agent-stale-document", { detail: { expectedRevision: "h_base", actualRevision } }));
+      }
+    });
+    await page.waitForTimeout(300);
+    assert.equal(await notice.count(), 1, "conflicts must not stack notices");
+    assert.equal(await notice.getAttribute("data-revision"), "h_many_3");
+
+    await notice.getByRole("button").click();
+    await notice.waitFor({ state: "detached", timeout: 5000 });
+    console.log(`PASS stale notice accessibility at 390px: role=status aria-live=polite, no focus steal, labelled dismiss, single notice (${a11y.box.width}px wide)`);
+  } finally {
+    await context.close();
+  }
+}
+
 try {
   browser = await launchBrowser();
   const windowA = await openWindow("general");
@@ -309,6 +414,9 @@ try {
 
   // 6. Both bots edit at the same time.
   await runConcurrentBotEdits(windowA.page);
+
+  // 7. The conflict notice stays accessible on a narrow viewport.
+  await runStaleNoticeAccessibility(browser);
 
   assert.deepEqual(pageErrors, [], `page errors: ${pageErrors.join("\n")}`);
   console.log("agent_multi_bot_models: PASS");

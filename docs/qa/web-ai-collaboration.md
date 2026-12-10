@@ -251,3 +251,11 @@ agent_multi_bot_models: PASS
 - `tests/unit/agent_stale_document_guard.test.js` 增加断言：冲突时派发的事件 detail 等于 `{ expectedRevision: base, actualRevision: 当前 revision }`。
 - e2e 并发场景：真实冲突后提示条出现、`data-revision` 匹配、可关闭；随后用刷新后的 token 重试成功（#22c55e）。
 - 相关单测套件连续两次 384/384 通过；e2e 连续两次 PASS（`PASS concurrent edits: ... stale base reported with a dismissible notice`）。
+
+### 9.7 冲突提示的可访问性与窄屏验证
+
+- 提示条显式带 `role="status"`、`aria-live="polite"`、`aria-atomic="true"`；没有 `tabindex`/`autofocus`，出现前后 `document.activeElement` 不变（不抢焦点）。
+- 关闭按钮有 `aria-label`（中文“关闭”/英文“Dismiss”）且可见。
+- 390×844 视口实测：提示条宽 340px，完整落在视口内（x≥0，右边界≤390），文本使用 `break-words` 换行而不是水平裁切。
+- 连续派发 3 个 `voo:agent-stale-document` 事件后 DOM 中仍只有 1 个提示条，`data-revision` 为最后一个 revision（后到的冲突替换前一个，不堆叠）。
+- 测试：`agent_stale_document_notice.test.jsx` 增加 role/aria-live/aria-atomic/关闭按钮 label/无 tabindex-autofocus 断言；e2e 新增第七个场景（390px 下真实冲突 → 提示出现 → 可访问性断言 → 重复事件不堆叠 → 关闭）。相关单测连续两次 384/384 通过，e2e 连续两次 PASS（`PASS stale notice accessibility at 390px: ... single notice (340px wide)`）。

@@ -10,11 +10,13 @@ export default function StaleDocumentNotice({ notice, onDismiss, t }) {
   return (
     <div
       role="status"
+      aria-live="polite"
+      aria-atomic="true"
       data-testid="agent-stale-document-notice"
       data-revision={notice.actualRevision ?? ""}
       className="mx-4 mb-2 flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-2 text-[12px] text-amber-200"
     >
-      <span className="min-w-0 flex-1">{t("agent.staleDocument.notice")}</span>
+      <span className="min-w-0 flex-1 break-words">{t("agent.staleDocument.notice")}</span>
       <button
         type="button"
         aria-label={t("agent.staleDocument.dismiss")}
