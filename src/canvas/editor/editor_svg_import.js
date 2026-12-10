@@ -549,9 +549,10 @@ function parsePaintProps(attrs, inherited = {}, defsMap = null) {
       ? parseNum(rawStrokeWidth, 1)
       : (inherited.strokeWidth ?? (stroke && stroke !== "transparent" ? 1 : 0));
 
+  // Opacity composites: a container's value multiplies into its children.
   const opacity =
     rawOpacity !== undefined
-      ? Math.max(0, Math.min(1, parseNum(rawOpacity, 1)))
+      ? Math.max(0, Math.min(1, parseNum(rawOpacity, 1))) * (inherited.opacity ?? 1)
       : (inherited.opacity ?? 1);
 
   const strokeCap = rawLineCap || inherited.strokeCap || "round";
@@ -967,6 +968,10 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
               const targetPaint = parsePaintProps(target.attrs ?? {}, paint, defsMap);
               // The symbol's own clip-path/mask applies inside the use's clip.
               const targetStyle = parseInlineStyle(target.attrs?.style);
+              // display:none removes the subtree; a hidden symbol paints nothing.
+              const targetDisplay = String(targetStyle.display ?? target.attrs?.display ?? "").trim();
+              const targetVisibility = String(targetStyle.visibility ?? target.attrs?.visibility ?? "").trim();
+              if (targetDisplay === "none" || targetVisibility === "hidden") return;
               const targetClip =
                 resolveMaskOrClip(
                   target.attrs?.["clip-path"] || targetStyle["clip-path"],

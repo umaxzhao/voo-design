@@ -239,3 +239,32 @@ describe("<use> of a <symbol>: transform and opacity", () => {
     expect(rect.opacity).toBeCloseTo(0.5, 5);
   });
 });
+
+describe("container opacity composition", () => {
+  it("multiplies container opacity into child opacity", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<g opacity="0.5"><rect x="1" y="1" width="2" height="2" opacity="0.5"/></g></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase);
+    expect(rect.opacity).toBeCloseTo(0.25, 5);
+  });
+
+  it("hides a symbol with display:none", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s" display="none"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s"/></svg>',
+    );
+    expect(nodes.filter((node) => node.kind === "rect" && !node.maskBase)).toHaveLength(0);
+  });
+
+  it("hides a symbol with visibility:hidden", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<symbol id="s" visibility="hidden"><rect x="1" y="1" width="2" height="2"/></symbol>' +
+        '<use href="#s"/></svg>',
+    );
+    expect(nodes.filter((node) => node.kind === "rect" && !node.maskBase)).toHaveLength(0);
+  });
+});

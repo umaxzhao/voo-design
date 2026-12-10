@@ -137,4 +137,24 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(symbolEvidence.outsideClip[3], 0, `outside clip=${symbolEvidence.outsideClip}`);
   assert.equal(symbolEvidence.beforeTransform[3], 0, `before transform=${symbolEvidence.beforeTransform}`);
   console.log("PASS symbol clip, transform and opacity reach the pixels");
+
+  // Nested opacity composites, and a display:none symbol paints nothing.
+  const opacitySvg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+    '<g opacity="0.5"><rect x="10" y="10" width="20" height="20" fill="#e0483f" opacity="0.5"/></g>' +
+    '<symbol id="hidden" display="none"><rect x="60" y="60" width="20" height="20" fill="#00ff00"/></symbol>' +
+    '<use href="#hidden"/></svg>';
+  const opacityEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { nested: at(15, 15), hiddenSymbol: at(65, 65), count: voo.document.nodes.length };
+  }, opacitySvg);
+  console.log("opacity pixels:", JSON.stringify(opacityEvidence));
+  assert.ok(opacityEvidence.nested[3] > 50 && opacityEvidence.nested[3] < 80, `nested alpha=${opacityEvidence.nested[3]}`);
+  assert.equal(opacityEvidence.hiddenSymbol[3], 0, `hidden symbol=${opacityEvidence.hiddenSymbol}`);
+  console.log("PASS nested opacity multiplies and display:none paints nothing");
 }, { mcpLink: true });

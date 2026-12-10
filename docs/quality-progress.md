@@ -1468,3 +1468,10 @@ symbol `clip-path` → 内容 `clipTo=<mask id>`。
 symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内容 30×30 红色矩形时，
 `(7,7)=[223,72,64,128]`（红色、alpha 减半），`(20,20)` 与 `(2,2)` 均为 `[0,0,0,0]`（裁切外/变换前区域透明）。
 已知未修：容器 opacity 与子节点自身 opacity 是替换而非相乘（`0.5 × 0.8` 得到 `0.8`）。
+
+### SVG 容器透明度与 symbol 可见性
+
+容器 `opacity` 现在与子节点自身的 `opacity` 相乘（此前是替换）。像素证据：`<g opacity="0.5"><rect opacity="0.5">`
+在 `(15,15)` 为 `[223,72,64,64]`（alpha 64 ≈ 0.25×255）。`<symbol display="none">` 与
+`<symbol visibility="hidden">` 不再绘制内容：`(65,65)` 为 `[0,0,0,0]`，文档只有一个遮罩节点。
+已知未覆盖：子节点显式 `visibility="visible"` 覆盖祖先 `hidden` 的规则。
