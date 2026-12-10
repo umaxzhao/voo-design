@@ -131,11 +131,33 @@ RUN 1: ✓ tests/unit/kill_during_save_qa.test.js (3 tests) 1131ms
 RUN 2: ✓ tests/unit/kill_during_save_qa.test.js (3 tests) 903ms
 ```
 
+## 冲突副本命名
+
+`conflictedCopyPath()` / `uniqueConflictedCopyPath()` 在写副本前逐名检查是否已存在，存在则追加
+` (2)`、` (3)`……；文件名按 UTF-8 字节截断，保证 basename ≤ 240 字节（为标记和后缀留余量）。
+
+| 场景 | 候选 / 实际名称 | 结果 |
+| --- | --- | --- |
+| 普通冲突 | `Poster (conflicted copy 2026-01-02T03-04-05-006).voo` | 写副本，原文件不动 |
+| 同一秒第二次冲突（候选已存在） | `… (conflicted copy …).voo` → `… (conflicted copy …) (2).voo` | 不覆盖已有副本 |
+| 已有同名副本 | `… (2).voo` → `… (3).voo` | 继续追加后缀 |
+| 超长原名 | 原名 stem 截断到 240 字节以内 + 标记 + `.voo` | 名称合法、仍可辨认 |
+| 原文件 | 任何 copy 分支都不写原路径 | 字节不变 |
+
+测试同时覆盖了真实保存路径：把候选副本文件预先放进共享存储，再让 B 以 `copy` 保存；
+断言新副本带 ` (2)` 后缀、预置副本内容不变、原文件仍是 A 的版本、新副本是 B 的版本。
+
+```
+RUN 1: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 1598ms
+RUN 2: ✓ tests/unit/concurrent_editing_qa.test.js (11 tests) 3902ms
+```
+
 ## 剩余风险
 
 - 重校验与 rename 之间仍有极小的 TOCTOU 窗口；真正的原子比较写入需要存储层 CAS 支持。
 - File System Access 路径没有原子 rename，只能在写完后重读校验；发现并发修改时返回
   `{success:false, conflict:true, uncertain:true}`，无法阻止已经发生的覆盖。
+- FSA 的冲突副本重名检查依赖目录句柄；目录句柄不可用时仍由系统文件选择器的覆盖确认兜底。
 - 原生三按钮对话框只有单元级注入测试，未做 Electron GUI 端到端点击验证。
 - 首次保存到“已变化”的文件时仍需要一次完整哈希；无 stat 支持的主机也只能回退到哈希。
 - 保存中途被杀仍会留下 `.tmp` 孤儿文件，直到下次打开同一项目时才清理；原文件不受影响。

@@ -9,7 +9,7 @@
  * the mtime+size pre-check, and the re-check that closes the write race.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decodeVooBinary } from "../../src/canvas/store/voo_binary.js";
+import { decodeVooBinary, encodeVooBinary } from "../../src/canvas/store/voo_binary.js";
 
 const SHARED_PATH = "/shared/concurrent.voo";
 
@@ -421,6 +421,101 @@ describe("concurrent editing of one document", () => {
       }),
     );
     expect(saveB).toMatchObject({ canceled: true, conflict: true });
+  });
+
+  it("same-second conflicts and an existing copy get a numeric suffix", async () => {
+    const { conflictedCopyPath, uniqueConflictedCopyPath } = await import(
+      "../../src/canvas/store/project_io.js"
+    );
+    const now = new Date("2026-01-02T03:04:05.006Z");
+    const target = "/shared/Poster.voo";
+    const first = conflictedCopyPath(target, now);
+    const second = await uniqueConflictedCopyPath(
+      target,
+      async (candidate) => candidate === first,
+      { now },
+    );
+    const third = await uniqueConflictedCopyPath(
+      target,
+      async (candidate) => candidate === first || candidate === second,
+      { now },
+    );
+    expect(first).toMatch(/\(conflicted copy .+\)\.voo$/);
+    expect(second).not.toBe(first);
+    expect(second).toMatch(/ \(2\)\.voo$/);
+    expect(third).toMatch(/ \(3\)\.voo$/);
+  });
+
+  it("caps a very long original name so the copy stays a valid filename", async () => {
+    const { conflictedCopyPath } = await import(
+      "../../src/canvas/store/project_io.js"
+    );
+    const target = `/shared/${"超长图层名称".repeat(40)}.voo`;
+    const candidate = conflictedCopyPath(
+      target,
+      new Date("2026-01-02T03:04:05.006Z"),
+    );
+    const basename = candidate.split("/").pop();
+    expect(new TextEncoder().encode(basename).length).toBeLessThanOrEqual(240);
+    expect(basename).toMatch(/ \(conflicted copy .+\)\.voo$/);
+    expect(basename.startsWith("超长图层名称")).toBe(true);
+    expect(candidate).not.toBe(target);
+  });
+
+  it("never overwrites an existing conflicted copy on save", async () => {
+    const { appB, openedB, docB } = await twoWindowsWithStaleB();
+    const fixed = new Date("2026-02-03T04:05:06.007Z");
+    const existing = appB.projectIo.conflictedCopyPath(SHARED_PATH, fixed);
+    putFile(
+      existing,
+      encodeVooBinary({
+        format: "voo-editor",
+        version: 2,
+        kind: "design",
+        document: {
+          version: 2,
+          width: 100,
+          height: 100,
+          nodes: [
+            { id: "node-a", kind: "text", name: "Label A", text: "alpha original" },
+            { id: "node-b", kind: "text", name: "Label B", text: "beta original" },
+          ],
+        },
+        assets: {},
+      }),
+    );
+
+    vi.useFakeTimers();
+    vi.setSystemTime(fixed);
+    let saveB;
+    try {
+      saveB = await saveFrom(
+        appB,
+        openedB.pageId,
+        docB,
+        async () => "copy",
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+
+    expect(saveB).toMatchObject({ success: true, conflictCopy: true });
+    expect(saveB.filePath).not.toBe(existing);
+    expect(saveB.filePath).toMatch(/ \(2\)\.voo$/);
+    // The pre-existing copy and the original are untouched.
+    expect(storedNode(sharedFiles.get(existing), "node-a").text).toBe(
+      "alpha original",
+    );
+    expect(storedNode(sharedFiles.get(existing), "node-b").text).toBe(
+      "beta original",
+    );
+    expect(storedNode(sharedFiles.get(SHARED_PATH), "node-a").text).toBe(
+      "alpha from A",
+    );
+    // The new copy holds B's version.
+    expect(storedNode(sharedFiles.get(saveB.filePath), "node-b").text).toBe(
+      "beta from B",
+    );
   });
 
   it("records the fingerprint for a non-.voo open path (SVG)", async () => {

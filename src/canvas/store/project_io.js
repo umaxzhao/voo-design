@@ -184,7 +184,10 @@ async function writeWithRecheck({
         duringWrite: true,
       });
       if (choice === SAVE_CONFLICT_CHOICE.COPY) {
-        const copyPath = conflictedCopyPath(targetPath);
+        const copyPath = await uniqueConflictedCopyPath(
+          targetPath,
+          fileExistsAt,
+        );
         await api.renameFile(tempPath, copyPath);
         return { targetPath: copyPath, conflictCopy: true };
       }
@@ -260,18 +263,86 @@ export async function cleanupStaleSaveTemps({
   return removed;
 }
 
-/** Name for the user's version when the original must not be overwritten. */
-function conflictedCopyPath(targetPath, now = new Date()) {
+/** Filesystems cap one name at ~255 bytes; keep room for the marker and suffix. */
+const MAX_CONFLICT_COPY_BASENAME_BYTES = 240;
+const nameEncoder = new TextEncoder();
+
+function utf8Length(value) {
+  return nameEncoder.encode(value).length;
+}
+
+function truncateToUtf8Bytes(value, maxBytes) {
+  if (utf8Length(value) <= maxBytes) return value;
+  let used = 0;
+  let shortened = "";
+  for (const char of value) {
+    const size = nameEncoder.encode(char).length;
+    if (used + size > maxBytes) break;
+    used += size;
+    shortened += char;
+  }
+  return shortened;
+}
+
+/**
+ * Name for the user's version when the original must not be overwritten.
+ * `attempt` adds a " (2)", " (3)"… suffix and the stem is shortened so the
+ * whole basename stays inside the filesystem's byte budget.
+ */
+export function conflictedCopyPath(targetPath, now = new Date(), attempt = 1) {
   const slash = Math.max(
     targetPath.lastIndexOf("/"),
     targetPath.lastIndexOf("\\"),
   );
+  const dirPrefix = slash >= 0 ? targetPath.slice(0, slash + 1) : "";
   const dot = targetPath.lastIndexOf(".");
   const hasExtension = dot > slash;
-  const base = hasExtension ? targetPath.slice(0, dot) : targetPath;
+  const base = hasExtension ? targetPath.slice(slash + 1, dot) : targetPath.slice(slash + 1);
   const extension = hasExtension ? targetPath.slice(dot) : "";
   const stamp = now.toISOString().replace(/[:.]/g, "-").slice(0, 23);
-  return `${base} (conflicted copy ${stamp})${extension}`;
+  const marker = ` (conflicted copy ${stamp})`;
+  const suffix = attempt > 1 ? ` (${attempt})` : "";
+  const fixed = marker + suffix + extension;
+  const stem = truncateToUtf8Bytes(
+    base,
+    Math.max(1, MAX_CONFLICT_COPY_BASENAME_BYTES - utf8Length(fixed)),
+  );
+  return `${dirPrefix}${stem}${marker}${suffix}${extension}`;
+}
+
+/** First free conflicted-copy name; existing copies are never overwritten. */
+export async function uniqueConflictedCopyPath(
+  targetPath,
+  exists = async () => false,
+  { now = new Date(), maxAttempts = 50 } = {},
+) {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const candidate = conflictedCopyPath(targetPath, now, attempt);
+    let taken = false;
+    try {
+      taken = await exists(candidate);
+    } catch {
+      taken = false;
+    }
+    if (!taken) return candidate;
+  }
+  throw new Error("conflicted-copy-name-exhausted");
+}
+
+/** Whether a file already exists at this path (unknown API => assume free). */
+async function fileExistsAt(targetPath) {
+  try {
+    if (typeof window !== "undefined" && window.electronAPI?.statFile) {
+      return Boolean(await window.electronAPI.statFile(targetPath));
+    }
+    if (typeof window !== "undefined" && window.electronAPI?.readFileBytes) {
+      await window.electronAPI.readFileBytes(targetPath);
+      return true;
+    }
+  } catch {
+    return false;
+  }
+  return false;
 }
 
 /** Default three-way prompt: native dialog on desktop, confirmations in a browser. */
@@ -765,7 +836,7 @@ export async function saveVooProject({
         });
         if (choice === SAVE_CONFLICT_CHOICE.COPY) {
           conflictCopy = true;
-          targetPath = conflictedCopyPath(targetPath);
+          targetPath = await uniqueConflictedCopyPath(targetPath, fileExistsAt);
         } else if (choice !== SAVE_CONFLICT_CHOICE.OVERWRITE) {
           return { canceled: true, conflict: true };
         }
@@ -857,7 +928,25 @@ export async function saveVooProject({
             filePath: null,
           });
           if (choice === SAVE_CONFLICT_CHOICE.COPY) {
-            const copyName = conflictedCopyPath(handle.name)
+            const dirHandle =
+              typeof workspaceStorage?.getDriver === "function"
+                ? workspaceStorage.getDriver()?.dirHandle
+                : null;
+            const copyExists = dirHandle?.getFileHandle
+              ? async (candidate) => {
+                  try {
+                    await dirHandle.getFileHandle(
+                      candidate.split(/[/\\]/).pop(),
+                    );
+                    return true;
+                  } catch {
+                    return false;
+                  }
+                }
+              : async () => false;
+            const copyName = (
+              await uniqueConflictedCopyPath(handle.name, copyExists)
+            )
               .split(/[/\\]/)
               .pop();
             targetHandle = await window.showSaveFilePicker({
