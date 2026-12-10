@@ -81,6 +81,17 @@ function getStyleOrAttr(attrs, style, key, attrKey = key) {
 }
 
 /** Parses a numeric value, ignoring 'px' or other units. */
+/**
+ * Distance from the given y to the top of the text box, by dominant-baseline.
+ * The editor box top sits one font size above the alphabetic baseline.
+ */
+function baselineTopOffset(value, fontSize) {
+  const mode = String(value ?? "").trim();
+  if (mode === "middle" || mode === "central") return fontSize * 0.5;
+  if (mode === "hanging" || mode === "text-before-edge") return 0;
+  return fontSize;
+}
+
 /** SVG writing modes that set text vertically (vertical-rl, tb, tb-rl). */
 function isVerticalWriting(value) {
   return /^(vertical|tb)/i.test(String(value ?? "").trim());
@@ -1759,7 +1770,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           }
           const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, adjustedWidth);
 
-          const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - tFontSize, matrix);
+          const tDominant = tAttrs.dominantBaseline ?? tAttrs["dominant-baseline"] ?? tStyle.dominantBaseline ?? tStyle["dominant-baseline"];
+          const tpt = applyTransformToPoint(tx + anchorOffsetX, ty - baselineTopOffset(tDominant, tFontSize), matrix);
           const textNode = createTextNode({
             x: tpt.x,
             y: tpt.y,
@@ -1865,7 +1877,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const anchorOffsetX = calculateSvgTextAnchorOffset(textAnchor, textWidth);
 
       // SVG y is a baseline; editor text positions are the top of the box.
-      const pt = applyTransformToPoint(x + anchorOffsetX, y - fontSize, matrix);
+      const dominant = attrs.dominantBaseline ?? attrs["dominant-baseline"] ?? style.dominantBaseline ?? style["dominant-baseline"];
+      const pt = applyTransformToPoint(x + anchorOffsetX, y - baselineTopOffset(dominant, fontSize), matrix);
       const textNode = createTextNode({
         x: pt.x,
         y: pt.y,

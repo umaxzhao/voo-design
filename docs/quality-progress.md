@@ -1904,3 +1904,9 @@ SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默�
 
 store 保留全部合并条目，界面显示前 10 条，其余放入可折叠的“还有 N 条”列表（欢迎页与编辑器一致）。
 测试证据：12 条时第 10 条在摘要之前、第 11 条在其后，折叠列表里能看到最后一条文件名；相关 6 个测试文件 27 项通过。
+
+### text-anchor 与 dominant-baseline
+
+SVG 文本现在同时处理 `dominant-baseline`：`middle`/`central` 把盒顶放在 y - 半个字号，`hanging`/`text-before-edge`
+把盒顶放在 y，其余（含默认 alphabetic）保持 y - 字号；与 `text-anchor` 的横向偏移独立组合，tspan 同样适用。
+像素证据（20px 文本）：alphabetic 墨迹中心 42，middle 52，hanging 62（逐级下移）。相关 4 个测试文件 106 项通过。

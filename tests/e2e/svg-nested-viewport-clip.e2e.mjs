@@ -563,6 +563,34 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(imageEvidence.clip, "the skewed clip is attached to the image");
   console.log("PASS <image> imports with its transform and clip (pixels not asserted)");
 
+  // dominant-baseline=middle moves the ink down by half the font size.
+  const baselineEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const inkRows = async (extra) => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">' +
+        `<text x="20" y="50" font-size="20"${extra}>HH</text></svg>`;
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const canvas = engine.exportPngCanvas(1);
+      const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+      let top = Infinity, bottom = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+          top = Math.min(top, y); bottom = Math.max(bottom, y);
+        }
+      }
+      return { top, bottom, center: (top + bottom) / 2 };
+    };
+    return { alphabetic: await inkRows(""), middle: await inkRows(' dominant-baseline="middle"'), hanging: await inkRows(' dominant-baseline="hanging"') };
+  });
+  console.log("baseline pixels:", JSON.stringify(baselineEvidence));
+  assert.ok(baselineEvidence.middle.center > baselineEvidence.alphabetic.center + 3, "middle sits lower");
+  assert.ok(baselineEvidence.hanging.center > baselineEvidence.middle.center, "hanging sits lowest");
+  console.log("PASS dominant-baseline moves the ink");
+
   // Real async open path: the engine loads the bitmap before it is sampled.
   const asyncImageEvidence = await page.evaluate(async () => {
     const engine = window.__vooEditor;

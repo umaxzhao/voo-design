@@ -136,3 +136,25 @@ describe("textPath side, method and spacing", () => {
     expect(run(' spacing="auto"').map((node) => node.x)).toEqual(base.map((node) => node.x));
   });
 });
+
+describe("text-anchor with dominant-baseline", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">${inner}</svg>`;
+  const only = (extra = "") => parseSvgStringToNodes(
+    svg(`<text x="50" y="50" font-size="10"${extra}>Hi</text>`),
+  ).nodes.find((node) => node.kind === "text");
+
+  it("centers on the anchor and the middle baseline", () => {
+    const node = only(' text-anchor="middle" dominant-baseline="middle"');
+    expect(node.align).toBe("center");
+    expect(node.x).toBeCloseTo(50 - node.width / 2, 0);
+    expect(node.y).toBeCloseTo(45, 0);
+  });
+
+  it("hangs from the given y", () => {
+    expect(only(' dominant-baseline="hanging"').y).toBeCloseTo(50, 0);
+  });
+
+  it("keeps alphabetic as the default", () => {
+    expect(only().y).toBeCloseTo(40, 0);
+  });
+});
