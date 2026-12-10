@@ -30,13 +30,14 @@ class ByteWriter {
     writeVarUint(value) {
         let remaining = value >>> 0;
         this.reserve(5);
-        do {
-            let byte = remaining & 0x7f;
+        const buffer = this.buffer;
+        let index = this.length;
+        while (remaining >= 0x80) {
+            buffer[index++] = (remaining & 0x7f) | 0x80;
             remaining >>>= 7;
-            if (remaining !== 0)
-                byte |= 0x80;
-            this.writeByte(byte);
-        } while (remaining !== 0);
+        }
+        buffer[index++] = remaining;
+        this.length = index;
     }
     writeVarInt(value) {
         this.writeVarUint(((value << 1) ^ (value >> 31)) >>> 0);
@@ -64,10 +65,14 @@ class ByteWriter {
         float32Scratch[0] = value;
         let bits = int32Scratch[0];
         bits = (bits >>> 23) | (bits << 9);
-        this.writeByte(bits);
-        this.writeByte(bits >> 8);
-        this.writeByte(bits >> 16);
-        this.writeByte(bits >> 24);
+        this.reserve(4);
+        const buffer = this.buffer;
+        let index = this.length;
+        buffer[index++] = bits;
+        buffer[index++] = bits >> 8;
+        buffer[index++] = bits >> 16;
+        buffer[index++] = bits >> 24;
+        this.length = index;
     }
     writeString(value) {
         // encodeInto writes straight into the buffer: no intermediate array per string.
