@@ -600,6 +600,14 @@ it("keeps a text highlight behind its fill", async () => {
   expect(back.document.nodes[0]).toMatchObject({ fill: "#000000", highlight: "#ffff00" });
 });
 
+it("warns when a hyperlink or interaction cannot be kept", () => {
+  const out = figmaMessageToPages({ nodeChanges: [oldDoc(), oldCanvas(),
+    oldNode({ type: "TEXT", textData: { characters: "Hi" }, hyperlink: { url: "https://example.com" } }),
+    oldNode({ guid: oldGuid(3), name: "Hotspot", prototypeInteractions: [{ trigger: { type: "ON_CLICK" } }] })] }, new Map());
+  expect(out.pages[0].nodes.map((n) => n.name)).toEqual(["Node", "Hotspot"]);
+  expect(out.warnings.map((w) => w.message)).toEqual(expect.arrayContaining(["hyperlink-dropped", "interactions-dropped"]));
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

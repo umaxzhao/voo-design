@@ -23,6 +23,9 @@ function applyCommon(node, ctx, layer) {
   if (opacity < 1) layer.opacity = Math.max(0, opacity);
   if (node.raw.visible === false) layer.visible = false;
   layer.blendMode = blendModeOf(node.raw);
+  // The editor models neither a hyperlink nor prototype interactions.
+  if (node.raw.hyperlink) note(ctx, "hyperlink-dropped");
+  if (asArray(node.raw.prototypeInteractions).length > 0) note(ctx, "interactions-dropped");
   if (layer.kind !== NODE_KIND.GROUP && !(VECTOR_TYPES.has(node.type) && asArray(node.raw.strokeGeometry).length > 0 && asArray(node.raw.fillGeometry).length === 0)) {
     const paints = fillPaintsOf(node.raw, ctx);
     if (paints.length) {
