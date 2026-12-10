@@ -326,6 +326,30 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
   `encodeVooBinary` 46.9 ms、`collectDocumentAssets` 44.6 ms。
 - Skia 可见区域 SHA-256 仍是 `a97f1630…58d0`（两次运行一致）。
 
+### 5.8 后续：`editor_engine` render listener 分解
+
+用临时的 `performance.now()` 累加（测量后已移除）分解 50k 混合平移的 rAF 回调，
+161 帧：
+
+| 子项 | 耗时 ms | 每帧 ms |
+| --- | ---: | ---: |
+| stage 绘制 | 52.3 | 0.32 |
+| workspace chrome 订阅者 | **95.7** | 0.59 |
+| free artwork 订阅者 | 90.6 | 0.56 |
+| skia page 订阅者 | 62.2 | 0.39 |
+| page chrome 同步 | 55.2 | 0.34 |
+| 任务栏矩形同步 | 2.4 | 0.01 |
+| 图层面板重绘 | 0.2 | 0.00 |
+| 演示历史 | 1.1 | 0.01 |
+
+- 最大的子项是 workspace chrome。它内部的 `drawSections`（18.1 ms）和
+  `drawRegions`（14.6 ms）每帧都对全部 50,000 个节点做 `filter`。
+- 优化：按不可变节点数组缓存 Section/Region 候选列表（WeakMap），绘制逻辑不变；
+  Region 列表保留隐藏项，避免索引颜色错位。
+- 结果：workspace chrome 订阅者 **95.7 → 16.1 ms（−83%）**；50k 混合平移
+  **49.67 → 50.72 FPS**（p95 16.8 ms，均值差仍在噪声内）。
+- Skia 可见区域 SHA-256 保持 `a97f1630…58d0` 不变。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
@@ -397,6 +421,7 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 | P0（已完成） | 限制 canvas backing store 到视口 × DPR（单边 8192、总像素 2^24） | 500 层 chrome canvas 1.2M px 高，逼近 2^25 | editor-pages 1.55M → 3.4k px | `canvas_backing_store` 单测；尺寸实测 |
 | P0 | 自动保存去重：未变化的页不重复序列化 | 匹配器已改身份判断（543.9 ms → 0），剩余 encode/collect 仍占约 3% | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
 | P2（已完成） | layout grid 候选与几何缓存 | `drawLayoutGrids` 90.5 ms → 0 | 每帧扫描成本 | 网格单测；50k profile |
+| P2（已完成） | Section/Region 候选缓存 | chrome 订阅者 95.7 → 16.1 ms | 每帧扫描成本 | 相关单测；50k 实测 |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |

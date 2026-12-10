@@ -82,9 +82,23 @@ export function drawRegion(
   ctx.restore();
 }
 
+// Region nodes are rare; rescanning every layer per frame is wasted work.
+// The node array is immutable, and the list keeps hidden regions so their
+// index-based colours do not shift.
+const regionsByNodes = new WeakMap();
+
+function regionsOf(nodes) {
+  let cached = regionsByNodes.get(nodes);
+  if (!cached) {
+    cached = nodes.filter(isRegionNode);
+    regionsByNodes.set(nodes, cached);
+  }
+  return cached;
+}
+
 /** Paints the region plane on top of the artwork, clipped to the page. */
 export function drawRegions(ctx, doc, viewport, hiddenLabelId) {
-  const regions = doc.nodes.filter(isRegionNode);
+  const regions = regionsOf(doc.nodes);
   if (regions.length === 0) return;
 
   const page = docToScreenRect(effectivePage(doc), viewport);
