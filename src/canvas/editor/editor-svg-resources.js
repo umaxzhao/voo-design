@@ -21,11 +21,17 @@ export function exportSvgNodes(nodes, { cache = null, maskTools = null, measureC
     } finally { canvas.width = canvas.height = 0; }
   };
   for (const node of nodes) {
-    if (node.kind !== "image") continue;
-    const bitmap = cache?.get(node);
-    if (bitmap && node.imageId) {
-      images.set(node.imageId, encode(bitmap));
-      sizes.set(node.imageId, { width: bitmap.naturalWidth || bitmap.width, height: bitmap.naturalHeight || bitmap.height });
+    // Image fills and masks reference bitmaps without being image nodes.
+    const imageIds = new Set();
+    if (node.imageId) imageIds.add(node.imageId);
+    for (const paint of node.fills ?? []) if (paint?.imageId) imageIds.add(paint.imageId);
+    if (node.maskId) imageIds.add(node.maskId);
+    for (const id of imageIds) {
+      const bitmap = cache?.get({ imageId: id });
+      if (bitmap) {
+        images.set(id, encode(bitmap));
+        sizes.set(id, { width: bitmap.naturalWidth || bitmap.width, height: bitmap.naturalHeight || bitmap.height });
+      }
     }
     const mask = maskTools?.maskSourceOf?.(node) ?? cache?.getMask?.(node);
     if (mask && node.maskId) masks.set(node.maskId, encode(mask));

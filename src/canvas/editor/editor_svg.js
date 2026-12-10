@@ -83,8 +83,13 @@ export function documentToSvg(
     if (!rasterSceneOf) throw new Error("SVG_SCENE_RENDERER_REQUIRED");
     return `<svg xmlns="http://www.w3.org/2000/svg" width="${number(page.width)}" height="${number(page.height)}" viewBox="${number(page.x)} ${number(page.y)} ${number(page.width)} ${number(page.height)}">${rasterSceneOf(doc, { transparent })}</svg>`;
   }
-  const svgNodes = doc.nodes ?? [];
-  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)]);
+  // Promote an image paint to the node's fill key before any downstream
+  // cloning, so the pattern reference survives even when fills is stripped.
+  const svgNodes = (doc.nodes ?? []).map((node) => {
+    const imagePaint = (node.fills ?? []).find((paint) => paint?.visible !== false && paint?.imageId);
+    return imagePaint ? { ...node, fill: `image:${imagePaint.imageId}` } : node;
+  });
+  const { defs, idOf } = gradientDefs([...svgNodes, ...svgStrokeDefinitionNodes(svgNodes)], { bitmapOf });
   const body = [];
   const frameClips = createSvgFrameClips(svgNodes, defs, page);
 
@@ -102,6 +107,10 @@ export function documentToSvg(
     if (node.visible === false) return out;
     switch (node.kind) {
       case NODE_KIND.RECT: {
+        const imagePaint = (node.fills ?? []).find(
+          (paint) => paint?.visible !== false && paint?.imageId,
+        );
+        const painted = imagePaint ? { ...node, fill: `image:${imagePaint.imageId}` } : node;
         const radii = resolveCornerRadii(
           node.cornerRadius,
           node.width,
@@ -115,11 +124,11 @@ export function documentToSvg(
           out.push(
             `<rect x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(
               node.height,
-            )}"${radius} ${shapeAttributes(node, idOf)}/>`,
+            )}"${radius} ${shapeAttributes(painted, idOf)}/>`,
           );
         } else {
           out.push(
-            `<path d="${roundedRectPathData(node.x, node.y, node.width, node.height, radii)}" ${shapeAttributes(node, idOf)}/>`,
+            `<path d="${roundedRectPathData(node.x, node.y, node.width, node.height, radii)}" ${shapeAttributes(painted, idOf)}/>`,
           );
         }
         break;

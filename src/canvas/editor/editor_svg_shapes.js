@@ -21,11 +21,26 @@ export function isImagePaint(style) {
 }
 
 /** Assigns a stable gradient or pattern id per unique fill string. */
-export function gradientDefs(nodes) {
+export function gradientDefs(nodes, { bitmapOf = null } = {}) {
   const defs = [];
   const ids = new Map();
   const textures = new Map();
   nodes.forEach((node) => {
+    // Image paints in a fills stack become one pattern per bitmap.
+    for (const paint of node.fills ?? []) {
+      if (paint?.visible === false) continue;
+      const key = paint?.imageId ? `image:${paint.imageId}` : isImagePaint(paint?.fill) ? paint.fill : null;
+      if (!key || ids.has(key)) continue;
+      const href = paint.imageId ? bitmapOf?.(paint.imageId) : paint.fill;
+      if (!href) continue;
+      const id = `pat${ids.size}`;
+      ids.set(key, id);
+      defs.push(
+        `<pattern id="${id}" width="1" height="1" patternUnits="objectBoundingBox">` +
+        `<image href="${escapeXml(href)}" x="0" y="0" width="100%" height="100%" preserveAspectRatio="none"/>` +
+        `</pattern>`,
+      );
+    }
     if (typeof node.fill !== "string") return;
     const textureKey = texturePaintKey(node.fill, node);
     const textureId = `texture${textures.size}`;
