@@ -242,7 +242,7 @@ function EditorContextualTaskBar({
   const [storyboardError, setStoryboardError] = useState(null);
   const storyboardRequestRef = useRef(null);
   const pendingShotRef = useRef(null);
-  const encodedShotCacheRef = useRef(new Map());
+  const encodedShotCacheRef = useRef(null);
   const audioCacheRef = useRef(new Map());
   const storyboardPastRef = useRef([]);
   const storyboardFutureRef = useRef([]);
@@ -1345,7 +1345,15 @@ function EditorContextualTaskBar({
         width: output.width,
         height: output.height,
         fps: 30,
-        encodedCache: encodedShotCacheRef.current,
+        encodedCache: (() => {
+          if (encodedShotCacheRef.current?.projectId !== storyboardProjectId) {
+            encodedShotCacheRef.current = {
+              projectId: storyboardProjectId,
+              cache: createIndexedDbEncodedCache(storyboardProjectId),
+            };
+          }
+          return encodedShotCacheRef.current.cache;
+        })(),
         signal: controller.signal,
         onProgress: (fraction, detail) => {
           if (renderAbortRef.current !== controller) return;
@@ -1507,7 +1515,8 @@ function EditorContextualTaskBar({
               void clearStoryboardProject(storyboardProjectId, shots);
               void clearStoryboardMovie(storyboardProjectId);
               dropMovie();
-              encodedShotCacheRef.current.clear();
+              void encodedShotCacheRef.current?.cache?.clear?.();
+              encodedShotCacheRef.current = null;
               setStoryboard(null);
               setStoryboardError(null);
             }}
