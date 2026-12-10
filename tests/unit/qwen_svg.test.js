@@ -191,6 +191,66 @@ describe("Qwen-SVG call entry", () => {
   });
 });
 
+describe("Qwen-SVG SVG sanitization", () => {
+  const SVG = (body = "") =>
+    `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20">${body}</svg>`;
+
+  it("rejects a real ENTITY declaration in the prolog or the body", () => {
+    expect(() =>
+      extractQwenSvg('<!DOCTYPE svg [<!ENTITY xxe SYSTEM "file:///etc/passwd">]>' + SVG("<text>&xxe;</text>")),
+    ).toThrow(expect.objectContaining({ code: "qwenSvgInvalid" }));
+    expect(() => extractQwenSvg(SVG('<!ENTITY x "y"><path d="M0 0"/>'))).toThrow(
+      expect.objectContaining({ code: "qwenSvgInvalid" }),
+    );
+  });
+
+  it("strips script, style and event handlers and never executes them", () => {
+    delete globalThis.__qwenSvgPwned;
+    const out = extractQwenSvg(
+      SVG('<style>@import url(https://evil.example/x.css); @keyframes a{to{opacity:0}}</style>' +
+        '<script>globalThis.__qwenSvgPwned = true;</script>' +
+        '<path d="M0 0" onload="globalThis.__qwenSvgPwned = true"/>'),
+    );
+    expect(out).not.toContain("<script");
+    expect(out).not.toContain("<style");
+    expect(out).not.toMatch(/@keyframes|@import/);
+    expect(out).not.toContain("onload");
+    expect(out).toContain('<path d="M0 0"/>');
+    expect(globalThis.__qwenSvgPwned).toBeUndefined();
+  });
+
+  it("removes external href/src references but keeps internal ones", () => {
+    const out = extractQwenSvg(
+      SVG('<use href="#local"/><use href="https://evil.example/x.svg#a"/>' +
+        '<image src="https://evil.example/a.png" width="1" height="1"/>' +
+        '<path d="M0 0" fill="url(https://evil.example/p.svg#g)"/>'),
+    );
+    expect(out).not.toContain("https://evil.example");
+    expect(out).toContain('href="#local"');
+    expect(out).toContain('fill="none"');
+  });
+
+  it("drops foreignObject HTML subtrees", () => {
+    const out = extractQwenSvg(
+      SVG('<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">' +
+        '<script>globalThis.__qwenSvgPwned = true;</script>hello</div></foreignObject>' +
+        '<path d="M1 1"/>'),
+    );
+    expect(out).not.toContain("foreignObject");
+    expect(out).not.toContain("<div");
+    expect(out).not.toContain("hello");
+    expect(out).toContain('<path d="M1 1"/>');
+  });
+
+  it("handles a deeply nested SVG without a recursion blow-up", () => {
+    const depth = 4000;
+    const nested = SVG("<g>".repeat(depth) + '<path d="M0 0L1 1"/>' + "</g>".repeat(depth));
+    const out = extractQwenSvg(nested);
+    expect(out).toContain('<path d="M0 0L1 1"/>');
+    expect((out.match(/<g>/g) ?? []).length).toBe(depth);
+  });
+});
+
 describe("Qwen-SVG canvas import", () => {
   it("ignores animation, CSS keyframes and audio tags while importing the static artwork", () => {
     const { editor, getDoc } = installEditor();

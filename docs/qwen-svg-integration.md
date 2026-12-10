@@ -83,13 +83,51 @@ vector with Qwen-SVG**. The prompt runs through the normal AI input, and both
 success and failure are surfaced through the editor hint (the weight error is
 `editor.qwenSvg.modelUnavailable`, not a console-only failure).
 
+### SVG sanitization rules
+
+`extractQwenSvg()` treats model output as untrusted text and keeps only the
+first complete `<svg ...>...</svg>` document (prose and markdown fences are
+discarded).
+
+Stripped from the returned source:
+
+- comments and `<![CDATA[...]]>` blocks;
+- `<script>` elements (inline and self-closing) - scripts are never executed;
+- `<style>` elements - VOO renders no CSS animation, and CSS can carry
+  `@import` / external `url(...)`;
+- `<foreignObject>` subtrees, including embedded HTML;
+- `on*` event-handler attributes;
+- external `href` / `xlink:href` / `src` values (`http(s):`, `//`, `ftp:`,
+  `file:`, `data:`, `blob:`, `javascript:`) - internal `#id` references stay;
+- external `url(...)` paint/filter references, replaced with `none`.
+
+Rejected with `qwenSvgInvalid`:
+
+- any real `<!ENTITY ...>` declaration, whether before the root or inside it
+  (the prolog is checked before it is discarded, so an XXE payload cannot be
+  smuggled in);
+- leftover `<script>` / `<foreignObject>` markup, or text that is not a
+  complete SVG-shaped document.
+
+Kept: `<path>`, shapes, `<defs>` gradients, `<text>`, groups and internal
+references. Animation and audio elements (`<animateTransform>`, `<cosine>`,
+`<band>`) are left in the source but ignored by the static importer. The scan
+uses regular expressions rather than recursive descent, so deeply nested SVG
+does not overflow the stack.
+
+Why: the importer never executes SVG, but the source SVG is retained and may be
+opened by other consumers. Sanitizing at the boundary is defense in depth and
+keeps the editable layers unchanged.
+
 ## 4. Implementation and tests
 
 Files added:
 
 - `src/shared/qwen_svg_local.js` - registry entry, switch, endpoint config/probe.
 - `src/canvas/agent/qwen_svg.js` - request, extraction, prompt, import, generation.
-- `tests/unit/qwen_svg.test.js`
+- `tests/unit/qwen_svg.test.js` - includes sanitization cases for real entity
+  declarations, script/style/event stripping, external references,
+  `<foreignObject>` HTML, and 4,000-level nesting.
 - `tests/unit/qwen_svg_endpoint_e2e.test.js` - a mock OpenAI-compatible HTTP
   server serving the doraemon example, exercised through the UI command hook.
 - `tests/fixtures/qwen-svg/doraemon.svg` - the official README example

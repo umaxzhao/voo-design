@@ -27,24 +27,58 @@ function modelUnavailable() {
   );
 }
 
+const COMMENT_BLOCK = /<!--[\s\S]*?-->/g;
+const CDATA_BLOCK = /<!\[CDATA\[[\s\S]*?\]\]>/g;
+const SCRIPT_BLOCK = /<script\b[^>]*>[\s\S]*?<\/script\s*>|<script\b[^>]*\/>/gi;
+const STYLE_BLOCK = /<style\b[^>]*>[\s\S]*?<\/style\s*>|<style\b[^>]*\/>/gi;
+const FOREIGN_OBJECT_BLOCK = /<foreignObject\b[^>]*>[\s\S]*?<\/foreignObject\s*>|<foreignObject\b[^>]*\/>/gi;
+const EVENT_HANDLER_ATTR = /\s+on[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
+const REFERENCE_ATTR = /\s+(?:xlink:href|href|src)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi;
+const EXTERNAL_URL = /^(?:(?:https?|ftp|file|data|blob|javascript):|\/\/)/i;
+const EXTERNAL_URL_IN_CSS = /url\(\s*(['"]?)(?:(?:https?|ftp|file|data|blob|javascript):|\/\/)[^)]*\)/gi;
+const ENTITY_DECLARATION = /<!ENTITY/i;
+
+function attributeValue(token) {
+  return String(token ?? "").trim().replace(/^["']|["']$/g, "");
+}
+
 /**
- * Extracts one complete SVG document from model prose / markdown fences.
- * Rejects entity declarations, which the importer must never expand.
+ * Extracts and sanitizes one complete SVG document from model prose / fences.
+ *
+ * Untrusted model markup is reduced to what VOO actually imports: script,
+ * style, foreignObject, event handlers and external references never reach a
+ * renderer or the retained source file. Entity declarations are rejected
+ * instead of expanded. Internal `#id` references, paths, gradients and text
+ * are kept. The scan is regex/linear, so deeply nested input does not recurse.
  */
 export function extractQwenSvg(text) {
   const raw = String(text ?? "");
   const start = raw.search(/<svg(?=[\s>])/);
   const end = raw.lastIndexOf("</svg>");
   if (start < 0 || end < start) throw failure("qwenSvgEmpty", "Qwen-SVG returned no complete SVG document.");
-  const svg = raw.slice(start, end + "</svg>".length);
-  // Scripts and styles may legitimately contain the literal strings "<!DOCTYPE"
-  // or "<!ENTITY" (the doraemon example does); only real markup declarations
-  // outside those subtrees are unsafe.
-  const markup = svg.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/gi, "");
-  if (/<!DOCTYPE|<!ENTITY/i.test(markup) || !isSvgString(svg)) {
-    throw failure("qwenSvgInvalid", "Qwen-SVG returned malformed SVG markup.");
+
+  // A DTD entity declaration before the root is discarded with the prolog, so
+  // check it first: expanding it later would be an XXE / entity-expansion risk.
+  const prolog = raw.slice(0, start).replace(COMMENT_BLOCK, "").replace(SCRIPT_BLOCK, "").replace(STYLE_BLOCK, "");
+  if (ENTITY_DECLARATION.test(prolog)) {
+    throw failure("qwenSvgInvalid", "Qwen-SVG returned an SVG with an entity declaration.");
   }
-  return svg;
+
+  const svg = raw.slice(start, end + "</svg>".length);
+  const sanitized = svg
+    .replace(COMMENT_BLOCK, "")
+    .replace(CDATA_BLOCK, "")
+    .replace(SCRIPT_BLOCK, "")
+    .replace(STYLE_BLOCK, "")
+    .replace(FOREIGN_OBJECT_BLOCK, "")
+    .replace(EVENT_HANDLER_ATTR, "")
+    .replace(REFERENCE_ATTR, (match, token) => EXTERNAL_URL.test(attributeValue(token)) ? "" : match)
+    .replace(EXTERNAL_URL_IN_CSS, "none");
+
+  if (ENTITY_DECLARATION.test(sanitized) || /<(?:script|foreignObject)\b/i.test(sanitized) || !isSvgString(sanitized)) {
+    throw failure("qwenSvgInvalid", "Qwen-SVG returned malformed or unsafe SVG markup.");
+  }
+  return sanitized;
 }
 
 /** Instructions that keep Qwen-SVG inside the SVG subset VOO can edit. */
