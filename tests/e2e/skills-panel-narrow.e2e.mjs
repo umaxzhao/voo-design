@@ -136,6 +136,13 @@ await withEditorBrowser(
     const active = () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
 
+    await page.getByTestId("agent-skills-list").focus();
+    await page.keyboard.press("End");
+    assert.match(await active(), /^agent-skill-(details|remove|edit|export)-/, "End reaches the last row");
+    await page.keyboard.press("Home");
+    assert.match(await active(), /^agent-skill-(details|remove|edit|export)-/, "Home reaches the first row");
+    await page.keyboard.press("PageDown");
+
     await page.getByTestId(`agent-skill-details-${id}`).click();
     const description = page.getByTestId("agent-skill-preview-description");
     await description.waitFor({ timeout: 5_000 });

@@ -57,6 +57,7 @@ import {
   setExternalSkillPackStatus,
   skillGroupCounts,
   nextCustomLimit,
+  pagingKeyAction,
   sliceSkillsForRender,
   skillErrorMessage,
   skillWriteResult,
@@ -940,7 +941,24 @@ export default function AgentSkillsSettings() {
         <>
           <SkillGroupHeader id="installed" title={t("agent.skills.group.installed")} count={groupCounts.installed} expanded={groupExpanded("installed")} onToggle={() => toggleGroup("installed")} />
           {groupExpanded("installed") && (
-        <div id="agent-skills-group-body-installed" className="flex flex-col gap-2" data-testid="agent-skills-list" tabIndex={-1}>
+        <div
+          id="agent-skills-group-body-installed"
+          className="flex flex-col gap-2"
+          data-testid="agent-skills-list"
+          tabIndex={-1}
+          onKeyDown={(event) => {
+            const action = pagingKeyAction(event.key, { limit: customLimit, total: visibleCustomSkills.length });
+            if (!action) return;
+            event.preventDefault();
+            if (action.type === "more" || action.type === "less") {
+              setCustomLimit(action.limit);
+              return;
+            }
+            const rows = [...event.currentTarget.querySelectorAll('[data-testid^="agent-skill-item-"]')];
+            const row = action.type === "first" ? rows[0] : rows.at(-1);
+            row?.querySelector("button, [tabindex]")?.focus();
+          }}
+        >
           {renderedCustomSkills.map((skill) => (
             <div
               key={skill.id}

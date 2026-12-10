@@ -19,6 +19,7 @@ import {
   migrateSkillFile,
   nextCustomLimit,
   normalizeStoredSkills,
+  pagingKeyAction,
   parseSkillMarkdown,
   planSkillFileImport,
   planSkillImport,
@@ -1301,5 +1302,17 @@ describe("nextCustomLimit", () => {
     expect(nextCustomLimit({ limit: 200, total: 150 })).toBe(200);
     expect(nextCustomLimit({ limit: 100, total: 50 })).toBe(100);
     expect(nextCustomLimit({})).toBe(0);
+  });
+});
+
+describe("pagingKeyAction", () => {
+  it("maps Home/End and PageUp/PageDown to list actions", () => {
+    expect(pagingKeyAction("Home")).toEqual({ type: "first" });
+    expect(pagingKeyAction("End")).toEqual({ type: "last" });
+    expect(pagingKeyAction("PageDown", { limit: 100, total: 150 })).toEqual({ type: "more", limit: 150 });
+    expect(pagingKeyAction("PageDown", { limit: 150, total: 150 })).toEqual({ type: "more", limit: 150 });
+    expect(pagingKeyAction("PageUp", { limit: 200, total: 150 })).toEqual({ type: "less", limit: 100 });
+    expect(pagingKeyAction("PageUp", { limit: 100, total: 150 })).toEqual({ type: "less", limit: 100 });
+    expect(pagingKeyAction("ArrowDown")).toBeNull();
   });
 });
