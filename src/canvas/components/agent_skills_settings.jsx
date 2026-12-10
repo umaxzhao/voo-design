@@ -219,7 +219,8 @@ export default function AgentSkillsSettings() {
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
-  const [error, setError] = useState(false);
+  const [error, setError] = useState(null);
+  const errorKey = (cause) => (cause?.message === "agent.skills.storageFailed" ? "agent.skills.storageFailed" : "agent.skills.invalid");
   const [externalPacks, setExternalPacks] = useState(
     () => reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY)).packs,
   );
@@ -244,8 +245,14 @@ export default function AgentSkillsSettings() {
   }, [copiedPack]);
 
   const saveExternalPacks = (next) => {
-    setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
+    try {
+      setSetting(EXTERNAL_SKILL_PACKS_KEY, next);
+    } catch {
+      setError("agent.skills.storageFailed");
+      return false;
+    }
     setExternalPacks(next);
+    return true;
   };
 
   // Reconcile a stale pending entry when the installed list changes, for
@@ -253,17 +260,22 @@ export default function AgentSkillsSettings() {
   useEffect(() => {
     const reconciled = reconcileExternalSkillPacks(skills, getSetting(EXTERNAL_SKILL_PACKS_KEY));
     if (!reconciled.changed) return;
-    setSetting(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
+    try {
+      setSetting(EXTERNAL_SKILL_PACKS_KEY, reconciled.packs);
+    } catch {
+      setError("agent.skills.storageFailed");
+      return;
+    }
     setExternalPacks(reconciled.packs);
   }, [skills]);
 
   const handleInstallPack = (pack) => {
     if (externalPacks[pack.id]?.status === "pending") return;
-    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"));
+    if (saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "pending"))) setError(null);
   };
 
   const handleCancelPack = (pack) => {
-    saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"));
+    if (saveExternalPacks(setExternalSkillPackStatus(externalPacks, pack.id, "installable"))) setError(null);
   };
 
   const handleCopyCommand = async (pack) => {
@@ -284,7 +296,11 @@ export default function AgentSkillsSettings() {
 
   const save = (next) => {
     const validated = validateAgentSkills(next);
-    setSetting(AGENT_SKILLS_KEY, validated);
+    try {
+      setSetting(AGENT_SKILLS_KEY, validated);
+    } catch {
+      throw new Error("agent.skills.storageFailed");
+    }
     setSkills(validated);
   };
 
@@ -314,10 +330,10 @@ export default function AgentSkillsSettings() {
       setName("");
       setDescription("");
       setContent("");
-      setError(false);
+      setError(null);
       setFormOpen(false);
-    } catch {
-      setError(true);
+    } catch (cause) {
+      setError(errorKey(cause));
     }
   };
 
@@ -341,14 +357,19 @@ export default function AgentSkillsSettings() {
               },
             ],
       );
-      setError(false);
-    } catch {
-      setError(true);
+      setError(null);
+    } catch (cause) {
+      setError(errorKey(cause));
     }
   };
 
   const handleToggle = (id, enabled) => {
-    save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
+    try {
+      save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
+      setError(null);
+    } catch (cause) {
+      setError(errorKey(cause));
+    }
   };
 
   const handleRemove = (id) => {
@@ -356,8 +377,8 @@ export default function AgentSkillsSettings() {
     try {
       save(skills.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
-    } catch {
-      setError(true);
+    } catch (cause) {
+      setError(errorKey(cause));
     }
   };
 
@@ -399,9 +420,9 @@ export default function AgentSkillsSettings() {
           enabled: true,
         },
       ]);
-      setError(false);
-    } catch {
-      setError(true);
+      setError(null);
+    } catch (cause) {
+      setError(errorKey(cause));
     }
   };
 
@@ -696,8 +717,8 @@ export default function AgentSkillsSettings() {
       </div>
 
       {error && (
-        <p role="alert" className="text-xs text-rose-400">
-          {t("agent.skills.invalid")}
+        <p role="alert" data-testid="agent-skills-error" className="text-xs text-rose-400">
+          {t(error)}
         </p>
       )}
 
