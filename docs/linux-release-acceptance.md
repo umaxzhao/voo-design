@@ -123,6 +123,11 @@ xvfb-run -a -s "-screen 0 1440x900x24" \
   exercises Ctrl+Shift+S through the Tauri File menu and closes the dialog.
 - IME composition: `node tests/e2e/text-ime-composition.e2e.mjs` (simulated
   composition events; a real IME daemon is not available in WSL).
+- OS-level drag-and-drop: the Xdnd transport works, but app-level insertion
+  cannot be inspected in a release build. `WEBKIT_INSPECTOR_SERVER=127.0.0.1:9222`
+  opens no port (Tauri release disables devtools) and the WebKit inspector is
+  not CDP, so Playwright cannot attach. Use a debug/dev build with a WebKit
+  inspector client if this must be verified.
 - Full unit suite: `npm test` (last recorded at `3bac94cc`: 799 files / 6372 tests).
 
 ## Measured GUI matrix (WSL, AppImage)
