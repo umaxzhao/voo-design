@@ -21,6 +21,7 @@
 Run `node scripts/verify-editor-release.mjs` on the exact clean commit being released. It checks the build, design rules, all unit tests, the registered browser suites and source immutability. The JSON output identifies that commit; copy it to the local delivery artifacts directory rather than adding another dated report to this index. Git/remote and production state must be checked independently, rather than inferred from a past report.
 
 - [release-checklist.md](release-checklist.md), [code-signing.md](code-signing.md), [installer-size.md](installer-size.md), [deploy-la.md](deploy-la.md) (editor deploys to `la2`)
+- [qa/visual-regression.md](qa/visual-regression.md): PR-only pixel gate over the key editor surfaces (20 screenshots in dark/light), its thresholds, diff artifacts and baseline update policy
 
 ## Performance
 - [Evidence map](performance/README.md): distinguishes CPU, historical raster FPS, current GPU FPS and WASM results; no mixed-backend aggregate

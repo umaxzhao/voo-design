@@ -8,15 +8,18 @@ for the key editor surfaces (R8 phase 1).
 One fixed fixture document (`tests/fixtures/visual-regression/document.json`)
 at a fixed desktop viewport (1440×900), plus one 390×844 mobile page. Every
 screen is captured in both editor themes (`dark` is the app default, `light`
-is the chrome option), so the suite has 14 baselines:
+is the chrome option), so the suite has 20 baselines:
 
 | Surface | Baselines |
 | --- | --- |
 | Editor with the fixture document, nothing selected | `editor-main.{dark,light}.png` |
+| Main toolbar with the Text tool hovered | `toolbar-button-hover.{dark,light}.png` |
+| Layer row name focused from the keyboard | `layer-row-focus-visible.{dark,light}.png` |
 | Properties inspector with the fixture card selected | `properties-panel.{dark,light}.png` |
 | Contextual AI toolbar with the AI prompt expanded | `contextual-ai-toolbar.{dark,light}.png` |
 | Settings drawer (guest avatar masked) | `settings-drawer.{dark,light}.png` |
 | Export dialog opened from the title bar | `export-dialog.{dark,light}.png` |
+| Export dialog with the primary button focused | `export-dialog-primary-focus.{dark,light}.png` |
 | Community gallery, Design Styles tab | `community-gallery.{dark,light}.png` |
 | Editor at a 390px-wide mobile viewport | `editor-mobile-390.{dark,light}.png` |
 
@@ -36,7 +39,7 @@ npm run test:visual:update   # accept the current look and rewrite baselines
 ```
 
 The gate prints the pixel difference rate and the windowed SSIM for every
-screenshot, then the total runtime (about 20 seconds locally). On failure it
+screenshot, then the total runtime (about 20–40 seconds locally). On failure it
 writes `<name>.actual.png`, `<name>.diff.png` and `report.json` to
 `$VOO_VISUAL_OUTPUT_DIR` (default: a temp directory). CI uploads that
 directory as an artifact when the PR smoke fails.

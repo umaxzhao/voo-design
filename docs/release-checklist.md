@@ -164,6 +164,16 @@ These were audit items marked for post-release:
 
 ## QA Checklist
 
+### Visual Regression Gate
+
+See [qa/visual-regression.md](qa/visual-regression.md) for the full policy.
+It runs as a PR-only CI smoke (macOS, because the baselines were captured
+there) and locally through `npm run test:visual`.
+
+- [ ] `npm run test:visual` passes twice in a row on the release candidate (20 screenshots: 10 states × dark/light)
+- [ ] Every red result was triaged from the diff artifact: fixed, or accepted as intentional with an updated baseline in the same change
+- [ ] Baselines were only updated with `npm run test:visual:update` after reviewing the diff, never just to silence the gate
+
 ### Localization & UI Smoke
 
 - [ ] **Mandarin (中文)**: Launch app, verify menu text, dialog prompts, toast messages render correctly

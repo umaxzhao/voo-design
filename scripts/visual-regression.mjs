@@ -257,6 +257,11 @@ async function setTheme(page, theme) {
   await page.waitForFunction((value) => document.documentElement.dataset.theme === value, theme);
 }
 
+async function assertFocusVisible(page, label) {
+  const visible = await page.evaluate(() => document.activeElement?.matches?.(":focus-visible") ?? false);
+  if (!visible) throw new Error(`${label} did not receive :focus-visible`);
+}
+
 /**
  * Capture one screen in every theme (dark first, the app default) and leave
  * the editor in dark theme so the next state starts from a known look.
@@ -282,6 +287,20 @@ async function captureDesktop(fixture, captured) {
     await parkPointer();
 
     await captureThemes(page, "editor-main", () => page.screenshot(SCREENSHOT_OPTIONS), captured);
+
+    const mainToolbar = page.getByTestId("editor-toolbar");
+    await mainToolbar.locator('button[aria-label="Text"]').hover();
+    await captureThemes(page, "toolbar-button-hover", () => mainToolbar.screenshot(SCREENSHOT_OPTIONS), captured);
+    await parkPointer();
+
+    const layerRow = page.locator("[data-layer-row]").filter({ hasText: "Fixture card" }).first();
+    const layerName = layerRow.locator("button").filter({ hasText: "Fixture card" }).first();
+    // A keyboard event first makes the programmatic focus match :focus-visible.
+    await page.keyboard.press("Shift");
+    await layerName.focus();
+    await assertFocusVisible(page, "layer row");
+    await captureThemes(page, "layer-row-focus-visible", () => layerRow.screenshot(SCREENSHOT_OPTIONS), captured);
+    await page.evaluate(() => document.activeElement?.blur?.());
 
     await selectByName(page, "Fixture card");
     const panel = page.getByTestId("editor-properties-panel");
@@ -311,6 +330,14 @@ async function captureDesktop(fixture, captured) {
     const dialog = page.getByTestId("design-export-dialog");
     await dialog.waitFor();
     await captureThemes(page, "export-dialog", () => dialog.screenshot(SCREENSHOT_OPTIONS), captured);
+    const exportFocused = () => page.evaluate(() => document.activeElement?.tagName === "BUTTON"
+      && document.activeElement?.textContent?.trim() === "Export");
+    for (let attempt = 0; attempt < 40 && !(await exportFocused()); attempt += 1) {
+      await page.keyboard.press("Tab");
+    }
+    if (!(await exportFocused())) throw new Error("Export button never received keyboard focus");
+    await assertFocusVisible(page, "export primary button");
+    await captureThemes(page, "export-dialog-primary-focus", () => dialog.screenshot(SCREENSHOT_OPTIONS), captured);
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
 
