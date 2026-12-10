@@ -126,7 +126,8 @@ export function createIndexedDbEncodedCache(scope = 'default') {
     async count() {
       const db = await openDb();
       if (!db) return memory.size;
-      return await transact(db, 'readonly', (store) => store.count());
+      const keys = await transact(db, 'readonly', (store) => store.getAllKeys());
+      return keys.filter((key) => String(key).startsWith(`${scope}:`)).length;
     },
     async delete(key) {
       const db = await openDb();
@@ -136,7 +137,16 @@ export function createIndexedDbEncodedCache(scope = 'default') {
     async clear() {
       const db = await openDb();
       if (!db) { memory.clear(); return; }
-      await transact(db, 'readwrite', (store) => store.clear());
+      const keys = await transact(db, 'readonly', (store) => store.getAllKeys());
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE, 'readwrite');
+        const store = tx.objectStore(STORE);
+        for (const key of keys) {
+          if (String(key).startsWith(`${scope}:`)) store.delete(key);
+        }
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
     },
   };
 }
