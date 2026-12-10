@@ -380,6 +380,8 @@ await withEditorBrowser(
       );
     }
     // Edit a custom skill, then its validation error path.
+    assert.match(await page.getByTestId(`agent-skill-edit-${id}`).getAttribute("aria-label"), /Renamed Skill|Narrow Skill/);
+    assert.match(await page.getByTestId(`agent-skill-export-${id}`).getAttribute("aria-label"), /Renamed Skill|Narrow Skill/);
     await page.getByTestId(`agent-skill-edit-${id}`).focus();
     await page.keyboard.press("Enter");
     const editForm = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");

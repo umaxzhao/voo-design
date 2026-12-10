@@ -112,6 +112,11 @@ export function announcementText(announcement, translate = (key) => key) {
   return `${translate(message)}${revision % 2 ? "\u200B" : ""}`;
 }
 
+/** Accessible name for a row action: the action plus the skill it affects. */
+export function namedAction(label, name) {
+  return `${String(label ?? "").trim()} ${String(name ?? "").trim()}`.trim();
+}
+
 /** One spoken line for how many entries the current filter shows. */
 export function resultCountLabel(count, translate = (key) => key) {
   return `${Number(count) || 0} ${translate("agent.skills.resultCountUnit")}`;

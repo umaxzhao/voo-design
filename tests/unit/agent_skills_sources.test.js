@@ -19,6 +19,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   migrateSkillFile,
+  namedAction,
   nextAnnouncement,
   nextCustomLimit,
   normalizeStoredSkills,
@@ -1510,5 +1511,13 @@ describe("resultCountLabel", () => {
     expect(resultCountLabel(3, t)).toBe("3 Skills");
     expect(resultCountLabel(0, t)).toBe("0 Skills");
     expect(resultCountLabel(undefined, t)).toBe("0 Skills");
+  });
+});
+
+describe("namedAction", () => {
+  it("puts the skill name in the accessible action name", () => {
+    expect(namedAction("Edit", "Poster")).toBe("Edit Poster");
+    expect(namedAction(" 移除 ", " 海报 ")).toBe("移除 海报");
+    expect(namedAction("Edit", "")).toBe("Edit");
   });
 });

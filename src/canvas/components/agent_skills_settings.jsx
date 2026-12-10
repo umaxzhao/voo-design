@@ -40,6 +40,7 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
+  namedAction,
   announcementText,
   normalizeStoredSkills,
   parseSkillMarkdown,
@@ -278,12 +279,13 @@ function SkillGroupHeader({ id, title, count, expanded, onToggle }) {
   );
 }
 
-function SkillDetailsButton({ id, onClick }) {
+function SkillDetailsButton({ id, name, onClick }) {
   const { t } = useI18n();
   return (
     <button
       type="button"
       data-testid={`agent-skill-details-${id}`}
+      aria-label={namedAction(t("agent.skills.details"), name)}
       className={LINK_BUTTON_CLASS}
       onClick={onClick}
     >
@@ -980,6 +982,7 @@ export default function AgentSkillsSettings() {
               <div className="mt-0.5 flex shrink-0 items-center gap-1">
               <SkillDetailsButton
                 id={preset.id}
+                name={preset.name}
                 onClick={() =>
                   setPreview({ title: preset.name, source: "builtin", description: t(preset.descriptionKey), content: preset.content })
                 }
@@ -1081,6 +1084,7 @@ export default function AgentSkillsSettings() {
               <div className="flex shrink-0 items-center gap-2">
                 <SkillDetailsButton
                   id={skill.id}
+                  name={skill.name}
                   onClick={() =>
                     setPreview({ title: skill.name, source: "installed", description: skill.description, content: skill.content })
                   }
@@ -1088,6 +1092,7 @@ export default function AgentSkillsSettings() {
                 <button
                   type="button"
                   data-testid={`agent-skill-edit-${skill.id}`}
+                  aria-label={namedAction(t("agent.skills.edit"), skill.name)}
                   className={LINK_BUTTON_CLASS}
                   onClick={() => startEdit(skill)}
                 >
@@ -1096,6 +1101,7 @@ export default function AgentSkillsSettings() {
                 <button
                   type="button"
                   data-testid={`agent-skill-export-${skill.id}`}
+                  aria-label={namedAction(t("agent.skills.export"), skill.name)}
                   className={LINK_BUTTON_CLASS}
                   onClick={() => handleExport(skill)}
                 >
