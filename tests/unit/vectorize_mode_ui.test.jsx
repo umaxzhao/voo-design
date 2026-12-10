@@ -8,9 +8,16 @@ import {
 } from "../../src/canvas/components/editor_ai_taskbar_buttons.jsx";
 import EditorContextualTaskbar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
 import { runVectorizeImageCommand, vectorizeRequestForMode } from "../../src/canvas/components/editor_hooks/use_vectorize_image_command.js";
+import { LINE_TRACE_DEFAULTS } from "../../src/canvas/agent/image_centerline_trace.js";
 import {
+  VECTORIZE_DETAIL_DEFAULT,
+  VECTORIZE_DETAIL_SETTING,
   VECTORIZE_MODE_SETTING,
+  VECTORIZE_THRESHOLD_DEFAULT,
+  VECTORIZE_THRESHOLD_SETTING,
+  normalizeVectorizeDetail,
   normalizeVectorizeMode,
+  normalizeVectorizeThreshold,
   updateEditorSetting,
 } from "../../src/canvas/use_editor_setting.js";
 import { getSetting } from "../../src/shared/settings.js";
@@ -18,8 +25,14 @@ import { getSetting } from "../../src/shared/settings.js";
 const FILL_PRESSED = /data-testid="vectorize-mode-fill"[^>]*aria-pressed="true"/;
 const LINE_PRESSED = /data-testid="vectorize-mode-line"[^>]*aria-pressed="true"/;
 
-beforeEach(() => updateEditorSetting(VECTORIZE_MODE_SETTING, "fill"));
-afterEach(() => updateEditorSetting(VECTORIZE_MODE_SETTING, "fill"));
+function resetVectorizeSettings() {
+  updateEditorSetting(VECTORIZE_MODE_SETTING, "fill");
+  updateEditorSetting(VECTORIZE_THRESHOLD_SETTING, VECTORIZE_THRESHOLD_DEFAULT);
+  updateEditorSetting(VECTORIZE_DETAIL_SETTING, VECTORIZE_DETAIL_DEFAULT);
+}
+
+beforeEach(resetVectorizeSettings);
+afterEach(resetVectorizeSettings);
 
 describe("Vectorize fill/line choice", () => {
   it("defaults to fill and renders the choice beside the Vectorize action", () => {
@@ -30,6 +43,44 @@ describe("Vectorize fill/line choice", () => {
     expect(html).toContain('data-testid="vectorize-mode"');
     expect(html).toMatch(FILL_PRESSED);
     expect(html).not.toMatch(LINE_PRESSED);
+  });
+
+  it("pins the line-mode defaults shared with the tracer", () => {
+    expect(LINE_TRACE_DEFAULTS).toEqual({
+      threshold: VECTORIZE_THRESHOLD_DEFAULT,
+      detail: VECTORIZE_DETAIL_DEFAULT,
+    });
+    expect(normalizeVectorizeThreshold(undefined)).toBe(192);
+    expect(normalizeVectorizeThreshold(999)).toBe(255);
+    expect(normalizeVectorizeThreshold(-4)).toBe(0);
+    expect(normalizeVectorizeDetail(undefined)).toBe(6);
+    expect(normalizeVectorizeDetail(0)).toBe(1);
+    expect(normalizeVectorizeDetail(99)).toBe(10);
+  });
+
+  it("shows the advanced line controls only in line mode", () => {
+    let html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} />,
+    );
+    expect(html).not.toContain('data-testid="vectorize-advanced"');
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "line");
+    html = renderToStaticMarkup(<EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} />);
+    expect(html).toContain('data-testid="vectorize-advanced"');
+    expect(html).toMatch(/data-testid="vectorize-threshold-range"[^>]*value="192"/);
+    expect(html).toMatch(/data-testid="vectorize-detail-range"[^>]*value="6"/);
+  });
+
+  it("persists threshold and detail like the mode", () => {
+    updateEditorSetting(VECTORIZE_MODE_SETTING, "line");
+    updateEditorSetting(VECTORIZE_THRESHOLD_SETTING, 220);
+    updateEditorSetting(VECTORIZE_DETAIL_SETTING, 9);
+    expect(getSetting(VECTORIZE_THRESHOLD_SETTING)).toBe(220);
+    expect(getSetting(VECTORIZE_DETAIL_SETTING)).toBe(9);
+    const html = renderToStaticMarkup(
+      <EditorAiMenuSection onVectorize={() => {}} onDone={() => {}} />,
+    );
+    expect(html).toMatch(/data-testid="vectorize-threshold-range"[^>]*value="220"/);
+    expect(html).toMatch(/data-testid="vectorize-detail-range"[^>]*value="9"/);
   });
 
   it("remembers the last choice through editor settings", () => {
@@ -66,6 +117,13 @@ describe("Vectorize fill/line choice", () => {
       method: "local",
       mode: "line",
     });
+    expect(vectorizeRequestForMode("img-1", "line", { threshold: 200, detail: 8 })).toEqual({
+      layerId: "img-1",
+      method: "local",
+      mode: "line",
+      threshold: 200,
+      detail: 8,
+    });
     expect(vectorizeRequestForMode("img-1", "fill")).toEqual({
       layerId: "img-1",
       method: "rustorizer",
@@ -82,6 +140,17 @@ describe("Vectorize fill/line choice", () => {
     await runVectorizeImageCommand({ vectorizeImage, layerId: "img-1", mode: "line", editor });
     expect(vectorizeImage).toHaveBeenLastCalledWith(
       { layerId: "img-1", method: "local", mode: "line" },
+      { editor, signal: undefined, onProgress: undefined },
+    );
+    await runVectorizeImageCommand({
+      vectorizeImage,
+      layerId: "img-1",
+      mode: "line",
+      options: { threshold: 200, detail: 8 },
+      editor,
+    });
+    expect(vectorizeImage).toHaveBeenLastCalledWith(
+      { layerId: "img-1", method: "local", mode: "line", threshold: 200, detail: 8 },
       { editor, signal: undefined, onProgress: undefined },
     );
     await runVectorizeImageCommand({ vectorizeImage, layerId: "img-1", editor });

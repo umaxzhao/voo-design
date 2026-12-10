@@ -15,7 +15,7 @@ import InfoHint from "./info_hint.jsx";
 import ScrubField from "./scrub_field.jsx";
 import { useScrubDrag } from "./use_scrub_drag.js";
 import { useI18n } from "../use_i18n.js";
-import { useVectorizeMode } from "../use_editor_setting.js";
+import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
 import { CAPABILITY, isCapabilitySupported } from "../platform_capabilities.js";
 import { isHostAvailable } from "../rpc.js";
 import {
@@ -212,6 +212,56 @@ VectorizeModeToggle.propTypes = {
   disabled: PropTypes.bool,
 };
 
+/** Advanced line-mode knobs, shown only while Line is selected. */
+export function VectorizeAdvancedControls({
+  threshold,
+  detail,
+  onThresholdChange,
+  onDetailChange,
+  disabled = false,
+}) {
+  const { t } = useI18n();
+  return (
+    <div data-testid="vectorize-advanced" className="flex flex-col gap-1 px-2.5 pb-1 pt-0.5">
+      <span className="text-[9px] uppercase tracking-wide text-neutral-500">
+        {t("editor.vectorize.advanced")}
+      </span>
+      <ScrubField
+        prefix={t("editor.vectorize.threshold")}
+        value={threshold}
+        min={0}
+        max={255}
+        step={1}
+        onValueChange={onThresholdChange}
+        ariaLabel={t("editor.vectorize.threshold")}
+        showRange
+        rangeTestId="vectorize-threshold-range"
+        disabled={disabled}
+      />
+      <ScrubField
+        prefix={t("editor.vectorize.detail")}
+        value={detail}
+        min={1}
+        max={10}
+        step={1}
+        onValueChange={onDetailChange}
+        ariaLabel={t("editor.vectorize.detail")}
+        showRange
+        rangeTestId="vectorize-detail-range"
+        disabled={disabled}
+      />
+    </div>
+  );
+}
+
+VectorizeAdvancedControls.propTypes = {
+  threshold: PropTypes.number.isRequired,
+  detail: PropTypes.number.isRequired,
+  onThresholdChange: PropTypes.func.isRequired,
+  onDetailChange: PropTypes.func.isRequired,
+  disabled: PropTypes.bool,
+};
+
 /**
  * The AI group of the More menu for a selected image layer. Every action
  * closes the menu through `onDone`, except Portrait Retouch, which first
@@ -238,6 +288,8 @@ export function EditorAiMenuSection({
 }) {
   const { t } = useI18n();
   const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
+  const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
+  const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
   const [retouchOpen, setRetouchOpen] = useState(false);
   const canSplitLayers =
     isCapabilitySupported(CAPABILITY.AI_LAYER_SPLIT) && isHostAvailable();
@@ -341,22 +393,35 @@ export function EditorAiMenuSection({
         />
       ) : null}
       {onVectorize ? (
-        <div className="flex items-center gap-1" data-testid="more-vectorize-row">
-          <div className="min-w-0 flex-1">
-            <AiMenuItem
-              icon={IconBend}
-              label={t("editor.taskbar.vectorize")}
-              title={t("editor.taskbar.vectorizeHint")}
-              testId="more-vectorize"
+        <div className="flex flex-col gap-1" data-testid="more-vectorize-row">
+          <div className="flex items-center gap-1">
+            <div className="min-w-0 flex-1">
+              <AiMenuItem
+                icon={IconBend}
+                label={t("editor.taskbar.vectorize")}
+                title={t("editor.taskbar.vectorizeHint")}
+                testId="more-vectorize"
+                disabled={vectorizeBusy || vectorizeDisabled}
+                onClick={run(() =>
+                  onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail }),
+                )}
+              />
+            </div>
+            <VectorizeModeToggle
+              mode={vectorizeMode}
+              onChange={setVectorizeMode}
               disabled={vectorizeBusy || vectorizeDisabled}
-              onClick={run(() => onVectorize(vectorizeMode))}
             />
           </div>
-          <VectorizeModeToggle
-            mode={vectorizeMode}
-            onChange={setVectorizeMode}
-            disabled={vectorizeBusy || vectorizeDisabled}
-          />
+          {vectorizeMode === "line" ? (
+            <VectorizeAdvancedControls
+              threshold={vectorizeThreshold}
+              detail={vectorizeDetail}
+              onThresholdChange={setVectorizeThreshold}
+              onDetailChange={setVectorizeDetail}
+              disabled={vectorizeBusy || vectorizeDisabled}
+            />
+          ) : null}
         </div>
       ) : null}
       {onImageTo3d ? (

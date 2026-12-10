@@ -27,8 +27,8 @@ import { useI18n } from "../use_i18n.js";
 import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
-import { VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
-import { useVectorizeMode } from "../use_editor_setting.js";
+import { VectorizeAdvancedControls, VectorizeModeToggle } from "./editor_ai_taskbar_buttons.jsx";
+import { useVectorizeDetail, useVectorizeMode, useVectorizeThreshold } from "../use_editor_setting.js";
 import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
@@ -161,14 +161,35 @@ function MoreMenuItem({
   );
 }
 
-/** Vectorize row: the action plus its persisted Fill/Line choice. */
-function VectorizeMenuItemRow({ item, onSelect, mode, onModeChange, disabled }) {
+/** Vectorize row: the action, its persisted Fill/Line choice and line knobs. */
+function VectorizeMenuItemRow({
+  item,
+  onSelect,
+  mode,
+  onModeChange,
+  threshold,
+  detail,
+  onThresholdChange,
+  onDetailChange,
+  disabled,
+}) {
   return (
-    <div className="flex items-center gap-1" data-testid="editor-taskbar-vectorize-row">
-      <div className="min-w-0 flex-1">
-        <MoreMenuItem {...item} onClick={onSelect} />
+    <div className="flex flex-col gap-1" data-testid="editor-taskbar-vectorize-row">
+      <div className="flex items-center gap-1">
+        <div className="min-w-0 flex-1">
+          <MoreMenuItem {...item} onClick={onSelect} />
+        </div>
+        <VectorizeModeToggle mode={mode} onChange={onModeChange} disabled={disabled} />
       </div>
-      <VectorizeModeToggle mode={mode} onChange={onModeChange} disabled={disabled} />
+      {mode === "line" ? (
+        <VectorizeAdvancedControls
+          threshold={threshold}
+          detail={detail}
+          onThresholdChange={onThresholdChange}
+          onDetailChange={onDetailChange}
+          disabled={disabled}
+        />
+      ) : null}
     </div>
   );
 }
@@ -350,6 +371,8 @@ function EditorContextualTaskBar({
   const mobilePortal = useMobileQuickbarPortal(barRef, active, docked);
   const type = count > 1 ? "multi" : isSectionNode(node) ? "section" : node?.isFrame || ["frame", "artboard"].includes(node?.kind) || node?.type === "imageEditor" ? "frame" : node?.kind === "group" ? "group" : node?.kind === "image" ? "image" : node?.kind === "video" ? "video" : node?.kind === "model3d" ? "model3d" : node?.kind === "text" ? "text" : "shape";
   const [vectorizeMode, setVectorizeMode] = useVectorizeMode();
+  const [vectorizeThreshold, setVectorizeThreshold] = useVectorizeThreshold();
+  const [vectorizeDetail, setVectorizeDetail] = useVectorizeDetail();
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -936,7 +959,7 @@ function EditorContextualTaskBar({
           setAdjustOpen(false);
           setImageTo3dOpen(false);
           closeAiInput();
-          void onVectorize(vectorizeMode);
+          void onVectorize(vectorizeMode, { threshold: vectorizeThreshold, detail: vectorizeDetail });
         }, { disabled: vectorizeBusy || type !== "image" })] : []),
         ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
           setImageTo3dOpen(true);
@@ -1078,6 +1101,10 @@ function EditorContextualTaskBar({
                     onSelect={item.onClick}
                     mode={vectorizeMode}
                     onModeChange={setVectorizeMode}
+                    threshold={vectorizeThreshold}
+                    detail={vectorizeDetail}
+                    onThresholdChange={setVectorizeThreshold}
+                    onDetailChange={setVectorizeDetail}
                     disabled={vectorizeBusy || type !== "image"}
                   />
                 ) : (
@@ -1816,6 +1843,10 @@ function EditorContextualTaskBar({
                 }}
                 mode={vectorizeMode}
                 onModeChange={setVectorizeMode}
+                threshold={vectorizeThreshold}
+                detail={vectorizeDetail}
+                onThresholdChange={setVectorizeThreshold}
+                onDetailChange={setVectorizeDetail}
                 disabled={vectorizeBusy}
               />
             ) : (
