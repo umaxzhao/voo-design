@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import en from "../../src/shared/i18n/en.js";
 import zh from "../../src/shared/i18n/zh.js";
@@ -1146,5 +1147,43 @@ describe("list ordering stability", () => {
       .filter((entry) => same.some((skill) => skill.id === entry.id))
       .map((entry) => entry.id);
     expect(classified).toEqual(["z-first", "a-second"]);
+  });
+});
+
+describe("skills list state text", () => {
+  it("has en/zh text for every empty, error and hint state", () => {
+    const keys = [
+      "agent.skills.searchEmpty",
+      "agent.skills.clearFilters",
+      "agent.skills.showAllSources",
+      "agent.skills.storageFailed",
+      "agent.skills.importInvalid",
+      "agent.skills.migrateFailed",
+      "agent.skills.versionUnknown",
+      "agent.skills.versionFuture",
+      "agent.skills.upgraded",
+      "agent.skills.importDuplicate",
+      "agent.skills.overwrite",
+      "agent.skills.skip",
+      "agent.skills.exported",
+      "agent.skills.retry",
+    ];
+    for (const key of keys) {
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+      expect(en[key], key).not.toBe(key);
+      expect(zh[key], key).not.toBe(key);
+    }
+  });
+
+  it("only surfaces translated error keys from the settings component", () => {
+    const source = fs.readFileSync(new URL("../../src/canvas/components/agent_skills_settings.jsx", import.meta.url), "utf8");
+    const literals = [...source.matchAll(/setError\("([^"]+)"\)/g)].map((match) => match[1]);
+    for (const key of literals) {
+      expect(key.startsWith("agent.skills."), key).toBe(true);
+      expect(en[key], key).toBeTruthy();
+      expect(zh[key], key).toBeTruthy();
+    }
+    expect(source).toContain("{t(error)}");
   });
 });
