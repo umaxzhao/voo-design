@@ -1,0 +1,152 @@
+# Mobile UX QA - hosted editor (voo.run/editor)
+
+- **Date:** 2026-12-10 (UTC)
+- **Target:** live web editor at https://voo.run/editor/ (asset revision `assets/index-DSMhAfRC.js`)
+- **Devices:** iPhone 13 emulation (390x844, DPR 2, touch) as the primary profile; Pixel 7 emulation (412x915) for a spot check
+- **Tooling:** Playwright 1.65.2 with headless Chrome; touch gestures driven through CDP `Input.dispatchTouchEvent` (same technique as `tests/e2e/canvas-touch-pan.e2e.mjs`)
+- **Session:** anonymous guest project ("Design 1"). No login was needed, so no Chrome profile was copied and no credentials were read or recorded.
+- **Evidence:** `docs/qa-evidence/mobile-ux-qa/` (screenshots plus `results-iphone-13.json` and `results-pixel-7.json`)
+
+## Result summary
+
+| Suite | Checks | PASS | FAIL | Partial |
+| --- | ---: | ---: | ---: | ---: |
+| iPhone 13, 390x844 (full) | 41 | 30 | 10 | 1 |
+| Pixel 7, 412x915 (spot: overflow, tools, pinch, settings) | 5 | 5 | 0 | 0 |
+| **Total** | **46** | **35** | **10** | **1** |
+
+There is **no horizontal document overflow** in any state tested at either width (`document.documentElement.scrollWidth === innerWidth` for welcome, editor, tools sheet, settings and export states). The failures below are interaction, hit-area and accessibility issues, not layout breakage.
+
+## Most severe issues
+
+1. **Canvas panning with touch does not work while pinch zoom does.** After pinching in, a two-finger drag of +40/+24 leaves `getViewport()` at `{zoom:1.653, panX:0, panY:0}`; the Hand tool with a one-finger drag of +40/+30 also leaves the viewport unchanged. Pinch zoom itself works (zoom x3.00), and calling `window.__vooEditor.panBy(50, 30)` directly moves the viewport, so the gesture-to-pan path is the broken part. The repository's own e2e test (`tests/e2e/canvas-touch-pan.e2e.mjs`) asserts two-finger touch pan, which makes this look like a regression in the deployed build (see `iphone-13-T3-fail.png`, `iphone-13-T5-fail.png`).
+
+2. **Tab is swallowed in the editor and even inside the settings drawer.** A `keydown` for Tab is `defaultPrevented`, focus stays on `<body>` for 12 consecutive presses, and the same happens inside the settings drawer (0/6). With an external keyboard there is no way to reach any control or visible focus indicator (see `iphone-13-K1-fail.png`, `iphone-13-K5-fail.png`).
+
+3. **The primary mobile editing surface is far below the 44px target size.** All 32 audited controls in the mobile edit sheet are under 44x44: tool buttons and undo/redo are 32x32, layer rows are 28px tall, eye/lock buttons are 20x20, X/Y/W/H inputs are 28px tall and color swatches are 20x20. The titlebar has 4/5 controls under 44 and the welcome screen 3/18 (see `iphone-13-P3-fail.png`, target table below).
+
+4. **There is no long-press context menu on the canvas.** Holding one finger on a shape for 900ms opens no menu and does not change selection. The source only implements `onContextMenu` on layer rows, so there is no touch equivalent of right-click on the canvas (see `iphone-13-T7-fail.png`).
+
+5. **The save indicator never reaches "Saved" in the browser build.** After any edit the status stays "Unsaved" for 30s and longer even though the document is persisted as a crash-recovery draft and restored after reload (`voo-crash-recovery` IndexedDB, node kinds `["rect","text","image"]` before and after reload). The indicator is misleading; users cannot tell that their work is (or is not) durable.
+
+## 1. First-screen layout
+
+| ID | Check | Result | Evidence |
+| --- | --- | --- | --- |
+| W1 | Welcome screen has no horizontal overflow (390px) | PASS | `innerWidth=390, scrollWidth=390, scrollX=0`; `iphone-13-welcome.png` |
+| W2 | Welcome primary actions are present (prompt, create, project switcher, settings, 8 category chips) | PASS | `{prompt:1, create:1, switcher:1, settings:1, categories:8}` |
+| W3 | Welcome controls meet 44px target size | FAIL | 3/18 below 44: Back to canvas 100x28, project switcher 127x28, More actions 36x36 |
+| W4 | Prompt accepts text and category chips select | PASS | typed value read back; Poster chip `aria-checked=true` |
+| E1 | Editor has no horizontal overflow | PASS | `innerWidth=390, scrollWidth=390`; `iphone-13-editor-initial.png` |
+| E2 | Canvas is visible and usable with the agent sheet open | PASS | canvas 386x433 at y=44; agent sheet 265px tall at y=573 |
+| E3 | Editor chrome exposes project switcher, tools, comments, more, settings | PASS | all five present |
+| E4 | Editor titlebar controls meet 44px target size | FAIL | 4/5 below 44: Home 100x28, switcher 93x28, More actions 36x36, Settings 36x36 (comments is 48x48) |
+
+The mobile layout is a bottom-sheet model: titlebar at the top, canvas in the middle, agent panel or tools sheet at the bottom. It adapts cleanly to 390px and 412px.
+
+## 2. Touch interactions
+
+| ID | Check | Result | Notes |
+| --- | --- | --- | --- |
+| T1 | One-finger drag moves a shape | PASS | screen delta exactly (50, 40) at zoom 1 |
+| T2 | Two-finger pinch zooms the canvas | PASS | `zoom 0.5510 -> 1.6530` (x3.00) |
+| T3 | Two-finger pan moves the viewport | FAIL | `{zoom:1.653, panX:0, panY:0}` before and after a +40/+24 drag |
+| T4 | One-finger drag on empty canvas starts a marquee with Select tool | PASS | marquee selected `rect-1` |
+| T5 | Hand tool one-finger drag pans the canvas | FAIL | tool is `hand`; `{zoom:1.653, panX:0, panY:0}` unchanged after +40/+30 |
+| T6 | Double-tap on a text layer enters text editing | PASS | a textarea appears and the text layer is in edit mode |
+| T7 | Long-press on a shape opens a canvas context menu | FAIL | no visible `[role=menu]` after 900ms; selection unchanged |
+| T8 | Long-press on a layer row opens the layer menu | PARTIAL | no menu in headless CDP; the row only implements `onContextMenu`, which touch long-press did not synthesize here, so it cannot be confirmed either way |
+| T9 | Two-finger tap performs undo | PASS | shape moved from (525,85) to (564,104), then back to (525,85) |
+| T10 | Canvas gestures do not scroll or zoom the page itself | PASS | `scrollX=0, scrollY=0, visualViewport.scale=1` |
+
+Minimal repro for T3/T5:
+
+1. Open a project, pinch to zoom in (zoom changes).
+2. Drag with two fingers (or select Tools -> Hand and drag with one finger) by 40px right and 24-30px down.
+3. `window.__vooEditor.getViewport()` is unchanged: `panX=0, panY=0`.
+
+Minimal repro for T7: select a shape on the canvas, hold one finger on it for ~1s: no menu appears.
+
+## 3. Panels
+
+| ID | Check | Result | Notes |
+| --- | --- | --- | --- |
+| P1 | Tools sheet opens with tool row, undo/redo, layers and properties | PASS | 12 tools + both panels; `iphone-13-tools-sheet-empty.png` |
+| P2 | Tool row scrolls so every tool is reachable | PASS | row `scrollWidth=406 > clientWidth=283`, `overflow-x: auto`; eyedropper moved from x=390 to x=267 after scrolling |
+| P3 | Mobile edit-sheet controls meet 44px target size | FAIL | 32/32 below 44 (see target table); `iphone-13-tools-sheet-selection.png` |
+| P4 | Layers list shows nodes and a row tap selects | PASS | tapping "Ellipse 1" selected `ellipse-1` |
+| P5 | Properties X field edits the selected node | PASS | typing 150 set node x=150 |
+| P6 | Layer visibility toggle hides the node | PASS | `visible=false` after tapping the eye |
+| P7 | Split handle touch-drag resizes the canvas/agent split | PASS | agent sheet 265px -> 377px; handle itself is only 18px tall |
+| P8 | Collapse panel hides the agent sheet and exposes the FAB | PASS | panel 1 -> 0, FAB present |
+| P9 | Bot FAB reopens the agent panel | FAIL (minor) | After collapsing, the tools sheet covers the FAB, so it is not reachable until the sheet is closed; a clean-flow retest reopened the panel successfully. `iphone-13-P9-fail.png` |
+
+Layers and properties are shown side by side (5/12 and 7/12 columns) and stay readable at 390px. The tool row intentionally overflows horizontally and scrolls.
+
+## 4. File import/export, save, AI panel, settings
+
+| ID | Check | Result | Notes |
+| --- | --- | --- | --- |
+| F1 | PNG export downloads a file | PASS | `Design 1.png`; sample kept as `iphone-13-export-sample.png` |
+| F2 | Export dialog fits the viewport and exposes all formats | PASS | dialog 256x673 at x=67 (right edge 323 < 390); all 10 formats + 1x/2x/3x present; 8/17 buttons are under 44px wide (text chips such as SVG 36x44, 1x 38x44); `iphone-13-export-dialog.png` |
+| F3 | Import a PNG through the More menu and place it | PASS | node count 2 -> 3, new `image` node. The native `showOpenFilePicker` path cannot be automated headless, so the input fallback was exercised |
+| F4 | Edits persist across reload (crash draft / project reopen) | PASS | `["rect","text","image"]` restored after reload; save status stayed "Unsaved" |
+| F5 | AI composer accepts input and send state toggles | PASS | typed text read back, Send enabled once non-empty |
+| F6 | Bot menu opens and Escape closes it | PASS | 7/14 menu controls under 44 (pin buttons 28x28) |
+| F7 | Model pill opens the model menu | PASS | menu visible, Escape closes |
+| F8 | Settings drawer opens, fits and closes | PASS | 366x760 at x=12; 0/22 controls under 44; `iphone-13-settings-drawer.png` |
+| F9 | Settings tabs switch content and Escape closes | PASS | content changes on the AI Bot tab; Escape closes |
+
+Save behavior detail: the status text stays "Unsaved" in the web build, but the document is written to the crash-recovery store and restored on reload (also re-opening the last project automatically). The visible indicator never communicates that.
+
+## 5. Keyboard (external keyboard)
+
+| ID | Check | Result | Notes |
+| --- | --- | --- | --- |
+| K1 | Tab moves focus through the editor UI | FAIL | 0/12 presses moved focus; Tab `keydown` is `defaultPrevented`; active element stays BODY |
+| K2 | Focused controls show a visible focus indicator | FAIL | only 0/10 controls could be focused at all because Tab is swallowed |
+| K3 | Escape closes the settings drawer | PASS | drawer 1 -> 0 |
+| K4 | Escape closes the tools sheet | PASS | sheet 1 -> 0 |
+| K5 | Tab works inside the settings drawer | FAIL | 0/6 presses moved focus inside the drawer |
+
+On the welcome screen Tab works normally (VOO Create -> Open projects -> More actions -> Settings -> navigation toggle -> category chips -> prompt). The editor intercepts Tab globally.
+
+## Target-size audit
+
+Measured with `getBoundingClientRect()` on every visible interactive element; "below 44" means width or height < 44 CSS px.
+
+| Surface | Below 44 / total | Worst offenders |
+| --- | ---: | --- |
+| Welcome titlebar/actions | 3/18 | Back to canvas 100x28, project switcher 127x28, More actions 36x36 |
+| Editor titlebar | 4/5 | Home 100x28, switcher 93x28, More actions 36x36, Settings 36x36 |
+| Mobile edit sheet (tools + layers + properties) | 32/32 | tools 32x32, undo/redo 32x32, layer row 28 high, eye/lock 20x20, X/Y/W/H 28 high, swatches 20x20 |
+| Export dialog | 8/17 | SVG/MP4 36x44, JPEG/WebP/WebM 43x44, 1x/2x/3x 38x44 |
+| Design bot menu | 7/14 | all pin buttons 28x28 |
+| Settings drawer | 0/22 | - |
+
+## Android-size spot check (Pixel 7, 412x915)
+
+| ID | Check | Result | Notes |
+| --- | --- | --- | --- |
+| A1 | Welcome: no horizontal overflow | PASS | `scrollWidth=412 = innerWidth` |
+| A2 | Editor: no horizontal overflow | PASS | `scrollWidth=412 = innerWidth` |
+| A3 | Tools sheet fits and tool row scrolls | PASS | sheet x=8, w=396; row 406/305; eyedropper reachable at x=289 |
+| A4 | Pinch zoom works | PASS | `zoom 0.9735 -> 2.3754` |
+| A5 | Settings drawer fits | PASS | x=12, w=388, right=400 |
+
+## Limitations
+
+- Headless Chrome with CDP touch events, not a physical phone. Long-press `contextmenu` synthesis and the native file picker cannot be fully reproduced in this environment; the import test used the documented input fallback after removing `showOpenFilePicker`.
+- The live build may differ from the current repository revision. The tested asset revision is `assets/index-DSMhAfRC.js`.
+- Only the guest session was exercised, so account-bound features (cloud sync, version history, sign-in) were not tested.
+- The virtual keyboard was not emulated; only an external keyboard was tested.
+- No screen-reader pass was performed.
+
+## Evidence index
+
+Committed under `docs/qa-evidence/mobile-ux-qa/`:
+
+- `results-iphone-13.json`, `results-pixel-7.json` - full check results with DOM evidence
+- `iphone-13-welcome.png`, `iphone-13-editor-initial.png`, `iphone-13-tools-sheet-empty.png`, `iphone-13-tools-sheet-selection.png`, `iphone-13-settings-drawer.png`, `iphone-13-export-dialog.png`, `iphone-13-export-sample.png`, `iphone-13-after-import.png`, `iphone-13-collapsed.png`, `iphone-13-double-tap-text.png`
+- Failure screenshots: `iphone-13-W3-fail.png`, `iphone-13-E4-fail.png`, `iphone-13-P3-fail.png`, `iphone-13-P9-fail.png`, `iphone-13-T3-fail.png`, `iphone-13-T5-fail.png`, `iphone-13-T7-fail.png`, `iphone-13-T8-partial.png`, `iphone-13-K1-fail.png`, `iphone-13-K2-fail.png`, `iphone-13-K5-fail.png`
+- Android spot check: `pixel-7-A1.png` ... `pixel-7-A5.png`
