@@ -37,7 +37,20 @@ await withEditorBrowser(async ({ page }) => {
     const highOob = order();
     await e.undo();
     const highOobUndo = order();
+
+    // Reordering must not disturb the selection or the property target.
+    e.selectExactly([b.id]);
+    const selectionBefore = e.getSelectedIds();
+    e.reorderNodeTo(a.id, 2);
+    const selectionAfter = e.getSelectedIds();
+    const selectedAfter = e.getSelected()?.id ?? null;
+    await e.undo();
+    const selectionUndo = e.getSelectedIds();
+    e.selectExactly([a.id, c.id]);
+    e.reorderNodeTo(b.id, 0);
+    const multiAfter = e.getSelectedIds().slice().sort();
     return {
+      selectionBefore, selectionAfter, selectedAfter, selectionUndo, multiAfter,
       a: style(a.id), bBefore, bAfter, bUndo,
       initial, bottom, bottomUndo, top, topUndo, beforeOob, lowOob, highOob, highOobUndo,
     };
@@ -54,4 +67,8 @@ await withEditorBrowser(async ({ page }) => {
     assert.equal(new Set(list).size, 3, "an out-of-range reorder never duplicates a layer");
   }
   assert.deepEqual(result.highOobUndo, result.beforeOob);
+  assert.deepEqual(result.selectionAfter, result.selectionBefore, "a reorder keeps the selected id");
+  assert.equal(result.selectedAfter, result.selectionBefore[0], "the property target is still the same layer");
+  assert.deepEqual(result.selectionUndo, result.selectionBefore, "undoing the reorder keeps the selection");
+  assert.deepEqual(result.multiAfter, [result.initial[0], result.initial[2]].sort(), "a multi-selection survives a reorder");
 });
