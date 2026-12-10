@@ -93,6 +93,7 @@ describe("binary .voo container", () => {
       document: { ...sceneDoc, pages: [{ id: "page", sceneDoc }], editingNodeId: "page" },
     };
     const decoded = decodeVooBinary(encodeVooBinary(vooFile));
+    expect(decoded.version).toBe(3);
     expect(decoded.document.pages[0].sceneDoc.nodes).toBe(decoded.document.nodes);
     expect(decoded.document.pages[0].sceneDoc).toMatchObject({ width: 100, height: 100 });
     expect(decoded.document).toEqual(vooFile.document);

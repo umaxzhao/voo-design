@@ -549,6 +549,12 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
   序列与今天一致（50,008 个），且恢复为共享引用，与编码前的内存形态相同。
 - 风险：新文件在旧版本应用里打开时 focused page 会为空（旧解码器没有回退）；
   旧文件在新版本里行为不变。项目不承诺向前兼容，必要时在发布说明中标注。
+- 前向兼容修复（后续）：去重后的 header 现在写入 `version: 3`
+  （`VOO_SHARED_PAGE_NODES_VERSION`）。旧应用的 `isValidVooFile` 只接受 1–2，
+  会以 **“Invalid .voo file format”** 明确拒绝，而不是打开一个空页面；新应用的
+  `VOO_SUPPORTED_VERSIONS` 为 [1,2,3]，v3 与 v2 走同样的校验，旧 v2 文件
+  （page 自带 nodes）解码结果完全不变。双向测试：v3 被新校验器接受、不被旧版本
+  集合接受；v2 文件解码后 page 仍拥有自己的 nodes 数组。
 - 已实现：`encodeVooBinary` 去重、`decodeVooBinary` 恢复；新增 3 项单测
   （共享数组 round-trip、header 字节差、旧文件与空页面不变）。
 - 注意：本次复测时主机 load average > 50（其他 agent 在跑测试），绝对耗时不可信，

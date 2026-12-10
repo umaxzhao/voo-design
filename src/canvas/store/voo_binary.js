@@ -68,7 +68,12 @@ function withoutDuplicatedPageNodes(envelope) {
     changed = true;
     return { ...page, sceneDoc };
   });
-  return changed ? { ...envelope, document: { ...document, pages } } : envelope;
+  // Version 3 marks a header whose focused page shares the root node array.
+  // A decoder that only knows versions 1-2 rejects it instead of opening an
+  // empty focused page; this decoder restores the reference below.
+  return changed
+    ? { ...envelope, version: Math.max(Number(envelope.version) || 0, 3), document: { ...document, pages } }
+    : envelope;
 }
 
 /**
