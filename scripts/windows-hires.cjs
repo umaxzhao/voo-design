@@ -20,7 +20,7 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
     catch (error) { if (!/Execution context was destroyed/i.test(String(error))) throw error; await page.waitForTimeout(2500); return await page.evaluate(fn, arg); }
   };
   const result = await evaluateStable(async ({ urls }) => {
-    const { assembleStoryboardMp4 } = await import("/src/canvas/storyboard/storyboard_assembly.js");
+    const { assembleStoryboardMp4, planStoryboardSegments } = await import("/src/canvas/storyboard/storyboard_assembly.js");
     const { createShot } = await import("/src/canvas/storyboard/storyboard_model.js");
     const load = (url) => new Promise((resolve, reject) => { const v = document.createElement("video"); v.crossOrigin = "anonymous"; v.muted = true; v.src = url; v.onloadedmetadata = () => resolve(v); v.onerror = reject; });
     const [a, b] = await Promise.all(urls.map(load));
@@ -52,7 +52,7 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
     observer.observe({ type: "longtask" });
     const started = performance.now();
     const movie = await assembleStoryboardMp4({
-      shots, width: 1920, height: 1080, fps: 12,
+      shots, width: 1920, height: 1080, fps: 24,
       drawFrame: async (ctx, shot, localFrame, _g, info) => {
         const seekAt = performance.now();
         await seek(videos.get(shot.id), (shot.inPoint ?? 0) + localFrame / info.fps);
@@ -65,8 +65,9 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
     });
     const total = performance.now() - started;
     observer.disconnect();
+    const plan = planStoryboardSegments(shots, 24);
     return {
-      totalMs: total, frames: movie.frames, duration: movie.duration, fps: 12, size: [1920, 1080],
+      totalMs: total, frames: movie.frames, expectedFrames: plan.totalFrames, droppedFrames: plan.totalFrames - movie.frames, duration: movie.duration, fps: 24, size: [1920, 1080],
       memoryMaxMb: memory.length ? Math.max(...memory) / 1048576 : null,
       longTasks: {
         count: longTasks.length,
