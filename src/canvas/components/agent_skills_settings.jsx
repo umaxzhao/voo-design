@@ -827,7 +827,7 @@ export default function AgentSkillsSettings() {
                   </div>
                 )}
                 <div className="text-[10px] leading-snug text-neutral-500">{t("agent.skills.externalNoAuto")}</div>
-                <a href={pack.sourceUrl} target="_blank" rel="noreferrer" className={LINK_BUTTON_CLASS}>
+                <a href={pack.sourceUrl} target="_blank" rel="noreferrer" className={`${LINK_BUTTON_CLASS} -my-3 inline-flex h-11 items-center`}>
                   {pack.sourceUrl}
                 </a>
               </div>

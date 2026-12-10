@@ -1,6 +1,10 @@
 // Narrow-screen layout and keyboard reachability of the skills settings panel.
 import assert from "node:assert/strict";
+import { EXTERNAL_SKILL_PACKAGES } from "../../src/shared/agent_skills.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+const width = Number(process.env.VOO_E2E_WIDTH || 390);
+const height = width < 600 ? 844 : 1000;
 
 await withEditorBrowser(
   async ({ page }) => {
@@ -11,6 +15,18 @@ await withEditorBrowser(
     await page.getByTestId("mcp-skills-tab-skills").focus();
     await page.keyboard.press("Enter");
     await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+
+    const packRow = page.getByTestId(`agent-skill-external-${EXTERNAL_SKILL_PACKAGES[0].id}`);
+    await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).click();
+    const packLink = packRow.locator("a").last();
+    await packLink.waitFor({ timeout: 5_000 });
+    const packHref = await packLink.getAttribute("href");
+    assert.equal(packHref, EXTERNAL_SKILL_PACKAGES[0].sourceUrl, "the pack source link points at the catalog URL");
+    assert.equal(await packLink.isVisible(), true, "the pack source link is visible");
+    const packBox = await packLink.boundingBox();
+    assert.ok(packBox.width >= 44 && packBox.height >= 44, `the pack source link keeps a >=44px hit area (${packBox.width}x${packBox.height})`);
+    await packRow.getByRole("button", { name: /Cancel|取消/ }).click();
+    await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).waitFor({ timeout: 5_000 });
 
     const report = await page.evaluate(() => {
       const box = (el) => {
@@ -61,7 +77,9 @@ await withEditorBrowser(
     );
 
     assert.equal(report.overflowX, false, "the skills panel must not scroll horizontally at 390px");
-    assert.deepEqual(under44, [], "every skills control must keep a >=44px hit area");
+    if (width < 600) {
+      assert.deepEqual(under44, [], "every skills control must keep a >=44px hit area on narrow screens");
+    }
     assert.equal(new Set(tabOrder).size, tabOrder.length, "Tab must not revisit the same control");
     assert.match(tabOrder[0], /^agent-skill-preset-link-preset-/, "the first Tab stop is the preset source link");
     assert.match(tabOrder[1], /^agent-skill-details-preset-/, "the second Tab stop is the details button");
@@ -109,14 +127,16 @@ await withEditorBrowser(
     const afterEscape = { confirm: await page.getByTestId(`agent-skill-remove-confirm-${id}`).count(), active: await active() };
 
     console.log(JSON.stringify({ row: { switchBox, removeBox, checkedBefore, checkedAfter, afterEnter, afterEscape } }, null, 2));
-    assert.ok(switchBox.width >= 44 && switchBox.height >= 44, "the row switch keeps a >=44px hit area");
-    assert.ok(removeBox.width >= 44 && removeBox.height >= 44, "the remove button keeps a >=44px hit area");
+    if (width < 600) {
+      assert.ok(switchBox.width >= 44 && switchBox.height >= 44, "the row switch keeps a >=44px hit area");
+      assert.ok(removeBox.width >= 44 && removeBox.height >= 44, "the remove button keeps a >=44px hit area");
+    }
     assert.notEqual(checkedBefore, checkedAfter, "Space toggles the row switch");
     assert.equal(afterEnter.confirm, 1, "Enter opens the remove confirmation");
     assert.equal(afterEnter.active, `agent-skill-remove-confirm-${id}`, "focus moves into the confirmation");
     assert.equal(afterEscape.confirm, 0, "Escape cancels the remove confirmation");
     assert.equal(afterEscape.active, `agent-skill-remove-${id}`, "Escape returns focus to the remove button");
-    console.log("skills narrow-panel e2e passed");
+    console.log(`skills panel e2e passed at ${width}px`);
   },
-  { mcpLink: false, openDocument: false, viewport: { width: 390, height: 844 } },
+  { mcpLink: false, openDocument: false, viewport: { width, height } },
 );
