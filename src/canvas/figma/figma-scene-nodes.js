@@ -131,7 +131,8 @@ function buildLeaf(node, box, ctx) {
           note(ctx, "image-fill-missing");
           return null;
         }
-        ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+        // One image can fill many layers; encode its data URL once per asset.
+        ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
       }
       return applyCommon(node, ctx, createImageNode({ ...box, imageId, name: node.name }));
     }

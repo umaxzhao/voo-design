@@ -112,7 +112,8 @@ export function fillPaintsOf(raw, ctx) {
       if (ctx.externalAssets) fill = "transparent";
       else {
         if (!bytes) return null;
-        ctx.assets[imageId] = imageBytesToDataUrl(bytes);
+        // One image can fill many layers; encode its data URL once per asset.
+        ctx.assets[imageId] ??= imageBytesToDataUrl(bytes);
         fill = ctx.assets[imageId];
       }
     }
