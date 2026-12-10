@@ -132,3 +132,16 @@ Export progress is now a one-way ratchet (`clampExportProgress`): late or
 repeated events cannot rewind the percentage. Cancelling aborts the attempt,
 clears busy/progress, closes the dialog and produces no file; the durable
 segment cache remains for the next export.
+
+## Desktop workspace-driver limit
+
+The stale-recent pruning flow was verified twice on the Web IDB driver with a
+real deleted workspace file (`tests/e2e/welcome-recent-prune.e2e.mjs`):
+the deleted card disappeared and an unrelated recent card survived.
+
+The same flow on the desktop filesystem driver could not be executed: the
+isolated Tauri candidate was relaunched in Session 1 with PsExec and the r8
+profile, but it exits immediately. `C:\Data\tauri_r8_profile\app_pr157.log` is
+empty, CDP 9230 is not listening, and the Windows Application event log has no
+entry for the process. This is a launch blocker, not a pruning failure, and it
+is not claimed as passed.
