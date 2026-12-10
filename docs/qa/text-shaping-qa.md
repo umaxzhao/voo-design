@@ -71,6 +71,25 @@ Baseline delta before the fix (canvas baseline is authoritative):
   `/Font`. Character positions and ordering in a PDF are therefore exactly the
   canvas raster that was embedded; PDF adds no second shaping pass.
 
+## Text decoration and vertical writing (CJK)
+
+Test: `tests/unit/svg_text_decoration_vertical_qa.test.js`.
+
+| Aspect | Canvas | SVG export before | SVG export now | SVG re-import |
+| --- | --- | --- | --- | --- |
+| underline | painted as a rect under each horizontal line | `text-decoration="underline"` | same | lost: the importer ignores `text-decoration` |
+| strikethrough | no node field, never painted | not exported | not exported | not representable |
+| 直排 CJK, one column | upright characters, top to bottom | `writing-mode="tb"` | `writing-mode="vertical-rl"` + `text-orientation="upright"` | lost: imports as horizontal |
+| 直排 CJK, several columns | columns advance right to left | first column at `node.x`, continuation `dx=-lineHeight` | first column at `node.x + (columns-1)*lineHeight`, continuation `dx=-lineHeight` | lost: the `<tspan>` becomes a separate horizontal text node; the head column disappears |
+| underline in 直排 | not painted by the vertical canvas branch | exported | exported | lost |
+
+Fixed mapping gaps: the modern `vertical-rl` value, upright orientation, and
+the first-column x offset that matches the canvas `colX` calculation.
+
+Known losses left in place: strikethrough has no scene-model field; the SVG
+importer does not read `text-decoration` or `writing-mode`; the vertical canvas
+branch does not paint underline.
+
 ## Fixes
 
 - `isWideChar` now recognises emoji presentation and regional indicators, and

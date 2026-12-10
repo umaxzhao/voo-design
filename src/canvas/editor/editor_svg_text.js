@@ -152,12 +152,17 @@ export function textElement(node, measureCtx, idOf = () => null) {
   }
   const anchor =
     { left: "start", center: "middle", right: "end" }[node.align] ?? "start";
+  const lines = svgTextLines(node, measureCtx);
+  // 直排 columns advance leftwards: the first line is the rightmost column,
+  // exactly like the canvas painter's colX calculation.
   const x =
-    anchor === "middle"
-      ? node.x + node.width / 2
-      : anchor === "end"
-        ? node.x + node.width
-        : node.x;
+    node.direction === "vertical"
+      ? node.x + Math.max(0, lines.length - 1) * textLineHeight(node)
+      : anchor === "middle"
+        ? node.x + node.width / 2
+        : anchor === "end"
+          ? node.x + node.width
+          : node.x;
   const spacing = node.letterSpacing ?? 0;
   const strokeParts =
     node.stroke && (node.strokeWidth ?? 0) > 0
@@ -178,9 +183,9 @@ export function textElement(node, measureCtx, idOf = () => null) {
     spacing ? ` letter-spacing="${number(spacing)}"` : "",
     node.italic ? ' font-style="italic"' : "",
     node.underline ? ' text-decoration="underline"' : "",
-    // SVG 1.1's writing-mode shorthand; "tb" stacks the glyphs top to bottom
-    // like the canvas painter's 直排 columns.
-    node.direction === "vertical" ? ' writing-mode="tb"' : "",
+    // 直排: columns right-to-left, every glyph upright like the canvas painter.
+    node.direction === "vertical" ? ' writing-mode="vertical-rl"' : "",
+    node.direction === "vertical" ? ' text-orientation="upright"' : "",
     node.fillOpacity != null && node.fillOpacity < 1 ? ` fill-opacity="${number(node.fillOpacity)}"` : "",
     node.strokeOpacity != null && node.strokeOpacity < 1 ? ` stroke-opacity="${number(node.strokeOpacity)}"` : "",
     strokeParts,
@@ -201,7 +206,6 @@ export function textElement(node, measureCtx, idOf = () => null) {
     )}" font-size="${number(node.fontSize)}" font-weight="${node.fontWeight ?? "normal"}" fill="${escapeXml(
       fill,
     )}"${node.opacity != null && node.opacity < 1 ? ` opacity="${number(node.opacity)}"` : ""} text-anchor="${anchor}"${styleParts}${textTransform}>`;
-  const lines = svgTextLines(node, measureCtx);
   const textBody =
     lines.length === 1
       ? `${head}${escapeXml(lines[0])}</text>`
