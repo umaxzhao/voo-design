@@ -16,6 +16,8 @@ const EXTERNAL = /^https?:/i;
 
 /** Enough bytes for any image header (PNG, GIF, JPEG SOF, WebP). */
 const HEADER_BYTES = 2048;
+/** AVIF keeps its ispe box in a meta box that can sit further in the file. */
+const AVIF_HEADER_BYTES = 65536;
 
 /** A source's header never changes; one probe per session is enough. */
 const cache = new Map();
@@ -30,6 +32,20 @@ export function clearExternalImageProbeCache() {
  * with the whole file, so read only what the header needs and cancel the rest
  * instead of downloading the picture twice.
  */
+/** True when the bytes read so far are an AVIF file. */
+function isAvif(chunks) {
+  const head = new Uint8Array(12);
+  let filled = 0;
+  for (const chunk of chunks) {
+    const part = chunk.slice(0, 12 - filled);
+    head.set(part, filled);
+    filled += part.length;
+    if (filled >= 12) break;
+  }
+  const ascii = (offset, length) => String.fromCharCode(...head.slice(offset, offset + length));
+  return filled >= 12 && ascii(4, 4) === "ftyp" && ["avif", "avis"].includes(ascii(8, 4));
+}
+
 async function readHeaderBytes(response) {
   const reader = response.body?.getReader?.();
   if (!reader) {
@@ -38,10 +54,13 @@ async function readHeaderBytes(response) {
   const chunks = [];
   let length = 0;
   try {
-    while (length < HEADER_BYTES) {
+    while (length < AVIF_HEADER_BYTES) {
       const { value, done } = await reader.read();
       if (done) break;
-      const chunk = value.slice(0, HEADER_BYTES - length);
+      // AVIF may need more than the default header window; everything else
+      // stops at the first complete header anyway.
+      const limit = length >= HEADER_BYTES && !isAvif(chunks) ? length : AVIF_HEADER_BYTES;
+      const chunk = value.slice(0, Math.max(0, limit - length));
       chunks.push(chunk);
       length += chunk.length;
       // Stop as soon as the header is complete instead of draining the tail.
@@ -52,6 +71,7 @@ async function readHeaderBytes(response) {
         position += part.length;
       }
       if (imageHeaderSize(current)) break;
+      if (length >= HEADER_BYTES && !isAvif(chunks)) break;
     }
   } finally {
     await reader.cancel().catch(() => {});

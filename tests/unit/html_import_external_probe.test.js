@@ -127,6 +127,24 @@ describe("servers that ignore Range", () => {
   });
 });
 
+describe("late AVIF ispe", () => {
+  it("reads further when the ispe box sits past the first 2048 bytes", async () => {
+    const filler = new Uint8Array(3000);
+    const ispe = Uint8Array.from([0, 0, 0, 20, 0x69, 0x73, 0x70, 0x65, 0, 0, 0, 0, 0, 0, 0, 64, 0, 0, 0, 48]);
+    const file = new Uint8Array(20 + filler.length + ispe.length);
+    file.set([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70, 0x61, 0x76, 0x69, 0x66, 0x6d, 0x69, 0x66, 0x31], 0);
+    file.set(filler, 20);
+    file.set(ispe, 20 + filler.length);
+    const fetchImpl = vi.fn(async (_url, options) =>
+      options?.method === "HEAD"
+        ? new Response(null, { status: 200, headers: { "content-type": "image/avif" } })
+        : new Response(file.slice(0, 4096), { status: 206, headers: { "content-type": "image/avif" } }),
+    );
+    const probes = await probeExternalImageSizes(`<img src="${external}">`, { fetchImpl });
+    expect(externalImageSizeResolver(probes)(external)).toEqual({ width: 64, height: 48 });
+  });
+});
+
 describe("early cancellation", () => {
   const pngBytes = Uint8Array.from([
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,

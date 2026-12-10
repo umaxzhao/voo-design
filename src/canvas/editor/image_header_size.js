@@ -39,8 +39,17 @@ export function imageHeaderSize(bytes) {
       return null;
     }
     if (bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) {
-      // ICO directory: the first entry's width/height, 0 meaning 256.
-      return valid(bytes[6] || 256, bytes[7] || 256);
+      // ICO directory: the largest entry wins, 0 meaning 256.
+      const count = bytes[4] | (bytes[5] << 8);
+      let best = null;
+      for (let index = 0; index < count; index += 1) {
+        const offset = 6 + index * 16;
+        if (offset + 1 >= bytes.length) break;
+        const width = bytes[offset] || 256;
+        const height = bytes[offset + 1] || 256;
+        if (!best || width * height > best.width * best.height) best = { width, height };
+      }
+      return best ? valid(best.width, best.height) : null;
     }
     if (ascii(4, 4) === "ftyp" && ["avif", "avis"].includes(ascii(8, 4))) {
       // AVIF is ISOBMFF: the picture size lives in the ispe box.

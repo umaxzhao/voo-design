@@ -12,6 +12,12 @@ describe("image header sizes", () => {
     expect(imageHeaderSize(large)).toEqual({ width: 256, height: 256 });
   });
 
+  it("picks the largest ICO entry", () => {
+    const entry = (width, height) => [width, height, 0, 0, 1, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const ico = bytes([0, 0, 1, 0, 3, 0], entry(16, 16), entry(0, 0), entry(32, 32));
+    expect(imageHeaderSize(ico)).toEqual({ width: 256, height: 256 });
+  });
+
   it("reads an AVIF ispe box", () => {
     const avif = bytes(
       [0, 0, 0, 24], [0x66, 0x74, 0x79, 0x70], [0x61, 0x76, 0x69, 0x66],
