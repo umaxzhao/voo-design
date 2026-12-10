@@ -1347,6 +1347,26 @@ describe("skillRowLabel", () => {
     expect(skillRowLabel({ name: "Pack", source: "installable", enabled: false }, t)).toBe("Pack · Installable · Disabled");
     expect(skillRowLabel({ name: "No source" }, t)).toBe("No source · Installed · Disabled");
   });
+
+  it("is complete and non-repeating in every state", () => {
+    const label = (source) => en[`agent.skills.source.${source}`];
+    const states = [
+      { name: "Poster", source: "builtin", enabled: true },
+      { name: "Poster", source: "builtin", enabled: false },
+      { name: "Mine", source: "installed", enabled: true },
+      { name: "Mine", source: "installed", enabled: false },
+      { name: "Pack", source: "installable", enabled: false },
+      { name: "Pack", source: "external", enabled: true },
+    ];
+    for (const state of states) {
+      const text = skillRowLabel(state, (key) => en[key]);
+      expect(text, `${state.source}/${state.enabled}`).toBe(
+        `${state.name} · ${label(state.source)} · ${state.enabled ? en["agent.skills.enabled"] : en["agent.skills.disabled"]}`,
+      );
+      expect(text.split(state.name)).toHaveLength(2);
+      expect(text.match(/Enabled|Disabled/g)).toHaveLength(1);
+    }
+  });
 });
 
 describe("groupHeaderLabel / removeConfirmLabel", () => {
