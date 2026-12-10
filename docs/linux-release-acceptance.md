@@ -177,6 +177,23 @@ appimage`, `patch:appimage`) and then run:
   have no Linux counterpart, and the Linux items above have no r8 counterpart.
   There is no overlap to reconcile; each package needs its own seal.
 
+## Real IME in WSL
+
+Measured 2026-12-10: `ibus` + `ibus-libpinyin` install and run under
+`dbus-run-session` + Xvfb with `GTK_IM_MODULE=ibus`, `QT_IM_MODULE=ibus`,
+`XMODIFIERS=@im=ibus` and engine `libpinyin`.
+
+- Typing `zhong` in a GTK entry shows the IBus candidate UI
+  (`ibus-ui-gtk3`, `ibus-x11`, `ibus-xim`).
+- Pressing space commits `中` into the entry (read from the entry output, not
+  from OCR).
+
+App-level acceptance (typing into the VOO canvas with a real IME) was attempted
+but the automated window interaction was not reliable in the headless session;
+`text-ime-composition.e2e.mjs` still covers the composition event path
+synthetically. A real-IME app test needs a stable way to focus the AppImage
+window and read canvas text back (OCR only today).
+
 ## Linux acceptance status
 
 Authoritative summary; details are in the sections above and in
@@ -209,7 +226,7 @@ Authoritative summary; details are in the sections above and in
 
 | Item | Condition |
 | --- | --- |
-| Real IME experience | an IME daemon (ibus/fcitx) and a Chinese input engine |
+| Real IME in the app | the IME environment is verified in WSL (ibus + libpinyin); the app-level run still needs reliable window focus and a way to read canvas text |
 | Native dialogs in a real session | a desktop session; `zenity` must be installed |
 | AppImage installation via a desktop | a desktop environment and AppImage integration |
 | Window controls / maximize | a real window manager |
