@@ -421,6 +421,34 @@ workspace chrome 8.2 ms、free artwork 2.1 ms、page chrome 0.8 ms、任务栏 2
 - 相关像素一致性检查（FPS harness 的 preview/camera/Skia preview/sample）在两种
   GPU 模式下都通过。
 
+### 5.12 后续：Skia 相机图片缓存的评估（未落地）
+
+先做了最小版本：相机移动时对 Skia 画布只做 CSS `translate/scale`，停止 160 ms
+后再精确重绘，最终像素不变。结果在弱项上**变慢**：
+
+| 500 图层 | BEFORE | CSS 变换预览 | 结论 |
+| --- | ---: | ---: | --- |
+| 软件光栅 · 平移 | 28.35–33.81 FPS（p95 33.4–50 ms） | **16.15 FPS**（p95 133.4 ms） | 回退 |
+| 软件光栅 · 缩放 | 24.53–31.16 FPS | 30.0 FPS | 无明确收益 |
+| 硬件 GPU · 平移/缩放/选中 | 60 FPS | 60 FPS | vsync 封顶，测不出差异 |
+
+该改动已回退。随后对 Skia host 计时（临时插桩，已移除）发现：软件光栅的 3 秒
+运行里 `host.draw` 只发生 **2 次**，每次 `present` 约 **31 ms**。**平移帧并不经过
+Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平移弱项；真正成本在
+合成器/2D artwork/chrome 表面的每帧合成。
+
+完整 surface-snapshot 相机的成本估计（未实施）：
+
+- 代码量约 100–150 行：`skia_host.js` 里保存上一帧的 CanvasKit Image、view 变换、
+  场景签名；相机帧用 `drawImage` + 平移/缩放代替 `render`；160 ms 静默后精确重绘。
+- 失效条件：docs 身份、revision、layouts、hiddenNodeId、背景、尺寸/DPR、
+  spatialIndex、resolveImageUrl 变化；selection 不进入 artwork 画布。
+- 风险/成本：`makeImageSnapshot()` 在 on-screen WebGL surface 上是 GPU 读回，
+  每张约 1436×1000×4 ≈ 5.7 MB，需要显式 `delete()`；WebGPU 后端每次
+  `acquireSurface()` 都新建 surface，需排除；必须验证 settled 画面像素一致。
+- 预期收益：只对真正重绘场景的帧有效，对本次的平移弱项收益有限。建议先把
+  软件合成的图层数/面积降下来（例如减少全视口透明画布），再决定是否值得做。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
