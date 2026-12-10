@@ -349,6 +349,19 @@ it("assigns the same unique ids when a document is exported twice", async () => 
   expect(await guids()).toEqual(first);
 });
 
+it("omits layer fields equal to the reader's defaults", async () => {
+  const nodes = [
+    { id: "r", name: "Plain", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000" },
+    { id: "m", name: "Marked", kind: "rect", x: 20, y: 0, width: 10, height: 10, fill: "#00ff00", opacity: 0.5, visible: false, blendMode: "screen" },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const plain = container.message.nodeChanges.find((n) => n.name === "Plain");
+  for (const field of ["visible", "opacity", "blendMode", "strokeWeight"]) expect(plain).not.toHaveProperty(field);
+  expect(container.message.nodeChanges.find((n) => n.name === "Marked")).toMatchObject({ visible: false, opacity: 0.5, blendMode: "SCREEN" });
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  expect(back.document.nodes.find((n) => n.name === "Marked")).toMatchObject({ visible: false, opacity: 0.5, blendMode: "screen" });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

@@ -304,21 +304,25 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
   const effects = effectsOf(node);
   const fontName = isText ? exportFontFace(node) : null;
   const fontSize = Math.max(1, node.fontSize ?? 16);
+  // Fields equal to the reader's defaults are left out of the file.
+  const opacity = Math.min(1, Math.max(0, node.opacity ?? 1));
+  const blendMode = figmaBlendMode(node.blendMode);
   const base = {
     guid,
     phase: "CREATED",
     parentIndex: { guid: parentGuid, position },
     name: node.name || "Layer",
-    visible: node.visible !== false,
+    ...(node.visible === false ? { visible: false } : {}),
     // A group with no blend mode passes its children through instead of isolating them.
-    blendMode: node.kind === NODE_KIND.GROUP && (node.blendMode ?? "source-over") === "source-over" ? "PASS_THROUGH" : figmaBlendMode(node.blendMode),
-    opacity: Math.min(1, Math.max(0, node.opacity ?? 1)),
+    ...(node.kind === NODE_KIND.GROUP && (node.blendMode ?? "source-over") === "source-over"
+      ? { blendMode: "PASS_THROUGH" } : blendMode === "NORMAL" ? {} : { blendMode }),
+    ...(opacity === 1 ? {} : { opacity }),
     size: {
       x: isText && node.boxWidth > 0 ? node.boxWidth : Math.max(1, node.width),
       y: isText ? Math.max(node.height, fontSize * 1.2, 1) : node.height,
     },
     transform: nativeLayerTransform(node, frame),
-    strokeWeight: node.strokeWidth > 0 ? node.strokeWidth : 0,
+    ...(node.strokeWidth > 0 ? { strokeWeight: node.strokeWidth } : {}),
     fillPaints: fillsOf(node, imageAssets),
     strokePaints: node.strokeWidth > 0 ? solidPaints(node.stroke) : [],
   };
