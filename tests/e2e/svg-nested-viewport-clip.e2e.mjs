@@ -693,4 +693,26 @@ await withEditorBrowser(async ({ page }) => {
   assert.ok(markerEvidence.marker[0] > 180 && markerEvidence.marker[3] > 200, `marker=${markerEvidence.marker}`);
   assert.equal(markerEvidence.beyond[3], 0, `beyond=${markerEvidence.beyond}`);
   console.log("PASS the marker arrow paints past the line end");
+
+  // markerUnits=strokeWidth: the same arrow scales with a 4px stroke.
+  const markerUnitsEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+      '<defs><marker id="a" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">' +
+      '<path d="M0 0 L10 5 L0 10 Z" fill="#e0483f"/></marker></defs>' +
+      '<line x1="10" y1="50" x2="60" y2="50" stroke="#000000" stroke-width="4" marker-end="url(#a)"/></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    const arrow = voo.document.nodes.find((node) => node.fill === "#e0483f");
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { box: { x: arrow.x, y: arrow.y, width: arrow.width, height: arrow.height }, inside: at(30, 50), outside: at(10, 10) };
+  });
+  console.log("marker units pixels:", JSON.stringify(markerUnitsEvidence));
+  assert.ok(markerUnitsEvidence.box.width > 35, `scaled width=${markerUnitsEvidence.box.width}`);
+  assert.ok(markerUnitsEvidence.inside[0] > 180 && markerUnitsEvidence.inside[3] > 200, `inside=${markerUnitsEvidence.inside}`);
+  assert.equal(markerUnitsEvidence.outside[3], 0, `outside=${markerUnitsEvidence.outside}`);
+  console.log("PASS the marker scales with the stroke width");
 }, { mcpLink: true });

@@ -1728,3 +1728,11 @@ AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24
 箭头之外的 `(70,50)` 为透明 `[0,0,0,0]`。
 已知限制：未应用 `markerUnits="strokeWidth"` 的缩放；切向角以用户空间计算。
 渐变定义元素这一项太大，本轮只保留现状：白名单仍不含 `<linearGradient>`/`<radialGradient>`。
+
+### markerUnits 与渐变定义
+
+marker 现在遵循 `markerUnits`：默认 `strokeWidth` 按引用元素的描边宽度缩放，`userSpaceOnUse` 不缩放；
+切向角仍在用户空间由线段方向计算。像素证据：`stroke-width=4` 时箭头为 40×40（`x=20,y=30`），
+`(30,50)` 为红色 `[224,72,63,255]`，`(10,10)` 为透明。
+内联 HTML SVG 白名单补充 `linearGradient`/`radialGradient`/`stop`：`url(#g)` 填充现在解析为渐变而不是原样保留。
+测试证据：相关 5 个 SVG 文件 132 项通过。

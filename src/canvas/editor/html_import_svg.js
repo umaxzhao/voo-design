@@ -25,6 +25,9 @@ const SVG_TAGS = new Set([
   "title",
   "desc",
   "marker",
+  "lineargradient",
+  "radialgradient",
+  "stop",
 ]);
 
 function escapeAttribute(value) {

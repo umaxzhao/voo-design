@@ -724,3 +724,52 @@ describe("markers", () => {
     expect(arrow).toMatchObject({ x: 45, y: 80, width: 10, height: 10 });
   });
 });
+
+describe("marker units", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`;
+  const marker = '<defs><marker id="a" viewBox="0 0 10 10" markerWidth="10" markerHeight="10" refX="10" refY="5" orient="auto">' +
+    '<path d="M0 0 L10 5 L0 10 Z" fill="#ff0000"/></marker></defs>';
+
+  it("scales the marker by the stroke width by default", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`${marker}<line x1="10" y1="50" x2="60" y2="50" stroke="#000000" stroke-width="4" marker-end="url(#a)"/>`),
+    );
+    const arrow = nodes.find((node) => node.kind === "path" && !node.maskBase && node.fill === "#ff0000");
+    expect(arrow).toBeTruthy();
+    // 4x the 10x10 arrow, tip at (60,50).
+    expect(arrow.width).toBeCloseTo(40, 5);
+    expect(arrow.height).toBeCloseTo(40, 5);
+    expect(arrow.x).toBeCloseTo(20, 5);
+    expect(arrow.y).toBeCloseTo(30, 5);
+  });
+
+  it("does not scale when markerUnits is userSpaceOnUse", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg(`${marker.replace('orient="auto"', 'orient="auto" markerUnits="userSpaceOnUse"')}` +
+        '<line x1="10" y1="50" x2="60" y2="50" stroke="#000000" stroke-width="4" marker-end="url(#a)"/>'),
+    );
+    const arrow = nodes.find((node) => node.kind === "path" && !node.maskBase && node.fill === "#ff0000");
+    expect(arrow.width).toBeCloseTo(10, 5);
+  });
+});
+
+describe("inline HTML svg gradient defs", () => {
+  it("resolves a linearGradient fill", () => {
+    const element = {
+      tag: "svg",
+      attrs: { xmlns: "http://www.w3.org/2000/svg", width: "100", height: "100" },
+      children: [
+        { tag: "defs", attrs: {}, children: [
+          { tag: "linearGradient", attrs: { id: "g", x1: "0", y1: "0", x2: "0", y2: "1" }, children: [
+            { tag: "stop", attrs: { offset: "0", "stop-color": "#ff0000" }, children: [] },
+            { tag: "stop", attrs: { offset: "1", "stop-color": "#0000ff" }, children: [] },
+          ] },
+        ] },
+        { tag: "rect", attrs: { x: "0", y: "0", width: "50", height: "50", fill: "url(#g)" }, children: [] },
+      ],
+    };
+    const nodes = importInlineSvg(element, { x: 0, y: 0, width: 100, height: 100 }, null);
+    const rect = nodes.find((node) => node.kind === "rect");
+    expect(String(rect.fill)).toMatch(/gradient/i);
+  });
+});

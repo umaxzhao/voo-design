@@ -1065,7 +1065,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
    * angle), the marker viewBox mapped into markerWidth x markerHeight and
    * refX/refY aligned to the vertex. markerUnits=strokeWidth is not applied.
    */
-  function paintMarkers(element, matrix, groupId, hidden, viewport) {
+  function paintMarkers(element, matrix, groupId, hidden, viewport, paint) {
     const attrs = element.attrs ?? {};
     const style = parseInlineStyle(attrs.style);
     const vertices = markerVertices(element.tag, attrs);
@@ -1105,8 +1105,16 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       const radians = (angle * Math.PI) / 180;
       const cos = Math.cos(radians);
       const sin = Math.sin(radians);
-      const scaleX = hasBox ? markerWidth / box[2] : 1;
-      const scaleY = hasBox ? markerHeight / box[3] : 1;
+      // markerUnits defaults to strokeWidth: the marker scales with the stroke.
+      const strokeWidth = parseNum(
+        attrs["stroke-width"] ?? style["stroke-width"] ?? paint.strokeWidth,
+        1,
+      ) || 1;
+      const units = String(markerAttrs.markerUnits ?? "strokeWidth").trim() === "userSpaceOnUse"
+        ? 1
+        : strokeWidth;
+      const scaleX = (hasBox ? markerWidth / box[2] : 1) * units;
+      const scaleY = (hasBox ? markerHeight / box[3] : 1) * units;
       const refX = parseNum(markerAttrs.refX, 0) * scaleX;
       const refY = parseNum(markerAttrs.refY, 0) * scaleY;
       // matrix * translate(point) * rotate(angle) * scale * translate(-ref)
@@ -1379,7 +1387,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
         if (filterBlur > 0) node.layerBlur = filterBlur;
         nodes.push(node);
       }
-      paintMarkers(element, matrix, parentGroupId, hidden, viewport);
+      paintMarkers(element, matrix, parentGroupId, hidden, viewport, paint);
       return;
     }
 
