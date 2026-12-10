@@ -6,8 +6,9 @@
  *   node scripts/visual-regression.mjs --update   # accept the current look
  *
  * The gate drives the real editor through the shared Playwright fixture, takes
- * a fixed set of screenshots from one fixed document and one fixed viewport,
- * and compares them with the PNG baselines in tests/visual-baselines/.
+ * a fixed set of screenshots from one fixed document (desktop plus a 390px
+ * mobile page), and compares them with the PNG baselines in
+ * tests/visual-baselines/.
  *
  * Reuse is deliberate: PNG decoding/encoding and the YIQ pixel comparison come
  * from the existing e2e helpers, so this script only adds the gate policy
@@ -28,6 +29,7 @@ const OUTPUT_DIR = process.env.VOO_VISUAL_OUTPUT_DIR || join(tmpdir(), "voo-visu
 const FIXTURE_PATH = join(ROOT, "tests/fixtures/visual-regression/document.json");
 
 const VIEWPORT = { width: 1440, height: 900 };
+const MOBILE_VIEWPORT = { width: 390, height: 844 };
 
 // The YIQ comparison already ignores per-pixel antialiasing within its 0.2
 // threshold. These limits sit on top of it: at most 0.5% of pixels may still
@@ -92,7 +94,7 @@ const waitReady = (page) => page.waitForFunction(
 const selectByName = (page, name) => page.evaluate((nodeName) => {
   const editor = window.__vooEditor;
   editor.setTool("select");
-  editor.selectExactly(editor.getDocument().nodes
+  editor.selectExactly(nodeName === null ? [] : editor.getDocument().nodes
     .filter((node) => node.name === nodeName)
     .map((node) => node.id));
 }, name);
@@ -228,14 +230,25 @@ async function compareShot({ name, screenshot }) {
   return { name, status: "passed", ratio, ssim };
 }
 
-async function main() {
-  const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
-  const captured = [];
+const sessionOptions = (viewport) => ({
+  viewport,
+  preparePage: async (page) => {
+    await page.addInitScript(() => localStorage.setItem("ciw.locale", "en"));
+    await isolateNetwork(page);
+  },
+});
+
+/** Shared startup: deterministic styles, loaded fonts and a ready editor. */
+async function prepareEditor(page) {
+  page.setDefaultTimeout(20000);
+  await waitReady(page);
+  await page.addStyleTag({ content: NORMALIZE_CSS });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+}
+
+async function captureDesktop(fixture, captured) {
   await withEditorBrowser(async ({ page, tool }) => {
-    page.setDefaultTimeout(20000);
-    await waitReady(page);
-    await page.addStyleTag({ content: NORMALIZE_CSS });
-    await page.evaluate(() => document.fonts.ready.then(() => true));
+    await prepareEditor(page);
     await tool("build_layout", { nodes: fixture.nodes });
     await page.waitForTimeout(300);
     await selectByName(page, null);
@@ -254,6 +267,31 @@ async function main() {
       name: "properties-panel",
       screenshot: await settleScreenshot(page, () => panel.screenshot(SCREENSHOT_OPTIONS), "properties-panel"),
     });
+
+    await page.getByTestId("editor-taskbar-ai-tools").click();
+    const toolbar = page.getByTestId("editor-contextual-taskbar");
+    await toolbar.waitFor();
+    captured.push({
+      name: "contextual-ai-toolbar",
+      screenshot: await settleScreenshot(page, () => toolbar.screenshot(SCREENSHOT_OPTIONS), "contextual-ai-toolbar"),
+    });
+    await page.keyboard.press("Escape");
+
+    await page.getByRole("button", { name: "Settings", exact: true }).click();
+    const drawer = page.getByTestId("settings-drawer");
+    await drawer.waitFor();
+    captured.push({
+      name: "settings-drawer",
+      // Guest avatars are generated per profile, so they are masked rather
+      // than baked into the baseline.
+      screenshot: await settleScreenshot(page, () => drawer.screenshot({
+        ...SCREENSHOT_OPTIONS,
+        mask: [page.getByTestId("profile-avatar")],
+        maskColor: "#262626",
+      }), "settings-drawer"),
+    });
+    await page.keyboard.press("Escape");
+    await drawer.waitFor({ state: "detached" });
 
     await page.getByTestId("titlebar-export").click();
     const dialog = page.getByTestId("design-export-dialog");
@@ -276,13 +314,30 @@ async function main() {
       name: "community-gallery",
       screenshot: await settleScreenshot(page, () => page.screenshot(SCREENSHOT_OPTIONS), "community-gallery"),
     });
-  }, {
-    viewport: VIEWPORT,
-    preparePage: async (page) => {
-      await page.addInitScript(() => localStorage.setItem("ciw.locale", "en"));
-      await isolateNetwork(page);
-    },
-  });
+  }, sessionOptions(VIEWPORT));
+}
+
+async function captureMobile(fixture, captured) {
+  // A viewport change after load leaves the WebGL surface stale, so the
+  // mobile state gets its own browser page at the target size.
+  await withEditorBrowser(async ({ page, tool }) => {
+    await prepareEditor(page);
+    await tool("build_layout", { nodes: fixture.nodes });
+    await page.waitForTimeout(300);
+    await selectByName(page, null);
+    await page.mouse.move(MOBILE_VIEWPORT.width - 2, Math.round(MOBILE_VIEWPORT.height / 2));
+    captured.push({
+      name: "editor-mobile-390",
+      screenshot: await settleScreenshot(page, () => page.screenshot(SCREENSHOT_OPTIONS), "editor-mobile-390"),
+    });
+  }, sessionOptions(MOBILE_VIEWPORT));
+}
+
+async function main() {
+  const fixture = JSON.parse(await readFile(FIXTURE_PATH, "utf8"));
+  const captured = [];
+  await captureDesktop(fixture, captured);
+  await captureMobile(fixture, captured);
 
   const results = [];
   for (const shot of captured) results.push(await compareShot(shot));
@@ -291,7 +346,7 @@ async function main() {
     const metrics = result.ratio === undefined
       ? result.reason ?? result.baselinePath ?? ""
       : `pixel ${(result.ratio * 100).toFixed(3)}%  ssim ${result.ssim.toFixed(4)}`;
-    process.stdout.write(`${result.name.padEnd(18)} ${result.status.toUpperCase().padEnd(8)} ${metrics}\n`);
+    process.stdout.write(`${result.name.padEnd(22)} ${result.status.toUpperCase().padEnd(8)} ${metrics}\n`);
   }
   const failed = results.filter((result) => result.status === "changed" || result.status === "missing");
   if (failed.length) {
@@ -304,7 +359,7 @@ async function main() {
   }
   await mkdir(OUTPUT_DIR, { recursive: true });
   await writeFile(join(OUTPUT_DIR, "report.json"), JSON.stringify({
-    viewport: VIEWPORT,
+    viewports: { desktop: VIEWPORT, mobile: MOBILE_VIEWPORT },
     thresholds: { maxPixelDiffRatio: MAX_PIXEL_DIFF_RATIO, minSsim: MIN_SSIM },
     results,
   }, null, 2));

@@ -6,14 +6,21 @@ for the key editor surfaces (R8 phase 1).
 ## What is captured
 
 One fixed fixture document (`tests/fixtures/visual-regression/document.json`)
-at one fixed viewport (1440×900):
+at a fixed desktop viewport (1440×900), plus one 390×844 mobile page:
 
 | Baseline | Surface |
 | --- | --- |
 | `editor-main.png` | Editor with the fixture document, nothing selected |
 | `properties-panel.png` | Properties inspector with the fixture card selected |
+| `contextual-ai-toolbar.png` | Contextual AI toolbar with the AI prompt expanded |
+| `settings-drawer.png` | Settings drawer (guest avatar masked) |
 | `export-dialog.png` | Export dialog opened from the title bar |
 | `community-gallery.png` | Community gallery, Design Styles tab |
+| `editor-mobile-390.png` | Editor at a 390px-wide mobile viewport |
+
+The mobile state runs in its own browser page at 390×844: changing the
+viewport of a loaded page leaves the WebGL canvas surface stale, so a resize
+would capture an empty canvas instead of the fixture.
 
 Third-party images are replaced with a local placeholder and every
 non-editor network request is blocked, so the screenshots never depend on
