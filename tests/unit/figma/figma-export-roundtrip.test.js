@@ -482,13 +482,18 @@ it("applies an override through a nested instance and keeps it", async () => {
     change(13, 10, "!", { type: "INSTANCE", name: "Nested", ...box(0, 0, 100, 60), symbolData: { symbolID: guid(30), uniformScaleFactor: 1 } }),
     change(30, 1, "\"", { type: "SYMBOL", name: "MasterB", ...box(0, 0, 100, 60) }),
     change(31, 30, "!", { type: "TEXT", name: "Label", ...box(0, 0, 80, 16), fontSize: 12, textData: { characters: "Original" } }),
+    change(32, 30, "\"", { type: "RECTANGLE", name: "Keep", ...box(0, 20, 20, 20), fillPaints: [{ type: "SOLID", color: { r: 0, g: 1, b: 0, a: 1 }, opacity: 1, visible: true }] }),
     change(20, 1, "#", { type: "INSTANCE", name: "Host", ...box(200, 0, 100, 60), symbolData: { symbolID: guid(10), uniformScaleFactor: 1,
       symbolOverrides: [{ guidPath: { guids: [guid(13), guid(31)] }, textData: { characters: "NestedOverride" } }] } }),
   ];
   const labels = async (bytes) => ((await figBytesToVooFileStreaming(bytes)).vooFile.document.nodes.filter((n) => n.name === "Label").map((n) => n.text));
+  const keepFills = async (bytes) => ((await figBytesToVooFileStreaming(bytes)).vooFile.document.nodes.filter((n) => n.name === "Keep").map((n) => n.fill));
   const bytes = await serializeFigFile({ version: 106, schema: await loadFigmaSchema(), message: { nodeChanges: records } });
   const first = await labels(new Uint8Array(bytes));
   expect(first).toContain("NestedOverride");
+  // A layer the instance does not override keeps the master's style.
+  // The master layer plus one copy per expanded instance.
+  expect(await keepFills(new Uint8Array(bytes))).toEqual(["#00ff00", "#00ff00", "#00ff00"]);
   const second = await labels(new Uint8Array(await serializeFigFile(buildFigContainer((await figBytesToVooFileStreaming(new Uint8Array(bytes))).vooFile.document, await createFigmaExportTemplate()))));
   expect(second).toEqual(first);
 });
