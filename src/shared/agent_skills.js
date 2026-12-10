@@ -741,6 +741,7 @@ export function parseSkillMarkdown(raw, fallbackName = "Untitled Skill") {
     if (nameMatch?.[1]) name = nameMatch[1].replace(/^["']|["']$/g, "").trim();
     if (descMatch?.[1]) description = descMatch[1].replace(/^["']|["']$/g, "").trim();
     content = body.trim();
+    if (!content) throw new Error("agent.skills.invalid");
   }
 
   return {

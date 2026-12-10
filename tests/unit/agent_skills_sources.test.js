@@ -4,6 +4,7 @@ import {
   EXTERNAL_SKILL_PACKAGES,
   classifyAgentSkills,
   clearExternalPackForSkill,
+  parseSkillMarkdown,
   reconcileExternalSkillPacks,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -210,6 +211,21 @@ describe("unified list edge states", () => {
     expect(entry.name).toBe(longName);
     expect(skillMatchesQuery("AAAA", longName, longDesc)).toBe(true);
     expect(skillMatchesQuery("很长的说明", longName, longDesc)).toBe(true);
+  });
+});
+
+describe("SKILL.md parsing", () => {
+  it("parses frontmatter and body", () => {
+    const parsed = parseSkillMarkdown("---\nname: My Skill\ndescription: Desc\n---\nBody text", "file.md");
+    expect(parsed).toMatchObject({ name: "My Skill", description: "Desc", content: "Body text" });
+  });
+
+  it("rejects a SKILL.md with frontmatter but no body", () => {
+    expect(() => parseSkillMarkdown("---\nname: Empty\n---\n", "empty.md")).toThrow();
+  });
+
+  it("rejects empty input", () => {
+    expect(() => parseSkillMarkdown("", "empty.md")).toThrow();
   });
 });
 
