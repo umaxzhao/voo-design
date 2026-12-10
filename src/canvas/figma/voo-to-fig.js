@@ -46,7 +46,7 @@ function solidPaints(value) {
   return [{ type: "SOLID", color: { r: color.r, g: color.g, b: color.b, a: 1 }, opacity: color.a, visible: true, blendMode: "NORMAL" }];
 }
 
-function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null) {
+function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", imageAsset = null, imageStyle = null) {
   const blend = blendMode === "source-over" ? "NORMAL" : blendMode.replaceAll("-", "_").toUpperCase();
   if (imageAsset) {
     return [{
@@ -56,7 +56,7 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
       blendMode: blend,
       transform: IDENTITY,
       image: { hash: imageAsset.hash, name: imageAsset.name ?? "Image" },
-      imageScaleMode: "FILL",
+      imageScaleMode: ({fill:"FILL",fit:"FIT",tile:"TILE",crop:"STRETCH"})[imageStyle?.imageScaleMode] ?? "FILL",
       imageShouldColorManage: true,
       originalImageWidth: imageAsset.width ?? 0,
       originalImageHeight: imageAsset.height ?? 0,
@@ -97,12 +97,12 @@ function paintOf(fill, opacity = 1, visible = true, blendMode = "source-over", i
 
 function fillsOf(node, imageAssets) {
   if (node.kind === NODE_KIND.IMAGE && node.imageId) {
-    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId));
+    return paintOf(null, 1, true, node.blendMode, imageAssets.get(node.imageId), node);
   }
   if (Array.isArray(node.fills)) return node.fills.flatMap((paint) =>
-    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId)));
+    paintOf(paint.fill, paint.opacity, paint.visible, paint.blendMode, imageAssets.get(paint.imageId), node));
   return paintOf(node.fill, node.fillOpacity ?? 1, node.fillHidden !== true, node.fillBlendMode,
-    imageAssets.get(node.imageId));
+    imageAssets.get(node.imageId), node);
 }
 
 /** Whether a fill can be written: absent, transparent, or a plain hex colour. */
