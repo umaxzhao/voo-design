@@ -31,13 +31,13 @@ await withEditorBrowser(async ({ page }) => {
     make("complex-effect", { effects: { shadow: { enabled: true, color: "#000000", blur: 4, offsetX: 4, offsetY: 4, opacity: 50 } } }); await settle();
     const effected = editor.getNodeSvg("complex-effect");
     return {
-      masked: { raster: /data-voo-raster/.test(masked), pattern: /<pattern/.test(masked) },
+      masked: { raster: /data-voo-raster/.test(masked), pattern: /<pattern/.test(masked), mask: /<mask/.test(masked) },
       blended: { raster: /data-voo-raster/.test(blended), pattern: /<pattern/.test(blended), blend: /mix-blend-mode:multiply/.test(blended) },
       effected: { raster: /data-voo-raster/.test(effected), pattern: /<pattern/.test(effected) },
     };
   });
-  assert.equal(result.masked.raster, true, `mask should raster fallback: ${JSON.stringify(result.masked)}`);
+  assert.deepEqual(result.masked, { raster: false, pattern: true, mask: true }, `mask should stay vector: ${JSON.stringify(result.masked)}`);
   assert.deepEqual(result.blended, { raster: false, pattern: true, blend: true }, `blend should stay vector: ${JSON.stringify(result.blended)}`);
   assert.equal(result.effected.raster, true, `effect should raster fallback: ${JSON.stringify(result.effected)}`);
-  console.log(JSON.stringify({ passed: ["mask falls back", "blend stays vector", "effect falls back"], ...result }));
+  console.log(JSON.stringify({ passed: ["mask stays vector", "blend stays vector", "effect falls back"], ...result }));
 });

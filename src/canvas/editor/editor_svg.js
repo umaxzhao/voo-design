@@ -219,7 +219,21 @@ export function documentToSvg(
     node = containerPaintNode(node, isolated);
     if (isHiddenByGroup(doc, node) || isInsideBooleanGroup(doc, node)) return [];
     const raster = rasterOf?.(node.isFrame ? { ...node, kind: NODE_KIND.RECT } : node);
-    return frameClips.wrap(node, raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs), ignoredFrames);
+    let content = raster ? [raster] : svgStrokeMarkup(node, singleNodeMarkup, defs);
+    // Image nodes carry their mask in imageElement; vector fills need the mask
+    // painted alongside the pattern.
+    if (!raster && node.maskId && node.kind !== NODE_KIND.IMAGE && maskOf) {
+      const href = maskOf(node.maskId);
+      if (href) {
+        const id = `mask-${escapeXml(node.id ?? "node")}`;
+        defs.push(
+          `<mask id="${id}" maskUnits="userSpaceOnUse" mask-type="alpha" style="mask-type:alpha" x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}">` +
+          `<image href="${escapeXml(href)}" x="${number(node.x)}" y="${number(node.y)}" width="${number(node.width)}" height="${number(node.height)}" preserveAspectRatio="none"/></mask>`,
+        );
+        content = [`<g mask="url(#${id})">${content.join("")}</g>`];
+      }
+    }
+    return frameClips.wrap(node, content, ignoredFrames);
   };
 
   const nodes = doc.nodes ?? [];
