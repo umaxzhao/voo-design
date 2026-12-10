@@ -43,7 +43,16 @@ await withEditorBrowser(async ({ page, origin }) => {
     await page.keyboard.press("Tab"); await page.waitForTimeout(80);
     whSequence.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")));
   }
-  assert.ok(whSequence.length === 4, "W/H tab sequence recorded");
+  assert.deepEqual(whSequence, ["H", "Lock aspect ratio", "Add keyframe", "Add keyframe"], `W/H order: ${JSON.stringify(whSequence)}`);
+
+  const rField = page.getByRole("spinbutton", { name: "Rotation", exact: true }).first();
+  await rField.focus();
+  const rsSequence = [];
+  for (let step = 0; step < 2; step += 1) {
+    await page.keyboard.press("Tab"); await page.waitForTimeout(80);
+    rsSequence.push(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")));
+  }
+  assert.deepEqual(rsSequence, ["Shear", "Add keyframe"], `R/S order: ${JSON.stringify(rsSequence)}`);
 
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await page.evaluate(() => navigator.clipboard.writeText("123"));
@@ -60,5 +69,5 @@ await withEditorBrowser(async ({ page, origin }) => {
   await page.waitForTimeout(150);
   assert.equal(await field.getAttribute("aria-invalid"), "true", "invalid paste is flagged");
   assert.equal(await x(), 123, "invalid paste does not change geometry");
-  console.log(JSON.stringify({ passed: ["Enter commit", "Enter blur", "Escape restore", "Tab order X-Y-keyframes", "valid paste", "invalid paste"], sequence, whSequence }));
+  console.log(JSON.stringify({ passed: ["Enter commit", "Enter blur", "Escape restore", "Tab order X-Y-keyframes", "valid paste", "invalid paste"], sequence, whSequence, rsSequence }));
 });

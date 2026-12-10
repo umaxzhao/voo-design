@@ -286,7 +286,6 @@ export default function TransformSection({
                   min={-180} max={180} value={commonR.value}
                   onValueChange={(value) => edit({ rotation: value })} onCommit={commitNow}
                   ariaLabel={t("editor.props.rotation")} scrubHint={t("editor.props.dragToAdjust")}
-                  trailing={<MotionKeyframeButton motionKey={motionKey} property="rotation" />}
                 />
               )}
               {commonS.mixed ? (
@@ -307,6 +306,11 @@ export default function TransformSection({
                 />
               )}
             </div>
+            {!commonR.mixed && !commonS.mixed ? (
+              <div data-transform-rotation-keyframes className="flex items-center justify-end gap-1">
+                <MotionKeyframeButton motionKey={motionKey} property="rotation" />
+              </div>
+            ) : null}
             <div data-transform-actions className="flex items-center gap-1 shrink-0">
               <EditorTooltip title={t("editor.props.rotate90")} side="top">
                 <button
