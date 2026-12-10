@@ -1865,3 +1865,11 @@ SVG 导入的路径在没有 `fill-rule` 时显式写入 `nonzero`（规范默�
 `editor.importWarning`（中英文均有）。
 测试证据：`EditorStatusNotices` 有警告时渲染 `role="status"` 与 `editor.importWarning`，无警告时不渲染；
 相关 4 个测试文件 90 项、i18n 覆盖 11 项通过。
+
+### 导入警告：所有入口与逐条原因
+
+`announceImportWarnings` 统一派发 `voo:import-warnings`，现在由打开 SVG 文件、资源导入
+（`importResourceFile`）与项目封面预览（`loadProjectCover`）共同使用。界面提示改为原生的
+`<details>/<summary>`：摘要显示数量，展开后逐条列出原因（`editor.importWarningReason.<code>`，中英文均有）。
+测试证据：`svgBytesToVooFile` 返回 `use-external-href`；派发助手只对有警告的调用发一次事件；
+提示组件渲染 `<details>`、`<summary>` 与逐条原因；相关 6 个测试文件 108 项通过。

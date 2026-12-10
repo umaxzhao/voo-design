@@ -18,7 +18,7 @@ import { isBitmapSourceName, pickProjectSource } from "./pick-project-source.js"
 import { dataUrlToBlob } from "../../shared/db_wire.js";
 import { useDesignStore } from "../../store/design_store.js";
 import { addRecentFile } from "./recent_files.js";
-import { isSvgFileName, svgBytesToVooFile } from "./svg_document_io.js";
+import { announceImportWarnings, isSvgFileName, svgBytesToVooFile } from "./svg_document_io.js";
 import { buildFigContainer } from "../figma/voo-to-fig.js";
 import { serializeFigArchive } from "../figma/fig-file.js";
 import { createFigmaExportTemplate } from "../figma/figma-schema.js";
@@ -754,9 +754,7 @@ async function openVooProjectUnlocked({
  */
 async function openSvgSource({ store, bytes, name, path, handle }) {
   const vooFile = svgBytesToVooFile(bytes);
-  if (vooFile.warnings?.length && typeof window !== "undefined") {
-    window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: vooFile.warnings, fileName: name } }));
-  }
+  announceImportWarnings(vooFile.warnings, name);
   store.loadVooProject?.({
     vooData: vooFile,
     filePath: path,

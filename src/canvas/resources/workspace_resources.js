@@ -82,8 +82,9 @@ export async function importResourceFile(file) {
   let resource;
   if (/\.voo$/i.test(file.name)) resource = decodeResource(bytes);
   else if (/\.svg$/i.test(file.name)) {
-    const { svgBytesToVooFile } = await import("../store/svg_document_io.js");
+    const { announceImportWarnings, svgBytesToVooFile } = await import("../store/svg_document_io.js");
     resource = await svgBytesToVooFile(bytes, file.name);
+    announceImportWarnings(resource?.warnings, file.name);
   } else if (/\.(png|jpe?g|webp)$/i.test(file.name)) {
     const bitmap = await createImageBitmap(file);
     try {

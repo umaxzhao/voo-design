@@ -16,6 +16,15 @@ describe("EditorStatusNotices import warnings", () => {
     expect(html).toContain("editor.importWarning");
   });
 
+  it("lists each reason in an expandable block", () => {
+    const html = renderToStaticMarkup(
+      <EditorStatusNotices {...base} importNotice={["use-external-href"]} />,
+    );
+    expect(html).toContain("<details");
+    expect(html).toContain("<summary");
+    expect(html).toContain("editor.importWarningReason.use-external-href");
+  });
+
   it("renders nothing when there is no notice", () => {
     const html = renderToStaticMarkup(<EditorStatusNotices {...base} />);
     expect(html).not.toContain("editor.importWarning");

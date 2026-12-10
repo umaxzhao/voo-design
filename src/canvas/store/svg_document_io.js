@@ -28,6 +28,15 @@ export function isSvgFileName(fileName) {
  * Throws when the bytes are not a usable SVG: a silent empty canvas would hide the error.
  */
 
+/** Announces non-fatal SVG import skips so the editor can show them. */
+export function announceImportWarnings(warnings, fileName = "", dispatch = null) {
+  if (!warnings?.length) return;
+  const send = dispatch ?? (typeof window !== "undefined"
+    ? (event) => window.dispatchEvent(event)
+    : null);
+  send?.(new CustomEvent("voo:import-warnings", { detail: { warnings, fileName } }));
+}
+
 export function svgBytesToVooFile(bytes) {
   const text = new TextDecoder().decode(bytes);
   if (!isSvgString(text)) throw new Error("invalid-svg-file");
