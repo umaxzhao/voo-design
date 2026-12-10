@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useModalFocus } from "../use_modal_focus.js";
 
 /** Shared confirmation dialog with a focus trap and Escape-to-cancel. */
@@ -12,6 +12,7 @@ export default function ConfirmDialog({
   onCancel,
   testId = "confirm-dialog",
 }) {
+  const titleId = useId();
   const dialogRef = useRef(null);
   useModalFocus({ open, dialogRef, onClose: onCancel });
   if (!open) return null;
@@ -21,12 +22,12 @@ export default function ConfirmDialog({
         ref={dialogRef}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         tabIndex={-1}
         data-testid={testId}
         className="w-full max-w-sm space-y-4 rounded-3xl bg-neutral-900 p-5 shadow-panel"
       >
-        <h3 className="text-xs font-semibold text-white">{title}</h3>
+        <h3 id={titleId} className="text-xs font-semibold text-white">{title}</h3>
         <p className="text-xs text-neutral-400">{body}</p>
         <div className="flex justify-end gap-2 pt-2">
           <button
