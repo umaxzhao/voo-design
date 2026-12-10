@@ -293,6 +293,7 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-empty").waitFor({ timeout: 5_000 });
     await page.getByTestId("agent-skills-search").focus();
     await page.keyboard.press("Escape");
+    assert.equal(await page.getByTestId("agent-skills-search").count(), 1, "Escape does not close the panel");
     assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "false", "the collapsed state is kept");
     await page.getByTestId("agent-skills-group-builtin").click();
     assert.equal(await page.getByTestId("agent-skills-group-builtin").getAttribute("aria-expanded"), "true");

@@ -103,6 +103,9 @@ Variants:
 - **Recently used** (not implemented): there is no usage timestamp on stored skills.
 - **Search history / recent searches** (not implemented): the query is component state only;
   keeping a recent-search list needs a persisted key and a UI to pick from it.
+- **Search shortcut** (not implemented): nothing in the codebase handles Cmd/Ctrl+F. The field
+  is reachable with Tab and Escape clears it (the panel stays open). A panel-scoped shortcut
+  would have to stop the browser/global find and focus the search input.
 - **External pack update** (not implemented): the catalog has no version and nothing checks the
   remote. Minimal design: add `version` to each pack, store the installed version next to the
   pack state, compare it on open, show "update available" in the pack row and a manual
