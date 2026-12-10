@@ -43,6 +43,7 @@ import {
   skillErrorMessage,
   skillMatchesQuery,
   skillRelevance,
+  skillRowLabel,
   validateAgentSkills,
 } from "../../src/shared/agent_skills.js";
 import en from "../../src/shared/i18n/design-systems-en.js";
@@ -1315,5 +1316,16 @@ describe("pagingKeyAction", () => {
     expect(pagingKeyAction("PageUp", { limit: 200, total: 150 })).toEqual({ type: "less", limit: 100 });
     expect(pagingKeyAction("PageUp", { limit: 100, total: 150 })).toEqual({ type: "less", limit: 100 });
     expect(pagingKeyAction("ArrowDown")).toBeNull();
+  });
+});
+
+describe("skillRowLabel", () => {
+  const t = (key) => ({ "agent.skills.source.builtin": "Built-in", "agent.skills.source.installed": "Installed", "agent.skills.source.installable": "Installable", "agent.skills.enabled": "Enabled", "agent.skills.disabled": "Disabled" })[key] ?? key;
+
+  it("reads the name, source and enabled state once", () => {
+    expect(skillRowLabel({ name: "Poster", source: "builtin", enabled: true }, t)).toBe("Poster · Built-in · Enabled");
+    expect(skillRowLabel({ name: "Mine", source: "installed", enabled: false }, t)).toBe("Mine · Installed · Disabled");
+    expect(skillRowLabel({ name: "Pack", source: "installable", enabled: false }, t)).toBe("Pack · Installable · Disabled");
+    expect(skillRowLabel({ name: "No source" }, t)).toBe("No source · Installed · Disabled");
   });
 });

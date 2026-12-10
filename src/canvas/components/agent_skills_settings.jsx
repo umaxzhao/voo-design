@@ -56,6 +56,7 @@ import {
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
   skillGroupCounts,
+  skillRowLabel,
   nextCustomLimit,
   pagingKeyAction,
   sliceSkillsForRender,
@@ -973,6 +974,11 @@ export default function AgentSkillsSettings() {
             <div
               key={skill.id}
               data-testid={`agent-skill-item-${skill.id}`}
+              role="group"
+              aria-label={skillRowLabel(
+                { name: skill.name, source: classifiedById.get(skill.id)?.source ?? "installed", enabled: skill.enabled },
+                t,
+              )}
               data-highlighted={highlightId === skill.id ? "true" : undefined}
               className={`flex items-center justify-between gap-3 rounded-xl bg-white/[0.04] px-3 py-2 text-xs text-neutral-200 ${
                 highlightId === skill.id ? "ring-1 ring-[#a7ffd4]/60" : ""

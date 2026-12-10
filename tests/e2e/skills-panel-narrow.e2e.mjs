@@ -158,6 +158,10 @@ await withEditorBrowser(
     await page.keyboard.press("Escape");
     await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
 
+    const rowLabel = await row.getAttribute("aria-label");
+    assert.match(rowLabel, /Narrow Skill/);
+    assert.match(rowLabel, /Installed/);
+    assert.match(rowLabel, /Enabled/);
     const switchControl = row.locator('[role="switch"]');
     const switchBox = await switchControl.boundingBox();
     const removeControl = page.getByTestId(`agent-skill-remove-${id}`);
@@ -166,6 +170,7 @@ await withEditorBrowser(
     await switchControl.focus();
     await page.keyboard.press("Space");
     const checkedAfter = await switchControl.getAttribute("aria-checked");
+    assert.match(await row.getAttribute("aria-label"), /Disabled/, "the row label follows the switch");
 
     await removeControl.focus();
     await page.keyboard.press("Enter");

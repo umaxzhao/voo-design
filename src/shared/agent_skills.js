@@ -67,6 +67,13 @@ export function clearExternalPackForSkill(storedPacks, skill) {
   return setExternalSkillPackStatus(storedPacks, pack.id, "installable");
 }
 
+/** One spoken label for a row: name, source and enabled state. */
+export function skillRowLabel(entry, translate = (key) => key) {
+  const source = entry?.source ?? "installed";
+  const state = entry?.enabled ? "agent.skills.enabled" : "agent.skills.disabled";
+  return `${String(entry?.name ?? "").trim()} · ${translate(`agent.skills.source.${source}`)} · ${translate(state)}`;
+}
+
 /** Keyboard actions for the paged skill list: Home/End and PageUp/PageDown. */
 export function pagingKeyAction(key, { limit = 100, total = 0, pageSize = 100 } = {}) {
   if (key === "Home") return { type: "first", limit: Math.min(total, pageSize) || pageSize };

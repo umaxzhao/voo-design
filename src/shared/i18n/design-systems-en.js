@@ -106,6 +106,7 @@ export default {
   "agent.skills.versionFuture": "This file was exported by a newer version. Some content may not be recognised.",
   "agent.skills.migrateFailed": "Could not migrate that SKILL.md: it has no body.",
   "agent.skills.showMore": "Show more",
+  "agent.skills.disabled": "Disabled",
   "agent.skills.group.builtin": "Built-in",
   "agent.skills.group.installed": "Installed",
   "agent.skills.group.external": "External packs",
