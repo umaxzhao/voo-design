@@ -28,6 +28,7 @@ import { TOOL } from "../editor/editor_constants.js";
 import { EDITOR_PAGE_TOOLBAR_GAP } from "./editor_panel_layout.js";
 import { useMobileQuickbarPortal } from "./editor_hooks/use_mobile_quickbar_portal.js";
 import { useUnlimitedSvgCommand } from "./editor_hooks/use_unlimited_svg_command.js";
+import { runQwenSvgPrompt, useQwenSvgEnabled } from "./editor_hooks/use_qwen_svg_command.js";
 import { assetUrl } from "../asset_url.js";
 import ChromeExtensionGuideModal from "./chrome_extension_guide_modal.jsx";
 import ImageTo3dQuickPopover from "./image_to_3d_quick_popover.jsx";
@@ -75,6 +76,7 @@ const AI_PROMPT_MODES = Object.freeze({
   "selection-to-3d": { triggerTestId: "editor-taskbar-ai-gen-3d", placeholderKey: "editor.taskbar.aiGen3dPlaceholder", defaultPromptKey: "editor.taskbar.aiGen3dDefaultPrompt", intent: "selection-to-3d", allowEmpty: true },
   "video-edit": { triggerTestId: "editor-taskbar-video-to-video", placeholderKey: "editor.taskbar.videoToVideoPlaceholder", intent: "video-to-video" },
   "model3d-edit": { triggerTestId: "editor-taskbar-ai-edit-3d", placeholderKey: "editor.taskbar.aiEdit3dPlaceholder", intent: "model3d-edit" },
+  "qwen-svg": { triggerTestId: "editor-taskbar-ai-vectorize-qwen", placeholderKey: "editor.qwenSvg.placeholder" },
 });
 
 function WebAiBrandIcon({ providerId, size = 14 }) {
@@ -194,6 +196,7 @@ function EditorContextualTaskBar({
   selectedIds = null,
   hasSelection = false,
   initialAiOpen = false,
+  initialMoreOpen = false,
   removeBackground,
   maskBusy = false,
   onRepaint,
@@ -226,7 +229,7 @@ function EditorContextualTaskBar({
   const [aiInputOpen, setAiInputOpen] = useState(initialAiOpen);
   const [aiInputMode, setAiInputMode] = useState(defaultAiInputMode);
   const [adjustOpen, setAdjustOpen] = useState(false);
-  const [moreOpen, setMoreOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(initialMoreOpen);
   const [aiToolsOpen, setAiToolsOpen] = useState(false);
   const [storyboard, setStoryboard] = useState(null);
   const storyboardRef = useRef(storyboard);
@@ -339,6 +342,7 @@ function EditorContextualTaskBar({
     engine,
     type === "image" ? node?.id : null,
   );
+  const qwenSvgEnabled = useQwenSvgEnabled();
   useEffect(() => {
     setModel3dOrbitActive(false);
     if (node?.kind !== "model3d") return undefined;
@@ -430,7 +434,7 @@ function EditorContextualTaskBar({
       window.removeEventListener("resize", place);
     };
   }, [docRect, active, docked, selectionKey, aiInputOpen, type, mobilePortal]);
-  const effectiveAiMode = hasSelection && typeof onRepaint === "function" ? "repaint" : aiInputMode;
+  const effectiveAiMode = aiInputMode === "qwen-svg" ? "qwen-svg" : hasSelection && typeof onRepaint === "function" ? "repaint" : aiInputMode;
   useLayoutEffect(() => {
     if (!aiInputOpen) {
       setAiCaretLeft(null);
@@ -927,6 +931,7 @@ function EditorContextualTaskBar({
           closeAiInput();
           void runUnlimitedSvg();
         })] : []),
+        ...(qwenSvgEnabled ? [toolItem("ai-vectorize-qwen", <IconBend size={14} strokeWidth={1.5} />, t("editor.qwenSvg.action"), t("editor.qwenSvg.actionHint"), () => openAiPromptMode("qwen-svg"))] : []),
         ...(onImageTo3d ? [toolItem("ai-image-to-3d", <IconBox3 size={14} strokeWidth={1.5} />, t("hy3d.action"), t("editor.taskbar.aiToolHints.imageTo3d"), () => {
           setImageTo3dOpen(true);
           setMoreOpen(false);
@@ -1604,6 +1609,23 @@ function EditorContextualTaskBar({
             if (isWebAiInput) {
               if (webGenBusy) return;
               return runWebAiPrompt(prompt);
+            }
+            if (effectiveAiMode === "qwen-svg") {
+              const artWidth = Math.max(64, Math.min(1024, node?.width || 512));
+              const artHeight = Math.max(64, Math.min(1024, node?.height || 512));
+              const point = node
+                ? { x: node.x + (node.width || 0) + 40 + artWidth / 2, y: node.y + artHeight / 2 }
+                : {};
+              closeAiInput();
+              void runQwenSvgPrompt({
+                engine,
+                prompt,
+                x: point.x,
+                y: point.y,
+                width: artWidth,
+                height: artHeight,
+              });
+              return;
             }
             if (effectiveAiMode === "image-redesign") {
               const refEntries = extractSelectedReferenceImages();

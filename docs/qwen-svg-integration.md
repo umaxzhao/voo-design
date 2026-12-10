@@ -75,6 +75,11 @@ serving the model a `qwen-svg` call fails with `qwenSvgModelNotAvailable` and an
 explicit "model is not available" message. It never crashes and never silently
 falls back to another vector engine.
 
+When the toggle is on, the selected image's AI tools menu shows **Generate
+vector with Qwen-SVG**. The prompt runs through the normal AI input, and both
+success and failure are surfaced through the editor hint (the weight error is
+`editor.qwenSvg.modelUnavailable`, not a console-only failure).
+
 ## 4. Implementation and tests
 
 Files added:

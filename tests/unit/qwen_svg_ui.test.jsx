@@ -1,0 +1,74 @@
+if (typeof globalThis.window === "undefined") globalThis.window = new EventTarget();
+
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../src/canvas/use_i18n.js", () => ({
+  useI18n: () => ({ t: (key) => key, locale: "en" }),
+}));
+
+import EditorContextualTaskbar from "../../src/canvas/components/editor_contextual_taskbar.jsx";
+import { runQwenSvgPrompt } from "../../src/canvas/components/editor_hooks/use_qwen_svg_command.js";
+import { QWEN_SVG_ENABLED_KEY } from "../../src/shared/qwen_svg_local.js";
+import { setSetting } from "../../src/shared/settings.js";
+import sceneEditorEn from "../../src/shared/i18n/scene-editor-en.js";
+import sceneEditorZh from "../../src/shared/i18n/scene-editor-zh.js";
+
+const imageNode = { id: "img-1", kind: "image", x: 0, y: 0, width: 320, height: 240 };
+
+function renderImageTaskbar() {
+  return renderToStaticMarkup(
+    <EditorContextualTaskbar
+      engine={{ getSelected: () => imageNode, getSelectedIds: () => [imageNode.id] }}
+      selected={imageNode}
+      selectedIds={[imageNode.id]}
+      initialMoreOpen
+      docked
+    />,
+  );
+}
+
+afterEach(async () => {
+  await setSetting(QWEN_SVG_ENABLED_KEY, false);
+});
+
+describe("Qwen-SVG vectorize menu entry", () => {
+  it("is hidden while the experimental toggle is off", async () => {
+    await setSetting(QWEN_SVG_ENABLED_KEY, false);
+    const html = renderImageTaskbar();
+    expect(html).not.toContain('data-testid="editor-taskbar-ai-vectorize-qwen"');
+  });
+
+  it("is visible in the AI tools menu when the toggle is on", async () => {
+    await setSetting(QWEN_SVG_ENABLED_KEY, true);
+    const html = renderImageTaskbar();
+    expect(html).toContain('data-testid="editor-taskbar-ai-vectorize-qwen"');
+    expect(html).toContain("editor.qwenSvg.action");
+  });
+});
+
+describe("Qwen-SVG error feedback", () => {
+  it("shows a readable toast when the model has no weights", async () => {
+    const engine = { setRegionHint: vi.fn() };
+    const result = await runQwenSvgPrompt({
+      engine,
+      prompt: "a leaf mark",
+      generate: async () => {
+        throw Object.assign(new Error("not available"), { code: "qwenSvgModelNotAvailable" });
+      },
+    });
+    expect(result.ok).toBe(false);
+    expect(engine.setRegionHint).toHaveBeenNthCalledWith(1, "editor.qwenSvg.working");
+    expect(engine.setRegionHint).toHaveBeenLastCalledWith("editor.qwenSvg.modelUnavailable", "error");
+    expect(sceneEditorEn["editor.qwenSvg.modelUnavailable"]).toMatch(/not available/i);
+    expect(sceneEditorZh["editor.qwenSvg.modelUnavailable"]).toContain("不可用");
+  });
+
+  it("reports success through the same hint channel", async () => {
+    const engine = { setRegionHint: vi.fn() };
+    const result = await runQwenSvgPrompt({ engine, prompt: "a leaf mark", generate: async () => ({ ok: true }) });
+    expect(result.ok).toBe(true);
+    expect(engine.setRegionHint).toHaveBeenLastCalledWith("editor.qwenSvg.done");
+  });
+});
