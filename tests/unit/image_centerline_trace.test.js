@@ -180,6 +180,22 @@ describe("traceBitmapToCenterlines", () => {
     expect(widths.some((width) => width >= 10)).toBe(true);
   });
 
+  it("adds bounded coverage strokes for thick multi-stroke artwork", () => {
+    const result = traceBitmapToCenterlines(readPgm("text"), { detail: 5 });
+    const coverage = result.paths.filter((path) => path.coverage);
+    expect(coverage.length).toBeGreaterThan(0);
+    expect(coverage.length).toBeLessThanOrEqual(8);
+    expect(coverage.every((path) => path.closed && path.strokeWidth === 1)).toBe(true);
+  });
+
+  it("adds no coverage strokes to a single straight line", () => {
+    const bitmap = createBitmap(40, 25);
+    paintRect(bitmap, 5, 10, 26, 13, BLACK);
+    const result = traceBitmapToCenterlines(bitmap, { detail: 8 });
+    expect(result.paths).toHaveLength(1);
+    expect(result.paths.some((path) => path.coverage)).toBe(false);
+  });
+
   it("varies the width estimate across text strokes", () => {
     const result = traceBitmapToCenterlines(readPgm("text"), { detail: 5 });
     const widths = result.paths.map((path) => path.strokeWidth);

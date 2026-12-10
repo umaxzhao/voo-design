@@ -46,3 +46,21 @@ The fixed-width recall for text is bounded by ink thickness rather than by the
 trace: the distance transform implies a ceiling near 0.61 for a single medial
 axis, and the raw thinned skeleton already scores only 0.334. The width-aware
 columns show where the estimated stroke width pays off for thick glyphs.
+
+## Quality metrics, pass 3 (residual coverage strokes)
+
+After the centreline and width pass, the strokes are rasterized at their
+estimated width and subtracted from the ink. The largest residual contours are
+traced as thin closed outlines and appended as ordinary editable stroke paths
+(marked `coverage`, at most 8). Single-stroke inputs such as a straight line or
+a plain rectangle skip this pass, so their output stays byte-identical.
+
+| fixture | IoU before → after | recall@2 before → after | mean before → after | dangling before → after | rendered IoU before → after | paths before → after |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| text | 0.894 → 0.859 | 0.350 → 0.497 | 3.574 → 2.697 | 14 → 14 | 0.836 → 0.852 | 9 → 17 |
+| icon | 0.755 → 0.744 | 0.925 → 0.956 | 1.344 → 1.061 | 6 → 3 | 0.901 → 0.902 | 5 → 13 |
+| lineart | 0.739 → 0.691 | 0.891 → 0.984 | 1.733 → 0.612 | 11 → 8 | 0.711 → 0.745 | 7 → 15 |
+
+The disk-reconstruction IoU dips because coverage outlines sit at the ink edge,
+where the local half-width is large; the rendered IoU (strokes drawn at their
+emitted width) improves or holds, and recall/mean distance improve strongly.

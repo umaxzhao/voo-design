@@ -299,7 +299,7 @@ function vectorizeBitmapToLines(editor, bitmap, args, source) {
       });
       if (result?.nodeId) {
         editor.updateNode?.(result.nodeId, {
-          name: `Line ${ids.length + 1}`
+          name: path.coverage ? `Coverage ${ids.length + 1}` : `Line ${ids.length + 1}`
         });
         ids.push(result.nodeId);
       }

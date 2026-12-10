@@ -1,3 +1,5 @@
+import { traceBitmapToPaths } from "./image_trace.js";
+
 /**
  * 位图中心线追踪 / Bitmap centerline tracing — pure computation, zero dependency.
  *
@@ -18,7 +20,8 @@
  *   6. bridge / corner — join collinear stroke halves, restore cut corners
  *   7. width / split — per-path stroke width from the distance transform,
  *                       splitting where the ink radius changes abruptly
- *   8. cap / sort    — longest strokes first, maxPaths cap
+ *   8. coverage      — outline the residual ink the strokes cannot reach
+ *   9. cap / sort    — longest strokes first, maxPaths cap
  *
  * Output coordinates are in the original bitmap pixel space (`M`/`L`/`Z` only),
  * so the canvas tool can rescale them with `transformPathData()`. The result is
@@ -38,6 +41,12 @@ const BUCKET_SHIFT = 8 - BUCKET_BITS;
 
 const DEFAULT_MAX_PIXELS = 1024 * 1024;
 const DEFAULT_MAX_PATHS = 2000;
+
+// The coverage pass is a bounded extra: at most this many residual contours,
+// each simplified at this tolerance, are appended as thin stroke outlines.
+const COVERAGE_MAX_PATHS = 8;
+const COVERAGE_MIN_AREA = 3;
+const COVERAGE_SIMPLIFY_TOLERANCE = 1.25;
 const DEFAULT_DETAIL = 5;
 
 /* --------------------------------------------------------------- public API */
@@ -149,6 +158,11 @@ export function traceBitmapToCenterlines(input, options = {}) {
     }
   }
   if (!paths.length) return result;
+
+  // Where even a width-aware centreline cannot reach the ink, outline the
+  // residual so the editable stroke set still covers it. Bounded to the
+  // largest few contours so a noisy image cannot explode the layer count.
+  paths.push(...coverageStrokes(paths, ink.mask, paddedWidth, sampleWidth, sampleHeight, stride));
 
   paths.sort(
     (a, b) =>
@@ -805,6 +819,91 @@ function distanceToBackground(mask, width, height) {
     }
   }
   return distance;
+}
+
+/**
+ * Secondary pass: rasterize the current strokes at their estimated width,
+ * subtract that from the ink and trace the remaining band as thin outlines.
+ * The result is still plain editable stroke paths, just marked `coverage`.
+ */
+function coverageStrokes(paths, inkMask, paddedWidth, sampleWidth, sampleHeight, stride) {
+  // A single clean stroke (a straight line, a rectangle outline) is already
+  // fully explained; only multi-stroke artwork gets a coverage pass. This is
+  // also what keeps simple straight-line input byte-identical.
+  if (paths.length < 3) return [];
+  const rendered = new Uint8Array(sampleWidth * sampleHeight);
+  for (const path of paths) {
+    const points = parsePathPoints(path.d);
+    if (path.closed && points.length > 1) points.push(points[0]);
+    const radius = Math.max(0.5, (path.strokeWidth ?? 1) / 2);
+    for (let i = 1; i < points.length; i += 1) {
+      const [ax, ay] = points[i - 1];
+      const [bx, by] = points[i];
+      const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay)));
+      for (let step = 0; step <= steps; step += 1) {
+        const t = step / steps;
+        paintDisk(
+          rendered,
+          sampleWidth,
+          sampleHeight,
+          (ax + (bx - ax) * t) / stride - 0.5,
+          (ay + (by - ay) * t) / stride - 0.5,
+          radius / stride,
+        );
+      }
+    }
+  }
+
+  const residual = new Uint8ClampedArray(sampleWidth * sampleHeight * 4);
+  let residualPixels = 0;
+  for (let y = 0; y < sampleHeight; y += 1) {
+    for (let x = 0; x < sampleWidth; x += 1) {
+      if (!inkMask[(y + 1) * paddedWidth + x + 1] || rendered[y * sampleWidth + x]) continue;
+      residual[(y * sampleWidth + x) * 4 + 3] = 255;
+      residualPixels += 1;
+    }
+  }
+  if (residualPixels < 8) return [];
+
+  const traced = traceBitmapToPaths(
+    { data: residual, width: sampleWidth, height: sampleHeight },
+    {
+      maxColors: 1,
+      minArea: COVERAGE_MIN_AREA,
+      simplifyTolerance: COVERAGE_SIMPLIFY_TOLERANCE,
+      maxPaths: COVERAGE_MAX_PATHS,
+    },
+  );
+  const strokes = [];
+  for (const layer of traced.layers) {
+    for (const path of layer.paths) {
+      const scaled = path.d.replace(
+        /([ML])\s*(-?\d+(?:\.\d+)?)[ ,]+(-?\d+(?:\.\d+)?)/gi,
+        (_match, letter, rawX, rawY) =>
+          `${letter}${round(Number(rawX) * stride)},${round(Number(rawY) * stride)}`,
+      );
+      strokes.push({ d: scaled, length: 0, closed: true, strokeWidth: 1, coverage: true });
+    }
+  }
+  return strokes;
+}
+
+function paintDisk(mask, width, height, cx, cy, radius) {
+  const r = Math.ceil(radius);
+  for (let y = Math.max(0, Math.floor(cy) - r); y <= Math.min(height - 1, Math.ceil(cy) + r); y += 1) {
+    for (let x = Math.max(0, Math.floor(cx) - r); x <= Math.min(width - 1, Math.ceil(cx) + r); x += 1) {
+      const dx = x - Math.floor(cx);
+      const dy = y - Math.floor(cy);
+      if (dx * dx + dy * dy <= radius * radius) mask[y * width + x] = 1;
+    }
+  }
+}
+
+function parsePathPoints(d) {
+  const numbers = (d.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  const points = [];
+  for (let i = 0; i + 1 < numbers.length; i += 2) points.push([numbers[i], numbers[i + 1]]);
+  return points;
 }
 
 /* --------------------------------------------------------------- geometry */
