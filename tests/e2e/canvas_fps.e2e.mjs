@@ -192,12 +192,32 @@ try {
   const cpuProfiles = [];
   const results = [];
   for (const nodeCount of (process.env.VOO_FPS_PIXELS_ONLY === "1" ? [] : NODE_COUNTS)) {
-    await page.evaluate(async ({ nodeCount, complexScene }) => {
-      const { createRectNode, createImageNode, createGroupNode } = await import("/src/canvas/editor/scene_model.js");
+    await page.evaluate(async ({ nodeCount, complexScene, imageSide, imageCount, textEvery }) => {
+      const { createRectNode, createImageNode, createGroupNode, createTextNode } = await import("/src/canvas/editor/scene_model.js");
       const editor = window.__vooEditor;
       const columns = Math.ceil(Math.sqrt(nodeCount));
       const nodes = [];
       const png = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pS8AAAAASUVORK5CYII=";
+      // A realistically heavy image payload: deterministic noise so the PNG
+      // does not compress away. Reused bytes, one decode per image id.
+      const bigPng = (() => {
+        if (!imageSide) return null;
+        const side = imageSide;
+        const scratch = document.createElement("canvas");
+        scratch.width = side; scratch.height = side;
+        const context = scratch.getContext("2d");
+        const image = context.createImageData(side, side);
+        let seed = 1234567;
+        for (let index = 0; index < image.data.length; index += 4) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          image.data[index] = seed & 255;
+          image.data[index + 1] = (seed >>> 8) & 255;
+          image.data[index + 2] = (seed >>> 16) & 255;
+          image.data[index + 3] = 255;
+        }
+        context.putImageData(image, 0, 0);
+        return scratch.toDataURL("image/png");
+      })();
       const parentFor = new Map();
       if (complexScene) {
         for (let start = 0; start < nodeCount; start += 256) {
@@ -239,7 +259,10 @@ try {
           ...(parentFor.has(i) ? { parentId: parentFor.get(i) } : {}),
         };
         if (complexScene && i % 32 === 0) {
-          nodes.push(createImageNode({ ...geometry, imageId: `fps-image-${i}`, src: png }));
+          const isHeavy = bigPng && i / 32 < imageCount;
+          nodes.push(createImageNode({ ...geometry, imageId: `fps-image-${i}`, src: isHeavy ? bigPng : png }));
+        } else if (complexScene && textEvery > 0 && i % textEvery === 0) {
+          nodes.push(createTextNode({ ...geometry, text: `Design layer ${i}`, fontSize: 12, fill: "#d0d0d0" }));
         } else {
           const node = createRectNode(geometry);
           if (complexScene && i % 5 === 0) {
@@ -251,7 +274,10 @@ try {
       editor.setDoc({ ...editor.getDocument(), width: columns * 24,
         height: Math.ceil(nodeCount / columns) * 24, nodes }, { commit: false });
       editor.zoomToFit();
-    }, { nodeCount, complexScene: COMPLEX_SCENE });
+    }, { nodeCount, complexScene: COMPLEX_SCENE,
+      imageSide: Number(process.env.VOO_FPS_IMAGE_SIDE || 0),
+      imageCount: Number(process.env.VOO_FPS_IMAGE_COUNT || 0),
+      textEvery: Number(process.env.VOO_FPS_TEXT_EVERY || 0) });
     if (SCREENSHOT_DIR) {
       await page.waitForTimeout(1000);
       await page.screenshot({ path: path.join(SCREENSHOT_DIR, `fps-${nodeCount}-settled.png`), fullPage: true });

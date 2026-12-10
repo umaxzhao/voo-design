@@ -484,6 +484,27 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
   100–200 行并需要逐场景像素验收；后者对铺满视口的选择框/标尺帮助有限。建议先在
   真实 56k 文档上确认 chrome 表面占比，再决定是否值得做。
 
+### 5.14 后续：复现 56k 真实文件的 FPS 崩塌
+
+给 FPS harness 增加 `VOO_FPS_IMAGE_SIDE` / `VOO_FPS_IMAGE_COUNT` / `VOO_FPS_TEXT_EVERY`
+后构造更接近真实 `.fig` 的文档：**50,000 个节点**、200 张 512² 噪声 PNG
+（每张源数据约 1 MB，唯一 image id）、每 10 个节点一个文本层、混合 Frame 与阴影。
+硬件 GPU、每个场景 3 秒：
+
+| 场景 | BEFORE | AFTER（限制封面采样后） |
+| --- | ---: | ---: |
+| 平移 | **3.88 FPS**（p95 3616.5 ms） | **40.78 FPS**（p95 16.7 ms） |
+| 缩放 | 29.83 FPS | 32.49 FPS（p95 16.8 ms） |
+
+- 这复现了 PM 报告的数量级（0.5–1.3 FPS）：图片更多、更大时会继续下降。
+- Profile 表明崩塌**不是绘图**，而是草稿自动保存：`projectCover` 729 ms、
+  `createProjectCover` 273 ms、原生 `encode` 1423 ms、`encodeVooBinary` 445 ms、
+  draft store 254 ms。封面是 ≤512 px 的缩略图，但 SVG 生成与栅格化随 50k 图层线性增长。
+- 修复（一处）：`projectCover` 对超过 **4,000** 个节点的页面按均匀 stride 采样，
+  保留首层与最顶层；512 px 缩略图看不出更多细节。新增一项封面单测。
+- 注意：这次崩塌发生在“编辑后的草稿自动保存”窗口，而不是平移渲染本身；
+  真实文件若同时有绘制成本，需要真实文件才能进一步区分。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
