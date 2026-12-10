@@ -1,3 +1,5 @@
+import { confirmAction } from "./canvas/components/confirm_action_service.js";
+import ConfirmActionHost from "./canvas/components/confirm_action_host.jsx";
 import React, { useEffect, useRef, useState, Suspense, lazy } from "react";
 import { Pencil } from "lucide-react";
 import ReleaseUI from "./release_ui.jsx";
@@ -279,9 +281,17 @@ export default function App() {
           case "file:closeTab":
             closeActiveDocumentTab(
               useDesignStore,
-              () =>
-                isEditorAutoSaveEnabled() ||
-                window.confirm(t("editor.exit.confirmBody")),
+              () => {
+                if (isEditorAutoSaveEnabled()) return true;
+                void confirmAction({
+                  title: t("editor.exit.confirmTitle"),
+                  body: t("editor.exit.confirmBody"),
+                  testId: "confirm-close-tab",
+                }).then((confirmed) => {
+                  if (confirmed) closeActiveDocumentTab(useDesignStore, () => true);
+                });
+                return false;
+              },
             );
             break;
           case "edit:undo":
@@ -498,6 +508,7 @@ export default function App() {
           onClose: () => setOnboardingOpen(false),
         }}
       />
+      <ConfirmActionHost />
     </main>
   );
 }
