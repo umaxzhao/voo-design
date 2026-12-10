@@ -3100,6 +3100,19 @@ export function createLocalEngineServer({
         return;
       }
 
+      if (method === "GET" && pathname === "/models/planned") {
+        const requested = String(urlObj.searchParams.get("requested") || "");
+        const planned = findInstalledLlmModelFile(storageConfig.modelsRoot, requested);
+        sendJson(res, 200, {
+          ok: true,
+          requestedModelId: requested || null,
+          modelId: planned?.modelId ?? null,
+          sizeBytes: planned?.sizeBytes ?? 0,
+          substitutedFrom: planned?.substitutedFrom ?? null,
+        });
+        return;
+      }
+
       if (method === "GET" && pathname === "/loras") {
         sendJson(res, 200, {
           ok: true,

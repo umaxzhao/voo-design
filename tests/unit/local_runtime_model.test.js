@@ -6,7 +6,8 @@ import { getModelDisplayParts } from "../../src/canvas/components/agent-panel/mo
 import {
   loadedLocalLlmModelId,
   localImageInputState,
-  resolveRunningLocalModel,
+  plannedLocalLlmModelId,
+  resolveEffectiveLocalModel,
 } from "../../src/canvas/components/agent-panel/local_runtime_model.js";
 import extendedEn from "../../src/shared/i18n/extended-en.js";
 import extendedZh from "../../src/shared/i18n/extended-zh.js";
@@ -33,17 +34,45 @@ describe("running local model label", () => {
   });
 
   it("shows the running engine model instead of the requested one", () => {
-    expect(resolveRunningLocalModel("local::qwen4-35b-a3b-iq4xs", "qwen3-4b-q4")).toBe(
-      "local::qwen3-4b-q4",
-    );
-    expect(resolveRunningLocalModel("local::qwen3-4b-q4", "qwen3-4b-q4")).toBe(
-      "local::qwen3-4b-q4",
+    expect(
+      resolveEffectiveLocalModel({
+        requestedModelId: "local::qwen4-35b-a3b-iq4xs",
+        loadedModelId: "qwen3-4b-q4",
+      }),
+    ).toBe("local::qwen3-4b-q4");
+  });
+
+  it("uses the planned model before the first request", () => {
+    const plan = { ok: true, modelId: "qwen3-4b-q4", substitutedFrom: "qwen4-35b-a3b-iq4xs" };
+    expect(
+      resolveEffectiveLocalModel({
+        requestedModelId: "local::qwen4-35b-a3b-iq4xs",
+        plannedModelId: plannedLocalLlmModelId(plan),
+      }),
+    ).toBe("local::qwen3-4b-q4");
+    expect(plannedLocalLlmModelId({ ok: false })).toBeNull();
+  });
+
+  it("prefers the loaded model over the plan and keeps the request when unknown", () => {
+    expect(
+      resolveEffectiveLocalModel({
+        requestedModelId: "local::qwen4-35b-a3b-iq4xs",
+        loadedModelId: "qwen3-4b-q4",
+        plannedModelId: "qwen4-35b-a3b-iq4xs",
+      }),
+    ).toBe("local::qwen3-4b-q4");
+    expect(resolveEffectiveLocalModel({ requestedModelId: "local::qwen4-35b-a3b-iq4xs" })).toBe(
+      "local::qwen4-35b-a3b-iq4xs",
     );
   });
 
-  it("only overrides local models and only when something is loaded", () => {
-    expect(resolveRunningLocalModel("credits::gemini-4-neon", "qwen3-4b-q4")).toBeNull();
-    expect(resolveRunningLocalModel("local::qwen4-35b-a3b-iq4xs", null)).toBeNull();
+  it("does not override non-local models", () => {
+    expect(
+      resolveEffectiveLocalModel({
+        requestedModelId: "credits::gemini-4-neon",
+        loadedModelId: "qwen3-4b-q4",
+      }),
+    ).toBeNull();
   });
 });
 
@@ -66,6 +95,17 @@ describe("image input gating", () => {
     expect(localImageInputState("credits::gemini-4-neon")).toEqual({
       supported: true,
       messageKey: "",
+    });
+  });
+
+  it("hides image input immediately on the first turn when the planned model is text-only", () => {
+    const effective = resolveEffectiveLocalModel({
+      requestedModelId: "local::qwen4-35b-a3b-iq4xs",
+      plannedModelId: "qwen3-4b-q4",
+    });
+    expect(localImageInputState(effective)).toEqual({
+      supported: false,
+      messageKey: "agent.panel.imageInputUnsupported",
     });
   });
 

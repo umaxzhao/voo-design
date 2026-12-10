@@ -17,11 +17,21 @@ export function loadedLocalLlmModelId(health) {
   return llm?.modelId ?? null;
 }
 
-/** The `local::` model id to show: the running engine model wins over the request. */
-export function resolveRunningLocalModel(requestedModelId, loadedModelId) {
-  if (!String(requestedModelId ?? "").startsWith("local::")) return null;
-  if (!loadedModelId) return null;
-  return `local::${loadedModelId}`;
+/** The `local::` model id to show: loaded engine model, then planned, then request. */
+export function resolveEffectiveLocalModel({
+  requestedModelId,
+  loadedModelId = null,
+  plannedModelId = null,
+} = {}) {
+  const requested = String(requestedModelId ?? "");
+  if (!requested.startsWith("local::")) return null;
+  const resolved = loadedModelId || plannedModelId;
+  return resolved ? `local::${resolved}` : requested;
+}
+
+/** Model id from the engine's /models/planned response, if it resolved one. */
+export function plannedLocalLlmModelId(plan) {
+  return plan?.ok && plan?.modelId ? plan.modelId : null;
 }
 
 /**

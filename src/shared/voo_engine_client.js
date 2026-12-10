@@ -322,6 +322,24 @@ export async function fetchVooEngineModels(
 }
 
 /**
+ * The LLM the engine would run for a request: memory-aware, resolved before
+ * the first turn so the UI can name it and gate capabilities correctly.
+ */
+export async function fetchVooEnginePlannedLlm(
+  endpoint = VOO_ENGINE_DEFAULT_ENDPOINT,
+  requestedModelId = "",
+  { timeoutMs = 3000, fetch: fetchImpl } = {},
+) {
+  const query = requestedModelId
+    ? `?requested=${encodeURIComponent(String(requestedModelId).replace(/^local::/i, ""))}`
+    : "";
+  return localRequest(endpointUrl(endpoint, `/models/planned${query}`), {
+    timeoutMs,
+    fetch: fetchImpl,
+  });
+}
+
+/**
  * Resolves the unified Local Engine Unlimited-SVG endpoint when the engine is
  * connected and the `unlimited-svg` model + runtime are ready.
  */

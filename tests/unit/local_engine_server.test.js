@@ -680,4 +680,43 @@ describe("VOO Local Engine unified daemon", () => {
     expect(spawnedCalls[0].args).toContain("--rough-mode");
     expect(spawnedCalls[0].args).toContain("2");
   });
+
+  it("resolves the planned LLM before the first request so the UI knows the real capability", async () => {
+    const stateDir = makeTempDir();
+    const modelsRoot = path.join(stateDir, "models");
+    const bigDir = path.join(modelsRoot, "llama-server", "qwen4-35b-a3b-iq4xs");
+    fs.mkdirSync(bigDir, { recursive: true });
+    // Sparse 100 GB shard: larger than any test host's memory, no disk cost.
+    const bigShard = path.join(bigDir, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf");
+    fs.writeFileSync(bigShard, "");
+    fs.truncateSync(bigShard, 100 * 1024 ** 3);
+    const companion = path.join(modelsRoot, "sd-server", "flux2-klein-4b-q4");
+    fs.mkdirSync(companion, { recursive: true });
+    fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(2_048));
+
+    const server = createLocalEngineServer({ port: 0, stateDir, modelsRoot });
+    const started = await server.start();
+    cleanups.push(() => server.stop());
+
+    const plannedRes = await fetch(
+      `${started.endpoint}/models/planned?requested=qwen4-35b-a3b-iq4xs`,
+    );
+    expect(plannedRes.status).toBe(200);
+    expect(await plannedRes.json()).toEqual({
+      ok: true,
+      requestedModelId: "qwen4-35b-a3b-iq4xs",
+      modelId: "qwen3-4b-q4",
+      sizeBytes: 2_048,
+      substitutedFrom: "qwen4-35b-a3b-iq4xs",
+    });
+
+    const explicitRes = await fetch(`${started.endpoint}/models/planned?requested=qwen3-4b-q4`);
+    expect(await explicitRes.json()).toMatchObject({
+      modelId: "qwen3-4b-q4",
+      substitutedFrom: null,
+    });
+
+    const defaultRes = await fetch(`${started.endpoint}/models/planned`);
+    expect(await defaultRes.json()).toMatchObject({ requestedModelId: null, modelId: "qwen3-4b-q4" });
+  });
 });
