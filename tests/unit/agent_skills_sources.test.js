@@ -29,6 +29,7 @@ import {
   uninstallSkill,
   updateSkill,
   validateSkillFields,
+  skillFileVersionNotice,
   skillGroupCounts,
   resolveAgentSkills,
   resolveExternalSkillPacks,
@@ -1046,5 +1047,29 @@ describe("SKILL.md file version", () => {
   it("round-trips a current file", () => {
     const migrated = migrateSkillFile(parseSkillMarkdown(formatSkillMarkdown({ name: "New", content: "Body" })));
     expect(migrated).toMatchObject({ name: "New", content: "Body", version: SKILL_FILE_VERSION });
+  });
+});
+
+describe("SKILL.md version boundaries", () => {
+  it("treats a missing version as v1 without a warning", () => {
+    const parsed = parseSkillMarkdown("---\nname: Old\n---\nBody");
+    expect(parsed.version).toBe(1);
+    expect(skillFileVersionNotice(parsed.version)).toBeNull();
+  });
+
+  it("warns about unknown and future versions", () => {
+    expect(skillFileVersionNotice(0)).toBe("agent.skills.versionUnknown");
+    expect(skillFileVersionNotice("abc")).toBe("agent.skills.versionUnknown");
+    expect(skillFileVersionNotice(SKILL_FILE_VERSION + 10)).toBe("agent.skills.versionFuture");
+    expect(skillFileVersionNotice(SKILL_FILE_VERSION)).toBeNull();
+  });
+
+  it("keeps a future version instead of downgrading it", () => {
+    const parsed = { name: "Future", description: "", content: "Body", version: 99 };
+    expect(migrateSkillFile(parsed)).toEqual(parsed);
+  });
+
+  it("reports a migration failure", () => {
+    expect(() => migrateSkillFile({ name: "Empty", content: "  ", version: 1 })).toThrow("agent.skills.migrateFailed");
   });
 });

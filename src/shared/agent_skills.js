@@ -233,9 +233,18 @@ export function exportSkillFileName(skill, skills = []) {
  * stamps the version. Unknown newer versions are left for a future reader.
  */
 export function migrateSkillFile(parsed) {
+  if (!String(parsed?.content ?? "").trim()) throw new Error("agent.skills.migrateFailed");
   const version = Number(parsed?.version) || 1;
   if (version >= SKILL_FILE_VERSION) return { ...parsed, version };
   return { ...parsed, version: SKILL_FILE_VERSION };
+}
+
+/** A readable key for a file version the importer cannot fully vouch for. */
+export function skillFileVersionNotice(version) {
+  const value = Number(version);
+  if (!Number.isFinite(value) || value < 1) return "agent.skills.versionUnknown";
+  if (value > SKILL_FILE_VERSION) return "agent.skills.versionFuture";
+  return null;
 }
 
 /** Decides whether an imported skill is new or duplicates an existing name. */

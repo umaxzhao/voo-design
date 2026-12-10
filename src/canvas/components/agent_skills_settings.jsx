@@ -40,6 +40,7 @@ import {
   isSkillGroupExpanded,
   matchExternalSkillPack,
   migrateSkillFile,
+  skillFileVersionNotice,
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillImport,
@@ -396,6 +397,7 @@ export default function AgentSkillsSettings() {
   const [highlightId, setHighlightId] = useState(null);
   const [exportedName, setExportedName] = useState(null);
   const [upgradedNotice, setUpgradedNotice] = useState(false);
+  const [versionNotice, setVersionNotice] = useState(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [content, setContent] = useState("");
@@ -437,6 +439,13 @@ export default function AgentSkillsSettings() {
     const timer = setTimeout(() => setUpgradedNotice(false), 4000);
     return () => clearTimeout(timer);
   }, [upgradedNotice]);
+
+  // A file from an unknown/future format is imported but called out.
+  useEffect(() => {
+    if (!versionNotice) return undefined;
+    const timer = setTimeout(() => setVersionNotice(null), 4000);
+    return () => clearTimeout(timer);
+  }, [versionNotice]);
 
   // The export confirmation is transient.
   useEffect(() => {
@@ -658,7 +667,9 @@ export default function AgentSkillsSettings() {
     if (!file) return;
     try {
       const text = await file.text();
-      const parsed = migrateSkillFile(parseSkillMarkdown(text, file.name));
+      const rawParsed = parseSkillMarkdown(text, file.name);
+      const parsed = migrateSkillFile(rawParsed);
+      setVersionNotice(skillFileVersionNotice(rawParsed.version));
       const plan = planSkillImport(skillsRef.current, parsed);
       if (plan.action === "duplicate") {
         setPendingImport({ parsed, existingId: plan.existingId });
@@ -670,8 +681,8 @@ export default function AgentSkillsSettings() {
       setError(null);
       setNotice(null);
       setHighlightId(newId);
-    } catch {
-      setError("agent.skills.importInvalid");
+    } catch (err) {
+      setError(err?.message === "agent.skills.migrateFailed" ? err.message : "agent.skills.importInvalid");
     }
   };
 
@@ -1183,6 +1194,11 @@ export default function AgentSkillsSettings() {
               {t("agent.skills.retry")}
             </button>
           )}
+        </p>
+      )}
+      {versionNotice && (
+        <p data-testid="agent-skills-version-notice" className="text-[11px] text-neutral-400">
+          {t(versionNotice)}
         </p>
       )}
       {upgradedNotice && (
