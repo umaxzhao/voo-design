@@ -31,12 +31,13 @@ const CLIPS = ["C:/Data/ubot-ai-test/sample.mp4", "C:/Data/deliverables/windows-
       videos.set(shot.id, source);
       return shot;
     });
+    const { SEEK_PRESENT_FALLBACK_MS } = await import("/src/canvas/components/editor_contextual_taskbar.jsx");
     const seek = (video, time) => new Promise((resolve) => {
       const target = Math.min(video.duration - 0.001, Math.max(0, time));
       if (Math.abs(video.currentTime - target) < 0.001) return resolve();
       let settled = false; let timer = 0;
       const done = () => { if (settled) return; settled = true; clearTimeout(timer); video.removeEventListener("seeked", onSeeked); resolve(); };
-      const onSeeked = () => { if (typeof video.requestVideoFrameCallback === "function") { video.requestVideoFrameCallback(() => done()); setTimeout(done, 50); } else requestAnimationFrame(() => done()); };
+      const onSeeked = () => { if (typeof video.requestVideoFrameCallback === "function" && video.__vooPresentsFrames !== false) { let presented = false; video.requestVideoFrameCallback(() => { presented = true; video.__vooPresentsFrames = true; done(); }); setTimeout(() => { if (!presented) { video.__vooPresentsFrames = false; done(); } }, SEEK_PRESENT_FALLBACK_MS); } else requestAnimationFrame(() => done()); };
       video.addEventListener("seeked", onSeeked, { once: true });
       video.currentTime = target;
       timer = setTimeout(done, 800);
