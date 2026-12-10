@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import en from "../../src/shared/i18n/en.js";
 import zh from "../../src/shared/i18n/zh.js";
 import {
@@ -719,5 +719,33 @@ describe("skillWriteResult", () => {
       value: ["old"],
       errorKey: "agent.skills.storageFailed",
     });
+  });
+});
+
+describe("settings restoration after restart", () => {
+  it("restores the skill switches and the collapsed groups", async () => {
+    const store = new Map();
+    vi.stubGlobal("localStorage", {
+      getItem: (key) => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: (key) => store.delete(key),
+    });
+    try {
+      vi.resetModules();
+      const settings = await import("../../src/shared/settings.js");
+      await settings.setSetting("agent.skills", [{ id: "kept", name: "Kept", content: "x", enabled: false }]);
+      await settings.setSetting("agent.skillGroupCollapsed", ["builtin", "external"]);
+
+      // Restart: a fresh settings module seeds its cache from the stored mirror.
+      vi.resetModules();
+      const restarted = await import("../../src/shared/settings.js");
+      const { resolveAgentSkills, resolveCollapsedGroups } = await import("../../src/shared/agent_skills.js");
+      const skills = resolveAgentSkills(restarted.getSetting("agent.skills"));
+      expect(skills.find((skill) => skill.id === "kept")?.enabled).toBe(false);
+      expect(resolveCollapsedGroups(restarted.getSetting("agent.skillGroupCollapsed"))).toEqual(["builtin", "external"]);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.resetModules();
+    }
   });
 });
