@@ -24,3 +24,13 @@
     --voo-focus-ring: #a7ffd4;
   }
 }
+
+/*
+ * Semantic state colours. The components still use Tailwind shades directly;
+ * these name the canonical value per meaning so new code has one source.
+ */
+:root {
+  --voo-error: #fb7185; /* rose-400 */
+  --voo-success: #b2ffd6;
+  --voo-warning: #fcd34d; /* amber-300 */
+}

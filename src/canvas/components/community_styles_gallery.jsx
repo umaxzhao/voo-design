@@ -516,7 +516,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
       </div>
 
       {applyError ? (
-        <p role="alert" className="text-xs text-rose-400">
+        <p role="alert" className="text-xs text-[color:var(--voo-error)]">
           {t("welcome.community.applyFailed")}
         </p>
       ) : null}
