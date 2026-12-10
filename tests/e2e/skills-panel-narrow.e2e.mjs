@@ -38,9 +38,15 @@ await withEditorBrowser(
       element.scrollTop = 0;
     });
 
+    const countBeforeCollapse = await page.getByTestId("agent-skills-group-count-builtin").textContent();
     await builtinGroup.click();
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "false", "the header collapses");
     assert.equal(await page.getByTestId("agent-skills-presets").count(), 0, "the collapsed body is not rendered");
+    assert.equal(
+      await page.getByTestId("agent-skills-group-count-builtin").textContent(),
+      countBeforeCollapse,
+      "the count is independent of the collapsed state",
+    );
     await builtinGroup.click();
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the header expands again");
     assert.equal(await page.getByTestId("agent-skills-presets").count(), 1, "the body is back");
