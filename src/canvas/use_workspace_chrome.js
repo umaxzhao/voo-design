@@ -61,11 +61,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
     paint();
   });
   observer.observe(stage);
-  const onWindowResize = () => {
-    measure();
-    paint();
-  };
-  window.addEventListener("resize", onWindowResize);
+  window.addEventListener("resize", paint);
   paint();
   return {
     paint,
@@ -73,7 +69,7 @@ export function attachWorkspaceChrome({ canvas, stage, engine, getLayout, store 
       unsubscribeEngine();
       unsubscribeCamera();
       observer.disconnect();
-      window.removeEventListener("resize", onWindowResize);
+      window.removeEventListener("resize", paint);
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Workspace chrome requires a 2D context");
       ctx.setTransform(1, 0, 0, 1, 0, 0);

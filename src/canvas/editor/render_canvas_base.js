@@ -65,12 +65,15 @@ export function resizeCanvas(canvas, width, height, dpr) {
     Math.min(Number(height) || 1, viewport.height),
     dpr,
   );
+  const style = canvas.style;
   if (canvas.width === size.width && canvas.height === size.height &&
-      canvas.style.width === `${size.cssWidth}px` &&
-      canvas.style.height === `${size.cssHeight}px`) return false;
+      (!style || (style.width === `${size.cssWidth}px` &&
+        style.height === `${size.cssHeight}px`))) return false;
   canvas.width = size.width;
   canvas.height = size.height;
-  canvas.style.width = `${size.cssWidth}px`;
-  canvas.style.height = `${size.cssHeight}px`;
+  if (style) {
+    style.width = `${size.cssWidth}px`;
+    style.height = `${size.cssHeight}px`;
+  }
   return true;
 }

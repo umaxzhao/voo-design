@@ -211,7 +211,10 @@ export function getBaseDefaults() {
     rotation: 0,
     shear: 0,
     clipTo: null,
-    adjustments: createDefaultAdjustments(),
+    // Layers that never touch their adjustments share the one frozen neutral
+    // record. Editors replace the object on edit, so this stays read-only and
+    // autosave can recognise it by identity instead of a 45-key deep compare.
+    adjustments: NEUTRAL_ADJUSTMENTS,
     effects: null,
     prompt: "",
   };

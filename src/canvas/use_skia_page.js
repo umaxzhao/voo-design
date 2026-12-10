@@ -232,6 +232,9 @@ export function useWorkspaceSkia({
         const liveStage = stageRef.current;
         if (!liveStage) return;
         const latest = latestRef.current;
+        // Without a ResizeObserver nothing can invalidate the cache, so unit
+        // environments and old browsers keep reading the live size.
+        if (typeof ResizeObserver === "undefined") measure();
         const { dpr, width, height } = cachedDimensions;
         const last = lastDimensionsRef.current;
         if (last.width !== width || last.height !== height || last.dpr !== dpr) {
@@ -285,10 +288,7 @@ export function useWorkspaceSkia({
     // A DPR change (moving the window between displays) and a plain window
     // resize must resize the surface even when neither the document nor the
     // camera changed.
-    const onWindowResize = () => {
-      measure();
-      schedule();
-    };
+    const onWindowResize = () => schedule();
     window.addEventListener?.("resize", onWindowResize);
     const onThemeChanged = () => {
       themeBackgroundEditor = null;

@@ -17,13 +17,18 @@ export const MAX_CANVAS_DIMENSION = 8192;
  */
 export const MAX_CANVAS_PIXELS = 1 << 24;
 
-/** The visible editor viewport, never a content or scroll height. */
+/**
+ * The visible editor viewport, never a content or scroll height. Without a
+ * DOM (unit tests, workers) there is no viewport to clamp against, so only the
+ * hard backing-store caps apply.
+ */
 export function viewportSize() {
   const width = Number(globalThis.innerWidth) ||
-    globalThis.document?.documentElement?.clientWidth || 1;
+    globalThis.document?.documentElement?.clientWidth;
   const height = Number(globalThis.innerHeight) ||
-    globalThis.document?.documentElement?.clientHeight || 1;
-  return { width: Math.max(1, Math.round(width)), height: Math.max(1, Math.round(height)) };
+    globalThis.document?.documentElement?.clientHeight;
+  if (!(width > 0) || !(height > 0)) return { width: Infinity, height: Infinity };
+  return { width: Math.round(width), height: Math.round(height) };
 }
 
 /**

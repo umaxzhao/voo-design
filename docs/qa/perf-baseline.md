@@ -303,6 +303,29 @@ PM 报告的真实 56k 图层 `.fig` 为 0.5–1.3 FPS。本机用同一个 FPS 
 - 对 56k 真实文件，每次序列化预计省约 280 ms（按 10k=50 ms 线性外推，未在真实文件上验证）；
   50k 合成 harness 的节点来自工厂新建对象，不共享该记录，所以 harness FPS 不受影响。
 
+### 5.7 后续：自动保存深比较与 layout grid 热点
+
+- **为什么身份快路径没命中**：50k harness 的图层来自 `createRectNode()` →
+  `getBaseDefaults()`，每个图层都新建一份 45 键的 adjustments 对象，所以
+  `adj === DEFAULT_ADJUSTMENTS` 永远为假。现在 `getBaseDefaults()` 直接返回共享的
+  冻结中性记录；编辑操作本来就是替换整个对象（PSD 调整图层在
+  `createAdjustmentNode` 里显式分配自己的记录并原地修改，不受影响）。
+- **结果**：50k 混合平移 profile 中 `default-value-matcher` 的 self time
+  **543.9 ms (12.4%) → 0**（最终 profile 中没有采样）。
+- **结果不变的证明**：`default-value-matcher.test.js` 的 4 项测试（含对每个 JSON
+  叶子做变异）全部通过；全量单测只剩 5 项已知的环境失败（缺少 Tauri/Windows
+  运行环境）；节点序列化内容不变：共享记录展开回逐图层默认对象后
+  JSON 完全一致（第 3.1 节的同进程对照，本次复跑 `ca032a4c…e8ce`；节点 ID 是
+  随机 UUID，跨进程哈希不可比）。
+- **layout grid**：`drawLayoutGrids` 现在按不可变节点数组缓存“带 layoutGrid 的
+  图层”，并按节点字段签名缓存几何；平移/缩放不再全量扫描或重建。50k 平移
+  profile 中 `drawLayoutGrids` 的 self time **90.5 ms (2.1%) → 0**。
+- 50k 混合平移在最终 profile 中为 **49.67 FPS**（上一轮最终值 49.73，p95 16.8 ms）：
+  两个热点消失后均值没有明显变化，因为剩余时间由原生绘制和自动保存的其他阶段
+  支配；最终 profile 的前三名是 `editor_engine` render 监听器 167.1 ms (5.0%)、
+  `encodeVooBinary` 46.9 ms、`collectDocumentAssets` 44.6 ms。
+- Skia 可见区域 SHA-256 仍是 `a97f1630…58d0`（两次运行一致）。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
@@ -372,7 +395,8 @@ Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，�
 | 优先级 | 目标 | 依据 | 预期收益 | 验证 |
 | --- | --- | --- | --- | --- |
 | P0（已完成） | 限制 canvas backing store 到视口 × DPR（单边 8192、总像素 2^24） | 500 层 chrome canvas 1.2M px 高，逼近 2^25 | editor-pages 1.55M → 3.4k px | `canvas_backing_store` 单测；尺寸实测 |
-| P0 | 自动保存去重：未变化的页不重复序列化 | 50k 平移 profile 里自动保存仍占约 12% | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
+| P0 | 自动保存去重：未变化的页不重复序列化 | 匹配器已改身份判断（543.9 ms → 0），剩余 encode/collect 仍占约 3% | 长停顿与平均 FPS | autosave 单测；50k FPS 分布 |
+| P2（已完成） | layout grid 候选与几何缓存 | `drawLayoutGrids` 90.5 ms → 0 | 每帧扫描成本 | 网格单测；50k profile |
 | P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
 | P0（已完成） | 消除导入完成时的整页 `structuredClone`（共享中性 adjustments） | 10k 254 ms，> 映射 3.5 倍 | clone 254.1 → 13.5 ms，峰值 RSS −46% | 序列化哈希一致；figma 单测与 e2e |
 | P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |
