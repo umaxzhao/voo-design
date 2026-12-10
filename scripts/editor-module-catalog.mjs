@@ -59,7 +59,7 @@ export const EDITOR_MODULES = [
       "src/canvas/editor/editor_html_export.js",
       "src/canvas/editor/scene-video-export.js", "src/canvas/editor/mp4_audio_tracks.js", "tests/unit/mp4_audio_tracks.test.js", "src/canvas/editor/mp4_audio_decode.js", "tests/unit/mp4_audio_decode.test.js", "src/canvas/editor/editor_export_raster.js",
       "tests/e2e/editor-project-export.e2e.mjs",
-      "tests/unit/media_export.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
+      "tests/unit/media_export.test.js", "tests/unit/media_export_write.test.js", "src/canvas/editor/page_to_canvas_root.js", "tests/unit/page-to-canvas-root.test.js", "tests/unit/startup_tab_bar.test.jsx", "tests/unit/pages_polish.test.js",
     ],
     related: [
       "workspace", "layers", "images", "platform", "compositing", "layout",
