@@ -1,7 +1,6 @@
 import { useScrubDrag } from "./use_scrub_drag.js";
 import PropTypes from "prop-types";
-import { useEffect, useId, useRef, useState } from "react";
-import { useI18n } from "../use_i18n.js";
+import { useEffect, useRef, useState } from "react";
 import { createEditorGestureTransaction } from "../../shared/editor-gesture-transaction.js";
 
 const NUMBER_INPUT_GESTURE_KEY = "bounded-number-input";
@@ -49,10 +48,11 @@ export default function BoundedNumberInput({
   precision = 0,
   scrubbable = true,
 }) {
-  const [draft, setDraft] = useState(String(value));
+  // Geometry can arrive as NaN/Infinity from a malformed document; never
+  // paint that into a field.
+  const safeValue = Number.isFinite(value) ? value : 0;
+  const [draft, setDraft] = useState(String(safeValue));
   const [invalid, setInvalid] = useState(false);
-  const errorId = useId();
-  const { t } = useI18n();
   const localInputRef = useRef(null);
   const setInputRef = (node) => {
     localInputRef.current = node;
@@ -62,10 +62,10 @@ export default function BoundedNumberInput({
       inputRef.current = node;
     }
   };
-  const draftRef = useRef(String(value));
+  const draftRef = useRef(String(safeValue));
   const focusedRef = useRef(false);
-  const committedValueRef = useRef(value);
-  const emittedValueRef = useRef(value);
+  const committedValueRef = useRef(safeValue);
+  const emittedValueRef = useRef(safeValue);
   const onCommitRef = useRef(onCommit);
   const transactionRef = useRef(null);
   const scrubStart = useRef(null);
@@ -79,9 +79,9 @@ export default function BoundedNumberInput({
 
   useEffect(() => {
     if (!focusedRef.current && scrubStart.current === null) {
-      const nextDraft = String(value);
-      committedValueRef.current = value;
-      emittedValueRef.current = value;
+      const nextDraft = String(safeValue);
+      committedValueRef.current = safeValue;
+      emittedValueRef.current = safeValue;
       if (draftRef.current !== nextDraft) {
         draftRef.current = nextDraft;
         setDraft(nextDraft);
@@ -101,8 +101,8 @@ export default function BoundedNumberInput({
 
   const normalize = (rawValue) => {
     const parsed = evaluateMathExpression(String(rawValue), committedValueRef.current);
-    const safeValue = Number.isFinite(parsed) ? parsed : value;
-    return Math.min(max, Math.max(min, roundToPrecision(safeValue)));
+    const nextValue = Number.isFinite(parsed) ? parsed : safeValue;
+    return Math.min(max, Math.max(min, roundToPrecision(nextValue)));
   };
 
   const emitValue = (nextValue) => {
@@ -166,7 +166,6 @@ export default function BoundedNumberInput({
   });
 
   return (
-    <>
     <input
       {...(!disabled && scrubbable ? scrub : {})}
       style={{ touchAction: "pan-y" }}
@@ -178,10 +177,9 @@ export default function BoundedNumberInput({
       ref={setInputRef}
       aria-label={ariaLabel}
       aria-invalid={invalid || undefined}
-      aria-errormessage={invalid ? errorId : undefined}
-      title={invalid ? t("editor.props.invalidNumber") : ariaLabel}
+      title={ariaLabel}
       disabled={disabled}
-      className={`${className ?? ""} ${invalid ? "ring-1 ring-rose-500/70" : ""}`}
+      className={`${className} ${invalid ? "ring-1 ring-rose-500/70" : ""}`}
       onFocus={(event) => {
         focusedRef.current = true;
         setInvalid(false);
@@ -272,12 +270,6 @@ export default function BoundedNumberInput({
         event.stopPropagation();
       }}
     />
-      {invalid ? (
-        <span id={errorId} role="alert" className="sr-only">
-          {t("editor.props.invalidNumber")}
-        </span>
-      ) : null}
-    </>
   );
 }
 
