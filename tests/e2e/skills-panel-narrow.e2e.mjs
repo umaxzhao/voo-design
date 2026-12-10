@@ -297,6 +297,27 @@ await withEditorBrowser(
       "retry applies the write",
     );
 
+    // Two toggles in the same task must both land in storage.
+    await page.getByTestId("agent-skills-search").fill("");
+    const toggleA = "agent-skill-preset-toggle-preset-frontend-design";
+    const toggleB = "agent-skill-preset-toggle-preset-emil-design-eng";
+    await page.evaluate(([a, b]) => {
+      document.querySelector(`[data-testid="${a}"]`).click();
+      document.querySelector(`[data-testid="${b}"]`).click();
+    }, [toggleA, toggleB]);
+    await page.waitForTimeout(150);
+    await page.reload();
+    await page.getByTestId("editor-top-bar").waitFor({ timeout: 30_000 });
+    await page.getByRole("button", { name: "Settings" }).first().click();
+    await page.waitForTimeout(300);
+    await page.getByText(/^MCP & Skills$|^MCP 与技能$/).first().click();
+    await page.waitForTimeout(300);
+    await page.getByTestId("mcp-skills-tab-skills").focus();
+    await page.keyboard.press("Enter");
+    await page.getByTestId("agent-skills-unified").waitFor({ timeout: 10_000 });
+    assert.equal(await page.getByTestId(toggleA).getAttribute("aria-pressed"), "false", "the first rapid toggle persisted");
+    assert.equal(await page.getByTestId(toggleB).getAttribute("aria-pressed"), "false", "the second rapid toggle persisted");
+
     console.log(`skills panel e2e passed at ${width}px`);
   },
   { mcpLink: false, openDocument: false, viewport: { width, height } },

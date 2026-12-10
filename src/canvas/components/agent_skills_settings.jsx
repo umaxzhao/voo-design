@@ -412,7 +412,10 @@ export default function AgentSkillsSettings() {
   // The failed write is kept so the user can retry it once storage recovers.
   const [failedWrite, setFailedWrite] = useState(null);
   const persist = (key, value, previous, apply) => {
+    const seq = (writeSeq.current += 1);
     persistSkillSetting(setSetting, key, value).then((ok) => {
+      // A newer write owns the state now; never roll it back from an old result.
+      if (seq !== writeSeq.current) return;
       const result = skillWriteResult(ok, { previous, next: value });
       if (!ok) {
         // Roll the optimistic UI state back so it matches what was stored.
@@ -427,7 +430,7 @@ export default function AgentSkillsSettings() {
   const retryPersist = () => {
     if (!failedWrite) return;
     const { key, value } = failedWrite;
-    const previous = key === AGENT_SKILLS_KEY ? skills : externalPacks;
+    const previous = key === AGENT_SKILLS_KEY ? skillsRef.current : externalPacks;
     const apply = key === AGENT_SKILLS_KEY ? setSkills : setExternalPacks;
     apply(value);
     setFailedWrite(null);
@@ -489,9 +492,15 @@ export default function AgentSkillsSettings() {
     }
   };
 
-  const save = (next) => {
+  // Rapid toggles in one task would all read the same render's `skills`, so the
+  // updater runs against the latest value kept in the ref.
+  const skillsRef = useRef(skills);
+  const writeSeq = useRef(0);
+  const save = (updater) => {
+    const next = typeof updater === "function" ? updater(skillsRef.current) : updater;
     const validated = validateAgentSkills(next);
-    const previous = skills;
+    const previous = skillsRef.current;
+    skillsRef.current = validated;
     setSkills(validated);
     persist(AGENT_SKILLS_KEY, validated, previous, setSkills);
   };
@@ -501,15 +510,15 @@ export default function AgentSkillsSettings() {
     try {
       const trimmedName = name.trim();
       const existing = skills.find((item) => item.name.toLowerCase() === trimmedName.toLowerCase());
-      save(
+      save((current) =>
         existing
-          ? skills.map((item) =>
+          ? current.map((item) =>
               item.id === existing.id
                 ? { ...item, name: trimmedName, description: description.trim(), content: content.trim() }
                 : item,
             )
           : [
-              ...skills,
+              ...current,
               {
                 id: makeSkillId(name),
                 name: trimmedName,
@@ -538,11 +547,11 @@ export default function AgentSkillsSettings() {
       const text = await file.text();
       const parsed = parseSkillMarkdown(text, file.name);
       const existing = skills.find((item) => item.name.toLowerCase() === parsed.name.toLowerCase());
-      save(
+      save((current) =>
         existing
-          ? skills.map((item) => (item.id === existing.id ? { ...item, ...parsed } : item))
+          ? current.map((item) => (item.id === existing.id ? { ...item, ...parsed } : item))
           : [
-              ...skills,
+              ...current,
               {
                 id: makeSkillId(parsed.name),
                 ...parsed,
@@ -559,7 +568,7 @@ export default function AgentSkillsSettings() {
 
   const handleToggle = (id, enabled) => {
     try {
-      save(skills.map((item) => (item.id === id ? { ...item, enabled } : item)));
+      save((current) => current.map((item) => (item.id === id ? { ...item, enabled } : item)));
       setError(null);
     } catch (err) {
       setError(skillErrorMessage(err));
@@ -590,7 +599,7 @@ export default function AgentSkillsSettings() {
     const next = skills[index + 1] ?? skills[index - 1] ?? null;
     pendingFocusRef.current = next ? `[data-testid="agent-skill-item-${next.id}"]` : '[data-testid="agent-skills-list"]';
     try {
-      save(skills.filter((item) => item.id !== id));
+      save((current) => current.filter((item) => item.id !== id));
       if (removed) saveExternalPacks(clearExternalPackForSkill(externalPacks, removed));
       setConfirmingId(null);
       setAnnouncement(t("agent.skills.removed"));
@@ -622,12 +631,12 @@ export default function AgentSkillsSettings() {
     if (preset.alwaysOn) return;
     const existing = skills.find((item) => item.id === preset.id);
     if (existing) {
-      save(skills.filter((item) => item.id !== preset.id));
+      save((current) => current.filter((item) => item.id !== preset.id));
       return;
     }
     try {
-      save([
-        ...skills,
+      save((current) => [
+        ...current,
         {
           id: preset.id,
           name: preset.name,
