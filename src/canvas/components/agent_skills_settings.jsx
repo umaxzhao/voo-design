@@ -44,6 +44,7 @@ import {
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillFileImport,
+  packRefreshNotice,
   packUpdateInfo,
   planSkillImport,
   persistSkillSetting,
@@ -567,7 +568,7 @@ export default function AgentSkillsSettings() {
     const next = setExternalSkillPackVersion(externalPacks, pack.id, pack.version);
     setExternalPacks(next);
     persist(EXTERNAL_SKILL_PACKS_KEY, next, previous, setExternalPacks, (ok) =>
-      setPackNotice({ id: pack.id, key: ok ? "agent.skills.packUpdated" : "agent.skills.packUpdateFailed" }),
+      setPackNotice({ id: pack.id, key: packRefreshNotice(info, ok) }),
     );
   };
 

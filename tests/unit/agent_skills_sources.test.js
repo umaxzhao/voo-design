@@ -23,6 +23,7 @@ import {
   nextCustomLimit,
   normalizeStoredSkills,
   pagingKeyAction,
+  packRefreshNotice,
   packUpdateInfo,
   parseSkillMarkdown,
   planSkillFileImport,
@@ -1410,5 +1411,14 @@ describe("skill error code documentation", () => {
       expect(en[key], `stale doc key ${key}`).toBeTruthy();
       expect(zh[key], `stale doc key ${key}`).toBeTruthy();
     }
+  });
+});
+
+describe("packRefreshNotice", () => {
+  it("maps the refresh result to one message", () => {
+    expect(packRefreshNotice({ state: "outdated" }, true)).toBe("agent.skills.packUpdated");
+    expect(packRefreshNotice({ state: "outdated" }, false)).toBe("agent.skills.packUpdateFailed");
+    expect(packRefreshNotice({ state: "current" }, true)).toBe("agent.skills.packCurrent");
+    expect(packRefreshNotice({ state: "unknown" }, false)).toBe("agent.skills.packUpdateFailed");
   });
 });

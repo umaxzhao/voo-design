@@ -55,6 +55,12 @@ export function setExternalSkillPackVersion(stored, id, version) {
   return next;
 }
 
+/** One message for the result of a manual pack refresh. */
+export function packRefreshNotice(info, ok) {
+  if (!ok) return "agent.skills.packUpdateFailed";
+  return info?.state === "outdated" ? "agent.skills.packUpdated" : "agent.skills.packCurrent";
+}
+
 /** Compares the installed pack version with the catalog version. */
 export function packUpdateInfo(pack, stored) {
   const entry = resolveExternalSkillPacks(stored)[pack?.id];
