@@ -78,6 +78,11 @@ function getStyleOrAttr(attrs, style, key, attrKey = key) {
 }
 
 /** Parses a numeric value, ignoring 'px' or other units. */
+/** SVG writing modes that set text vertically (vertical-rl, tb, tb-rl). */
+function isVerticalWriting(value) {
+  return /^(vertical|tb)/i.test(String(value ?? "").trim());
+}
+
 function parseNum(val, defaultVal = 0) {
   if (val == null) return defaultVal;
   const num = parseFloat(val);
@@ -1079,19 +1084,29 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (tag === "text") {
-      const positionedTspans = children.filter(
-        (c) => c.tag === "tspan" && (c.attrs.x !== undefined || c.attrs.y !== undefined),
-      );
+      // An inline tspan (style or font/paint override) needs its own text node
+      // even without x/y, so its style is not silently flattened away.
+      const tspanHasOverrides = (child) =>
+        child.tag === "tspan" &&
+        (child.attrs.x !== undefined ||
+          child.attrs.y !== undefined ||
+          child.attrs.style ||
+          ["font-size", "font-family", "font-weight", "fill", "stroke", "text-anchor", "writing-mode"].some(
+            (name) => child.attrs[name] !== undefined,
+          ));
+      const positionedTspans = children.filter(tspanHasOverrides);
       if (positionedTspans.length > 0) {
+        // Inline tspans flow from the previous one; x advances by its width.
+        let cursorX = attrs.x !== undefined ? parseNum(attrs.x, 0) : 0;
         for (const tspan of children.filter((c) => c.tag === "tspan")) {
           const tContent = (tspan.text || "").trim();
           if (!tContent) continue;
           const tAttrs = { ...attrs, ...tspan.attrs };
           const tStyle = parseInlineStyle(tAttrs.style);
           const tPaint = parsePaintProps(tAttrs, paint, defsMap);
-          const tx = parseNum(tAttrs.x, attrs.x ? parseNum(attrs.x, 0) : 0);
+          const tx = tspan.attrs.x !== undefined ? parseNum(tspan.attrs.x, 0) : cursorX;
           const ty = parseNum(tAttrs.y, attrs.y ? parseNum(attrs.y, 0) : 0);
-          const tFontSize = parseNum(tAttrs["font-size"] ?? tAttrs.fontSize ?? tStyle["font-size"] ?? tStyle.fontSize, 16);
+          const tFontSize = parseNum(tStyle["font-size"] ?? tStyle.fontSize ?? tAttrs["font-size"] ?? tAttrs.fontSize, 16);
           const tFontFamily = tAttrs["font-family"] ?? tAttrs.fontFamily ?? tStyle["font-family"] ?? tStyle.fontFamily;
           const cleanTFontFamily = tFontFamily ? tFontFamily.replace(/['"]/g, "").trim() : "sans-serif";
           const rawTFontWeight = tAttrs["font-weight"] ?? tAttrs.fontWeight ?? tStyle["font-weight"] ?? tStyle.fontWeight;
@@ -1126,6 +1141,10 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (tLetterSpacing) textNode.letterSpacing = tLetterSpacing;
           if (textAnchor === "middle") textNode.align = "center";
           else if (textAnchor === "end") textNode.align = "right";
+          if (isVerticalWriting(tAttrs["writing-mode"] ?? tStyle["writing-mode"])) {
+            textNode.direction = "vertical";
+          }
+          cursorX = tx + textWidth;
           textNode.opacity = tPaint.opacity;
           if (parentGroupId) textNode.parentId = parentGroupId;
           if (effectiveClipId) textNode.clipTo = effectiveClipId;
@@ -1174,6 +1193,9 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       if (letterSpacing) textNode.letterSpacing = letterSpacing;
       if (textAnchor === "middle") textNode.align = "center";
       else if (textAnchor === "end") textNode.align = "right";
+      if (isVerticalWriting(attrs["writing-mode"] ?? style["writing-mode"])) {
+        textNode.direction = "vertical";
+      }
       textNode.opacity = paint.opacity;
       if (parentGroupId) textNode.parentId = parentGroupId;
       if (effectiveClipId) textNode.clipTo = effectiveClipId;

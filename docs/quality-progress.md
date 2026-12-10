@@ -1481,3 +1481,11 @@ symbol `clip-path` 10×10、`transform="translate(5 5)"`、`opacity="0.5"`、内
 `visibility` 按 SVG 规则继承，且子节点可用 `visibility="visible"` 覆盖祖先的 `hidden`；`display:none` 直接移除整个子树（不可被子节点覆盖），普通 `<g>`、图形与 `<symbol>` 均统一处理。
 像素证据：祖先 `hidden` 中 `visibility="visible"` 的子矩形 `(15,15)=[224,72,63,255]`；同组未覆盖的矩形 `(45,15)`、
 `display:none` 分组 `(65,65)`、`display:none` 图形 `(15,65)` 均为 `[0,0,0,0]`。
+
+### SVG 文本导入
+
+- 内联 `tspan` 的 style（字号、填充等）现在生效：CSS 层叠中 style 优先于父元素的表现属性（此前父级 `font-size` 会覆盖 tspan 的 `style="font-size:20px"`）。
+- 无 x/y 的内联 tspan 不再被合并成一段普通文本，而是各自成节点并按前一段宽度推进 x，避免重叠。
+- `text-anchor` 在 tspan 上生效。
+- `writing-mode`（属性或 style，`vertical-rl`/`tb` 等）映射为文本的竖排方向。
+像素证据：`HH` tspan 20px 红色墨迹高 15px；竖排 `AB` 墨迹 8×21（高>宽），横排对照 16×9（宽>高）。

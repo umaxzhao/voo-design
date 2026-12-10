@@ -207,4 +207,40 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(combinedEvidence.outsideClip[3], 0, `combined outside clip=${combinedEvidence.outsideClip}`);
   assert.equal(combinedEvidence.beforeTransform[3], 0, `combined before transform=${combinedEvidence.beforeTransform}`);
   console.log("PASS symbol clip composes with nested opacity");
+
+  // SVG text: tspan inline size/paint, and vertical writing mode.
+  const textEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const inkBox = (svg, predicate = (data) => data[3] > 0) => {
+      const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+      engine.setDoc({ ...voo.document, isCanvasRoot: true });
+      engine.commitEditorDocument();
+      const canvas = engine.exportPngCanvas(1);
+      const context = canvas.getContext("2d");
+      const data = context.getImageData(0, 0, canvas.width, canvas.height).data;
+      let left = Infinity, top = Infinity, right = -1, bottom = -1;
+      for (let y = 0; y < canvas.height; y += 1) {
+        for (let x = 0; x < canvas.width; x += 1) {
+          const offset = (y * canvas.width + x) * 4;
+          if (!predicate(data.slice(offset, offset + 4))) continue;
+          left = Math.min(left, x); top = Math.min(top, y);
+          right = Math.max(right, x); bottom = Math.max(bottom, y);
+        }
+      }
+      return { width: right - left + 1, height: bottom - top + 1 };
+    };
+    const open = '<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80">';
+    return {
+      styled: inkBox(open + '<text x="10" y="40" font-size="10" fill="#000"><tspan style="font-size:20px;fill:#ff0000">HH</tspan></text></svg>',
+        (data) => data[0] > 150 && data[1] < 110 && data[3] > 0),
+      vertical: inkBox(open + '<text x="30" y="20" font-size="12" writing-mode="vertical-rl">AB</text></svg>'),
+      horizontal: inkBox(open + '<text x="30" y="20" font-size="12">AB</text></svg>'),
+    };
+  });
+  console.log("text pixels:", JSON.stringify(textEvidence));
+  assert.ok(textEvidence.styled.height >= 12, `styled tspan ink height=${textEvidence.styled.height}`);
+  assert.ok(textEvidence.vertical.height > textEvidence.vertical.width, `vertical=${JSON.stringify(textEvidence.vertical)}`);
+  assert.ok(textEvidence.horizontal.width > textEvidence.horizontal.height, `horizontal=${JSON.stringify(textEvidence.horizontal)}`);
+  console.log("PASS text keeps tspan size and stacks vertically");
 }, { mcpLink: true });
