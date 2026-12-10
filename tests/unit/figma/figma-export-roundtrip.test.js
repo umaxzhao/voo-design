@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { figBytesToVooFileStreaming, figmaMessageToPages } from "../../../src/canvas/figma/figma-to-voo.js";
 import { buildFigContainer } from "../../../src/canvas/figma/voo-to-fig.js";
 import { createFigmaExportTemplate, loadFigmaSchema } from "../../../src/canvas/figma/figma-schema.js";
+import { encodeBinarySchema, encodeKiwiMessage } from "../../../src/canvas/figma/fig-kiwi-writer.js";
 import { parseFigFile, serializeFigArchive, serializeFigFile } from "../../../src/canvas/figma/fig-file.js";
 
 const summary = (doc) => (doc.nodes ?? []).map((n) => `${n.name}:${n.kind}:${n.blendMode ?? "source-over"}`).sort();
@@ -397,6 +398,30 @@ it("reads a large document back whole", async () => {
   const back = await figBytesToVooFileStreaming(bytes);
   expect(back.vooFile.document.nodes.length).toBe(nodes.length);
   expect(back.warnings).toEqual([]);
+});
+
+it("reads an uncompressed container as well as a compressed one", async () => {
+  const guid = (localID) => ({ sessionID: 0, localID });
+  const message = { nodeChanges: [
+    { guid: guid(0), type: "DOCUMENT", name: "Doc" },
+    { guid: guid(1), parentIndex: { guid: guid(0), position: "!" }, type: "CANVAS", name: "Page" },
+    { guid: guid(2), parentIndex: { guid: guid(1), position: "!" }, type: "RECTANGLE", name: "Box",
+      transform: { m00: 1, m01: 0, m02: 0, m10: 0, m11: 1, m12: 0 }, size: { x: 10, y: 10 } },
+  ] };
+  const schema = await loadFigmaSchema();
+  const schemaBytes = encodeBinarySchema(schema);
+  const messageBytes = encodeKiwiMessage(schema, "Message", message);
+  const magic = new TextEncoder().encode("fig-kiwi");
+  const raw = new Uint8Array(magic.length + 4 + 4 + schemaBytes.length + 4 + messageBytes.length);
+  const view = new DataView(raw.buffer);
+  raw.set(magic, 0); view.setUint32(8, 106, true);
+  view.setUint32(12, schemaBytes.length, true); raw.set(schemaBytes, 16);
+  view.setUint32(16 + schemaBytes.length, messageBytes.length, true); raw.set(messageBytes, 20 + schemaBytes.length);
+  const parsed = await parseFigFile(raw);
+  expect(parsed.message.nodeChanges).toHaveLength(3);
+  expect((await figBytesToVooFileStreaming(raw)).vooFile.document.nodes.map((n) => n.name)).toContain("Box");
+  // The compressed container is much smaller for the same content.
+  expect((await serializeFigFile(parsed)).length).toBeLessThan(raw.length / 2);
 });
 
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
