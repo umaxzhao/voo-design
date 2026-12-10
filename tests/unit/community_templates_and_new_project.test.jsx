@@ -287,6 +287,12 @@ describe("Community Templates and New Project Workbench Experience", () => {
     expect(main[0]).toContain("overflow-y-auto");
   });
 
+  it("offers the file picker that replaces drag and drop for keyboard users", () => {
+    const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
+    expect(html).toContain('type="file"');
+    expect(html).toMatch(/accept="[^"]*\.voo/);
+  });
+
   it("keeps generation settings behind one advanced entry", () => {
     const html = renderToStaticMarkup(React.createElement(WelcomeDashboard));
     expect(html).toContain('aria-label="生成设置"');
