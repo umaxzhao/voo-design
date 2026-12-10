@@ -48,6 +48,27 @@ await withEditorBrowser(async ({ page }) => {
     if (!seen.has(name)) throw new Error(`Control is not keyboard reachable: ${name}`);
   }
 
+  // Format switching with the keyboard: PNG then SVG.
+  const formatState = () => page.evaluate(() => ({
+    filename: document.querySelector('[data-testid="design-export-filename"]')?.textContent?.trim(),
+    pressed: [...document.querySelectorAll('[role="dialog"] button[aria-pressed="true"]')].map((button) => button.textContent.trim()),
+  }));
+  const png = page.getByRole("button", { name: /^PNG/ }).first();
+  await png.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const pngState = await formatState();
+  const svg = page.getByRole("button", { name: /^SVG$/ }).first();
+  await svg.focus();
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  const svgState = await formatState();
+  console.log(JSON.stringify({ pngState, svgState }));
+  if (!pngState.pressed.includes("PNG (lossless)")) throw new Error(`PNG was not selected: ${JSON.stringify(pngState)}`);
+  if (!/\.png$/.test(pngState.filename ?? "")) throw new Error(`PNG filename is wrong: ${pngState.filename}`);
+  if (!svgState.pressed.includes("SVG") || svgState.pressed.includes("PNG (lossless)")) throw new Error(`SVG was not selected: ${JSON.stringify(svgState)}`);
+  if (!/\.svg$/.test(svgState.filename ?? "")) throw new Error(`SVG filename is wrong: ${svgState.filename}`);
+
   await page.keyboard.press("Escape");
   await page.waitForTimeout(300);
   const afterEscape = await page.evaluate(() => ({
