@@ -1,0 +1,32 @@
+import assert from "node:assert/strict";
+import { withEditorBrowser } from "./editor-browser-fixture.mjs";
+
+await withEditorBrowser(async ({ page }) => {
+  const modifier = process.platform === "darwin" ? "Meta" : "Control";
+  await page.evaluate(async () => {
+    const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
+    const e = window.__vooEditor;
+    e.setDoc({ ...e.getDocument(), isCanvasRoot: true, nodes: [{ ...createRectNode({ x: 100, y: 100, width: 80, height: 60 }), id: "target", name: "Target" }] });
+    e.selectExactly(["target"]);
+    document.querySelector('[data-testid="editor-pages"] canvas')?.focus?.();
+  });
+  await page.waitForTimeout(250);
+  await page.keyboard.press("Shift+L");
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.__vooEditor.getTool()), "arrow", "Shift+L is the Arrow tool");
+  assert.equal(await page.evaluate(() => Boolean(window.__vooEditor.getNode("target").locked)), false, "Shift+L does not lock");
+  await page.keyboard.press(`${modifier}+Shift+L`);
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => Boolean(window.__vooEditor.getNode("target").locked)), true, "Cmd/Ctrl+Shift+L locks");
+  await page.evaluate(() => window.__vooEditor.undo());
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => Boolean(window.__vooEditor.getNode("target").locked)), false, "lock undoes");
+
+  await page.keyboard.press(`${modifier}+/`);
+  await page.waitForTimeout(300);
+  const sheet = page.getByRole("dialog");
+  await sheet.waitFor();
+  assert.equal(await sheet.getByText("⇧L", { exact: true }).count() > 0, true, "cheatsheet lists ⇧L");
+  assert.equal(await sheet.getByText("Arrow", { exact: true }).count() > 0, true, "cheatsheet lists Arrow");
+  console.log(JSON.stringify({ passed: ["⇧L switches to Arrow", "⇧L does not lock", "modified Shift+L locks and undoes", "cheatsheet shows ⇧L Arrow"] }));
+});
