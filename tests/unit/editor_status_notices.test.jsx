@@ -10,7 +10,7 @@ const base = { t, setPersistQuota: () => {}, setAiErrorText: () => {},
 describe("EditorStatusNotices import warnings", () => {
   it("shows a notice for skipped import content", () => {
     const html = renderToStaticMarkup(
-      <EditorStatusNotices {...base} importNotice={["use-external-href"]} />,
+      <EditorStatusNotices {...base} importNotice={{ reasons: ["use-external-href"], extra: 2 }} />,
     );
     expect(html).toContain('role="status"');
     expect(html).toContain("editor.importWarning");
@@ -18,7 +18,7 @@ describe("EditorStatusNotices import warnings", () => {
 
   it("lists each reason in an expandable block", () => {
     const html = renderToStaticMarkup(
-      <EditorStatusNotices {...base} importNotice={["use-external-href"]} />,
+      <EditorStatusNotices {...base} importNotice={{ reasons: ["use-external-href"], extra: 2 }} />,
     );
     expect(html).toContain("<details");
     expect(html).toContain("<summary");

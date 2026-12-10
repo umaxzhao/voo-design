@@ -17,7 +17,7 @@ describe("import warnings store", () => {
     const offFirst = subscribeImportWarnings(first);
     const offSecond = subscribeImportWarnings(second);
     window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: ["use-missing-target"] } }));
-    expect(getImportWarnings()).toEqual(["use-missing-target"]);
+    expect(getImportWarnings()).toMatchObject({ reasons: ["use-missing-target"] });
     expect(first).toHaveBeenCalled();
     expect(second).toHaveBeenCalled();
     offFirst();
@@ -29,9 +29,31 @@ describe("import warnings store", () => {
     const { subscribeImportWarnings, getImportWarnings } = await load();
     const off = subscribeImportWarnings(() => {});
     window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: ["a"] } }));
-    expect(getImportWarnings()).toEqual(["a"]);
+    expect(getImportWarnings()).toMatchObject({ reasons: ["a"] });
     vi.advanceTimersByTime(8000);
     expect(getImportWarnings()).toBeNull();
+    off();
+  });
+});
+
+describe("import warnings queue", () => {
+  it("keeps reasons from several imports", async () => {
+    const { subscribeImportWarnings, getImportWarnings } = await load();
+    const off = subscribeImportWarnings(() => {});
+    window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: ["use-external-href"] } }));
+    window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: ["use-missing-target", "use-external-href"] } }));
+    expect(getImportWarnings().reasons).toEqual(["use-external-href", "use-missing-target"]);
+    expect(getImportWarnings().extra).toBe(0);
+    off();
+  });
+
+  it("counts what does not fit and says how many are left", async () => {
+    const { subscribeImportWarnings, getImportWarnings } = await load();
+    const off = subscribeImportWarnings(() => {});
+    const many = Array.from({ length: 14 }, (_, index) => `reason-${index}`);
+    window.dispatchEvent(new CustomEvent("voo:import-warnings", { detail: { warnings: many } }));
+    expect(getImportWarnings().reasons).toHaveLength(10);
+    expect(getImportWarnings().extra).toBe(4);
     off();
   });
 });

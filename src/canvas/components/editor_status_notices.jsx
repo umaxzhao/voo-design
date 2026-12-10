@@ -50,21 +50,24 @@ export default function EditorStatusNotices({
           </div>
         ) : null}
 
-        {importNotice?.length ? (
+        {importNotice?.reasons?.length ? (
           <details
             role="status"
             data-testid="editor-import-notice"
             className="absolute top-28 left-1/2 z-50 -translate-x-1/2 rounded-xl bg-surface-raised px-3 py-2 text-[11px] text-amber-300 shadow-pop"
           >
             <summary className="cursor-pointer">
-              {t("editor.importWarning", { count: importNotice.length })}
+              {t("editor.importWarning", { count: importNotice.reasons.length + (importNotice.extra ?? 0) })}
             </summary>
             <ul className="mt-1 flex flex-col gap-0.5 text-[10px] text-amber-200/80">
-              {importNotice.map((reason) => (
+              {importNotice.reasons.map((reason) => (
                 <li key={reason}>
                   {t(`editor.importWarningReason.${reason}`)}
                 </li>
               ))}
+              {importNotice.extra > 0 ? (
+                <li>{t("editor.importWarningMore", { count: importNotice.extra })}</li>
+              ) : null}
             </ul>
           </details>
         ) : null}
@@ -208,6 +211,6 @@ EditorStatusNotices.propTypes = {
   regionHint: PropTypes.string,
   regionHintTone: PropTypes.string,
   regionHintFading: PropTypes.bool,
-  importNotice: PropTypes.arrayOf(PropTypes.string),
+  importNotice: PropTypes.shape({ reasons: PropTypes.arrayOf(PropTypes.string), extra: PropTypes.number }),
   t: PropTypes.func.isRequired,
 };

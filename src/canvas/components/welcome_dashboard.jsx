@@ -318,7 +318,7 @@ export default function WelcomeDashboard() {
         )}
 
         <WelcomeOpenNotice t={t} notice={openNotice} />
-        <WelcomeImportNotice t={t} warnings={importWarnings} />
+        <WelcomeImportNotice t={t} notice={importWarnings} />
 
         {/* =================== TAB 1: RECENTS =================== */}
         {activeTab === "recents" && (

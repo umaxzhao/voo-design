@@ -14,8 +14,10 @@ export function useImportWarnings() {
 }
 
 /** Welcome-page copy of the import notice, shown even when no editor is open. */
-export function WelcomeImportNotice({ t, warnings }) {
-  if (!warnings?.length) return null;
+export function WelcomeImportNotice({ t, notice }) {
+  const warnings = notice?.reasons ?? [];
+  const extra = notice?.extra ?? 0;
+  if (!warnings.length) return null;
   return (
     <details
       data-testid="welcome-import-notice"
@@ -28,6 +30,7 @@ export function WelcomeImportNotice({ t, warnings }) {
         {warnings.map((reason) => (
           <li key={reason}>{t(`editor.importWarningReason.${reason}`)}</li>
         ))}
+        {extra > 0 ? <li>{t("editor.importWarningMore", { count: extra })}</li> : null}
       </ul>
     </details>
   );

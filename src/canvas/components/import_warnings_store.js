@@ -14,8 +14,18 @@ const emit = () => {
   for (const listener of listeners) listener();
 };
 
+/** Beyond this the notice summarises instead of listing every reason. */
+const MAX_REASONS = 10;
+
 function show(warnings) {
-  current = warnings?.length ? warnings : null;
+  if (!warnings?.length) return;
+  // Several imports may land before the notice expires: merge them, keeping
+  // the first order and counting whatever does not fit.
+  const merged = [...new Set([...(current?.reasons ?? []), ...warnings])];
+  current = {
+    reasons: merged.slice(0, MAX_REASONS),
+    extra: Math.max(0, merged.length - MAX_REASONS),
+  };
   if (timer) clearTimeout(timer);
   timer = null;
   if (current) {
