@@ -676,6 +676,8 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
   validateTree?.(svgTree);
   const defsMap = buildDefsMap(svgTree);
   const nodes = [];
+  /** Non-fatal import problems, keyed so one cause is reported once. */
+  const warnings = new Set();
 
   const svgAttrs = svgTree.attrs || {};
   let vbX = 0;
@@ -1328,6 +1330,11 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
 
     if (tag === "use") {
       const href = attrs.href || attrs["xlink:href"];
+      // A <use> can only inline a target from this document; an external
+      // file would need a fetch the importer does not do.
+      if (href && !href.startsWith("#") && !href.startsWith("data:")) {
+        warnings.add("use-external-href");
+      }
       if (href && href.startsWith("#")) {
         const target = defsMap.get(href.slice(1));
         if (target && !activeUseTargets.has(target)) {
@@ -1917,6 +1924,7 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
 
   return {
     nodes,
+    warnings: [...warnings],
     bounds,
     viewBox: { x: vbX, y: vbY, width: vbWidth, height: vbHeight },
     width: vbWidth || bounds.width,

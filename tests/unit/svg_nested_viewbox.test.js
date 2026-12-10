@@ -910,3 +910,25 @@ describe("pen path default fill rule", () => {
     expect(node.fillRule).toBeUndefined();
   });
 });
+
+describe("external <use> targets", () => {
+  it("ignores an external use href and warns", () => {
+    const result = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<use href="other.svg#icon" x="10" y="10"/></svg>',
+    );
+    expect(result.nodes).toEqual([]);
+    expect(result.warnings).toContain("use-external-href");
+  });
+
+  it("warns once per external href and keeps the rest of the drawing", () => {
+    const result = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<use href="https://cdn.example.test/icons.svg#a"/>' +
+        '<use href="https://cdn.example.test/icons.svg#a"/>' +
+        '<rect x="1" y="2" width="3" height="4"/></svg>',
+    );
+    expect(result.warnings.filter((warning) => warning === "use-external-href")).toHaveLength(1);
+    expect(result.nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 1, y: 2 });
+  });
+});
