@@ -1,0 +1,249 @@
+# VOO 编辑器性能基线
+
+> 生成日期：2026-12-11 · Worktree：`umaxzhao/voo-perf-baseline` @ `617f2806`
+> 本报告只记录测量，不改产品代码。FIG 导入/导出的基准脚本位于本机
+> `/tmp/voo-perf/fig_bench.mjs`（不进入仓库），画布与引擎指标复用仓库现有
+> harness：`tests/e2e/canvas_fps.e2e.mjs`、`tests/e2e/canvas-large-document.e2e.mjs`、
+> `tests/unit/canvas_perf_benchmark.test.js`。
+
+## 结论摘要
+
+- **10000 节点 FIG 导入**：场景映射稳态中位数 **72.6 ms**，但把最终场景
+  `structuredClone` 到编辑器一侧还要 **254.1 ms**，合计约 **327 ms**，是映射本身的 3.5 倍。
+- **10000 节点 FIG 导出**：生产归档路径约 **153 ms**，其中 Kiwi 编码 + 压缩约
+  **139 ms（约 91%）**；`fig-kiwi-writer.js` 占 profile 采样自时间的 **75.2%**。
+  这是单项最值得先优化的热点。
+- **画布 500 图层平移**：M4 Pro 硬件 GPU 上 **60 FPS**（vsync 上限，p95 16.8 ms）；
+  软件光栅（SwiftShader）回退时 **28.35 FPS**（p95 50 ms）。500 与 5000 图层在硬件
+  GPU 上都被 vsync 封顶，说明当前相机缓存路径已经够快，剩余成本在软件光栅与大文档拖拽。
+- **内存峰值**：10000 节点单次导入进程 RSS 高水位 **+150.9 MB**；连续 5 次导入
+  **+427.8 MB** 不归还。导出连续 5 次 **+353.4 MB**。GC 后保留堆只有约 **4.8 MB**，
+  因此这是瞬时分配/分配器高水位，不是已确认的泄漏。
+- 现有 canvas harness 在本机多数 CPU 指标比仓库里提交的 Linux Xeon 基线快
+  3–17 倍（例如 20k 索引构建 94.71 → 24.50 ms，命中测试 39.19 → 6.25 µs；
+  视口裁剪持平或略慢，属噪声）。
+  **这是硬件对照，不是代码回归或优化结论。**
+
+## 1. 环境与口径
+
+| 项目 | 值 |
+| --- | --- |
+| 主机 | Mac mini (Mac16,11)，Apple M4 Pro，12 核，24 GB |
+| 系统 | macOS（Darwin 25.5.0，arm64） |
+| Node / npm | v24.22.3 / 11.19.1 |
+| 浏览器 | Playwright 1.64.1，Chromium 156.0.8078.4，headless，1440×1000，DPR 1 |
+| 画布 GPU | 默认硬件 GPU；对照组为 `--use-angle=swiftshader --enable-unsafe-swiftshader` |
+| 版本 | `voo-design` 1.0.0-beta.16，HEAD `617f2806` |
+
+### BEFORE / AFTER 的含义
+
+任务要求“每个数字给前后对照”，但本任务同时要求**不改产品代码**，所以这里没有
+“优化前 vs 优化后”的代码对照。所有 BEFORE/AFTER 都是**同一份代码在两种运行条件
+下的对照**，每张表都写明具体含义：
+
+- FIG 导入/导出：**BEFORE = 冷启动首轮**（新进程：模块加载、schema 编译、JIT），
+  **AFTER = 稳态中位数**（同一进程 5 轮）。
+- 画布 FPS：**BEFORE = 默认硬件 GPU**，**AFTER = 软件光栅回退**（SwiftShader）。
+- 引擎指标：**BEFORE = 仓库已提交的 Linux Xeon 基线**，**AFTER = 本机 M4 Pro 复跑**；
+  只用于说明主机差异，不能用来判断代码变化。
+
+### 测量方式与限制
+
+- FIG 夹具：用生产 Kiwi schema 生成 10 个 Frame × 10 个 Group × 叶子的文档
+  （矩形/椭圆/文本混合），经 `serializeFigArchive` 写成真实 `.fig` 压缩包。
+- 导入：`figBytesToVooFileStreaming`（生产导入路径；Node 下同线程执行）。
+  每个尺寸在新进程中跑 5 轮，第 1 轮为冷启动，其余取中位数；另测一次
+  `structuredClone(vooFile)` 作为 worker→编辑器传输的代理。
+- 导出：先导入一次取得 `figSource` 与 `sceneDoc`，再测
+  `buildFigContainer`、`serializeFigFile`、`serializeFigArchive`（生产保存路径）。
+- 内存：`process.resourceUsage().maxRSS` 是进程峰值 RSS 高水位；`heapUsed`
+  在 `--expose-gc` 下强制 GC 后读取。分别记录单次操作峰值和连续 5 次高水位。
+- 这些都是单机单次会话的 wall-clock 数字，机器上可能有其他进程；同一场景
+  不同进程间波动约 ±15%，应看量级和前后差值，不要当微基准。
+- Node 测量不包含 Web Worker 的 postMessage/结构化克隆的真实浏览器开销、
+  图片资源持久化、React 渲染和首帧绘制；FPS 测量不包含真实鼠标输入延迟。
+- FPS harness 在测量全部完成后，其 GPU 预览像素一致性检查失败
+  （`GPU preview mismatch: {"x":-10,"fill":"#ff6633"}`），因此命令退出码为 1；
+  FPS 数据在失败前已经采集完成。这是当前 harness/渲染路径的问题，另行报告。
+
+## 2. 大文档夹具
+
+| 节点数 | Kiwi nodeChanges | `.fig` 归档字节 | 导入后场景图层 | 导出 `.fig` 字节 |
+| ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 999 | 39,052 | 1,007 | 40,248 |
+| 5,000 | 5,000 | 74,505 | 5,008 | 86,365 |
+| 10,000 | 10,000 | 118,852 | 10,008 | 148,418 |
+
+场景图层比输入多，因为 Frame 背景层等会被导入为独立图层。夹具是合成文档，
+不是真实 Figma 文件；文本使用 `Inter`，无图片资源。
+
+## 3. FIG 导入
+
+| 节点 | BEFORE 冷启动 ms | AFTER 稳态中位数 ms | 最小值 ms | p95 ms | 传输 clone ms | 单次峰值 RSS Δ MB | 连续 5 次高水位 Δ MB | GC 后保留堆 MB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 54.5 | 14.6 | 14.2 | 54.5 | 25.6 | 33.7 | 75.9 | 4.3 |
+| 5,000 | 97.7 | 46.4 | 36.0 | 97.7 | 122.1 | 79.9 | 273.6 | 4.3 |
+| 10,000 | 141.6 | 72.6 | 64.9 | 141.6 | 254.1 | 150.9 | 427.8 | 4.4 |
+
+- 冷启动固定成本约 35–55 ms（模块加载 + schema 编译 + JIT），在 1,000 节点时占主导。
+- 稳态映射近似线性，约 **7–15 ms / 1000 节点**。
+- **传输 clone 约 25 ms / 1000 节点，且在 10000 节点时是映射本身的 3.5 倍**，
+  是导入体验的最大单项。
+- 订阅 chunk（`onChunk` + 800 节点分块，10000 节点）：稳态中位数 **82.3 ms**
+  （vs 72.6 ms，约 +13%），首块 **50.3 ms**，共 13 块。不订阅时 worker 不发送
+  chunk；真实编辑器的分块传输收益需要在浏览器里另测。
+
+### 阶段分解（冷启动单轮，ms）
+
+| 节点 | 解包 ZIP | Kiwi 解码 | 拓扑/实例索引 | 节点映射 | 合计 |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 8.1 | 29.8 | 3.9 | 14.3 | 56.1 |
+| 5,000 | 8.5 | 37.5 | 9.8 | 39.4 | 95.2 |
+| 10,000 | 8.9 | 44.3 | 16.9 | 73.7 | 143.6 |
+
+Kiwi 解码有约 30 ms 的固定成本（schema 编译），节点映射随规模增长最快。
+
+## 4. FIG 导出
+
+| 节点 | BEFORE 冷启动 ms | AFTER 稳态总 ms | 构建容器 ms | Kiwi 序列化 ms | 归档（含再次序列化 + ZIP）ms | 输出 KB | 连续 5 次峰值 RSS Δ MB |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 48.6 | 39.1 | 2.0 | 17.8 | 19.4 | 39.3 | 80.0 |
+| 5,000 | 174.7 | 153.5 | 7.2 | 71.8 | 73.2 | 84.3 | 252.7 |
+| 10,000 | 326.7 | 286.9 | 13.9 | 134.5 | 139.2 | 145.0 | 353.4 |
+
+> 表中“稳态总”为 `构建 + 序列化 + 归档`；由于归档内部会再次序列化，生产实际
+> 耗时是 **构建 + 归档 ≈ 21.4 / 80.4 / 153.1 ms**（1k/5k/10k）。ZIP 与元数据的
+> 边际成本只有约 **1.6 / 1.4 / 4.7 ms**，导出时间几乎全是 Kiwi 编码。
+
+- 导出近似线性，约 **29–31 ms / 1000 节点**（生产路径）。
+- 冷启动多出约 10–40 ms JIT/模块成本。
+- 与导入映射（约 7–15 ms / 1000 节点）相比，**导出每节点贵 2–4 倍**。
+
+## 5. 画布 500 图层 FPS
+
+场景：500 个矩形（默认）或混合场景（图片、嵌套 Frame、阴影），`zoomToFit` 后
+全可见，连续 3 秒正弦平移/缩放/拖动。`avgFps` 是 rAF 回调节奏，不是 GPU 呈现帧数。
+
+| 场景 | BEFORE 硬件 GPU FPS | AFTER 软件光栅 FPS | 软件 p95 帧间隔 ms | 硬件 p95 帧间隔 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 500 图层 · 平移 | 60.0 | 28.35（复跑 33.96） | 50.0 | 16.8 |
+| 500 图层 · 缩放 | 60.0 | 31.16 | 50.0 | 16.7 |
+| 500 图层 · 拖动 | 60.0 | 27.18 | 66.6 | 16.7 |
+
+- 硬件 GPU 下 500 图层的三种场景全部 60 FPS（181 帧 / 3.0 s），混合场景同样 60 FPS：
+  已被 vsync 封顶，**500 图层不是当前硬件上的瓶颈**。
+- 软件光栅回退时降到 27–34 FPS，p95 帧间隔 50–67 ms，说明成本主要是原生光栅/合成，
+  不是 JS（每帧 `updateMs` 只有 0.02–0.1 ms）。
+- 5,000 图层对照：硬件平移 60 FPS，软件平移 34.81 FPS（p95 33.4 ms）。
+- 5,000 图层手柄拖拽（`canvas-large-document.e2e.mjs`，通过）：
+  帧间隔 p50 16.7 / p95 50 / max 83.3 ms，长任务 3 个（p95 92 ms，max 92 ms），
+  事件到帧 p95 32 ms / max 55.8 ms。大文档拖拽仍有可感知卡顿。
+
+## 6. 现有 canvas harness 的引擎指标（环境对照）
+
+`npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
+括号内是仓库已提交的 AFTER 基线（Linux Xeon，2026-10-23）。
+
+| 用例 | 文档构建 ms | 索引构建 ms | 视口裁剪 ms | 命中测试 µs | 批量更新 ms/tick | 顺序更新 ms/tick | 相机 1500 次 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1,000 | 5.84 (25.71) | 2.69 (12.03) | 0.032 (0.140) | 2.46 (11.06) | 0.073 (0.221) | 1.156 (6.480) | 0.76 (1.62) |
+| 5,000 | 11.85 (82.68) | 8.93 (25.39) | 0.062 (0.048) | 2.93 (13.27) | 0.238 (3.012) | 6.909 (132.228) | 0.40 (0.93) |
+| 20,000 | 28.18 (286.88) | 24.50 (94.71) | 0.029 (0.044) | 6.25 (39.19) | 0.881 (12.067) | 30.183 (524.952) | 0.30 (2.06) |
+| 500 图 + 4500 矩形 | 4.09 (104.21) | 5.65 (18.73) | 0.024 (0.053) | 1.99 (11.71) | 0.206 (2.582) | 5.790 (119.467) | 0.09 (0.17) |
+
+这批数字的结论只有两个：本机引擎 CPU 路径很快；以及**批量 `updateNodes`
+在 20k 时比逐节点 `updateNode` 快约 34 倍**（0.881 vs 30.183 ms/tick）。
+不要把括号内外的差值当成代码优化收益。
+
+## 7. 最慢的 3 个热点
+
+Profile：Node `--cpu-prof`，10,000 节点，导入 10 轮 + 导出 10 轮，自时间汇总。
+百分比是占全部采样（含 idle）的比例。
+
+### #1 FIG 导出：Kiwi 编码器 `fig-kiwi-writer.js`
+
+- 依据：10000 节点生产导出约 **153 ms**，其中约 **139 ms** 是序列化 + 归档。
+- Profile 自时间：`writeDefinition` **36.5%**、字段循环匿名函数 **11.4%**、
+  `writeVarFloat` **10.7%**、`writeSingle` **7.0%**、`TextEncoder.encode` 3.7%、
+  GC 3.6% → 整个文件占 **75.2%** 的采样。
+- 原因（读代码确认）：`ByteWriter` 用 JS 数组逐字节 `push`；每个字段都通过
+  `schema.definitions[type]` 动态分派；ENUM 每次线性 `find`；`forEach` 闭包和
+  每值 `new Float32Array/Int32Array`。
+- 建议：加载 schema 时预编译“定义 → 字段计划”，ENUM 建 name→value Map；
+  `ByteWriter` 改为可增长 `Uint8Array` + `DataView`；内联标量写入；
+  复用 `Float32Array` 视图。输出必须字节一致（现有 round-trip 测试可验证）。
+
+### #2 FIG 导入：最终场景传输 `structuredClone` + GC/逐节点分配
+
+- 依据：10000 节点映射稳态 **72.6 ms**，而 `structuredClone(vooFile)` **254.1 ms**；
+  约 **25 ms / 1000 图层**。
+- Profile 自时间：`structuredClone` **20.1%**、GC **19.1%**、`decodeDefinition` 7.2%、
+  `createDefaultAdjustments` **6.1%**、`buildTopLevel` 2.7%、`solidPaintHex` 1.9%。
+- 原因：worker 的 COMPLETE 消息携带整页场景，复制成本高于映射；每个节点
+  `getBaseDefaults()` 都新建一个 45 键的 adjustments 对象；导入过程产生大量
+  短命对象，GC 占近两成。
+- 建议：只订阅真正消费的 chunk、按页增量发布、资源用 transferable；
+  `getBaseDefaults` 共享不可变默认 adjustments（或惰性创建），减少每节点临时对象。
+  验收要同时看图层数/像素一致性和峰值 RSS。
+
+### #3 画布：软件光栅回退与大文档拖拽
+
+- 依据：500 图层硬件 GPU 全场景 60 FPS，但软件光栅平移 **28.35–33.96**、缩放
+  **31.16**、拖动 **27.18** FPS（p95 50–66.6 ms）；5000 图层拖拽 p95 50 ms、
+  最长长任务 92 ms。
+- 原因：JS 每帧更新只有 0.02–0.1 ms，瓶颈在原生光栅/合成（软件渲染）和
+  大文档拖拽时的完整重绘/命中路径，不在文档操作。
+- 建议：先把压力测试从 500 提升到 5k/20k 并覆盖文本、矢量、蒙版、效果的真实
+  文档，再针对拖拽/缩放（不是已缓存的平移）做局部重绘或分层缓存。修复 FPS
+  harness 的 Skia 预览像素不一致后，才能做 Canvas2D vs Skia 的可信对照。
+
+次要热点：Kiwi 解码 `decodeDefinition`（导入 7.2%）与 `createDefaultAdjustments`
+（导入 6.1%）。
+
+## 8. 建议优化顺序
+
+| 优先级 | 目标 | 依据 | 预期收益 | 验证 |
+| --- | --- | --- | --- | --- |
+| P0 | 重写 Kiwi writer（预编译字段计划、Uint8Array 缓冲） | 导出 75% 采样，10k 约 139 ms | 导出的主要 CPU 时间 | 字节级 round-trip；10k 导出复测 |
+| P0 | 消除导入完成时的整页 `structuredClone`（分块/按页/transferable） | 10k 254 ms，> 映射 3.5 倍 | 导入交互延迟与峰值内存 | 图层/像素一致性；clone 与 RSS |
+| P1 | 降低导入逐节点分配（共享默认 adjustments、惰性字段） | GC 19.1%，默认对象 6.1% | GC 与峰值 RSS | 10k 导入中位数/RSS |
+| P1 | 预编译 Kiwi 解码定义 | 导入 7.2% | 导入固定成本（1k 时明显） | 导入回归 |
+| P1 | 画布 5k/20k 真实混合文档的拖拽/缩放压测（含软件回退） | 500 层硬件已封顶；拖拽 p95 50 ms | 找出真正的绘制瓶颈 | FPS harness、long task、p95 |
+| P2 | 把剩余逐节点更新改为批量 `updateNodes` | 20k 批量快 34× | 编辑/Agent 多选操作 | 引擎单测 + 交互 |
+| P2 | 修复 FPS harness 的 Skia 预览像素不一致 | 每次 FPS 运行退出码 1 | 后续 Skia A/B 可信 | 现有 harness 通过 |
+
+## 9. 已知问题与缺口
+
+- **FPS harness 退出码 1**：测量完成后 `verifySkiaRectPreview` 报
+  `GPU preview mismatch: {"x":-10,"fill":"#ff6633"}`。FPS 数字有效，
+  但该像素一致性问题需要单独排查。
+- 夹具是合成的 Kiwi 文档，不是真实 `.fig`；没有图片资源、变量、实例或复杂蒙版。
+- Node 导入/导出不含浏览器 Worker IPC、UI 渲染、图片持久化和用户输入延迟；
+  `structuredClone` 只是传输成本的代理。
+- FPS 是 headless Chromium + vsync 下的回调节奏，不是 GPU 呈现帧；软件模式是
+  环境对照，不代表用户机器。没有做 Canvas2D vs Skia 的对照。
+- 内存是进程 RSS 高水位与 GC 后堆，不是完整内存剖析；不构成泄漏证明。
+- 只有一台主机（M4 Pro），没有跨平台复测。
+
+## 10. 复现
+
+```sh
+# 依赖与浏览器（一次）
+npm ci
+npx playwright install chromium
+
+# FIG 夹具 + 导入/导出（本地脚本，不入库）
+node /tmp/voo-perf/fig_bench.mjs --command fixture --nodes 1000,5000,10000
+node --expose-gc /tmp/voo-perf/fig_bench.mjs --command import --n 10000 --mode plain --reps 5
+node --expose-gc /tmp/voo-perf/fig_bench.mjs --command export --n 10000 --mode archive --reps 5
+
+# 画布 FPS（500 图层；硬件与软件光栅）
+VOO_FPS_NODES=500 VOO_FPS_SCENARIOS=pan,zoom,drag VOO_FPS_MS=3000 VOO_FPS_MIN=0 npm run test:e2e:fps
+VOO_FPS_GPU=software VOO_FPS_NODES=500 VOO_FPS_SCENARIOS=pan,zoom,drag VOO_FPS_MS=3000 VOO_FPS_MIN=0 npm run test:e2e:fps
+
+# 5000 图层拖拽长任务
+node tests/e2e/canvas-large-document.e2e.mjs
+
+# 现有引擎 harness（不写回 docs）
+npx vitest run tests/unit/canvas_perf_benchmark.test.js
+```
