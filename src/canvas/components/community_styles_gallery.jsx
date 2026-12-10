@@ -9,7 +9,7 @@ import { filterDesignSystems } from "./settings_design_systems.jsx";
 
 const PAGE_SIZE = 24;
 const CHIP_BASE =
-  "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
+  "rounded-lg px-3 py-1.5 text-xs outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11";
 const CHIP_ACTIVE = `${CHIP_BASE} bg-white/10 text-white`;
 const CHIP_IDLE = `${CHIP_BASE} text-neutral-400 hover:bg-white/5 hover:text-white`;
 const FOCUS_RING = "outline-none focus-visible:ring-2 focus-visible:ring-[#a7ffd4]/40";
@@ -305,7 +305,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
           autoFocus
           onClick={closeDialog}
           aria-label={t("welcome.community.close")}
-          className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white"
+          className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white max-sm:flex max-sm:size-11 max-sm:items-center max-sm:justify-center"
         >
           <X size={16} strokeWidth={1.5} />
         </button>
@@ -330,7 +330,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
               href={style.designMdUrl || style.cardUrl}
               target="_blank"
               rel="noreferrer"
-              className="w-fit rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white"
+              className="w-fit rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white max-sm:inline-flex max-sm:min-h-11 max-sm:items-center"
             >
               {t("welcome.community.designSpec")}
             </a>
@@ -347,7 +347,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
                 data-testid="copy-design-style-prompt"
                 disabled={!promptText}
                 onClick={() => void handleCopyPrompt()}
-                className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40"
+                className="inline-flex items-center gap-1 rounded-md bg-white/[0.06] px-2.5 py-1 text-[11px] text-neutral-300 transition-colors hover:bg-white/[0.12] hover:text-white disabled:opacity-40 max-sm:min-h-11"
               >
                 {copied ? <Check size={11} /> : <Copy size={11} />}
                 <span>{copied ? t("welcome.community.copied") : t("welcome.community.copyContent")}</span>
@@ -365,7 +365,7 @@ function StyleDialog({ style, locale, t, onClose, onUse }) {
               type="button"
               data-testid="use-design-style"
               onClick={() => onUse(style)}
-              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+              className="shrink-0 rounded-lg bg-white px-4 py-2 text-xs font-medium text-black transition-colors hover:bg-neutral-200 focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
             >
               {t("welcome.community.useStyle")}
             </button>
@@ -559,7 +559,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                       type="button"
                       data-testid={`community-style-use-${style.id}`}
                       onClick={() => void handleUse(style)}
-                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20"
+                      className="shrink-0 rounded-lg bg-white/10 px-2.5 py-1 text-[11px] font-medium text-white transition-colors hover:bg-white/20 max-sm:min-h-11 max-sm:min-w-11"
                     >
                       {t("welcome.community.useTemplate")}
                     </button>
@@ -574,7 +574,7 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                 type="button"
                 data-testid="community-styles-load-more"
                 onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
-                className="rounded-lg bg-white/10 px-4 py-2 text-xs text-neutral-100 transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
+                className="rounded-lg bg-white/10 px-4 py-2 text-xs text-neutral-100 transition-colors hover:bg-white/[0.14] focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 max-sm:min-h-11"
               >
                 {t("welcome.community.loadMoreStyles")} ({filtered.length - visibleCount})
               </button>

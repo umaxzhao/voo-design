@@ -84,6 +84,7 @@ describe("CommunityStylesGallery & Stringers prompt integration", () => {
     expect(html).toContain("h-11");
     expect(html).toContain("voo-focus-ring");
     expect(html).toContain("hover:ring-1");
+    expect(html).toContain("max-sm:min-h-11");
   });
 
   it("shows the empty hint when the search has no match", () => {
