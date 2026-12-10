@@ -545,3 +545,33 @@ describe("foreignObject and switch", () => {
     expect(nodes).toEqual([]);
   });
 });
+
+describe("switch conditions", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">${inner}</svg>`;
+  it("skips a child whose systemLanguage does not match", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<switch><rect systemLanguage="zz" x="1" y="1" width="5" height="5"/>' +
+        '<rect systemLanguage="en" x="20" y="2" width="6" height="6"/></switch>'),
+      { language: "en" },
+    );
+    const rects = nodes.filter((node) => node.kind === "rect");
+    expect(rects).toHaveLength(1);
+    expect(rects[0]).toMatchObject({ x: 20, y: 2 });
+  });
+
+  it("accepts a language whose primary tag matches", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<switch><rect systemLanguage="zh-CN" x="3" y="3" width="5" height="5"/></switch>'),
+      { language: "zh" },
+    );
+    expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 3 });
+  });
+
+  it("treats requiredFeatures conservatively as supported", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<switch><rect requiredFeatures="http://example.com/unknown" x="7" y="7" width="5" height="5"/></switch>'),
+      { language: "en" },
+    );
+    expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 7 });
+  });
+});

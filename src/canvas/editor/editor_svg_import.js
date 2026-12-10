@@ -608,7 +608,10 @@ function parsePaintProps(attrs, inherited = {}, defsMap = null) {
 }
 
 /** Normalises parsed SVG shapes into editor scene nodes. */
-export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGroups = false, preserveGaussianBlur = false } = {}) {
+export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGroups = false, preserveGaussianBlur = false, language = null } = {}) {
+  const activeLanguage = String(
+    language ?? globalThis.navigator?.language ?? "en",
+  ).toLowerCase();
   if (!svgString || typeof svgString !== "string") {
     return { nodes: [], bounds: null, width: 0, height: 0 };
   }
@@ -1153,9 +1156,25 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
     }
 
     if (tag === "switch") {
-      // First child that produces content wins, like SVG's feature tests;
+      // First child that matches the conditions and produces content wins;
       // an unrenderable child (foreignObject) must not drop the rest.
+      const matchesLanguage = (childAttrs) => {
+        const required = childAttrs?.systemLanguage;
+        if (!required) return true;
+        return String(required)
+          .split(",")
+          .map((entry) => entry.trim().toLowerCase())
+          .filter(Boolean)
+          .some(
+            (entry) =>
+              entry === activeLanguage ||
+              activeLanguage.startsWith(`${entry}-`) ||
+              entry.startsWith(`${activeLanguage}-`),
+          );
+      };
       for (const child of children) {
+        // requiredFeatures is treated as supported: no feature registry here.
+        if (!matchesLanguage(child.attrs)) continue;
         const before = nodes.length;
         walk(child, paint, matrix, parentGroupId, effectiveClipId, hidden, viewport);
         if (nodes.length > before) break;
