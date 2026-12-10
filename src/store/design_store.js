@@ -196,20 +196,28 @@ export const useDesignStore = create((set, get) => {
     const owner = ownerId ? current.nodes.find((node) => node.id === ownerId) : null;
     const editingPresentationId = owner?.data?.presentation ? ownerId : null;
     cameraBatcher.flush();
-    set((state) => ({
-      // A canvas click focuses what is already on screen. Restoring a page
-      // camera or fitting an unseen page there would move the artboard out
-      // from under the pointer between the press and the engine hit test.
-      editorPageCameras: preserveCamera
-        ? state.editorPageCameras
-        : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
-      editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
-      pendingArtboardFitId: preserveCamera ? null : (state.editorPageCameras[id] ? null : id),
-      editingNodeId: id,
-      editingPresentationId,
-      // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
-      editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
-    }));
+    set((state) => {
+      // A tab that already has a camera keeps it; the fresh-canvas fit effect
+      // must not overwrite that restore on its next pass.
+      const restoredCamera =
+        !preserveCamera && Boolean(state.editorPageCameras[id]);
+      return {
+        // A canvas click focuses what is already on screen. Restoring a page
+        // camera or fitting an unseen page there would move the artboard out
+        // from under the pointer between the press and the engine hit test.
+        editorPageCameras: preserveCamera
+          ? state.editorPageCameras
+          : { ...state.editorPageCameras, ...(rememberCamera && state.editingNodeId ? { [state.editingNodeId]: { ...state.editorCamera } } : {}) },
+        editorCamera: preserveCamera ? state.editorCamera : (state.editorPageCameras[id] || state.editorCamera),
+        pendingArtboardFitId: preserveCamera ? null : (restoredCamera ? null : id),
+        pendingEditorCameraRestore:
+          restoredCamera || state.pendingEditorCameraRestore,
+        editingNodeId: id,
+        editingPresentationId,
+        // A page the canvas does not show yet replaces what is on it, so the switcher brings it in.
+        editingNodeIds: exclusive ? [id] : state.editingNodeIds.includes(id) ? state.editingNodeIds : [id],
+      };
+    });
   },
 
   openExistingEditorPage: (id) => {

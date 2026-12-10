@@ -945,22 +945,27 @@ await withEditorBrowser(async ({ page, errors }) => {
   // ---------------------------------------------------------------- flow 18
   await flow("18. zoom/pan restore after page switch", async () => {
     await page.evaluate(() => document.activeElement?.blur?.());
+    await press("v");
     const activePage = () => page.evaluate(() => window.__liveStore.getState().editingNodeId);
+    const camera = () => page.evaluate(() => window.__liveStore.getState().editorCamera);
     const viewport = () => page.evaluate(() => window.__vooEditor.getViewport());
     const firstPage = await activePage();
-    const initial = await viewport();
+    const initial = await camera();
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await page.getByRole("button", { name: "Zoom in", exact: true }).click();
     await page.waitForTimeout(300);
-    const zoomed = await viewport();
-    assert.ok(zoomed.zoom > initial.zoom, `zoom changed: ${JSON.stringify({ initial, zoomed })}`);
-    // Plain wheel panning is clamped while the page still fits the stage;
-    // record what the gesture does rather than assuming a pan delta.
+    // Space-drag pans the shared camera that positions the artboards.
     const box = await canvas.boundingBox();
+    await page.keyboard.down("Space");
     await page.mouse.move(box.x + box.width / 3, box.y + box.height / 3);
-    await page.mouse.wheel(0, 240);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 3 + 120, box.y + box.height / 3 + 80, { steps: 10 });
+    await page.mouse.up();
+    await page.keyboard.up("Space");
     await page.waitForTimeout(300);
-    const changed = await viewport();
+    const changed = await camera();
+    assert.ok(changed.zoom > initial.zoom, `zoom changed: ${JSON.stringify({ initial, changed })}`);
+    assert.ok(Math.abs(changed.panX - initial.panX) > 1 || Math.abs(changed.panY - initial.panY) > 1, `pan changed: ${JSON.stringify({ initial, changed })}`);
     const otherPage = await page.evaluate((id) => window.__liveStore.getState().nodes.find((node) => node.id !== id)?.id, firstPage);
     const switchTo = async (id) => {
       if (!(await page.locator("[data-page-id]").first().isVisible().catch(() => false))) {
@@ -975,9 +980,13 @@ await withEditorBrowser(async ({ page, errors }) => {
     const otherView = await viewport();
     await switchTo(firstPage);
     const restored = await viewport();
-    assert.ok(Math.abs(restored.zoom - changed.zoom) < 0.01 && Math.abs(restored.panX - changed.panX) < 1 && Math.abs(restored.panY - changed.panY) < 1,
-      `page camera is restored: ${JSON.stringify({ initial, zoomed, changed, otherView, restored })}`);
-    return { initial, zoomed, changed, otherView, restored };
+    const restoredCamera = await camera();
+    const sameCamera = (a, b) => Math.abs(a.zoom - b.zoom) < 0.01 && Math.abs(a.panX - b.panX) < 1 && Math.abs(a.panY - b.panY) < 1;
+    assert.ok(sameCamera(restoredCamera, changed),
+      `page camera (zoom and pan) is restored: ${JSON.stringify({ initial, changed, otherView, restoredCamera })}`);
+    assert.ok(Math.abs(restored.zoom - changed.zoom) < 0.01,
+      `page engine mirrors the restored zoom: ${JSON.stringify({ changed, restored })}`);
+    return { initial, changed, otherView, restoredCamera, restored };
   });
 
   // ---------------------------------------------------------------- flow 14

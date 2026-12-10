@@ -225,3 +225,17 @@ active:      host page
 说明: 在本 base 上，滚轮/空格拖拽的 pan 手势没有产生可测量的 viewport 或 camera 变化（shared camera 在 fit 状态被 clamp），因此 pan 恢复没有被单独验证；zoom 恢复已经可以稳定复现失败。
 
 **当前失败测试**: harness 的 flow 13、18（以及已记录的 flow 12）会让 `node tests/e2e/dogfood_flows.e2e.mjs` 以 exit code 1 结束，并打印每个 FAIL 的证据。
+
+### 问题 6 - 已修复: 切页后恢复页面 zoom/pan
+
+- **原因**: `focusEditorPage()` 已经把目标页的 camera 写回 `editorCamera`，但
+  `use_editor_shared_camera` 的首次 fit effect 随后因为 page signature 变化又执行 `fitAll()`，
+  把刚恢复的 camera 覆盖掉。
+- **修复**: `focusEditorPage()` 在恢复已存在的 page camera 时设置
+  `pendingEditorCameraRestore: true`，`cameraFitDecision()` 因此返回 `restore` 而不是 `fit`。
+- **Before**: zoom/pan `{panX:234.875, panY:215.292, zoom:0.911}` → 切页回来 engine zoom `0.583`，
+  store camera 仍是另一页的 `{panX:304, panY:230.667, zoom:0.583}`。
+- **After**: 切页回来 `restoredCamera {panX:234.875, panY:215.292, zoom:0.911}`，
+  engine zoom `0.911`。
+- **测试**: `tests/unit/page_camera_restore.test.js`（修复前红、修复后绿）；harness flow 18 PASS
+  （zoom 和 pan 都断言，pan 通过 space-drag 改变 shared camera 来测量）。
