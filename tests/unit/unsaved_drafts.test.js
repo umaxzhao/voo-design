@@ -159,6 +159,36 @@ describe("createDraftAutosaver", () => {
     expect(write).not.toHaveBeenCalled();
   });
 
+  it("retries a rejected write with exponential backoff", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn()
+      .mockRejectedValueOnce(new Error("disk"))
+      .mockRejectedValueOnce(new Error("disk"))
+      .mockResolvedValueOnce(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer, delayMs: 400 });
+    saver.notify();
+    await timers[0].fn();
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(timers[1].ms).toBe(500);
+    await timers[1].fn();
+    expect(write).toHaveBeenCalledTimes(2);
+    expect(timers[2].ms).toBe(1000);
+    await timers[2].fn();
+    expect(write).toHaveBeenCalledTimes(3);
+    expect(timers).toHaveLength(3);
+  });
+
+  it("treats a false result as a failure only when asked", async () => {
+    const { timers, setTimer, clearTimer } = makeTimers();
+    const write = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    const saver = createDraftAutosaver({ write, setTimer, clearTimer, retryOnFalse: true });
+    saver.notify();
+    await timers[0].fn();
+    expect(write).toHaveBeenCalledTimes(1);
+    await timers[1].fn();
+    expect(write).toHaveBeenCalledTimes(2);
+  });
+
   it("flush commits a pending write immediately with skipCover:true", async () => {
     const { timers, setTimer, clearTimer } = makeTimers();
     const write = vi.fn().mockResolvedValue(true);

@@ -88,25 +88,53 @@ export function createDraftAutosaver({
   delayMs = DRAFT_AUTOSAVE_DELAY_MS,
   setTimer = (fn, ms) => setTimeout(fn, ms),
   clearTimer = (id) => clearTimeout(id),
+  retryOnFalse = false,
+  retryBaseMs = 500,
+  maxRetries = 3,
 }) {
   let timer = null;
+  let retryTimer = null;
+  let attempts = 0;
   const cancel = () => {
     if (timer !== null) clearTimer(timer);
+    if (retryTimer !== null) clearTimer(retryTimer);
     timer = null;
+    retryTimer = null;
+  };
+  const scheduleRetry = () => {
+    if (attempts >= maxRetries) return;
+    const wait = retryBaseMs * 2 ** attempts;
+    attempts += 1;
+    retryTimer = setTimer(() => {
+      retryTimer = null;
+      return run(true);
+    }, wait);
+  };
+  const run = async (skipCover) => {
+    try {
+      const result = await write({ skipCover });
+      if (retryOnFalse && result === false) {
+        scheduleRetry();
+        return;
+      }
+      attempts = 0;
+    } catch {
+      scheduleRetry();
+    }
   };
   return {
     notify() {
       cancel();
       timer = setTimer(() => {
         timer = null;
-        void write({ skipCover: false });
+        return run(false);
       }, delayMs);
     },
     flush(force = false) {
-      const hadPending = timer !== null;
+      const hadPending = timer !== null || retryTimer !== null;
       cancel();
       if (hadPending || force) {
-        return Promise.resolve(write({ skipCover: true }));
+        return Promise.resolve(run(true));
       }
       return Promise.resolve(false);
     },
