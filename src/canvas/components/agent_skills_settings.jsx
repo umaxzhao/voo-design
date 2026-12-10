@@ -45,6 +45,7 @@ import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings
 import { resolveTheSvgUrl, TheSvgIcon } from "./thesvg_icon.jsx";
 import { Switch } from "./ui/switch.jsx";
 import { selectTextContent } from "./select_text_content.js";
+import { parseSkillPreview } from "../../shared/skill_preview.js";
 
 const PRESET_SKILL_ICONS = {
   anthropic: Sparkle,
@@ -196,6 +197,97 @@ function SkillRemoveButton({ id, label, onRemove }) {
   );
 }
 
+function SkillDetailsButton({ id, onClick }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      data-testid={`agent-skill-details-${id}`}
+      className={LINK_BUTTON_CLASS}
+      onClick={onClick}
+    >
+      {t("agent.skills.details")}
+    </button>
+  );
+}
+
+function SkillPreview({ entry, onClose }) {
+  const { t } = useI18n();
+  const blocks = parseSkillPreview(entry.content);
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={entry.title}
+      data-testid="agent-skill-preview"
+    >
+      <div className="flex max-h-[80vh] w-full max-w-2xl flex-col rounded-2xl bg-neutral-900 p-4 shadow-pop">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-sm font-medium text-neutral-100">{entry.title}</span>
+              <SkillSourceBadge source={entry.source} />
+            </div>
+            {entry.description && (
+              <div className="mt-0.5 text-[11px] text-neutral-400">{entry.description}</div>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-label={t("agent.skills.previewClose")}
+            className={LINK_BUTTON_CLASS}
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <div
+          data-testid="agent-skill-preview-body"
+          className="mt-3 min-h-0 flex-1 overflow-y-auto rounded-xl bg-black/25 p-3 text-xs leading-relaxed text-neutral-300"
+        >
+          {blocks.map((block, index) =>
+            block.type === "code" ? (
+              <pre
+                key={index}
+                data-testid="agent-skill-preview-code"
+                className="mt-2 overflow-x-auto rounded-lg bg-black/50 p-2 font-mono text-[11px] text-neutral-200"
+              >
+                <code>{block.text}</code>
+              </pre>
+            ) : (
+              <p key={index} className="whitespace-pre-wrap break-words">
+                {block.segments.map((segment, segmentIndex) =>
+                  segment.type === "link" ? (
+                    <a
+                      key={segmentIndex}
+                      href={segment.href}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="text-[#a7ffd4] underline underline-offset-2"
+                    >
+                      {segment.label}
+                    </a>
+                  ) : (
+                    <span key={segmentIndex}>{segment.text}</span>
+                  ),
+                )}
+              </p>
+            ),
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const LINK_BUTTON_CLASS =
   "self-start rounded-md px-1 py-1 text-xs text-neutral-200 underline-offset-2 outline-none hover:underline focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40";
 const SECONDARY_BTN_CLASS =
@@ -221,6 +313,7 @@ export default function AgentSkillsSettings() {
   const [content, setContent] = useState("");
   const [error, setError] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [preview, setPreview] = useState(null);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -502,6 +595,13 @@ export default function AgentSkillsSettings() {
                   </div>
                 </div>
               </div>
+              <div className="mt-0.5 flex shrink-0 items-center gap-1">
+              <SkillDetailsButton
+                id={preset.id}
+                onClick={() =>
+                  setPreview({ title: preset.name, source: "builtin", description: t(preset.descriptionKey), content: preset.content })
+                }
+              />
               <button
                 type="button"
                 data-testid={`agent-skill-preset-toggle-${preset.id}`}
@@ -523,6 +623,7 @@ export default function AgentSkillsSettings() {
                   {t(active ? "agent.skills.enabled" : "agent.skills.enable")}
                 </span>
               </button>
+              </div>
             </div>
           );
         })}
@@ -560,6 +661,12 @@ export default function AgentSkillsSettings() {
                 </div>
               </div>
               <div className="flex shrink-0 items-center gap-2">
+                <SkillDetailsButton
+                  id={skill.id}
+                  onClick={() =>
+                    setPreview({ title: skill.name, source: "installed", description: skill.description, content: skill.content })
+                  }
+                />
                 <Switch
                   checked={skill.enabled}
                   onChange={(checked) => handleToggle(skill.id, checked)}
@@ -762,6 +869,7 @@ export default function AgentSkillsSettings() {
           </button>
         </form>
       )}
+      {preview && <SkillPreview entry={preview} onClose={() => setPreview(null)} />}
     </SettingsSection>
   );
 }

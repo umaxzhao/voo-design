@@ -307,6 +307,8 @@ describe("unified list i18n coverage", () => {
       "agent.skills.cancelRemove",
       "agent.skills.storageFailed",
       "agent.skills.updatedExisting",
+      "agent.skills.details",
+      "agent.skills.previewClose",
     ];
     for (const key of keys) {
       expect(en[key], key).toBeTruthy();

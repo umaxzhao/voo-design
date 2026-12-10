@@ -32,6 +32,8 @@ export default {
   "agent.skills.cancelRemove": "Cancel",
   "agent.skills.storageFailed": "Could not save skills: storage is full or unavailable.",
   "agent.skills.updatedExisting": "Updated existing skill:",
+  "agent.skills.details": "Details",
+  "agent.skills.previewClose": "Close preview",
   "agent.skills.preset.frontendDesign": "Anthropic editorial UI direction, crisp typography, distinctive craft",
   "agent.skills.preset.emilDesignEng": "Design engineering craft: optical alignment, nested radii, tactile UI",
   "agent.skills.preset.vercelGuidelines": "Vercel web UI standards: tabular type, contrast, keyboard & motion",
