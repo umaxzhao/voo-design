@@ -129,3 +129,25 @@ it("keeps stroke align/dash, shadows and corner smoothing", async () => {
   expect(node.cornerSmoothing).toBeCloseTo(0.6, 5);
   expect(node.effects.shadows[0]).toMatchObject({ color: "#123456", blur: 6, spread: 1, offsetX: 2, offsetY: 3, opacity: 40 });
 });
+
+it("keeps a vector network's handles and a luminance image mask", async () => {
+  const bytes = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 4, 4, 4]);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-1", bytes));
+  const image = { hash, hashHex: Array.from(hash, (b) => b.toString(16).padStart(2, "0")).join(""), bytes, name: "cover" };
+  const nodes = [
+    { id: "g", name: "Group", kind: "group", x: 0, y: 0, width: 120, height: 120 },
+    { id: "m", name: "Mask", kind: "rect", parentId: "g", x: 0, y: 0, width: 100, height: 100, fill: "#000000", maskBase: true, maskType: "luminance" },
+    { id: "i", name: "Photo", kind: "image", parentId: "g", x: 10, y: 10, width: 80, height: 80, imageId: "cover", clipTo: "m" },
+    { id: "p", name: "Curve", kind: "path", x: 200, y: 0, width: 100, height: 80, fill: "#ff0000",
+      points: [{ x: 0, y: 0 }, { x: 100, y: 0, out: [0, 50] }, { x: 100, y: 80, in: [0, -30], close: true }] },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate(), { imageAssets: new Map([["cover", image]]) });
+  expect(container.message.nodeChanges.find((n) => n.name === "Mask")).toMatchObject({ mask: true, maskType: "LUMINANCE" });
+  const archive = await serializeFigArchive(container, { name: "Mask", images: new Map([["cover", image]]) });
+  const back = (await figBytesToVooFileStreaming(archive)).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
+  expect(byName.Mask).toMatchObject({ maskBase: true, maskType: "luminance" });
+  expect(byName.Photo.clipTo).toBe(byName.Mask.id);
+  expect(byName.Curve.points).toEqual([{ x: 0, y: 0, in: null, out: null, close: false },
+    { x: 100, y: 0, in: null, out: [0, 50], close: false }, { x: 100, y: 80, in: [0, -30], out: null, close: true }]);
+});
