@@ -38,6 +38,12 @@ await withEditorBrowser(async ({ page }) => {
   assert.match(await page.getByTestId("design-export-raster-list").innerText(), /Raster 5/);
   await close();
 
+  for (const format of ["png", "jpeg"]) {
+    await open(format);
+    assert.equal(await page.getByTestId("design-export-raster-hint").count(), 0, `no raster hint for ${format}`);
+    await close();
+  }
+
   await page.evaluate(async () => {
     const { createRectNode } = await import("/src/canvas/editor/scene_model.js");
     const e = window.__vooEditor;
@@ -49,5 +55,5 @@ await withEditorBrowser(async ({ page }) => {
   await open("svg");
   assert.equal(await page.getByTestId("design-export-raster-hint").count(), 0, "no hint without raster effects");
   await close();
-  console.log(JSON.stringify({ passed: ["hint with raster effect", "summary three + count", "aria-expanded", "expanded lists all", "no hint without effect"] }));
+  console.log(JSON.stringify({ passed: ["hint with raster effect", "summary three + count", "aria-expanded", "expanded lists all", "no hint without effect", "no hint on png/jpeg"] }));
 });

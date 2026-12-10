@@ -180,6 +180,8 @@ export default function EditorExportDialog({
     range === "selection" && selectionBounds?.height
       ? selectionBounds.height
       : documentHeight;
+  // PNG/JPEG are raster by definition; warning that effects rasterise would
+  // be noise. The hint only matters for formats that could stay vector.
   const rasterNodes =
     format === "svg"
       ? (doc?.nodes ?? []).filter(
