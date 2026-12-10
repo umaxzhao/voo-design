@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-import { traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
+import { coverageStrokeWidth, traceBitmapToCenterlines } from "../../src/canvas/agent/image_centerline_trace.js";
 import { traceBitmapToPaths } from "../../src/canvas/agent/image_trace.js";
 
 /* --------------------------------------------------------------- fixtures */
@@ -180,12 +180,19 @@ describe("traceBitmapToCenterlines", () => {
     expect(widths.some((width) => width >= 10)).toBe(true);
   });
 
+  it("derives the coverage stroke width from the median residual depth", () => {
+    expect(coverageStrokeWidth([1, 1, 1], 1)).toBe(2);
+    expect(coverageStrokeWidth([1, 2, 3], 1)).toBe(4);
+    expect(coverageStrokeWidth([1, 1, 2], 2)).toBe(4);
+    expect(coverageStrokeWidth([], 1)).toBe(1);
+  });
+
   it("adds bounded coverage strokes for thick multi-stroke artwork", () => {
     const result = traceBitmapToCenterlines(readPgm("text"), { detail: 5 });
     const coverage = result.paths.filter((path) => path.coverage);
     expect(coverage.length).toBeGreaterThan(0);
     expect(coverage.length).toBeLessThanOrEqual(8);
-    expect(coverage.every((path) => path.closed && path.strokeWidth === 1)).toBe(true);
+    expect(coverage.every((path) => path.closed && path.strokeWidth >= 2)).toBe(true);
   });
 
   it("adds no coverage strokes to a single straight line", () => {

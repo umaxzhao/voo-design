@@ -855,15 +855,20 @@ function coverageStrokes(paths, inkMask, paddedWidth, sampleWidth, sampleHeight,
   }
 
   const residual = new Uint8ClampedArray(sampleWidth * sampleHeight * 4);
+  const residualMask = new Uint8Array(sampleWidth * sampleHeight);
   let residualPixels = 0;
   for (let y = 0; y < sampleHeight; y += 1) {
     for (let x = 0; x < sampleWidth; x += 1) {
       if (!inkMask[(y + 1) * paddedWidth + x + 1] || rendered[y * sampleWidth + x]) continue;
       residual[(y * sampleWidth + x) * 4 + 3] = 255;
+      residualMask[y * sampleWidth + x] = 1;
       residualPixels += 1;
     }
   }
   if (residualPixels < 8) return [];
+  // Depth of the residual band: a coverage outline on the edge of a 1px band
+  // has depth 1, a 3px band has depth ~2. Width is the band diameter.
+  const residualDepth = distanceToBackground(residualMask, sampleWidth, sampleHeight);
 
   const traced = traceBitmapToPaths(
     { data: residual, width: sampleWidth, height: sampleHeight },
@@ -882,10 +887,45 @@ function coverageStrokes(paths, inkMask, paddedWidth, sampleWidth, sampleHeight,
         (_match, letter, rawX, rawY) =>
           `${letter}${round(Number(rawX) * stride)},${round(Number(rawY) * stride)}`,
       );
-      strokes.push({ d: scaled, length: 0, closed: true, strokeWidth: 1, coverage: true });
+      const points = parsePathPoints(path.d);
+      // Median depth of the residual pixels enclosed by this contour, not just
+      // its boundary (the boundary itself always has depth 1).
+      const xs = points.map(([x]) => x);
+      const ys = points.map(([, y]) => y);
+      const minX = Math.max(0, Math.floor(Math.min(...xs)));
+      const maxX = Math.min(sampleWidth - 1, Math.ceil(Math.max(...xs)));
+      const minY = Math.max(0, Math.floor(Math.min(...ys)));
+      const maxY = Math.min(sampleHeight - 1, Math.ceil(Math.max(...ys)));
+      const depths = [];
+      for (let y = minY; y <= maxY; y += 1) {
+        for (let x = minX; x <= maxX; x += 1) {
+          if (residualMask[y * sampleWidth + x]) depths.push(residualDepth[y * sampleWidth + x]);
+        }
+      }
+      if (!depths.length) {
+        for (const [x, y] of points) {
+          const sx = Math.max(0, Math.min(sampleWidth - 1, Math.floor(x)));
+          const sy = Math.max(0, Math.min(sampleHeight - 1, Math.floor(y)));
+          depths.push(residualDepth[sy * sampleWidth + sx]);
+        }
+      }
+      strokes.push({
+        d: scaled,
+        length: 0,
+        closed: true,
+        strokeWidth: coverageStrokeWidth(depths, stride),
+        coverage: true,
+      });
     }
   }
   return strokes;
+}
+
+/** Coverage stroke diameter from the median residual-band depth. */
+export function coverageStrokeWidth(depths, stride = 1) {
+  const sorted = depths.slice().sort((a, b) => a - b);
+  const medianDepth = sorted[Math.floor(sorted.length / 2)] ?? 0;
+  return Math.max(1, round(2 * medianDepth * stride));
 }
 
 function paintDisk(mask, width, height, cx, cy, radius) {

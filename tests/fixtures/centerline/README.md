@@ -64,3 +64,21 @@ a plain rectangle skip this pass, so their output stays byte-identical.
 The disk-reconstruction IoU dips because coverage outlines sit at the ink edge,
 where the local half-width is large; the rendered IoU (strokes drawn at their
 emitted width) improves or holds, and recall/mean distance improve strongly.
+
+## Quality metrics, pass 4 (coverage width from residual depth)
+
+Coverage outlines now take their stroke width from the distance transform of
+the residual band (twice the median depth of the residual pixels each contour
+encloses) instead of a fixed 1px. Geometry is untouched, so the fixed-width
+columns are identical to pass 3; only the rendered (width-aware) columns move.
+
+| fixture | IoU | recall@2 | mean | dangling | rendered IoU before → after |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| text | 0.859 | 0.497 | 2.697 | 14 | 0.852 → 0.852 |
+| icon | 0.744 | 0.956 | 1.061 | 3 | 0.902 → 0.897 |
+| lineart | 0.691 | 0.984 | 0.612 | 8 | 0.745 → 0.749 |
+
+The disk-reconstruction IoU is width-agnostic by construction, so the requested
+table cannot move from a stroke-width change; the rendered IoU is the column
+that reflects it. Residual bands are mostly one pixel deep, so most coverage
+strokes settle at 2px with a few at 2.83px.
