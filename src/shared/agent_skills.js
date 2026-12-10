@@ -158,6 +158,18 @@ export function skillErrorMessage(error) {
   return message.startsWith("agent.skills.") ? message : "agent.skills.invalid";
 }
 
+/** Facts the preview panel can show about one entry. */
+export function skillPreviewMeta(entry) {
+  const pack = matchExternalSkillPack(entry);
+  return {
+    source: entry?.source ?? "installed",
+    description: String(entry?.description ?? "").trim(),
+    version: String(entry?.version ?? "").trim() || null,
+    location: pack ? pack.installCommand : AGENT_SKILLS_KEY,
+    external: Boolean(pack),
+  };
+}
+
 /** Same cap as an imported SKILL.md, so a stored preview cannot grow unbounded. */
 export const MAX_SKILL_PREVIEW_CHARS = 12000;
 

@@ -47,6 +47,7 @@ import {
   setExternalSkillPackStatus,
   skillGroupCounts,
   skillErrorMessage,
+  skillPreviewMeta,
   validateAgentSkills,
 } from "../../shared/agent_skills.js";
 import SettingsSection, { SETTINGS_INPUT_CLASS, SettingsField } from "./settings_section.jsx";
@@ -249,6 +250,7 @@ function SkillDetailsButton({ id, onClick }) {
 function SkillPreview({ entry, onClose }) {
   const { t } = useI18n();
   const { blocks, truncated } = prepareSkillPreview(entry);
+  const meta = skillPreviewMeta(entry);
   useEffect(() => {
     const onKey = (event) => {
       if (event.key !== "Escape") return;
@@ -278,6 +280,13 @@ function SkillPreview({ entry, onClose }) {
             {entry.description && (
               <div className="mt-0.5 text-[11px] text-neutral-400">{entry.description}</div>
             )}
+            <div className="mt-1 space-y-0.5 text-[10px] text-neutral-500">
+              {meta.version && (
+                <div data-testid="agent-skill-preview-version">{t("agent.skills.previewVersion")}: {meta.version}</div>
+              )}
+              <div data-testid="agent-skill-preview-location">{t("agent.skills.previewLocation")}: {meta.location}</div>
+              <div data-testid="agent-skill-preview-permissions">{t("agent.skills.previewPermissions")}</div>
+            </div>
           </div>
           <button
             type="button"

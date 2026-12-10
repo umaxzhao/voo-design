@@ -27,6 +27,14 @@ await withEditorBrowser(
     assert.equal(await builtinGroup.getAttribute("aria-expanded"), "true", "the header expands again");
     assert.equal(await page.getByTestId("agent-skills-presets").count(), 1, "the body is back");
 
+    // The preview panel shows the entry metadata next to its content.
+    await page.getByTestId("agent-skill-details-preset-frontend-design").click();
+    await page.getByTestId("agent-skill-preview").waitFor({ timeout: 5_000 });
+    assert.equal(await page.getByTestId("agent-skill-preview-location").count(), 1, "the preview shows the location");
+    assert.equal(await page.getByTestId("agent-skill-preview-permissions").count(), 1, "the preview shows the permissions note");
+    await page.keyboard.press("Escape");
+    await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
+
     const packRow = page.getByTestId(`agent-skill-external-${EXTERNAL_SKILL_PACKAGES[0].id}`);
     await page.getByTestId(`agent-skill-install-${EXTERNAL_SKILL_PACKAGES[0].id}`).click();
     const packLink = packRow.locator("a").last();

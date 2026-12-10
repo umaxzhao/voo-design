@@ -16,6 +16,7 @@ import {
   reconcileExternalSkillPacks,
   removeConfirmKeyAction,
   resolveCollapsedGroups,
+  skillPreviewMeta,
   skillGroupCounts,
   resolveExternalSkillPacks,
   setExternalSkillPackStatus,
@@ -662,5 +663,21 @@ describe("groupHeaderEdgeKey", () => {
     expect(groupHeaderEdgeKey("Enter")).toBeNull();
     expect(groupHeaderEdgeKey(" ")).toBeNull();
     expect(groupHeaderEdgeKey("ArrowDown")).toBeNull();
+  });
+});
+
+describe("skillPreviewMeta", () => {
+  it("reports source, location and version", () => {
+    const plain = skillPreviewMeta({ id: "c1", name: "Mine", description: " hand drawn ", content: "x" });
+    expect(plain).toMatchObject({
+      source: "installed",
+      description: "hand drawn",
+      version: null,
+      location: "agent.skills",
+      external: false,
+    });
+    const pack = EXTERNAL_SKILL_PACKAGES[0];
+    const external = skillPreviewMeta({ id: pack.id, name: pack.name, content: "x", version: "1.2" });
+    expect(external).toMatchObject({ location: pack.installCommand, external: true, version: "1.2" });
   });
 });
