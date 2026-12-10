@@ -275,6 +275,9 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   const [activeStyle, setActiveStyle] = useState(null);
   const dialogTriggerRef = useRef(null);
   const kindButtonsRef = useRef([]);
+  const gridRef = useRef(null);
+  const cardRefs = useRef(new Map());
+  const [activeCardId, setActiveCardId] = useState(null);
 
   const openStyleDialog = (style, event) => {
     dialogTriggerRef.current = event.currentTarget;
@@ -311,6 +314,40 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
   }, [kind]);
 
   const visible = filtered.slice(0, visibleCount);
+  const visibleIds = useMemo(() => visible.map((style) => style.id), [visible]);
+  // Roving tab stop: keep the remembered card while it is visible, otherwise
+  // fall back to the first card after a filter change.
+  const activeVisibleCardId = visibleIds.includes(activeCardId)
+    ? activeCardId
+    : (visibleIds[0] ?? null);
+
+  useEffect(() => {
+    if (activeCardId !== activeVisibleCardId) setActiveCardId(activeVisibleCardId);
+  }, [activeCardId, activeVisibleCardId]);
+
+  const focusCard = (index) => {
+    const next = visible[index];
+    if (!next) return;
+    setActiveCardId(next.id);
+    cardRefs.current.get(next.id)?.focus();
+  };
+
+  const handleCardKeyDown = (event, index) => {
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    const columns = gridRef.current
+      ? getComputedStyle(gridRef.current).gridTemplateColumns.split(" ").filter(Boolean).length
+      : 1;
+    let next = null;
+    if (event.key === "ArrowRight") next = index + 1;
+    else if (event.key === "ArrowLeft") next = index - 1;
+    else if (event.key === "ArrowDown") next = index + columns;
+    else if (event.key === "ArrowUp") next = index - columns;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = visible.length - 1;
+    else return;
+    event.preventDefault();
+    focusCard(next);
+  };
   const modeOptions = [
     { id: "all", label: t("designSystems.modeAll") },
     { id: "light", label: t("designSystems.modeLight") },
@@ -460,8 +497,11 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
         </div>
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4">
-            {visible.map((style) => {
+          <div
+            ref={gridRef}
+            className="grid grid-cols-2 gap-x-5 gap-y-6 md:grid-cols-3 xl:grid-cols-4"
+          >
+            {visible.map((style, index) => {
               const title = displayName(style, locale);
               const subtitle = locale === "zh" ? style.taglineZh || style.tagline : style.tagline || style.taglineZh;
               return (
@@ -472,8 +512,15 @@ export default function CommunityStylesGallery({ searchQuery = "", onSelectDesig
                 >
                   <button
                     type="button"
+                    ref={(node) => {
+                      if (node) cardRefs.current.set(style.id, node);
+                      else cardRefs.current.delete(style.id);
+                    }}
+                    tabIndex={style.id === activeVisibleCardId ? 0 : -1}
                     data-testid={`community-style-card-${style.id}`}
+                    onFocus={() => setActiveCardId(style.id)}
                     onClick={(event) => openStyleDialog(style, event)}
+                    onKeyDown={(event) => handleCardKeyDown(event, index)}
                     className="block w-full rounded-2xl text-left outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40"
                   >
                     <PhoneStage style={style} />
