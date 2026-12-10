@@ -131,7 +131,7 @@ export default function MobileEditSheet() {
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-2xl bg-neutral-900 text-neutral-200"
     >
       {/* Top single-row icon-only scrollable toolbar + pinned Undo/Redo */}
-      <div className="flex h-10 shrink-0 items-center gap-1 border-b border-white/[0.06] px-2">
+      <div className="flex h-12 shrink-0 items-center gap-1 border-b border-white/[0.06] px-2">
         <div
           role="toolbar"
           aria-label={t("mobile.edit.tabTools")}
@@ -153,13 +153,13 @@ export default function MobileEditSheet() {
                   editor?.setTool?.(item.id);
                   setSnap(readEditorSnapshot());
                 }}
-                className={`flex size-8 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
+                className={`flex size-11 shrink-0 items-center justify-center rounded-full outline-none transition-colors focus-visible:ring-1 focus-visible:ring-[#a7ffd4]/40 ${
                   active
                     ? "bg-white/[0.14] text-[#b2ffd6]"
                     : "text-neutral-400 hover:bg-white/[0.08] hover:text-neutral-100"
                 }`}
               >
-                <Icon size={15} strokeWidth={1.5} aria-hidden="true" />
+                <Icon size={18} strokeWidth={1.5} aria-hidden="true" />
               </button>
             );
           })}
@@ -171,18 +171,18 @@ export default function MobileEditSheet() {
             aria-label={t("editor.undo")}
             title={t("editor.undo")}
             onClick={() => void editor?.undo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            className="flex size-11 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
           >
-            <Undo2 size={14} strokeWidth={1.5} />
+            <Undo2 size={18} strokeWidth={1.5} />
           </button>
           <button
             type="button"
             aria-label={t("editor.redo")}
             title={t("editor.redo")}
             onClick={() => void editor?.redo?.()}
-            className="flex size-8 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
+            className="flex size-11 items-center justify-center rounded-full text-neutral-400 transition-colors hover:bg-white/[0.08] hover:text-neutral-100"
           >
-            <Redo2 size={14} strokeWidth={1.5} />
+            <Redo2 size={18} strokeWidth={1.5} />
           </button>
         </div>
       </div>
@@ -244,7 +244,7 @@ export default function MobileEditSheet() {
                         }
                       }}
                       style={{ paddingLeft: 8 + Math.min(depth, 3) * 10 }}
-                      className={`flex h-7 items-center gap-1 rounded-lg pr-1 text-[11px] transition-colors ${
+                      className={`flex h-11 items-center gap-1 rounded-lg pr-1 text-[11px] transition-colors ${
                         selected
                           ? "bg-neutral-800 text-neutral-100"
                           : "text-neutral-300 hover:bg-white/[0.05]"
@@ -266,16 +266,16 @@ export default function MobileEditSheet() {
                             visible: node.visible === false,
                           });
                         }}
-                        className={`flex size-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
                           selected || node.visible === false
                             ? "opacity-100"
                             : "opacity-0"
                         }`}
                       >
                         {node.visible === false ? (
-                          <EyeOff size={11} />
+                          <EyeOff size={16} />
                         ) : (
-                          <Eye size={11} />
+                          <Eye size={16} />
                         )}
                       </button>
                       <button
@@ -287,7 +287,7 @@ export default function MobileEditSheet() {
                           e.stopPropagation();
                           editor?.toggleLockNode?.(node.id);
                         }}
-                        className={`flex size-5 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
+                        className={`flex size-11 shrink-0 items-center justify-center rounded-md text-neutral-400 hover:text-neutral-100 ${
                           selected || node.locked ? "opacity-100" : "opacity-0"
                         }`}
                       >
