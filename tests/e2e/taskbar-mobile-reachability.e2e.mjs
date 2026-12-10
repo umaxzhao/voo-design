@@ -22,6 +22,37 @@ await withEditorBrowser(async ({ page, errors }) => {
   const taskbar = page.getByTestId("editor-contextual-taskbar");
   await taskbar.waitFor();
 
+  // The action row is one roving tab stop: only one face button is tabbable,
+  // and Left/Right/Home/End move focus between the face buttons.
+  const roving = await page.evaluate(() => {
+    const lane = document.querySelector('[data-testid="editor-contextual-taskbar"] [data-testid$="-actions"]');
+    return [...lane.querySelectorAll("button:not([disabled])")]
+      .filter((button) => !button.closest('[role="menu"]'))
+      .map((button) => ({ id: button.dataset.testid, tabIndex: button.tabIndex }));
+  });
+  assert.equal(
+    roving.filter((item) => item.tabIndex === 0).length,
+    1,
+    "exactly one face action is tabbable",
+  );
+  const activeId = roving.find((item) => item.tabIndex === 0).id;
+  await page.locator(`[data-testid="${activeId}"]`).focus();
+  await page.keyboard.press("ArrowRight");
+  const afterRight = await page.evaluate(() => document.activeElement?.dataset?.testid);
+  assert.notEqual(afterRight, activeId, "ArrowRight moves roving focus");
+  await page.keyboard.press("Home");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    roving[0].id,
+    "Home moves to the first face action",
+  );
+  await page.keyboard.press("End");
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.dataset?.testid),
+    roving[roving.length - 1].id,
+    "End moves to the last face action",
+  );
+
   // Priority overflow replaces horizontal scrolling: the row clips low-priority
   // face actions and every one of them stays in its menu.
   assert.equal(

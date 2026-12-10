@@ -187,6 +187,28 @@ export function nextAiMenuIndex(length, current, direction) {
   return current >= length - 1 ? 0 : current + 1;
 }
 
+/** Roving target for the action row's Left/Right/Home/End model. */
+export function nextRovingActionIndex(length, current, key) {
+  const direction = {
+    ArrowRight: "next",
+    ArrowLeft: "prev",
+    Home: "first",
+    End: "last",
+  }[key];
+  return direction ? nextAiMenuIndex(length, current, direction) : current;
+}
+
+/** Face buttons in roving order; menu items are handled by their own menu. */
+export function rovingActionElements(lane) {
+  if (!lane?.querySelectorAll) return [];
+  return Array.from(lane.querySelectorAll("button:not([disabled])")).filter(
+    (button) =>
+      !button.disabled &&
+      !button.closest?.('[role="menu"]') &&
+      button.getAttribute?.("aria-hidden") !== "true",
+  );
+}
+
 /**
  * Horizontal offset that keeps the AI menu inside the viewport when its
  * trigger sits near either edge (the 390px layout is the tight case).
@@ -304,6 +326,7 @@ function EditorContextualTaskBar({
   useEffect(() => () => webGenRequest.current?.abort(), [engine]);
   const barRef = useRef(null);
   const actionsRef = useRef(null);
+  const rovingActionIdRef = useRef(null);
   const aiPopoverRef = useRef(null);
   const fileRef = useRef(null);
   const node = selected ?? engine?.getSelected?.();
@@ -522,6 +545,19 @@ function EditorContextualTaskBar({
       clampAiMenuLeft(triggerRect.left, menuWidth, window.innerWidth),
     );
   }, [aiToolsOpen, selectionKey, type]);
+  // One tab stop for the face actions; arrow keys move it. The menus keep
+  // their own roving model, so their items are excluded.
+  useLayoutEffect(() => {
+    const items = rovingActionElements(actionsRef.current);
+    if (!items.length) return;
+    let index = items.findIndex(
+      (item) => item.dataset?.testid === rovingActionIdRef.current,
+    );
+    if (index < 0) index = 0;
+    items.forEach((item, itemIndex) => {
+      item.tabIndex = itemIndex === index ? 0 : -1;
+    });
+  });
   useEffect(() => {
     if (!active || typeof window === "undefined") return undefined;
     const read = () => ({
@@ -985,23 +1021,37 @@ function EditorContextualTaskBar({
     else if (typeof setTimeout === "function") setTimeout(focus, 0);
     else focus();
   };
-  const handleAiToolsKeyDown = (event) => {
-    if (event.key === "Escape") {
-      if (!aiToolsOpen) return;
+  const setRovingAction = (button) => {
+    const items = rovingActionElements(actionsRef.current);
+    if (!items.length) return;
+    rovingActionIdRef.current = button?.dataset?.testid ?? null;
+    items.forEach((item) => {
+      item.tabIndex = item === button ? 0 : -1;
+    });
+  };
+  const handleActionRowFocus = (event) => {
+    const button = event.target.closest?.("button");
+    if (!button || button.closest?.('[role="menu"]')) return;
+    setRovingAction(button);
+  };
+  const handleActionRowKeyDown = (event) => {
+    const button = event.target.closest?.("button");
+    if (!button || button.closest?.('[role="menu"]')) return;
+    if (event.key === "ArrowDown") {
+      if (button.getAttribute("aria-haspopup") !== "menu") return;
       event.preventDefault();
-      setAiToolsOpen(false);
+      button.click();
+      if (button.dataset?.testid === "editor-taskbar-ai-menu") {
+        focusAiMenuItemSoon("first");
+      }
       return;
     }
-    const direction = {
-      ArrowDown: "first",
-      ArrowUp: "last",
-      Home: "first",
-      End: "last",
-    }[event.key];
-    if (!direction) return;
+    const items = rovingActionElements(actionsRef.current);
+    const current = items.indexOf(button);
+    const next = nextRovingActionIndex(items.length, current, event.key);
+    if (next === current) return;
     event.preventDefault();
-    setAiToolsOpen(true);
-    focusAiMenuItemSoon(direction);
+    items[next]?.focus?.();
   };
   const handleAiMenuKeyDown = (event) => {
     if (event.key === "Escape") {
@@ -1188,7 +1238,6 @@ function EditorContextualTaskBar({
           title={t("editor.bottomBar.askAi")}
           aria-keyshortcuts="ArrowDown"
           onClick={toggleAiTools}
-          onKeyDown={handleAiToolsKeyDown}
           onContextMenu={(event) => {
             event.preventDefault();
             toggleAiMenu();
@@ -1208,7 +1257,6 @@ function EditorContextualTaskBar({
           aria-controls="editor-taskbar-ai-tools-menu"
           aria-keyshortcuts="ArrowDown ArrowUp Home End"
           onClick={toggleAiMenu}
-          onKeyDown={handleAiToolsKeyDown}
           className={`${AI_SPLIT_CHEVRON} ${aiToolsOpen ? "bg-white/15 text-white" : ""}`}
         >
           <IconChevronDown size={10} strokeWidth={2} />
@@ -2008,7 +2056,7 @@ function EditorContextualTaskBar({
       </div>
     </div>
     <div className="flex w-full min-w-0 items-center justify-center gap-0.5 whitespace-nowrap">
-    <div ref={actionsRef} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" data-testid={`editor-taskbar-${type}-actions`}>
+    <div ref={actionsRef} onFocusCapture={handleActionRowFocus} onKeyDown={handleActionRowKeyDown} className="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden" data-testid={`editor-taskbar-${type}-actions`}>
       {imageFileInput}
       {rowSegments.map((item, index) => (
         <Fragment key={item.key}>
