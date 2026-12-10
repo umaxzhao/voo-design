@@ -812,4 +812,35 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(tileQuadEvidence.insideBboxOnly[3], 0, `bbox only=${tileQuadEvidence.insideBboxOnly}`);
   assert.equal(tileQuadEvidence.outsideTile[3], 0, `outside=${tileQuadEvidence.outsideTile}`);
   console.log("PASS a skewed pattern tile clips to its parallelogram");
+
+  // clip-path and mask intersect regardless of which property comes first.
+  const clipMaskEvidence = await page.evaluate(async () => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const engine = window.__vooEditor;
+    const defs = '<defs><clipPath id="c"><rect x="0" y="0" width="50" height="100"/></clipPath>' +
+      '<mask id="m"><rect x="0" y="0" width="100" height="50" fill="#ffffff"/></mask></defs>';
+    const cases = {
+      elementBoth: '<rect width="100" height="100" fill="#e0483f" clip-path="url(#c)" mask="url(#m)"/>',
+      groupMaskChildClip: '<g mask="url(#m)"><rect width="100" height="100" fill="#e0483f" clip-path="url(#c)"/></g>',
+    };
+    const result = {};
+    for (const [name, inner] of Object.entries(cases)) {
+      const voo = svgBytesToVooFile(new TextEncoder().encode(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' + defs + inner + '</svg>'));
+      await engine.open({ savedDoc: voo.document });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const context = engine.exportPngCanvas(1).getContext("2d");
+      const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+      result[name] = { both: at(25, 25), clipOnly: at(75, 25), maskOnly: at(25, 75), neither: at(75, 75) };
+    }
+    return result;
+  });
+  console.log("clip+mask pixels:", JSON.stringify(clipMaskEvidence));
+  for (const [name, entry] of Object.entries(clipMaskEvidence)) {
+    assert.ok(entry.both[3] > 200, `${name} both=${entry.both}`);
+    assert.equal(entry.clipOnly[3], 0, `${name} clip only=${entry.clipOnly}`);
+    assert.equal(entry.maskOnly[3], 0, `${name} mask only=${entry.maskOnly}`);
+    assert.equal(entry.neither[3], 0, `${name} neither=${entry.neither}`);
+  }
+  console.log("PASS clip-path and mask intersect in either order");
 }, { mcpLink: true });
