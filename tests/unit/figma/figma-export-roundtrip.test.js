@@ -438,6 +438,17 @@ it("falls back to a readable font and keeps the text layout", async () => {
   expect(node).toMatchObject({ fontMissing: true, boxWidth: 120, align: "center", lineHeight: 1.5, letterSpacing: 1, fontSize: 16, fontWeight: "700", italic: true });
 });
 
+it("keeps a layer's locked and hidden state", async () => {
+  const nodes = [
+    { id: "l", name: "Locked", kind: "rect", x: 0, y: 0, width: 10, height: 10, fill: "#ff0000", locked: true },
+    { id: "h", name: "Hidden", kind: "rect", x: 20, y: 0, width: 10, height: 10, fill: "#00ff00", visible: false },
+  ];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
+  expect(byName.Locked.locked).toBe(true);
+  expect(byName.Hidden.visible).toBe(false);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },

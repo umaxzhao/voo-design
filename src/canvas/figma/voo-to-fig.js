@@ -317,6 +317,7 @@ function layerRecord({ guid, parentGuid, position, node: rawNode, frame, imageAs
     parentIndex: { guid: parentGuid, position },
     name: node.name || "Layer",
     ...(node.visible === false ? { visible: false } : {}),
+    ...(node.locked === true ? { locked: true } : {}),
     // A group with no blend mode passes its children through instead of isolating them.
     ...(node.kind === NODE_KIND.GROUP && (node.blendMode ?? "source-over") === "source-over"
       ? { blendMode: "PASS_THROUGH" } : blendMode === "NORMAL" ? {} : { blendMode }),
