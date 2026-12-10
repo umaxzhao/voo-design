@@ -183,4 +183,28 @@ await withEditorBrowser(async ({ page }) => {
   assert.equal(visibilityEvidence.hiddenGroup[3], 0, `display:none group=${visibilityEvidence.hiddenGroup}`);
   assert.equal(visibilityEvidence.hiddenShape[3], 0, `display:none shape=${visibilityEvidence.hiddenShape}`);
   console.log("PASS visibility overrides and display:none match the SVG rules");
+
+  // Symbol clip combined with nested opacity: use 0.5 x symbol 0.5 x child 0.5.
+  const combinedSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+    '<defs><clipPath id="cc"><rect x="0" y="0" width="10" height="10"/></clipPath></defs>' +
+    '<symbol id="s" clip-path="url(#cc)" opacity="0.5" transform="translate(5 5)">' +
+    '<rect x="0" y="0" width="30" height="30" fill="#e0483f" opacity="0.5"/></symbol>' +
+    '<use href="#s" opacity="0.5"/></svg>';
+  const combinedEvidence = await page.evaluate(async (svgText) => {
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svgText));
+    const engine = window.__vooEditor;
+    engine.setDoc({ ...voo.document, isCanvasRoot: true });
+    engine.commitEditorDocument();
+    const context = engine.exportPngCanvas(1).getContext("2d");
+    const at = (x, y) => [...context.getImageData(x, y, 1, 1).data];
+    return { inside: at(7, 7), outsideClip: at(20, 20), beforeTransform: at(2, 2) };
+  }, combinedSvg);
+  console.log("combined pixels:", JSON.stringify(combinedEvidence));
+  assert.ok(combinedEvidence.inside[0] > 180, `combined inside=${combinedEvidence.inside}`);
+  // 0.5 x 0.5 x 0.5 = 0.125 -> alpha about 32.
+  assert.ok(combinedEvidence.inside[3] >= 25 && combinedEvidence.inside[3] <= 40, `combined alpha=${combinedEvidence.inside[3]}`);
+  assert.equal(combinedEvidence.outsideClip[3], 0, `combined outside clip=${combinedEvidence.outsideClip}`);
+  assert.equal(combinedEvidence.beforeTransform[3], 0, `combined before transform=${combinedEvidence.beforeTransform}`);
+  console.log("PASS symbol clip composes with nested opacity");
 }, { mcpLink: true });
