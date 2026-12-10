@@ -38,6 +38,28 @@ function colors(fm) {
   return out;
 }
 
+/** `radius: { chip: 999, card: 20, button: 999 }` from the spec. */
+function radius(fm) {
+  const block = fm.match(/^radius:\s*\{([^}]*)\}/m);
+  if (!block) return null;
+  const out = {};
+  for (const match of block[1].matchAll(/([\w-]+):\s*(\d+)/g)) out[match[1]] = Number(match[2]);
+  return Object.keys(out).length ? out : null;
+}
+
+/** `type: { body: "PingFang SC · 15pt · 400" }` -> px per role (1pt = 4/3 px). */
+function typeScale(fm) {
+  const block = fm.match(/^type:\n((?:  .*\n?)*)/m);
+  if (!block) return null;
+  const out = {};
+  for (const line of block[1].split("\n")) {
+    const match = line.match(/^\s+([\w-]+):\s*"([^"]+)"/);
+    const pt = Number(match?.[2].match(/([\d.]+)pt/)?.[1]);
+    if (match && Number.isFinite(pt)) out[match[1]] = Math.round((pt * 4) / 3);
+  }
+  return Object.keys(out).length ? out : null;
+}
+
 /**
  * Map a style's own colour names onto the standard roles designSystemColors()
  * reads (paper, white, soft, ink, secondary, brand, line). Without this every
@@ -170,6 +192,8 @@ for (const slug of dirs) {
     fits,
     mode,
     appTypes: [AESTHETIC_FAMILY[slug] ?? "cn-lifestyle"],
+    ...(radius(fm) ? { radius: radius(fm) } : {}),
+    ...(typeScale(fm) ? { typeScale: typeScale(fm) } : {}),
     coverImage: existsSync(resolve(ROOT, "public/community/brand-references/thumbs", `${slug}.png`))
       ? `community/brand-references/thumbs/${slug}.png`
       : `community/brand-references/${slug}-cn-mobile.avif`,

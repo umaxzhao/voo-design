@@ -53,6 +53,23 @@ describe("cn DESIGN.md and index agree", () => {
     }
   });
 
+  it("carries the spec's radius and type scale", () => {
+    for (const slug of ["cn-520-confession", "cn-618-party", "cn-anniversary-memory", "cn-blind-box"]) {
+      const style = CN_STYLES.find((entry) => entry.slug === slug);
+      const fm = frontmatter(spec(slug));
+      const radius = Object.fromEntries([...fm.match(/^radius:\s*\{([^}]*)\}/m)[1].matchAll(/([\w-]+):\s*(\d+)/g)].map((match) => [match[1], Number(match[2])]));
+      expect(style.radius, slug).toEqual(radius);
+      const typeBlock = fm.match(/^type:\n((?:  .*\n?)*)/m)[1];
+      const typeScale = Object.fromEntries(
+        typeBlock.split("\n")
+          .map((line) => line.match(/^\s+([\w-]+):\s*"([^"]+)"/))
+          .filter(Boolean)
+          .map((match) => [match[1], Math.round((Number(match[2].match(/([\d.]+)pt/)[1]) * 4) / 3)]),
+      );
+      expect(style.typeScale, slug).toEqual(typeScale);
+    }
+  });
+
   it("uses a declared gallery family for every style", () => {
     const families = new Set(STRINGERS_APP_TYPES.map((item) => item.slug));
     for (const style of CN_STYLES) expect(families, style.slug).toContain(style.appTypes[0]);
