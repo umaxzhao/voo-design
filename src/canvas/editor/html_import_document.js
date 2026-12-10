@@ -198,16 +198,29 @@ export function walkElement(
           layerParentId,
         );
     } else {
-      // With no CSS or attribute size, a data URL knows its own pixels.
-      const intrinsic =
-        el.attrs?.width == null && el.attrs?.height == null && !style.width && !style.height
+      // With no CSS or attribute size, a data URL knows its own pixels and an
+      // external picture may be measured by an injected resolver.
+      const explicitSize =
+        el.attrs?.width != null || el.attrs?.height != null || style.width || style.height;
+      const isDataUrl = /^data:/i.test(src);
+      const intrinsic = explicitSize
+        ? null
+        : isDataUrl
           ? dataUrlImageSize(src)
-          : null;
+          : (ctx.imageSizeResolver?.(src) ?? null);
+      let width = intrinsic?.width ?? resolved.width;
+      let height = intrinsic?.height ?? resolved.height;
+      if (!explicitSize && !intrinsic && !isDataUrl) {
+        // An external picture cannot be fetched synchronously at import time;
+        // 16:9 is a neutral placeholder and the hint says the size is a guess.
+        height = Math.round(width * (9 / 16));
+        warnings.push("img-size-unknown");
+      }
       const node = createImageNode({
         x: resolved.x,
         y: resolved.y,
-        width: intrinsic?.width ?? resolved.width,
-        height: intrinsic?.height ?? resolved.height,
+        width,
+        height,
         imageId: null,
         src,
       });
@@ -378,6 +391,7 @@ export function htmlTreeToDocument(
     metricsAdapter,
     preserveHierarchy = true,
     rootBackgroundOnGroup = false,
+    imageSizeResolver = null,
   } = {},
 ) {
   const roots = Array.isArray(elements) ? elements : [elements];
@@ -389,6 +403,8 @@ export function htmlTreeToDocument(
     metricsAdapter,
     preserveHierarchy,
     rootBackgroundOnGroup: Boolean(rootBackgroundOnGroup),
+    // Testable seam for external pictures: the importer cannot fetch them.
+    imageSizeResolver,
   };
   const pendingImages = [];
 
