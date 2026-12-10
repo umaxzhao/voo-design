@@ -11,23 +11,23 @@
 
 | Suite | Checks | PASS | FAIL | Partial |
 | --- | ---: | ---: | ---: | ---: |
-| iPhone 13, 390x844 (full) | 41 | 30 | 10 | 1 |
+| iPhone 13, 390x844 (full) | 41 | 32 | 8 | 1 |
 | Pixel 7, 412x915 (spot: overflow, tools, pinch, settings) | 5 | 5 | 0 | 0 |
-| **Total** | **46** | **35** | **10** | **1** |
+| **Total** | **46** | **37** | **8** | **1** |
 
 There is **no horizontal document overflow** in any state tested at either width (`document.documentElement.scrollWidth === innerWidth` for welcome, editor, tools sheet, settings and export states). The failures below are interaction, hit-area and accessibility issues, not layout breakage.
 
 ## Most severe issues
 
-1. **Canvas panning with touch does not work while pinch zoom does.** After pinching in, a two-finger drag of +40/+24 leaves `getViewport()` at `{zoom:1.653, panX:0, panY:0}`; the Hand tool with a one-finger drag of +40/+30 also leaves the viewport unchanged. Pinch zoom itself works (zoom x3.00), and calling `window.__vooEditor.panBy(50, 30)` directly moves the viewport, so the gesture-to-pan path is the broken part. The repository's own e2e test (`tests/e2e/canvas-touch-pan.e2e.mjs`) asserts two-finger touch pan, which makes this look like a regression in the deployed build (see `iphone-13-T3-fail.png`, `iphone-13-T5-fail.png`).
+1. **Tab is swallowed in the editor and even inside the settings drawer.** A `keydown` for Tab is `defaultPrevented`, focus stays on `<body>` for 12 consecutive presses, and the same happens inside the settings drawer (0/6). With an external keyboard there is no way to reach any control or visible focus indicator (see `iphone-13-K1-fail.png`, `iphone-13-K5-fail.png`).
 
-2. **Tab is swallowed in the editor and even inside the settings drawer.** A `keydown` for Tab is `defaultPrevented`, focus stays on `<body>` for 12 consecutive presses, and the same happens inside the settings drawer (0/6). With an external keyboard there is no way to reach any control or visible focus indicator (see `iphone-13-K1-fail.png`, `iphone-13-K5-fail.png`).
+2. **The primary mobile editing surface is far below the 44px target size.** All 32 audited controls in the mobile edit sheet are under 44x44: tool buttons and undo/redo are 32x32, layer rows are 28px tall, eye/lock buttons are 20x20, X/Y/W/H inputs are 28px tall and color swatches are 20x20. The titlebar has 4/5 controls under 44 and the welcome screen 3/18 (see `iphone-13-P3-fail.png`, target table below).
 
-3. **The primary mobile editing surface is far below the 44px target size.** All 32 audited controls in the mobile edit sheet are under 44x44: tool buttons and undo/redo are 32x32, layer rows are 28px tall, eye/lock buttons are 20x20, X/Y/W/H inputs are 28px tall and color swatches are 20x20. The titlebar has 4/5 controls under 44 and the welcome screen 3/18 (see `iphone-13-P3-fail.png`, target table below).
+3. **There is no long-press context menu on the canvas.** Holding one finger on a shape for 900ms opens no menu and does not change selection. The source only implements `onContextMenu` on layer rows, so there is no touch equivalent of right-click on the canvas (see `iphone-13-T7-fail.png`).
 
-4. **There is no long-press context menu on the canvas.** Holding one finger on a shape for 900ms opens no menu and does not change selection. The source only implements `onContextMenu` on layer rows, so there is no touch equivalent of right-click on the canvas (see `iphone-13-T7-fail.png`).
+4. **The save indicator never reaches "Saved" in the browser build.** After any edit the status stays "Unsaved" for 30s and longer even though the document is persisted as a crash-recovery draft and restored after reload (`voo-crash-recovery` IndexedDB, node kinds `["rect","text","image"]` before and after reload). The indicator is misleading; users cannot tell that their work is (or is not) durable.
 
-5. **The save indicator never reaches "Saved" in the browser build.** After any edit the status stays "Unsaved" for 30s and longer even though the document is persisted as a crash-recovery draft and restored after reload (`voo-crash-recovery` IndexedDB, node kinds `["rect","text","image"]` before and after reload). The indicator is misleading; users cannot tell that their work is (or is not) durable.
+5. **Several overlays still expose sub-44px controls.** The export dialog has 8/17 buttons under 44px wide (format chips 36-43x44), the design-bot menu has 7/14 (pin buttons 28x28), and after collapsing the agent panel the FAB is covered by the tools sheet, so it cannot be reached until the sheet is closed (`iphone-13-P9-fail.png`).
 
 ## 1. First-screen layout
 
@@ -50,20 +50,16 @@ The mobile layout is a bottom-sheet model: titlebar at the top, canvas in the mi
 | --- | --- | --- | --- |
 | T1 | One-finger drag moves a shape | PASS | screen delta exactly (50, 40) at zoom 1 |
 | T2 | Two-finger pinch zooms the canvas | PASS | `zoom 0.5510 -> 1.6530` (x3.00) |
-| T3 | Two-finger pan moves the viewport | FAIL | `{zoom:1.653, panX:0, panY:0}` before and after a +40/+24 drag |
+| T3 | Two-finger pan moves the viewport | PASS | artboards-layer transform moved +40/+30; the per-page engine `getViewport()` intentionally stays local in multi-page mode (see correction below) |
 | T4 | One-finger drag on empty canvas starts a marquee with Select tool | PASS | marquee selected `rect-1` |
-| T5 | Hand tool one-finger drag pans the canvas | FAIL | tool is `hand`; `{zoom:1.653, panX:0, panY:0}` unchanged after +40/+30 |
+| T5 | Hand tool one-finger drag pans the canvas | PASS | artboards-layer transform moved +40/+30 with tool `hand` |
 | T6 | Double-tap on a text layer enters text editing | PASS | a textarea appears and the text layer is in edit mode |
 | T7 | Long-press on a shape opens a canvas context menu | FAIL | no visible `[role=menu]` after 900ms; selection unchanged |
 | T8 | Long-press on a layer row opens the layer menu | PARTIAL | no menu in headless CDP; the row only implements `onContextMenu`, which touch long-press did not synthesize here, so it cannot be confirmed either way |
 | T9 | Two-finger tap performs undo | PASS | shape moved from (525,85) to (564,104), then back to (525,85) |
 | T10 | Canvas gestures do not scroll or zoom the page itself | PASS | `scrollX=0, scrollY=0, visualViewport.scale=1` |
 
-Minimal repro for T3/T5:
-
-1. Open a project, pinch to zoom in (zoom changes).
-2. Drag with two fingers (or select Tools -> Hand and drag with one finger) by 40px right and 24-30px down.
-3. `window.__vooEditor.getViewport()` is unchanged: `panX=0, panY=0`.
+Correction (2026-12-10, follow-up): the first pass measured `window.__vooEditor.getViewport()` and reported T3/T5 as failures. In multi-page mode the shared camera is applied as a CSS transform on `[data-testid="editor-artboards-layer"]` while the per-page engine viewport stays local, so that was the wrong assertion target. Re-measured against the layer transform (hosted build and local e2e), both gestures move the canvas by the finger delta. Regression coverage for hand-tool pan and pinch-then-pan was added to `tests/e2e/canvas-touch-pan.e2e.mjs`.
 
 Minimal repro for T7: select a shape on the canvas, hold one finger on it for ~1s: no menu appears.
 
@@ -134,6 +130,14 @@ Measured with `getBoundingClientRect()` on every visible interactive element; "b
 | A4 | Pinch zoom works | PASS | `zoom 0.9735 -> 2.3754` |
 | A5 | Settings drawer fits | PASS | x=12, w=388, right=400 |
 
+## Follow-up fixes on this branch
+
+| Commit | Change | Before -> after evidence |
+| --- | --- | --- |
+| `9b140dff` | Regression coverage for touch pan (two-finger, hand tool, pinch-then-pan) | `tests/e2e/canvas-touch-pan.e2e.mjs` green twice; the shared-camera transform moves by the finger delta |
+| `7faea051` | Tab is no longer claimed by the editor shortcut layer; the invisible media input is removed from the Tab order | `tests/e2e/editor_keyboard_focus.e2e.mjs`: before the fix 0/10 Tab presses moved focus; after, 10/10 reached visible controls, Shift+Tab reverses, the settings drawer receives 6 focus stops and Escape still closes it. `tests/unit/use_editor_shortcuts_tab.test.js` updated and green twice |
+| `0dce5f60` | Mobile edit-sheet tools, undo/redo, layer rows and eye/lock raised to 44px | `tests/e2e/mobile_touch_targets.e2e.mjs`: before, `mobile-tool-select is 32x32`; after, tools 44x44, undo/redo 44x44, layer row 44 tall, eye/lock 44x44, no horizontal overflow; green twice |
+
 ## Limitations
 
 - Headless Chrome with CDP touch events, not a physical phone. Long-press `contextmenu` synthesis and the native file picker cannot be fully reproduced in this environment; the import test used the documented input fallback after removing `showOpenFilePicker`.
@@ -148,5 +152,5 @@ Committed under `docs/qa-evidence/mobile-ux-qa/`:
 
 - `results-iphone-13.json`, `results-pixel-7.json` - full check results with DOM evidence
 - `iphone-13-welcome.png`, `iphone-13-editor-initial.png`, `iphone-13-tools-sheet-empty.png`, `iphone-13-tools-sheet-selection.png`, `iphone-13-settings-drawer.png`, `iphone-13-export-dialog.png`, `iphone-13-export-sample.png`, `iphone-13-after-import.png`, `iphone-13-collapsed.png`, `iphone-13-double-tap-text.png`
-- Failure screenshots: `iphone-13-W3-fail.png`, `iphone-13-E4-fail.png`, `iphone-13-P3-fail.png`, `iphone-13-P9-fail.png`, `iphone-13-T3-fail.png`, `iphone-13-T5-fail.png`, `iphone-13-T7-fail.png`, `iphone-13-T8-partial.png`, `iphone-13-K1-fail.png`, `iphone-13-K2-fail.png`, `iphone-13-K5-fail.png`
+- Failure screenshots: `iphone-13-W3-fail.png`, `iphone-13-E4-fail.png`, `iphone-13-P3-fail.png`, `iphone-13-P9-fail.png`, `iphone-13-T7-fail.png`, `iphone-13-T8-partial.png`, `iphone-13-K1-fail.png`, `iphone-13-K2-fail.png`, `iphone-13-K5-fail.png`
 - Android spot check: `pixel-7-A1.png` ... `pixel-7-A5.png`
