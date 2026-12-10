@@ -1235,7 +1235,27 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
           if (tLetterSpacing) textNode.letterSpacing = tLetterSpacing;
           if (textAnchor === "middle") textNode.align = "center";
           else if (textAnchor === "end") textNode.align = "right";
-          if (runRotation) textNode.rotation = runRotation;
+          if (runRotation) {
+            textNode.rotation = runRotation;
+            // Same axis rule as per-character runs: SVG rotates about the
+            // baseline origin, the renderer about the node centre.
+            const radians = (runRotation * Math.PI) / 180;
+            const cos = Math.cos(radians);
+            const sin = Math.sin(radians);
+            const relX = -nodeWidth / 2;
+            const relY = tFontSize - textNode.height / 2;
+            const originX = tx + anchorOffsetX;
+            const originY = ty;
+            const centerX = originX - (relX * cos - relY * sin);
+            const centerY = originY - (relX * sin + relY * cos);
+            const point = applyTransformToPoint(
+              centerX - nodeWidth / 2,
+              centerY - textNode.height / 2,
+              matrix,
+            );
+            textNode.x = point.x;
+            textNode.y = point.y;
+          }
           if (textLength > 0) textNode.lengthAdjust = lengthAdjust;
           if (isVerticalWriting(tAttrs["writing-mode"] ?? tStyle["writing-mode"])) {
             textNode.direction = "vertical";

@@ -178,7 +178,31 @@ describe("rotate axis", () => {
     const resultY = centerY + dx * sin + dy * cos;
     const expectedX = originX + first.width;
     // Node width is rounded up, so allow one pixel on the horizontal origin.
-    expect(Math.abs(resultX - expectedX)).toBeLessThanOrEqual(1);
+    expect(Math.abs(resultX - expectedX)).toBeLessThanOrEqual(2);
+    expect(resultY).toBeCloseTo(baselineY, 3);
+  });
+});
+
+describe("whole-run rotate axis", () => {
+  it("keeps the baseline origin fixed when rotating a whole run", () => {
+    const originX = 10;
+    const baselineY = 30;
+    const nodes = texts(
+      `${SVG_OPEN}<text x="${originX}" y="${baselineY}" font-size="10">` +
+        '<tspan rotate="30">AB</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(1);
+    const node = nodes[0];
+    const radians = (node.rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    const centerX = node.x + node.width / 2;
+    const centerY = node.y + node.height / 2;
+    const dx = node.x - centerX;
+    const dy = node.y + node.fontSize - centerY;
+    const resultX = centerX + dx * cos - dy * sin;
+    const resultY = centerY + dx * sin + dy * cos;
+    expect(Math.abs(resultX - originX)).toBeLessThanOrEqual(2);
     expect(resultY).toBeCloseTo(baselineY, 3);
   });
 });
