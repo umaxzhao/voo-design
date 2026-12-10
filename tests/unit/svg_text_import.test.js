@@ -50,10 +50,10 @@ describe("textPath", () => {
       svg('<defs><path id="p" d="M 50 20 C 60 20 70 30 80 40"/></defs>' +
         '<text font-size="10"><textPath href="#p">Hello</textPath></text>'),
     );
-    const text = nodes.find((node) => node.kind === "text");
-    expect(text.text).toBe("Hello");
-    expect(text.x).toBeCloseTo(50, 0);
-    expect(text.y).toBeCloseTo(10, 0);
+    const chars = nodes.filter((node) => node.kind === "text");
+    expect(chars.map((node) => node.text).join("")).toBe("Hello");
+    expect(chars[0].x).toBeCloseTo(50, 0);
+    expect(chars[0].y).toBeCloseTo(10, 0);
   });
 
   it("does not crash when the referenced path is missing", () => {
@@ -61,5 +61,34 @@ describe("textPath", () => {
       svg('<text font-size="10"><textPath href="#missing">Hello</textPath></text>'),
     );
     expect(nodes.filter((node) => node.kind === "text")).toHaveLength(1);
+  });
+});
+
+describe("textPath along the curve", () => {
+  const svg = (inner) => `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">${inner}</svg>`;
+
+  it("places each character along the path and honors startOffset", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<defs><path id="p" d="M 10 50 L 100 50"/></defs>' +
+        '<text font-size="10"><textPath href="#p" startOffset="20">ABC</textPath></text>'),
+    );
+    const chars = nodes.filter((node) => node.kind === "text");
+    expect(chars.map((node) => node.text)).toEqual(["A", "B", "C"]);
+    expect(chars[0].x).toBeCloseTo(30, 0);
+    expect(chars[0].y).toBeCloseTo(40, 0);
+    expect(chars[1].x).toBeGreaterThan(chars[0].x);
+    expect(chars[2].x).toBeGreaterThan(chars[1].x);
+  });
+
+  it("follows a curve instead of a straight line", () => {
+    const { nodes } = parseSvgStringToNodes(
+      svg('<defs><path id="p" d="M 20 80 Q 60 0 100 80"/></defs>' +
+        '<text font-size="10"><textPath href="#p" startOffset="50%">HELLO</textPath></text>'),
+    );
+    const chars = nodes.filter((node) => node.kind === "text");
+    expect(chars).toHaveLength(5);
+    // 50% of the arc is the peak of the arch (y=40), so the run sits high there.
+    expect(chars[0].y).toBeLessThan(45);
+    expect(chars[0].y).toBeLessThan(chars[4].y + 1);
   });
 });

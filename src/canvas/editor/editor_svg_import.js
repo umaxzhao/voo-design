@@ -106,6 +106,53 @@ function normalizeSvgFontWeight(rawWeight) {
 }
 
 /** Parses transform attribute e.g. matrix(...), translate(...), scale(...), rotate(...). */
+/** Polyline samples of a cubic path, one per short step. */
+function pathSamples(anchors) {
+  const samples = [{ x: anchors[0].x, y: anchors[0].y }];
+  for (let index = 0; index + 1 < anchors.length; index += 1) {
+    const a = anchors[index];
+    const b = anchors[index + 1];
+    const c1 = a.out ? { x: a.x + a.out[0], y: a.y + a.out[1] } : { x: a.x, y: a.y };
+    const c2 = b.in ? { x: b.x + b.in[0], y: b.y + b.in[1] } : { x: b.x, y: b.y };
+    for (let step = 1; step <= 24; step += 1) {
+      const t = step / 24;
+      const u = 1 - t;
+      samples.push({
+        x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x,
+        y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y,
+      });
+    }
+  }
+  return samples;
+}
+
+function pathTotalLength(samples) {
+  let total = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    total += Math.hypot(samples[index].x - samples[index - 1].x, samples[index].y - samples[index - 1].y);
+  }
+  return total;
+}
+
+/** Point and tangent angle at an arc distance along the sampled path. */
+function sampleAtDistance(samples, distance) {
+  let travelled = 0;
+  for (let index = 1; index < samples.length; index += 1) {
+    const segment = Math.hypot(samples[index].x - samples[index - 1].x, samples[index].y - samples[index - 1].y);
+    if (travelled + segment >= distance) {
+      const t = segment > 0 ? (distance - travelled) / segment : 0;
+      return {
+        x: samples[index - 1].x + (samples[index].x - samples[index - 1].x) * t,
+        y: samples[index - 1].y + (samples[index].y - samples[index - 1].y) * t,
+        angle: (Math.atan2(samples[index].y - samples[index - 1].y, samples[index].x - samples[index - 1].x) * 180) / Math.PI,
+      };
+    }
+    travelled += segment;
+  }
+  const last = samples[samples.length - 1];
+  return { x: last.x, y: last.y, angle: 0 };
+}
+
 function parseTransform(transformStr) {
   if (!transformStr || typeof transformStr !== "string") return null;
   const transforms = [];
@@ -1494,33 +1541,42 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
             tpStyle["font-size"] ?? textPath.attrs["font-size"] ?? attrs["font-size"] ?? ownStyle["font-size"],
             16,
           );
-          let tx = parseNum(attrs.x, 0);
-          let ty = parseNum(attrs.y, 0);
-          let angle = 0;
-          if (anchors?.length) {
-            const start = anchors[0];
-            const next = anchors[1] ?? start;
-            tx = start.x;
-            ty = start.y;
-            angle = (Math.atan2(next.y - start.y, next.x - start.x) * 180) / Math.PI;
-          }
           const cleanContent = content.trim();
-          const textWidth = measureSvgTextWidth(cleanContent, fontSize, "sans-serif", null, 0);
-          const pt = applyTransformToPoint(tx, ty - fontSize, matrix);
-          const textNode = createTextNode({
-            x: pt.x,
-            y: pt.y,
-            text: cleanContent,
-            fontSize,
-            fill: tpPaint.fill !== "transparent" && tpPaint.fill !== "none" ? tpPaint.fill : "#000000",
-          });
-          textNode.width = Math.ceil(Math.round(textWidth * 1000) / 1000);
-          textNode.height = Math.ceil(fontSize * 1.25);
-          if (angle) textNode.rotation = angle;
-          textNode.opacity = tpPaint.opacity;
-          if (parentGroupId) textNode.parentId = parentGroupId;
-          if (effectiveClipId) textNode.clipTo = effectiveClipId;
-          nodes.push(textNode);
+          const fill = tpPaint.fill !== "transparent" && tpPaint.fill !== "none" ? tpPaint.fill : "#000000";
+          const samples = anchors?.length ? pathSamples(anchors) : null;
+          const rawOffset = String(textPath.attrs.startOffset ?? "0").trim();
+          const offsetValue = parseNum(rawOffset.replace("%", ""), 0);
+          let distance = samples
+            ? rawOffset.endsWith("%")
+              ? (offsetValue / 100) * pathTotalLength(samples)
+              : offsetValue
+            : 0;
+          if (!samples) {
+            const pt = applyTransformToPoint(parseNum(attrs.x, 0), parseNum(attrs.y, 0) - fontSize, matrix);
+            const textNode = createTextNode({ x: pt.x, y: pt.y, text: cleanContent, fontSize, fill });
+            textNode.width = Math.ceil(measureSvgTextWidth(cleanContent, fontSize, "sans-serif", null, 0));
+            textNode.height = Math.ceil(fontSize * 1.25);
+            textNode.opacity = tpPaint.opacity;
+            if (parentGroupId) textNode.parentId = parentGroupId;
+            if (effectiveClipId) textNode.clipTo = effectiveClipId;
+            nodes.push(textNode);
+            continue;
+          }
+          // One node per character, each on the curve at its own distance.
+          for (const character of cleanContent) {
+            const charWidth = measureSvgTextWidth(character, fontSize, "sans-serif", null, 0);
+            const at = sampleAtDistance(samples, distance);
+            const pt = applyTransformToPoint(at.x, at.y - fontSize, matrix);
+            const textNode = createTextNode({ x: pt.x, y: pt.y, text: character, fontSize, fill });
+            textNode.width = Math.ceil(Math.round(charWidth * 1000) / 1000);
+            textNode.height = Math.ceil(fontSize * 1.25);
+            if (at.angle) textNode.rotation = at.angle;
+            textNode.opacity = tpPaint.opacity;
+            if (parentGroupId) textNode.parentId = parentGroupId;
+            if (effectiveClipId) textNode.clipTo = effectiveClipId;
+            nodes.push(textNode);
+            distance += charWidth;
+          }
         }
         return;
       }

@@ -843,4 +843,38 @@ await withEditorBrowser(async ({ page }) => {
     assert.equal(entry.neither[3], 0, `${name} neither=${entry.neither}`);
   }
   console.log("PASS clip-path and mask intersect in either order");
+
+  // textPath ink follows the arch instead of sitting on one baseline.
+  const textPathEvidence = await page.evaluate(async () => {
+    const engine = window.__vooEditor;
+    const svg = '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100">' +
+      '<defs><path id="p" d="M 20 80 Q 100 0 180 80"/></defs>' +
+      '<text font-size="16" fill="#e0483f"><textPath href="#p">HELLOWORLD</textPath></text></svg>';
+    const { svgBytesToVooFile } = await import("/src/canvas/store/svg_document_io.js");
+    const voo = svgBytesToVooFile(new TextEncoder().encode(svg));
+    await engine.open({ savedDoc: voo.document });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const canvas = engine.exportPngCanvas(1);
+    const data = canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height).data;
+    const rows = new Set();
+    let top = Infinity;
+    let left = Infinity;
+    let right = -1;
+    for (let y = 0; y < canvas.height; y += 1) {
+      for (let x = 0; x < canvas.width; x += 1) {
+        if (data[(y * canvas.width + x) * 4 + 3] === 0) continue;
+        rows.add(y);
+        top = Math.min(top, y);
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+    }
+    return { top, width: right - left + 1, rows: rows.size };
+  });
+  console.log("textPath pixels:", JSON.stringify(textPathEvidence));
+  // The arch rises to y=40; a single start-placed line would stay near y=64.
+  assert.ok(textPathEvidence.top < 55, `top=${textPathEvidence.top}`);
+  assert.ok(textPathEvidence.rows > 20, `rows=${textPathEvidence.rows}`);
+  assert.ok(textPathEvidence.width > 80, `width=${textPathEvidence.width}`);
+  console.log("PASS textPath ink follows the curve");
 }, { mcpLink: true });
