@@ -1976,6 +1976,8 @@ Layers · Home               ⌕  ⇄
 
 #### 5c：退役桌面 PageSwitcher 与重复 Add 入口
 
+> 实施规格见第 14 节。
+
 **移动**
 
 - 桌面所有页面切换、添加、删除、重排都走 Pages section。
@@ -2649,6 +2651,199 @@ resolvePageViewRestore({
 - [ ] `layersFocusedPageOnly=false` 时多页 Layers 与基线一致。
 - [ ] 非 focused page 的选择变化不触发 tree rebuild。
 - [ ] 无文档 schema 或文档数据变更；PageViewMemory 只存在内存。
+
+## 14. Phase 5c 实施规格：Desktop PageSwitcher Retired
+
+> 范围：只做 5c。5a（Pages section）与 5b（Layers focused page）已存在。不改文档 schema，不删移动端 PageSwitcher，不做 5d 的命名迁移。
+
+### 14.1 目标与非目标
+
+**目标**
+
+- 桌面（≥ 640px）不再挂载左下角 `PageSwitcher`；Pages section 是唯一页面导航面。
+- 桌面只保留 Pages header 的 `+` 作为 Add page 入口。
+- 移动端（< 640px）保留 `PageSwitcher`，因为它暂时是手机上唯一的页面入口。
+- 用户仍能发现页面：常驻 Pages header、可点击 breadcrumb、空态 CTA、命令面板。
+- 整个能力在 `desktopPageSwitcherRetired` flag 后面，关闭时回到 5b 后的状态。
+
+**非目标（5d）**
+
+- 不把移动端 PageSwitcher 换成底部 sheet。
+- 不重命名 `pageSwitcher.*`。
+- 不删除 PageSwitcher 组件本身。
+- 不改页面数据模型或相机语义。
+
+### 14.2 什么替代了 PageSwitcher
+
+| 宽度 | 5c 后的页面入口 | 说明 |
+| --- | --- | --- |
+| ≥ 640px | `EditorPagesSection`（左侧面板） | 5a 已建；5c 起它是唯一桌面入口 |
+| < 640px | `PageSwitcher`（浮动 chip） | 5c 不改；5d 换底部 sheet |
+| 0 个 page，桌面 | Pages 空态 + `Create page` | PageSwitcher 不再自动弹出 |
+| 0 个 page，移动 | PageSwitcher 自动打开（现有） | 保持 |
+
+桌面左下角只剩 Release 更新 toast（`bottom-5 left-5 z-110`），不再与页面切换器争位置。
+
+桌面目标：
+
+```
+┌ AppTitleBar [doc A][doc B] ... ┐
+├─────────────────────────────────┤
+│ ┌ Pages (5)        [+] [⌄] ┐    │
+│ │ ▤ Home           ◉  ⋯  │    │
+│ │ ▤ Landing           ⋯  │    │
+│ ├──────────────────────┤    │
+│ │ Layers · Home   ⌕ ⇄  │    │
+│ │  ▸ Frame A            │    │
+│ │  ▸ Frame B            │    │
+│ └──────────────────────┘    │
+│                                 │
+│              [− 100% + fit ▾]  │
+└─────────────────────────────────┘
+   ▲ 左下角无 PageSwitcher
+```
+
+移动端保持：
+
+```
+┌ AppTitleBar ┐
+│ [Page chip] │   ← top: 5rem（现有 CSS）
+│             │
+│   canvas    │
+└─────────────┘
+```
+
+### 14.3 精确 UI 状态
+
+| 条件 | PageSwitcher | Pages section | 备注 |
+| --- | --- | --- | --- |
+| ≥ 640px，flag on | `display:none`（`sm:hidden`） | 显示 | 桌面目标态 |
+| < 640px，flag on | 显示 | 隐藏（5a 的 `hidden sm:flex`） | 移动保持现状 |
+| ≥ 640px，flag off | 显示 | 显示 | 5b 后状态，回滚态；两个入口并存 |
+| < 640px，flag off | 显示 | 隐藏 | 与现在一致 |
+| 640–768px | 隐藏 | 显示 | 即使 JS 仍判为 mobile split，也只有一个页面面 |
+| Welcome 打开 | 不渲染 | 编辑器不渲染 | 现有 |
+| Browser drawer 打开 | 不渲染（现有 App 条件） | 编辑器可在 drawer 后 | 不在 5c 改 |
+| 0 个 page | 移动自动打开；桌面隐藏 | 桌面空态 CTA | 不允许“无入口” |
+| 多个 page | 移动列表；桌面隐藏 | 搜索 + 滚动 | 5a 已定义 |
+| Read-only | 可导航 | 可导航 | 变更动作按 5a 规则 |
+
+实现细节：
+
+- `PageSwitcher` 根节点加 `data-desktop-retired={flag}`；CSS `@media (min-width: 640px) { [data-desktop-retired="true"] { display: none } }`，或直接条件 `className={flag ? "sm:hidden" : ""}`。
+- 不使用 `isMobileViewport`（768）做判断，因为 Pages section 的可见性是 640；否则 641–768 会出现两个或零个入口。
+- App 仍然挂载 PageSwitcher，只是 CSS 在桌面隐藏；这样移动端无需第二套 mount 逻辑。
+
+### 14.4 Add page 入口收口
+
+| 入口 | 位置 | 5c 处理 |
+| --- | --- | --- |
+| Pages header `+` | 左侧 Pages | **保留**，桌面唯一 Add |
+| 画板旁 `editor-add-canvas-btn` | `editor_full_page.jsx:202` / `editor_free_page.jsx:183` | 移除 |
+| 缩放条 `editor-add-canvas-btn` | `editor_zoom.jsx:91`（3D） | 移除 |
+| 缩放条 More → Add canvas | `editor_zoom.jsx` mobile-more-command | 移除 |
+| PageSwitcher `+ New page` | 移动端左下 | 保留到 5d |
+| 组件创建时的内部 add | `commitComponent` 等 | 保留函数，不是用户入口 |
+
+尺寸语义：
+
+- 5a 的 `addPage` 沿用 PageSwitcher 的默认尺寸。5c 改为：优先用 `editorPageDocumentReader(editingNodeId)` 读当前 focused doc 的 `width/height`，否则用默认尺寸，再调 `addEditorPage({ width, height, label })`。
+- 同一个 `resolvePageSize()` helper 供 `use_editor_pages_model.addPage` 与 `handleAddCanvas` 使用，避免两套公式。
+- 这样移动端 PageSwitcher 与桌面 Pages `+` 行为一致，也不会丢掉画板旁 Add 的“继承当前尺寸”能力。
+- `handleAddCanvas` 保留给 Pages `+` 和 presentation 的组件创建路径；删除不再使用的 `onAddCanvas` prop 链、`addCanvasRef` 与 UI。
+
+### 14.5 现有用户如何发现 pages
+
+1. **常驻 Pages section**：≥ 640px 时即使在 Assets tab 也显示在 Layers 上方；折叠时 header 仍显示 `Pages · Home (5)`。
+2. **Layers breadcrumb**：`Layers · Home` 可点击，直接把焦点送到 Pages 对应行。
+3. **画布同步**：点击其它画板时，Pages 的 active 行滚入视口并高亮，建立“画板 ↔ 页面行”映射。
+4. **空态 CTA**：0 页时 Pages 显示 `No pages yet` + `Create page`，不让用户无处可点。
+5. **命令面板**：新增 `New page`（⌥⌘N）、`Focus next page`、`Focus previous page`、`Search pages`、`Rename page`、`Duplicate page`、`Delete page`、`Show/hide Pages panel`；无页时除 `New page` 与 `Show/hide` 外的页面项禁用并说明原因。
+6. 不做打断式 coach mark；如果 5d 的可用性数据表明仍有遗漏，再加一次性提示。
+
+### 14.6 键盘模型
+
+| 上下文 | 键 | 行为 |
+| --- | --- | --- |
+| 全局 | `⌥⌘N` | 新建 page |
+| 全局 | `⌘K` | 命令面板（含 page 命令） |
+| 全局 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | 下一个 / 上一个 document |
+| 全局 | `⌘W` | 关闭 active document（现有） |
+| Pages 列表 | `↑`/`↓`、`Home`/`End` | 移动 |
+| Pages 列表 | `Enter`/`Space` | Focus page |
+| Pages 列表 | `F2` | 重命名 |
+| Pages 列表 | `⌘D` / `⌫` | 复制 / 删除 page |
+| Pages 列表 | `⌘↑`/`⌘↓` | 上移 / 下移 |
+| Pages 列表 | `/` / `Esc` | 聚焦搜索 / 清空 |
+| Pages 列表 | `Shift+F10` | 行菜单 |
+| Layers 列表 | 见 13.6 | 单页键盘模型 |
+| 命令面板 | `↑`/`↓`、`Enter`、`Esc` | 现有 |
+
+焦点顺序：title bar tabs → Pages header → Pages list → Layers header → Layers list → Layers footer → inspector → bottom bar。
+
+移除 PageSwitcher 后不要留下悬空焦点：如果 flag 在运行中切换（仅 QA），重新加载页面；不做运行时焦点迁移。
+
+### 14.7 测试先行
+
+| 文件 | 类型 | 必须断言 |
+| --- | --- | --- |
+| `tests/unit/page_switcher_desktop_retired.test.jsx` | 新增 | flag on 时 PageSwitcher 根有 `sm:hidden`/`data-desktop-retired`；flag off 时没有 |
+| `tests/unit/pages_add_size.test.js` | 新增 | `addPage` 从 `editorPageDocumentReader` 继承宽高；无 reader 时用默认；`handleAddCanvas` 用同一 helper |
+| `tests/unit/command_palette_pages.test.js` | 新增 | page 命令存在；无 page 时禁用；执行调用 focus/add/rename/duplicate/delete |
+| `tests/unit/pages_polish.test.js` | 现有更新 | Add 尺寸语义变更；其它 CRUD/相机保持 |
+| `tests/e2e/pages_navigation.e2e.mjs` | 新增 | 1440px 无 `page-switcher`；390px 有；桌面只有 Pages `+`；页面切换/重命名/复制/删除全走 Pages |
+| `tests/e2e/pages_dnd.e2e.mjs` | 现有更新 | 拖拽改在 Pages section；移动端仍可拖 PageSwitcher |
+| `tests/e2e/mobile-control-targets.e2e.mjs` | 现有 | 移动端 PageSwitcher 与触控目标不回归 |
+| `tests/e2e/comment-panel-slot-checks.mjs` | 现有更新 | 页面准备步骤改用 Pages section（或移动端页） |
+| `tests/e2e/impeccable-polish.e2e.mjs` | 现有更新 | PageSwitcher 定位断言改为桌面不存在 / 移动端保留 |
+
+额外断言：
+
+- `document.querySelectorAll('[data-testid="editor-add-canvas-btn"]').length === 0`（桌面，Pages `+` 除外；Pages `+` 用自己的 testid）。
+- 1440px 下 `page-switcher` count = 0；390px count = 1。
+- 新增 page 的宽高等于 focused page 的 doc 宽高。
+- flag off 时 `page-switcher` 在 1440px 重新出现。
+
+### 14.8 Rollback flag
+
+- Setting：`voo.editor.desktopPageSwitcherRetired`，定义在 `editor_panel_preferences.js`。
+- 默认：5c 合入时 `true`；开发/QA 可设 `false`。生产回滚 = revert PR + 重新发布；flag 不是远程 kill switch。
+- 读取：`desktopPageSwitcherRetiredEnabled = () => getSetting(...) !== false`。
+- 关闭时：PageSwitcher 在桌面重新显示（去掉 `sm:hidden`）；画板旁/缩放条/移动 More 的 Add 入口恢复；Pages section 仍在。这正是 5b 之后、5c 之前的状态。
+- 无文档数据变更；PageSwitcher 的 open state 不持久化。
+- Rollback 步骤：1）设 flag=false 并重载；2）确认 1440px 有 PageSwitcher、无重复 Add 丢失；3）跑 14.7 的现有测试与 e2e；4）必要时 revert 单个 PR。
+
+### 14.9 风险清单
+
+| 风险 | 影响 | 缓解 |
+| --- | --- | --- |
+| 桌面失去左下角显眼入口 | 用户找不到页面 | Pages 常驻 header + breadcrumb + 命令面板 + 空态 CTA |
+| 640/768 断点错位 | 641–768 两个入口或零入口 | PageSwitcher 隐藏用 640 CSS，不用 `isMobileViewport`；e2e 覆盖 639/640/641/768 |
+| Add 尺寸语义改变 | 新页面尺寸不符合预期 | 统一 `resolvePageSize`；单测 + 页面预设不变 |
+| `⌥⌘N` 与系统/应用快捷键冲突 | 新页失败 | 实测 mac/win/linux；命令面板提供同动作 |
+| 移动端与桌面两套页面 UI | 行为漂移 | 5a 共享 hook；5c 不改移动；5d 换 sheet |
+| 命令面板 action 需要 focused engine | 无 page 时报错 | action 内部判空并禁用，原因文案 |
+| flag 分支让代码变复杂 | 后续维护成本 | 5d 发布一版后删除 flag 与旧分支 |
+| e2e 大面积依赖 PageSwitcher | CI 失败 | 14.7 先迁移测试：桌面改 Pages，移动保留 PageSwitcher |
+| 3D 页的 add canvas 被移除 | 3D 用户少一个入口 | Pages `+` 覆盖；若 3D 需要专用尺寸，另开任务 |
+| 删除画板旁 Add 后少了一个可见入口 | 首次使用者不会加页 | Pages `+` + 空态 CTA + `⌥⌘N` |
+| 运行时切 flag 导致焦点悬空 | QA 迷惑 | 要求重载；不做运行时焦点迁移 |
+| Release toast 与 PageSwitcher 重叠解决 | 正面变化 | 无 |
+
+### 14.10 5c 验收清单
+
+- [ ] 1440px 桌面不存在 `[data-testid="page-switcher"]`。
+- [ ] 390px 移动端仍存在 PageSwitcher，且触控目标不回归。
+- [ ] 桌面 Add page 只有 Pages header `+`。
+- [ ] 画板旁、缩放条、移动 More 的重复 Add 已移除。
+- [ ] 新页面继承 focused page 尺寸；无 focused page 时用默认。
+- [ ] Pages 折叠时仍显示 active page 名与计数。
+- [ ] Layers breadcrumb 可把焦点送到 Pages 行。
+- [ ] 命令面板包含 page 命令，禁用态正确。
+- [ ] `⌥⌘N` 新建 page；`Ctrl+Tab` 切文档不回归。
+- [ ] 0 个 page 时桌面有 Pages 空态 CTA，移动端 PageSwitcher 自动打开。
+- [ ] `desktopPageSwitcherRetired=false` 时 1440px PageSwitcher 与旧 Add 入口恢复。
+- [ ] 无文档 schema 或文档数据变更；无合并 main、强推或部署。
 
 ## 附录 A：代码坐标与证据索引
 
