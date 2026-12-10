@@ -355,3 +355,43 @@ A post-fix local re-run of the branch plus 10 new checks is in [Local branch re-
 - No new defects were found by the 10 new checks (10/10 PASS): presentation deck open/navigation, PPTX and PDF export, comments add/delete, prototype interaction + runner, color variable creation, and the design-bot switcher all worked.
 - Presentation mode: ArrowRight does not switch slides; the Pages popover is the working navigation. Worth a follow-up UX polish item, not filed as a defect here.
 - The two local FAILs (P2A-08 Shapes "Image / video" entry, P4-10 Cmd+R rename) and the two PARTIALs (P2C-12 search field, P3-02 status pill) are branch-vs-deployment differences, not regressions from these fixes: the deployed build is newer than this branch.
+
+## Settings accessibility and mocked agent providers (local branch)
+
+- Same local Vite build and browser as the re-run above.
+- Axe-core 4.x injected into the Settings dialog; violations recorded for each tab.
+- Agent providers mocked at the network layer: two OpenAI-compatible endpoints on the dev-server origin (`/mock-openai/v1`, `/mock-anthropic/v1`) registered as the OpenAI and Anthropic credentials, so no real provider was called.
+
+**10 checks: 3 PASS, 5 FAIL, 2 PARTIAL.**
+
+### Settings tabs (open + heading + axe)
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| S1 | Settings tab: General | FAIL | selected=true; headings=["General"]; axe violations=2 (aria-allowed-role/minorx1, label-content-name-mismatch/seriousx1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\ |
+| S2 | Settings tab: AI Bot | FAIL | selected=true; headings=["AI Bot"]; axe violations=2 (aria-allowed-role/minorx1, label-content-name-mismatch/seriousx1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\" |
+| S3 | Settings tab: Models | FAIL | selected=true; headings=["Models"]; axe violations=2 (aria-allowed-role/minorx1, label-content-name-mismatch/seriousx4); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\" |
+| S4 | Settings tab: Remote Server | FAIL | selected=true; headings=["Remote Server"]; axe violations=2 (aria-allowed-role/minorx1, color-contrast/seriousx1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\" aria- |
+| S5 | Settings tab: MCP & Skills | PARTIAL | selected=true; headings=["MCP & Skills"]; axe violations=1 (aria-allowed-role/minorx1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\" aria-labelledby=\":r3:-mcp-skill |
+| S6 | Settings tab: Design Systems | FAIL | selected=true; headings=["Design Systems"]; axe violations=2 (aria-allowed-role/minorx1, color-contrast/seriousx1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-panel\" aria |
+| S7 | Settings tab: Shortcuts | PARTIAL | selected=true; headings=["Shortcuts","Tools","Edit"]; axe violations=2 (aria-allowed-role/minorx1, heading-order/moderatex1); detail=[{"id":"aria-allowed-role","impact":"minor","nodes":[{"target":["#\\:r3\\:-panel"],"html":"<main role=\"tabpanel\" id=\":r3:-pa |
+
+### Agent panel with mocked providers
+
+| ID | Check | Result | Notes |
+|---|---|---|---|
+| A1 | Agent panel: send a message to the OpenAI provider mock and get its reply | PASS | model pill="gpt-mock"; reply seen=true; panel tail=Voo \| Hello from QA \| Hello from QA \| Voo \| OpenAI mock reply. \| gpt-mock |
+| A2 | Agent panel: switch provider from the model pill | PASS | anthropic option present=true; pill after="claude-mock" |
+| A3 | Agent panel: get a reply from the second provider mock | PASS | reply seen=true; panel tail=Voo \| Hello from QA \| Hello from QA \| Voo \| OpenAI mock reply. \| Hello again from QA \| Voo \| Anthropic mock reply. \| claude-mock |
+
+### Real defects found (accessibility)
+
+| # | Severity (axe) | Where | Rule | Element / reason |
+|---:|---|---|---|---|
+| 1 | minor | All 7 Settings tabs | aria-allowed-role | `<main role="tabpanel">` - the tabpanel role is not allowed on `main`; use a div. |
+| 2 | serious | General, AI Bot, Models | label-content-name-mismatch | Buttons with an `aria-label` that omits their visible text: profile avatar ("New avatar"), "Default image size" select, "Agent model" / "Image model" selects. |
+| 3 | serious | Remote Server | color-contrast | "No servers" text: 3.81:1 (needs 4.5:1). |
+| 4 | serious | Design Systems | color-contrast | "In use" badge: 4.24:1 at 10px. |
+| 5 | moderate | Shortcuts | heading-order | `<h4>Tools</h4>` appears without a preceding h3. |
+
+No functional defects were found in the agent panel: both mocked providers replied and the model pill switched between them.
