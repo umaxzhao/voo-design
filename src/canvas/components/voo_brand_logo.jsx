@@ -9,6 +9,7 @@ export default function VooBrandLogo({ className = "size-5 text-black" }) {
       viewBox={VOO_BRAND_MARK_VIEW_BOX}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
+      aria-hidden="true"
     >
       <path
         d={VOO_BRAND_MARK_PATH}
