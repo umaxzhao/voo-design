@@ -17,3 +17,10 @@
 .voo-focus-ring:focus-visible {
   box-shadow: 0 0 0 2px var(--voo-focus-ring, rgb(167 255 212 / 0.4));
 }
+
+/* A stronger focus ring when the reader asks for more contrast. */
+@media (prefers-contrast: more) {
+  :root {
+    --voo-focus-ring: #a7ffd4;
+  }
+}
