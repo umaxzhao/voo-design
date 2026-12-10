@@ -32,6 +32,7 @@ import {
 } from "../src/shared/hy3d_swift_contract.js";
 import {
   VOO_ALL_CATALOG_MODELS,
+  VOO_COMPANION_LLM,
   VOO_HF_ALLOWED_ENDPOINTS,
   VOO_HF_HUB_ORIGIN,
   VOO_LIGHTWEIGHT_ASSETS,
@@ -674,9 +675,8 @@ export function listInstalledLlmCandidates(modelsRoot) {
   // Companion Qwen3-4B shipped with FLUX.2 Klein: a real compact chat LLM.
   const qwenCompanion = path.join(
     modelsRoot,
-    "sd-server",
-    "flux2-klein-4b-q4",
-    "Qwen3-4B-Q4_K_M.gguf",
+    VOO_COMPANION_LLM.subdir,
+    VOO_COMPANION_LLM.filename,
   );
   const companionScan = scanLlmModelDir(path.dirname(qwenCompanion));
   const companionFile = companionScan?.entries.find(
@@ -684,7 +684,7 @@ export function listInstalledLlmCandidates(modelsRoot) {
   );
   if (companionFile) {
     candidates.push({
-      modelId: "qwen3-4b-q4",
+      modelId: VOO_COMPANION_LLM.id,
       modelPath: qwenCompanion,
       mmprojPath: null,
       sizeBytes: companionFile.size,

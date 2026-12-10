@@ -7,6 +7,10 @@
  * compatibility with existing tests and callers.
  */
 import { CLAUDE_MODELS, CODEX_MODELS } from "../../../shared/agent-defaults.js";
+import {
+  VOO_COMPANION_LLM,
+  getCatalogModelById,
+} from "../../../shared/local_engine_contract.js";
 import { ANTIGRAVITY_TEXT_MODELS } from "../../../shared/providers.js";
 import { getDiscoveredModels } from "./model_discovery.js";
 import { customModelGroups } from "../../agent/custom-model-groups.js";
@@ -43,18 +47,23 @@ export const CLI_MODEL_GROUPS = [
 export const LOCAL_ENGINE_MODEL_GROUP = {
   cliId: "local",
   name: "VOO Local Engine",
+  // `sizeBytes` is the static catalog size, shown with an "engine offline"
+  // note when the local daemon cannot be reached for a live fit verdict.
   models: [
     {
-      id: "local::qwen3-4b-q4",
-      label: "Qwen3 4B (Compact)",
+      id: `local::${VOO_COMPANION_LLM.id}`,
+      label: VOO_COMPANION_LLM.label,
+      sizeBytes: VOO_COMPANION_LLM.sizeBytes,
     },
     {
       id: "local::qwen4-35b-a3b-iq4xs",
       label: "Qwen 4 35B A3B (Local)",
+      sizeBytes: getCatalogModelById("qwen4-35b-a3b-iq4xs")?.expectedBytes,
     },
     {
       id: "local::qwen4-35b-a3b-q4km",
       label: "Qwen 4 35B A3B Q4_K_M (Local)",
+      sizeBytes: getCatalogModelById("qwen4-35b-a3b-q4km")?.expectedBytes,
     },
   ],
 };

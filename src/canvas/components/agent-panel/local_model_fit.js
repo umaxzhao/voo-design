@@ -32,6 +32,24 @@ export function computeLocalModelFit({ sizeBytes, totalMemoryBytes } = {}) {
 }
 
 /**
+ * Fit metadata for one picker row. With a live engine snapshot this is the
+ * measured candidate; without one it degrades to the static catalog size and
+ * an explicit "fit unknown" note.
+ */
+export function localFitMetadata(model, snapshot) {
+  const id = String(model?.id ?? "").replace(/^local::/, "");
+  if (!snapshot) {
+    return model?.sizeBytes ? { sizeBytes: model.sizeBytes, offline: true } : undefined;
+  }
+  const candidate = (snapshot.candidates || []).find((item) => item.modelId === id);
+  if (!candidate) return undefined;
+  return {
+    ...candidate,
+    totalMemoryBytes: snapshot.totalMemoryBytes,
+  };
+}
+
+/**
  * One-line picker label: size, fit verdict, and the model that would run
  * instead when this one is too large.
  */
@@ -41,6 +59,7 @@ export function localModelFitText(
 ) {
   if (!fit?.sizeBytes) return "";
   const size = formatGigabytes(fit.sizeBytes);
+  if (fit.offline) return `${size} · Engine offline, fit unknown`;
   if (fit.fits) return `${size} · Fits`;
   const needed = formatGigabytes(fit.requiredBytes);
   const machine = fit.totalMemoryBytes ? formatMachineMemory(fit.totalMemoryBytes) : "unknown";

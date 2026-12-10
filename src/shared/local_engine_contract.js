@@ -673,6 +673,19 @@ export const VOO_MANAGED_HEAVY_MODELS = Object.freeze([
   }),
 ]);
 
+/**
+ * Qwen3-4B companion shipped beside FLUX.2 Klein. It is also the compact chat
+ * LLM the engine falls back to when larger weights do not fit in memory, so
+ * the picker and the daemon share its id, path and size.
+ */
+export const VOO_COMPANION_LLM = Object.freeze({
+  id: "qwen3-4b-q4",
+  label: "Qwen3 4B (Compact)",
+  subdir: "sd-server/flux2-klein-4b-q4",
+  filename: "Qwen3-4B-Q4_K_M.gguf",
+  sizeBytes: 2_497_281_312,
+});
+
 export const VOO_ALL_CATALOG_MODELS = Object.freeze([
   ...VOO_LIGHTWEIGHT_ASSETS,
   ...VOO_MANAGED_HEAVY_MODELS,

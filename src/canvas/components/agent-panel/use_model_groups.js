@@ -22,6 +22,7 @@ import { cliTransport, getLocalCliBridge } from "./local_cli_bridge.js";
 import { useLocalService } from "./use_local_service.js";
 import { availableModelGroups } from "./model_catalog.js";
 import { useLocalLlmCandidates } from "./use_local_llm_candidates.js";
+import { localFitMetadata } from "./local_model_fit.js";
 import {
   modelCatalogRevision,
   refreshModelCatalog,
@@ -102,30 +103,18 @@ export function useModelGroups() {
     const disabled = new Set(getSetting(DISABLED_CLI_AGENTS_KEY, []) || []);
     const preferCloudOnly =
       isVooCloudSignedIn && !service.native && !service.available;
-    const groupsWithLocalFit = localLlmCandidates
-      ? availableModelGroups().map((group) => {
-          if (group.cliId !== "local") return group;
-          const byId = new Map(
-            (localLlmCandidates.candidates || []).map((item) => [item.modelId, item]),
-          );
-          return {
-            ...group,
-            models: group.models.map((model) => {
-              const candidate = byId.get(String(model.id).replace(/^local::/, ""));
-              return candidate
-                ? {
-                    ...model,
-                    localFit: {
-                      ...candidate,
-                      totalMemoryBytes: localLlmCandidates.totalMemoryBytes,
-                    },
-                    localPlannedModelId: localLlmCandidates.plannedModelId,
-                  }
-                : model;
-            }),
-          };
-        })
-      : availableModelGroups();
+    const groupsWithLocalFit = availableModelGroups().map((group) => {
+      if (group.cliId !== "local") return group;
+      return {
+        ...group,
+        models: group.models.map((model) => {
+          const localFit = localFitMetadata(model, localLlmCandidates);
+          return localFit
+            ? { ...model, localFit, localPlannedModelId: localLlmCandidates?.plannedModelId }
+            : model;
+        }),
+      };
+    });
     const baseGroups = groupsWithLocalFit.filter((group) => {
       if (group.cliId && disabled.has(group.cliId)) return false;
       if (preferCloudOnly && group.cliId === PROVIDER_ID.LOCAL) return false;

@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   computeLocalModelFit,
   formatGigabytes,
+  localFitMetadata,
   localModelFitText,
 } from "../../src/canvas/components/agent-panel/local_model_fit.js";
+import { LOCAL_ENGINE_MODEL_GROUP } from "../../src/canvas/components/agent-panel/model_catalog.js";
 
 const GB = 1e9;
 
@@ -89,5 +91,48 @@ describe("local model fit labels", () => {
       ["qwen4-35b-a3b-iq4xs", "30.7 GB · Too large (needs 36.8 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
       ["qwen4-35b-a3b-q4km", "33.6 GB · Too large (needs 40.3 GB, machine 24.0 GB) · Will use Qwen3 4B (Compact)"],
     ]);
+  });
+});
+
+describe("offline picker state", () => {
+  it("shows the static catalog size with a fit-unknown note when the engine is unreachable", () => {
+    const metadata = localFitMetadata(
+      { id: "local::qwen4-35b-a3b-iq4xs", sizeBytes: 32_935_794_000 },
+      null,
+    );
+    expect(metadata).toEqual({ sizeBytes: 32_935_794_000, offline: true });
+    expect(localModelFitText(metadata)).toBe("32.9 GB · Engine offline, fit unknown");
+  });
+
+  it("shows nothing offline when the row has no static size", () => {
+    expect(localFitMetadata({ id: "local::unknown" }, null)).toBeUndefined();
+  });
+
+  it("prefers the live candidate when the engine answers", () => {
+    const candidate = {
+      modelId: "qwen4-35b-a3b-iq4xs",
+      sizeBytes: 32_935_823_904,
+      requiredBytes: 39_522_988_685,
+      fits: false,
+      installed: true,
+    };
+    const snapshot = {
+      totalMemoryBytes: 24 * 1024 ** 3,
+      plannedModelId: "qwen3-4b-q4",
+      candidates: [candidate],
+    };
+    expect(localFitMetadata({ id: "local::qwen4-35b-a3b-iq4xs", sizeBytes: 1 }, snapshot)).toEqual({
+      ...candidate,
+      totalMemoryBytes: snapshot.totalMemoryBytes,
+    });
+  });
+});
+
+describe("static picker metadata", () => {
+  it("gives every local picker row a catalog size for the offline note", () => {
+    expect(LOCAL_ENGINE_MODEL_GROUP.models.length).toBeGreaterThan(0);
+    for (const model of LOCAL_ENGINE_MODEL_GROUP.models) {
+      expect(model.sizeBytes, model.id).toBeGreaterThan(0);
+    }
   });
 });
