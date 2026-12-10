@@ -332,11 +332,11 @@ describe("contextual toolbar renders the mapped AI set per selection", () => {
 
   it("exposes the AI menu as an accessible, keyboard-operable menu", () => {
     const html = renderBar({ selected: node({ kind: "text" }) });
-    expect(html).toContain('aria-label="editor.taskbar.aiTools"');
+    expect(html).toContain('aria-label="editor.bottomBar.askAi"');
     expect(html).toContain('aria-haspopup="menu"');
     expect(html).toContain('aria-controls="editor-taskbar-ai-tools-menu"');
     expect(html).toContain('role="menu"');
-    expect(html).toContain('aria-label="editor.taskbar.aiToolsFor"');
+    expect(html).toContain('aria-label="editor.bottomBar.aiMenu"');
     expect(html).toContain('data-testid="editor-taskbar-ai-context"');
     // Menu items use roving focus; the arrow-key handler owns Tab order.
     expect(html.match(/tabindex="-1"/g)?.length).toBe(

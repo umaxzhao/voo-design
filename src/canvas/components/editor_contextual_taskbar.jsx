@@ -45,6 +45,8 @@ const BUTTON_BASE = "flex h-7 w-7 shrink-0 items-center justify-center rounded-l
 const BUTTON = `${BUTTON_BASE} text-neutral-300 hover:bg-white/10 hover:text-white`;
 const AI_BUTTON = `${BUTTON_BASE} text-accent-purple hover:bg-white/10 hover:text-white`;
 const ACTIVE_BUTTON = `${BUTTON_BASE} bg-white/15 text-white hover:bg-white/20`;
+const AI_SPLIT_MAIN = "flex h-7 w-6 shrink-0 items-center justify-center text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
+const AI_SPLIT_CHEVRON = "flex h-7 w-5 shrink-0 items-center justify-center border-l border-white/10 text-accent-purple transition-colors hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#a7ffd4]";
 
 /** The AI input opens on the web account the user picked during onboarding. */
 export function defaultAiInputMode() {
@@ -683,6 +685,15 @@ function EditorContextualTaskBar({
     setHoverOpened(false);
     setAiInputOpen(true);
   };
+  const toggleAiMenu = () => {
+    setMoreOpen(false);
+    setAdjustOpen(false);
+    setImageTo3dOpen(false);
+    setTimelineExpanded(false);
+    setTimelinePlaying(false);
+    if (aiInputOpen) closeAiInput();
+    setAiToolsOpen((open) => !open);
+  };
   const openAiPromptMode = (mode) => {
     if (hoverCloseTimerRef.current) {
       clearTimeout(hoverCloseTimerRef.current);
@@ -1152,35 +1163,46 @@ function EditorContextualTaskBar({
   ) : null;
   const ai = aiTools.length ? (
     <div data-testid="editor-taskbar-ai-group" data-ai-contexts={aiContexts.join(" ")} className="flex items-center gap-0.5">
-      <div className="relative">
+      <div className="relative flex items-center">
+        <div className="flex items-center overflow-hidden rounded-lg">
         <button
           type="button"
           id="ai-tools"
           data-testid="editor-taskbar-ai-tools"
-          aria-label={t("editor.taskbar.aiTools")}
-          title={t("editor.taskbar.aiTools")}
-          aria-pressed={aiToolsOpen}
-          aria-haspopup="menu"
-          aria-expanded={aiToolsOpen}
-          aria-controls="editor-taskbar-ai-tools-menu"
-          aria-keyshortcuts="ArrowDown ArrowUp Home End"
+          aria-label={t("editor.bottomBar.askAi")}
+          title={t("editor.bottomBar.askAi")}
+          aria-keyshortcuts="ArrowDown"
           onClick={toggleAiTools}
           onKeyDown={handleAiToolsKeyDown}
           onContextMenu={(event) => {
             event.preventDefault();
-            closeAiInput();
-            const next = !aiToolsOpen;
-            setAiToolsOpen(next);
-            if (next) focusAiMenuItemSoon("first");
+            toggleAiMenu();
+            focusAiMenuItemSoon("first");
           }}
-          className={aiToolsOpen ? ACTIVE_BUTTON : AI_BUTTON}
+          className={`${AI_SPLIT_MAIN} ${aiInputOpen ? "bg-white/15 text-white" : ""}`}
         >
           <IconSparkles size={14} strokeWidth={1.5} />
         </button>
+        <button
+          type="button"
+          data-testid="editor-taskbar-ai-menu"
+          aria-label={t("editor.bottomBar.aiMenu")}
+          title={t("editor.bottomBar.aiMenu")}
+          aria-haspopup="menu"
+          aria-expanded={aiToolsOpen}
+          aria-controls="editor-taskbar-ai-tools-menu"
+          aria-keyshortcuts="ArrowDown ArrowUp Home End"
+          onClick={toggleAiMenu}
+          onKeyDown={handleAiToolsKeyDown}
+          className={`${AI_SPLIT_CHEVRON} ${aiToolsOpen ? "bg-white/15 text-white" : ""}`}
+        >
+          <IconChevronDown size={10} strokeWidth={2} />
+        </button>
+        </div>
         <div
             id="editor-taskbar-ai-tools-menu"
             role="menu"
-            aria-label={t("editor.taskbar.aiToolsFor", { context: aiContextLabel })}
+            aria-label={t("editor.bottomBar.aiMenu")}
             aria-keyshortcuts="ArrowDown ArrowUp Home End Escape"
             data-testid="editor-taskbar-ai-tools-menu"
             data-ai-contexts={aiContexts.join(" ")}
