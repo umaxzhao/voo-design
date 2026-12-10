@@ -569,3 +569,26 @@ describe("search: case and Chinese matching", () => {
     expect(filterSkillsList({ query: "haibao", translate: zhTranslate }).visiblePresets).toHaveLength(0);
   });
 });
+
+describe("skills list performance", () => {
+  it("filters 300 custom skills within budget", () => {
+    const many = Array.from({ length: 300 }, (_, i) => ({
+      id: `perf-${i}`,
+      name: `Skill ${i} design`,
+      description: `hand crafted layout ${i}`,
+      content: "x",
+      enabled: true,
+    }));
+    const started = performance.now();
+    let result = null;
+    for (let i = 0; i < 100; i += 1) result = filterSkillsList({ query: "design", customSkills: many });
+    const perOp = (performance.now() - started) / 100;
+    console.log(`filterSkillsList: ${perOp.toFixed(3)} ms/op for 300 skills`);
+    expect(result.visibleCustomSkills).toHaveLength(300);
+    // The list maps every visible row on each keystroke; with 300 custom skills
+    // and no query that is 334 rows (33 presets + 300 custom + 1 pack), without virtualisation.
+    const all = filterSkillsList({ query: "", customSkills: many });
+    expect(all.visiblePresets.length + all.visibleCustomSkills.length + all.visiblePacks.length).toBe(334);
+    expect(perOp).toBeLessThan(5);
+  });
+});
