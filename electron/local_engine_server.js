@@ -600,6 +600,55 @@ export function llamaStartTimeoutMessage({
   return `Local model ${modelId} did not start within ${seconds}s. It needs about ${weightsGb} GB of weights plus context, and this machine has ${ramGb} GB of memory; try a smaller model or close other apps.`;
 }
 
+/**
+ * Model-directory scans keyed by the directory's mtime. `/models/planned` is
+ * polled by the composer, and re-reading the same GGUF listing on every poll is
+ * pure syscall noise: an unchanged directory reuses its cached entries, a
+ * changed one is re-scanned once.
+ */
+const llmModelDirCache = new Map();
+
+/** Cached `{ mtimeMs, entries: [{ name, size }] }` for one model directory. */
+export function scanLlmModelDir(dir) {
+  let stat;
+  try {
+    stat = fs.statSync(dir);
+  } catch {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  if (!stat.isDirectory()) {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  const cached = llmModelDirCache.get(dir);
+  if (cached && cached.mtimeMs === stat.mtimeMs) return cached;
+  let names;
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    llmModelDirCache.delete(dir);
+    return null;
+  }
+  const entries = [];
+  for (const name of names) {
+    if (!name.toLowerCase().endsWith(".gguf")) continue;
+    try {
+      entries.push({ name, size: fs.statSync(path.join(dir, name)).size });
+    } catch {
+      // A file removed mid-scan is simply absent from this snapshot.
+    }
+  }
+  const record = { mtimeMs: stat.mtimeMs, entries };
+  llmModelDirCache.set(dir, record);
+  return record;
+}
+
+/** Test hook: drop every cached directory scan. */
+export function clearLlmModelDirCache() {
+  llmModelDirCache.clear();
+}
+
 export function findInstalledLlmModelFile(
   modelsRoot,
   requestedModelId = "",
@@ -609,14 +658,9 @@ export function findInstalledLlmModelFile(
   const candidates = [];
   for (const entry of llmModels) {
     const dir = path.join(modelsRoot, entry.subdir || entry.id);
-    if (!isDirSafe(dir)) continue;
-    let files;
-    try {
-      files = fs.readdirSync(dir);
-    } catch {
-      continue;
-    }
-    const ggufs = files.filter((f) => f.toLowerCase().endsWith(".gguf"));
+    const scan = scanLlmModelDir(dir);
+    if (!scan) continue;
+    const ggufs = scan.entries.map((item) => item.name);
     const mmproj = ggufs.find((f) => f.toLowerCase().includes("mmproj")) ?? null;
     const modelCandidates = ggufs.filter((f) => !f.toLowerCase().includes("mmproj"));
     const gguf =
@@ -628,13 +672,7 @@ export function findInstalledLlmModelFile(
     const modelPath = path.join(dir, gguf);
     // Sum every shard (and the mmproj) so a multi-file model is not mistaken
     // for its first shard when deciding whether it fits in memory.
-    const sizeBytes = ggufs.reduce((sum, file) => {
-      try {
-        return sum + fs.statSync(path.join(dir, file)).size;
-      } catch {
-        return sum;
-      }
-    }, 0);
+    const sizeBytes = scan.entries.reduce((sum, item) => sum + item.size, 0);
     candidates.push({
       modelId: entry.id,
       modelPath,
@@ -649,12 +687,16 @@ export function findInstalledLlmModelFile(
     "flux2-klein-4b-q4",
     "Qwen3-4B-Q4_K_M.gguf",
   );
-  if (isFileSafe(qwenCompanion)) {
+  const companionScan = scanLlmModelDir(path.dirname(qwenCompanion));
+  const companionFile = companionScan?.entries.find(
+    (item) => item.name === path.basename(qwenCompanion),
+  );
+  if (companionFile) {
     candidates.push({
       modelId: "qwen3-4b-q4",
       modelPath: qwenCompanion,
       mmprojPath: null,
-      sizeBytes: fs.statSync(qwenCompanion).size,
+      sizeBytes: companionFile.size,
     });
   }
   const cleanRequested = String(requestedModelId).replace(/^local::/i, "");

@@ -3,8 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  clearLlmModelDirCache,
   findInstalledLlmModelFile,
   llamaServerStartTimeoutMs,
+  scanLlmModelDir,
   localEngineErrorPayload,
   llamaStartTimeoutMessage,
   selectInstalledLlmCandidate,
@@ -147,5 +149,58 @@ describe("local engine error payload", () => {
 
   it("falls back to the message when there is no code", () => {
     expect(localEngineErrorPayload(new Error("boom"))).toEqual({ ok: false, error: "boom" });
+  });
+});
+
+describe("model directory scan cache", () => {
+  it("reuses an unchanged directory scan and rescans after the directory changes", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "voo-scan-cache-"));
+    try {
+      const dir = path.join(root, "llama-server", "qwen4-35b-a3b-iq4xs");
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, "a.gguf"), Buffer.alloc(10));
+      clearLlmModelDirCache();
+
+      const first = scanLlmModelDir(dir);
+      expect(first.entries).toEqual([{ name: "a.gguf", size: 10 }]);
+      expect(scanLlmModelDir(dir)).toBe(first); // same object = cache hit
+
+      fs.writeFileSync(path.join(dir, "b.gguf"), Buffer.alloc(5));
+      const second = scanLlmModelDir(dir);
+      expect(second).not.toBe(first);
+      expect(second.entries.map((entry) => entry.name).sort()).toEqual(["a.gguf", "b.gguf"]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("re-decides the planned model after a new shard invalidates the cache", () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "voo-scan-plan-"));
+    try {
+      const big = path.join(root, "llama-server", "qwen4-35b-a3b-iq4xs");
+      fs.mkdirSync(big, { recursive: true });
+      fs.writeFileSync(path.join(big, "Qwen4-35B-A3B-UD-IQ4_XS-00001-of-00002.gguf"), Buffer.alloc(100));
+      const companion = path.join(root, "sd-server", "flux2-klein-4b-q4");
+      fs.mkdirSync(companion, { recursive: true });
+      fs.writeFileSync(path.join(companion, "Qwen3-4B-Q4_K_M.gguf"), Buffer.alloc(20));
+      clearLlmModelDirCache();
+
+      const before = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
+        totalMemoryBytes: 1_000_000,
+      });
+      expect(before.modelId).toBe("qwen4-35b-a3b-iq4xs");
+      expect(before.sizeBytes).toBe(100);
+
+      // A second shard appears: the directory mtime changes, the cached scan is
+      // dropped, and the 35B no longer fits the budget.
+      fs.writeFileSync(path.join(big, "Qwen4-35B-A3B-UD-IQ4_XS-00002-of-00002.gguf"), Buffer.alloc(2_000_000));
+      const after = findInstalledLlmModelFile(root, "qwen4-35b-a3b-iq4xs", {
+        totalMemoryBytes: 1_000_000,
+      });
+      expect(after.modelId).toBe("qwen3-4b-q4");
+      expect(after.substitutedFrom).toBe("qwen4-35b-a3b-iq4xs");
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
