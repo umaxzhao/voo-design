@@ -108,3 +108,22 @@ on this fixture; the size/quality trade-off is steep.
 - The tested Chromium/WebView2 reports `video.audioTracks === undefined`, so a
   track selector cannot be built on the media element. No MP4 demuxer
   dependency is present; selecting track 2 would need one plus `AudioDecoder`.
+
+## Resume equivalence
+
+IndexedDB keeps completed encoded segments; a resumed export reads the
+manifest and skips them. Two runs, each with two scenarios, used a real
+multi-track shot and mixed its second (880Hz) audio track:
+
+- Baseline and resumed exports: 20 frames each.
+- Decoded frame mean absolute difference: 0; maximum pixel difference: 0.
+- Decoded audio sample maximum difference: 0; both 100,310 samples.
+- Both mixes measured 1760 zero crossings/s, i.e. 880Hz.
+- Draw counts: shot 1 stayed at 10 across resume; shot 2 went 1 -> 11.
+- MP4 byte hashes can still differ because of H.264 encoder
+  non-determinism, so acceptance uses decoded frames and audio, not the hash.
+
+Export progress is now a one-way ratchet (`clampExportProgress`): late or
+repeated events cannot rewind the percentage. Cancelling aborts the attempt,
+clears busy/progress, closes the dialog and produces no file; the durable
+segment cache remains for the next export.
