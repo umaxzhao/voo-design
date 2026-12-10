@@ -588,6 +588,12 @@ it("reads line height in every native unit", () => {
   expect(page({ units: "AUTO" }).lineHeight).toBe(1.25);
 });
 
+it.each([-10, -2, 0, 2.5, 40])("keeps letter spacing %s on auto-width text", async (letterSpacing) => {
+  const nodes = [{ id: "t", name: "T", kind: "text", x: 0, y: 0, width: 100, height: 20, text: "Hi", fontSize: 16, fill: "#000000", letterSpacing, boxWidth: 0 }];
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(buildFigContainer({ nodes }, await createFigmaExportTemplate()))))).vooFile;
+  expect(back.document.nodes[0]).toMatchObject({ letterSpacing, boxWidth: 0 });
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
