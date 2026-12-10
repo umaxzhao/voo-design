@@ -247,6 +247,28 @@ export function skillFileVersionNotice(version) {
   return null;
 }
 
+/**
+ * Parses, migrates and classifies a SKILL.md without writing anything, so a
+ * failed migration can never leave a partially imported skill behind.
+ */
+export function planSkillFileImport(skills, raw, fallbackName = "Untitled Skill", { migrate = migrateSkillFile } = {}) {
+  try {
+    const rawParsed = parseSkillMarkdown(raw, fallbackName);
+    const parsed = migrate(rawParsed);
+    return {
+      ok: true,
+      parsed,
+      versionNotice: skillFileVersionNotice(rawParsed.version),
+      plan: planSkillImport(skills, parsed),
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      errorKey: error?.message === "agent.skills.migrateFailed" ? error.message : "agent.skills.importInvalid",
+    };
+  }
+}
+
 /** Decides whether an imported skill is new or duplicates an existing name. */
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];

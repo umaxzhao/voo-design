@@ -39,11 +39,9 @@ import {
   installSkill,
   isSkillGroupExpanded,
   matchExternalSkillPack,
-  migrateSkillFile,
-  skillFileVersionNotice,
   normalizeStoredSkills,
   parseSkillMarkdown,
-  planSkillImport,
+  planSkillFileImport,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
@@ -667,10 +665,13 @@ export default function AgentSkillsSettings() {
     if (!file) return;
     try {
       const text = await file.text();
-      const rawParsed = parseSkillMarkdown(text, file.name);
-      const parsed = migrateSkillFile(rawParsed);
-      setVersionNotice(skillFileVersionNotice(rawParsed.version));
-      const plan = planSkillImport(skillsRef.current, parsed);
+      const result = planSkillFileImport(skillsRef.current, text, file.name);
+      if (!result.ok) {
+        setError(result.errorKey);
+        return;
+      }
+      const { parsed, versionNotice: nextVersionNotice, plan } = result;
+      setVersionNotice(nextVersionNotice);
       if (plan.action === "duplicate") {
         setPendingImport({ parsed, existingId: plan.existingId });
         setError(null);

@@ -18,6 +18,7 @@ import {
   migrateSkillFile,
   normalizeStoredSkills,
   parseSkillMarkdown,
+  planSkillFileImport,
   planSkillImport,
   persistSkillSetting,
   prepareSkillPreview,
@@ -1071,5 +1072,46 @@ describe("SKILL.md version boundaries", () => {
 
   it("reports a migration failure", () => {
     expect(() => migrateSkillFile({ name: "Empty", content: "  ", version: 1 })).toThrow("agent.skills.migrateFailed");
+  });
+});
+
+describe("planSkillFileImport", () => {
+  const skills = [{ id: "a", name: "Alpha", content: "x", enabled: true }];
+  const snapshot = () => JSON.parse(JSON.stringify(skills));
+
+  it("plans a new import without touching the list", () => {
+    const before = snapshot();
+    const result = planSkillFileImport(skills, "---\nname: Beta\n---\nBody");
+    expect(result).toMatchObject({ ok: true, versionNotice: null, plan: { action: "add" } });
+    expect(skills).toEqual(before);
+  });
+
+  it("detects a duplicate", () => {
+    expect(planSkillFileImport(skills, "---\nname: alpha\n---\nBody").plan).toMatchObject({
+      action: "duplicate",
+      existingId: "a",
+    });
+  });
+
+  it("writes nothing when the file cannot be parsed", () => {
+    const before = snapshot();
+    expect(planSkillFileImport(skills, "---\nname: Broken\n---")).toEqual({
+      ok: false,
+      errorKey: "agent.skills.importInvalid",
+    });
+    expect(skills).toEqual(before);
+  });
+
+  it("rolls back when a migration step fails half-way", () => {
+    const before = snapshot();
+    const halfMigrated = (parsed) => {
+      parsed.name = "Overwritten"; // partial write, then failure
+      throw new Error("agent.skills.migrateFailed");
+    };
+    expect(planSkillFileImport(skills, "---\nname: Beta\n---\nBody", "beta.md", { migrate: halfMigrated })).toEqual({
+      ok: false,
+      errorKey: "agent.skills.migrateFailed",
+    });
+    expect(skills).toEqual(before);
   });
 });
