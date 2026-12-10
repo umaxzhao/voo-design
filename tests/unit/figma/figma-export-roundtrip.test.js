@@ -163,6 +163,24 @@ it("stores identical blob bytes once", async () => {
   expect(back.document.nodes.map((n) => n.points.length)).toEqual([3, 3, 3]);
 });
 
+it("keeps the exact clip set when a mask is written below its clipped layer", async () => {
+  const nodes = [
+    { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
+    { id: "photo", name: "Photo", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#00ff00", clipTo: "mask" },
+    { id: "other", name: "Other", kind: "rect", parentId: "f", x: 70, y: 10, width: 50, height: 50, fill: "#0000ff" },
+    { id: "mask", name: "Mask", kind: "rect", parentId: "f", x: 10, y: 10, width: 50, height: 50, fill: "#000000", maskBase: true },
+  ];
+  const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
+  const order = container.message.nodeChanges.map((n) => n.name);
+  expect(order.indexOf("Mask")).toBeLessThan(order.indexOf("Photo"));
+  const back = (await figBytesToVooFileStreaming(new Uint8Array(await serializeFigFile(container)))).vooFile;
+  const byName = Object.fromEntries(back.document.nodes.map((n) => [n.name, n]));
+  expect(byName.Photo.clipTo).toBe(byName.Mask.id);
+  expect(byName.Other.clipTo ?? null).toBeNull();
+  // Relative order of the unclipped layers is unchanged.
+  expect(back.document.nodes.filter((n) => n.name !== "Photo").map((n) => n.name)).toEqual(["Frame", "Other", "Mask"]);
+});
+
 it("writes a connected graph with no orphan nodes or unused blobs", async () => {
   const nodes = [
     { id: "f", name: "Frame", kind: "group", isFrame: true, x: 0, y: 0, width: 300, height: 200 },
@@ -182,6 +200,7 @@ it("writes a connected graph with no orphan nodes or unused blobs", async () => 
     for (const other of changes) if (other.parentIndex && key(other.parentIndex.guid) === key(n.guid)) walk(other); };
   walk(changes[0]);
   expect(changes.filter((n) => !seen.has(key(n.guid)))).toEqual([]);
+  expect(changes.filter((n) => n.mask === true).length).toBe(1);
   const container = buildFigContainer({ nodes }, await createFigmaExportTemplate());
   const referenced = new Set();
   for (const n of container.message.nodeChanges) {

@@ -188,6 +188,25 @@ function positionKey(index) {
 }
 
 /** The nearest ancestor that is written as a Figma frame, or null for the page root. */
+/**
+ * Figma masks clip every sibling above them, while the editor names the mask per
+ * layer. A layer that clips to a mask written later is moved above it (keeping
+ * the order within each group), so the reopened mask clips exactly that layer
+ * rather than every layer between them.
+ */
+function maskOrderedChildren(list) {
+  const pending = [...list];
+  const out = [];
+  const placed = new Set();
+  while (pending.length) {
+    const index = pending.findIndex((node) => !node.clipTo || placed.has(node.clipTo)
+      || !pending.some((other) => other.id === node.clipTo));
+    out.push(...pending.splice(index < 0 ? 0 : index, 1));
+    placed.add(out.at(-1).id);
+  }
+  return out;
+}
+
 function writtenParentId(node, byId) {
   let id = node.parentId;
   while (id) {
@@ -454,7 +473,7 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   const blobs = new BlobStore();
   let nextLocalId = 1;
   const emitChildren = (parentKey, parentGuid, frame) => {
-    (childrenOf.get(parentKey) ?? []).forEach((node, index) => {
+    maskOrderedChildren(childrenOf.get(parentKey) ?? []).forEach((node, index) => {
       const guid = { sessionID: LAYER_SESSION_ID, localID: nextLocalId };
       nextLocalId += 1;
       const layer = layerRecord({ guid, parentGuid, position: positionKey(index), node, frame, imageAssets, blobs });
