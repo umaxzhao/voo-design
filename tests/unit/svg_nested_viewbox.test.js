@@ -627,3 +627,21 @@ describe("every SVG entry uses the editor language", () => {
     }
   });
 });
+
+describe("inline HTML svg tags", () => {
+  it("imports a <use> that references a <symbol>", () => {
+    const element = {
+      tag: "svg",
+      attrs: { xmlns: "http://www.w3.org/2000/svg", width: "100", height: "100" },
+      children: [
+        { tag: "symbol", attrs: { id: "sym" }, children: [
+          { tag: "rect", attrs: { x: "1", y: "1", width: "4", height: "4", fill: "#ff0000" }, children: [] },
+        ] },
+        { tag: "use", attrs: { href: "#sym", x: "5", y: "5" }, children: [] },
+      ],
+    };
+    const nodes = importInlineSvg(element, { x: 0, y: 0, width: 100, height: 100 }, null);
+    const rect = nodes.find((node) => node.kind === "rect" && !node.maskBase);
+    expect(rect).toMatchObject({ x: 6, y: 6, width: 4, height: 4 });
+  });
+});

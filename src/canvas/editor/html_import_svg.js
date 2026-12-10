@@ -19,6 +19,8 @@ const SVG_TAGS = new Set([
   "clippath",
   "mask",
   "switch",
+  "symbol",
+  "use",
 ]);
 
 function escapeAttribute(value) {
