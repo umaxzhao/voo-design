@@ -1170,7 +1170,26 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
               const character = tContent[index];
               const charWidth = measureSvgTextWidth(character, tFontSize, cleanTFontFamily, tFontWeight, tLetterSpacing);
               if (character.trim()) {
-                const charPoint = applyTransformToPoint(tx + prefix, ty - tFontSize, matrix);
+                const charWidthPx = Math.ceil(Math.round(charWidth * 1000) / 1000);
+                const charHeightPx = Math.ceil(tFontSize * 1.25);
+                const angle = rotateList[Math.min(index, rotateList.length - 1)];
+                const radians = (angle * Math.PI) / 180;
+                const cos = Math.cos(radians);
+                const sin = Math.sin(radians);
+                // The renderer rotates about the node centre, but SVG rotates
+                // each glyph about its baseline origin. Place the centre so
+                // that, after rotation, the origin lands back on the baseline.
+                const originX = tx + prefix;
+                const originY = ty;
+                const relX = -charWidthPx / 2;
+                const relY = tFontSize - charHeightPx / 2;
+                const centerX = originX - (relX * cos - relY * sin);
+                const centerY = originY - (relX * sin + relY * cos);
+                const charPoint = applyTransformToPoint(
+                  centerX - charWidthPx / 2,
+                  centerY - charHeightPx / 2,
+                  matrix,
+                );
                 const charNode = createTextNode({
                   x: charPoint.x,
                   y: charPoint.y,
@@ -1178,14 +1197,14 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
                   fontSize: tFontSize,
                   fill: tPaint.fill !== "transparent" && tPaint.fill !== "none" ? tPaint.fill : "#000000",
                 });
-                charNode.width = Math.ceil(Math.round(charWidth * 1000) / 1000);
-                charNode.height = Math.ceil(tFontSize * 1.25);
+                charNode.width = charWidthPx;
+                charNode.height = charHeightPx;
                 if (tFontFamily) charNode.fontFamily = cleanTFontFamily;
                 if (tFontWeight != null) charNode.fontWeight = tFontWeight;
                 if (tFontStyle) charNode.fontStyle = tFontStyle;
                 if (tFontStyle === "italic") charNode.italic = true;
                 if (tLetterSpacing) charNode.letterSpacing = tLetterSpacing;
-                charNode.rotation = rotateList[Math.min(index, rotateList.length - 1)];
+                charNode.rotation = angle;
                 charNode.opacity = tPaint.opacity;
                 if (parentGroupId) charNode.parentId = parentGroupId;
                 if (effectiveClipId) charNode.clipTo = effectiveClipId;

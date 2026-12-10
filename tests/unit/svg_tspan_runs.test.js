@@ -152,3 +152,33 @@ describe("rotate lists", () => {
     expect(nodes).toHaveLength(2);
   });
 });
+
+describe("rotate axis", () => {
+  it("keeps the baseline origin fixed when rotating a character", () => {
+    const originX = 10;
+    const baselineY = 30;
+    const nodes = texts(
+      `${SVG_OPEN}<text x="${originX}" y="${baselineY}" font-size="10">` +
+        '<tspan rotate="0 90">AB</tspan></text></svg>',
+    );
+    expect(nodes).toHaveLength(2);
+    const first = nodes[0];
+    const rotated = nodes[1];
+    const radians = (rotated.rotation * Math.PI) / 180;
+    const cos = Math.cos(radians);
+    const sin = Math.sin(radians);
+    // Where the baseline origin ends up after rotating about the node centre.
+    const centerX = rotated.x + rotated.width / 2;
+    const centerY = rotated.y + rotated.height / 2;
+    const originPointX = rotated.x;
+    const originPointY = rotated.y + rotated.fontSize;
+    const dx = originPointX - centerX;
+    const dy = originPointY - centerY;
+    const resultX = centerX + dx * cos - dy * sin;
+    const resultY = centerY + dx * sin + dy * cos;
+    const expectedX = originX + first.width;
+    // Node width is rounded up, so allow one pixel on the horizontal origin.
+    expect(Math.abs(resultX - expectedX)).toBeLessThanOrEqual(1);
+    expect(resultY).toBeCloseTo(baselineY, 3);
+  });
+});
