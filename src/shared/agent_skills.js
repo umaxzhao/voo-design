@@ -298,7 +298,11 @@ export function planSkillFileImport(skills, raw, fallbackName = "Untitled Skill"
 export function planSkillImport(skills, parsed) {
   const list = Array.isArray(skills) ? skills : [];
   const name = String(parsed?.name ?? "").trim().toLowerCase();
-  const existing = name ? list.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
+  // Never treat a built-in preset or an external pack as the duplicate target:
+  // importing a same-named file must not overwrite their content.
+  const presetIds = new Set(DESIGN_SKILL_PRESETS.map((preset) => preset.id));
+  const editable = list.filter((skill) => !presetIds.has(skill?.id) && !matchExternalSkillPack(skill));
+  const existing = name ? editable.find((skill) => String(skill?.name ?? "").trim().toLowerCase() === name) : null;
   return existing
     ? { action: "duplicate", existingId: existing.id, skill: existing }
     : { action: "add", existingId: null, skill: null };

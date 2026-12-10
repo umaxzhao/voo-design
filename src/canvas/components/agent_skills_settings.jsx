@@ -42,6 +42,7 @@ import {
   normalizeStoredSkills,
   parseSkillMarkdown,
   planSkillFileImport,
+  planSkillImport,
   persistSkillSetting,
   prepareSkillPreview,
   reconcileExternalSkillPacks,
@@ -630,7 +631,7 @@ export default function AgentSkillsSettings() {
         setFormOpen(false);
         return;
       }
-      const existing = skills.find((item) => item.name.toLowerCase() === trimmedName.toLowerCase());
+      const existing = planSkillImport(skillsRef.current, { name: trimmedName }).skill;
       save((current) =>
         existing
           ? current.map((item) =>

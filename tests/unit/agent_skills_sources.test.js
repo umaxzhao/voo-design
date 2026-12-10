@@ -1065,6 +1065,19 @@ describe("planSkillImport", () => {
     expect(planSkillImport(skills, { name: "Beta" })).toEqual({ action: "add", existingId: null, skill: null });
     expect(planSkillImport([], { name: "Alpha" })).toMatchObject({ action: "add" });
   });
+
+  it("never targets a built-in preset or external pack", () => {
+    const preset = DESIGN_SKILL_PRESETS[0];
+    const pack = EXTERNAL_SKILL_PACKAGES[0];
+    const skills = [
+      { id: preset.id, name: preset.name, content: "built in", enabled: true },
+      { id: pack.id, name: pack.name, content: "pack", enabled: true },
+      { id: "custom", name: "Custom", content: "mine", enabled: true },
+    ];
+    expect(planSkillImport(skills, { name: preset.name })).toMatchObject({ action: "add", existingId: null });
+    expect(planSkillImport(skills, { name: pack.name })).toMatchObject({ action: "add", existingId: null });
+    expect(planSkillImport(skills, { name: "custom" })).toMatchObject({ action: "duplicate", existingId: "custom" });
+  });
 });
 
 describe("exportSkillFileName", () => {
