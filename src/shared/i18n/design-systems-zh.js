@@ -78,6 +78,7 @@ export default {
   "agent.skills.retry": "重试",
   "agent.skills.expandAll": "全部展开",
   "agent.skills.collapseAll": "全部折叠",
+  "agent.skills.untitled": "未命名 Skill",
   "agent.skills.previewVersion": "版本",
   "agent.skills.previewLocation": "位置 / 安装命令",
   "agent.skills.previewPermissions": "仅提示词：Skill 只添加指令，不会执行代码。",

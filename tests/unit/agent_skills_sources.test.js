@@ -678,6 +678,21 @@ describe("skillPreviewMeta", () => {
     });
     const pack = EXTERNAL_SKILL_PACKAGES[0];
     const external = skillPreviewMeta({ id: pack.id, name: pack.name, content: "x", version: "1.2" });
-    expect(external).toMatchObject({ location: pack.installCommand, external: true, version: "1.2" });
+    expect(external).toMatchObject({
+      location: pack.installCommand,
+      external: true,
+      version: "1.2",
+      packName: pack.name,
+    });
+  });
+
+  it("normalises long and empty fields without truncating", () => {
+    const longDescription = "很长的描述 ".repeat(60);
+    const meta = skillPreviewMeta({ id: "c2", name: "  Named  ", description: `  ${longDescription}  `, content: "x" });
+    expect(meta.title).toBe("Named");
+    expect(meta.description).toBe(longDescription.trim());
+    expect(meta.description.length).toBeGreaterThan(200);
+    const empty = skillPreviewMeta({ id: "c3", content: "x" });
+    expect(empty).toMatchObject({ title: "", description: "", version: null, location: "agent.skills", packName: null });
   });
 });

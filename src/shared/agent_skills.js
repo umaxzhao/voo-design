@@ -162,10 +162,12 @@ export function skillErrorMessage(error) {
 export function skillPreviewMeta(entry) {
   const pack = matchExternalSkillPack(entry);
   return {
+    title: String(entry?.title ?? entry?.name ?? "").trim(),
     source: entry?.source ?? "installed",
     description: String(entry?.description ?? "").trim(),
     version: String(entry?.version ?? "").trim() || null,
     location: pack ? pack.installCommand : AGENT_SKILLS_KEY,
+    packName: pack?.name ?? null,
     external: Boolean(pack),
   };
 }

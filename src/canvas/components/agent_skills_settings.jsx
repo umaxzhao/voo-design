@@ -274,11 +274,17 @@ function SkillPreview({ entry, onClose }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
-              <span className="truncate text-xs font-medium text-neutral-100">{entry.title}</span>
+              <span className="truncate text-xs font-medium text-neutral-100">{meta.title || t("agent.skills.untitled")}</span>
               <SkillSourceBadge source={entry.source} />
             </div>
-            {entry.description && (
-              <div className="mt-0.5 text-[11px] text-neutral-400">{entry.description}</div>
+            {meta.description && (
+              <div
+                data-testid="agent-skill-preview-description"
+                title={meta.description}
+                className="mt-0.5 line-clamp-2 break-words text-[11px] text-neutral-400"
+              >
+                {meta.description}
+              </div>
             )}
             <div className="mt-1 space-y-0.5 text-[10px] text-neutral-500">
               {meta.version && (

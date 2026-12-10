@@ -78,6 +78,7 @@ export default {
   "agent.skills.retry": "Retry",
   "agent.skills.expandAll": "Expand all",
   "agent.skills.collapseAll": "Collapse all",
+  "agent.skills.untitled": "Untitled skill",
   "agent.skills.previewVersion": "Version",
   "agent.skills.previewLocation": "Location / install command",
   "agent.skills.previewPermissions": "Prompt only: skills add instructions, they never run code.",

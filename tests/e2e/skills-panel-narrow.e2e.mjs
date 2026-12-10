@@ -119,6 +119,8 @@ await withEditorBrowser(
     await page.getByTestId("agent-skills-form-toggle").click();
     const form = page.getByRole("button", { name: /Save Skill|保存 Skill/ }).locator("xpath=ancestor::form");
     await form.locator("input").nth(0).fill("Narrow Skill");
+    const longDescription = "A deliberately long skill description that must wrap and clamp in the preview panel. ".repeat(5);
+    await form.locator("input").nth(1).fill(longDescription);
     await form.locator("textarea").fill("# Narrow\nkeyboard flow");
     await form.locator('button[type="submit"]').click();
     await page.getByTestId("agent-skills-list").waitFor({ timeout: 10_000 });
@@ -132,6 +134,21 @@ await withEditorBrowser(
     const row = page.getByTestId(`agent-skill-item-${id}`);
     const active = () =>
       page.evaluate(() => document.activeElement?.getAttribute("data-testid") || document.activeElement?.tagName || "NONE");
+
+    await page.getByTestId(`agent-skill-details-${id}`).click();
+    const description = page.getByTestId("agent-skill-preview-description");
+    await description.waitFor({ timeout: 5_000 });
+    assert.equal(
+      await description.getAttribute("title"),
+      longDescription.trim().slice(0, 160),
+      "the stored description stays available on hover",
+    );
+    if (width < 600) {
+      const clamp = await description.evaluate((el) => ({ client: el.clientHeight, scroll: el.scrollHeight }));
+      assert.ok(clamp.scroll > clamp.client, `the description is clamped (${clamp.client}/${clamp.scroll})`);
+    }
+    await page.keyboard.press("Escape");
+    await page.getByTestId("agent-skill-preview").waitFor({ state: "detached", timeout: 5_000 });
 
     const switchControl = row.locator('[role="switch"]');
     const switchBox = await switchControl.boundingBox();
