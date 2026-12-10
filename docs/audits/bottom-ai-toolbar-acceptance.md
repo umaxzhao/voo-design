@@ -14,9 +14,9 @@ Worktree: `umaxzhao/voo-bottom-ai-toolbar`.
 | 5 | The same AI action never appears in both AI menu and More | Done | The image AI group was removed from More; `selection_quickbar.test.jsx` asserts AI actions render in the AI menu and not in More. |
 | 6 | Web AI ChatGPT/Gemini are not in the main action row | Done | Both now live in the AI menu's Web AI group. |
 | 7 | Every disabled button has a title or tooltip explaining why | Partial | Busy/unsupported items with a known reason carry a title; several disabled AI actions still only have their label. |
-| 8 | Action row is `role=toolbar` with roving tabindex and Left/Right/Home/End/Down/Esc | Partial | `role=toolbar` and the AI-menu roving model exist; the action row itself still uses native tab order and has no arrow-key roving. |
-| 9 | Menu Up/Down/Home/End/Esc, focus returns to the trigger | Partial | The AI menu implements all keys and returns focus to the AI trigger on Esc; the More menu does not have the same roving model. |
-| 10 | Selection changes do not steal focus; a disappearing focused button has a fallback | Remaining | Not implemented. |
+| 8 | Action row is `role=toolbar` with roving tabindex and Left/Right/Home/End/Down/Esc | Done | One face action is tabbable; Left/Right wrap and Home/End jump, Down opens a menu trigger, and the menus own Esc/return-to-trigger (`bottom_ai_toolbar_roving_actions.test.jsx`, 390px e2e). |
+| 9 | Menu Up/Down/Home/End/Esc, focus returns to the trigger | Done | Both the AI menu and More implement Up/Down/Home/End/Esc, and Esc returns focus to the owning trigger (`bottom_ai_toolbar_more_menu_keys.test.jsx`, 390px e2e). |
+| 10 | Selection changes do not steal focus; a disappearing focused button has a fallback | Done | A removed focused action falls back to its segment, then More, then the first action; clicks elsewhere clear the record (`bottom_ai_toolbar_focus_fallback.test.jsx`, 390px e2e). |
 | 11 | No horizontal scrolling; overflow goes to a menu | Done | The action row is `overflow-hidden`; a width-aware limit moves AI quick actions into the AI menu. Non-AI extras stay in More. |
 | 12 | Colours, type scale, radius, focus ring pass `npm run lint:design` | Done | `node scripts/check-design.mjs` is clean on the changed source. |
 | 13 | No transitions under `prefers-reduced-motion` | Remaining | The toolbar still uses its transition classes unconditionally. |
@@ -25,11 +25,9 @@ Worktree: `umaxzhao/voo-bottom-ai-toolbar`.
 
 1. Rename the zoom bar's More trigger to View options and give it a distinct icon.
 2. Add the S0-S16 snapshot matrix, including Instance and Adjustment identity.
-3. Add roving tabindex and arrow/Home/End/Esc handling to the action row and the More menu.
-4. Keep focus stable across selection changes, with an explicit fallback when the focused action disappears.
-5. Give every disabled action a reason tooltip.
-6. Honour `prefers-reduced-motion`.
-7. Migrate the testid to `editor-bottom-ai-toolbar` with the legacy alias during the transition.
+3. Give every disabled action a reason tooltip.
+4. Honour `prefers-reduced-motion`.
+5. Migrate the testid to `editor-bottom-ai-toolbar` with the legacy alias during the transition.
 
 ## Render Cost
 
