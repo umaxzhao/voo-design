@@ -216,6 +216,11 @@ await withEditorBrowser(
       "the source badge text is not truncated",
     );
 
+    // Move buttons expose their target and disable at the edges.
+    assert.equal(await page.getByTestId("agent-skills-move-up-builtin").isDisabled(), true, "the first group cannot move up");
+    assert.equal(await page.getByTestId("agent-skills-move-down-external").isDisabled(), true, "the last group cannot move down");
+    assert.match(await page.getByTestId("agent-skills-move-down-builtin").getAttribute("aria-label"), /Built-in/);
+
     const rowLabel = await row.getAttribute("aria-label");
     assert.match(rowLabel, /Narrow Skill/);
     assert.match(rowLabel, /Installed/);
