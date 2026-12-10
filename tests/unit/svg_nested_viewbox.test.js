@@ -516,3 +516,32 @@ describe("<image> intrinsic size of other formats", () => {
     });
   }
 });
+
+describe("foreignObject and switch", () => {
+  it("keeps the sibling of a foreignObject inside a switch", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<switch><foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>' +
+        '<rect x="1" y="2" width="3" height="4" fill="#ff0000"/></switch></svg>',
+    );
+    const rect = nodes.find((node) => node.kind === "rect");
+    expect(rect).toMatchObject({ x: 1, y: 2, width: 3, height: 4 });
+  });
+
+  it("ignores a root foreignObject without dropping its siblings", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<foreignObject width="10" height="10"><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject>' +
+        '<rect x="5" y="6" width="7" height="8" fill="#00ff00"/></svg>',
+    );
+    expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 5, y: 6, width: 7, height: 8 });
+  });
+
+  it("does not crash on a switch with no renderable child", () => {
+    const { nodes } = parseSvgStringToNodes(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">' +
+        '<switch><foreignObject width="10" height="10"></foreignObject></switch></svg>',
+    );
+    expect(nodes).toEqual([]);
+  });
+});

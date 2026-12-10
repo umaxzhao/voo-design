@@ -1676,3 +1676,10 @@ ICO 现在遍历目录项，取面积最大的尺寸（0 仍表示 256）；AVIF
 会继续读取到 64KB（仅在文件确实是 AVIF 时），其他格式仍在首个完整头部处取消。
 测试证据：三尺寸 ICO（16×16 / 256×256 / 32×32）解析为 `256×256`；`ispe` 位于 3000 字节之后的
 AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24 字节）。
+
+### foreignObject 与 switch
+
+`<foreignObject>` 的 HTML 子树被安全忽略（不进入画布）；`<switch>` 按顺序渲染第一个能产生内容的子节点，
+因此一个 foreignObject 不会吞掉后面的 rect/text。测试证据：switch 内 foreignObject 之后的 rect 仍被导入
+`(1,2,3,4)`；根级 foreignObject 不影响兄弟 rect `(5,6,7,8)`；只有不可渲染子节点的 switch 返回空数组且不抛错。
+已知限制：未实现 SVG 的 requiredFeatures/systemLanguage 条件选择，只做“第一个有内容者”。

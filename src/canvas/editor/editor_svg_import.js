@@ -1147,6 +1147,22 @@ export function parseSvgStringToNodes(svgString, { validateTree, preserveNamedGr
       return;
     }
 
+    if (tag === "foreignobject") {
+      // HTML inside an SVG document is not canvas content; ignore the subtree.
+      return;
+    }
+
+    if (tag === "switch") {
+      // First child that produces content wins, like SVG's feature tests;
+      // an unrenderable child (foreignObject) must not drop the rest.
+      for (const child of children) {
+        const before = nodes.length;
+        walk(child, paint, matrix, parentGroupId, effectiveClipId, hidden, viewport);
+        if (nodes.length > before) break;
+      }
+      return;
+    }
+
     if (tag === "svg") {
       // A nested svg is its own viewport: x/y, viewBox and preserveAspectRatio
       // compose with the outer transform for everything inside it.
