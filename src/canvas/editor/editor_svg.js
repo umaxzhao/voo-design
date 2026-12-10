@@ -375,4 +375,4 @@ export function nodesToSvg(
 }
 
 export { tokenizePath, parseSvgPath } from "./editor_svg_parse.js";
-export { parseSvgStringToNodes, isSvgString } from "./editor_svg_import.js";
+export { parseSvgStringToNodes, parseSvgWithUiLanguage, isSvgString } from "./editor_svg_import.js";

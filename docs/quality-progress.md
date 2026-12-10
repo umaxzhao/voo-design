@@ -1698,3 +1698,11 @@ AVIF 解析为 `64×48`；已知格式的提前取消测试仍通过（拉取 24
 `navigator.language` 仅在无界面语言时兜底。`requiredExtensions` 没有扩展注册表，保守视为支持（不丢弃内容）。
 测试证据：界面语言为 `zh` 时，`en` 在前的 switch 仍只导入 `zh` 分支 `(20,2)`；带未知 `requiredExtensions`
 的节点仍被导入 `(7,7)`。
+
+### 所有 SVG 入口共用界面语言
+
+新增 `parseSvgWithUiLanguage`（读取 `getLocale()`，`navigator.language` 仅兜底），
+`svgBytesToVooFile`、HTML 内联 SVG、`svg-layer-actions`、vector generation、rustorizer 与 unlimited-svg 图层入口
+统一使用它。顺带修复：HTML 内联 SVG 的白名单缺少 `<switch>`，整棵子树被丢弃。
+测试证据（界面语言 `zh`）：内联 SVG 的 switch 只导入 `zh` 分支 `(20,2)`；相关 8 个 SVG 文件 159 项、
+4 个 agent 入口文件 16 项通过。

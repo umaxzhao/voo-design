@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { parseSvgStringToNodes } from "../../src/canvas/editor/editor_svg_import.js";
 import { svgBytesToVooFile } from "../../src/canvas/store/svg_document_io.js";
 import { loadLocale } from "../../src/shared/i18n.js";
+import { importInlineSvg } from "../../src/canvas/editor/html_import_svg.js";
 
 const SVG_OPEN = '<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100">';
 
@@ -600,5 +601,29 @@ describe("switch in the real import path", () => {
       { language: "en" },
     );
     expect(nodes.find((node) => node.kind === "rect")).toMatchObject({ x: 7 });
+  });
+});
+
+describe("every SVG entry uses the editor language", () => {
+  it("imports an inline HTML svg switch with the editor locale", async () => {
+    await loadLocale("zh");
+    try {
+      const element = {
+        tag: "svg",
+        attrs: { xmlns: "http://www.w3.org/2000/svg", width: "100", height: "100" },
+        children: [
+          { tag: "switch", attrs: {}, children: [
+            { tag: "rect", attrs: { systemLanguage: "en", x: "1", y: "1", width: "5", height: "5" }, children: [] },
+            { tag: "rect", attrs: { systemLanguage: "zh", x: "20", y: "2", width: "6", height: "6" }, children: [] },
+          ] },
+        ],
+      };
+      const nodes = importInlineSvg(element, { x: 0, y: 0, width: 100, height: 100 }, null);
+      const rects = nodes.filter((node) => node.kind === "rect");
+      expect(rects).toHaveLength(1);
+      expect(rects[0]).toMatchObject({ x: 20, y: 2 });
+    } finally {
+      await loadLocale("en");
+    }
   });
 });

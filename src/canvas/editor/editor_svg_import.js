@@ -17,6 +17,7 @@ import {
 } from "./scene_model.js";
 import { createImageNode } from "./scene_doc_factory.js";
 import { dataUrlImageSize } from "./image_header_size.js";
+import { getLocale } from "../../shared/i18n.js";
 import { parseSvgPath } from "./editor_svg_parse.js";
 import {
   measureSvgTextWidth,
@@ -605,6 +606,14 @@ function parsePaintProps(attrs, inherited = {}, defsMap = null) {
     strokeJoin,
     strokeDash,
   };
+}
+
+/** The editor's UI language for <switch systemLanguage>; navigator is a fallback. */
+export function parseSvgWithUiLanguage(svgString, options = {}) {
+  return parseSvgStringToNodes(svgString, {
+    language: getLocale() || null,
+    ...options,
+  });
 }
 
 /** Normalises parsed SVG shapes into editor scene nodes. */
