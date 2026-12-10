@@ -369,7 +369,11 @@ export function buildFigContainer(sceneDoc, template, { pageName = "Page 1", ima
   for (const node of nodes) {
     if (!isWritable(node)) continue;
     const key = writtenParentId(node, byId) ?? "";
-    childrenOf.set(key, [...(childrenOf.get(key) ?? []), node]);
+    const siblings = childrenOf.get(key);
+    // push, not [...siblings, node]: a wide Frame would otherwise copy its
+    // whole child list once per child (quadratic in the number of siblings).
+    if (siblings) siblings.push(node);
+    else childrenOf.set(key, [node]);
   }
 
   const layers = [];

@@ -574,6 +574,18 @@ Skia 重绘**，所以“缓存 Skia 渲染结果”无法解决 28 FPS 的平�
   （`f6c44c2f…4dc4`）；`encodeKiwiMessage` 中位数 **136.4 → 87.4 ms（1.56×）**。
   主机有负载，绝对值只作同会话参考，字节一致性和倍数更可信。
 
+### 5.18 后续：`buildFigContainer` 的兄弟列表 O(n²) 复制
+
+Kiwi writer 优化后重新 profile 10k 导出：writer 仍占 69.5% 采样，之后的应用代码
+是 `layerRecord` 24.7 ms 和 `buildFigContainer` 18.0 ms。
+
+- 原因：`childrenOf.set(key, [...(childrenOf.get(key) ?? []), node])` 每加入一个子层
+  都复制整个兄弟数组，宽 Frame 下是二次方。
+- 修复：直接 `push` 到已有数组，顺序不变。
+- 对照（8,000 图层，一半在同一个 Frame 下）：`nodeChanges + blobs` 的 SHA-256
+  前后完全一致（`50fac7e1…33e9`）；`buildFigContainer` 中位数
+  **20.6 → 14.0 ms**，最小值 **16.5 → 5.9 ms**。
+
 ## 6. 现有 canvas harness 的引擎指标（环境对照）
 
 `npx vitest run tests/unit/canvas_perf_benchmark.test.js`，未写回 docs 产物。
