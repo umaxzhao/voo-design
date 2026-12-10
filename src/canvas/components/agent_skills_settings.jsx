@@ -32,6 +32,7 @@ import {
   classifyAgentSkills,
   clearExternalPackForSkill,
   filterSkillsList,
+  formatSkillMarkdown,
   groupHeaderEdgeKey,
   highlightMatches,
   installSkill,
@@ -524,6 +525,18 @@ export default function AgentSkillsSettings() {
     persist(AGENT_SKILLS_KEY, validated, previous, setSkills);
   };
 
+  const handleExport = (skill) => {
+    const blob = new Blob([formatSkillMarkdown(skill)], { type: "text/markdown" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `${String(skill.name).replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "skill"}.md`;
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const startEdit = (skill) => {
     setEditingId(skill.id);
     setName(skill.name);
@@ -891,6 +904,14 @@ export default function AgentSkillsSettings() {
                   onClick={() => startEdit(skill)}
                 >
                   {t("agent.skills.edit")}
+                </button>
+                <button
+                  type="button"
+                  data-testid={`agent-skill-export-${skill.id}`}
+                  className={LINK_BUTTON_CLASS}
+                  onClick={() => handleExport(skill)}
+                >
+                  {t("agent.skills.export")}
                 </button>
                 <Switch
                   checked={skill.enabled}

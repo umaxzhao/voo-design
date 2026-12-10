@@ -208,6 +208,15 @@ export function installSkill(skills, entry) {
   );
 }
 
+/** Serialises a skill as a SKILL.md that parseSkillMarkdown reads back. */
+export function formatSkillMarkdown(skill) {
+  const oneLine = (value) => String(value ?? "").replace(/[\r\n]+/g, " ").trim();
+  const name = oneLine(skill?.name) || "Untitled Skill";
+  const description = oneLine(skill?.description);
+  const content = String(skill?.content ?? "").trim();
+  return ["---", `name: ${name}`, ...(description ? [`description: ${description}`] : []), "---", "", content, ""].join("\n");
+}
+
 /** Field-level validation shared by the add and edit forms. Returns an i18n key or null. */
 export function validateSkillFields({ name = "", description = "", content = "" } = {}, { skills = [], editingId = null } = {}) {
   const trimmedName = String(name).trim();

@@ -1,5 +1,6 @@
 // Narrow-screen layout and keyboard reachability of the skills settings panel.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { EXTERNAL_SKILL_PACKAGES } from "../../src/shared/agent_skills.js";
 import { withEditorBrowser } from "./editor-browser-fixture.mjs";
 
@@ -291,6 +292,29 @@ await withEditorBrowser(
     assert.match(await page.getByTestId("agent-skills-error").textContent(), /60/);
     assert.match(await page.getByTestId(`agent-skill-item-${id}`).textContent(), /Renamed Skill/, "an over-long name keeps the old name");
     await page.getByTestId("agent-skills-form-toggle").click();
+
+    // Export writes a SKILL.md; importing it back updates the same entry.
+    const downloadPromise = page.waitForEvent("download");
+    await page.getByTestId(`agent-skill-export-${id}`).click();
+    const download = await downloadPromise;
+    const exported = fs.readFileSync(await download.path(), "utf8");
+    assert.match(exported, /^---\nname: Renamed Skill\n/);
+    assert.match(exported, /# Narrow/);
+    const countBeforeImport = await page
+      .getByTestId("agent-skills-list")
+      .locator('[data-testid^="agent-skill-item-"]')
+      .count();
+    await page.locator('input[type="file"][accept=".md,.markdown,.txt"]').setInputFiles({
+      name: "renamed.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from(exported),
+    });
+    await page.getByTestId("agent-skills-notice").waitFor({ timeout: 5_000 });
+    assert.equal(
+      await page.getByTestId("agent-skills-list").locator('[data-testid^="agent-skill-item-"]').count(),
+      countBeforeImport,
+      "a duplicate import updates in place",
+    );
 
     // A toggle survives a restart; a failed write rolls the UI back and retries.
     const rowSwitch = page.locator(`[data-testid="agent-skill-item-${id}"] [role="switch"]`);

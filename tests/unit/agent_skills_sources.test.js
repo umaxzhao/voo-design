@@ -8,6 +8,7 @@ import {
   clearExternalPackForSkill,
   fetchSkillPackJson,
   filterSkillsList,
+  formatSkillMarkdown,
   groupHeaderEdgeKey,
   groupSkillsBySource,
   highlightMatches,
@@ -925,5 +926,19 @@ describe("validateSkillFields", () => {
     );
     expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills, editingId: "a" })).toBeNull();
     expect(validateSkillFields({ name: "Alpha", content: "x" }, { skills })).toBeNull();
+  });
+});
+
+describe("formatSkillMarkdown", () => {
+  it("round-trips through parseSkillMarkdown", () => {
+    const skill = { name: "My Skill", description: "Short desc", content: "# Body\nline" };
+    expect(parseSkillMarkdown(formatSkillMarkdown(skill))).toEqual(skill);
+  });
+
+  it("omits an empty description and flattens newlines", () => {
+    const markdown = formatSkillMarkdown({ name: "A\nB", description: "  ", content: "body" });
+    expect(markdown).toContain("name: A B");
+    expect(markdown).not.toContain("description:");
+    expect(parseSkillMarkdown(markdown)).toMatchObject({ name: "A B", description: "", content: "body" });
   });
 });
