@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { confirmAction } from "./confirm_action_service.js";
 import {
   ChevronDown,
   Clock3,
@@ -90,9 +91,15 @@ export default function CanvasTabBar() {
         welcomeOpen={welcomeOpen}
         onSwitch={switchDocument}
         onClose={(id) =>
-          closeDocument(id, () =>
-            autoSave ? true : window.confirm(t("editor.exit.confirmBody")),
-          )
+          closeDocument(id, () => {
+            if (autoSave) return true;
+            void confirmAction({
+              title: t("editor.exit.confirmTitle"),
+              body: t("editor.exit.confirmBody"),
+              testId: "confirm-close-tab",
+            }).then((confirmed) => { if (confirmed) closeDocument(id, () => true); });
+            return false;
+          })
         }
         onNew={() => newVooProject()}
       />
@@ -299,11 +306,15 @@ export default function CanvasTabBar() {
                     title={t("canvasTabs.close")}
                     onClick={(e) => {
                       e.stopPropagation();
-                      closeDocument(document.id, () =>
-                        autoSave
-                          ? true
-                          : window.confirm(t("editor.exit.confirmBody")),
-                      );
+                      closeDocument(document.id, () => {
+                        if (autoSave) return true;
+                        void confirmAction({
+                          title: t("editor.exit.confirmTitle"),
+                          body: t("editor.exit.confirmBody"),
+                          testId: "confirm-close-tab",
+                        }).then((confirmed) => { if (confirmed) closeDocument(document.id, () => true); });
+                        return false;
+                      });
                       setMobileMenuOpen(false);
                     }}
                     className="mr-1 flex size-8 [@media(pointer:coarse)]:size-10 [@media(pointer:coarse)]:min-w-[40px] [@media(pointer:coarse)]:min-h-[40px] shrink-0 items-center justify-center rounded-lg text-neutral-400 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-[#a7ffd4]"

@@ -521,6 +521,7 @@ export const EDITOR_MODULES = [
       "platform.dsh-plugin-market",
     ],
     suites: [
+      "tab-close-confirm",
       "confirm-action-close-tab",
       "folder-delete-confirm",
       "export-dialog-axe",
