@@ -244,6 +244,10 @@ function writtenParentId(node, byId) {
 
 /** Figma effect records for a node's shadows and blurs, bottom to top. */
 function effectsOf(node) {
+  // Most layers have no effect; skip the closures and the list for them.
+  const present = node.effects ?? {};
+  if (!present.shadow && !present.shadows?.length && !present.innerShadow && !present.innerShadows?.length
+    && !(node.layerBlur > 0) && !(node.backgroundBlur > 0)) return [];
   const effects = [];
   const color = (hex, opacity = 100) => {
     const value = parseHexColor(hex);
